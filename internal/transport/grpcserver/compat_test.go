@@ -1,4 +1,4 @@
-package server_test
+package grpcserver_test
 
 import (
 	"context"
@@ -21,7 +21,7 @@ import (
 // down. It runs only when MACHINARCHY_AGENT_BIN names the binary:
 //
 //	(cd ../machinarchy-agent && make build) &&
-//	MACHINARCHY_AGENT_BIN=$PWD/../machinarchy-agent/bin/machinarchy-agent go test -run RealAgent ./internal/transport/grpc/
+//	MACHINARCHY_AGENT_BIN=$PWD/../machinarchy-agent/bin/machinarchy-agent go test -run RealAgent ./internal/transport/grpcserver/
 func TestRealAgentBinaryAgainstGateway(t *testing.T) {
 	bin := os.Getenv("MACHINARCHY_AGENT_BIN")
 	if bin == "" {

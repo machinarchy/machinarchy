@@ -13,7 +13,7 @@
 //
 // The authenticated identity of a Commands stream is the agent ID proven by
 // the opening request; it is never taken from later messages.
-package server
+package grpcserver
 
 import (
 	"context"

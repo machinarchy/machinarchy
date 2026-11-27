@@ -1,4 +1,4 @@
-package server_test
+package grpcserver_test
 
 import (
 	"bytes"
@@ -22,7 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/agentgateway/bus/memory"
-	server "github.com/machinarchy/machinarchy/internal/transport/grpc"
+	"github.com/machinarchy/machinarchy/internal/transport/grpcserver"
 )
 
 const sharedToken = "shared-enrollment-token-0123456789abcdef"
@@ -129,7 +129,7 @@ type env struct {
 	t       *testing.T
 	store   *store
 	gateway *agentgateway.Gateway
-	server  *server.Server
+	server  *grpcserver.Server
 	conn    *grpc.ClientConn
 	logs    *syncBuffer
 	signer  ed25519.PrivateKey
@@ -147,7 +147,7 @@ func (s *syncBuffer) Write(p []byte) (int, error) {
 }
 func (s *syncBuffer) String() string { s.mu.Lock(); defer s.mu.Unlock(); return s.b.String() }
 
-func newEnv(t *testing.T, mutate func(*server.Config)) *env {
+func newEnv(t *testing.T, mutate func(*grpcserver.Config)) *env {
 	t.Helper()
 	logs := &syncBuffer{}
 	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
@@ -166,11 +166,11 @@ func newEnv(t *testing.T, mutate func(*server.Config)) *env {
 			t.Fatal("gateway not ready")
 		}
 	}
-	cfg := server.Config{Gateway: gw, Logger: logger, PollInterval: 50 * time.Millisecond, AckTimeout: 400 * time.Millisecond}
+	cfg := grpcserver.Config{Gateway: gw, Logger: logger, PollInterval: 50 * time.Millisecond, AckTimeout: 400 * time.Millisecond}
 	if mutate != nil {
 		mutate(&cfg)
 	}
-	srv, err := server.New(cfg)
+	srv, err := grpcserver.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func newEnv(t *testing.T, mutate func(*server.Config)) *env {
 	}
 	go func() { _ = srv.Serve(l) }()
 	conn, err := grpc.NewClient(l.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithDefaultCallOptions(server.Codec()))
+		grpc.WithDefaultCallOptions(grpcserver.Codec()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,8 +197,8 @@ func (e *env) unary(method string, payload []byte) ([]byte, error) {
 	e.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	out := server.NewFrame(nil)
-	err := e.conn.Invoke(ctx, "/"+server.ServiceName+"/"+method, server.NewFrame(payload), out)
+	out := grpcserver.NewFrame(nil)
+	err := e.conn.Invoke(ctx, "/"+grpcserver.ServiceName+"/"+method, grpcserver.NewFrame(payload), out)
 	return out.Bytes(), err
 }
 
@@ -265,12 +265,12 @@ func (a *agent) result(agentID, operation string, signer ed25519.PrivateKey) []b
 func (e *env) open(a *agent, leaseID string, sentAt time.Time) (grpc.ClientStream, context.CancelFunc, error) {
 	e.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	stream, err := e.conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true, ClientStreams: true}, "/"+server.ServiceName+"/Commands")
+	stream, err := e.conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true, ClientStreams: true}, "/"+grpcserver.ServiceName+"/Commands")
 	if err != nil {
 		cancel()
 		return nil, nil, err
 	}
-	if err := stream.SendMsg(server.NewFrame(a.openRequest(leaseID, sentAt))); err != nil {
+	if err := stream.SendMsg(grpcserver.NewFrame(a.openRequest(leaseID, sentAt))); err != nil {
 		cancel()
 		return nil, nil, err
 	}
@@ -296,7 +296,7 @@ func recv(t *testing.T, stream grpc.ClientStream, within time.Duration) (agentv1
 	}
 	ch := make(chan outcome, 1)
 	go func() {
-		f := server.NewFrame(nil)
+		f := grpcserver.NewFrame(nil)
 		if err := stream.RecvMsg(f); err != nil {
 			ch <- outcome{err: err}
 			return
@@ -316,7 +316,7 @@ func recv(t *testing.T, stream grpc.ClientStream, within time.Duration) (agentv1
 
 func ack(t *testing.T, stream grpc.ClientStream, id string) {
 	t.Helper()
-	if err := stream.SendMsg(server.NewFrame([]byte(id))); err != nil {
+	if err := stream.SendMsg(grpcserver.NewFrame([]byte(id))); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -545,7 +545,7 @@ func TestLimits(t *testing.T) {
 		}
 	})
 	t.Run("flood of unauthenticated calls", func(t *testing.T) {
-		e := newEnv(t, func(c *server.Config) { c.CallsPerSecond, c.CallBurst = 1, 3 })
+		e := newEnv(t, func(c *grpcserver.Config) { c.CallsPerSecond, c.CallBurst = 1, 3 })
 		limited := false
 		for i := 0; i < 20; i++ {
 			if _, err := e.unary("Register", []byte("x")); code(err) == codes.ResourceExhausted {
@@ -557,7 +557,7 @@ func TestLimits(t *testing.T) {
 		}
 	})
 	t.Run("results are rate limited", func(t *testing.T) {
-		e := newEnv(t, func(c *server.Config) { c.CallsPerSecond, c.CallBurst = 0.001, 2 })
+		e := newEnv(t, func(c *grpcserver.Config) { c.CallsPerSecond, c.CallBurst = 0.001, 2 })
 		a := e.mustRegister(2, "web-01")
 		limited := false
 		for i := 0; i < 6; i++ {
@@ -570,7 +570,7 @@ func TestLimits(t *testing.T) {
 		}
 	})
 	t.Run("concurrent streams are bounded and a reconnect replaces the old stream", func(t *testing.T) {
-		e := newEnv(t, func(c *server.Config) { c.MaxStreams = 1 })
+		e := newEnv(t, func(c *grpcserver.Config) { c.MaxStreams = 1 })
 		a, b := e.mustRegister(2, "web-01"), e.mustRegister(3, "web-02")
 		first, _ := e.mustOpen(a)
 		sb, _, err := e.open(b, b.leaseID, time.Now())
