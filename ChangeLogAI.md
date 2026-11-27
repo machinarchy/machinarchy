@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — Accept ADR-053 and ADR-062 (11.1; branch ai/p11-adr-hygiene)
+
+- **Why:** owner approved both ADRs on 2026-11-28.
+- **Changed:** status lines in `ADR-053` and `ADR-062`, matching rows in `docs/adr/README.md`. Docs only.
+- **Checks run:** none applicable (no link checker run).
+
 ## 2026-11-28 — Sync ROADMAP with broker work and record open gaps
 
 - **Why:** the roadmap did not mention the broker engine selection (ADR-062) and omitted the broken `test/ha` harness and remaining open items.

@@ -56,7 +56,7 @@ All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, 
 | [ADR-050: Use outbound per-Agent identity and durable leases](ADR-050-agent-outbound-identity-and-leases.md) | Accepted, not implemented | See machinarchy-agent and AUDIT/04. |
 | [ADR-051: Keep Kubernetes optional](ADR-051-kubernetes-optional.md) | Accepted |  |
 | [ADR-052: Use expand-contract upgrades across database and Agent protocol](ADR-052-expand-contract-upgrades.md) | Deferred | Applies after the first release with real data; during development the schema is one squashed baseline (ADR-055). |
-| [ADR-053: Resolve cross-phase architecture conflicts and gate implementation](ADR-053-integrated-architecture-review.md) | Proposed |  |
+| [ADR-053: Resolve cross-phase architecture conflicts and gate implementation](ADR-053-integrated-architecture-review.md) | Accepted |  |
 | [ADR-054: Workspace-scoped Access Profiles and immutable secret bindings](ADR-054-workspace-access-profiles-and-secret-bindings.md) | Implemented | Access Profiles with immutable revisions and version-pinned SecretRefs; owner-only binding (AUDIT S-02). |
 | [ADR-055: The managed resource model is the only host model; the schema is one baseline](ADR-055-managed-model-only-and-schema-baseline.md) | Implemented |  |
 | [ADR-056: One root of trust behind a key-provider interface, built-in by default](ADR-056-key-providers-built-in-default.md) | Implemented | `local` provider; KMS providers optional (AUDIT/10 K1–K4); signing key and Operation data in the same envelope. |
@@ -65,4 +65,4 @@ All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, 
 | [ADR-059: Agents reach the controller only through the agent gateway](ADR-059-agent-gateway-transport.md) | Implemented | Gateway-only agent transport (gRPC, `internal/transport/grpcserver`, moved from `internal/agentgateway/server`), internal swappable `Bus` (NATS only); no broker address or credential exposed. |
 | [ADR-060: Member onboarding: email invitations and owner-added users, no temporary passwords](ADR-060-member-onboarding.md) | Accepted (implemented) | Single-use hashed onboarding tokens; optional SMTP; no temporary passwords. |
 | [ADR-061: Audit retention: keep by default, archive then prune behind a signed checkpoint](ADR-061-audit-retention-and-checkpoints.md) | Accepted (implemented) | Owner-only explicit prune after verified export; checkpoint anchors `verify`; `POST /api/v1/audit/prune`, `audit prune`. |
-| [ADR-062: The message broker is a selectable engine behind one interface](ADR-062-broker-engine-selection.md) | Proposed | `MACHINARCHY_BROKER_ENGINE` (`nats`, `rabbitmq`, `memory`); production rules; breaking env rename; extends ADR-059. |
+| [ADR-062: The message broker is a selectable engine behind one interface](ADR-062-broker-engine-selection.md) | Accepted | `MACHINARCHY_BROKER_ENGINE` (`nats`, `rabbitmq`, `memory`); production rules; breaking env rename; extends ADR-059. |

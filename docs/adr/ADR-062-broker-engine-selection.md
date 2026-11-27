@@ -1,6 +1,6 @@
 # ADR-062: The message broker is a selectable engine behind one interface
 
-**Status:** Proposed, 2026-11-28 (step 10.1). The implementation exists (commits ca63916, a32aa94, 5aaad9d); the owner must approve this wording.
+**Status:** Accepted, 2026-11-28 (owner approved wording; step 11.1). Implemented (commits ca63916, a32aa94, 5aaad9d).
 **Date:** 2026-11-28
 **Builds on:** ADR-059 (agents reach the controller only through the gateway; the broker is an internal, swappable detail)
 

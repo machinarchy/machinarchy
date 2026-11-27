@@ -1,6 +1,6 @@
 # ADR-053: Resolve cross-phase architecture conflicts and gate implementation
 
-**Status:** Proposed — awaiting Phase 12 owner approval
+**Status:** Accepted, 2026-11-28 (owner approved; step 11.1)
 **Date:** 2026-11-11
 
 ## Context
