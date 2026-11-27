@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — Propose ADR-063 audit anchor sink (12.2, first part; branch ai/p12-audit-security-gaps)
+
+- **Why:** step 12.2 requires the new ADR to be approved before the ADR-040 anchor is built.
+- **Changed:** `docs/adr/ADR-063-audit-anchor-sink.md` (Proposed) and its row in `docs/adr/README.md`. Docs only; nothing is implemented, no behavior changes.
+- **Checks run:** none applicable (no link checker).
+
 ## 2026-11-28 — Audit authorization denials (12.1; branch ai/p12-audit-security-gaps)
 
 - **Why:** denied attempts were not in the audit trail (ADR-040, ROADMAP Ph1/3). Design approved by the owner (`.plan/12.1.md`, local).
