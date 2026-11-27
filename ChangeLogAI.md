@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-11-28 — RabbitMQ adapter run against a live server (10.2; branch ai/p9-grpc-transport-move)
+
+- **Why:** the adapter had only ever skipped its contract tests (no server).
+- **Result:** `internal/broker/rabbitmq` contract and error tests pass against RabbitMQ 3 (docker `rabbitmq:3-alpine`), `-race -count=3`. No adapter bug found, no code change. The tests connect only after the broker has finished starting; an early run failed with `EOF` because the AMQP listener was not up yet (test setup, not an adapter fault).
+- **How to rerun:** `MACHINARCHY_TEST_AMQP_URL=amqp://guest:guest@127.0.0.1:5672/ go test -race ./internal/broker/rabbitmq/` (documented in the test file header).
+- **Not done:** end-to-end agent run with engine=rabbitmq (the e2e harness in `test/e2e` issues NATS credentials; a RabbitMQ variant would be new test infrastructure, left unplanned); TLS (`amqps://`) path not exercised; CI does not run this test. ADR-062 text updated to match.
+- **Checks run:** the contract run above, `go vet ./internal/broker/...`. Not run: full suite, lint, Postgres contract.
+
 ## 2026-11-28 — ADR-062: broker engine selection (10.1; branch ai/p9-grpc-transport-move)
 
 - **Why:** the engine switch and the `MACHINARCHY_BROKER_NATS_*` rename had no ADR; ADR-059 only said "RabbitMQ or Kafka later".

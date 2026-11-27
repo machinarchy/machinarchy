@@ -19,10 +19,10 @@ ADR-059 made the broker an internal detail ("NATS now; RabbitMQ or Kafka later")
 4. **Settings.** Engine settings are `MACHINARCHY_BROKER_NATS_*` and `MACHINARCHY_BROKER_RABBITMQ_URL` / `_CA_FILE`. Gateway settings (`MACHINARCHY_AGENT_GATEWAY_*`: enrolment, signing key, lease, heartbeat, gRPC, `AGENT_JWT_TTL`) are unchanged.
 5. **Breaking rename.** `MACHINARCHY_AGENT_GATEWAY_NATS_*` became `MACHINARCHY_BROKER_NATS_*`. The old names are refused at startup with the new name. Operators must rename variables and set the engine before upgrading. "Gateway on when the NATS URL is set" no longer holds.
 6. **Wire name kept.** The agent protocol field `NATSUserJWT` keeps its name. Renaming it is a protocol change and is separate work.
-7. **Not decided here.** Kafka and other engines stay deferred. RabbitMQ has not yet been run against a live server (step 10.2).
+7. **Not decided here.** Kafka and other engines stay deferred. The RabbitMQ adapter passed the broker contract against a live RabbitMQ 3 (step 10.2, 2026-11-28); an end-to-end agent run on RabbitMQ is not covered, because the e2e harness issues NATS credentials.
 
 ## Consequences
 
 - Adding an engine means one package under `internal/broker`, a contract run with `brokertest`, and a case in `newBroker`.
 - Upgrading from a NATS-only release needs the env rename (see Decision 5, `docs/operations.md`).
-- RabbitMQ production use is not recommended until 10.2 passes.
+- RabbitMQ production use is not recommended until an end-to-end agent run on it exists.
