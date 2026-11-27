@@ -11,7 +11,7 @@ import (
 )
 
 // This file is the surface the agent-facing transport (internal/agentgateway/
-// server, ADR-059) uses. The transport authenticates the caller; the bus is
+// server, ADR-059) uses. The transport authenticates the caller; the broker is
 // never exposed to it beyond Next.
 
 // ErrNotAuthorized reports a request whose signature, agent or lease does not
