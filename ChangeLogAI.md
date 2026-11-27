@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-11-28 — ADR-062: broker engine selection (10.1; branch ai/p9-grpc-transport-move)
+
+- **Why:** the engine switch and the `MACHINARCHY_BROKER_NATS_*` rename had no ADR; ADR-059 only said "RabbitMQ or Kafka later".
+- **Change:** new `docs/adr/ADR-062-broker-engine-selection.md` (status Proposed, owner must approve), row in `docs/adr/README.md`, one-line pointer in ADR-059. Docs only; no code or behavior change.
+- **Not done:** live RabbitMQ run (10.2), full verification (10.3).
+- **Checks run:** none applicable (docs only); link checker not run.
+
 ## 2026-11-27 — Broker engine switch `MACHINARCHY_BROKER_ENGINE` (branch ai/p9-grpc-transport-move)
 
 - **Why:** brokers are a pluggable family like `store`; the engine is chosen by env, not hardcoded to NATS.
