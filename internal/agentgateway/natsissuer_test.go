@@ -14,9 +14,9 @@ import (
 	"github.com/nats-io/nkeys"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/broker/memory"
+	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
 
-	"github.com/machinarchy/machinarchy/internal/testutil/natstest"
+	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 )
 
 // In operator mode the gateway gives each agent a JWT for its own identity
@@ -24,8 +24,8 @@ import (
 // and nothing else (AUDIT M-10).
 func TestGatewayIssuesScopedNATSCredentials(t *testing.T) {
 	ns := natstest.Start(t)
-	issuer := &NATSIssuer{Account: ns.Account, Signer: ns.Signer, TTL: 10 * time.Minute}
-	f := startFixture(t, ns.URL, []nats.Option{nats.UserCredentials(ns.ControllerCredentials(t, ControllerPermissions()))}, issuer,
+	issuer := &natsbus.Issuer{Account: ns.Account, Signer: ns.Signer, TTL: 10 * time.Minute}
+	f := startFixture(t, ns.URL, []nats.Option{nats.UserCredentials(ns.ControllerCredentials(t, natsbus.ControllerPermissions()))}, issuer,
 		[]nats.Option{nats.UserCredentials(ns.BootstrapCredentials(t))})
 
 	agent := key(2)
@@ -103,20 +103,22 @@ func TestNATSIssuerValidation(t *testing.T) {
 	account, _ := nkeys.CreateAccount()
 	accountPublic, _ := account.PublicKey()
 	user, _ := nkeys.CreateUser()
-	valid := Config{Broker: memory.New(), Signer: key(1), EnrollmentToken: enrollmentToken}
 	for name, tc := range map[string]struct {
-		issuer *NATSIssuer
+		issuer *natsbus.Issuer
 		ok     bool
 	}{
-		"default lifetime":   {&NATSIssuer{Account: accountPublic, Signer: account}, true},
-		"user key signs":     {&NATSIssuer{Account: accountPublic, Signer: user}, false},
-		"no signer":          {&NATSIssuer{Account: accountPublic}, false},
-		"bad account":        {&NATSIssuer{Account: "UABC", Signer: account}, false},
-		"lifetime too long":  {&NATSIssuer{Account: accountPublic, Signer: account, TTL: 48 * time.Hour}, false},
-		"lifetime too short": {&NATSIssuer{Account: accountPublic, Signer: account, TTL: time.Minute}, false},
+		"default lifetime":   {&natsbus.Issuer{Account: accountPublic, Signer: account}, true},
+		"user key signs":     {&natsbus.Issuer{Account: accountPublic, Signer: user}, false},
+		"no signer":          {&natsbus.Issuer{Account: accountPublic}, false},
+		"bad account":        {&natsbus.Issuer{Account: "UABC", Signer: account}, false},
+		"lifetime too long":  {&natsbus.Issuer{Account: accountPublic, Signer: account, TTL: 48 * time.Hour}, false},
+		"lifetime too short": {&natsbus.Issuer{Account: accountPublic, Signer: account, TTL: time.Minute}, false},
 	} {
-		cfg := valid
-		cfg.NATSIssuer = tc.issuer
+		b, err := natsbus.New(natsbus.Config{URL: "nats://127.0.0.1:4222", Issuer: tc.issuer})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg := Config{Broker: b, Signer: key(1), EnrollmentToken: enrollmentToken}
 		if _, err := New(newMemStore(), cfg); (err == nil) != tc.ok {
 			t.Errorf("%s: New() error = %v, want ok=%v", name, err, tc.ok)
 		}

@@ -93,7 +93,7 @@ func Start(t testing.TB) *Server {
 }
 
 // ControllerCredentials writes a creds file for the controller with the given
-// permissions (agentgateway.ControllerPermissions) and permission to answer
+// permissions (nats.ControllerPermissions) and permission to answer
 // requests, and returns its path.
 func (s *Server) ControllerCredentials(t testing.TB, permissions agentv1.Permissions) string {
 	t.Helper()

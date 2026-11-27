@@ -16,6 +16,7 @@ package broker
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"time"
 )
@@ -62,3 +63,14 @@ type Broker interface {
 
 // ErrUnavailable reports that the bus is not connected or not running.
 var ErrUnavailable = errors.New("agent gateway bus is not available")
+
+// CredentialIssuer is implemented by brokers that give each enrolled agent its
+// own broker credential (NATS operator mode, AUDIT M-10). The gateway returns
+// the credential in the registration and renewal responses; an empty string
+// means the broker issues none.
+type CredentialIssuer interface {
+	// ValidateHeartbeat refuses a credential lifetime too short for renewals
+	// at the given heartbeat to refresh it in time.
+	ValidateHeartbeat(heartbeat time.Duration) error
+	IssueAgentCredential(agentKey ed25519.PublicKey, agentID string, now time.Time) (string, error)
+}

@@ -1,4 +1,4 @@
-package agentgateway
+package nats
 
 import (
 	"crypto/ed25519"
@@ -12,12 +12,12 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 )
 
-// NATSIssuer issues per-agent NATS user JWTs when NATS runs in operator (JWT)
+// Issuer issues per-agent NATS user JWTs when NATS runs in operator (JWT)
 // mode (AUDIT M-10). Signer is a signing key of Account; the account JWT must
 // list it. Each JWT's subject is the agent's Ed25519 identity key as a NATS
 // user nkey, so the agent proves possession with the key it already has, and
 // its permissions are agentv1.AgentPermissions.
-type NATSIssuer struct {
+type Issuer struct {
 	Account string
 	Signer  nkeys.KeyPair
 	TTL     time.Duration
@@ -32,7 +32,8 @@ const (
 	MaxAgentJWTTTL     = 24 * time.Hour
 )
 
-func (i *NATSIssuer) validate(heartbeat time.Duration) error {
+// Validate checks the issuer against the gateway's heartbeat.
+func (i *Issuer) Validate(heartbeat time.Duration) error {
 	if i.Signer == nil || !nkeys.IsValidPublicAccountKey(i.Account) {
 		return errors.New("NATS JWT issuing needs an account public key and an account signing key")
 	}
@@ -48,8 +49,8 @@ func (i *NATSIssuer) validate(heartbeat time.Duration) error {
 	return nil
 }
 
-// mint returns a NATS user JWT for the agent.
-func (i *NATSIssuer) mint(agentKey ed25519.PublicKey, agentID string, now time.Time) (string, error) {
+// Mint returns a NATS user JWT for the agent.
+func (i *Issuer) Mint(agentKey ed25519.PublicKey, agentID string, now time.Time) (string, error) {
 	if len(agentKey) != ed25519.PublicKeySize {
 		return "", errors.New("agent key is not an Ed25519 public key")
 	}

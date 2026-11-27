@@ -1,10 +1,11 @@
-// Package nats is the NATS JetStream adapter of the agent gateway bus. It is
-// one of the two places that may import nats-io (the other is natsjwt.go in
-// the gateway package); a test enforces that.
+// Package nats is the NATS JetStream adapter of the agent gateway broker and
+// the only place that imports nats-io outside tests and deployments; a test
+// in the gateway package enforces that.
 package nats
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -27,8 +28,11 @@ const (
 
 // Config configures the adapter. Options carries authentication and TLS.
 type Config struct {
-	URL            string
-	Options        []natsgo.Option
+	URL     string
+	Options []natsgo.Option
+	// Issuer, when set, gives every enrolled agent its own NATS user JWT
+	// (operator mode). Nil: agents share the bootstrap credential.
+	Issuer         *Issuer
 	ConnectTimeout time.Duration
 	Logger         *slog.Logger
 }
@@ -54,7 +58,31 @@ func New(cfg Config) (*Broker, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	if cfg.Issuer != nil && cfg.Issuer.TTL == 0 {
+		issuer := *cfg.Issuer
+		issuer.TTL = DefaultAgentJWTTTL
+		cfg.Issuer = &issuer
+	}
 	return &Broker{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway")}, nil
+}
+
+var _ broker.CredentialIssuer = (*Broker)(nil)
+
+// ValidateHeartbeat checks the issuer, if any, against the gateway heartbeat.
+func (b *Broker) ValidateHeartbeat(heartbeat time.Duration) error {
+	if b.cfg.Issuer == nil {
+		return nil
+	}
+	return b.cfg.Issuer.Validate(heartbeat)
+}
+
+// IssueAgentCredential returns the agent's own NATS user JWT, or "" when no
+// issuer is configured.
+func (b *Broker) IssueAgentCredential(agentKey ed25519.PublicKey, agentID string, now time.Time) (string, error) {
+	if b.cfg.Issuer == nil {
+		return "", nil
+	}
+	return b.cfg.Issuer.Mint(agentKey, agentID, now)
 }
 
 // Ready reports whether the connection is up and the stream provisioned.

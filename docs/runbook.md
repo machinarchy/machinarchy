@@ -11,7 +11,7 @@ in [operations](operations.md#metrics).
 | `load configuration: ... MACHINARCHY_...` | A setting is missing or invalid. | Fix the named setting; secrets must come from the environment or `0600` files. |
 | `must have permissions 0700 or stricter` | The SQLite directory is group- or world-readable. | `chmod 700` the directory (in containers, mount a volume the image initialises, or `chown 65532 && chmod 700` it). |
 | `incompatible schema version` / `ErrIncompatibleSchema` | The database was created by an older migration chain. | Development: delete the SQLite file or drop the PostgreSQL database. Restore a backup if data matters. |
-| `production requires TLS to NATS` | Agent gateway with `nats://` in production. | Use `tls://` or set `MACHINARCHY_AGENT_GATEWAY_NATS_CA_FILE`. |
+| `production requires TLS to NATS` | Agent gateway with `nats://` in production. | Use `tls://` or set `MACHINARCHY_BROKER_NATS_CA_FILE`. |
 | `connect agent gateway to NATS` | NATS unreachable or credentials wrong. | Check the URL, the credentials file and network policy. The process will not start without the gateway once configured; unset `_NATS_URL` to run without agents. |
 | `provision agent command stream` | JetStream disabled or the stream exists with incompatible settings. | Enable JetStream (`-js`); inspect `nats stream info MACHINARCHY_AGENT_COMMANDS`. |
 | `sslmode=verify-full` | Production PostgreSQL URL without full TLS verification. | Fix the URL and CA. |

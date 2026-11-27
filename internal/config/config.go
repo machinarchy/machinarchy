@@ -177,25 +177,56 @@ func (h HTTPConfig) WithDefaults() HTTPConfig {
 	return h
 }
 
+// BrokerEngine selects the controller-internal message broker behind the
+// agent gateway (ADR-059), like DatabaseEngine selects the store.
+type BrokerEngine string
+
+// Broker engines.
+const (
+	BrokerNATS     BrokerEngine = "nats"
+	BrokerMemory   BrokerEngine = "memory"
+	BrokerRabbitMQ BrokerEngine = "rabbitmq"
+)
+
+// BrokerConfig is MACHINARCHY_BROKER_*. An empty Engine means no broker and
+// therefore no agent gateway.
+type BrokerConfig struct {
+	Engine   BrokerEngine
+	NATS     NATSConfig
+	RabbitMQ RabbitMQConfig
+}
+
+// NATSConfig is MACHINARCHY_BROKER_NATS_*.
+type NATSConfig struct {
+	URL             string
+	CredentialsFile string
+	CAFile          string
+	CertFile        string
+	KeyFile         string
+	// Account and AccountSigningKey enable per-agent NATS user JWTs (operator
+	// mode, AUDIT M-10). Required in production.
+	Account           string
+	AccountSigningKey []byte // nkey seed (SA...)
+}
+
+// RabbitMQConfig is MACHINARCHY_BROKER_RABBITMQ_*.
+type RabbitMQConfig struct {
+	URL    string
+	CAFile string
+}
+
 // AgentGatewayConfig enables the controller side of the agent protocol. The
-// gateway is off unless NATSURL is set.
+// gateway is off unless a broker engine is set.
 type AgentGatewayConfig struct {
-	NATSURL string
+	Broker BrokerConfig
 	// SigningKeySeed is imported into the Secret Store once, then unused
 	// (MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE, optional).
-	SigningKeySeed      []byte
-	EnrollmentToken     string
-	NATSCredentialsFile string
-	NATSCAFile          string
-	NATSCertFile        string
-	NATSKeyFile         string
-	LeaseTTL            time.Duration
-	Heartbeat           time.Duration
-	// NATSAccount and NATSAccountSigningKey enable per-agent NATS user JWTs
-	// (operator mode, AUDIT M-10). Required in production.
-	NATSAccount           string
-	NATSAccountSigningKey []byte // nkey seed (SA...)
-	AgentJWTTTL           time.Duration
+	SigningKeySeed  []byte
+	EnrollmentToken string
+	LeaseTTL        time.Duration
+	Heartbeat       time.Duration
+	// AgentJWTTTL is the per-agent broker credential lifetime (NATS only).
+	AgentJWTTTL time.Duration
 	// GRPCAddr is the listen address of the agent-facing gRPC service
 	// (MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR, ADR-059). Empty: not served.
 	// GRPCCertFile and GRPCKeyFile terminate TLS on it; production requires
@@ -206,7 +237,7 @@ type AgentGatewayConfig struct {
 }
 
 // Enabled reports whether the gateway is configured.
-func (c AgentGatewayConfig) Enabled() bool { return c.NATSURL != "" }
+func (c AgentGatewayConfig) Enabled() bool { return c.Broker.Engine != "" }
 
 // BootstrapAdminConfig describes the optional first owner account. The account is
 // only created when the default workspace has no owner, so leaving the password
@@ -994,29 +1025,95 @@ func readSecretFile(path, setting string) ([]byte, error) {
 	return data, nil
 }
 
-// loadAgentGateway reads MACHINARCHY_AGENT_GATEWAY_*. All key material comes
-// from 0600 files. Production requires TLS to NATS (a tls:// URL or a CA file).
-func loadAgentGateway(get func(string, ...string) string, environment Environment) (AgentGatewayConfig, error) {
-	cfg := AgentGatewayConfig{NATSURL: strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_NATS_URL"))}
-	if cfg.NATSURL == "" {
-		return cfg, nil
+// removedGatewayNATSKeys are the pre-broker names of the NATS settings. They
+// are refused rather than silently ignored, so an upgrade cannot leave the
+// gateway running without the credentials the operator thinks it has.
+//
+// #nosec G101 -- these are environment variable names, not credentials.
+var removedGatewayNATSKeys = map[string]string{
+	"MACHINARCHY_AGENT_GATEWAY_NATS_URL":                      "MACHINARCHY_BROKER_NATS_URL",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE":         "MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_CA_FILE":                  "MACHINARCHY_BROKER_NATS_CA_FILE",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_CERT_FILE":                "MACHINARCHY_BROKER_NATS_CERT_FILE",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_KEY_FILE":                 "MACHINARCHY_BROKER_NATS_KEY_FILE",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT":                  "MACHINARCHY_BROKER_NATS_ACCOUNT",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE",
+}
+
+// loadBroker reads MACHINARCHY_BROKER_*. Production requires TLS to the broker
+// and refuses the in-process memory engine.
+func loadBroker(get func(string, ...string) string, environment Environment) (BrokerConfig, error) {
+	for old, replacement := range removedGatewayNATSKeys {
+		if get(old) != "" {
+			return BrokerConfig{}, fmt.Errorf("%s was renamed to %s; set MACHINARCHY_BROKER_ENGINE=nats and use the new names", old, replacement)
+		}
 	}
-	parsed, err := url.Parse(cfg.NATSURL)
-	if err != nil || (parsed.Scheme != "nats" && parsed.Scheme != "tls") || parsed.Host == "" {
-		return cfg, errors.New("MACHINARCHY_AGENT_GATEWAY_NATS_URL must be a nats:// or tls:// URL")
+	cfg := BrokerConfig{Engine: BrokerEngine(strings.ToLower(strings.TrimSpace(get("MACHINARCHY_BROKER_ENGINE"))))}
+	switch cfg.Engine {
+	case "":
+		return cfg, nil
+	case BrokerMemory:
+		if environment == Production {
+			return cfg, errors.New("MACHINARCHY_BROKER_ENGINE=memory is for development and tests only: commands are lost on restart and not shared between controllers")
+		}
+		return cfg, nil
+	case BrokerNATS:
+		return cfg, loadNATS(&cfg.NATS, get, environment)
+	case BrokerRabbitMQ:
+		return cfg, loadRabbitMQ(&cfg.RabbitMQ, get, environment)
+	default:
+		return cfg, fmt.Errorf("MACHINARCHY_BROKER_ENGINE must be 'nats', 'memory' or 'rabbitmq' (got: %q)", cfg.Engine)
+	}
+}
+
+func loadRabbitMQ(cfg *RabbitMQConfig, get func(string, ...string) string, environment Environment) error {
+	cfg.URL = strings.TrimSpace(get("MACHINARCHY_BROKER_RABBITMQ_URL"))
+	parsed, err := url.Parse(cfg.URL)
+	if err != nil || (parsed.Scheme != "amqp" && parsed.Scheme != "amqps") || parsed.Host == "" {
+		return errors.New("MACHINARCHY_BROKER_RABBITMQ_URL must be an amqp:// or amqps:// URL")
 	}
 	if parsed.User != nil {
-		return cfg, errors.New("MACHINARCHY_AGENT_GATEWAY_NATS_URL must not embed credentials; use MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE")
+		return errors.New("MACHINARCHY_BROKER_RABBITMQ_URL must not embed credentials")
 	}
-	cfg.NATSCredentialsFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE"))
-	cfg.NATSCAFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_NATS_CA_FILE"))
-	cfg.NATSCertFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_NATS_CERT_FILE"))
-	cfg.NATSKeyFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_NATS_KEY_FILE"))
-	if (cfg.NATSCertFile == "") != (cfg.NATSKeyFile == "") {
-		return cfg, errors.New("MACHINARCHY_AGENT_GATEWAY_NATS_CERT_FILE and _KEY_FILE must be set together")
+	cfg.CAFile = strings.TrimSpace(get("MACHINARCHY_BROKER_RABBITMQ_CA_FILE"))
+	if environment == Production && parsed.Scheme != "amqps" {
+		return errors.New("production requires TLS to RabbitMQ: use an amqps:// URL")
 	}
-	if environment == Production && parsed.Scheme != "tls" && cfg.NATSCAFile == "" {
-		return cfg, errors.New("production requires TLS to NATS: use a tls:// URL or set MACHINARCHY_AGENT_GATEWAY_NATS_CA_FILE")
+	return nil
+}
+
+func loadNATS(cfg *NATSConfig, get func(string, ...string) string, environment Environment) error {
+	cfg.URL = strings.TrimSpace(get("MACHINARCHY_BROKER_NATS_URL"))
+	parsed, err := url.Parse(cfg.URL)
+	if err != nil || (parsed.Scheme != "nats" && parsed.Scheme != "tls") || parsed.Host == "" {
+		return errors.New("MACHINARCHY_BROKER_NATS_URL must be a nats:// or tls:// URL")
+	}
+	if parsed.User != nil {
+		return errors.New("MACHINARCHY_BROKER_NATS_URL must not embed credentials; use MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE")
+	}
+	cfg.CredentialsFile = strings.TrimSpace(get("MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE"))
+	cfg.CAFile = strings.TrimSpace(get("MACHINARCHY_BROKER_NATS_CA_FILE"))
+	cfg.CertFile = strings.TrimSpace(get("MACHINARCHY_BROKER_NATS_CERT_FILE"))
+	cfg.KeyFile = strings.TrimSpace(get("MACHINARCHY_BROKER_NATS_KEY_FILE"))
+	if (cfg.CertFile == "") != (cfg.KeyFile == "") {
+		return errors.New("MACHINARCHY_BROKER_NATS_CERT_FILE and _KEY_FILE must be set together")
+	}
+	if environment == Production && parsed.Scheme != "tls" && cfg.CAFile == "" {
+		return errors.New("production requires TLS to NATS: use a tls:// URL or set MACHINARCHY_BROKER_NATS_CA_FILE")
+	}
+	return nil
+}
+
+// loadAgentGateway reads MACHINARCHY_AGENT_GATEWAY_* and the broker. All key
+// material comes from 0600 files.
+func loadAgentGateway(get func(string, ...string) string, environment Environment) (AgentGatewayConfig, error) {
+	var cfg AgentGatewayConfig
+	var err error
+	if cfg.Broker, err = loadBroker(get, environment); err != nil {
+		return cfg, err
+	}
+	if !cfg.Enabled() {
+		return cfg, nil
 	}
 	if err := loadAgentSigner(&cfg, get, environment); err != nil {
 		return cfg, err
@@ -1046,8 +1143,10 @@ func loadAgentGateway(get func(string, ...string) string, environment Environmen
 	if cfg.Heartbeat < 5*time.Second || cfg.Heartbeat*2 > cfg.LeaseTTL {
 		return cfg, errors.New("MACHINARCHY_AGENT_GATEWAY_HEARTBEAT must be at least 5s and at most half the lease TTL")
 	}
-	if err := loadAgentNATSIssuer(&cfg, get, environment); err != nil {
-		return cfg, err
+	if cfg.Broker.Engine == BrokerNATS {
+		if err := loadAgentNATSIssuer(&cfg, get, environment); err != nil {
+			return cfg, err
+		}
 	}
 	if err := loadAgentGRPC(&cfg, get, environment); err != nil {
 		return cfg, err
@@ -1102,34 +1201,34 @@ func loadAgentSigner(cfg *AgentGatewayConfig, get func(string, ...string) string
 }
 
 func loadAgentNATSIssuer(cfg *AgentGatewayConfig, get func(string, ...string) string, environment Environment) error {
-	cfg.NATSAccount = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT"))
-	keyFile := strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE"))
-	if cfg.NATSAccount == "" && keyFile == "" {
+	cfg.Broker.NATS.Account = strings.TrimSpace(get("MACHINARCHY_BROKER_NATS_ACCOUNT"))
+	keyFile := strings.TrimSpace(get("MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE"))
+	if cfg.Broker.NATS.Account == "" && keyFile == "" {
 		if environment == Production {
-			return errors.New("production requires per-agent NATS credentials: set MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT and _NATS_ACCOUNT_SIGNING_KEY_FILE (see docs/operations.md#agent-gateway)")
+			return errors.New("production requires per-agent NATS credentials: set MACHINARCHY_BROKER_NATS_ACCOUNT and MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE (see docs/operations.md#agent-gateway)")
 		}
 		return nil
 	}
-	if cfg.NATSAccount == "" || keyFile == "" {
-		return errors.New("MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT and _NATS_ACCOUNT_SIGNING_KEY_FILE must be set together")
+	if cfg.Broker.NATS.Account == "" || keyFile == "" {
+		return errors.New("MACHINARCHY_BROKER_NATS_ACCOUNT and _NATS_ACCOUNT_SIGNING_KEY_FILE must be set together")
 	}
-	if !nkeys.IsValidPublicAccountKey(cfg.NATSAccount) {
-		return errors.New("MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT must be a NATS account public key (starting with A)")
+	if !nkeys.IsValidPublicAccountKey(cfg.Broker.NATS.Account) {
+		return errors.New("MACHINARCHY_BROKER_NATS_ACCOUNT must be a NATS account public key (starting with A)")
 	}
-	seed, err := readSecretFile(keyFile, "MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE")
+	seed, err := readSecretFile(keyFile, "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE")
 	if err != nil {
 		return err
 	}
 	seed = []byte(strings.TrimSpace(string(seed)))
 	signer, err := nkeys.FromSeed(seed)
 	if err != nil {
-		return errors.New("MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE must hold an account nkey seed (starting with SA)")
+		return errors.New("MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE must hold an account nkey seed (starting with SA)")
 	}
 	if public, err := signer.PublicKey(); err != nil || !nkeys.IsValidPublicAccountKey(public) {
-		return errors.New("MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE must hold an account nkey seed (starting with SA)")
+		return errors.New("MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE must hold an account nkey seed (starting with SA)")
 	}
 	signer.Wipe()
-	cfg.NATSAccountSigningKey = seed
+	cfg.Broker.NATS.AccountSigningKey = seed
 	if cfg.AgentJWTTTL, err = parseDurationBounds(get("MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL", "1h"), "MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL", false); err != nil {
 		return err
 	}

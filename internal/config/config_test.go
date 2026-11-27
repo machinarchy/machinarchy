@@ -433,7 +433,8 @@ func TestLoadAgentGateway(t *testing.T) {
 	}
 
 	valid := map[string]string{
-		"MACHINARCHY_AGENT_GATEWAY_NATS_URL":              "nats://127.0.0.1:4222",
+		"MACHINARCHY_BROKER_ENGINE":                       "nats",
+		"MACHINARCHY_BROKER_NATS_URL":                     "nats://127.0.0.1:4222",
 		"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE":      seed,
 		"MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE": token,
 	}
@@ -442,14 +443,14 @@ func TestLoadAgentGateway(t *testing.T) {
 		ok       bool
 	}{
 		"valid":              {nil, true},
-		"bad scheme":         {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_URL": "http://x:4222"}, false},
-		"credentials in url": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_URL": "nats://u:p@x:4222"}, false},
+		"bad scheme":         {map[string]string{"MACHINARCHY_BROKER_NATS_URL": "http://x:4222"}, false},
+		"credentials in url": {map[string]string{"MACHINARCHY_BROKER_NATS_URL": "nats://u:p@x:4222"}, false},
 		"no key file":        {map[string]string{"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE": ""}, true},
 		"world-readable key": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE": open}, false},
 		"short token":        {map[string]string{"MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE": short}, false},
 		"no shared token":    {map[string]string{"MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE": ""}, true},
 		"heartbeat too long": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT": "40s"}, false},
-		"cert without key":   {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_CERT_FILE": "/c"}, false},
+		"cert without key":   {map[string]string{"MACHINARCHY_BROKER_NATS_CERT_FILE": "/c"}, false},
 		"custom lease":       {map[string]string{"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL": "2m", "MACHINARCHY_AGENT_GATEWAY_HEARTBEAT": "30s"}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -485,7 +486,7 @@ func TestLoadAgentGateway(t *testing.T) {
 		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "TLS") {
 			t.Fatalf("plain NATS in production: %v", err)
 		}
-		t.Setenv("MACHINARCHY_AGENT_GATEWAY_NATS_URL", "tls://nats.example:4222")
+		t.Setenv("MACHINARCHY_BROKER_NATS_URL", "tls://nats.example:4222")
 		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "development only") {
 			t.Fatalf("shared enrolment token in production: %v", err)
 		}
@@ -494,14 +495,14 @@ func TestLoadAgentGateway(t *testing.T) {
 			t.Fatalf("production without NATS account settings: %v", err)
 		}
 		account, signingSeed := natsAccountKeys(t)
-		t.Setenv("MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT", account)
-		t.Setenv("MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE", write("prod-signing", signingSeed, 0o600))
+		t.Setenv("MACHINARCHY_BROKER_NATS_ACCOUNT", account)
+		t.Setenv("MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE", write("prod-signing", signingSeed, 0o600))
 		cfg, err := Load()
 		if err != nil {
 			t.Fatalf("tls:// with NATS account settings in production: %v", err)
 		}
-		if cfg.AgentGateway.NATSAccount != account || cfg.AgentGateway.AgentJWTTTL != time.Hour {
-			t.Fatalf("issuer settings = %q %s", cfg.AgentGateway.NATSAccount, cfg.AgentGateway.AgentJWTTTL)
+		if cfg.AgentGateway.Broker.NATS.Account != account || cfg.AgentGateway.AgentJWTTTL != time.Hour {
+			t.Fatalf("issuer settings = %q %s", cfg.AgentGateway.Broker.NATS.Account, cfg.AgentGateway.AgentJWTTTL)
 		}
 	})
 
@@ -516,15 +517,15 @@ func TestLoadAgentGateway(t *testing.T) {
 		override map[string]string
 		ok       bool
 	}{
-		"issuer":                {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT": account, "MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": signing}, true},
-		"account without key":   {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT": account}, false},
-		"key without account":   {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": signing}, false},
-		"not an account key":    {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT": "UABC", "MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": signing}, false},
-		"user seed as signer":   {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT": account, "MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": write("user-seed", string(userSeed), 0o600)}, false},
-		"world-readable signer": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT": account, "MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": write("open-signing", signingSeed, 0o644)}, false},
-		"jwt ttl too short":     {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT": account, "MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": signing, "MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL": "1m"}, false},
-		"jwt ttl too long":      {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT": account, "MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": signing, "MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL": "48h"}, false},
-		"jwt ttl custom":        {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT": account, "MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": signing, "MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL": "10m"}, true},
+		"issuer":                {map[string]string{"MACHINARCHY_BROKER_NATS_ACCOUNT": account, "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE": signing}, true},
+		"account without key":   {map[string]string{"MACHINARCHY_BROKER_NATS_ACCOUNT": account}, false},
+		"key without account":   {map[string]string{"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE": signing}, false},
+		"not an account key":    {map[string]string{"MACHINARCHY_BROKER_NATS_ACCOUNT": "UABC", "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE": signing}, false},
+		"user seed as signer":   {map[string]string{"MACHINARCHY_BROKER_NATS_ACCOUNT": account, "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE": write("user-seed", string(userSeed), 0o600)}, false},
+		"world-readable signer": {map[string]string{"MACHINARCHY_BROKER_NATS_ACCOUNT": account, "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE": write("open-signing", signingSeed, 0o644)}, false},
+		"jwt ttl too short":     {map[string]string{"MACHINARCHY_BROKER_NATS_ACCOUNT": account, "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE": signing, "MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL": "1m"}, false},
+		"jwt ttl too long":      {map[string]string{"MACHINARCHY_BROKER_NATS_ACCOUNT": account, "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE": signing, "MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL": "48h"}, false},
+		"jwt ttl custom":        {map[string]string{"MACHINARCHY_BROKER_NATS_ACCOUNT": account, "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE": signing, "MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL": "10m"}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			setCommonEnv(t)
@@ -538,7 +539,7 @@ func TestLoadAgentGateway(t *testing.T) {
 			if (err == nil) != tc.ok {
 				t.Fatalf("Load() error = %v, want ok=%v", err, tc.ok)
 			}
-			if tc.ok && (cfg.AgentGateway.NATSAccount != account || len(cfg.AgentGateway.NATSAccountSigningKey) == 0) {
+			if tc.ok && (cfg.AgentGateway.Broker.NATS.Account != account || len(cfg.AgentGateway.Broker.NATS.AccountSigningKey) == 0) {
 				t.Fatalf("issuer settings missing: %+v", cfg.AgentGateway)
 			}
 		})
@@ -799,7 +800,8 @@ func TestLoadAgentGatewayGRPC(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := map[string]string{
-		"MACHINARCHY_AGENT_GATEWAY_NATS_URL":              "nats://127.0.0.1:4222",
+		"MACHINARCHY_BROKER_ENGINE":                       "nats",
+		"MACHINARCHY_BROKER_NATS_URL":                     "nats://127.0.0.1:4222",
 		"MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE": token,
 	}
 	for name, tc := range map[string]struct {
@@ -929,4 +931,51 @@ func TestLoadMail(t *testing.T) {
 			t.Fatalf("loopback none: %+v, %v", cfg.Mail, err)
 		}
 	})
+}
+
+func TestLoadBrokerEngine(t *testing.T) {
+	for name, tc := range map[string]struct {
+		env     map[string]string
+		prod    bool
+		wantErr string // empty: must load
+	}{
+		"no engine, gateway off":     {nil, false, ""},
+		"memory in development":      {map[string]string{"MACHINARCHY_BROKER_ENGINE": "memory"}, false, ""},
+		"memory in production":       {map[string]string{"MACHINARCHY_BROKER_ENGINE": "memory"}, true, "development and tests only"},
+		"unknown engine":             {map[string]string{"MACHINARCHY_BROKER_ENGINE": "kafka"}, false, "must be 'nats'"},
+		"engine is case-insensitive": {map[string]string{"MACHINARCHY_BROKER_ENGINE": "MEMORY"}, false, ""},
+		"nats without url":           {map[string]string{"MACHINARCHY_BROKER_ENGINE": "nats"}, false, "MACHINARCHY_BROKER_NATS_URL"},
+		"rabbitmq":                   {map[string]string{"MACHINARCHY_BROKER_ENGINE": "rabbitmq", "MACHINARCHY_BROKER_RABBITMQ_URL": "amqp://mq:5672"}, false, ""},
+		"rabbitmq without url":       {map[string]string{"MACHINARCHY_BROKER_ENGINE": "rabbitmq"}, false, "amqp:// or amqps://"},
+		"rabbitmq bad scheme":        {map[string]string{"MACHINARCHY_BROKER_ENGINE": "rabbitmq", "MACHINARCHY_BROKER_RABBITMQ_URL": "http://mq"}, false, "amqp:// or amqps://"},
+		"rabbitmq credentials":       {map[string]string{"MACHINARCHY_BROKER_ENGINE": "rabbitmq", "MACHINARCHY_BROKER_RABBITMQ_URL": "amqp://u:p@mq"}, false, "must not embed credentials"},
+		"rabbitmq plain in prod":     {map[string]string{"MACHINARCHY_BROKER_ENGINE": "rabbitmq", "MACHINARCHY_BROKER_RABBITMQ_URL": "amqp://mq"}, true, "amqps://"},
+		"old nats url refused": {map[string]string{"MACHINARCHY_BROKER_ENGINE": "nats", "MACHINARCHY_BROKER_NATS_URL": "nats://x:4222",
+			"MACHINARCHY_AGENT_GATEWAY_NATS_URL": "nats://x:4222"}, false, "was renamed to MACHINARCHY_BROKER_NATS_URL"},
+		"old name refused without engine": {map[string]string{"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT": "A"}, false, "was renamed to MACHINARCHY_BROKER_NATS_ACCOUNT"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setCommonEnv(t)
+			if tc.prod {
+				t.Setenv("MACHINARCHY_ENVIRONMENT", "production")
+				t.Setenv("MACHINARCHY_ENCRYPTION_SECRET", "abcdef0123456789abcdef0123456789")
+			}
+			for k, v := range tc.env {
+				t.Setenv(k, v)
+			}
+			cfg, err := Load()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("Load() = %v", err)
+				}
+				if want := tc.env["MACHINARCHY_BROKER_ENGINE"] != ""; cfg.AgentGateway.Enabled() != want {
+					t.Fatalf("Enabled() = %v, want %v", cfg.AgentGateway.Enabled(), want)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("Load() error = %v, want it to contain %q", err, tc.wantErr)
+			}
+		})
+	}
 }

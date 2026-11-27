@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-11-27 — Broker engine switch `MACHINARCHY_BROKER_ENGINE` (branch ai/p9-grpc-transport-move)
+
+- **Why:** brokers are a pluggable family like `store`; the engine is chosen by env, not hardcoded to NATS.
+- **Config (breaking):** the gateway is on when `MACHINARCHY_BROKER_ENGINE` is set (`nats`, `rabbitmq`, `memory`; empty = off, which replaces "off unless the NATS URL is set"). `MACHINARCHY_AGENT_GATEWAY_NATS_*` is renamed `MACHINARCHY_BROKER_NATS_*`; the old names are refused at startup with the new name. New `MACHINARCHY_BROKER_RABBITMQ_URL` and `_CA_FILE`. Production: `memory` refused, NATS needs TLS and per-agent credentials (as before), RabbitMQ needs `amqps://`. Gateway-level settings (`MACHINARCHY_AGENT_GATEWAY_*` enrolment, signing key, lease, heartbeat, gRPC, `AGENT_JWT_TTL`) are unchanged.
+- **Code:** `internal/bootstrap/broker.go` builds the engine. `natsjwt.go` moved to `internal/broker/nats` as `Issuer` (with `ControllerPermissions`); the gateway no longer knows NATS and uses the optional `broker.CredentialIssuer` interface (`Config.NATSIssuer` removed). `internal/testutil/natstest` moved to `internal/broker/nats/natstest`. `deployments/nats/generate` prints the new names. Docs: `.env.example`, `docs/operations.md`, `docs/runbook.md`, `docs/architecture.md`.
+- **Limitations:** the `NATSUserJWT` wire field keeps its name (protocol change is separate); RabbitMQ has no per-agent credentials and its dedupe is per process (existing adapter limits); not tested against a live RabbitMQ server here. Rollout: operators must rename env vars and set the engine before upgrading.
+- **Checks run:** `go build`, `go vet ./...`, golangci-lint `./...` (0 issues), `go test -race -count=1 ./...` (full repo), `go test ./test/e2e`. Not run: Postgres contract, HA harness, vuln scan, live RabbitMQ.
+
 ## 2026-11-27 — Move the message bus to `internal/broker` (branch ai/p9-grpc-transport-move)
 
 - **Why:** brokers are a pluggable backend family like `store`, so they sit at the top level, not inside `agentgateway`.

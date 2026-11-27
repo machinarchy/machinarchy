@@ -181,15 +181,15 @@ func newFixture(t *testing.T) *fixture {
 
 // startFixture runs a gateway against url. controller carries the gateway's
 // NATS credentials, client those of the test's own connection.
-func startFixture(t *testing.T, url string, controller []nats.Option, issuer *NATSIssuer, client []nats.Option) *fixture {
+func startFixture(t *testing.T, url string, controller []nats.Option, issuer *natsbus.Issuer, client []nats.Option) *fixture {
 	t.Helper()
 	store := newMemStore()
-	natsBus, err := natsbus.New(natsbus.Config{URL: url, Options: controller})
+	natsBus, err := natsbus.New(natsbus.Config{URL: url, Options: controller, Issuer: issuer})
 	if err != nil {
 		t.Fatal(err)
 	}
 	gateway, err := New(store, Config{Broker: natsBus, Signer: key(1), EnrollmentToken: enrollmentToken,
-		LeaseTTL: 20 * time.Second, Heartbeat: 5 * time.Second, Registerer: prometheus.NewRegistry(), NATSIssuer: issuer})
+		LeaseTTL: 20 * time.Second, Heartbeat: 5 * time.Second, Registerer: prometheus.NewRegistry()})
 	if err != nil {
 		t.Fatal(err)
 	}

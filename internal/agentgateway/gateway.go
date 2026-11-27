@@ -37,9 +37,6 @@ type Config struct {
 	ConnectTimeout  time.Duration
 	Logger          *slog.Logger
 	Registerer      prometheus.Registerer
-	// NATSIssuer, when set, gives every enrolled agent its own NATS user JWT
-	// in register and renew responses (operator mode).
-	NATSIssuer *NATSIssuer
 }
 
 // Defaults applied by New when a field is zero.
@@ -120,11 +117,8 @@ func New(store Store, cfg Config) (*Gateway, error) {
 	if cfg.ConnectTimeout <= 0 {
 		cfg.ConnectTimeout = 5 * time.Second
 	}
-	if cfg.NATSIssuer != nil {
-		if cfg.NATSIssuer.TTL == 0 {
-			cfg.NATSIssuer.TTL = DefaultAgentJWTTTL
-		}
-		if err := cfg.NATSIssuer.validate(cfg.Heartbeat); err != nil {
+	if issuer, ok := cfg.Broker.(broker.CredentialIssuer); ok {
+		if err := issuer.ValidateHeartbeat(cfg.Heartbeat); err != nil {
 			return nil, err
 		}
 	}
@@ -270,10 +264,11 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte) []byte {
 // natsCredential returns the agent's NATS user JWT, or "" when the gateway
 // does not issue them.
 func (g *Gateway) natsCredential(agentKey ed25519.PublicKey, agentID string, now time.Time) (string, error) {
-	if g.cfg.NATSIssuer == nil {
+	issuer, ok := g.cfg.Broker.(broker.CredentialIssuer)
+	if !ok {
 		return "", nil
 	}
-	return g.cfg.NATSIssuer.mint(agentKey, agentID, now)
+	return issuer.IssueAgentCredential(agentKey, agentID, now)
 }
 
 // provision creates the agent's durable command queue (M-6).

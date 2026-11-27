@@ -41,8 +41,8 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/testutil/natstest"
+	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
+	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 )
 
@@ -498,7 +498,7 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 	}
 
 	ns := natstest.Start(t)
-	controllerCreds := ns.ControllerCredentials(t, agentgateway.ControllerPermissions())
+	controllerCreds := ns.ControllerCredentials(t, natsbus.ControllerPermissions())
 	signer := ns.SignerFile(t)
 	seed := make([]byte, 32)
 	if _, err := rand.Read(seed); err != nil {
@@ -537,11 +537,12 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 		topo.cm = append(topo.cm, &process{name: fmt.Sprintf("cm-%d", i+1), binary: cmBinary, dir: work,
 			env: append(append([]string{}, common...),
 				fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
-				"MACHINARCHY_AGENT_GATEWAY_NATS_URL="+proxy.URL(),
+				"MACHINARCHY_BROKER_ENGINE=nats",
+				"MACHINARCHY_BROKER_NATS_URL="+proxy.URL(),
 				"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE="+keyFile,
-				"MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE="+controllerCreds,
-				"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT="+ns.Account,
-				"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE="+signer,
+				"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE="+controllerCreds,
+				"MACHINARCHY_BROKER_NATS_ACCOUNT="+ns.Account,
+				"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE="+signer,
 				"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=20s",
 				"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
 			)})
