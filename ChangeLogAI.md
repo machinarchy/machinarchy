@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-11-28 — L3 verification of the broker moves (10.3; branch ai/p9-grpc-transport-move)
+
+- **Why:** the 9.1 move and the broker commits had not been run against Postgres, the HA harness, the vuln scan or the real agent binary.
+- **Result:** no regression found, no code change. Postgres contract (`scripts/db/test-postgres.sh`, `./internal/store/...`) passes; `TestRealAgentBinaryAgainstGateway` passes with an agent built from `../machinarchy-agent` (branch ai/protocol-auto-tag, dirty `AGENTS.md`); `make vuln` reports no unaccepted vulnerabilities.
+- **Known failure, not caused by these commits:** `MACHINARCHY_HA=1 go test ./test/ha/` fails at startup (`TestHighAvailability`): the harness starts agents with `MACHINARCHY_AGENT_NATS_URL`, `_CREDENTIALS_FILE` and `MACHINARCHY_AGENT_NAME`, which the current agent rejects (agent NATS transport was removed; agents are gateway-only, ADR-059). The harness has used these settings since the initial commit; a32aa94 only renamed imports. Fixing it means rewriting the harness to enrol agents through the gateway: a new step, not done.
+- **Checks run:** the three passing runs above. Not run: full race suite, lint (no code changed).
+
 ## 2026-11-28 — RabbitMQ adapter run against a live server (10.2; branch ai/p9-grpc-transport-move)
 
 - **Why:** the adapter had only ever skipped its contract tests (no server).
