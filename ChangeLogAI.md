@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-11-27 — `run` uses the `default` env when none is chosen (F9; branch ai/p8-cli-scorecard-fixes)
+
+- **Why:** owner decision: like the Kubernetes default namespace, a run with no env chosen must not go ahead in "no env" (scorecard F9). Every workspace already has a `default` env.
+- **Change:** `activeEnv` (`internal/cli/commands/runexec.go`) resolves an empty env to the server's `default`; `--env any` stays the explicit unscoped choice; a server without `default` keeps the old behaviour. Affects `run`, `run --again`/retry and `--cancel` scope. Test `TestRunUsesDefaultEnvWhenNoneChosen`. Docs: `docs/cli/commands.md`, `M7-review.md` (F7.3-1..3 were already fixed in 5328ee2).
+- **Limitation:** hosts in other envs need `--env NAME` or `--env any`.
+- **Checks run:** `go test -race ./internal/cli/...`, `go vet`, golangci-lint on `./internal/cli/...`. Not run: Postgres contract, e2e, vuln.
+
 ## 2026-11-27 — Beta release baseline 0.0.4 (branch ai/beta-manifest-baseline)
 
 - **Why:** `.github/release-please/manifest.beta.json` was `{}`, so Release Please had no baseline on `beta` and opened "chore(beta): release 0.0.3" (PR 21, closed unmerged) from the whole history. It now matches the stable manifest (`0.0.4`), so the next beta should be `0.0.5-beta.1`.

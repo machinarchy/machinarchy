@@ -94,11 +94,27 @@ func (e envIndex) guarded(f *cli.Factory, name string) bool {
 // nameOf is the env name of an env ID, "" for none.
 func (e envIndex) nameOf(id int) string { return e.byID[id] }
 
-// activeEnv resolves --env (or the saved default) to the env's name; "" for
-// no scope.
+// defaultEnvName is the env every workspace has and runs use when none is chosen.
+const defaultEnvName = "default"
+
+// activeEnv resolves --env (or the saved default) to the env's name; with
+// nothing chosen it is "default"; "any" or a server without one gives "" (no
+// scope).
 func activeEnv(ctx context.Context, f *cli.Factory, client api.Client, index envIndex) (name string, id int, err error) {
 	text := strings.TrimSpace(f.Config().Environment())
-	if text == "" || strings.EqualFold(text, target.AnyEnv) {
+	if strings.EqualFold(text, target.AnyEnv) {
+		return "", 0, nil
+	}
+	if text == "" {
+		// Nothing chosen: work in the server's "default" env (like the
+		// Kubernetes default namespace) rather than silently in no env (F9).
+		// A server without one (older) keeps the unscoped behavior.
+		for id, envName := range index.byID {
+			if strings.EqualFold(envName, defaultEnvName) {
+				return envName, id, nil
+			}
+		}
+
 		return "", 0, nil
 	}
 	id, err = resolveEnvironment(ctx, client, text)

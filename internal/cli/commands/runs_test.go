@@ -159,6 +159,37 @@ func TestRunTargetsAndEnv(t *testing.T) {
 	}
 }
 
+// F9: with no env chosen, a run works in the server's "default" env instead of
+// silently in no env; --env any is the explicit way to leave it.
+func TestRunUsesDefaultEnvWhenNoneChosen(t *testing.T) {
+	hosts := append(fleet("web", 2, 3), fleet("stg", 2, 2)...)
+	newFake := func() *runFake {
+		fake := newRunFake(hosts...)
+		fake.envs = append(fake.envs, api.Environment{ID: 3, Name: "default"})
+
+		return fake
+	}
+
+	fake := newFake()
+	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
+	if got.code != 0 || fake.submits[0].Targets.Selector != "environment=default,tier=web" ||
+		!strings.Contains(got.stderr, "[test · default]") || strings.Contains(got.stderr, "no env") {
+		t.Fatalf("default env = %+v, submitted %+v", got, fake.submits)
+	}
+
+	// Hosts of another env are out of reach until the env is named.
+	fake = newFake()
+	if got := runCLI(t, fake, runCfg{}, "run", "--on", "stg-01", "--yes", "--", "uptime"); got.code != clierr.ExitNotFound || fake.submitCount() != 0 {
+		t.Fatalf("host outside default = %+v", got)
+	}
+
+	fake = newFake()
+	got = runCLI(t, fake, runCfg{}, "run", "--env", "any", "--on", "tier=stg", "--yes", "--", "uptime")
+	if got.code != 0 || fake.submits[0].Targets.Selector != "tier=stg" || !strings.Contains(got.stderr, "[test · none]") {
+		t.Fatalf("--env any = %+v, submitted %+v", got, fake.submits)
+	}
+}
+
 // O-22: more than 200 hosts is refused before anything is asked or sent.
 func TestRunRefusesMoreThan200Hosts(t *testing.T) {
 	fake := newRunFake(fleet("app", 201, 1)...)
