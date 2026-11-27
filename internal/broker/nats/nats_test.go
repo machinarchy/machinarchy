@@ -10,17 +10,17 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/agentgateway/bus/bustest"
-	natsbus "github.com/machinarchy/machinarchy/internal/agentgateway/bus/nats"
+	"github.com/machinarchy/machinarchy/internal/broker/brokertest"
+	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
 )
 
 func TestContract(t *testing.T) { runContract(t, true) }
 
-// TestContractViaBusNext consumes through Bus.Next, as the gateway does.
+// TestContractViaBusNext consumes through Broker.Next, as the gateway does.
 func TestContractViaBusNext(t *testing.T) { runContract(t, false) }
 
 func runContract(t *testing.T, independentConsumer bool) {
-	bustest.Run(t, func(t *testing.T) *bustest.Harness {
+	brokertest.Run(t, func(t *testing.T) *brokertest.Harness {
 		server, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: t.TempDir(), NoLog: true, NoSigs: true})
 		if err != nil {
 			t.Fatal(err)
@@ -43,9 +43,9 @@ func runContract(t *testing.T, independentConsumer bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h := &bustest.Harness{
-			Bus: b,
-			Next: func(agentID string, wait time.Duration) (bustest.Delivery, bool) {
+		h := &brokertest.Harness{
+			Broker: b,
+			Next: func(agentID string, wait time.Duration) (brokertest.Delivery, bool) {
 				name, err := agentv1.CommandConsumer(agentID)
 				if err != nil {
 					t.Fatal(err)
@@ -61,9 +61,9 @@ func runContract(t *testing.T, independentConsumer bool) {
 					t.Fatal(err)
 				}
 				for msg := range batch.Messages() {
-					return bustest.Delivery{Payload: msg.Data(), Ack: func() { _ = msg.Ack() }, Nack: func() { _ = msg.Nak() }}, true
+					return brokertest.Delivery{Payload: msg.Data(), Ack: func() { _ = msg.Ack() }, Nack: func() { _ = msg.Nak() }}, true
 				}
-				return bustest.Delivery{}, false
+				return brokertest.Delivery{}, false
 			},
 			SendResult: func(agentID string, payload []byte) {
 				subject, err := agentv1.ResultSubject(agentID)

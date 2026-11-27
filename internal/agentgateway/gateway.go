@@ -16,13 +16,13 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/agentgateway/bus"
+	"github.com/machinarchy/machinarchy/internal/broker"
 )
 
 // Config configures the gateway.
 type Config struct {
-	// Bus is the controller-internal command and result bus (ADR-059).
-	Bus bus.Bus
+	// Broker is the controller-internal command and result bus (ADR-059).
+	Broker broker.Broker
 	// Signer signs everything the gateway sends: a local Ed25519 key or a
 	// key held by a KMS provider (Phase 16 / K-phases). Agents pin its public
 	// key.
@@ -50,7 +50,7 @@ const (
 )
 
 // ErrUnavailable reports that the gateway is not connected or not running.
-var ErrUnavailable = bus.ErrUnavailable
+var ErrUnavailable = broker.ErrUnavailable
 
 // Gateway serves registration, lease renewal and results, and sends commands.
 type Gateway struct {
@@ -59,7 +59,7 @@ type Gateway struct {
 	logger  *slog.Logger
 	metrics *gatewayMetrics
 
-	bus bus.Bus
+	broker broker.Broker
 
 	results atomic.Pointer[ResultHandler]
 }
@@ -96,7 +96,7 @@ func (g *Gateway) signer() crypto.Signer {
 
 // New validates cfg and creates a Gateway; Start connects it.
 func New(store Store, cfg Config) (*Gateway, error) {
-	if store == nil || cfg.Bus == nil || cfg.Signer == nil {
+	if store == nil || cfg.Broker == nil || cfg.Signer == nil {
 		return nil, errors.New("agent gateway requires a store, a bus and an Ed25519 signer")
 	}
 	if public, ok := cfg.Signer.Public().(ed25519.PublicKey); !ok || len(public) != ed25519.PublicKeySize {
@@ -131,7 +131,7 @@ func New(store Store, cfg Config) (*Gateway, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	g := &Gateway{cfg: cfg, store: store, bus: cfg.Bus, logger: cfg.Logger.With("component", "agent-gateway"),
+	g := &Gateway{cfg: cfg, store: store, broker: cfg.Broker, logger: cfg.Logger.With("component", "agent-gateway"),
 		metrics: newMetrics(cfg.Registerer)}
 	return g, nil
 }
@@ -163,7 +163,7 @@ func newMetrics(registerer prometheus.Registerer) *gatewayMetrics {
 // Start serves registration, renewal and results over the bus until ctx
 // ends.
 func (g *Gateway) Start(ctx context.Context) error {
-	return g.bus.Serve(ctx, bus.Handlers{Register: g.handleRegister, Renew: g.handleRenew, Result: g.handleResult})
+	return g.broker.Serve(ctx, broker.Handlers{Register: g.handleRegister, Renew: g.handleRenew, Result: g.handleResult})
 }
 
 // ReadinessName names the gateway's readiness check.
@@ -171,7 +171,7 @@ func (g *Gateway) ReadinessName() string { return "agent-gateway" }
 
 // CheckReadiness reports whether the bus is serving.
 func (g *Gateway) CheckReadiness(context.Context) error {
-	if !g.bus.Ready() {
+	if !g.broker.Ready() {
 		return ErrUnavailable
 	}
 	return nil
@@ -280,7 +280,7 @@ func (g *Gateway) natsCredential(agentKey ed25519.PublicKey, agentID string, now
 func (g *Gateway) provision(agentID string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), g.cfg.ConnectTimeout)
 	defer cancel()
-	return g.bus.EnsureAgent(ctx, agentID)
+	return g.broker.EnsureAgent(ctx, agentID)
 }
 
 // keyFor returns a live agent's public key for signature checks.
@@ -380,7 +380,7 @@ func (g *Gateway) processResult(subjectAgentID string, data []byte) {
 }
 
 func (g *Gateway) send(ctx context.Context, agentID string, cmd agentv1.Command) error {
-	if !g.bus.Ready() {
+	if !g.broker.Ready() {
 		return ErrUnavailable
 	}
 	now := time.Now().UTC()
@@ -402,7 +402,7 @@ func (g *Gateway) CommandLifetime() time.Duration { return g.cfg.CommandLifetime
 // JetStream stored it; publishing the same command again within the
 // duplicate window is ignored by JetStream (ADR-057, M-7).
 func (g *Gateway) PublishCommand(ctx context.Context, cmd agentv1.Command) error {
-	if !g.bus.Ready() {
+	if !g.broker.Ready() {
 		return ErrUnavailable
 	}
 	cmd.ProtocolVersion = agentv1.ProtocolVersion
@@ -410,7 +410,7 @@ func (g *Gateway) PublishCommand(ctx context.Context, cmd agentv1.Command) error
 	if err != nil {
 		return err
 	}
-	err = g.bus.Publish(ctx, cmd.AgentID, cmd.CommandID, payload)
+	err = g.broker.Publish(ctx, cmd.AgentID, cmd.CommandID, payload)
 	outcome := "published"
 	if err != nil {
 		outcome = "error"

@@ -16,7 +16,7 @@ import (
 	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/agentgateway/bus"
+	"github.com/machinarchy/machinarchy/internal/broker"
 )
 
 const (
@@ -33,18 +33,18 @@ type Config struct {
 	Logger         *slog.Logger
 }
 
-// Bus is the NATS adapter.
-type Bus struct {
+// Broker is the NATS adapter.
+type Broker struct {
 	cfg       Config
 	logger    *slog.Logger
 	js        jetstream.JetStream
 	connected atomic.Bool
 }
 
-var _ bus.Bus = (*Bus)(nil)
+var _ broker.Broker = (*Broker)(nil)
 
 // New validates cfg.
-func New(cfg Config) (*Bus, error) {
+func New(cfg Config) (*Broker, error) {
 	if cfg.URL == "" {
 		return nil, errors.New("the NATS bus requires a URL")
 	}
@@ -54,15 +54,15 @@ func New(cfg Config) (*Bus, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &Bus{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway")}, nil
+	return &Broker{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway")}, nil
 }
 
 // Ready reports whether the connection is up and the stream provisioned.
-func (b *Bus) Ready() bool { return b.connected.Load() && b.js != nil }
+func (b *Broker) Ready() bool { return b.connected.Load() && b.js != nil }
 
 // Serve connects to NATS, provisions the command stream and serves until ctx
 // ends; it then drains the connection.
-func (b *Bus) Serve(ctx context.Context, h bus.Handlers) error {
+func (b *Broker) Serve(ctx context.Context, h broker.Handlers) error {
 	options := append([]natsgo.Option{natsgo.Name("machinarchy-agent-gateway"), natsgo.Timeout(b.cfg.ConnectTimeout),
 		natsgo.MaxReconnects(-1),
 		natsgo.DisconnectErrHandler(func(_ *natsgo.Conn, err error) {
@@ -151,9 +151,9 @@ func (b *Bus) Serve(ctx context.Context, h bus.Handlers) error {
 }
 
 // EnsureAgent creates the agent's durable pull consumer (M-6).
-func (b *Bus) EnsureAgent(ctx context.Context, agentID string) error {
+func (b *Broker) EnsureAgent(ctx context.Context, agentID string) error {
 	if b.js == nil {
-		return bus.ErrUnavailable
+		return broker.ErrUnavailable
 	}
 	subject, err := agentv1.CommandSubject(agentID)
 	if err != nil {
@@ -171,21 +171,21 @@ func (b *Bus) EnsureAgent(ctx context.Context, agentID string) error {
 }
 
 // Next pulls one command from the agent's durable consumer.
-func (b *Bus) Next(ctx context.Context, agentID string, wait time.Duration) (bus.Delivery, bool, error) {
+func (b *Broker) Next(ctx context.Context, agentID string, wait time.Duration) (broker.Delivery, bool, error) {
 	if !b.Ready() {
-		return bus.Delivery{}, false, bus.ErrUnavailable
+		return broker.Delivery{}, false, broker.ErrUnavailable
 	}
 	name, err := agentv1.CommandConsumer(agentID)
 	if err != nil {
-		return bus.Delivery{}, false, err
+		return broker.Delivery{}, false, err
 	}
 	consumer, err := b.js.Consumer(ctx, agentv1.CommandStream, name)
 	if err != nil {
-		return bus.Delivery{}, false, err
+		return broker.Delivery{}, false, err
 	}
 	batch, err := consumer.Fetch(1, jetstream.FetchMaxWait(wait))
 	if err != nil {
-		return bus.Delivery{}, false, err
+		return broker.Delivery{}, false, err
 	}
 	for msg := range batch.Messages() {
 		settle := func(settle func() error, what string) func() {
@@ -195,17 +195,17 @@ func (b *Bus) Next(ctx context.Context, agentID string, wait time.Duration) (bus
 				}
 			}
 		}
-		return bus.Delivery{Payload: msg.Data(), Ack: settle(msg.Ack, "ack"), Nack: settle(msg.Nak, "nack")}, true, nil
+		return broker.Delivery{Payload: msg.Data(), Ack: settle(msg.Ack, "ack"), Nack: settle(msg.Nak, "nack")}, true, nil
 	}
-	return bus.Delivery{}, false, batch.Error()
+	return broker.Delivery{}, false, batch.Error()
 }
 
 // Publish stores payload on the agent's subject with Nats-Msg-Id = msgID and
 // returns after the PubAck; publishing the same ID again within the duplicate
 // window is ignored by JetStream (ADR-057, M-7).
-func (b *Bus) Publish(ctx context.Context, agentID, msgID string, payload []byte) error {
+func (b *Broker) Publish(ctx context.Context, agentID, msgID string, payload []byte) error {
 	if !b.Ready() {
-		return bus.ErrUnavailable
+		return broker.ErrUnavailable
 	}
 	subject, err := agentv1.CommandSubject(agentID)
 	if err != nil {

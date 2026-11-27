@@ -1,5 +1,5 @@
-// Package bustest is the contract every bus adapter must pass (ADR-059).
-package bustest
+// Package brokertest is the contract every bus adapter must pass (ADR-059).
+package brokertest
 
 import (
 	"bytes"
@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway/bus"
+	"github.com/machinarchy/machinarchy/internal/broker"
 )
 
 // Delivery is one command seen by an agent-side consumer.
@@ -20,9 +20,9 @@ type Delivery struct {
 
 // Harness adapts one adapter to the suite. The suite owns Serve.
 type Harness struct {
-	Bus bus.Bus
+	Broker broker.Broker
 	// Next pulls the agent's next command, or reports false after wait. When
-	// nil the suite uses Bus.Next, which the gateway streams to agents.
+	// nil the suite uses Broker.Next, which the gateway streams to agents.
 	Next func(agentID string, wait time.Duration) (Delivery, bool)
 	// SendResult makes the transport deliver payload as sent by agentID.
 	SendResult func(agentID string, payload []byte)
@@ -42,11 +42,11 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 	start := func(t *testing.T) (*Harness, *results) {
 		t.Helper()
 		h := newHarness(t)
-		if h.Next == nil { // consume through the adapter's own Bus.Next
+		if h.Next == nil { // consume through the adapter's own Broker.Next
 			h.Next = func(agentID string, wait time.Duration) (Delivery, bool) {
-				d, ok, err := h.Bus.Next(context.Background(), agentID, wait)
+				d, ok, err := h.Broker.Next(context.Background(), agentID, wait)
 				if err != nil {
-					t.Fatalf("Bus.Next(%s): %v", agentID, err)
+					t.Fatalf("Broker.Next(%s): %v", agentID, err)
 				}
 				return Delivery{Payload: d.Payload, Ack: d.Ack, Nack: d.Nack}, ok
 			}
@@ -55,7 +55,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func() {
-			done <- h.Bus.Serve(ctx, bus.Handlers{Result: func(_ context.Context, agentID string, payload []byte) {
+			done <- h.Broker.Serve(ctx, broker.Handlers{Result: func(_ context.Context, agentID string, payload []byte) {
 				got.mu.Lock()
 				got.list = append(got.list, agentID+":"+string(payload))
 				got.mu.Unlock()
@@ -68,7 +68,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 			}
 		})
 		deadline := time.Now().Add(10 * time.Second)
-		for !h.Bus.Ready() {
+		for !h.Broker.Ready() {
 			if time.Now().After(deadline) {
 				t.Fatal("bus not ready")
 			}
@@ -79,7 +79,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 	ctx := context.Background()
 	publish := func(t *testing.T, h *Harness, agent, id, body string) {
 		t.Helper()
-		if err := h.Bus.Publish(ctx, agent, id, []byte(body)); err != nil {
+		if err := h.Broker.Publish(ctx, agent, id, []byte(body)); err != nil {
 			t.Fatalf("publish %s: %v", id, err)
 		}
 	}
@@ -103,13 +103,13 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 
 	t.Run("ready after serve", func(t *testing.T) {
 		h, _ := start(t)
-		if !h.Bus.Ready() {
+		if !h.Broker.Ready() {
 			t.Fatal("not ready")
 		}
 	})
 	t.Run("queue holds commands while the agent is away and keeps order", func(t *testing.T) {
 		h, _ := start(t)
-		if err := h.Bus.EnsureAgent(ctx, "agent-a"); err != nil {
+		if err := h.Broker.EnsureAgent(ctx, "agent-a"); err != nil {
 			t.Fatal(err)
 		}
 		publish(t, h, "agent-a", "c1", "one")
@@ -123,7 +123,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 	t.Run("an agent never receives another agent's commands", func(t *testing.T) {
 		h, _ := start(t)
 		for _, id := range []string{"agent-a", "agent-b"} {
-			if err := h.Bus.EnsureAgent(ctx, id); err != nil {
+			if err := h.Broker.EnsureAgent(ctx, id); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -133,7 +133,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 	})
 	t.Run("publishing the same message ID twice stores it once", func(t *testing.T) {
 		h, _ := start(t)
-		if err := h.Bus.EnsureAgent(ctx, "agent-a"); err != nil {
+		if err := h.Broker.EnsureAgent(ctx, "agent-a"); err != nil {
 			t.Fatal(err)
 		}
 		publish(t, h, "agent-a", "same", "once")
@@ -143,7 +143,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 	})
 	t.Run("a rejected command is redelivered, an acknowledged one is not", func(t *testing.T) {
 		h, _ := start(t)
-		if err := h.Bus.EnsureAgent(ctx, "agent-a"); err != nil {
+		if err := h.Broker.EnsureAgent(ctx, "agent-a"); err != nil {
 			t.Fatal(err)
 		}
 		publish(t, h, "agent-a", "c1", "first")
@@ -158,7 +158,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 		if !h.RedeliversOnTimeout {
 			t.Skip("adapter ack wait is fixed at 30s")
 		}
-		if err := h.Bus.EnsureAgent(ctx, "agent-a"); err != nil {
+		if err := h.Broker.EnsureAgent(ctx, "agent-a"); err != nil {
 			t.Fatal(err)
 		}
 		publish(t, h, "agent-a", "c1", "lost")

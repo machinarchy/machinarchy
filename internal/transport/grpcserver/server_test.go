@@ -21,7 +21,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/agentgateway/bus/memory"
+	"github.com/machinarchy/machinarchy/internal/broker/memory"
 	"github.com/machinarchy/machinarchy/internal/transport/grpcserver"
 )
 
@@ -153,7 +153,7 @@ func newEnv(t *testing.T, mutate func(*grpcserver.Config)) *env {
 	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	st := newStore()
 	signer := seedKey(1)
-	gw, err := agentgateway.New(st, agentgateway.Config{Bus: memory.New(), Signer: signer, EnrollmentToken: sharedToken,
+	gw, err := agentgateway.New(st, agentgateway.Config{Broker: memory.New(), Signer: signer, EnrollmentToken: sharedToken,
 		LeaseTTL: 20 * time.Second, Heartbeat: 5 * time.Second, Logger: logger, Registerer: prometheus.NewRegistry()})
 	if err != nil {
 		t.Fatal(err)

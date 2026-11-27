@@ -1,5 +1,5 @@
 // Package memory is an in-process bus for tests and for checking the shared
-// contract (bustest). It is not durable across restarts.
+// contract (brokertest). It is not durable across restarts.
 package memory
 
 import (
@@ -7,11 +7,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway/bus"
+	"github.com/machinarchy/machinarchy/internal/broker"
 )
 
 // Delivery is one command handed to a consumer.
-type Delivery = bus.Delivery
+type Delivery = broker.Delivery
 
 type entry struct {
 	id      string
@@ -24,24 +24,24 @@ type queue struct {
 	seen     map[string]bool
 }
 
-// Bus implements bus.Bus in memory.
-type Bus struct {
+// Broker implements broker.Broker in memory.
+type Broker struct {
 	// AckWait redelivers an unacknowledged command; zero disables it.
 	AckWait time.Duration
 
 	mu     sync.Mutex
 	cond   chan struct{}
 	queues map[string]*queue
-	h      bus.Handlers
+	h      broker.Handlers
 	ready  bool
 }
 
-var _ bus.Bus = (*Bus)(nil)
+var _ broker.Broker = (*Broker)(nil)
 
 // New returns a bus that is ready once Serve runs.
-func New() *Bus { return &Bus{cond: make(chan struct{}, 1), queues: map[string]*queue{}} }
+func New() *Broker { return &Broker{cond: make(chan struct{}, 1), queues: map[string]*queue{}} }
 
-func (b *Bus) queue(agentID string) *queue {
+func (b *Broker) queue(agentID string) *queue {
 	q := b.queues[agentID]
 	if q == nil {
 		q = &queue{inflight: map[*entry]*time.Timer{}, seen: map[string]bool{}}
@@ -51,7 +51,7 @@ func (b *Bus) queue(agentID string) *queue {
 }
 
 // Serve marks the bus ready and blocks until ctx ends.
-func (b *Bus) Serve(ctx context.Context, h bus.Handlers) error {
+func (b *Broker) Serve(ctx context.Context, h broker.Handlers) error {
 	b.mu.Lock()
 	b.h, b.ready = h, true
 	b.mu.Unlock()
@@ -63,10 +63,10 @@ func (b *Bus) Serve(ctx context.Context, h bus.Handlers) error {
 }
 
 // Ready reports whether Serve is running.
-func (b *Bus) Ready() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.ready }
+func (b *Broker) Ready() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.ready }
 
 // EnsureAgent creates the agent's queue.
-func (b *Bus) EnsureAgent(_ context.Context, agentID string) error {
+func (b *Broker) EnsureAgent(_ context.Context, agentID string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.queue(agentID)
@@ -74,11 +74,11 @@ func (b *Bus) EnsureAgent(_ context.Context, agentID string) error {
 }
 
 // Publish appends payload unless msgID was already published for the agent.
-func (b *Bus) Publish(_ context.Context, agentID, msgID string, payload []byte) error {
+func (b *Broker) Publish(_ context.Context, agentID, msgID string, payload []byte) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if !b.ready {
-		return bus.ErrUnavailable
+		return broker.ErrUnavailable
 	}
 	q := b.queue(agentID)
 	if msgID != "" {
@@ -92,7 +92,7 @@ func (b *Bus) Publish(_ context.Context, agentID, msgID string, payload []byte) 
 	return nil
 }
 
-func (b *Bus) wake() {
+func (b *Broker) wake() {
 	select {
 	case b.cond <- struct{}{}:
 	default:
@@ -101,12 +101,12 @@ func (b *Bus) wake() {
 
 // Next returns the agent's next command, waiting up to wait. A command that is
 // neither acknowledged nor rejected is redelivered after AckWait.
-func (b *Bus) Next(ctx context.Context, agentID string, wait time.Duration) (Delivery, bool, error) {
+func (b *Broker) Next(ctx context.Context, agentID string, wait time.Duration) (Delivery, bool, error) {
 	d, ok := b.next(ctx, agentID, wait)
 	return d, ok, nil
 }
 
-func (b *Bus) next(ctx context.Context, agentID string, wait time.Duration) (Delivery, bool) {
+func (b *Broker) next(ctx context.Context, agentID string, wait time.Duration) (Delivery, bool) {
 	deadline := time.NewTimer(wait)
 	defer deadline.Stop()
 	for {
@@ -134,7 +134,7 @@ func (b *Bus) next(ctx context.Context, agentID string, wait time.Duration) (Del
 	}
 }
 
-func (b *Bus) settle(agentID string, e *entry, requeue bool) {
+func (b *Broker) settle(agentID string, e *entry, requeue bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	q := b.queue(agentID)
@@ -152,11 +152,11 @@ func (b *Bus) settle(agentID string, e *entry, requeue bool) {
 	}
 }
 
-func (b *Bus) requeue(agentID string, e *entry) { b.settle(agentID, e, true) }
+func (b *Broker) requeue(agentID string, e *entry) { b.settle(agentID, e, true) }
 
 // DeliverResult passes an agent result to the installed handler, as a
 // transport that authenticated agentID would.
-func (b *Bus) DeliverResult(ctx context.Context, agentID string, payload []byte) {
+func (b *Broker) DeliverResult(ctx context.Context, agentID string, payload []byte) {
 	b.mu.Lock()
 	h := b.h
 	b.mu.Unlock()

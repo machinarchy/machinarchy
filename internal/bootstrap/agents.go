@@ -11,8 +11,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	natsbus "github.com/machinarchy/machinarchy/internal/agentgateway/bus/nats"
 	"github.com/machinarchy/machinarchy/internal/agentkeys"
+	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/config"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/agents"
@@ -61,7 +61,7 @@ func newAgentGateway(ctx context.Context, cfg config.AgentGatewayConfig, stores 
 		return nil, nil, fmt.Errorf("configure agent gateway bus: %w", err)
 	}
 	gateway, err := agentgateway.New(stores.Agents, agentgateway.Config{
-		Bus: natsBus, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
+		Broker: natsBus, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
 		LeaseTTL: cfg.LeaseTTL, Heartbeat: cfg.Heartbeat, Logger: slog.Default(), Registerer: registry,
 		NATSIssuer: issuer,
 	})

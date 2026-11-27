@@ -1,9 +1,9 @@
-// Package bus is the controller-internal message bus behind the agent
+// Package broker is the controller-internal message bus behind the agent
 // gateway (ADR-059). Agents never see it: they talk to the gateway only.
 //
-// A Bus carries commands from the controller to one agent each and delivers
+// A Broker carries commands from the controller to one agent each and delivers
 // agent results to the controller. Adapters (NATS today) must keep these
-// guarantees, which bustest checks:
+// guarantees, which brokertest checks:
 //
 //   - at-least-once delivery of a command until the consumer acknowledges it;
 //   - per-agent ordering;
@@ -12,7 +12,7 @@
 //   - idempotent publish: the same message ID within the duplicate window is
 //     stored once;
 //   - a durable per-agent queue that holds commands while the agent is away.
-package bus
+package broker
 
 import (
 	"context"
@@ -43,8 +43,8 @@ type Delivery struct {
 	Nack    func()
 }
 
-// Bus is implemented by each adapter.
-type Bus interface {
+// Broker is implemented by each adapter.
+type Broker interface {
 	// Serve connects, provisions storage, starts delivering to h, and blocks
 	// until ctx ends; it then shuts down cleanly. Ready is true while serving.
 	Serve(ctx context.Context, h Handlers) error

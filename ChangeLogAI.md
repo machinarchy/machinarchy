@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-11-27 — Move the message bus to `internal/broker` (branch ai/p9-grpc-transport-move)
+
+- **Why:** brokers are a pluggable backend family like `store`, so they sit at the top level, not inside `agentgateway`.
+- **Change:** `internal/agentgateway/bus` -> `internal/broker` (`nats`, `memory`, `rabbitmq`, `brokertest`). Package `bus` -> `broker`, interface `Bus` -> `Broker`, `bustest` -> `brokertest`, `Config.Bus` -> `Config.Broker`. The import-guard test in `internal/agentgateway` now only allows `natsjwt.go` to import nats-io and forbids amqp091-go there. No behavior change.
+- **Not done (needs owner decision):** `MACHINARCHY_BROKER_ENGINE` env switch, moving the NATS env vars and `natsjwt.go` into `internal/broker/nats`.
+- **Checks run:** `go build`, `go vet ./...`, golangci-lint (broker, agentgateway, bootstrap, transport), `go test -race` for broker, agentgateway, grpcserver, bootstrap. Not run: full suite.
+
 ## 2026-11-27 — Move the agent gRPC adapter to `internal/transport/grpcserver` (9.1; branch ai/p9-grpc-transport-move)
 
 - **Why:** the gRPC adapter over the agent gateway mirrors `internal/transport/http`; it belongs beside it, not inside the gateway package.

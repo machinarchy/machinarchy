@@ -1,6 +1,6 @@
 // Package rabbitmq is a spike adapter of the agent gateway bus for RabbitMQ
-// (AMQP 0-9-1). It proves that bus.Bus is not NATS-shaped: the contract suite
-// (bustest) runs against it. It is the only place that may import
+// (AMQP 0-9-1). It proves that broker.Broker is not NATS-shaped: the contract suite
+// (brokertest) runs against it. It is the only place that may import
 // rabbitmq/amqp091-go; a test enforces that. It is not wired into
 // bootstrap; see ChangeLogAI.md for the known gaps.
 //
@@ -23,7 +23,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/agentgateway/bus"
+	"github.com/machinarchy/machinarchy/internal/broker"
 )
 
 const (
@@ -51,8 +51,8 @@ type Config struct {
 	Logger         *slog.Logger
 }
 
-// Bus is the RabbitMQ adapter.
-type Bus struct {
+// Broker is the RabbitMQ adapter.
+type Broker struct {
 	cfg    Config
 	logger *slog.Logger
 	ready  atomic.Bool
@@ -67,7 +67,7 @@ type Bus struct {
 	ensured  sync.Map             // agentID -> struct{}, queues declared on this connection
 }
 
-var _ bus.Bus = (*Bus)(nil)
+var _ broker.Broker = (*Broker)(nil)
 
 // CommandQueue returns the queue name of an agent's commands.
 func CommandQueue(agentID string) (string, error) {
@@ -87,7 +87,7 @@ const ResultExchange = resultExchange
 const ResultQueue = resultQueue
 
 // New validates cfg.
-func New(cfg Config) (*Bus, error) {
+func New(cfg Config) (*Broker, error) {
 	if cfg.URL == "" {
 		return nil, errors.New("the RabbitMQ bus requires a URL")
 	}
@@ -103,13 +103,13 @@ func New(cfg Config) (*Bus, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &Bus{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway"), seen: map[string]time.Time{}}, nil
+	return &Broker{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway"), seen: map[string]time.Time{}}, nil
 }
 
 // Ready reports whether the connection is up and the topology declared.
-func (b *Bus) Ready() bool { return b.ready.Load() }
+func (b *Broker) Ready() bool { return b.ready.Load() }
 
-func (b *Bus) dial() (*amqp.Connection, error) {
+func (b *Broker) dial() (*amqp.Connection, error) {
 	return amqp.DialConfig(b.cfg.URL, amqp.Config{
 		Dial: amqp.DefaultDial(b.cfg.ConnectTimeout), TLSClientConfig: b.cfg.TLS,
 		Properties: amqp.Table{"connection_name": "machinarchy-agent-gateway"},
@@ -119,7 +119,7 @@ func (b *Bus) dial() (*amqp.Connection, error) {
 // Serve connects, declares the topology and delivers agent results to
 // h.Result until ctx ends. A lost connection is re-established; only the first
 // connection failing is an error.
-func (b *Bus) Serve(ctx context.Context, h bus.Handlers) error {
+func (b *Broker) Serve(ctx context.Context, h broker.Handlers) error {
 	err := b.session(ctx, h)
 	for err == nil && ctx.Err() == nil {
 		b.logger.Warn("agent gateway lost RabbitMQ, reconnecting")
@@ -139,7 +139,7 @@ func (b *Bus) Serve(ctx context.Context, h bus.Handlers) error {
 
 // session runs one connection until it drops or ctx ends (nil); a setup
 // failure is returned.
-func (b *Bus) session(ctx context.Context, h bus.Handlers) error {
+func (b *Broker) session(ctx context.Context, h broker.Handlers) error {
 	conn, err := b.dial()
 	if err != nil {
 		return fmt.Errorf("connect agent gateway to RabbitMQ: %w", err)
@@ -222,17 +222,17 @@ func declareResults(ch *amqp.Channel) error {
 	return nil
 }
 
-func (b *Bus) connection() (*amqp.Connection, error) {
+func (b *Broker) connection() (*amqp.Connection, error) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	if b.conn == nil || b.conn.IsClosed() {
-		return nil, bus.ErrUnavailable
+		return nil, broker.ErrUnavailable
 	}
 	return b.conn, nil
 }
 
 // EnsureAgent declares the agent's durable command queue. It is idempotent.
-func (b *Bus) EnsureAgent(_ context.Context, agentID string) error {
+func (b *Broker) EnsureAgent(_ context.Context, agentID string) error {
 	name, err := CommandQueue(agentID)
 	if err != nil {
 		return err
@@ -256,13 +256,13 @@ func (b *Bus) EnsureAgent(_ context.Context, agentID string) error {
 // Publish stores payload in the agent's queue and returns after the broker
 // confirmed it. The same msgID for the same agent within DedupeWindow is
 // stored once (tracked in this process only).
-func (b *Bus) Publish(ctx context.Context, agentID, msgID string, payload []byte) error {
+func (b *Broker) Publish(ctx context.Context, agentID, msgID string, payload []byte) error {
 	name, err := CommandQueue(agentID)
 	if err != nil {
 		return err
 	}
 	if !b.Ready() {
-		return bus.ErrUnavailable
+		return broker.ErrUnavailable
 	}
 	if _, ok := b.ensured.Load(agentID); !ok { // a queue must exist or the broker drops the message
 		if err := b.EnsureAgent(ctx, agentID); err != nil {
@@ -272,7 +272,7 @@ func (b *Bus) Publish(ctx context.Context, agentID, msgID string, payload []byte
 	b.pubMu.Lock()
 	defer b.pubMu.Unlock()
 	if b.pub == nil {
-		return bus.ErrUnavailable
+		return broker.ErrUnavailable
 	}
 	now := time.Now()
 	key := agentID + "\x00" + msgID
@@ -309,43 +309,43 @@ func (b *Bus) Publish(ctx context.Context, agentID, msgID string, payload []byte
 // Each delivery lives on its own channel: acknowledging or rejecting it
 // closes the channel, and so does AckWait, which makes the broker return an
 // unacknowledged command to the queue.
-func (b *Bus) Next(ctx context.Context, agentID string, wait time.Duration) (bus.Delivery, bool, error) {
+func (b *Broker) Next(ctx context.Context, agentID string, wait time.Duration) (broker.Delivery, bool, error) {
 	name, err := CommandQueue(agentID)
 	if err != nil {
-		return bus.Delivery{}, false, err
+		return broker.Delivery{}, false, err
 	}
 	conn, err := b.connection()
 	if err != nil {
-		return bus.Delivery{}, false, err
+		return broker.Delivery{}, false, err
 	}
 	ch, err := conn.Channel()
 	if err != nil {
-		return bus.Delivery{}, false, err
+		return broker.Delivery{}, false, err
 	}
 	deadline := time.Now().Add(wait)
 	for {
 		msg, ok, err := ch.Get(name, false)
 		if err != nil {
 			_ = ch.Close()
-			return bus.Delivery{}, false, err
+			return broker.Delivery{}, false, err
 		}
 		if ok {
 			return b.delivery(ch, msg), true, nil
 		}
 		if !time.Now().Before(deadline) {
 			_ = ch.Close()
-			return bus.Delivery{}, false, nil
+			return broker.Delivery{}, false, nil
 		}
 		select {
 		case <-ctx.Done():
 			_ = ch.Close()
-			return bus.Delivery{}, false, ctx.Err()
+			return broker.Delivery{}, false, ctx.Err()
 		case <-time.After(pollInterval):
 		}
 	}
 }
 
-func (b *Bus) delivery(ch *amqp.Channel, msg amqp.Delivery) bus.Delivery {
+func (b *Broker) delivery(ch *amqp.Channel, msg amqp.Delivery) broker.Delivery {
 	var once sync.Once
 	timer := time.AfterFunc(b.cfg.AckWait, func() { once.Do(func() { _ = ch.Close() }) })
 	settle := func(what string, op func() error) func() {
@@ -359,7 +359,7 @@ func (b *Bus) delivery(ch *amqp.Channel, msg amqp.Delivery) bus.Delivery {
 			})
 		}
 	}
-	return bus.Delivery{
+	return broker.Delivery{
 		Payload: msg.Body,
 		Ack:     settle("ack", func() error { return msg.Ack(false) }),
 		Nack:    settle("nack", func() error { return msg.Nack(false, true) }),
