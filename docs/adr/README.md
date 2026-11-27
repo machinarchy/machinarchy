@@ -34,7 +34,7 @@ All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, 
 | [ADR-028: Keep Host transport-neutral and expose connector capabilities](ADR-028-capability-oriented-host-connectors.md) | Accepted |  |
 | [ADR-029: Require pinned SSH host keys and validate destinations at dial time](ADR-029-ssh-trust-and-network-policy.md) | Accepted |  |
 | [ADR-030: Execute structured commands through bounded, non-retrying Operations](ADR-030-bounded-operation-execution.md) | Accepted |  |
-| [ADR-031: Integrate a future Agent as a capability adapter](ADR-031-agent-as-capability-adapter.md) | Accepted, not implemented | Agent integration is pending (AUDIT/04 M-1..M-11). |
+| [ADR-031: Integrate a future Agent as a capability adapter](ADR-031-agent-as-capability-adapter.md) | Partially implemented | Controller-side gateway, enrolment, leases and signed capability commands exist (`internal/agentgateway`); no Operation integration yet (AUDIT/04 M-9). Audited 2026-11-28. |
 | [ADR-032: Keep a versioned transport boundary over application commands and queries](ADR-032-versioned-api-and-application-boundary.md) | Accepted |  |
 | [ADR-033: Represent long-running imperative work as durable Operations](ADR-033-durable-asynchronous-operations.md) | Implemented | Managed Operations with a durable worker, cancellation and non-replaying recovery. |
 | [ADR-034: Standardize pagination, concurrency preconditions, and API errors](ADR-034-uniform-pagination-and-problem-errors.md) | Implemented (amended 2026-11-25) | Keyset pagination `{items, nextCursor}`; revisions in the request for optimistic concurrency; `{error, code}` errors. RFC 9457 and ETag deferred. |
@@ -42,7 +42,7 @@ All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, 
 | [ADR-036: Treat authentication, authorization, auditing, and secret protection as independent controls](ADR-036-separate-security-controls.md) | Accepted |  |
 | [ADR-037: Deny outbound Host access by default in production](ADR-037-production-egress-deny-by-default.md) | Accepted |  |
 | [ADR-038: Authorize secret resolution separately and bind it to workload purpose](ADR-038-purpose-bound-secret-resolution.md) | Accepted |  |
-| [ADR-039: Give API, Control Manager, broker clients, and Agents distinct workload identities](ADR-039-workload-and-agent-identity.md) | Accepted, not implemented | Agent identity lives in machinarchy-agent (protocol/agentv1); the controller side is pending. |
+| [ADR-039: Give API, Control Manager, broker clients, and Agents distinct workload identities](ADR-039-workload-and-agent-identity.md) | Partially implemented | Controller side has per-agent ed25519 identity bound to one host, one-time enrolment tokens, revocation and per-agent broker JWTs; agents are not mTLS-authenticated (design differs from the ADR text). Audited 2026-11-28. |
 | [ADR-040: Anchor application audit evidence outside the application database](ADR-040-externally-anchored-security-audit.md) | Accepted |  |
 | [ADR-041: Gate security-sensitive configuration and remote execution separately](ADR-041-sensitive-configuration-and-operation-guardrails.md) | Accepted |  |
 | [ADR-042: Use OpenTelemetry APIs for application observability](ADR-042-opentelemetry-instrumentation.md) | Accepted |  |
@@ -50,10 +50,10 @@ All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, 
 | [ADR-044: Keep telemetry bounded-cardinality and secret-safe](ADR-044-bounded-secret-safe-telemetry.md) | Accepted |  |
 | [ADR-045: Coordinate process shutdown and bounded worker draining](ADR-045-coordinated-shutdown-and-draining.md) | Implemented | One shutdown budget, MACHINARCHY_SHUTDOWN_TIMEOUT (AUDIT Q-01). |
 | [ADR-046: Recover the database and external encryption keys as one tested system](ADR-046-tested-database-and-key-recovery.md) | Accepted |  |
-| [ADR-047: Keep SQLite single-node and use PostgreSQL for distributed coordination](ADR-047-sqlite-single-node-postgres-distributed.md) | Partially implemented | SQLite is single-node by documentation; nothing prevents two managers on one SQLite file (AUDIT A-11). |
+| [ADR-047: Keep SQLite single-node and use PostgreSQL for distributed coordination](ADR-047-sqlite-single-node-postgres-distributed.md) | Partially implemented | SQLite is single-node by documentation; nothing prevents two managers on one SQLite file (AUDIT A-11); SQLite only disables resource/operation leases (`bootstrap/runtime.go`). Open, no guard built (re-audited 2026-11-28). |
 | [ADR-048: Require durable leases and fencing before Control Manager replicas](ADR-048-database-backed-worker-leases.md) | Implemented | Fenced PostgreSQL leases for Operations and Host reconciles. |
 | [ADR-049: Scale bounded workers first and adopt brokers only on measured need](ADR-049-scale-and-broker-adoption-on-evidence.md) | Accepted |  |
-| [ADR-050: Use outbound per-Agent identity and durable leases](ADR-050-agent-outbound-identity-and-leases.md) | Accepted, not implemented | See machinarchy-agent and AUDIT/04. |
+| [ADR-050: Use outbound per-Agent identity and durable leases](ADR-050-agent-outbound-identity-and-leases.md) | Partially implemented | Outbound-only agents, one-time enrolment, heartbeat leases and revocation exist; assignment epochs, durable assignment recovery and mTLS are not implemented. Audited 2026-11-28. |
 | [ADR-051: Keep Kubernetes optional](ADR-051-kubernetes-optional.md) | Accepted |  |
 | [ADR-052: Use expand-contract upgrades across database and Agent protocol](ADR-052-expand-contract-upgrades.md) | Deferred | Applies after the first release with real data; during development the schema is one squashed baseline (ADR-055). |
 | [ADR-053: Resolve cross-phase architecture conflicts and gate implementation](ADR-053-integrated-architecture-review.md) | Accepted |  |

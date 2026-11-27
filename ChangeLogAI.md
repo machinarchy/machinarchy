@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — Re-audit ADR-031/039/050/047 statuses (11.2; branch ai/p11-adr-hygiene)
+
+- **Why:** the agent gateway exists, so "not implemented" was wrong for ADR-031/039/050.
+- **Changed:** `docs/adr/README.md` rows: 031, 039, 050 now "Partially implemented" with what exists and what is missing; ADR-047 two-managers-on-SQLite guard recorded as open (not built). Docs only.
+- **Checks run:** none applicable (code read only; no link checker).
+
 ## 2026-11-28 — Accept ADR-053 and ADR-062 (11.1; branch ai/p11-adr-hygiene)
 
 - **Why:** owner approved both ADRs on 2026-11-28.
