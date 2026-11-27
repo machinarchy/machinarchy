@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — ADR implementation audit, batch 3: remaining Accepted ADRs (11.3 done; branch ai/p11-adr-hygiene)
+
+- **Why:** finish giving every plain "Accepted" ADR an implementation marker.
+- **Changed:** `docs/adr/README.md` rows for ADR-030, 032, 036-038, 040-044, 046, 049, 051. Not implemented: 040 (external audit anchor), 046 (restore exercise, key canary, RPO/RTO). Partially: 036 (denial audit events), 037, 041 (step-up/second-person approval). Docs only.
+- **Checks run:** none applicable (code read only; no link checker).
+
 ## 2026-11-28 — ADR implementation audit, batch 2: ADR-013 to 029 (11.3, partial; branch ai/p11-adr-hygiene)
 
 - **Why:** these ADRs were plain "Accepted" with no implementation marker.
