@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — Resolve ADR vs ROADMAP conflicts (11.4; branch ai/p11-adr-hygiene)
+
+- **Why:** ROADMAP said Host events share no outbox and the control-manager only logs; ADR-018/059 rows predated engine selection.
+- **Changed:** `docs/ROADMAP.md` status line and outbox risk row now match code (outbox implemented, ADR-017 stands); `docs/adr/README.md` ADR-018 and ADR-059 notes reference the engines of ADR-062. Docs only; no code change.
+- **Checks run:** none applicable (no link checker).
+
 ## 2026-11-28 — ADR implementation audit, batch 3: remaining Accepted ADRs (11.3 done; branch ai/p11-adr-hygiene)
 
 - **Why:** finish giving every plain "Accepted" ADR an implementation marker.
