@@ -4,18 +4,18 @@ All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, 
 
 | Decision | Status | Note |
 |---|---|---|
-| [ADR 0001: Keep a modular monolith and disable production self-registration by default](0001-modular-monolith-and-production-signup.md) | Accepted |  |
-| [ADR 0002: Workspace-scoped authorization and API tokens](0002-workspace-rbac-and-api-tokens.md) | Accepted |  |
-| [ADR 0003: One shared workspace, a configured bootstrap owner, and owner-managed roles](0003-shared-workspace-bootstrap-owner-and-member-roles.md) | Accepted |  |
+| [ADR 0001: Keep a modular monolith and disable production self-registration by default](0001-modular-monolith-and-production-signup.md) | Implemented | `MACHINARCHY_SIGNUP_ENABLED` defaults off in production; role binaries kept (`internal/config`). |
+| [ADR 0002: Workspace-scoped authorization and API tokens](0002-workspace-rbac-and-api-tokens.md) | Implemented | Workspace-scoped stores, hashed expiring API tokens, owner-only token management (`internal/service/api_token_service.go`). |
+| [ADR 0003: One shared workspace, a configured bootstrap owner, and owner-managed roles](0003-shared-workspace-bootstrap-owner-and-member-roles.md) | Implemented | Bootstrap owner, owner-managed roles, atomic last-owner guard (store contract tests). |
 | [ADR 0004: Command execution as pinned, audited, structured runs](0004-command-execution-model.md) | Superseded | Legacy runs were removed; commands run as managed Operations (ADR-033, ADR-055). |
-| [ADR 005: Keep a modular monolith with independently executable roles](ADR-005-modular-runtime-boundaries.md) | Accepted |  |
-| [ADR 006: Separate resource reconciliation from durable operations](ADR-006-control-manager-and-operation-ownership.md) | Accepted |  |
-| [ADR 007: Keep database state authoritative and use events as wake-ups](ADR-007-persistence-and-event-notification.md) | Accepted |  |
-| [ADR 008: Separate bootstrap settings, runtime configuration, and secrets](ADR-008-bootstrap-runtime-configuration-and-secrets.md) | Accepted |  |
-| [ADR 009: Model Host as a connector-neutral managed resource](ADR-009-host-resource-identity-and-state.md) | Accepted |  |
-| [ADR 010: Separate Host lifecycle from observed health](ADR-010-host-lifecycle-conditions-and-deletion.md) | Accepted |  |
-| [ADR 011: Model imperative work as an Operation separate from Host](ADR-011-operation-as-separate-resource.md) | Accepted |  |
-| [ADR 012: Use generation-aware resource concurrency and fact events](ADR-012-domain-events-and-resource-concurrency.md) | Accepted |  |
+| [ADR 005: Keep a modular monolith with independently executable roles](ADR-005-modular-runtime-boundaries.md) | Implemented | `cmd/api`, `cmd/controlmanager`, `cmd/monolith` share one module. |
+| [ADR 006: Separate resource reconciliation from durable operations](ADR-006-control-manager-and-operation-ownership.md) | Implemented | `internal/controlmanager` reconciles Hosts; `internal/operationworker` executes Operations. |
+| [ADR 007: Keep database state authoritative and use events as wake-ups](ADR-007-persistence-and-event-notification.md) | Partially implemented | DB-authoritative outbox with polling delivery exists; no PostgreSQL `LISTEN/NOTIFY` wake-ups found in code. |
+| [ADR 008: Separate bootstrap settings, runtime configuration, and secrets](ADR-008-bootstrap-runtime-configuration-and-secrets.md) | Implemented | `internal/config`, `internal/runtimeconfig`, `internal/secrets` are separate. |
+| [ADR 009: Model Host as a connector-neutral managed resource](ADR-009-host-resource-identity-and-state.md) | Implemented | Opaque Host ID, workspace-unique name/labels, spec/status, Access Profile reference (`internal/domain/resource/host.go`). |
+| [ADR 010: Separate Host lifecycle from observed health](ADR-010-host-lifecycle-conditions-and-deletion.md) | Implemented | `Pending/Active/Deleting` phases with `Ready/Reachable/Configured` Conditions. |
+| [ADR 011: Model imperative work as an Operation separate from Host](ADR-011-operation-as-separate-resource.md) | Implemented | Operations are a separate resource (`internal/domain/resource/operation.go`). |
+| [ADR 012: Use generation-aware resource concurrency and fact events](ADR-012-domain-events-and-resource-concurrency.md) | Implemented | Host `Generation`/`ObservedGeneration` and `Revision` preconditions. |
 | [ADR 013: Use one level-triggered, edge-driven reconciliation pipeline](ADR-013-hybrid-control-loop.md) | Accepted |  |
 | [ADR 014: Schedule reconciliation through a bounded resource-key workqueue](ADR-014-bounded-resource-workqueue.md) | Accepted |  |
 | [ADR 015: Restrict SQLite to one manager and coordinate PostgreSQL replicas with leases](ADR-015-controller-replica-coordination.md) | Accepted |  |

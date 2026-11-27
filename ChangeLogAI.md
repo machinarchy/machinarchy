@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — ADR implementation audit, batch 1: 0001-0003, 005-012 (11.3, partial; branch ai/p11-adr-hygiene)
+
+- **Why:** these ADRs were plain "Accepted" with no implementation marker.
+- **Changed:** `docs/adr/README.md` rows for 0001-0003 and 005-012 now carry a status and one-line note; ADR-007 is "Partially implemented" (outbox and polling exist, no `LISTEN/NOTIFY` found). Docs only.
+- **Checks run:** none applicable (code read only; no link checker). Remaining 11.3 ADRs not yet audited.
+
 ## 2026-11-28 — Re-audit ADR-031/039/050/047 statuses (11.2; branch ai/p11-adr-hygiene)
 
 - **Why:** the agent gateway exists, so "not implemented" was wrong for ADR-031/039/050.
