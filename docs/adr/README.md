@@ -16,23 +16,23 @@ All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, 
 | [ADR 010: Separate Host lifecycle from observed health](ADR-010-host-lifecycle-conditions-and-deletion.md) | Implemented | `Pending/Active/Deleting` phases with `Ready/Reachable/Configured` Conditions. |
 | [ADR 011: Model imperative work as an Operation separate from Host](ADR-011-operation-as-separate-resource.md) | Implemented | Operations are a separate resource (`internal/domain/resource/operation.go`). |
 | [ADR 012: Use generation-aware resource concurrency and fact events](ADR-012-domain-events-and-resource-concurrency.md) | Implemented | Host `Generation`/`ObservedGeneration` and `Revision` preconditions. |
-| [ADR 013: Use one level-triggered, edge-driven reconciliation pipeline](ADR-013-hybrid-control-loop.md) | Accepted |  |
-| [ADR 014: Schedule reconciliation through a bounded resource-key workqueue](ADR-014-bounded-resource-workqueue.md) | Accepted |  |
-| [ADR 015: Restrict SQLite to one manager and coordinate PostgreSQL replicas with leases](ADR-015-controller-replica-coordination.md) | Accepted |  |
-| [ADR 016: Use versioned fact events with stable identity and correlation](ADR-016-versioned-event-envelope.md) | Accepted |  |
-| [ADR 017: Persist events transactionally and process them at least once](ADR-017-transactional-outbox-and-consumers.md) | Accepted |  |
+| [ADR 013: Use one level-triggered, edge-driven reconciliation pipeline](ADR-013-hybrid-control-loop.md) | Implemented | Edge wake-ups plus periodic resync enqueue the same Host key (`internal/controlmanager`). |
+| [ADR 014: Schedule reconciliation through a bounded resource-key workqueue](ADR-014-bounded-resource-workqueue.md) | Implemented | Coalescing keyed queue with per-key backoff and jitter, worker pool, token bucket (`internal/controlmanager/queue.go`). |
+| [ADR 015: Restrict SQLite to one manager and coordinate PostgreSQL replicas with leases](ADR-015-controller-replica-coordination.md) | Partially implemented | PostgreSQL leases, fencing and resync lease exist; the one-manager-on-SQLite rule is documentation only (see ADR-047). |
+| [ADR 016: Use versioned fact events with stable identity and correlation](ADR-016-versioned-event-envelope.md) | Implemented | Versioned envelope with stable ID, subject and schema version (`internal/eventing`). |
+| [ADR 017: Persist events transactionally and process them at least once](ADR-017-transactional-outbox-and-consumers.md) | Partially implemented | Transactional outbox, leased at-least-once delivery and pruning exist; no consumer Inbox table found. |
 | [ADR 018: Defer NATS until durable cross-process messaging is justified](ADR-018-defer-broker-adoption.md) | Superseded | The legacy NATS broker was removed (AUDIT A-04/S-05); NATS returns only with the agent gateway (ADR-049, ADR-050). |
-| [ADR-019: Shared persistence contracts with engine-specific adapters](ADR-019-shared-persistence-contracts.md) | Accepted |  |
-| [ADR-020: Logical schema parity and forward-only migrations](ADR-020-schema-and-migration-evolution.md) | Accepted |  |
-| [ADR-021: Atomic state changes and optimistic concurrency](ADR-021-transaction-and-concurrency-semantics.md) | Accepted |  |
-| [ADR-022: Separate operational retention from audit and backup policy](ADR-022-retention-and-backup-boundaries.md) | Accepted |  |
-| [ADR-023: Separate immutable bootstrap configuration from runtime settings](ADR-023-bootstrap-configuration-precedence.md) | Accepted |  |
-| [ADR-024: Use immutable, global runtime configuration revisions](ADR-024-global-immutable-runtime-revisions.md) | Accepted |  |
-| [ADR-025: Propagate revisions as hints and atomically publish process snapshots](ADR-025-configuration-snapshot-propagation.md) | Accepted |  |
-| [ADR-026: Store secret versions with envelope encryption and external KEKs](ADR-026-envelope-encrypted-database-secret-store.md) | Accepted |  |
-| [ADR-027: Separate secret management from configuration and prohibit read-back](ADR-027-secret-management-and-nondisclosure.md) | Accepted |  |
-| [ADR-028: Keep Host transport-neutral and expose connector capabilities](ADR-028-capability-oriented-host-connectors.md) | Accepted |  |
-| [ADR-029: Require pinned SSH host keys and validate destinations at dial time](ADR-029-ssh-trust-and-network-policy.md) | Accepted |  |
+| [ADR-019: Shared persistence contracts with engine-specific adapters](ADR-019-shared-persistence-contracts.md) | Partially implemented | Shared ports with SQLite/PostgreSQL adapters and contract tests; `Stores.DB *sql.DB` is still exposed. |
+| [ADR-020: Logical schema parity and forward-only migrations](ADR-020-schema-and-migration-evolution.md) | Implemented | Numbered forward migrations per engine, PostgreSQL advisory migration lock (`internal/store/migrator.go`). |
+| [ADR-021: Atomic state changes and optimistic concurrency](ADR-021-transaction-and-concurrency-semantics.md) | Implemented | Generation/revision preconditions, expiring leases with fencing, contract tests. |
+| [ADR-022: Separate operational retention from audit and backup policy](ADR-022-retention-and-backup-boundaries.md) | Partially implemented | Outbox prune and audit archive-then-prune (ADR-061) exist; retention for Operation output and metrics not verified. |
+| [ADR-023: Separate immutable bootstrap configuration from runtime settings](ADR-023-bootstrap-configuration-precedence.md) | Implemented | Flag > environment > bootstrap file > default (`internal/config`). |
+| [ADR-024: Use immutable, global runtime configuration revisions](ADR-024-global-immutable-runtime-revisions.md) | Implemented | Immutable runtime config revisions with rollback (`internal/runtimeconfig`). |
+| [ADR-025: Propagate revisions as hints and atomically publish process snapshots](ADR-025-configuration-snapshot-propagation.md) | Partially implemented | Revision snapshots exist; PostgreSQL `LISTEN` wake-up not found in code. |
+| [ADR-026: Store secret versions with envelope encryption and external KEKs](ADR-026-envelope-encrypted-database-secret-store.md) | Implemented | AES-256-GCM envelope with wrapped DEKs (`internal/secrets`, `pkg/crypto`). |
+| [ADR-027: Separate secret management from configuration and prohibit read-back](ADR-027-secret-management-and-nondisclosure.md) | Implemented | Versioned secret references, no plaintext read-back (`internal/secrets`). |
+| [ADR-028: Keep Host transport-neutral and expose connector capabilities](ADR-028-capability-oriented-host-connectors.md) | Implemented | `hostaccess.HostConnector` adapters outside the domain (the ADR's `CommandExecutor` name is not used). |
+| [ADR-029: Require pinned SSH host keys and validate destinations at dial time](ADR-029-ssh-trust-and-network-policy.md) | Implemented | Pinned SHA-256 host keys and dial-time destination policy (`pkg/sshclient`, `pkg/netpolicy`). |
 | [ADR-030: Execute structured commands through bounded, non-retrying Operations](ADR-030-bounded-operation-execution.md) | Accepted |  |
 | [ADR-031: Integrate a future Agent as a capability adapter](ADR-031-agent-as-capability-adapter.md) | Partially implemented | Controller-side gateway, enrolment, leases and signed capability commands exist (`internal/agentgateway`); no Operation integration yet (AUDIT/04 M-9). Audited 2026-11-28. |
 | [ADR-032: Keep a versioned transport boundary over application commands and queries](ADR-032-versioned-api-and-application-boundary.md) | Accepted |  |

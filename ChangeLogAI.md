@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — ADR implementation audit, batch 2: ADR-013 to 029 (11.3, partial; branch ai/p11-adr-hygiene)
+
+- **Why:** these ADRs were plain "Accepted" with no implementation marker.
+- **Changed:** `docs/adr/README.md` rows for ADR-013..017, 019..029 now carry a status and note. Partially implemented: 015 (SQLite one-manager rule is docs only), 017 (no consumer Inbox), 019 (`Stores.DB` exposed), 022 (Operation/metrics retention unverified), 025 (no PostgreSQL `LISTEN`). Docs only.
+- **Checks run:** none applicable (code read only; no link checker). Remaining 11.3 ADRs not yet audited.
+
 ## 2026-11-28 — ADR implementation audit, batch 1: 0001-0003, 005-012 (11.3, partial; branch ai/p11-adr-hygiene)
 
 - **Why:** these ADRs were plain "Accepted" with no implementation marker.
