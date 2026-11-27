@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — Sync ROADMAP with broker work and record open gaps
+
+- **Why:** the roadmap did not mention the broker engine selection (ADR-062) and omitted the broken `test/ha` harness and remaining open items.
+- **Changed:** `docs/ROADMAP.md` (sync date, capabilities line, Phase 5 status). Docs only.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test ./...` all passed (no code changed). Not run: link checker.
+
 ## 2026-11-28 — L3 verification of the broker moves (10.3; branch ai/p9-grpc-transport-move)
 
 - **Why:** the 9.1 move and the broker commits had not been run against Postgres, the HA harness, the vuln scan or the real agent binary.

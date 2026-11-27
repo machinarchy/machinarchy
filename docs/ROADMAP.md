@@ -1,6 +1,6 @@
 # Machinarchy Product and Engineering Roadmap
 
-This roadmap was last synced with the code on 2026-11-27. Status refers to shipped behavior, not intent. The product is a self-hosted control plane for SSH hosts and `machinarchy-agent` hosts: inventory, bulk import, and command execution as managed Operations (default-off, previewed, audited).
+This roadmap was last synced with the code on 2026-11-28. Status refers to shipped behavior, not intent. The product is a self-hosted control plane for SSH hosts and `machinarchy-agent` hosts: inventory, bulk import, and command execution as managed Operations (default-off, previewed, audited).
 
 ## Product direction
 
@@ -34,7 +34,7 @@ Preserve the later multi-tenant idea: organizations may eventually have separate
 ### Verified capabilities
 
 - Separate API, control-manager, monolith, CLI, and placeholder agent entry points exist.
-- Echo HTTP API, JWT authentication, SQLite and PostgreSQL adapters, versioned SQL migrations, NATS JetStream event plumbing, health endpoints, Prometheus metrics, and OpenTelemetry HTTP/NATS instrumentation exist.
+- Echo HTTP API, JWT authentication, SQLite and PostgreSQL adapters, versioned SQL migrations, NATS JetStream event plumbing, a selectable message broker (`MACHINARCHY_BROKER_ENGINE`: `nats`, `rabbitmq`, `memory`; ADR-062, Proposed; RabbitMQ contract-tested against a live server, not yet in CI or e2e), health endpoints, Prometheus metrics, and OpenTelemetry HTTP/NATS instrumentation exist.
 - Host registration validates SSH authentication against a caller-supplied SHA-256 host-key fingerprint before persistence. The SSH client uses the Go SSH library, applies timeouts/cancellation, and caps captured command output.
 - SSH operations have a process-local concurrency limit. Host credentials are encrypted by the storage adapters and omitted from ordinary host JSON responses.
 - Environments, host list/create/update/delete, job history reads, and CLI context configuration are present.
@@ -150,7 +150,7 @@ These are functional references only. Machinarchy remains SSH-first and should a
 - **Artifact integrity criteria:** The build workflow writes checksums for every distributed binary only after all builds succeed, names each artifact unambiguously, and documents how consumers verify the checksum before installation or execution.
 - **Security considerations:** Least-privilege DB/broker credentials, secure backup handling, audit retention, secret redaction, TLS verification, and bounded metrics labels.
 - **Tests required:** SQLite and PostgreSQL integration suites, failure/restart tests, race/vet/lint, benchmark baselines, and backup/restore exercise.
-- **Status:** In progress. Health, metrics, tracing, and JetStream infrastructure exist; end-to-end resilience, integration coverage, and measured targets do not.
+- **Status:** In progress. Health, metrics, tracing, and JetStream infrastructure exist; end-to-end resilience, integration coverage, and measured targets do not. The `test/ha` harness is broken (it starts agents with the removed `MACHINARCHY_AGENT_NATS_*` variables; fix is on hold). Open: RabbitMQ in CI/e2e and `amqps` coverage, ADR-062 and ADR-053 approval, ADR-040 off-database audit anchor, denied-attempt audit events, credential references/rotation, 100-host benchmarks, output retention/export and an approval step, legacy-workspace consolidation, and PostgreSQL-backed HTTP denial-path tests.
 
 ### Phase 6 — CLI and automation
 
