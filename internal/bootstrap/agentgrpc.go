@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/agentgateway/server"
 	"github.com/machinarchy/machinarchy/internal/config"
+	server "github.com/machinarchy/machinarchy/internal/transport/grpc"
 )
 
 // agentGRPC serves the agent-facing gRPC service (ADR-059) on its own listener:

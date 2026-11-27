@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-27 — Move the agent gRPC adapter to `internal/transport/grpc` (9.1; branch ai/p9-grpc-transport-move)
+
+- **Why:** the gRPC adapter over the agent gateway mirrors `internal/transport/http`; it belongs beside it, not inside the gateway package.
+- **Change:** `git mv internal/agentgateway/server internal/transport/grpc`; Go package name stays `server` (a `grpc` name would clash with google.golang.org/grpc), imported as `server` in `internal/bootstrap/agentgrpc.go`. Path mentions updated in `docs/architecture.md`, `docs/adr/README.md` (ADR-059 text left as historical). No behavior change.
+- **Checks run:** `go build ./...`, `go test -race` for `internal/agentgateway/...`, `internal/transport/...`, `internal/bootstrap/...`, golangci-lint on transport and bootstrap. Not run: full repo suite, `TestRealAgentBinaryAgainstGateway` (needs agent binary).
+
 ## 2026-11-27 — `run` uses the `default` env when none is chosen (F9; branch ai/p8-cli-scorecard-fixes)
 
 - **Why:** owner decision: like the Kubernetes default namespace, a run with no env chosen must not go ahead in "no env" (scorecard F9). Every workspace already has a `default` env.

@@ -22,7 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/agentgateway/bus/memory"
-	"github.com/machinarchy/machinarchy/internal/agentgateway/server"
+	server "github.com/machinarchy/machinarchy/internal/transport/grpc"
 )
 
 const sharedToken = "shared-enrollment-token-0123456789abcdef"
