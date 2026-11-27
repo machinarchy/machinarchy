@@ -86,7 +86,7 @@ Residual risks: a selector is evaluated against the inventory at the moment of t
 
 `GET /api/v1/members` and `PUT /api/v1/members/{id}/role` require a human owner session: the routes use the `members:manage` permission (owner only) plus the same human-session guard as token management, and the service repeats both checks, so API tokens can never list or change roles. Roles are `owner`, `operator`, and `reader`. The target must already be a member of the caller's workspace, and the workspace comes from the authenticated principal, never from the request. A workspace cannot be left without an owner: the store enforces this atomically with the update (a single guarded statement in SQLite, a transaction that locks the owner rows in PostgreSQL), so two owners demoting each other concurrently cannot both succeed. Role changes apply on the member's next request, and API tokens never exceed the current membership role. Each change is logged as a structured `audit` event with actor, target, previous role, and new role.
 
-Residual risks: role changes are in the audit trail but denied attempts are not; there is no step-up authentication or confirmation for promoting an owner; there is no member removal or invitation flow; and an owner can demote themselves while another owner exists.
+Residual risks: role changes and authorization denials (`authz.denied`, deduplicated) are in the audit trail, but failed logins for unknown users, 401s, and service-level refusals are not; there is no step-up authentication or confirmation for promoting an owner; there is no member removal or invitation flow; and an owner can demote themselves while another owner exists.
 
 ## SSH target policy
 

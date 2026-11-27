@@ -35,9 +35,11 @@ type Repositories struct {
 	Access       domain.AccessStore
 	Sessions     domain.SessionStore
 	// SessionKeys signs and verifies login sessions; SessionTTL is their lifetime.
-	SessionKeys   *sessionkey.Keyring
-	SessionTTL    time.Duration
-	Audit         domain.AuditStore
+	SessionKeys *sessionkey.Keyring
+	SessionTTL  time.Duration
+	Audit       domain.AuditStore
+	// DenialAudit records authz.denied events; nil disables them.
+	DenialAudit   *middleware.DenialAuditor
 	Configuration *runtimeconfig.Service
 	Secrets       *secrets.Service
 	// OperationData is rewrapped together with secrets (AUDIT S-07).
@@ -80,8 +82,12 @@ func RegisterRoutes(
 	auth.RegisterRoutes(api, authHandler)
 
 	// Everything else needs a valid session or API token.
-	v1 := api.Group("/v1",
-		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, repos.Access, repos.Sessions), middleware.AuditActor())
+	chain := []echo.MiddlewareFunc{
+		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, repos.Access, repos.Sessions), middleware.AuditActor()}
+	if repos.DenialAudit != nil {
+		chain = append(chain, repos.DenialAudit.Middleware())
+	}
+	v1 := api.Group("/v1", chain...)
 	auth.RegisterSessionRoutes(v1, authHandler)
 	environments.RegisterRoutes(v1, environments.NewHandler(repos.Environments))
 	tokens.RegisterRoutes(v1, tokens.NewHandler(tokenService))

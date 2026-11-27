@@ -90,6 +90,7 @@ func RequirePermission(permission domain.Permission) echo.MiddlewareFunc {
 				return httperr.Unauthorized(c)
 			}
 			if !principal.Role.Allows(permission) {
+				markDenied(c, string(permission))
 				return httperr.Status(c, http.StatusForbidden, "permission denied")
 			}
 			return next(c)
@@ -107,6 +108,7 @@ func RequireHuman() echo.MiddlewareFunc {
 				return httperr.Unauthorized(c)
 			}
 			if principal.APITokenID != 0 {
+				markDenied(c, DeniedHumanSession)
 				return httperr.Status(c, http.StatusForbidden, "a user session is required")
 			}
 			return next(c)
@@ -124,6 +126,7 @@ func RequireOwner() echo.MiddlewareFunc {
 				return httperr.Unauthorized(c)
 			}
 			if principal.Role != domain.RoleOwner || principal.APITokenID != 0 {
+				markDenied(c, DeniedOwnerOnly)
 				return httperr.Status(c, http.StatusForbidden, "permission denied")
 			}
 			return next(c)

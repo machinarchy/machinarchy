@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-11-28 — Audit authorization denials (12.1; branch ai/p12-audit-security-gaps)
+
+- **Why:** denied attempts were not in the audit trail (ADR-040, ROADMAP Ph1/3). Design approved by the owner (`.plan/12.1.md`, local).
+- **Implemented:** new audit action `authz.denied` (outcome `denied`, target type `permission`, target = permission name / `owner_only` / `human_session_required`; details `method`, `route` pattern, `role`, `via`). `RequirePermission`, `RequireOwner`, `RequireHuman` mark the denial; `middleware.DenialAuditor` (mounted on `/api/v1`) writes it through `domain.AuthzDenialStore` (`accounts.Store.RecordAuthzDenial`, own transaction, same hash chain). Dedupe per workspace/actor/rule/route in a bounded in-process table: one event per 15 min with a `suppressed` count; metric `machinarchy_authz_denied_total{target}` counts every denial; a failed audit write is logged and never changes the 403.
+- **Limits:** 401s, failed logins for unknown users, and service-level `ErrPermissionDenied` refusals are not audited. Dedupe is per process, so each replica records its own first denial. No API/OpenAPI shape change beyond the new action value.
+- **Docs:** `docs/operations.md`, `docs/SECURITY.md`, `docs/ROADMAP.md`.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test -race ./...` pass (new unit, SQLite contract, and bootstrap end-to-end tests). PostgreSQL contract run and golangci-lint not run.
+
 ## 2026-11-28 — Resolve ADR vs ROADMAP conflicts (11.4; branch ai/p11-adr-hygiene)
 
 - **Why:** ROADMAP said Host events share no outbox and the control-manager only logs; ADR-018/059 rows predated engine selection.

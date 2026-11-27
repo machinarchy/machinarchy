@@ -52,10 +52,14 @@ const (
 	// AuditResourceHostKeyChanged records a host that started presenting
 	// an untrusted key (Ready reason HostKeyChanged), once per transition.
 	AuditResourceHostKeyChanged = "resource_host.host_key_changed"
-	AuditAPITokenCreated        = "api_token.created"
-	AuditAPITokenRevoked        = "api_token.revoked"
-	AuditAgentRegistered        = "agent.registered"
-	AuditAgentRevoked           = "agent.revoked"
+	// AuditAuthzDenied records an authenticated principal refused by a
+	// permission, owner, or human-session rule (ADR-040). Deduplicated per
+	// actor, permission, and route; see DeniedAttempt.
+	AuditAuthzDenied     = "authz.denied"
+	AuditAPITokenCreated = "api_token.created"
+	AuditAPITokenRevoked = "api_token.revoked"
+	AuditAgentRegistered = "agent.registered"
+	AuditAgentRevoked    = "agent.revoked"
 	// Enrolment tokens (AUDIT M-4); the secret is never recorded.
 	AuditAgentEnrollmentTokenIssued  = "agent.enrollment_token_issued"
 	AuditAgentEnrollmentTokenRevoked = "agent.enrollment_token_revoked"
@@ -76,6 +80,7 @@ const (
 	AuditOperationUpdated   = "operation.updated"
 
 	AuditTargetUser         = "user"
+	AuditTargetPermission   = "permission"
 	AuditTargetTrail        = "audit_trail"
 	AuditTargetInvitation   = "member_invitation"
 	AuditTargetEnvironment  = "environment"
@@ -218,6 +223,27 @@ type AuditStore interface {
 	// PruneAudit removes the events below req.BeforeID behind a checkpoint and
 	// records audit.pruned, all in one transaction. now bounds the age check.
 	PruneAudit(ctx context.Context, workspaceID int, req AuditPruneRequest, now time.Time) (*AuditCheckpoint, error)
+}
+
+// DeniedAttempt describes one authorization denial to record. Target is the
+// permission name, or "owner_only" / "human_session_required".
+type DeniedAttempt struct {
+	WorkspaceID int
+	Target      string
+	Method      string
+	// Route is the route pattern, never the raw path or query.
+	Route string
+	Role  Role
+	// Via is "session" or "api_token".
+	Via string
+	// Suppressed counts identical denials dropped since the last event.
+	Suppressed int
+}
+
+// AuthzDenialStore appends an authz.denied event in its own transaction (a
+// denial has no mutation to join). The actor comes from the context.
+type AuthzDenialStore interface {
+	RecordAuthzDenial(ctx context.Context, attempt DeniedAttempt) error
 }
 
 // AuditService exposes the audit trail to workspace owners.

@@ -28,6 +28,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/sessionkey"
 	"github.com/machinarchy/machinarchy/internal/store"
 	httpserver "github.com/machinarchy/machinarchy/internal/transport/http"
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 	httpv1 "github.com/machinarchy/machinarchy/internal/transport/http/v1"
 	secretapi "github.com/machinarchy/machinarchy/internal/transport/http/v1/secret"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
@@ -443,7 +444,7 @@ func (r *Runtime) NewAPIServer(
 		Invitations: invitations,
 		Users:       r.stores.Users, Environments: r.stores.Environments, Access: r.stores.Access,
 		Sessions: r.stores.Sessions, SessionKeys: sessionKeys, SessionTTL: sessionTTL,
-		Audit: r.stores.Audit, Configuration: r.configuration, Secrets: r.secrets, OperationData: operationData(r.stores), ManagedResources: managedResources,
+		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, slog.Default()), Configuration: r.configuration, Secrets: r.secrets, OperationData: operationData(r.stores), ManagedResources: managedResources,
 		Agents:    r.stores.Agents,
 		AgentKeys: agentKeyAPI(r.agentKeys),
 		SignupEnabled: func() bool {

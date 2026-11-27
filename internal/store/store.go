@@ -72,6 +72,7 @@ type Stores struct {
 	LoginThrottle    domain.LoginThrottleStore
 	Environments     domain.EnvironmentStore
 	Audit            domain.AuditStore
+	AuthzDenials     domain.AuthzDenialStore
 	ResourceHosts    resource.HostRepository
 	ResourceProfiles resource.AccessProfileRepository
 	Operations       resource.OperationStore
@@ -200,7 +201,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 		return fail(fmt.Errorf("initialize managed resource repositories: %w", err))
 	}
 	stores.Users, stores.Access, stores.Environments, stores.Audit = accountStore, accountStore, accountStore, accountStore
-	stores.Invitations = accountStore
+	stores.Invitations, stores.AuthzDenials = accountStore, accountStore
 	stores.Sessions, stores.LoginThrottle = accountStore, accountStore
 	stores.ResourceHosts, stores.ResourceProfiles, stores.Operations = resourceStore, resourceStore, resourceStore
 	stores.Outbox, stores.ResourceLeases = resourceStore, resourceStore

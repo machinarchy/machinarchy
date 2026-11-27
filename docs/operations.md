@@ -171,6 +171,17 @@ so every replica enforces the same limits. An account entering backoff is
 audited once per window (`auth.login_throttled`, outcome `denied`). A
 successful login clears the account's count.
 
+**Denied requests.** A signed-in user or API token refused by a permission,
+owner-only, or human-session rule is audited as `authz.denied` (outcome
+`denied`; target is the permission name, `owner_only`, or
+`human_session_required`; details `method`, `route`, `role`, `via`). The first
+denial per actor, rule, and route is recorded, then at most one more per 15
+minutes carrying `suppressed`, so a refusal loop cannot grow the chain. The
+table is per process: with several API replicas each records its own first
+denial. The counter `machinarchy_authz_denied_total{target}` counts every
+denial. Requests without valid credentials (401) and service-level refusals are
+not audited.
+
 **Rotating the signing key.** Sessions are signed with
 `MACHINARCHY_OPERATOR_TOKEN`, and each token names its key (`kid`).
 
