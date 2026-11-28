@@ -68,7 +68,7 @@ var matrix = map[string]access{
 
 	"GET /api/v1/secrets": ownerHuman, "POST /api/v1/secrets": ownerHuman, "GET /api/v1/secrets/{id}": ownerHuman,
 	"DELETE /api/v1/secrets/{id}": ownerHuman, "GET /api/v1/secrets/{id}/versions": ownerHuman,
-	"POST /api/v1/secrets/{id}/rotate": ownerHuman, "POST /api/v1/secrets/rewrap": ownerHuman,
+	"POST /api/v1/secrets/{id}/rotate": ownerHuman, "DELETE /api/v1/secrets/{id}/versions/{version}": ownerHuman, "POST /api/v1/secrets/rewrap": ownerHuman,
 
 	"GET /api/v1/agents": readers, "GET /api/v1/agents/controller-key": readers,
 	"POST /api/v1/agents/{id}/revoke":      ownerHuman,
@@ -84,8 +84,8 @@ var matrix = map[string]access{
 	"POST /api/v1/managed/hosts/{id}/trust": ownerOnly, // trusting keys decides where credentials go (S-02)
 	"GET /api/v1/managed/access-profiles":   readers, "GET /api/v1/managed/access-profiles/{id}": readers,
 	"POST /api/v1/managed/access-profiles": ownerOnly, "PUT /api/v1/managed/access-profiles/{id}": ownerOnly,
-	"DELETE /api/v1/managed/access-profiles/{id}": ownerOnly,
-	"GET /api/v1/managed/operations":              readers, "GET /api/v1/managed/operations/{id}": readers,
+	"DELETE /api/v1/managed/access-profiles/{id}": ownerOnly, "POST /api/v1/managed/access-profiles/{id}/rotate-credential": ownerOnly,
+	"GET /api/v1/managed/operations": readers, "GET /api/v1/managed/operations/{id}": readers,
 	// Output can carry secrets: only callers allowed to execute runs (AUDIT S-04).
 	"GET /api/v1/managed/operations/{id}/targets/{hostId}/output": writers,
 	"POST /api/v1/managed/operations":                             writers, "POST /api/v1/managed/operations/preview": readers,
@@ -293,7 +293,7 @@ func TestRouteAuthorizationMatrix(t *testing.T) {
 				path = strings.Replace(path, "{revision}", id, 1)
 			}
 		}
-		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{hostId}", host.Metadata.ID).Replace(path)
+		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{version}", "1", "{hostId}", host.Metadata.ID).Replace(path)
 	}
 	// Bodies that pass validation where it is cheap, so a 400 cannot mask a
 	// missing authorization check.

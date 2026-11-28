@@ -15,6 +15,7 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.POST("/rewrap", h.Rewrap)
 	g.GET("/:id", h.Describe)
 	g.GET("/:id/versions", h.Versions)
+	g.DELETE("/:id/versions/:version", h.RetireVersion)
 	g.POST("/:id/rotate", h.Rotate)
 	g.DELETE("/:id", h.Delete)
 }

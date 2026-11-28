@@ -55,11 +55,16 @@ const (
 	// AuditAuthzDenied records an authenticated principal refused by a
 	// permission, owner, or human-session rule (ADR-040). Deduplicated per
 	// actor, permission, and route; see DeniedAttempt.
-	AuditAuthzDenied     = "authz.denied"
-	AuditAPITokenCreated = "api_token.created"
-	AuditAPITokenRevoked = "api_token.revoked"
-	AuditAgentRegistered = "agent.registered"
-	AuditAgentRevoked    = "agent.revoked"
+	AuditAuthzDenied = "authz.denied"
+	// AuditAccessCredentialRotated records an Access Profile repointed to
+	// another version of its secret (ADR-064); details carry ids and versions only.
+	AuditAccessCredentialRotated = "access.credential_rotated"
+	// AuditSecretVersionRetired records one secret version retired (ADR-064).
+	AuditSecretVersionRetired = "secret.version_retired"
+	AuditAPITokenCreated      = "api_token.created"
+	AuditAPITokenRevoked      = "api_token.revoked"
+	AuditAgentRegistered      = "agent.registered"
+	AuditAgentRevoked         = "agent.revoked"
 	// Enrolment tokens (AUDIT M-4); the secret is never recorded.
 	AuditAgentEnrollmentTokenIssued  = "agent.enrollment_token_issued"
 	AuditAgentEnrollmentTokenRevoked = "agent.enrollment_token_revoked"

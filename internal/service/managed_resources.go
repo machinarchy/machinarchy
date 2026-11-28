@@ -218,6 +218,55 @@ func (s *ManagedResourceService) UpdateAccessProfile(ctx context.Context, princi
 	return s.profiles.UpdateAccessProfile(ctx, principal.WorkspaceID, id, expected, spec, principal.UserID, time.Now().UTC())
 }
 
+// ErrCredentialRotationUnsupported is returned when a profile holds no
+// SecretRef to rotate (an agent profile authenticates itself).
+var ErrCredentialRotationUnsupported = errors.New("access profile has no rotatable credential")
+
+// RotateAccessProfileCredential pins the profile to another version of the
+// secret it already references (ADR-064). secretVersion 0 means the newest
+// version that is not retired. It creates a new profile revision under the
+// same optimistic-concurrency rule as UpdateAccessProfile; queued and running
+// Operations keep the revision they captured.
+func (s *ManagedResourceService) RotateAccessProfileCredential(ctx context.Context, principal domain.Principal, id resource.ID, expected, secretVersion uint64) (*resource.AccessProfileRevision, error) {
+	if err := authorizeProfileOwner(principal); err != nil {
+		return nil, err
+	}
+	profile, err := s.profiles.GetAccessProfile(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if profile.DeletedAt != nil {
+		return nil, resource.ErrAccessProfileNotFound
+	}
+	if profile.CurrentRevision != expected {
+		return nil, resource.ErrConflict
+	}
+	current, err := s.profiles.GetAccessProfileRevision(ctx, principal.WorkspaceID, id, expected)
+	if err != nil {
+		return nil, err
+	}
+	spec := current.Spec
+	if spec.Connector == resource.ConnectorAgent || spec.Credential.ID == "" {
+		return nil, ErrCredentialRotationUnsupported
+	}
+	if s.secretReader == nil {
+		return nil, errors.New("access profile secret validation is unavailable")
+	}
+	if secretVersion == 0 {
+		versions, verr := s.secretReader.Versions(ctx, principal, spec.Credential.ID)
+		if verr != nil {
+			return nil, errors.New("access profile SecretRef is unavailable")
+		}
+		for _, version := range versions {
+			if version.RetiredAt == nil && version.Ref.Version > secretVersion {
+				secretVersion = version.Ref.Version
+			}
+		}
+	}
+	spec.Credential.Version = secretVersion
+	return s.UpdateAccessProfile(ctx, principal, id, expected, spec)
+}
+
 func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, run resource.RunSpec) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied

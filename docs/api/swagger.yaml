@@ -559,6 +559,15 @@ definitions:
       spec:
         $ref: '#/definitions/resource.AccessProfileSpec'
     type: object
+  managedresource.profileRotateRequest:
+    properties:
+      expectedRevision:
+        type: integer
+      secretVersion:
+        description: SecretVersion 0 selects the secret's newest version that is not
+          retired.
+        type: integer
+    type: object
   managedresource.profileUpdateRequest:
     properties:
       expectedRevision:
@@ -2311,6 +2320,56 @@ paths:
       summary: Create a new Access Profile revision
       tags:
       - Managed
+  /api/v1/managed/access-profiles/{id}/rotate-credential:
+    post:
+      consumes:
+      - application/json
+      description: Workspace owner only (ADR-064). Creates a new profile revision;
+        secretVersion 0 means the newest non-retired version.
+      parameters:
+      - description: Access Profile ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.profileRotateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.AccessProfileRevision'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Pin an Access Profile to another version of its secret
+      tags:
+      - Managed
   /api/v1/managed/hosts:
     get:
       description: Keyset-paginated; filter by selector, environment ID and phase.
@@ -3815,6 +3874,51 @@ paths:
       security:
       - BearerAuth: []
       summary: List secret version metadata
+      tags:
+      - Secrets
+  /api/v1/secrets/{id}/versions/{version}:
+    delete:
+      description: Workspace owner, human session only. Refused with 409 for the current
+        version or while an Access Profile or unfinished Operation still pins it (ADR-064).
+      parameters:
+      - description: Secret ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version
+        in: path
+        name: version
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Retire one secret version
       tags:
       - Secrets
   /api/v1/secrets/rewrap:

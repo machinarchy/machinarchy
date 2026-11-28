@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-11-28 — Credential rotation and Host reason stability (12.3; branch ai/p12-audit-security-gaps)
+
+- **Why:** step 12.3; ADR-064 approved by the owner (now Implemented). Rotating a secret did not repoint profiles, old versions were never retired on purpose, and reason names had no stability promise.
+- **Implemented:** `POST /api/v1/managed/access-profiles/{id}/rotate-credential` (owner, human; `expectedRevision`, optional `secretVersion`, 0 = newest not retired) via `ManagedResourceService.RotateAccessProfileCredential`, which reuses `UpdateAccessProfile` validation (version exists, not retired, SSH purpose). The store writes one chained `access.credential_rotated` audit event (ids and versions only) in the same transaction when a revision changes the secret version. `DELETE /api/v1/secrets/{id}/versions/{version}` retires one version (`secrets.Service.RetireVersion`, `Repository.RetireSecretVersion`, management audit `secret.version_retired`); refused with 409 for the secret's current version and while a live profile's current revision or an unfinished Operation target's profile revision pins it (`Store.SecretVersionPins`; fails closed without a checker or on unreadable documents). CLI: `access rotate NAME [--version N] [--check-all]` (checks one host or all, exits 7 on a failed check, keeps the change) and `secret retire-version ID VERSION`. `internal/hostaccess/reason_contract_test.go` pins Host reason names against `reconciler.go` and `docs/runbook.md`.
+- **Docs:** `docs/runbook.md` (rotation procedure, stability promise, missing reasons documented), `docs/SECURITY.md`, `docs/ROADMAP.md`, `docs/cli/commands.md`, ADR-064 and README status.
+- **Limits / not done:** `access show` and `secret versions` do not yet list which profiles pin each version (the retire refusal names them); the post-rotation check runs from the CLI, not the server; no scheduled rotation, no external secret manager, no rotation of the credential on the remote host.
+
 ## 2026-11-28 — Propose ADR-064 credential rotation (12.3, first part; branch ai/p12-audit-security-gaps)
 
 - **Why:** step 12.3 requires the new ADR to be approved before credential rotation and the Host reason stability promise are built.

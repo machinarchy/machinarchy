@@ -96,6 +96,7 @@ type ManagementClient interface {
 	RotateSecret(context.Context, string, uint64, string) (json.RawMessage, error)
 	RewrapSecrets(context.Context, string, int) (json.RawMessage, error)
 	DeleteSecret(context.Context, string) error
+	RetireSecretVersion(context.Context, string, uint64) error
 }
 
 // HTTPClient is an immutable, concurrency-safe client for the Machinarchy API.
@@ -533,6 +534,9 @@ func (c *HTTPClient) RotateSecret(ctx context.Context, id string, expected uint6
 }
 func (c *HTTPClient) RewrapSecrets(ctx context.Context, oldKeyID string, batchSize int) (json.RawMessage, error) {
 	return c.raw(ctx, http.MethodPost, "/api/v1/secrets/rewrap", map[string]any{"oldKeyId": oldKeyID, "batchSize": batchSize})
+}
+func (c *HTTPClient) RetireSecretVersion(ctx context.Context, id string, version uint64) error {
+	return c.request(ctx, http.MethodDelete, "/api/v1/secrets/"+url.PathEscape(id)+"/versions/"+strconv.FormatUint(version, 10), nil, nil)
 }
 func (c *HTTPClient) DeleteSecret(ctx context.Context, id string) error {
 	return c.request(ctx, http.MethodDelete, "/api/v1/secrets/"+url.PathEscape(id), nil, nil)

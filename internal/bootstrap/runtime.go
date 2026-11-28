@@ -171,6 +171,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 	if err != nil {
 		return nil, err
 	}
+	if pins, ok := stores.ResourceProfiles.(secrets.PinChecker); ok {
+		secretService.SetPinChecker(pins)
+	}
 	operationSecretService, err := secrets.New(stores.Management, keyProvider, operationAuthorizer)
 	if err != nil {
 		return nil, err

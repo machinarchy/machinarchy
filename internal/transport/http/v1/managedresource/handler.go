@@ -55,6 +55,11 @@ type profileRequest struct {
 	Description string                     `json:"description,omitempty"`
 	Spec        resource.AccessProfileSpec `json:"spec"`
 }
+type profileRotateRequest struct {
+	ExpectedRevision uint64 `json:"expectedRevision"`
+	// SecretVersion 0 selects the secret's newest version that is not retired.
+	SecretVersion uint64 `json:"secretVersion,omitempty"`
+}
 type profileUpdateRequest struct {
 	ExpectedRevision uint64                     `json:"expectedRevision"`
 	Spec             resource.AccessProfileSpec `json:"spec"`
@@ -110,6 +115,7 @@ func call[T any](c echo.Context, status int, parse func() error, run func(contex
 			Status: http.StatusConflict, Code: httperr.CodeProtectedEnvironment, Message: ""},
 			httperr.Mapping{Target: service.ErrAccessProfileOwnerRequired,
 				Status: http.StatusForbidden, Code: httperr.CodePermissionDenied, Message: "workspace owner permission is required"},
+			httperr.Map(service.ErrCredentialRotationUnsupported, http.StatusBadRequest, service.ErrCredentialRotationUnsupported.Error()),
 			httperr.Map(service.ErrHostCheckInProgress, http.StatusConflict, service.ErrHostCheckInProgress.Error()),
 			httperr.Map(service.ErrHostCheckUnavailable, http.StatusServiceUnavailable, service.ErrHostCheckUnavailable.Error()))
 	}
@@ -447,6 +453,29 @@ func (h *Handler) UpdateProfile(c echo.Context) error {
 	var request profileUpdateRequest
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.AccessProfileRevision, error) {
 		return h.service.UpdateAccessProfile(ctx, p, id, request.ExpectedRevision, request.Spec)
+	})
+}
+
+// @Summary Pin an Access Profile to another version of its secret
+// @Description Workspace owner only (ADR-064). Creates a new profile revision; secretVersion 0 means the newest non-retired version.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param id path string true "Access Profile ID"
+// @Param request body profileRotateRequest true "Request"
+// @Success 201 {object} resource.AccessProfileRevision
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/access-profiles/{id}/rotate-credential [post]
+func (h *Handler) RotateProfileCredential(c echo.Context) error {
+	var id resource.ID
+	var request profileRotateRequest
+	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.AccessProfileRevision, error) {
+		return h.service.RotateAccessProfileCredential(ctx, p, id, request.ExpectedRevision, request.SecretVersion)
 	})
 }
 

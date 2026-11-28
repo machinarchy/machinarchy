@@ -98,6 +98,15 @@ The Host controller verifies SSH with the bound Access Profile. Read
 - authentication failed: rotate the secret (`machinarchy secret rotate`) and
   update the profile revision.
 
+### Rotating an SSH credential
+
+1. `machinarchy secret rotate ID --expected-version N --value-stdin` adds a new secret version.
+2. Change the password or key on the hosts.
+3. `machinarchy access rotate NAME` pins the access entry to the newest version and runs `hosts check` on one host (`--check-all`: every host bound to it). A failed check exits non-zero but keeps the change; roll back with `--version OLD`.
+4. When nothing needs the old version, `machinarchy secret retire-version ID VERSION`. The server refuses the newest version and any version that a current access entry or an unfinished run still pins. Until retired, the old credential stays decryptable.
+
+Both steps are owner-only and audited (`access.credential_rotated`, and `secret.version_retired` in the secret audit trail). Rotation is manual: there is no scheduled or automatic rotation.
+
 ### Host condition reasons
 
 The `Ready` reason on a Host (`status.conditions`) comes from a fixed set in
@@ -114,13 +123,19 @@ fingerprints in the message.
 | `HostKeyNotTrusted` | `pinned` with no key, or a `ca` host certificate not signed by the CA | set the trusted key or fix the certificate |
 | `HostKeyRejected` | the key check failed without a scan result to approve | rescan, then compare with `hosts trust` |
 | `TargetNotAllowed` | the address policy refused the endpoint | `MACHINARCHY_SSH_ALLOWED_CIDRS` or fix the endpoint |
-| `AuthenticationFailed` | SSH login refused | rotate the secret |
+| `AccessNotVerified` | initial state before the first check | none; wait for the first reconcile |
+| `Reachable`, `ConfigurationPresent` | the host answered; its configuration is present (`Reachable` and `Configured` conditions) | none |
+| `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |
 | `ConnectionRefused`, `ConnectionTimedOut`, `ConnectionFailed` | nothing listening, no answer in time, or another network error | check the host and the network path |
 | `ConnectorAtCapacity`, `AccessUnavailable` | the SSH capacity limit is full, or the endpoint is malformed | retry later, or fix the endpoint |
 | `AgentGatewayDisabled`, `AgentNotEnrolled`, `AgentBindingUnavailable`, `AgentDisconnected`, `AgentConnected` | agent hosts only | see the agent runbook section |
 
-These names are what the controller emits today and no stability promise is
-made for them yet. `machinarchy hosts check NAME` (or `POST
+**Stability promise (ADR-064).** Within a major version these reason names are
+a public contract for scripts and dashboards: names are added, never renamed
+or repurposed, and a name is removed only after one release in which this table
+documents it as deprecated. The `message` text is not part of the contract.
+`internal/hostaccess/reason_contract_test.go` fails CI on a rename.
+`machinarchy hosts check NAME` (or `POST
 /api/v1/managed/hosts/{id}/check`) runs the same verification once, on
 demand, and returns the reason; it sends no command and trusts nothing.
 

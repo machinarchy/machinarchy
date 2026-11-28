@@ -19,6 +19,7 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.POST("/access-profiles", h.CreateProfile)
 	g.GET("/access-profiles/:id", h.GetProfile)
 	g.PUT("/access-profiles/:id", h.UpdateProfile)
+	g.POST("/access-profiles/:id/rotate-credential", h.RotateProfileCredential)
 	g.DELETE("/access-profiles/:id", h.DeleteProfile)
 	g.GET("/operations", h.ListOperations)
 	g.POST("/operations", h.SubmitOperation)

@@ -1,6 +1,6 @@
 # ADR-064: Credential rotation for Access Profiles and a stability promise for Host reasons
 
-**Status:** Proposed (step 12.3); needs owner approval before any code
+**Status:** Implemented (owner approved 2026-11-28, step 12.3)
 **Date:** 2026-11-28
 **Extends:** ADR-054 (Access Profiles, version-pinned SecretRefs), ADR-038 (secret resolution)
 

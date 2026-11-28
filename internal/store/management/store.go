@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
@@ -414,6 +415,30 @@ func (s *Store) ListSecretVersions(ctx context.Context, id string) ([]secrets.Ve
 		out = append(out, v)
 	}
 	return out, rows.Err()
+}
+
+// RetireSecretVersion retires one version that is not the secret's current one.
+func (s *Store) RetireSecretVersion(ctx context.Context, ref secrets.Ref, actor int) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer sqlx.Rollback(tx, s.logger, "retire secret version")
+	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_versions SET retired_at=? WHERE secret_id=? AND version=? AND retired_at IS NULL AND version <> (SELECT current_version FROM secret_metadata WHERE id=?)`), ts(time.Now()), ref.ID, ref.Version, ref.ID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("get rs affected rows: %w", err)
+	}
+	if n != 1 {
+		return secrets.ErrNotFound
+	}
+	if err = s.audit(ctx, tx, actor, domain.AuditSecretVersionRetired, "secret", ref.ID, map[string]any{"version": ref.Version}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 func (s *Store) RetireSecret(ctx context.Context, id string, actor int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
