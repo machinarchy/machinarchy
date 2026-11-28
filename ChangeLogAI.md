@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-11-28 — Correct SSH port-policy docs (12.4 dropped; branch ai/p12-audit-security-gaps)
+
+- **Why:** step 12.4 assumed port restrictions and address re-checks were missing. Code shows `Policy.CheckPort` (default-deny, `MACHINARCHY_SSH_ALLOWED_PORTS`) and a policy check on every dial (`pkg/netpolicy`, `internal/hostaccess/connector.go`). Owner chose a docs fix and dropped the step.
+- **Changed:** `docs/ROADMAP.md`, `docs/SECURITY.md` only. Docs only; no behavior change.
+- **Known limitation (unchanged):** a denied target can still be registered; it reports `TargetNotAllowed` instead of being rejected at the API.
+- **Checks run:** none applicable (no link checker).
+
 ## 2026-11-28 — Credential rotation and Host reason stability (12.3; branch ai/p12-audit-security-gaps)
 
 - **Why:** step 12.3; ADR-064 approved by the owner (now Implemented). Rotating a secret did not repoint profiles, old versions were never retired on purpose, and reason names had no stability promise.
