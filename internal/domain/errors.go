@@ -19,6 +19,9 @@ var (
 	ErrConnectionRefused    = errors.New("target machine actively refused the network connection")
 	ErrServiceBusy          = errors.New("service is at capacity")
 	ErrTargetNotAllowed     = errors.New("target address is not permitted by the network policy")
+	// ErrAuditAnchorStale refuses an audit prune while the external anchor is
+	// behind (MACHINARCHY_AUDIT_ANCHOR_REQUIRED, ADR-063).
+	ErrAuditAnchorStale = errors.New("the audit anchor is behind: wait for the sink to acknowledge the newest events, then retry")
 )
 
 // ErrHostKeyUnknown reports a host key that is not in the trusted list,

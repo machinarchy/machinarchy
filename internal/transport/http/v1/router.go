@@ -39,7 +39,10 @@ type Repositories struct {
 	SessionTTL  time.Duration
 	Audit       domain.AuditStore
 	// DenialAudit records authz.denied events; nil disables them.
-	DenialAudit   *middleware.DenialAuditor
+	DenialAudit *middleware.DenialAuditor
+	// AnchorGuard refuses an audit prune while the external anchor is stale;
+	// nil when anchoring is not required (ADR-063).
+	AnchorGuard   domain.AnchorGuard
 	Configuration *runtimeconfig.Service
 	Secrets       *secrets.Service
 	// OperationData is rewrapped together with secrets (AUDIT S-07).

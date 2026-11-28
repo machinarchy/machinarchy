@@ -101,7 +101,9 @@ type Config struct {
 	Database               DatabaseConfig
 	BootstrapAdmin         BootstrapAdminConfig
 	// Mail is the optional outgoing mail setup for invitations (ADR-060).
-	Mail            MailConfig
+	Mail MailConfig
+	// AuditAnchor sends audit head hashes outside the database (ADR-063).
+	AuditAnchor     AuditAnchorConfig
 	SSHTargetPolicy netpolicy.Policy
 	// SSHHostKeyPolicy is the host-key trust policy for Access Profiles that
 	// do not set one: tofu, approve or pinned (AUDIT/10b §2).
@@ -634,6 +636,12 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.Mail = mail
+
+	anchor, err := loadAuditAnchor(get, cfg.Environment)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.AuditAnchor = anchor
 
 	targetPolicy, err := loadSSHTargetPolicy(get)
 	if err != nil {

@@ -246,6 +246,11 @@ type AuthzDenialStore interface {
 	RecordAuthzDenial(ctx context.Context, attempt DeniedAttempt) error
 }
 
+// AnchorGuard refuses an audit prune while the external anchor is stale.
+type AnchorGuard interface {
+	CheckAnchorFresh(ctx context.Context, workspaceID int) error
+}
+
 // AuditService exposes the audit trail to workspace owners.
 type AuditService interface {
 	List(ctx context.Context, principal Principal, filter AuditFilter) ([]AuditEvent, error)

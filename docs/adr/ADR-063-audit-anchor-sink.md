@@ -1,6 +1,6 @@
 # ADR-063: Audit anchors go to an operator-chosen append-only sink
 
-**Status:** Accepted (owner approved 2026-11-28); not yet implemented (step 12.2)
+**Status:** Accepted and implemented (step 12.2); owner approved 2026-11-28
 **Date:** 2026-11-28
 **Extends:** ADR-040 (anchor audit evidence outside the database), ADR-061 (checkpoints)
 

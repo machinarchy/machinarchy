@@ -95,7 +95,7 @@ func NewServer(
 	if err != nil {
 		return nil, fmt.Errorf("configure member service: %w", err)
 	}
-	auditService, err := service.NewAuditService(repositories.Audit)
+	auditService, err := service.NewAuditService(repositories.Audit, repositories.AnchorGuard)
 	if err != nil {
 		return nil, fmt.Errorf("configure audit service: %w", err)
 	}

@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-11-28 — Off-database audit anchor (12.2; branch ai/p12-audit-security-gaps)
+
+- **Why:** ADR-040/ADR-063: a database administrator could rewrite the audit chain or cut its tail undetected. Design approved by the owner (ADR-063 Accepted).
+- **Implemented:** new `internal/auditanchor` (anchor `Record` with its own hash chain, `file` and `http` sinks; the HTTP sink sends `Idempotency-Key`, optional bearer, no redirects) and `internal/auditanchor/job` (`Anchorer`: anchors a workspace when its head changed, at most once per interval, at once after a prune, with backoff and metrics `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds`; `Guard` for the required mode). Migration `000006_audit_anchors` (SQLite and PostgreSQL) keeps the newest anchor per workspace. Config `MACHINARCHY_AUDIT_ANCHOR_SINK|FILE|URL|TOKEN_FILE|TOKEN|INTERVAL|REQUIRED` (`internal/config/audit_anchor.go`; off by default). The job runs with the Control Manager workers. With `_REQUIRED=true`, `POST /api/v1/audit/prune` answers 409 while the anchor is stale (`domain.ErrAuditAnchorStale`). CLI `audit verify --anchors FILE` (`internal/cli/anchorcheck`, independent of server code per ADR-035) reports edited/missing anchors, rewritten events and removed tail events. `service.NewAuditService` takes an optional guard.
+- **Limits:** only chain heads are anchored; anchors are not signed, so a compromised controller can write false anchors; the `file` sink is only as strong as the operator's mount or shipper; multiple controllers may each anchor (duplicates carry the same head). Anchors older than a prune checkpoint can be counted but not re-checked.
+- **Docs:** `docs/operations.md` (new "Audit anchors" section, config and metrics rows), `docs/SECURITY.md`, `docs/ROADMAP.md`, `docs/cli/commands.md`, `docs/adr/` (ADR-040 Partially implemented, ADR-063 Implemented).
+- **Checks run:** `make fmt`, `go build ./...`, `go vet ./...`, `golangci-lint run ./...`, `go test -race ./...`, `gosec` on the touched packages and `govulncheck ./...` pass. New tests: record/sink, job and guard, config, SQLite store contract, audit service guard, CLI `--anchors`, and a bootstrap end-to-end run with the file sink. Not run: PostgreSQL contract tests (no local server), `test/e2e`, `test/ha`.
+
 ## 2026-11-28 — Accept ADR-063 (12.2; branch ai/p12-audit-security-gaps)
 
 - **Why:** owner approved the audit anchor sink design.

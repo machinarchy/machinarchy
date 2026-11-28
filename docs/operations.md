@@ -49,6 +49,7 @@ keyring file, and the agent gateway key and enrollment token.
 
 | Setting | Notes |
 |---|---|
+| `MACHINARCHY_AUDIT_ANCHOR_SINK` (`off`, `file`, `http`), `_FILE`, `_URL`, `_TOKEN_FILE` / `_TOKEN`, `_INTERVAL`, `_REQUIRED` | Audit anchors ([ADR-063](adr/ADR-063-audit-anchor-sink.md)); see "Audit anchors" below. Off by default. |
 | `MACHINARCHY_SMTP_HOST`, `_PORT`, `_TLS`, `_USERNAME`, `_PASSWORD_FILE`, `_FROM`, `MACHINARCHY_PUBLIC_URL` | Mail for `members invite` ([ADR-060](adr/ADR-060-member-onboarding.md)); off unless `_HOST` is set, then `_FROM` and `MACHINARCHY_PUBLIC_URL` (the address invitees are told to use) are required. `_TLS` is `starttls` (default, port 587; the server must offer it), `tls` (implicit, 465) or `none` (loopback hosts only). The password comes from a `0600` file (`_PASSWORD_FILE`) or `MACHINARCHY_SMTP_PASSWORD`. Without mail, `members invite` answers 501; accepting, listing and revoking still work. |
 | `MACHINARCHY_ENVIRONMENT` | `production` (default) enforces secure cookies, explicit `MACHINARCHY_CORS_ALLOWED_ORIGINS`, PostgreSQL `sslmode=verify-full` and TLS to NATS. |
 | `MACHINARCHY_KMS_PROVIDER` | Root of trust for the Secret Store: `local` (default, built in: root keys from `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` and the keyring file). External KMS providers are optional adapters added later. New key IDs are written as `local:<MACHINARCHY_ENCRYPTION_KEY_ID>`; IDs stored without the prefix keep working. |
@@ -394,6 +395,40 @@ Most runtime settings apply to every running process at once (SSH policy, allowe
 
 Publishing a revision that changes one of them succeeds: the revision is stored, the response lists the settings in `restartRequired`, and any hot-reloadable change in it applies at once. Restart the processes one at a time (a rolling restart keeps the service up). Until then `GET /api/v1/runtime-config/status` shows `restartPending: true` for every process that started with other values (`startedRevision` is the revision it read at startup), and the flag clears when the process has restarted or the settings are rolled back.
 
+## Audit anchors
+
+The audit trail is hash-chained inside the database, so a database
+administrator can rewrite it or cut its newest events without `audit verify`
+noticing. With an anchor sink the Control Manager (or monolith) writes the
+head hash of each workspace's chain to storage outside the database
+([ADR-063](adr/ADR-063-audit-anchor-sink.md)). Records hold hashes and counters
+only and chain to each other.
+
+- `MACHINARCHY_AUDIT_ANCHOR_SINK=file` appends JSON lines to
+  `MACHINARCHY_AUDIT_ANCHOR_FILE` (absolute path, created `0600`, fsynced).
+  Make it tamper-resistant yourself: an append-only mount or `chattr +a`, a
+  separate OS user, or a shipper to WORM storage. The file is only as strong as
+  that.
+- `MACHINARCHY_AUDIT_ANCHOR_SINK=http` POSTs each record to
+  `MACHINARCHY_AUDIT_ANCHOR_URL` (https; plain http only in development) with
+  an optional bearer token (`_TOKEN_FILE`, 0600, or `_TOKEN`) and an
+  `Idempotency-Key` of the record's `anchorHash`. A 2xx answer acknowledges it;
+  redirects are not followed. Delivery is at least once: dedupe on `anchorHash`.
+- A workspace is anchored when its head changed, at most once per
+  `MACHINARCHY_AUDIT_ANCHOR_INTERVAL` (default `5m`, minimum `10s`), and at once
+  after a prune. Audited work is never blocked by the sink; failures are retried
+  with backoff and show in the metrics below.
+- `MACHINARCHY_AUDIT_ANCHOR_REQUIRED=true` makes an owner's `audit prune`
+  answer 409 while the newest anchor is older than twice the interval and the
+  head is not yet anchored.
+- Check the sink against the server with
+  `machinarchy audit verify --anchors FILE` (the lines your sink holds). It
+  reports edited or missing anchors, a rewritten event, and anchored events the
+  server no longer has (a removed tail). Anchors older than a prune checkpoint
+  are counted but cannot be re-checked.
+- Not covered: a compromised controller can write false anchors; anchors are
+  not signed. Run the verification from a machine that is not the server.
+
 ## Key management
 
 Everything sensitive at rest is sealed the same way: each value has its own
@@ -617,6 +652,7 @@ Control Manager's operations listener is never public.
 | `machinarchy_controlmanager_host_key_events_total{event}` | Hosts entering `pending_approval` or `changed` (an untrusted key), and TOFU pins (`tofu_pinned`); once per transition, not per retry. |
 | `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution. |
 | `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
+| `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed; age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}` | Agent traffic; `invalid` counts unauthenticated messages. |
 
 Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000

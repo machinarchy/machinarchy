@@ -9,7 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/machinarchy/machinarchy/internal/auditanchor"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
 )
@@ -350,5 +352,59 @@ func TestAuditPruneServerRefusesAPartialArchive(t *testing.T) {
 	}
 	if list := runAuth(t, authRun{config: path}, "audit", "--limit", "50"); !strings.Contains(list.stdout, "member.role_changed") {
 		t.Fatalf("events were removed despite the refusal: %+v", list)
+	}
+}
+
+func writeAnchors(t *testing.T, records ...auditanchor.Record) string {
+	t.Helper()
+	var lines []string
+	for _, r := range records {
+		line, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, string(line))
+	}
+	path := filepath.Join(t.TempDir(), "anchors.jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	return path
+}
+
+func TestAuditVerifyChecksAnchorsAgainstTheTrail(t *testing.T) {
+	_, path := auditServer(t, 4, 0)
+	at := time.Unix(1000, 0)
+	a1 := auditanchor.NewRecord(1, 2, "h2", 2, "", "", at)
+	a2 := auditanchor.NewRecord(1, 4, "h4", 4, "", a1.AnchorHash, at.Add(time.Minute))
+
+	ok := runAuth(t, authRun{config: path}, "audit", "verify", "--anchors", writeAnchors(t, a1, a2))
+	if ok.code != 0 || !strings.Contains(ok.stdout, "Anchors checked: 2") || !strings.Contains(ok.stdout, "Every anchor matches the trail.") {
+		t.Fatalf("matching anchors = %+v", ok)
+	}
+
+	rewritten := auditanchor.NewRecord(1, 2, "not-h2", 2, "", "", at)
+	tailCut := auditanchor.NewRecord(1, 9, "h9", 9, "", "", at)
+	for name, tc := range map[string]struct {
+		records []auditanchor.Record
+		want    string
+	}{
+		"rewritten history": {[]auditanchor.Record{rewritten}, "history was rewritten"},
+		"tail removed":      {[]auditanchor.Record{a1, tailCut}, "the tail was removed"},
+		"anchor removed":    {[]auditanchor.Record{a2}, "previous anchor is missing"},
+	} {
+		got := runAuth(t, authRun{config: path}, "audit", "verify", "--anchors", writeAnchors(t, tc.records...))
+		if got.code != clierr.ExitFailure || !strings.Contains(got.stdout, "ANCHOR PROBLEM") || !strings.Contains(got.stdout, tc.want) {
+			t.Errorf("%s = %+v", name, got)
+		}
+	}
+	if got := runAuth(t, authRun{config: path}, "audit", "verify", "--anchors", filepath.Join(t.TempDir(), "missing")); got.code != clierr.ExitFailure {
+		t.Errorf("a missing anchor file must fail: %+v", got)
+	}
+	empty := filepath.Join(t.TempDir(), "empty")
+	_ = os.WriteFile(empty, nil, 0o600)
+	if got := runAuth(t, authRun{config: path}, "audit", "verify", "--anchors", empty); got.code != clierr.ExitFailure {
+		t.Errorf("an empty anchor file must fail, not pass silently: %+v", got)
 	}
 }

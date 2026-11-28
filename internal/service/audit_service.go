@@ -12,16 +12,20 @@ import (
 
 type auditService struct {
 	store domain.AuditStore
+	guard domain.AnchorGuard
 }
 
 var _ domain.AuditService = (*auditService)(nil)
 
 // NewAuditService creates the owner-only audit trail reader.
-func NewAuditService(store domain.AuditStore) (domain.AuditService, error) {
+//
+// guard may be nil; when set, a prune is refused while it reports the external
+// anchor stale (ADR-063).
+func NewAuditService(store domain.AuditStore, guard domain.AnchorGuard) (domain.AuditService, error) {
 	if store == nil {
 		return nil, errors.New("audit service requires an audit store")
 	}
-	return &auditService{store: store}, nil
+	return &auditService{store: store, guard: guard}, nil
 }
 
 // authorizeAuditRead allows only human sessions whose role carries audit:read
@@ -74,6 +78,14 @@ func (s *auditService) Prune(ctx context.Context, principal domain.Principal, re
 		return nil, err
 	}
 	req.ArchiveHeadHash = strings.ToLower(req.ArchiveHeadHash)
+	if s.guard != nil {
+		if err := s.guard.CheckAnchorFresh(ctx, principal.WorkspaceID); err != nil {
+			if errors.Is(err, domain.ErrAuditAnchorStale) {
+				return nil, err
+			}
+			return nil, fmt.Errorf("check audit anchor: %w", err)
+		}
+	}
 	actor := domain.AuditActor{UserID: principal.UserID, Source: "api"}
 	if prior, ok := domain.AuditActorFrom(ctx); ok {
 		actor = prior
