@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — Accept ADR-063 (12.2; branch ai/p12-audit-security-gaps)
+
+- **Why:** owner approved the audit anchor sink design.
+- **Changed:** `docs/adr/ADR-063-audit-anchor-sink.md` status Proposed -> Accepted; `docs/adr/README.md` row. Not implemented yet. Docs only.
+- **Checks run:** `make fmt` (no Go changes); no link checker.
+
 ## 2026-11-28 — Propose ADR-063 audit anchor sink (12.2, first part; branch ai/p12-audit-security-gaps)
 
 - **Why:** step 12.2 requires the new ADR to be approved before the ADR-040 anchor is built.
