@@ -47,9 +47,26 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres -d machinarchy_test"
           --health-interval 5s --health-timeout 5s --health-retries 12
+      rabbitmq:
+        image: rabbitmq:4.1-management-alpine
+        env:
+          # The test account is guest on a throwaway service container: lift
+          # the loopback-only restriction so the runner can reach it.
+          RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: -rabbit loopback_users none
+        ports:
+          - 5672:5672
+          - 15672:15672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 5s --health-timeout 10s --health-retries 20
     env:
       MACHINARCHY_TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/machinarchy_test?sslmode=disable
       MACHINARCHY_REQUIRE_POSTGRES_TESTS: "1"
+      # RabbitMQ contract, amqps and agent end-to-end tests must run, not skip
+      # (ADR-065). The management URL gives each test its own virtual host.
+      MACHINARCHY_TEST_AMQP_URL: amqp://guest:guest@localhost:5672/
+      MACHINARCHY_TEST_AMQP_MANAGEMENT_URL: http://localhost:15672
+      MACHINARCHY_REQUIRE_AMQP_TESTS: "1"
       # The agent end-to-end test must run, not skip.
       MACHINARCHY_E2E_REQUIRED: "1"
     steps:
@@ -89,8 +106,9 @@ jobs:
       - name: Build
         run: make build
 
-      # Includes the PostgreSQL contract suites, the OpenAPI route-coverage
-      # check and the agent end-to-end test (test/e2e).
+      # Includes the PostgreSQL and RabbitMQ contract suites, the amqps test,
+      # the OpenAPI route-coverage check and the agent end-to-end tests on
+      # NATS and RabbitMQ (test/e2e).
       - name: Race tests with coverage
         run: make coverage
 

@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-11-28 — RabbitMQ in CI, amqps and end-to-end tests (13.2; branch ai/p13-test-coverage-ci)
+
+- **Why:** step 13.2 under ADR-065 (approved 2026-11-28): RabbitMQ was never exercised in CI or end to end.
+- **Implemented:** `rabbitmq` service in `.github/workflows/ci.yml` with `MACHINARCHY_TEST_AMQP_URL`, `MACHINARCHY_TEST_AMQP_MANAGEMENT_URL`, `MACHINARCHY_REQUIRE_AMQP_TESTS=1`; new `internal/broker/rabbitmq/rabbitmqtest` (per-test vhost, skip or fail when no broker); broker contract uses it; `internal/bootstrap/rabbitmq_tls_test.go` (live `amqps` through an in-process TLS proxy: trusted CA carries a message, other CA and system roots are refused); `test/e2e/agent_test.go` runs the agent scenario on NATS and on RabbitMQ (`TestAgentEnrolsAndRunsCapabilitiesOnRabbitMQ`). Docs: ADR-065 Accepted, ADR-062 limits, `docs/adr/README.md`, `docs/ROADMAP.md`, `CONTRIBUTING.md`. No product behavior change.
+- **Checks run:** against a local `rabbitmq:4-management` container: `go test -race` of `internal/broker/rabbitmq/...`, `TestRabbitMQOverTLS`, and all of `test/e2e` (NATS, RabbitMQ and rotation tests) pass; `go build ./...`; `golangci-lint run` on broker, bootstrap and test packages.
+- **Not run:** the GitHub Actions workflow itself (the image tag exists and pulls; the health check is untested in CI), full suite, test/ha.
+- **Known limitation:** TLS is terminated by a test proxy, not by RabbitMQ itself; broker restart, clustering and load are untested.
+
 ## 2026-11-28 — ADR-065 proposed: RabbitMQ CI policy (13.2, first half; branch ai/p13-test-coverage-ci)
 
 - **Why:** step 13.2 requires the ADR (Proposed) before wiring RabbitMQ into CI and e2e.

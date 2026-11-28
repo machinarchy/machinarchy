@@ -1,6 +1,6 @@
 # ADR-065: RabbitMQ is tested in CI against a real server, with a required end-to-end agent run
 
-**Status:** Proposed (step 13.2); the owner must approve before implementation
+**Status:** Accepted and implemented (step 13.2); owner approved 2026-11-28
 **Date:** 2026-11-28
 **Extends:** ADR-062 (broker engines), ADR-059 (agent gateway)
 
