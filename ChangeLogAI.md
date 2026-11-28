@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — Propose ADR-064 credential rotation (12.3, first part; branch ai/p12-audit-security-gaps)
+
+- **Why:** step 12.3 requires the new ADR to be approved before credential rotation and the Host reason stability promise are built.
+- **Changed:** `docs/adr/ADR-064-credential-rotation-and-reason-stability.md` (Proposed) and its row in `docs/adr/README.md`. Docs only; nothing is implemented, no behavior changes.
+- **Checks run:** none applicable (no link checker).
+
 ## 2026-11-28 — Off-database audit anchor (12.2; branch ai/p12-audit-security-gaps)
 
 - **Why:** ADR-040/ADR-063: a database administrator could rewrite the audit chain or cut its tail undetected. Design approved by the owner (ADR-063 Accepted).
