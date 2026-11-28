@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-11-28 — ADR-065 proposed: RabbitMQ CI policy (13.2, first half; branch ai/p13-test-coverage-ci)
+
+- **Why:** step 13.2 requires the ADR (Proposed) before wiring RabbitMQ into CI and e2e.
+- **Changed:** `docs/adr/ADR-065-rabbitmq-ci-policy.md` (new), `docs/adr/README.md`. Docs only; no CI or code change yet.
+- **Planned, not implemented:** RabbitMQ service in `ci.yml`, required AMQP contract, e2e on rabbitmq, live `amqps` test. Owner approval of the ADR is needed first.
+- **Checks run:** none applicable (no link checker).
+
 ## 2026-11-28 — PostgreSQL run of the 13.1 denial-path tests (branch ai/p13-test-coverage-ci)
 
 - **Why:** close the PostgreSQL gap left by 13.1. No code change; changelog only.
