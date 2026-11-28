@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-11-28 — PostgreSQL run of the 13.1 denial-path tests (branch ai/p13-test-coverage-ci)
+
+- **Why:** close the PostgreSQL gap left by 13.1. No code change; changelog only.
+- **Checks run:** against a throwaway `postgres:16` Docker container with `MACHINARCHY_TEST_POSTGRES_URL` set: `go test -race -count=1 ./internal/bootstrap/...` pass; the postgres subtests of `TestCredentialDenialPaths` and `TestSharedInventoryAcrossAccounts` ran (not skipped) and passed; `go test ./internal/store/...` pass.
+- **Not run:** full suite, test/e2e, test/ha.
+
 ## 2026-11-28 — HTTP denial-path and shared-inventory tests on both engines (13.1; branch ai/p13-test-coverage-ci)
 
 - **Why:** step 13.1; the route authorization matrix ran on SQLite only, and invalid-credential and multi-account behavior had no HTTP-level test.
