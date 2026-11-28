@@ -2,17 +2,13 @@ package bootstrap
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/machinarchy/machinarchy/internal/config"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -163,36 +159,16 @@ func (c apiClient) mustJSON(method, path, token string, body any, want int, out 
 }
 
 // TestRouteAuthorizationMatrix drives the fully wired API server (real
-// SQLite stores, services, JWT and role middleware) and checks every
-// documented route against every kind of principal.
+// stores, services, JWT and role middleware) on every available engine and
+// checks every documented route against every kind of principal.
 func TestRouteAuthorizationMatrix(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	cfg := config.Config{
-		ListenAddr: "127.0.0.1:0", Environment: config.Development, SignupEnabled: true, APIDocsEnabled: true,
-		OperatorToken:    "matrix-operator-token-0123456789abcdef",
-		EncryptionSecret: "matrix-encryption-secret-0123456789abcdef",
-		ShutdownTimeout:  10 * time.Second,
-		Database:         config.DatabaseConfig{Engine: config.SQLite, Path: filepath.Join(dir, "m.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   config.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "matrix-admin-password"},
-	}
-	runtime, err := Open(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = runtime.Close() })
-	server, err := runtime.NewAPIServer(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
-	c := apiClient{t: t, handler: server.Handler(), calls: new(int)}
+	forEachEngine(t, func(t *testing.T, engine config.DatabaseEngine) {
+		c := newEngineServer(t, engine, "matrix", "matrix-admin-password")
+		runRouteAuthorizationMatrix(t, c)
+	})
+}
 
-	// Principals: owner session, operator and reader sessions, and API tokens.
+func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 	var session struct {
 		Token string `json:"token"`
 		User  struct {

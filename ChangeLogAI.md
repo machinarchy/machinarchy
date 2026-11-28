@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-11-28 — HTTP denial-path and shared-inventory tests on both engines (13.1; branch ai/p13-test-coverage-ci)
+
+- **Why:** step 13.1; the route authorization matrix ran on SQLite only, and invalid-credential and multi-account behavior had no HTTP-level test.
+- **Changed (tests only, no product behavior change):** `internal/bootstrap/engine_test.go` (engine-parametrized fixture: SQLite always, PostgreSQL in an isolated schema when `MACHINARCHY_TEST_POSTGRES_URL` is set; `MACHINARCHY_REQUIRE_POSTGRES_TESTS` fails instead of skipping), `authz_matrix_test.go` (matrix now runs per engine), new `denial_paths_test.go` (revoked, garbage, tampered and truncated credentials get 401 on protected routes; every account and token sees one shared inventory, readers and reader tokens cannot write, demotion takes effect on the existing session).
+- **Checks run:** `go build ./...`, `go test -race ./internal/bootstrap/` (SQLite), `golangci-lint run ./internal/bootstrap/...`: pass.
+- **Not run:** PostgreSQL subtests (no PostgreSQL server available locally; they skip), full suite, test/e2e, test/ha.
+
 ## 2026-11-28 — Correct SSH port-policy docs (12.4 dropped; branch ai/p12-audit-security-gaps)
 
 - **Why:** step 12.4 assumed port restrictions and address re-checks were missing. Code shows `Policy.CheckPort` (default-deny, `MACHINARCHY_SSH_ALLOWED_PORTS`) and a policy check on every dial (`pkg/netpolicy`, `internal/hostaccess/connector.go`). Owner chose a docs fix and dropped the step.
