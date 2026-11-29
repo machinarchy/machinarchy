@@ -15,7 +15,7 @@
 # with the tag in the comment; Dependabot (docker ecosystem) proposes bumps.
 
 # golang:1.27.4-alpine
-FROM --platform=$BUILDPLATFORM golang@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM --platform=$BUILDPLATFORM golang@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS build
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 WORKDIR /src/machinarchy
