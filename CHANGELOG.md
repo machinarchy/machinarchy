@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/machinarchy/machinarchy/compare/v0.1.0...v0.1.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **grpcserver:** requeue replaced stream's command before the new stream starts ([#32](https://github.com/machinarchy/machinarchy/issues/32)) ([22c4fa5](https://github.com/machinarchy/machinarchy/commit/22c4fa5d80e57001076907bbfb1caf335de5f3e8))
+
 ## [0.1.0](https://github.com/machinarchy/machinarchy/compare/v0.0.5...v0.1.0) (2026-12-01)
 
 
