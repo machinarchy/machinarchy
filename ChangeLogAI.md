@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — Split `internal/config` into domain files (17.1; branch ai/p17-config-restructure)
+
+- **Why:** `config.go` had grown to 1264 lines. Owner direction 2026-11-28: one package, domain files. Phase 16 (decision only, needs measurement) was left pending; owner said "start", so 17.1 ran next.
+- **Implemented:** pure move, no logic change: `config.go` (Config, Environment, Load*), `database.go`, `http.go`, `broker.go`, `agentgateway.go`, `mail.go`, `bootstrapadmin.go`, `sshpolicy.go`, `cli.go`, `parse.go`. `config_test.go` split to match (`*_test.go` per domain). Same 27 top-level tests, unchanged bodies. Declarations were moved by AST; imports fixed with goimports.
+- **Not done / limits:** 17.2 (per-struct `WithDefaults`/`Validate`) not started.
+- **Checks run:** `make fmt`, `go build ./...`, `go vet ./internal/config`, `go test -race ./internal/config/... ./internal/bootstrap/...`: pass. Full suite, e2e not run.
+
 ## 2026-12-01 — Server version in `machinarchy version` (15.7; branch ai/p15-workspace-cli-followups)
 
 - **Why:** operators could not see which server release they talk to without a failed command. Owner approved 15.7 ("start"); no new API was needed, the public `GET /api/v1/version` already exists.
