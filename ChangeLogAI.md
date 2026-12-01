@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-01 — Tests for `pkg/crypto` and `internal/sessionkey` (13.4; branch ai/p13-test-coverage-ci)
+
+- **Why:** `go test -cover ./...` showed both packages with no tests (AUDIT/03 Q-14); they sit on trust boundaries (secret encryption, session-token verification).
+- **Implemented (test code only, no behavior change):** `pkg/crypto/crypto_test.go` (AES-GCM round trips, AAD binding, wrong key, tampering, short and bad-base64 payloads, key-length rejection, nonce freshness, `DeriveKey` determinism, domain separation and input checks); `internal/sessionkey/sessionkey_test.go` (secret validation, key id, sign/parse, rotation with previous keys and dropped keys, rejection of wrong issuer, missing/expired/future/too-old/over-long times, missing claims, forged signature, missing or unknown `kid`, `alg=none`, HS512).
+- **Coverage:** `pkg/crypto` 82.8%, `internal/sessionkey` 97.7%.
+- **Checks run:** `go test -race -cover` and `go vet` on both packages; `golangci-lint run` on both (0 issues).
+- **Not run:** full suite, e2e. Other 0% packages (`telemetry`, `buildinfo`, `store/accounts`, `store/agents`, `store/postgres` own-package coverage, `cmd/*`) are not covered by this step; `store/*` is exercised through other packages' tests.
+
 ## 2026-12-01 — `test/ha` harness starts agents through the gateway (13.3 = 10.4; branch ai/p13-test-coverage-ci)
 
 - **Why:** the harness used removed `MACHINARCHY_AGENT_NATS_*` settings (ADR-059), so `test/ha` could not pass. Owner lifted the 10.4 hold ("start", 2026-12-01).
