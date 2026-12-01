@@ -1,5 +1,28 @@
 # ChangeLogAI
 
+## 2026-12-01 — Owner decisions on the architecture review (docs only; branch docs/product-vision)
+
+- **Decided:** Option B accepted; CM first on Linux amd64/arm64; broker code kept as an optional `broker` delivery engine with `database` as default; no legacy API shapes; schema rebuilt freely during development.
+- **Updated:** `docs/architecture-review-cm.md` (status, summary, Option B delivery port, R3/R5, ADR list, risks, §10 decisions, new §11 comparison with today and with Kubernetes); `docs/product-vision.md` (stage R accepted, R3/R5, D6, D8, A4).
+- **Also:** six more Option B risks added to review §9 (coarse sudo privilege, devices that cannot run the executor, host-side visibility, engine starvation, `LISTEN/NOTIFY` with PgBouncer, JSON task inputs).
+- **Also:** review F15 (SSH I/O inside the Host reconcile step, shared 4-worker queue); design and R2/R4 updated: per-controller queues and limits, no remote I/O in controllers (Host checks become dispatcher probes), per-class dispatcher slots, import and starvation tests.
+- **Also:** executor upload risk in review §9 updated with measured sizes of the current agent build (12.7 MB raw, 5.0 MB gzip, 3.8 MB xz; `gzip`/`xz` on the existing `bin/machinarchy-agent`) and concrete mitigations.
+- **Also:** ADR-067 marked Accepted (owner, 2026-12-01); product-vision status and ROADMAP pointer updated to match.
+- **Checks run:** none (docs only).
+
+## 2026-12-01 — Architecture review for the CM direction (docs only; branch docs/product-vision)
+
+- **Why:** owner asked for a full architecture review and 2–3 target architectures for configuration management, choosing the best long-term option rather than the fastest.
+- **Added:** `docs/architecture-review-cm.md`: strengths to keep; findings F1–F14 (two scheduling engines; operation worker with three executors; kind-specific Operation model, with approval applied to Run but not Capability; no SSH/agent parity while `runner.sh` already ships shell code to hosts; broker duplicating database durability; ADR-059 drift: per-agent NATS JWTs still issued and agent NATS subjects still served; Host-specific engine resync; Agent type living in the gateway; two audit trails; mixed time/JSON storage; one large managed service; 200-target cap; conflicting verification claims; minor layering). Options A (extend), B (one executor, task model, one engine, no broker; recommended), C (agent-first pull). Migration stage R1–R7 and ADR list. `docs/product-vision.md`: stage R added (conditional on accepting Option B); C1 links the review.
+- **Checks run:** none (docs only; no Go toolchain on the review machine). Findings are from reading code, schema and ADRs; not verified by running tests.
+
+## 2026-12-01 — Proposed product vision and CM direction (docs only; branch docs/product-vision)
+
+- **Why:** a generic feature roadmap (stack `tmp/feature-roadmap.md`) proposed a configuration-management direction but ignored shipped work and conflicted with ADRs on brokers, HA and SSH/agent parity.
+- **Added (proposals, nothing implemented):** `docs/product-vision.md` (baseline table of shipped/partial/missing capabilities, principles, decisions D1–D10, 44 small phases (A1–H8, plus E6+ item types) grouped in stages A–I, each with one exit check; an appendix maps all 128 checklist items and every section of the draft to a phase or to shipped work); `docs/adr/ADR-067-configuration-management-direction.md` (status Proposed); ADR index row; a pointer at the top of `docs/ROADMAP.md`.
+- **Noted for Phase 0 (not fixed here):** doc contradictions in `architecture.md` (agent "not integrated"), `ROADMAP.md` (signup workspace, ADR-040 risk row, Phase 7), ADR index (ADR-046 status), stack README (protocol module location); stray branch `$`.
+- **Checks run:** none (docs only; Go not available on the review machine). Link checker and `make fmt` not run.
+
 ## 2026-12-01 — Config leftovers: parse vs validate (19.1; branch ai/p19-config-leftovers)
 
 - **Why:** audit anchor, run approval, run output retention and SSH target policy still mixed reading with rules in one loader (left out of 17.2).
