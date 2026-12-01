@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-02 — Docs match the code (Phase 21.1)
+
+- **Changed:** `docs/architecture.md` (agent is reached through the gRPC agent gateway, ADR-059/057), `docs/ROADMAP.md` (signup joins the shared workspace as reader; ADR-040 risk row says partially implemented via ADR-063; Phase 7 wording and the "placeholder agent" line), `docs/adr/README.md` (ADR-046 now Partially implemented: restore exercise and RPO/RTO exist, not measured at production size).
+- **Not changed:** the stack-level `../README.md` (outside this repository; it names a separate `machinarchy-protocol` module, but the protocol lives in `machinarchy-agent/protocol`). Owner action.
+- **Checks run:** none applicable (docs only); claims checked against `internal/store/accounts/accounts.go`, `docs/operations.md` and the ADRs.
+
 ## 2026-12-01 — Fix reconnect redelivery order in the agent gRPC stream (Phase 20.4)
 
 - **Changed:** `internal/transport/grpcserver/server.go`: `admit` now returns the replaced stream's done channel and the new stream waits (bounded by `AckTimeout`) until the old handler has Nacked its unacknowledged command. Before, a fast reconnect could be handed the next command before the old one was requeued, so commands arrived out of order. This was the intermittent CI failure of `TestOfflineQueueIsDeliveredOnReconnectAndUnackedIsRedelivered` on the 0.1.0 release commit.

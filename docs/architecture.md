@@ -26,7 +26,7 @@ SQLite (single node)  or  PostgreSQL (shared)
 - **Control Manager** (`machinarchy-controlmanager`) runs the Host reconcilers from the transactional outbox and the operation worker that executes Operations over SSH.
 - **Monolith** (`machinarchy-monolith`) runs both in one process.
 - **CLI** (`machinarchy`) talks only to the public HTTP API (ADR-035, enforced by a test).
-- The host **agent** is a separate repository (`machinarchy-agent`) and is not integrated yet.
+- The host **agent** lives in a separate repository (`machinarchy-agent`, which also holds the wire protocol module `protocol/`). The controller reaches agents only through the agent gateway (gRPC, ADR-059); agent capabilities run as Operations (ADR-057).
 
 ## Resource model
 
