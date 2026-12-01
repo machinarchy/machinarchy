@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — Move `get agent-tokens` to `hosts agent-tokens` (15.4; branch ai/p15-workspace-cli-followups)
+
+- **Why:** CLI comparison with kubectl/gh. `get` had one subcommand and invited `get hosts`-style guesses; the command exists only to find the agent ID for `hosts revoke-agent`, so it belongs under `hosts`. Owner approved.
+- **Implemented:** `machinarchy hosts agent-tokens` (owner-only, same output and API call); top-level `get` removed (14 commands in `--help`); `get agent-tokens` is refused with the usual "was removed" message naming `machinarchy hosts agent-tokens` (exit 2, nothing sent). Hints in `hosts revoke-agent` errors, `docs/cli/commands.md` and `docs/cli/configuration.md` updated; tests moved/extended (owner-session check, removed-form, command tree). Historical spec/notes files still mention `get agent-tokens`.
+- **Not done / limits:** no API change; steps 15.5 (list `completion` in help) and 15.6 (`-o name`) are planned, not implemented.
+- **Checks run:** `go vet ./internal/cli/...`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e, PostgreSQL not run.
+
 ## 2026-12-01 — Revert hiding of operator commands; keep all commands listed (15.3; branch ai/p15-workspace-cli-followups)
 
 - **Why:** step 15.3. Commit 88c429c hid `get`, `runtime-config`, `secret` and `version` from root `--help` to approach the spec target of 10. Owner reversed it: kubectl lists everything in groups, the runbook and `access remove` send operators to `secret`, and the 10-command target was arbitrary with no A-01 evidence behind it.

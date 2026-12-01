@@ -148,7 +148,7 @@ func TestOwnerOnlyActionWithAnOperatorToken(t *testing.T) {
 		{"hosts", "trust", "web-01", "--fingerprint", "SHA256:abcdefghijklmnop"},
 		{"access", "add", "p", "--how", "agent"},
 		{"hosts", "enroll", "web-01"},
-		{"get", "agent-tokens"},
+		{"hosts", "agent-tokens"},
 	} {
 		server.reset()
 		got := runAuth(t, authRun{config: path}, args...)
