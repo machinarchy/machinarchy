@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — Server version in `machinarchy version` (15.7; branch ai/p15-workspace-cli-followups)
+
+- **Why:** operators could not see which server release they talk to without a failed command. Owner approved 15.7 ("start"); no new API was needed, the public `GET /api/v1/version` already exists.
+- **Implemented:** `machinarchy version --remote` adds `server:` and `api:` lines (and a `server` object in JSON/YAML). `api.HTTPClient.ServerVersion` reads the endpoint without a credential and sanitises the release string; the C-11 decode-failure explanation now reuses it. Plain `version` is unchanged: no network, no config file. Tests: `TestVersionRemote` (text, JSON, no credential sent, control characters stripped, failure without a server). `docs/cli/commands.md` updated.
+- **Not done / limits:** `--remote` needs a saved server or `--server` and, because the shared client validates a token, a credential; it is opt-in rather than default so offline use keeps working. Clients other than the real HTTP one report an error.
+- **Checks run:** `go vet`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e, PostgreSQL not run.
+
 ## 2026-12-01 — `-o name` output (15.6; branch ai/p15-workspace-cli-followups)
 
 - **Why:** kubectl-style one-ID-per-line output for scripts. Checked overlap with `-q` first: they are the same behavior, so `-o name` is an alias, not a second implementation.

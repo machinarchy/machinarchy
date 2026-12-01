@@ -244,7 +244,10 @@ Errors and verbose structured logs go to stderr. Resource output goes to stdout,
 ```sh
 go run ./cmd/machinarchy version
 go run ./cmd/machinarchy version -o json
+go run ./cmd/machinarchy version --remote
 ```
+
+`--remote` also prints the server's release and API range (`server`, `api`; JSON/YAML `server.version`, `apiMin`, `apiMax`). It reads the public `GET /api/v1/version`, sends no credential, and needs a saved server or `--server`. Plain `version` still makes no network call.
 
 Prints the CLI version, commit, build time, Go version, and platform. It needs no config file or server, so it works on a fresh or damaged installation. On a terminal it starts with the logotype (also on the home screen when not signed in and on the first `login`); `--plain`, pipes and `-o json` never show it. The server's version is not available from the API.
 

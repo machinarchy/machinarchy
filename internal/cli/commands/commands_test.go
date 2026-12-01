@@ -546,6 +546,54 @@ func TestVersion(t *testing.T) {
 	})
 }
 
+func TestVersionRemote(t *testing.T) {
+	var sawAuth bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/version" {
+			http.NotFound(w, r)
+			return
+		}
+		sawAuth = r.Header.Get("Authorization") != ""
+		_, _ = w.Write([]byte(`{"version":"1.2.3\u001b[31m","apiMin":1,"apiMax":2}`))
+	}))
+	defer server.Close()
+	cfg := writeConfig(t, server.URL, "tok-test-0123456789abcdef")
+
+	t.Run("text", func(t *testing.T) {
+		got := execute(t, nil, "", "--config", cfg, "version", "--remote")
+		if got.code != 0 || !strings.Contains(got.stdout, "server:     1.2.3") || !strings.Contains(got.stdout, "api:        1-2") {
+			t.Fatalf("result = %+v", got)
+		}
+		if strings.Contains(got.stdout, "\x1b") {
+			t.Errorf("server string leaked a control character: %q", got.stdout)
+		}
+		if sawAuth {
+			t.Error("the version endpoint received a credential")
+		}
+	})
+
+	t.Run("json", func(t *testing.T) {
+		got := execute(t, nil, "", "--config", cfg, "version", "--remote", "-o", "json")
+		var decoded struct {
+			Server struct {
+				APIMin, APIMax int
+			}
+		}
+		if err := json.Unmarshal([]byte(got.stdout), &decoded); err != nil || got.code != 0 || decoded.Server.APIMax != 2 {
+			t.Fatalf("result = %+v, err = %v", got, err)
+		}
+	})
+
+	t.Run("without a server it fails and the plain command still works", func(t *testing.T) {
+		if got := execute(t, nil, "", "version", "--remote"); got.code == 0 {
+			t.Errorf("--remote without a saved server succeeded: %+v", got)
+		}
+		if got := execute(t, nil, "", "version", "-o", "json"); got.code != 0 || strings.Contains(got.stdout, `"server"`) {
+			t.Errorf("plain version = %+v", got)
+		}
+	})
+}
+
 // ---- hosts list -------------------------------------------------------------
 
 func TestHostsList(t *testing.T) {
