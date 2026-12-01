@@ -23,7 +23,7 @@ machinarchy run --on TARGET --do CAPABILITY [KEY=VALUE...]
 machinarchy run | run ID | run ID --host NAME | run ID --follow | run ID --retry-failed | run ID --cancel
 machinarchy admin settings ... | admin secrets ...
 (hidden) machinarchy config path | config show | version
-(hidden, documented) machinarchy completion bash|zsh|fish|install
+(listed under Advanced, 15.5) machinarchy completion bash|zsh|fish|install
 ```
 
 Help groups: **Get started** (`login`, `hosts`, `run`), **Everyday** (`access`, `envs`, `tokens`), **Account** (`whoami`, `switch`, `logout`), **Advanced** (`admin`).
@@ -283,7 +283,7 @@ Behaviour is unchanged from today. Secret values come from stdin only (`--value-
 
 ---
 
-### 3.13 `completion` (hidden from the list, documented, `--help` footer points to it)
+### 3.13 `completion` (listed under Advanced since 15.5; `--help` footer also points to it)
 
 | | |
 |---|---|

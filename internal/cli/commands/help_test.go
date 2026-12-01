@@ -43,6 +43,11 @@ func TestHelpLayout(t *testing.T) {
 		last = at
 	}
 
+	// completion is listed (kubectl, gh and docker list it too), not hidden.
+	if !strings.Contains(root.stdout, "\n  completion ") {
+		t.Errorf("completion must be listed in the root help:\n%s", root.stdout)
+	}
+
 	for _, args := range [][]string{{"hosts", "show", "--help"}, {"run", "--help"}, {"secret", "list", "--help"}} {
 		got := execute(t, nil, "", args...)
 		_, examples, found := strings.Cut(got.stdout, "\nExamples:\n")

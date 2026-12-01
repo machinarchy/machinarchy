@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — List `completion` in root help (15.5; branch ai/p15-workspace-cli-followups)
+
+- **Why:** CLI comparison with kubectl, gh and docker, which all list `completion`. It was hidden; only the help footer pointed to it. Owner approved.
+- **Implemented:** `completion` is listed under Advanced in `machinarchy --help` (cobra `HiddenDefaultCmd` removed, completion command put in the `advanced` group). Behavior of the command is unchanged. `TestHelpLayout` asserts it is listed; `docs/cli/commands.md` and `docs/cli/spec/02-commands.md` updated.
+- **Not done / limits:** root help now lists 15 commands again (14 after 15.4, plus `completion`); the spec target of 10 stays unenforced.
+- **Checks run:** `go vet ./internal/cli/...`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e not run.
+
 ## 2026-12-01 — Move `get agent-tokens` to `hosts agent-tokens` (15.4; branch ai/p15-workspace-cli-followups)
 
 - **Why:** CLI comparison with kubectl/gh. `get` had one subcommand and invited `get hosts`-style guesses; the command exists only to find the agent ID for `hosts revoke-agent`, so it belongs under `hosts`. Owner approved.

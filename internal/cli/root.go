@@ -95,9 +95,6 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 			"  machinarchy run --on all -- uptime",
 		SilenceErrors: true,
 		SilenceUsage:  true,
-		// Completion stays available but is not listed in help or menus:
-		// people should not have to know about a script generator.
-		CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
 	}
 	if options.Home != nil {
 		// Args stays nil on purpose: cobra still reports "unknown command"
@@ -198,6 +195,7 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 	root.SetUsageTemplate(usageTemplate)
 	if root.HasSubCommands() && groupIDs["advanced"] {
 		root.SetHelpCommandGroupID("advanced")
+		root.SetCompletionCommandGroupID("advanced")
 	}
 
 	return root, factory
