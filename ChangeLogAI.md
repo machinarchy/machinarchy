@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-02 — 100-host benchmark on PostgreSQL (Phase 23.1)
+
+- **Changed:** `test/bench/fleet_test.go` runs on PostgreSQL when `MACHINARCHY_TEST_POSTGRES_URL` is set (own schema per fleet, dropped afterwards); default stays SQLite. `docs/operations.md` records the numbers and environment in "100-host baseline on PostgreSQL" and updates the references that said SQLite only.
+- **Result (PostgreSQL 16.16, Docker, local laptop, `-benchtime 30x`, two runs):** import p50 455-472 ms, list p50 3.6-3.8 ms, check p50 0.9-1.0 ms, operation on 100 targets p50 504-912 ms; no errors. SQLite 5-run comparison on the same machine in the doc.
+- **Checks run:** `gofmt`, `go vet ./test/bench/`, benchmarks on both engines. Not run: full test suite, remote or managed PostgreSQL, fleets above 100 hosts. Benchmark only; no product behavior changed.
+
 ## 2026-12-02 — Protocol module as a tagged version (Phase 22.1)
 
 - **Changed:** `go.mod` requires `machinarchy-agent/protocol v0.1.0` (existing tag, identical to the local `protocol/` tree) and drops the `../machinarchy-agent/protocol` `replace`; `go.sum` updated. `Dockerfile`, `mk/containers.mk` and `docker-compose.yml` no longer use the `agent-protocol` build context or `AGENT_SOURCE`. `ci.yml` drops the agent checkout from the `security` job and the unused `AGENT_REPO_TOKEN` pass-through; `release.yml` and `template-docker.yml` drop the agent checkout and token. `verify` (end-to-end test) and `images` (agent image) still check out the agent. New ADR-068 (accepted); docs updated (`README.md`, `.github/WORKFLOWS.md`, `docs/operations.md`, ADR index).
