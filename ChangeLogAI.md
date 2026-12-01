@@ -1,11 +1,11 @@
 # ChangeLogAI
 
-## 2026-12-01 — Hide operator-only commands from root help (15.3; branch ai/p15-workspace-cli-followups)
+## 2026-12-01 — Revert hiding of operator commands; keep all commands listed (15.3; branch ai/p15-workspace-cli-followups)
 
-- **Why:** step 15.3, command cut. M6 counted 14 top-level commands against a target of 10. Owner chose hide-not-remove (development stage; UI planned after backend): nothing is deleted, so scripts, runbooks and tests keep working.
-- **Implemented:** `get`, `runtime-config`, `secret` and `version` are `Hidden` (new `hidden()` helper in `internal/cli/commands/registry.go`). They stay runnable and keep their own `--help`; root `--help` lists 11 commands (`members` and `switch` stay visible). `TestHelpLayout` asserts the four are absent from root help but still run. `docs/cli/commands.md` notes the hidden commands.
-- **Not done / limits:** target of 10 is missed by one (11 visible). The A-01 human beginner test result was not provided and is not recorded; `secret create`/`list` were not removed. Removing UI stand-in commands is deferred until a UI exists.
-- **Checks run:** `go vet ./internal/cli/...`, `go test -race ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e, PostgreSQL not run.
+- **Why:** step 15.3. Commit 88c429c hid `get`, `runtime-config`, `secret` and `version` from root `--help` to approach the spec target of 10. Owner reversed it: kubectl lists everything in groups, the runbook and `access remove` send operators to `secret`, and the 10-command target was arbitrary with no A-01 evidence behind it.
+- **Implemented:** 88c429c reverted; root `--help` lists all 15 commands in the four groups again. `docs/cli/spec/M6-notes.md` records that the target of 10 is not enforced and any cut waits for the human A-01 result.
+- **Not done / limits:** A-01 human beginner test still not recorded. No command was removed or hidden.
+- **Checks run:** `go test -race ./internal/cli/...`, vet, lint (see below); full suite, e2e, PostgreSQL not run.
 
 ## 2026-12-01 — Output schema goldens for members, audit and hosts check (15.2; branch ai/p15-workspace-cli-followups)
 

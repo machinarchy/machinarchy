@@ -45,27 +45,13 @@ func DefaultGroups() []cli.CommandGroup {
 			ID:    "advanced",
 			Title: "Advanced",
 			Commands: []cli.CommandBuilder{
-				hidden(owner(NewGetCommand, "agent-tokens")),
+				owner(NewGetCommand, "agent-tokens"),
 				NewConfigCommand,
-				hidden(owner(NewRuntimeConfigCommand)),
-				hidden(owner(NewSecretCommand)),
-				hidden(NewVersionCommand),
+				owner(NewRuntimeConfigCommand),
+				owner(NewSecretCommand),
+				NewVersionCommand,
 			},
 		},
-	}
-}
-
-// hidden keeps a command out of the root --help (operator-only or rarely
-// needed) while it stays runnable, documented in docs/cli/commands.md, and
-// listed in its own help.
-func hidden(build cli.CommandBuilder) cli.CommandBuilder {
-	return func(factory *cli.Factory) *cobra.Command {
-		command := build(factory)
-		if command != nil {
-			command.Hidden = true
-		}
-
-		return command
 	}
 }
 

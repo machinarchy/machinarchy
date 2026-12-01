@@ -92,4 +92,4 @@ Method: `bin/machinarchy` built from this branch and a clean `HOME`, against kub
 
 **Not run:** Postgres store tests, pty layers, the SSH lab through automation, real agent/NATS, Windows, kubectl behaviour on newer versions.
 
-**Findings carried to Phase 7:** top-level count 14 vs target 10; typo suggestion missing at depth 2; unreachable error has no `Why:`; two concepts; F9 (`no env`); A-01 unmeasured. The spec's target column was **not** amended; owner decides whether to change the targets or the CLI.
+**Findings carried to Phase 7:** top-level count 14 vs target 10; typo suggestion missing at depth 2; unreachable error has no `Why:`; two concepts; F9 (`no env`); A-01 unmeasured. Decided 2026-12-01: the target of 10 is not enforced (kubectl groups its commands instead of hiding them); any cut waits for the human A-01 result. The spec's target column was **not** amended; owner decides whether to change the targets or the CLI.
