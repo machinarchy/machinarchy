@@ -1,6 +1,7 @@
 package commands_test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -41,6 +42,16 @@ func TestHelpLayout(t *testing.T) {
 			t.Fatalf("%q is missing or out of order in the root help:\n%s", title, root.stdout)
 		}
 		last = at
+	}
+
+	// Operator-only commands are hidden from the root help but still run.
+	for _, name := range []string{"get", "runtime-config", "secret", "version"} {
+		if regexp.MustCompile(`(?m)^  ` + name + `\s`).MatchString(root.stdout) {
+			t.Errorf("%q must be hidden from the root help:\n%s", name, root.stdout)
+		}
+		if got := execute(t, nil, "", name, "--help"); got.code != 0 || !strings.Contains(got.stdout, "Usage:") {
+			t.Errorf("%s --help = %+v", name, got)
+		}
 	}
 
 	for _, args := range [][]string{{"hosts", "show", "--help"}, {"run", "--help"}, {"secret", "list", "--help"}} {

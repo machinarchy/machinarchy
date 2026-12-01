@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — Hide operator-only commands from root help (15.3; branch ai/p15-workspace-cli-followups)
+
+- **Why:** step 15.3, command cut. M6 counted 14 top-level commands against a target of 10. Owner chose hide-not-remove (development stage; UI planned after backend): nothing is deleted, so scripts, runbooks and tests keep working.
+- **Implemented:** `get`, `runtime-config`, `secret` and `version` are `Hidden` (new `hidden()` helper in `internal/cli/commands/registry.go`). They stay runnable and keep their own `--help`; root `--help` lists 11 commands (`members` and `switch` stay visible). `TestHelpLayout` asserts the four are absent from root help but still run. `docs/cli/commands.md` notes the hidden commands.
+- **Not done / limits:** target of 10 is missed by one (11 visible). The A-01 human beginner test result was not provided and is not recorded; `secret create`/`list` were not removed. Removing UI stand-in commands is deferred until a UI exists.
+- **Checks run:** `go vet ./internal/cli/...`, `go test -race ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e, PostgreSQL not run.
+
 ## 2026-12-01 — Output schema goldens for members, audit and hosts check (15.2; branch ai/p15-workspace-cli-followups)
 
 - **Why:** step 15.2 (split from the command cut by the owner). N-01/N-02 already had schema goldens for hosts, envs, access, tokens, whoami, run, home and version; commands added later had none.
