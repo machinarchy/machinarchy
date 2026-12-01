@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-02 — Record Phase 19.2 check evidence (Phase 21.2; docs only)
+
+- **Changed:** brings the 19.2 entry from `ai/p19-config-leftovers` (3144477) to `main`, with CI evidence.
+- **Checks run (19.2, local):** `go test -count=1 ./test/e2e/... ./test/ha/...`: pass. `scripts/db/test-postgres.sh` with `POSTGRES_IMAGE=postgres:15-alpine`: pass (store, management, resources, sqlite, sqlx). With the default `postgres:16-alpine`, only `TestRestoreExercise/postgres` failed locally because host `pg_dump` 15.1 refuses a 16.16 server (environment, not a regression).
+- **CI evidence:** `main` run 46745316535 (#30) was green (race tests and e2e; PostgreSQL 16 required via `MACHINARCHY_REQUIRE_POSTGRES_TESTS`). Run 46748070775 (release #31) failed on a grpcserver flake, fixed by #32; runs 46756284570 and 46759286629 were green. `test/ha` in CI is not confirmed; it passed locally only.
+- **Not run for this entry:** no tests (docs only).
+
 ## 2026-12-02 — Docs match the code (Phase 21.1)
 
 - **Changed:** `docs/architecture.md` (agent is reached through the gRPC agent gateway, ADR-059/057), `docs/ROADMAP.md` (signup joins the shared workspace as reader; ADR-040 risk row says partially implemented via ADR-063; Phase 7 wording and the "placeholder agent" line), `docs/adr/README.md` (ADR-046 now Partially implemented: restore exercise and RPO/RTO exist, not measured at production size).
