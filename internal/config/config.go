@@ -96,13 +96,7 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		Environment:   Environment(strings.ToLower(get("MACHINARCHY_ENVIRONMENT", string(Production)))),
 		OperatorToken: get("MACHINARCHY_OPERATOR_TOKEN"),
 		LogLevel:      strings.ToLower(get("MACHINARCHY_LOG_LEVEL", "info")),
-		Database: DatabaseConfig{
-			Engine:           DatabaseEngine(strings.ToLower(get("MACHINARCHY_DATABASE_ENGINE", string(SQLite)))),
-			Path:             get("MACHINARCHY_DATABASE_PATH", "./data/machinarchy.db"),
-			URL:              get("MACHINARCHY_DATABASE_URL", ""),
-			ConnectTimeout:   5 * time.Second,
-			MigrationTimeout: 10 * time.Minute,
-		},
+		Database:      loadDatabaseTarget(get),
 	}
 
 	// Structural Domain Validation
@@ -163,6 +157,9 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 
 	httpConfig, err := loadHTTP(get)
 	if err != nil {
+		return Config{}, err
+	}
+	if err := httpConfig.Validate(); err != nil {
 		return Config{}, err
 	}
 	cfg.HTTP = httpConfig
@@ -256,22 +253,16 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, errors.New("MACHINARCHY_ENCRYPTION_SECRET must be at least 32 bytes with no whitespace")
 	}
 
-	cfg.BootstrapAdmin = BootstrapAdminConfig{
-		Username: strings.ToLower(get("MACHINARCHY_BOOTSTRAP_ADMIN_USERNAME", "admin")),
-		Email:    strings.ToLower(get("MACHINARCHY_BOOTSTRAP_ADMIN_EMAIL")),
-		Password: GetEnv("MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD"),
-	}
-	if cfg.BootstrapAdmin.Password != "" {
-		if n := len([]byte(cfg.BootstrapAdmin.Password)); n < 12 || n > 72 {
-			return Config{}, errors.New("MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD must be between 12 and 72 bytes")
-		}
-		if strings.ContainsAny(cfg.BootstrapAdmin.Username, " \t\r\n") {
-			return Config{}, errors.New("MACHINARCHY_BOOTSTRAP_ADMIN_USERNAME must not contain whitespace")
-		}
+	cfg.BootstrapAdmin = loadBootstrapAdmin(get)
+	if err := cfg.BootstrapAdmin.Validate(); err != nil {
+		return Config{}, err
 	}
 
 	mail, err := loadMail(get)
 	if err != nil {
+		return Config{}, err
+	}
+	if err := mail.Validate(); err != nil {
 		return Config{}, err
 	}
 	cfg.Mail = mail
@@ -324,7 +315,11 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	}
 	cfg.Execution = execution
 
-	if cfg.AgentGateway, err = loadAgentGateway(get, cfg.Environment); err != nil {
+	if cfg.AgentGateway, err = loadAgentGateway(get); err != nil {
+		return Config{}, err
+	}
+	cfg.AgentGateway = cfg.AgentGateway.WithDefaults()
+	if err := cfg.AgentGateway.Validate(cfg.Environment); err != nil {
 		return Config{}, err
 	}
 
@@ -336,10 +331,10 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	}
 
 	// Connect Downstream Storage Optimization Filters
-	if err := cfg.loadDatabaseTuning(get); err != nil {
+	if cfg.Database, err = cfg.Database.loadTuning(get); err != nil {
 		return Config{}, err
 	}
-	if err := cfg.validateDatabase(); err != nil {
+	if err := cfg.Database.Validate(cfg.Environment); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil

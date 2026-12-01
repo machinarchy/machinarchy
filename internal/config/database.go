@@ -36,71 +36,108 @@ type DatabaseConfig struct {
 	MigrationTimeout time.Duration
 }
 
-func (c *Config) loadDatabaseTuning(get func(string, ...string) string) error {
+// Database defaults.
+const (
+	DefaultDatabasePath             = "./data/machinarchy.db"
+	DefaultDatabaseConnectTimeout   = 5 * time.Second
+	DefaultDatabaseMigrationTimeout = 10 * time.Minute
+)
+
+// WithDefaults fills unset fields: the engine, the SQLite path and the
+// timeouts. The pool sizes depend on the engine and are set by loadDatabase.
+func (d DatabaseConfig) WithDefaults() DatabaseConfig {
+	if d.Engine == "" {
+		d.Engine = SQLite
+	}
+	if d.Path == "" {
+		d.Path = DefaultDatabasePath
+	}
+	if d.ConnectTimeout == 0 {
+		d.ConnectTimeout = DefaultDatabaseConnectTimeout
+	}
+	if d.MigrationTimeout == 0 {
+		d.MigrationTimeout = DefaultDatabaseMigrationTimeout
+	}
+	return d
+}
+
+// loadDatabaseTarget reads the engine and its target (path or URL). It
+// cannot fail: Validate checks the values.
+func loadDatabaseTarget(get func(string, ...string) string) DatabaseConfig {
+	return DatabaseConfig{
+		Engine: DatabaseEngine(strings.ToLower(get("MACHINARCHY_DATABASE_ENGINE", string(SQLite)))),
+		Path:   get("MACHINARCHY_DATABASE_PATH", DefaultDatabasePath),
+		URL:    get("MACHINARCHY_DATABASE_URL", ""),
+	}.WithDefaults()
+}
+
+// loadTuning reads the connection pool and timeout settings, whose defaults
+// depend on the engine.
+func (d DatabaseConfig) loadTuning(get func(string, ...string) string) (DatabaseConfig, error) {
 	defaultOpen, defaultIdle := 1, 1
 	lifetimeDefault := "0s" // SQLite default blocks connection drops to keep memory spaces isolated
 
-	if c.Database.Engine == Postgres {
+	if d.Engine == Postgres {
 		defaultOpen, defaultIdle = 20, 5
 		lifetimeDefault = "30m"
 	}
 
 	maxOpen, err := parseNumericBounds(get("MACHINARCHY_DATABASE_MAX_OPEN_CONNS", strconv.Itoa(defaultOpen)), "MACHINARCHY_DATABASE_MAX_OPEN_CONNS", 1, false)
 	if err != nil {
-		return err
+		return d, err
 	}
 
 	maxIdle, err := parseNumericBounds(get("MACHINARCHY_DATABASE_MAX_IDLE_CONNS", strconv.Itoa(defaultIdle)), "MACHINARCHY_DATABASE_MAX_IDLE_CONNS", 0, true)
 	if err != nil {
-		return err
+		return d, err
 	}
 
 	lifetime, err := parseDurationBounds(get("MACHINARCHY_DATABASE_CONN_MAX_LIFETIME", lifetimeDefault), "MACHINARCHY_DATABASE_CONN_MAX_LIFETIME", true)
 	if err != nil {
-		return err
+		return d, err
 	}
 
-	connectTimeout, err := parseDurationBounds(get("MACHINARCHY_DATABASE_CONNECT_TIMEOUT", c.Database.ConnectTimeout.String()), "MACHINARCHY_DATABASE_CONNECT_TIMEOUT", false)
+	connectTimeout, err := parseDurationBounds(get("MACHINARCHY_DATABASE_CONNECT_TIMEOUT", d.ConnectTimeout.String()), "MACHINARCHY_DATABASE_CONNECT_TIMEOUT", false)
 	if err != nil {
-		return err
+		return d, err
 	}
-	migrationTimeout, err := parseDurationBounds(get("MACHINARCHY_DATABASE_MIGRATION_TIMEOUT", c.Database.MigrationTimeout.String()), "MACHINARCHY_DATABASE_MIGRATION_TIMEOUT", false)
+	migrationTimeout, err := parseDurationBounds(get("MACHINARCHY_DATABASE_MIGRATION_TIMEOUT", d.MigrationTimeout.String()), "MACHINARCHY_DATABASE_MIGRATION_TIMEOUT", false)
 	if err != nil {
-		return err
+		return d, err
 	}
-	c.Database.MigrationTimeout = migrationTimeout
+	d.MigrationTimeout = migrationTimeout
+	d.MaxOpenConns = maxOpen
+	d.MaxIdleConns = maxIdle
+	d.ConnMaxLifetime = lifetime
+	d.ConnectTimeout = connectTimeout
+	return d, nil
+}
 
+// Validate checks the pool rules and the engine's target. Production
+// requires verified TLS to PostgreSQL.
+func (d DatabaseConfig) Validate(environment Environment) error {
 	// Business rule constraint evaluation
-	if maxIdle > maxOpen {
+	if d.MaxIdleConns > d.MaxOpenConns {
 		return errors.New("MACHINARCHY_DATABASE_MAX_IDLE_CONNS must not exceed MACHINARCHY_DATABASE_MAX_OPEN_CONNS")
 	}
-
-	if c.Database.Engine == SQLite && (maxOpen != 1 || maxIdle != 1) {
+	if d.Engine == SQLite && (d.MaxOpenConns != 1 || d.MaxIdleConns != 1) {
 		return errors.New("sqlite runtime requirements constraint: MAX_OPEN_CONNS and MAX_IDLE_CONNS must equal 1")
 	}
 
-	c.Database.MaxOpenConns = maxOpen
-	c.Database.MaxIdleConns = maxIdle
-	c.Database.ConnMaxLifetime = lifetime
-	c.Database.ConnectTimeout = connectTimeout
-	return nil
-}
-
-func (c *Config) validateDatabase() error {
-	switch c.Database.Engine {
+	switch d.Engine {
 	case SQLite:
-		if strings.TrimSpace(c.Database.Path) == "" {
+		if strings.TrimSpace(d.Path) == "" {
 			return errors.New("MACHINARCHY_DATABASE_PATH is required when using sqlite engines")
 		}
 	case Postgres:
-		if strings.TrimSpace(c.Database.URL) == "" {
+		if strings.TrimSpace(d.URL) == "" {
 			return errors.New("MACHINARCHY_DATABASE_URL engine target parameters required when using postgres drivers")
 		}
-		u, err := url.Parse(c.Database.URL)
+		u, err := url.Parse(d.URL)
 		if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") || u.Host == "" {
 			return errors.New("MACHINARCHY_DATABASE_URL must map out to a valid postgres:// or postgresql:// configuration target")
 		}
-		if c.Environment == Production && u.Query().Get("sslmode") != "verify-full" {
+		if environment == Production && u.Query().Get("sslmode") != "verify-full" {
 			return errors.New("MACHINARCHY_DATABASE_URL must set sslmode=verify-full in production")
 		}
 	default:

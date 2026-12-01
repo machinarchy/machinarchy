@@ -215,7 +215,8 @@ func TestLoadAgentGatewayGRPC(t *testing.T) {
 			}
 			return ""
 		}
-		return loadAgentGRPC(&cfg, get, Production)
+		readAgentGRPC(&cfg, get)
+		return cfg.validateGRPC(Production)
 	}()
 	if err == nil || !strings.Contains(err.Error(), "TLS") {
 		t.Fatalf("production plaintext gRPC = %v, want a TLS error", err)

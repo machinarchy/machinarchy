@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — Config defaults and validation on each sub-struct (17.2; branch ai/p17-config-restructure)
+
+- **Why:** `loadWithGetter` mixed reading, defaults and rules for every area. Owner direction 2026-11-28: each sub-struct owns its own, no behavior change.
+- **Implemented:** `DatabaseConfig`, `HTTPConfig`, `BrokerConfig` (+ `NATSConfig`, `RabbitMQConfig`), `AgentGatewayConfig`, `MailConfig` and `BootstrapAdminConfig` each have a loader, `WithDefaults()` and `Validate(...)`. `loadWithGetter` composes them and runs the cross-field checks (environment-dependent rules take the `Environment`). Env names, defaults and error messages are unchanged; `validate_test.go` adds one `Validate` table test per sub-struct.
+- **Deviations:** (1) when several settings in one area are invalid at once, parse errors now come before range/rule errors, so a different one of them may be reported first (single-error cases are identical). (2) `agentgateway_test.go` called the removed `loadAgentGRPC`; it now calls `readAgentGRPC` + `validateGRPC` (same assertion). (3) `HTTPConfig.Validate` judges values as given (0 is out of range); it is not defaulted first.
+- **Checks run:** `make fmt`, `go build ./...`, `go vet`, `golangci-lint run ./internal/config/...`, `go test -race ./...` (all packages): pass. e2e, PostgreSQL contract, `test/ha` not run.
+
 ## 2026-12-01 — Split `internal/config` into domain files (17.1; branch ai/p17-config-restructure)
 
 - **Why:** `config.go` had grown to 1264 lines. Owner direction 2026-11-28: one package, domain files. Phase 16 (decision only, needs measurement) was left pending; owner said "start", so 17.1 ran next.

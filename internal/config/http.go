@@ -47,7 +47,6 @@ const (
 // the web console's dev server.
 var DevelopmentCORSOrigins = []string{"http://localhost:5173", "http://127.0.0.1:5173"}
 
-// WithDefaults fills unset fields with the defaults.
 // StatementTimeout is the database statement limit for this request
 // deadline: 5 s less, so the database gives up before the response is
 // abandoned, and never below half the deadline (AUDIT Q-20).
@@ -56,6 +55,7 @@ func (h HTTPConfig) StatementTimeout() time.Duration {
 	return max(deadline-5*time.Second, deadline/2)
 }
 
+// WithDefaults fills unset fields with the defaults.
 func (h HTTPConfig) WithDefaults() HTTPConfig {
 	if h.RateLimitRPS == 0 {
 		h.RateLimitRPS = DefaultRateLimitRPS
@@ -104,26 +104,45 @@ func loadHTTP(get func(string, ...string) string) (HTTPConfig, error) {
 	}
 
 	rps, err := strconv.ParseFloat(get("MACHINARCHY_RATE_LIMIT_RPS", strconv.Itoa(DefaultRateLimitRPS)), 64)
-	if err != nil || rps < 0.1 || rps > 100000 {
-		return HTTPConfig{}, errors.New("MACHINARCHY_RATE_LIMIT_RPS must be a number between 0.1 and 100000")
+	if err != nil {
+		return HTTPConfig{}, errRateLimitRPS
 	}
 	h.RateLimitRPS = rps
-	if h.RateLimitBurst, err = strconv.Atoi(get("MACHINARCHY_RATE_LIMIT_BURST", strconv.Itoa(DefaultRateLimitBurst))); err != nil ||
-		h.RateLimitBurst < 1 || h.RateLimitBurst > 100000 {
-		return HTTPConfig{}, errors.New("MACHINARCHY_RATE_LIMIT_BURST must be a number between 1 and 100000")
+	if h.RateLimitBurst, err = strconv.Atoi(get("MACHINARCHY_RATE_LIMIT_BURST", strconv.Itoa(DefaultRateLimitBurst))); err != nil {
+		return HTTPConfig{}, errRateLimitBurst
 	}
-	if h.MaxBodyBytes, err = strconv.ParseInt(get("MACHINARCHY_HTTP_MAX_BODY_BYTES", strconv.Itoa(DefaultMaxBodyBytes)), 10, 64); err != nil ||
-		h.MaxBodyBytes < 1024 || h.MaxBodyBytes > 64<<20 {
-		return HTTPConfig{}, errors.New("MACHINARCHY_HTTP_MAX_BODY_BYTES must be a number of bytes between 1024 and 67108864")
+	if h.MaxBodyBytes, err = strconv.ParseInt(get("MACHINARCHY_HTTP_MAX_BODY_BYTES", strconv.Itoa(DefaultMaxBodyBytes)), 10, 64); err != nil {
+		return HTTPConfig{}, errMaxBodyBytes
 	}
 	if h.RequestTimeout, err = parseDurationBounds(get("MACHINARCHY_HTTP_REQUEST_TIMEOUT", DefaultHTTPRequestTimeout.String()),
 		"MACHINARCHY_HTTP_REQUEST_TIMEOUT", false); err != nil {
 		return HTTPConfig{}, err
 	}
-	if h.RequestTimeout < time.Second || h.RequestTimeout > MaxHTTPRequestTimeout {
-		return HTTPConfig{}, errors.New("MACHINARCHY_HTTP_REQUEST_TIMEOUT must be between 1s and 5m")
-	}
 	return h, nil
+}
+
+var (
+	errRateLimitRPS   = errors.New("MACHINARCHY_RATE_LIMIT_RPS must be a number between 0.1 and 100000")
+	errRateLimitBurst = errors.New("MACHINARCHY_RATE_LIMIT_BURST must be a number between 1 and 100000")
+	errMaxBodyBytes   = errors.New("MACHINARCHY_HTTP_MAX_BODY_BYTES must be a number of bytes between 1024 and 67108864")
+)
+
+// Validate checks the ranges of the limits. It judges the values as given:
+// a loaded config always has them set, and 0 is out of range.
+func (h HTTPConfig) Validate() error {
+	if h.RateLimitRPS < 0.1 || h.RateLimitRPS > 100000 {
+		return errRateLimitRPS
+	}
+	if h.RateLimitBurst < 1 || h.RateLimitBurst > 100000 {
+		return errRateLimitBurst
+	}
+	if h.MaxBodyBytes < 1024 || h.MaxBodyBytes > 64<<20 {
+		return errMaxBodyBytes
+	}
+	if h.RequestTimeout < time.Second || h.RequestTimeout > MaxHTTPRequestTimeout {
+		return errors.New("MACHINARCHY_HTTP_REQUEST_TIMEOUT must be between 1s and 5m")
+	}
+	return nil
 }
 
 // ParseCORSOrigins parses a comma-separated list of explicit http(s)
