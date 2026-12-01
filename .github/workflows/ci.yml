@@ -162,6 +162,43 @@ jobs:
       - name: Fuzz parsers (short)
         run: make fuzz FUZZTIME=15s
 
+  ha:
+    name: HA scenarios (PostgreSQL, NATS, two replicas)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: machinarchy
+    steps:
+      - name: Checkout machinarchy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: machinarchy
+          persist-credentials: false
+
+      - name: Checkout machinarchy-agent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/machinarchy-agent
+          ref: ${{ env.AGENT_REF }}
+          path: machinarchy-agent
+          token: ${{ secrets.AGENT_REPO_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: machinarchy/go.mod
+          cache: true
+          cache-dependency-path: |
+            machinarchy/go.sum
+            machinarchy-agent/go.sum
+
+      # The harness builds the real binaries and runs its own PostgreSQL
+      # container (restarted mid-run), so it needs Docker, not a service.
+      - name: HA scenarios
+        run: make test-ha
+
   images:
     name: Container images (build and health-check)
     needs: verify

@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-02 — Run `test/ha` in CI (Phase 23.3)
+
+- **Changed:** `mk/checks.mk` adds `make test-ha` (`MACHINARCHY_HA=1 go test -v -timeout 40m ./test/ha/`); `.github/workflows/ci.yml` adds an `ha` job (both repos checked out, Docker PostgreSQL started by the harness). The job is not in `orchestrate-release` `needs`, so it does not gate releases yet. `test/ha` runs on PostgreSQL only by design (multi-replica); SQLite has no HA topology.
+- **Checks run:** `make test-ha` locally (Docker, `../machinarchy-agent`): `TestHighAvailability` pass in 563 s, all 8 scenarios. CI YAML parses. The new job has not run in CI (branch not pushed), so the A1 exit check is not yet met.
+
 ## 2026-12-02 — 100-host benchmark on PostgreSQL (Phase 23.1)
 
 - **Changed:** `test/bench/fleet_test.go` runs on PostgreSQL when `MACHINARCHY_TEST_POSTGRES_URL` is set (own schema per fleet, dropped afterwards); default stays SQLite. `docs/operations.md` records the numbers and environment in "100-host baseline on PostgreSQL" and updates the references that said SQLite only.
