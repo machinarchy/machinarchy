@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — ADR-066 proposed: run output retention, export and approval (14.2, first half; branch ai/p14-scale-operations)
+
+- **Why:** step 14.2 requires the ADR (Proposed) before code, as decided in 11.6.
+- **Implemented (docs only):** `docs/adr/ADR-066-run-output-retention-export-and-approval.md` and its `docs/adr/README.md` row. Proposes configuration-only output expiry that keeps run history, an audited `export` endpoint and CLI, and a `PendingApproval` state with a `runs:approve` second-person gate, all off by default. Four open questions for the owner are listed in the ADR.
+- **Not implemented:** no code, API, migration or CLI change. Retention, export and approval are planned only and need owner approval of the ADR first.
+- **Checks run:** none applicable (docs only); link checker not run.
+
 ## 2026-12-01 — 100-host fleet benchmarks (14.1; branch ai/p14-scale-operations)
 
 - **Why:** ROADMAP Ph2/4/5 and the risk table assert a 100-host scale target with no recorded evidence.
