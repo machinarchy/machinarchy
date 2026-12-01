@@ -37,11 +37,10 @@ More in [docs/architecture.md](docs/architecture.md) and the
 
 ## Requirements
 
-- Go 1.27.4+ and a checkout of
-  `machinarchy-agent` repository next to this one
-  (`../machinarchy-agent`): the agent wire contract,
-  `github.com/machinarchy/machinarchy-agent/protocol`, is used through a local
-  `replace`.
+- Go 1.27.4+. The agent wire contract,
+  `github.com/machinarchy/machinarchy-agent/protocol`, is a tagged module
+  version (ADR-068); for local cross-repo work use an untracked
+  `go work init . ../machinarchy-agent/protocol`.
 - SQLite (built in) or PostgreSQL 16.
 - NATS with JetStream only if you use agents.
 - For development tools: golangci-lint v2, swag v1.16.4, Docker with BuildKit.
@@ -97,7 +96,7 @@ key on the machine. Each command prints the next one to run. Scripts and CI:
 
 ```sh
 make build          # bin/machinarchy{,-api,-controlmanager,-monolith}
-make images         # container images (needs ../machinarchy-agent)
+make images         # container images
 ```
 
 Binaries carry their version (`machinarchy version`). Builds are reproducible:
@@ -150,7 +149,7 @@ make lint vet       # golangci-lint (with gosec rules) and go vet
 make vuln gosec     # govulncheck (with the reviewed allowlist) and gosec
 ```
 
-`test/e2e` builds the monolith and the real agent from `../machinarchy-agent`
+`test/e2e` builds the monolith and the real agent from the checkout `../machinarchy-agent` (or `MACHINARCHY_AGENT_SOURCE`)
 and runs them against an embedded NATS server: enrolment, a signed capability
 call, lease renewal, revocation, metrics and graceful shutdown. It is skipped
 when the agent checkout is missing, unless `MACHINARCHY_E2E_REQUIRED=1` (CI).

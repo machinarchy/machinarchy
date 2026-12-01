@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-02 — Protocol module as a tagged version (Phase 22.1)
+
+- **Changed:** `go.mod` requires `machinarchy-agent/protocol v0.1.0` (existing tag, identical to the local `protocol/` tree) and drops the `../machinarchy-agent/protocol` `replace`; `go.sum` updated. `Dockerfile`, `mk/containers.mk` and `docker-compose.yml` no longer use the `agent-protocol` build context or `AGENT_SOURCE`. `ci.yml` drops the agent checkout from the `security` job and the unused `AGENT_REPO_TOKEN` pass-through; `release.yml` and `template-docker.yml` drop the agent checkout and token. `verify` (end-to-end test) and `images` (agent image) still check out the agent. New ADR-068 (accepted); docs updated (`README.md`, `.github/WORKFLOWS.md`, `docs/operations.md`, ADR index).
+- **Local dev:** untracked `go work init . ../machinarchy-agent/protocol` (`go.work` is gitignored); `go build ./...` checked with it.
+- **Checks run:** `GOWORK=off go build ./...`, `make tidy-check`, `go vet ./...`, `go test -race -count=1 ./...` (includes e2e against the sibling agent): pass; `make image-cli` built with no agent context; workflow YAML parses.
+- **Not run:** CI on a pull request (workflow changes unverified remotely), `test/ha`, `make image-monolith`. Owner step 22.2 (tag): `protocol/v0.1.0` already exists in `machinarchy-agent`.
+
 ## 2026-12-02 — Record Phase 19.2 check evidence (Phase 21.2; docs only)
 
 - **Changed:** brings the 19.2 entry from `ai/p19-config-leftovers` (3144477) to `main`, with CI evidence.

@@ -21,11 +21,11 @@ env:
   # the current Go vulnerability database and Go 1.27).
   GOLANGCI_LINT_VERSION: v2.15.0
   GOVULNCHECK_VERSION: v1.9.0
-  # machinarchy imports github.com/machinarchy/machinarchy-agent/protocol
-  # through `replace ../machinarchy-agent/protocol`, so every job checks out
-  # both repositories side by side. Set the repository variable
-  # MACHINARCHY_AGENT_REF to pin the agent revision; a private agent
-  # repository needs the AGENT_REPO_TOKEN secret (read access).
+  # machinarchy imports github.com/machinarchy/machinarchy-agent/protocol as a
+  # tagged module version (ADR-068), so it builds alone. Only the jobs that run
+  # or build the real agent (e2e, agent image) also check out machinarchy-agent;
+  # set MACHINARCHY_AGENT_REF to pin that revision and AGENT_REPO_TOKEN if the
+  # agent repository is private.
   AGENT_REF: ${{ vars.MACHINARCHY_AGENT_REF || 'main' }}
 
 jobs:
@@ -144,15 +144,6 @@ jobs:
           path: machinarchy
           persist-credentials: false
 
-      - name: Checkout machinarchy-agent
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ github.repository_owner }}/machinarchy-agent
-          ref: ${{ env.AGENT_REF }}
-          path: machinarchy-agent
-          token: ${{ secrets.AGENT_REPO_TOKEN || github.token }}
-          persist-credentials: false
-
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -196,7 +187,7 @@ jobs:
 
       - name: Build machinarchy images
         working-directory: machinarchy
-        run: make images IMAGE_TAG=ci AGENT_SOURCE=../machinarchy-agent
+        run: make images IMAGE_TAG=ci
 
       - name: Build the agent image
         working-directory: machinarchy-agent
@@ -243,7 +234,6 @@ jobs:
       # A PAT or GitHub App token, not GITHUB_TOKEN, so Release Please's
       # PR/tag events can trigger downstream workflows.
       MY_GITHUB_TOKEN: ${{ secrets.MY_GITHUB_TOKEN }}
-      AGENT_REPO_TOKEN: ${{ secrets.AGENT_REPO_TOKEN }}
 
   docker-production-delivery:
     name: Publish, scan, and sign ${{ matrix.command }} image
@@ -270,4 +260,3 @@ jobs:
       organization: ${{ github.repository_owner }}
       docker_push: true
     secrets:
-      AGENT_REPO_TOKEN: ${{ secrets.AGENT_REPO_TOKEN }}

@@ -2,14 +2,11 @@
 #
 # Machinarchy server and CLI images.
 #
-#   docker buildx build --build-context agent-protocol=../machinarchy-agent/protocol \
-#     --build-arg MACHINARCHY_COMMAND=monolith -t machinarchy-monolith .
-#   docker buildx build --build-context agent-protocol=../machinarchy-agent/protocol \
-#     --target cli -t machinarchy-cli .
+#   docker buildx build --build-arg MACHINARCHY_COMMAND=monolith -t machinarchy-monolith .
+#   docker buildx build --target cli -t machinarchy-cli .
 #
 # The agent wire contract (github.com/machinarchy/machinarchy-agent/protocol)
-# comes from the sibling checkout through the named build context
-# "agent-protocol"; go.mod replaces it with ../machinarchy-agent/protocol.
+# is a tagged module version in go.mod (ADR-068); `go mod download` fetches it.
 #
 # Base images are pinned by digest (multi-arch index). Update them together
 # with the tag in the comment; Dependabot (docker ecosystem) proposes bumps.
@@ -19,7 +16,6 @@ FROM --platform=$BUILDPLATFORM golang@sha256:5f1b98fa02fe396ebce2a0227a0e08309e1
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
 WORKDIR /src/machinarchy
-COPY --from=agent-protocol . /src/machinarchy-agent/protocol
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download && go mod verify
 COPY cmd ./cmd

@@ -633,7 +633,7 @@ Prefer `systemd`: cancel and timeout then also kill processes that left the comm
 ## Containers
 
 ```sh
-make images AGENT_SOURCE=../machinarchy-agent   # api, controlmanager, monolith, cli
+make images   # api, controlmanager, monolith, cli
 ```
 
 - Multi-stage BuildKit builds from digest-pinned bases; distroless, non-root
@@ -648,8 +648,8 @@ make images AGENT_SOURCE=../machinarchy-agent   # api, controlmanager, monolith,
   with only the environment variable nothing changes.
 - `/data` is created `0700` and owned by the runtime user; the SQLite store
   refuses looser permissions. Mount a volume there for SQLite.
-- The build needs the agent protocol as a named context:
-  `--build-context agent-protocol=../machinarchy-agent/protocol`.
+- The agent protocol is a tagged module version in `go.mod` (ADR-068), so the
+  build needs no sibling checkout, only network access to the Go module proxy.
 
 `docker compose up` (`docker-compose.yml`) sets `stop_grace_period: 30s`.
 

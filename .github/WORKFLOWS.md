@@ -24,13 +24,14 @@ already exists, grant this repository Actions write access to that package.
 ## The agent repository
 
 machinarchy imports the agent wire contract,
-`github.com/machinarchy/machinarchy-agent/protocol`, through
-`replace => ../machinarchy-agent/protocol`. Every job therefore checks out
-this repository to `machinarchy/` and `<owner>/machinarchy-agent` to
-`machinarchy-agent/` side by side.
+`github.com/machinarchy/machinarchy-agent/protocol`, as a tagged module version
+(ADR-068), so builds, releases and images need no agent checkout. Only the jobs
+that run or build the real agent (`verify` for the end-to-end test, and the
+`images` job) check out `<owner>/machinarchy-agent` to `machinarchy-agent/`
+beside `machinarchy/`.
 
 - Repository variable `MACHINARCHY_AGENT_REF` (optional): agent branch, tag or
-  SHA to build against. Defaults to `main`. Pin it for releases.
+  SHA those two jobs use. Defaults to `main`.
 - Secret `AGENT_REPO_TOKEN` (needed only if the agent repository is private):
   a fine-grained token with Contents: Read on `machinarchy-agent`.
 
