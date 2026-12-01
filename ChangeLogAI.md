@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-01 — Fix reconnect redelivery order in the agent gRPC stream (Phase 20.4)
+
+- **Changed:** `internal/transport/grpcserver/server.go`: `admit` now returns the replaced stream's done channel and the new stream waits (bounded by `AckTimeout`) until the old handler has Nacked its unacknowledged command. Before, a fast reconnect could be handed the next command before the old one was requeued, so commands arrived out of order. This was the intermittent CI failure of `TestOfflineQueueIsDeliveredOnReconnectAndUnackedIsRedelivered` on the 0.1.0 release commit.
+- **Checks run:** `go vet`, `go test -race -count=200 ./internal/transport/grpcserver -run Offline`, `go test -race ./internal/transport/grpcserver ./internal/agentgateway`: pass. The flake was not reproduced before the fix locally, so the 200-run pass is supporting, not proof. e2e, PostgreSQL, HA not run.
+
 ## 2026-12-01 — Fix RabbitMQ CI service: loopback_users
 
 - **Changed:** `.github/workflows/ci.yml` sets `-rabbit loopback_users []` instead of `none`. With `none` the broker passes an atom where a list is expected, so the management API crashed (`lists:member(<<"guest">>, none)`) and every `PUT /api/vhosts/...` returned 500, failing `TestAgentEnrolsAndRunsCapabilitiesOnRabbitMQ` in CI.

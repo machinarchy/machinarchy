@@ -216,27 +216,36 @@ func (s *Server) sendResult(ctx context.Context, in *frame) (*frame, error) {
 }
 
 // streamRef identifies one open stream so only its owner frees the slot.
-type streamRef struct{ cancel context.CancelFunc }
+type streamRef struct {
+	cancel context.CancelFunc
+	done   chan struct{} // closed once the stream's handler has settled its delivery and released
+}
 
 // admit reserves a stream slot for agentID and replaces the agent's previous
 // stream (a reconnect must not be locked out by a half-open old one).
-func (s *Server) admit(agentID string, cancel context.CancelFunc) (release func(), err error) {
+//
+// prev is closed when the replaced stream has finished, so the new stream can
+// wait until the old one has returned its unacknowledged command to the queue;
+// otherwise the new stream could be handed the next command first.
+func (s *Server) admit(agentID string, cancel context.CancelFunc) (release func(), prev <-chan struct{}, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	old, replacing := s.streams[agentID]
 	if !replacing && s.openCount >= s.cfg.MaxStreams {
-		return nil, status.Error(codes.ResourceExhausted, "too many open streams")
+		return nil, nil, status.Error(codes.ResourceExhausted, "too many open streams")
 	}
 	if replacing {
 		old.cancel()
+		prev = old.done
 	} else {
 		s.openCount++
 	}
-	ref := &streamRef{cancel: cancel}
+	ref := &streamRef{cancel: cancel, done: make(chan struct{})}
 	s.streams[agentID] = ref
 	var once sync.Once
 	return func() {
 		once.Do(func() {
+			defer close(ref.done)
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			if s.streams[agentID] == ref {
@@ -244,7 +253,7 @@ func (s *Server) admit(agentID string, cancel context.CancelFunc) (release func(
 				s.openCount--
 			}
 		})
-	}, nil
+	}, prev, nil
 }
 
 func (s *Server) commands(stream grpc.ServerStream) error {
@@ -281,11 +290,19 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	if err != nil {
 		return errUnauthorized
 	}
-	release, err := s.admit(agentID, cancel)
+	release, prev, err := s.admit(agentID, cancel)
 	if err != nil {
 		return err
 	}
 	defer release()
+	if prev != nil { // keep queue order: let the replaced stream requeue its unacked command first
+		select {
+		case <-prev:
+		case <-time.After(s.cfg.AckTimeout):
+		case <-ctx.Done():
+			return status.FromContextError(ctx.Err()).Err()
+		}
+	}
 	s.logger.Info("agent stream opened", "agent_id", agentID)
 	defer s.logger.Info("agent stream closed", "agent_id", agentID)
 
