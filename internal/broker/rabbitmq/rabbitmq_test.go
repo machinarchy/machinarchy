@@ -17,7 +17,7 @@ import (
 // The contract needs a broker (see CONTRIBUTING.md). Start one and point the
 // test at it; the management URL gives each subtest its own virtual host:
 //
-//	docker run --rm -p 5672:5672 -p 15672:15672 -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="-rabbit loopback_users none" rabbitmq:4-management
+//	docker run --rm -p 5672:5672 -p 15672:15672 -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="-rabbit loopback_users []" rabbitmq:4-management
 //	MACHINARCHY_TEST_AMQP_URL=amqp://guest:guest@127.0.0.1:5672/ MACHINARCHY_TEST_AMQP_MANAGEMENT_URL=http://127.0.0.1:15672 go test ./internal/broker/rabbitmq/
 
 func TestContract(t *testing.T)           { runContract(t, true) }

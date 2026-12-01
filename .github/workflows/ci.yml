@@ -52,7 +52,7 @@ jobs:
         env:
           # The test account is guest on a throwaway service container: lift
           # the loopback-only restriction so the runner can reach it.
-          RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: -rabbit loopback_users none
+          RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS: -rabbit loopback_users []
         ports:
           - 5672:5672
           - 15672:15672

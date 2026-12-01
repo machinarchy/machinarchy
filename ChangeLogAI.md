@@ -1,9 +1,10 @@
 # ChangeLogAI
 
-## 2026-12-01 — Retry RabbitMQ management 5xx in test helper
+## 2026-12-01 — Fix RabbitMQ CI service: loopback_users
 
-- **Changed:** `internal/broker/rabbitmq/rabbitmqtest/rabbitmqtest.go` retries management API calls up to 10 times (1 s apart) on 5xx or connection errors. CI saw `PUT /api/vhosts/...: status 500` in `TestAgentEnrolsAndRunsCapabilitiesOnRabbitMQ` right after the container passed its ping health check. Cause inferred, not confirmed (management plugin not ready yet); the helper still fails on persistent errors.
-- **Checks run:** `go vet`, `go test -race ./internal/broker/...`: pass. Without RabbitMQ locally the RabbitMQ tests skip, so the retry itself was not exercised; e2e not run.
+- **Changed:** `.github/workflows/ci.yml` sets `-rabbit loopback_users []` instead of `none`. With `none` the broker passes an atom where a list is expected, so the management API crashed (`lists:member(<<"guest">>, none)`) and every `PUT /api/vhosts/...` returned 500, failing `TestAgentEnrolsAndRunsCapabilitiesOnRabbitMQ` in CI.
+- **Reverted:** the 5xx retry in `rabbitmqtest.go` (35ed846) was based on a wrong readiness theory and is removed.
+- **Checks run:** reproduced locally with `rabbitmq:4.1-management-alpine`: `none` gives 500, `[]` gives 201 (vhost) and 204 (permissions). CI run not yet seen; e2e not run locally.
 
 ## 2026-12-01 — Merge main (0.0.5) into ai/p19-config-leftovers
 

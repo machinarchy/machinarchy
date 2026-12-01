@@ -55,39 +55,22 @@ func URL(t testing.TB) string {
 		user = parsed.User.Username()
 	}
 	password, _ := parsed.User.Password()
-	// The container health check only pings the node, so the management API
-	// can still answer 5xx right after start. Retry those briefly.
-	do := func(method, path, body string) (int, error) {
+	call := func(method, path, body string) {
 		// #nosec G704 -- the management URL is test configuration.
 		request, err := http.NewRequest(method, management+path, bytes.NewBufferString(body))
 		if err != nil {
-			return 0, err
+			t.Fatal(err)
 		}
 		request.SetBasicAuth(user, password)
 		request.Header.Set("Content-Type", "application/json")
 		// #nosec G704 -- the management URL is test configuration.
 		response, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
 		if err != nil {
-			return 0, err
-		}
-		_ = response.Body.Close()
-		return response.StatusCode, nil
-	}
-	call := func(method, path, body string) {
-		var status int
-		var err error
-		for attempt := 0; attempt < 10; attempt++ {
-			status, err = do(method, path, body)
-			if err == nil && status < 500 {
-				break
-			}
-			time.Sleep(time.Second)
-		}
-		if err != nil {
 			t.Fatalf("RabbitMQ management %s %s: %v", method, path, err)
 		}
-		if status >= 300 {
-			t.Fatalf("RabbitMQ management %s %s: status %d", method, path, status)
+		_ = response.Body.Close()
+		if response.StatusCode >= 300 {
+			t.Fatalf("RabbitMQ management %s %s: status %d", method, path, response.StatusCode)
 		}
 	}
 	call(http.MethodPut, "/api/vhosts/"+vhost, "")
