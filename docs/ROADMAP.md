@@ -23,7 +23,7 @@ For the current single-team product, treat one Machinarchy installation as one s
 - **Operator/Writer:** reader access plus inventory changes.
 - **Owner/Admin:** operator access plus account, token, and other administrative controls.
 
-Accounts in one installation now share a default workspace (workspace 1): self-registered accounts join it as `reader`, the first owner comes from the bootstrap configuration, and owners promote others through the members API. The workspace key stays as an internal single-tenant boundary so multiple workspaces can return later; do not require customers to manage multiple workspaces or treat each environment as a workspace. Databases created before this change keep their per-account workspaces until an operator consolidates them deliberately.
+Accounts in one installation now share a default workspace (workspace 1): self-registered accounts join it as `reader`, the first owner comes from the bootstrap configuration, and owners promote others through the members API. The workspace key stays as an internal single-tenant boundary so multiple workspaces can return later; do not require customers to manage multiple workspaces or treat each environment as a workspace. Databases created before the single baseline schema are refused at startup (see `docs/SECURITY.md`), so no supported database holds per-account workspaces and no consolidation path is planned.
 
 Do not grant elevated roles merely because someone can self-register. Define a trusted bootstrap/provisioning path and assign each account its installation-wide role through that path. Environment-specific roles and access lists are deferred until there is a concrete need for different users to access different environments.
 
@@ -105,7 +105,7 @@ These are functional references only. Machinarchy remains SSH-first and should a
 - **Acceptance criteria:** Authorized accounts in one installation see the same inventory; each request still enforces the caller's assigned role; self-signup cannot grant operator/admin privileges; environment IDs cannot bypass installation-wide authorization; no existing workspace data is merged without explicit operator selection and backup.
 - **Security considerations:** Keep owner/admin assignment privileged; preserve server-side authorization for every route and storage query; document that environments alone do not isolate access.
 - **Tests required:** Multi-account shared-inventory integration tests; reader/operator/admin allow/deny matrix; signup/provisioning privilege tests; migration tests proving explicit ownership selection and no accidental data loss.
-- **Status:** In progress. Implemented: one shared default workspace, read-only self-registration, a bootstrap owner from configuration (no built-in credential), and owner-only role management with last-owner protection. Invitations, member removal, audit retention and export are now implemented (Phases 2 and 3 of the current plan). Not done: a supported, backed-up path to consolidate legacy per-account workspaces into the shared one, and multi-account HTTP integration tests for the shared inventory.
+- **Status:** In progress. Implemented: one shared default workspace, read-only self-registration, a bootstrap owner from configuration (no built-in credential), and owner-only role management with last-owner protection. Invitations, member removal, audit retention and export are now implemented (Phases 2 and 3 of the current plan). Legacy per-account workspace consolidation is not needed: pre-baseline databases are refused at startup. Multi-account HTTP integration tests for the shared inventory exist (Phase 13).
 
 ### Phase 2 — Bulk onboarding
 
@@ -150,7 +150,7 @@ These are functional references only. Machinarchy remains SSH-first and should a
 - **Artifact integrity criteria:** The build workflow writes checksums for every distributed binary only after all builds succeed, names each artifact unambiguously, and documents how consumers verify the checksum before installation or execution.
 - **Security considerations:** Least-privilege DB/broker credentials, secure backup handling, audit retention, secret redaction, TLS verification, and bounded metrics labels.
 - **Tests required:** SQLite and PostgreSQL integration suites, failure/restart tests, race/vet/lint, benchmark baselines, and backup/restore exercise.
-- **Status:** In progress. Health, metrics, tracing, and JetStream infrastructure exist; end-to-end resilience, integration coverage, and measured targets do not. The `test/ha` harness is broken (it starts agents with the removed `MACHINARCHY_AGENT_NATS_*` variables; fix is on hold). Open: failed-login audit for unknown users, 100-host benchmarks, output retention/export and an approval step, and legacy-workspace consolidation.
+- **Status:** In progress. Health, metrics, tracing, and JetStream infrastructure exist; end-to-end resilience, integration coverage, and measured targets do not. The `test/ha` harness is broken (it starts agents with the removed `MACHINARCHY_AGENT_NATS_*` variables; fix is on hold). Open: failed-login audit for unknown users, 100-host benchmarks, output retention/export and an approval step.
 
 ### Phase 6 — CLI and automation
 
@@ -178,7 +178,7 @@ These are functional references only. Machinarchy remains SSH-first and should a
 
 | Risk | Mitigation / dependency |
 | --- | --- |
-| Legacy rows become owned by the earliest account during migration | Inventory existing account IDs first, verify a database backup, and confirm that the earliest account is the intended owner. Other existing accounts receive empty private workspaces. If ownership needs correction or the installation moves to a shared workspace, use a reviewed, auditable forward migration with explicit source/target selection; do not merge workspaces or edit production rows ad hoc. |
+| Legacy rows become owned by the earliest account during migration | Superseded: the single baseline schema refuses pre-baseline databases at startup, so this migration path no longer exists. If workspace ownership ever needs correction, use a reviewed, auditable forward migration with explicit source/target selection; do not edit production rows ad hoc. |
 | Without an anchor sink the audit trail is not administrator-proof; it records only authorization denials, not 401s or unknown-user logins | Keep signup disabled in production; bootstrap a trusted owner, invite or add members deliberately, use reader/operator tokens for automation, and record the audit head hash externally (`audit export`) until ADR-040 is implemented. |
 | SSH target inputs can reach unintended networks | Design explicit egress/address policy and DNS-safe dialing before discovery/import or broad execution. |
 | Per-process SSH limits multiply across replicas | Use fleet-level admission control only if measurements show the local bound is inadequate; until then, document aggregate capacity as replicas × process limit. |

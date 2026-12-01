@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-01 — Drop legacy workspace consolidation (15.1; branch ai/p15-workspace-cli-followups)
+
+- **Why:** step 15.1 planned a path to consolidate legacy per-account workspaces. `docs/SECURITY.md` says pre-baseline databases are refused at startup and migrations are a single baseline plus 000002-000008, so no supported database can hold them. Owner confirmed dropping it.
+- **Implemented:** docs only. `docs/ROADMAP.md` (workspace paragraph, Phase 1 and Phase 4 status, risk-table row) no longer lists consolidation as open work. No code change.
+- **Checks run:** none applicable (docs only; link checker not run).
+
 ## 2026-12-01 — Checksum manifest script and make target (14.5; branch ai/p14-scale-operations)
 
 - **Why:** step 14.5 / ROADMAP Ph5 artifact integrity. The release workflow already wrote `checksums.txt` and the README already documented verification; the manifest logic was inline and untested.
