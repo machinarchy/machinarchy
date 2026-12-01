@@ -429,6 +429,26 @@ only and chain to each other.
 - Not covered: a compromised controller can write false anchors; anchors are
   not signed. Run the verification from a machine that is not the server.
 
+## Run output retention
+
+Finished runs keep their captured output (stdout/stderr, encrypted) forever by
+default. Output can contain secrets a command printed, so you can expire it
+(ADR-066):
+
+- `MACHINARCHY_RUN_OUTPUT_RETENTION` (for example `720h`; minimum `24h`; empty
+  or `0` = keep forever, the default). A Control Manager sweep (every 10
+  minutes, idempotent, safe with several replicas) clears the output of runs
+  that finished longer ago than this.
+- Only finished runs are touched. The run, its state, each target's state, exit
+  code and error class, and the audit events stay. A cleared target reports
+  `outputExpired: true`. Clearing is permanent: export what you need first.
+- Each sweep that clears output writes one audit event, `operation.output_expired`
+  (counts and the cutoff, never output), and increments
+  `machinarchy_run_output_swept_total`; failures increment
+  `machinarchy_run_output_sweep_failures_total`.
+- Deleting the Operation rows themselves, and the argument list of an old run,
+  are not covered.
+
 ## Key management
 
 Everything sensitive at rest is sealed the same way: each value has its own

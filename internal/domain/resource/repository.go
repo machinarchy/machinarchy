@@ -56,6 +56,20 @@ type OperationStore interface {
 	OperationTargetRepository
 }
 
+// OutputExpiry is the result of one retention sweep (ADR-066).
+type OutputExpiry struct {
+	Operations int
+	Targets    int
+}
+
+// OutputExpirer clears the stored output of finished Operations that ended
+// before cutoff, keeping state, exit codes and the Operation itself. It
+// handles at most limit Operations per call, records one audit event per
+// workspace, and is idempotent, so concurrent replicas are harmless.
+type OutputExpirer interface {
+	ExpireOperationOutput(ctx context.Context, cutoff time.Time, limit int) (OutputExpiry, error)
+}
+
 // DetachedTargetRepository persists detached-execution progress (AUDIT/10b
 // §1.3) with single-row writes, like OperationTargetRepository.
 type DetachedTargetRepository interface {

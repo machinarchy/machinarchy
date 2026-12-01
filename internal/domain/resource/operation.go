@@ -129,6 +129,9 @@ type OperationTarget struct {
 	Live   *LiveOutput   `json:"-"`
 	// Progress summarizes Live for API readers: sizes and timing, no output.
 	Progress *TargetProgressSummary `json:"progress,omitempty"`
+	// OutputExpired says the output was cleared by retention (ADR-066); the
+	// state, exit code and error class are kept.
+	OutputExpired bool `json:"outputExpired,omitempty"`
 }
 
 type OperationStatus struct {

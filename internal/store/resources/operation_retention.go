@@ -1,0 +1,106 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+)
+
+var _ resource.OutputExpirer = (*Store)(nil)
+
+// ExpireOperationOutput implements resource.OutputExpirer (ADR-066). Only
+// finished Operations are touched, so a running command never loses output.
+// The output and live columns are emptied and output_expired is set; the
+// Operation, its encrypted spec, target states, exit codes and error classes
+// stay. One audit event per workspace is chained in the same transaction.
+func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, limit int) (resource.OutputExpiry, error) {
+	if cutoff.IsZero() || limit <= 0 {
+		return resource.OutputExpiry{}, fmt.Errorf("%w: a cutoff and a positive limit are required", resource.ErrInvalidResource)
+	}
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT o.workspace_id, o.id FROM operations o
+		WHERE o.state IN (?, ?, ?, ?, ?, ?) AND o.finished_at IS NOT NULL AND o.finished_at < ?
+		AND EXISTS (SELECT 1 FROM operation_targets t WHERE t.operation_id = o.id AND t.output_expired = ? AND (t.output <> '' OR t.live <> ''))
+		ORDER BY o.finished_at, o.id LIMIT ?`),
+		string(resource.OperationSucceeded), string(resource.OperationPartiallySucceeded), string(resource.OperationFailed),
+		string(resource.OperationCancelled), string(resource.OperationTimedOut), string(resource.OperationInterrupted),
+		sqlx.Time(cutoff), s.dialect.Bool(false), limit)
+	if err != nil {
+		return resource.OutputExpiry{}, fmt.Errorf("find Operations with expired output: %w", err)
+	}
+	byWorkspace := map[int][]string{}
+	var order []int
+	for rows.Next() {
+		var workspaceID int
+		var id string
+		if err := rows.Scan(&workspaceID, &id); err != nil {
+			sqlx.CloseRows(rows, s.logger, "expire operation output scan")
+			return resource.OutputExpiry{}, fmt.Errorf("scan Operation with expired output: %w", err)
+		}
+		if _, seen := byWorkspace[workspaceID]; !seen {
+			order = append(order, workspaceID)
+		}
+		byWorkspace[workspaceID] = append(byWorkspace[workspaceID], id)
+	}
+	err = rows.Err()
+	sqlx.CloseRows(rows, s.logger, "expire operation output")
+	if err != nil {
+		return resource.OutputExpiry{}, fmt.Errorf("read Operations with expired output: %w", err)
+	}
+	var total resource.OutputExpiry
+	for _, workspaceID := range order {
+		expired, err := s.expireWorkspaceOutput(ctx, workspaceID, byWorkspace[workspaceID], cutoff)
+		if err != nil {
+			return total, err
+		}
+		total.Operations += expired.Operations
+		total.Targets += expired.Targets
+	}
+	return total, nil
+}
+
+func (s *Store) expireWorkspaceOutput(ctx context.Context, workspaceID int, ids []string, cutoff time.Time) (resource.OutputExpiry, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return resource.OutputExpiry{}, fmt.Errorf("begin Operation output expiry: %w", err)
+	}
+	defer sqlx.Rollback(tx, s.logger, "Operation output expiry")
+	var expired resource.OutputExpiry
+	for _, id := range ids {
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET output = '', live = '', output_expired = ?
+			WHERE operation_id = ? AND output_expired = ? AND (output <> '' OR live <> '')
+			AND EXISTS (SELECT 1 FROM operations o WHERE o.id = operation_targets.operation_id AND o.workspace_id = ?
+				AND o.state IN (?, ?, ?, ?, ?, ?) AND o.finished_at < ?)`),
+			s.dialect.Bool(true), id, s.dialect.Bool(false), workspaceID,
+			string(resource.OperationSucceeded), string(resource.OperationPartiallySucceeded), string(resource.OperationFailed),
+			string(resource.OperationCancelled), string(resource.OperationTimedOut), string(resource.OperationInterrupted), sqlx.Time(cutoff))
+		if err != nil {
+			return resource.OutputExpiry{}, fmt.Errorf("expire Operation output: %w", err)
+		}
+		n, err := result.RowsAffected()
+		if err != nil {
+			return resource.OutputExpiry{}, fmt.Errorf("read Operation output expiry result: %w", err)
+		}
+		if n > 0 {
+			expired.Operations++
+			expired.Targets += int(n)
+		}
+	}
+	if expired.Targets == 0 {
+		return expired, nil
+	}
+	// Counts and the cutoff only: never any output.
+	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationOutputExpired,
+		TargetType: domain.AuditTargetOperation, Details: map[string]string{"operations": strconv.Itoa(expired.Operations),
+			"targets": strconv.Itoa(expired.Targets), "cutoff": sqlx.Time(cutoff)}}); err != nil {
+		return resource.OutputExpiry{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return resource.OutputExpiry{}, fmt.Errorf("commit Operation output expiry: %w", err)
+	}
+	return expired, nil
+}

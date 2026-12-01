@@ -1,6 +1,6 @@
 # ADR-066: Run output retention, export, and an approval step for broad or destructive runs
 
-**Status:** Proposed (roadmap step 14.2; owner approval required before any code)
+**Status:** Accepted 2026-12-01 (owner "start"; open questions answered with the proposed defaults, work split). Retention implemented; export and approval not yet (roadmap 14.2)
 **Date:** 2026-12-01
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
 
@@ -47,7 +47,10 @@ Migration adds a nullable `output_expired` flag on `operation_targets` and widen
 - Retention removes output the owner may later want: export must happen before expiry; the runbook says so.
 - Not covered: per-target output size quotas, encrypted-at-rest export files, and notification of pending approvals (polling or `run list --pending` only).
 
-## Open questions for the owner
+## Owner decisions (2026-12-01)
+The four questions below were answered with the proposed defaults: configuration-only retention, `runs:approve` owner-only, approval TTL 1h, and the work split into retention + export first, approval second. The proposed `spec` argument clearing in section 1.2 is **not** part of the first version: only output is cleared.
+
+## Open questions (as proposed)
 1. Is configuration-only retention (no interactive prune) acceptable?
 2. Should `runs:approve` be owner-only, or a role of its own?
 3. Default for `MACHINARCHY_RUN_APPROVAL_TTL` (proposed 1h) and whether the approval policy should be runtime-configurable in the first version.

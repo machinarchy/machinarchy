@@ -93,6 +93,9 @@ func (r *Runtime) backgroundWorkers(workers ...workerLifecycle) combinedWorkers 
 	if r.anchorer != nil {
 		workers = append(workers, r.anchorer)
 	}
+	if r.outputSweeper != nil {
+		workers = append(workers, r.outputSweeper)
+	}
 	if r.agentGateway != nil {
 		workers = append(workers, r.agentGateway)
 	}

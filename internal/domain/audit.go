@@ -59,6 +59,9 @@ const (
 	// AuditAccessCredentialRotated records an Access Profile repointed to
 	// another version of its secret (ADR-064); details carry ids and versions only.
 	AuditAccessCredentialRotated = "access.credential_rotated"
+	// AuditOperationOutputExpired records one retention sweep that cleared
+	// run output (ADR-066); details carry counts and the cutoff only.
+	AuditOperationOutputExpired = "operation.output_expired"
 	// AuditSecretVersionRetired records one secret version retired (ADR-064).
 	AuditSecretVersionRetired = "secret.version_retired"
 	AuditAPITokenCreated      = "api_token.created"

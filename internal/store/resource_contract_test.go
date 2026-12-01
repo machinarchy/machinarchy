@@ -21,6 +21,7 @@ func TestManagedResourceContract(t *testing.T) {
 			t.Run("Access Profile revision isolation and outbox", func(t *testing.T) { testAccessProfile(t, newFixture(t, engine)) })
 			t.Run("operation persistence and CAS", func(t *testing.T) { testResourceOperation(t, newFixture(t, engine)) })
 			t.Run("operation target writes", func(t *testing.T) { testOperationTargetWrites(t, newFixture(t, engine)) })
+			t.Run("operation output expiry", func(t *testing.T) { testOperationOutputExpiry(t, newFixture(t, engine)) })
 			t.Run("detached targets", func(t *testing.T) { testDetachedTargets(t, newFixture(t, engine)) })
 			t.Run("operation reads are consistent", func(t *testing.T) { testOperationReadConsistency(t, newFixture(t, engine)) })
 			t.Run("listing and keyset pagination", func(t *testing.T) { testResourceListing(t, newFixture(t, engine)) })

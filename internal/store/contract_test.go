@@ -524,8 +524,8 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	f.member(t, "alice", domain.RoleOwner)
 	before := countMigrations(t, f)
-	if before != 6 {
-		t.Fatalf("applied migrations = %d, want the baseline, the default environment, protected environments, member onboarding, audit checkpoints and audit anchors", before)
+	if before != 7 {
+		t.Fatalf("applied migrations = %d, want the baseline, the default environment, protected environments, member onboarding, audit checkpoints, audit anchors and run output expiry", before)
 	}
 	if err := f.stores.Close(); err != nil {
 		t.Fatal(err)

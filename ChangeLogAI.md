@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-01 — Run output retention (14.2, part 1; ADR-066 accepted; branch ai/p14-scale-operations)
+
+- **Why:** run output (can hold secrets a command printed) was kept forever. Owner approved ADR-066 ("start") with the proposed defaults and a split: retention and export first, approval later.
+- **Implemented:** `MACHINARCHY_RUN_OUTPUT_RETENTION` (min 24h, 0/empty = off; `internal/config/run_output.go`); migration 000007 (SQLite, PostgreSQL) adds `operation_targets.output_expired`; `Store.ExpireOperationOutput` clears `output`/`live` of finished Operations older than the cutoff, keeping state, exit code, error class and the Operation, and chains one `operation.output_expired` audit event per workspace (counts and cutoff only); `OperationTarget.outputExpired` in API JSON; `internal/outputretention` sweeper (10 min, batches of 100, metrics `machinarchy_run_output_swept_total` / `_sweep_failures_total`) started with the Control Manager workers; `docs/operations.md`; ADR-066 status and README row.
+- **Deviation from the ADR text:** argument (`spec`) clearing was left out; only output is cleared. Retention is not reachable from the CLI (configuration only, as decided).
+- **Planned, not implemented:** export endpoint/CLI and the `runs:approve` approval step (14.2 parts 2 and 3).
+- **Checks run:** `go test -race` for `internal/config`, `internal/outputretention`, `internal/bootstrap`; `go test ./internal/store/...` against SQLite and PostgreSQL 16 (Docker) including the new contract test `operation output expiry`; `golangci-lint run` on touched packages (0 issues); `go vet ./...`.
+- **Not run:** full suite, e2e, a real controller sweep end to end.
+
 ## 2026-12-01 — ADR-066 proposed: run output retention, export and approval (14.2, first half; branch ai/p14-scale-operations)
 
 - **Why:** step 14.2 requires the ADR (Proposed) before code, as decided in 11.6.

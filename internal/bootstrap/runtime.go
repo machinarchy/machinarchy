@@ -23,6 +23,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/operationworker"
+	"github.com/machinarchy/machinarchy/internal/outputretention"
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
@@ -58,6 +59,8 @@ type Runtime struct {
 	// anchoring is off. anchorGuard is set only when anchoring is required.
 	anchorer    *job.Anchorer
 	anchorGuard domain.AnchorGuard
+	// outputSweeper clears old run output (ADR-066); nil when retention is off.
+	outputSweeper *outputretention.Sweeper
 }
 
 // Open initializes the shared persistence infrastructure for the API and the
@@ -205,6 +208,17 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 	if runtime.anchorer, runtime.anchorGuard, err = newAuditAnchor(cfg.AuditAnchor, stores.AuditAnchors, metrics); err != nil {
 		cancel()
 		return nil, errors.Join(err, wrapCloseError("close datastore after audit anchor failure", stores.Close()))
+	}
+	if cfg.RunOutputRetention > 0 {
+		expirer, ok := stores.Operations.(resource.OutputExpirer)
+		if !ok {
+			cancel()
+			return nil, errors.Join(errors.New("operation store does not support run output retention"), wrapCloseError("close datastore after retention failure", stores.Close()))
+		}
+		if runtime.outputSweeper, err = outputretention.New(expirer, cfg.RunOutputRetention, metrics, slog.Default()); err != nil {
+			cancel()
+			return nil, errors.Join(err, wrapCloseError("close datastore after retention failure", stores.Close()))
+		}
 	}
 	runtime.configWG.Add(1)
 	go func() {
