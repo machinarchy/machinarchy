@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.0](https://github.com/machinarchy/machinarchy/compare/v0.0.5...v0.1.0) (2026-12-01)
+
+
+### Features
+
+* audit anchoring, run approval, rotation, config split, CM direction docs ([a39d53b](https://github.com/machinarchy/machinarchy/commit/a39d53be3aa219cfde2ac2ca1343b527524d5a8b))
+
+
+### Bug Fixes
+
+* audit anchoring, run approval, credential rotation and config split ([#30](https://github.com/machinarchy/machinarchy/issues/30)) ([a39d53b](https://github.com/machinarchy/machinarchy/commit/a39d53be3aa219cfde2ac2ca1343b527524d5a8b))
+
 ## [0.0.5](https://github.com/machinarchy/machinarchy/compare/v0.0.4...v0.0.5) (2026-11-27)
 
 
