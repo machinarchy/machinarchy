@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — `-o name` output (15.6; branch ai/p15-workspace-cli-followups)
+
+- **Why:** kubectl-style one-ID-per-line output for scripts. Checked overlap with `-q` first: they are the same behavior, so `-o name` is an alias, not a second implementation.
+- **Implemented:** `-o name` / `MACHINARCHY_OUTPUT=name` is accepted; `Store.Quiet()` is true for `--quiet` or `-o name`, so every list that prints IDs under `-q` prints them under `-o name`. `ParseFormat("name")` returns the table format. `-o` help and the unsupported-format error now list `name`. Tests: config (`-o name` is quiet, `-o json` is not), `ParseFormat`, `tokens` and `hosts --status` (`-o name` equals `-q`). `docs/cli/commands.md` updated.
+- **Not done / limits:** no new per-command ID support; commands that print no IDs under `-q` treat `-o name` the same (status output suppressed, no error). `-o name` is not checked against `MACHINARCHY_OUTPUT` values in docs other than `commands.md`.
+- **Checks run:** `go vet ./internal/cli/...`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e, PostgreSQL not run.
+
 ## 2026-12-01 — List `completion` in root help (15.5; branch ai/p15-workspace-cli-followups)
 
 - **Why:** CLI comparison with kubectl, gh and docker, which all list `completion`. It was hidden; only the help footer pointed to it. Owner approved.

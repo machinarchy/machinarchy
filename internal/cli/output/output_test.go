@@ -42,6 +42,7 @@ func TestParseFormat(t *testing.T) {
 		" Json": FormatJSON,
 		"yaml":  FormatYAML,
 		"yml":   FormatYAML,
+		"name":  FormatTable, // listing of identifiers; the config store turns quiet on
 	}
 	for input, want := range valid {
 		got, err := ParseFormat(input)
@@ -59,7 +60,7 @@ func TestParseFormat(t *testing.T) {
 		if clierr.ExitCode(err) != clierr.ExitUsage {
 			t.Errorf("ParseFormat(%q) exit code = %d, want %d", input, clierr.ExitCode(err), clierr.ExitUsage)
 		}
-		want := `unsupported output format "` + input + `"; choose table, json, or yaml`
+		want := `unsupported output format "` + input + `"; choose table, json, yaml, or name`
 		if err.Error() != want {
 			t.Errorf("ParseFormat(%q) message = %q, want %q", input, err.Error(), want)
 		}

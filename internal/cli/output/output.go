@@ -42,8 +42,12 @@ func ParseFormat(value string) (Format, error) {
 		return FormatJSON, nil
 	case "yaml", "yml":
 		return FormatYAML, nil
+	case "name":
+		// "name" is the identifier-per-line listing, the same as --quiet.
+		// The config store turns quiet on, so the printer stays a table.
+		return FormatTable, nil
 	default:
-		return "", clierr.Usagef("unsupported output format %q; choose table, json, or yaml", value)
+		return "", clierr.Usagef("unsupported output format %q; choose table, json, yaml, or name", value)
 	}
 }
 
@@ -70,7 +74,7 @@ func NewPrinter(writer io.Writer, format Format, options Options) (*Printer, err
 	switch format {
 	case FormatTable, FormatJSON, FormatYAML:
 	default:
-		return nil, clierr.Usagef("unsupported output format %q; choose table, json, or yaml", string(format))
+		return nil, clierr.Usagef("unsupported output format %q; choose table, json, yaml, or name", string(format))
 	}
 
 	return &Printer{writer: writer, format: format, options: options}, nil
