@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — Re-sync ROADMAP status lines (18.1; branch ai/p18-roadmap-sync)
+
+- **Why:** `docs/ROADMAP.md` (synced 2026-11-28) still called `test/ha` broken and listed benchmarks, output retention/export and the approval step as open.
+- **Implemented (docs only):** Phase 4, 5 and 6 status lines and the sync date updated from ChangeLogAI entries for 13.2, 13.3, 14.1-14.5, 15.2, 15.5-15.7. Each claim traced to a changelog entry; code not re-read. `docs/architecture.md` has no config-package description, so it is unchanged.
+- **Still open (stated in the docs):** failed-login audit for unknown users, real-host/PostgreSQL benchmarks, measured RPO/RTO.
+- **Checks run:** `make fmt`. Link checker not run.
+
 ## 2026-12-01 — Config defaults and validation on each sub-struct (17.2; branch ai/p17-config-restructure)
 
 - **Why:** `loadWithGetter` mixed reading, defaults and rules for every area. Owner direction 2026-11-28: each sub-struct owns its own, no behavior change.

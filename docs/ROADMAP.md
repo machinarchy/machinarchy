@@ -1,6 +1,6 @@
 # Machinarchy Product and Engineering Roadmap
 
-This roadmap was last synced with the code on 2026-11-28. Status refers to shipped behavior, not intent. The product is a self-hosted control plane for SSH hosts and `machinarchy-agent` hosts: inventory, bulk import, and command execution as managed Operations (default-off, previewed, audited).
+This roadmap was last synced with the code on 2026-12-01. Status refers to shipped behavior, not intent. The product is a self-hosted control plane for SSH hosts and `machinarchy-agent` hosts: inventory, bulk import, and command execution as managed Operations (default-off, previewed, audited).
 
 ## Product direction
 
@@ -138,7 +138,7 @@ These are functional references only. Machinarchy remains SSH-first and should a
 - **Acceptance criteria:** Preview and execution use the same normalized target selection; concurrency and output limits are enforced; unreachable hosts do not block the fleet; cancellation and retry semantics are explicit; sensitive actions have immutable initiator/target/outcome audit records.
 - **Security considerations:** Prevent command injection, overbroad targeting, privilege escalation, replay, and cross-tenant execution. No automatic execution on host import.
 - **Tests required:** Deterministic selector tests, bounded fan-out tests, partial-failure/cancellation tests, authorization tests, output cap tests, race detector, and 100-host latency/resource benchmarks.
-- **Status:** In progress. Commands run as managed Operations: argv without a shell, a preview-bound targets hash, a separate `runs:execute` permission, default-off execution with a program allow list, a bounded worker pool, cancellation, restart recovery (never replayed), sanitised per-target results and audit events. The CLI `run` command previews, confirms and submits. `concurrency` bounds parallel targets per Operation. A 100-host control-plane benchmark exists (`test/bench`, fake connector). Not done: output retention and export, an approval step, and benchmarks against real SSH/agent hosts or PostgreSQL.
+- **Status:** In progress. Commands run as managed Operations: argv without a shell, a preview-bound targets hash, a separate `runs:execute` permission, default-off execution with a program allow list, a bounded worker pool, cancellation, restart recovery (never replayed), sanitised per-target results and audit events. The CLI `run` command previews, confirms and submits. `concurrency` bounds parallel targets per Operation. A 100-host control-plane benchmark exists (`test/bench`, fake connector). Run output retention, `run ID --export` (finished runs, audited) and an opt-in approval step (`runs:approve`, owner-only, off by default) are implemented ([ADR-066](adr/ADR-066-run-output-retention-export-and-approval.md)). Not done: benchmarks against real SSH/agent hosts or PostgreSQL; agent capability runs are not held for approval.
 
 ### Phase 5 — Operational maturity
 
@@ -150,7 +150,7 @@ These are functional references only. Machinarchy remains SSH-first and should a
 - **Artifact integrity criteria:** The build workflow writes checksums for every distributed binary only after all builds succeed, names each artifact unambiguously, and documents how consumers verify the checksum before installation or execution.
 - **Security considerations:** Least-privilege DB/broker credentials, secure backup handling, audit retention, secret redaction, TLS verification, and bounded metrics labels.
 - **Tests required:** SQLite and PostgreSQL integration suites, failure/restart tests, race/vet/lint, benchmark baselines, and backup/restore exercise.
-- **Status:** In progress. Health, metrics, tracing, and JetStream infrastructure exist; end-to-end resilience, integration coverage, and measured targets do not. The `test/ha` harness is broken (it starts agents with the removed `MACHINARCHY_AGENT_NATS_*` variables; fix is on hold). Open: failed-login audit for unknown users, 100-host benchmarks, output retention/export and an approval step.
+- **Status:** In progress. Health, metrics, tracing, and JetStream infrastructure exist; end-to-end resilience, integration coverage, and measured targets do not. The `test/ha` harness starts agents through the gateway and runs its scenarios (`MACHINARCHY_HA=1`). A restore exercise (`TestRestoreExercise`), recovery objectives, deployment profiles, service objectives and a metrics-cardinality review are in `docs/operations.md`; a checksum manifest is produced after builds. RabbitMQ runs in contract and e2e tests. Open: failed-login audit for unknown users (and 401s), benchmarks on real hosts or PostgreSQL, measured RPO/RTO at production data sizes.
 
 ### Phase 6 — CLI and automation
 
@@ -161,7 +161,7 @@ These are functional references only. Machinarchy remains SSH-first and should a
 - **Acceptance criteria:** Interactive and non-interactive use has explicit context selection; secrets are read from secure input sources and never echoed; destructive/broad operations show the selected target set; machine output is stable and errors have nonzero exits.
 - **Security considerations:** Protect local token files, avoid secrets in process arguments/history, and apply server-side authorization regardless of CLI behavior.
 - **Tests required:** Command tests with fake API clients, config merge precedence tests, output golden tests, and end-to-end CLI/API smoke tests.
-- **Status:** In progress. Context configuration, host add/list/import, `run`, `members` and `audit` commands exist (see `docs/cli/commands.md`). Tab completion exists. Fleet-wide stable JSON/YAML output is tracked in `docs/cli/spec/`.
+- **Status:** In progress. Context configuration, host add/list/import, `run`, `members` and `audit` commands exist (see `docs/cli/commands.md`). Tab completion exists. Stable JSON/YAML output has schema goldens for the main commands (see `docs/cli/spec/`); a few `-o` commands still have none. `-o name` prints one ID per line for lists, `version --remote` shows the server release, and `completion` is listed in root help.
 
 ### Phase 7 — Advanced orchestration and optional agents
 
