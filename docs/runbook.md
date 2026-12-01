@@ -193,6 +193,17 @@ it records which account and network.
 - `MACHINARCHY_KMS_PROVIDER=… is not available in this build`: only `local`
   (the built-in provider) exists so far.
 
+## After restoring a backup
+
+Follow "Backup and restore" in `docs/operations.md`. Quick symptoms:
+
+| Symptom | Cause | Action |
+|---|---|---|
+| `decrypt` errors on hosts or Operations | The key set does not match the backup | Restore the key set that was current when the backup was taken (keyring file), then rewrap. |
+| `audit verify` valid but head or count is lower than recorded | Events written after the backup are gone | Compare with the last anchor or `audit export` archive; record the gap. |
+| `database is locked` / readiness fails on SQLite | Two processes on one file, or a copy of the `.db` without its `-wal` | Run one controller; restore with `VACUUM INTO`, not a file copy. |
+| Operations stuck `Running` | Their leases belong to processes that no longer exist | They end `Interrupted` within 2 minutes; detached targets are polled again. |
+
 ## Audit trail
 
 `GET /api/v1/audit/verify` (owner) checks the hash chain. `valid: false`

@@ -728,6 +728,92 @@ under `"error"`.
 | Reconcile | runtime configuration `reconciliation.timeoutSeconds` |
 | Shutdown | `MACHINARCHY_SHUTDOWN_TIMEOUT` |
 
+## Backup and restore
+
+What must be backed up, and what cannot be recovered without it:
+
+| Item | Where | Backed up how |
+|---|---|---|
+| Database (hosts, users, Operations, audit, secret ciphertext, outbox) | SQLite file or PostgreSQL database | Below. The authoritative copy. |
+| Encryption key set (`MACHINARCHY_ENCRYPTION_SECRET[_FILE]`, key ID, keyring file) | Your secret manager or file | **Separately** from the database, under separate access (ADR-046). A database backup without the matching keys cannot decrypt stored credentials; a backup that holds both defeats the separation. |
+| Controller signing key, agent gateway keys | Secret Store (in the database) | With the database; agents pin the public key. |
+| Audit archives and anchor sink | Where `audit export` and the anchor sink wrote them | Already off-database; keep them past the database backup retention. |
+| NATS/RabbitMQ state | Broker | Not backed up. The broker carries notifications; the outbox in the database is the source of truth and is replayed. |
+
+**SQLite.** Never copy the `.db` file while the server runs: committed data can still be in the `-wal` file. Take a consistent copy with SQLite itself, on a host that has the `sqlite3` CLI and the file (the distroless image has none; use a sidecar or the volume's host):
+
+```sh
+sqlite3 /data/machinarchy.db "VACUUM INTO '/backups/machinarchy-$(date -u +%Y%m%dT%H%M%SZ).db'"
+chmod 600 /backups/machinarchy-*.db
+```
+
+It reads one snapshot, applies the WAL, and is safe with the server running. Restore by stopping the controller, placing the copy at the configured path (mode `0600`, directory `0700`; the store refuses looser permissions), and starting it.
+
+**PostgreSQL.** Either logical dumps (`pg_dump --format=custom`; restore with `pg_restore` into an empty database) or, for a lower RPO, base backups with WAL archiving (point-in-time recovery) as your platform provides. The `pg_dump` major version must be at least the server's. Stop every controller replica before restoring so no old process writes to the restored database, then start one and check readiness before starting the rest.
+
+**After any restore**, run through this list (it is what `TestRestoreExercise` automates):
+
+1. The process starts: the schema is accepted (a database the build cannot run, such as one from an incompatible schema, is refused at startup; see "Upgrades and schema").
+2. `machinarchy audit verify` is valid and its `headHash` and event count match what you recorded, or an off-database anchor and `audit export` archive. Events written after the backup are gone; the anchor shows how many.
+3. A stored secret resolves: run `machinarchy hosts check NAME` for a host that uses a stored credential. A `decrypt` error means the key set does not match the backup (see "Rotating the root key" and the runbook).
+4. Undelivered outbox events are delivered again (they are claimable by the Control Manager), and delivered ones are not repeated. The next periodic host resync repairs anything else.
+5. Operations that were running at backup time have lost their leases: they end `Interrupted`, and detached targets are polled again once leases expire (2 minutes at most; see "High availability"). The commands may have run.
+
+**Restore exercise.** `go test -run TestRestoreExercise -v ./internal/store/` takes a backup with the procedure above (SQLite `VACUUM INTO`; PostgreSQL `pg_dump` and `psql` into a second schema), restores it, and checks items 1 to 4 on a database with audit events, a canary secret and a mix of delivered and pending outbox events. It also proves that opening the restored copy with a different key does not decrypt the canary. Run it against PostgreSQL with `MACHINARCHY_TEST_POSTGRES_URL` set and `pg_dump`/`psql` on `PATH` (or `MACHINARCHY_TEST_PG_BIN_DIR`); whether CI has `pg_dump` is not verified, so the PostgreSQL half skips there unless `MACHINARCHY_REQUIRE_POSTGRES_TESTS` makes the missing tool a failure. Repeat the exercise by hand on a copy of production data before relying on a backup, and after every major version upgrade; record the date, the backup age, the elapsed time and the audit head.
+
+### Recovery objectives
+
+These are targets the design supports, not guarantees from the product: the backup schedule is yours.
+
+| Mode | RPO (data lost) | RTO (time to serve again) |
+|---|---|---|
+| SQLite, one process | The backup interval (nothing is streamed). Daily is a common choice; hourly if the audit trail matters. | Minutes: copy the file back and start. The exercise restores a small database in under a second; time grows with file size and copy speed. |
+| PostgreSQL, scheduled dumps | The dump interval. | Dump size and restore speed, plus up to 2 minutes for leases to expire. |
+| PostgreSQL with PITR | Seconds to the last archived WAL segment (platform dependent). | Base-backup restore and WAL replay time, plus the lease wait. |
+| Key set | None may be lost: losing it makes stored credentials unrecoverable. | Immediate from the secret manager; re-enter SSH credentials (`access rotate`) if truly lost. |
+
+Alert on backup age and on the age of the last restore exercise; the application does not know when you take a backup. These objectives were not measured on production-size data. The restore exercise ran on SQLite and PostgreSQL 15 (matching `pg_dump`) with a small fixture; large-database restore times are not recorded.
+
+## Deployment profiles
+
+| Profile | Database | Processes | Broker | Use when | Limits |
+|---|---|---|---|---|---|
+| Single node | SQLite on a local volume | `machinarchy-monolith`, one instance | `memory` (development) or none for SSH-only | One team, tens of hosts, a single host you can back up and restart | One writer; no failover; restart means short downtime. Never run two controllers on one file. |
+| Single node, agents | SQLite | Monolith or API + one Control Manager | `nats` or `rabbitmq` with TLS for agent hosts | Same, plus `machinarchy-agent` hosts | The gateway and broker are single points of failure. |
+| High availability | PostgreSQL (managed, with PITR) | 2 or more API replicas behind a load balancer; 2 or more Control Managers | `nats` or `rabbitmq` with TLS and per-agent credentials | Hundreds of hosts, an uptime goal | Recovery times in "High availability"; the 100-host measurements in `ChangeLogAI.md` (2026-12-01) are control-plane only and SQLite only. |
+
+Production refuses the `memory` broker (ADR-062). Kubernetes is optional (ADR-051); the probes are in "Kubernetes probes".
+
+## Service objectives
+
+Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency.
+
+| Objective | Target | Signal |
+|---|---|---|
+| API available | 99.5% of 1-minute windows ready | `/healthz/ready`; `machinarchy_http_requests_total{status=~"5.."}` against all requests |
+| API read latency | p95 under 250 ms for list and show | `machinarchy_http_request_duration_seconds` by `route` (a 100-host list took 1.4 ms in the benchmark) |
+| Control Manager keeps up | `queue_depth` under 1000 for 10 minutes | `machinarchy_controlmanager_queue_depth` |
+| Operations start | A queued run starts within 5 seconds | The worker scans every 500 ms; the benchmark's 100-target run was dominated by that tick |
+| Host drift repaired | Within 1.5 x `controlManager.resyncSeconds` | See "High availability" |
+| Audit anchored | Anchor lag under twice the interval | `machinarchy_audit_anchor_lag_seconds` |
+| Backups | Newest backup younger than the RPO; newest restore exercise under 90 days | Your backup system |
+
+## Metrics cardinality
+
+Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label takes values from a fixed set, so series count does not grow with hosts, users, Operations or requests:
+
+| Metric | Labels | Value set |
+|---|---|---|
+| `http_requests_total`, `_duration_seconds` | `method`, `route`, `status` | HTTP methods; the router's route template (never the URL, so IDs do not appear; unmatched paths collapse into `unmatched`); status codes. About routes x methods x a few statuses. |
+| `controlmanager_reconciles_total`, `_duration_seconds` | `controller`, `outcome` | Registered controllers (a handful); 3 outcomes. |
+| `controlmanager_outbox_deliveries_total` | `outcome` | `claimed`, `quarantined`. |
+| `controlmanager_host_key_events_total` | `event` | 3 events. |
+| `operationworker_targets_total`, `_launches_total`, `_polls_total` | `state` / `outcome` | Target states; launch and poll outcomes. |
+| `agent_gateway_*_total` | `outcome`, `status`, `type` | Fixed protocol enums; unauthenticated input maps to `invalid`, never to a label value. |
+| `authz_denied_total` | `target` | A permission name, `human_session` or `owner_only`. |
+
+No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
+
 ## Upgrades and schema
 
 The schema is one baseline per dialect (`internal/store/migrations`). The

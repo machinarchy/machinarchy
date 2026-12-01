@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-01 — Backup/restore exercise, recovery objectives, profiles, SLOs, metrics review (14.4; branch ai/p14-scale-operations)
+
+- **Why:** step 14.4 and the acceptance carried from 11.5: ADR-046/ADR-022 required a recorded restore exercise and published RPO/RTO; none existed.
+- **Implemented:** `internal/store/restore_exercise_test.go` (`TestRestoreExercise`): populates audit events, a canary secret and delivered plus pending outbox events; backs up (SQLite `VACUUM INTO`; PostgreSQL `pg_dump` and `psql` into a second schema); opens the restored copy and checks schema acceptance, audit chain validity with the same head and count, canary decryption (and failure with a different key), and outbox replay (only the undelivered event is claimable). No product code changed.
+- **Docs:** `docs/operations.md` new sections: Backup and restore (what to back up, SQLite and PostgreSQL procedures, post-restore checklist), Recovery objectives (RPO/RTO per mode), Deployment profiles, Service objectives, Metrics cardinality (review of every metric vector: all labels bounded, no identifiers); `docs/runbook.md` "After restoring a backup"; `CONTRIBUTING.md` tool note.
+- **Limits:** RPO/RTO are targets set by the operator's backup schedule, not measured on production-size data; Operation uncertainty after a restore is documented (lease expiry) but not exercised by this test; no backup-age metric or alert exists (the application does not know when backups run); CI may lack `pg_dump`, so the PostgreSQL half may skip there (not verified).
+- **Checks run:** `go vet ./internal/store/`; `go test -run TestRestoreExercise` on SQLite and on PostgreSQL 15 (Docker, `pg_dump` 15.1, `MACHINARCHY_REQUIRE_POSTGRES_TESTS=1`): pass.
+- **Not run:** PostgreSQL 16 (CI version; local `pg_dump` is 15), the CI workflow, restore at production data sizes.
+
 ## 2026-12-01 — Approval step for broad or destructive runs (14.2, part 3; ADR-066; branch ai/p14-scale-operations)
 
 - **Why:** last part of step 14.2: some runs should need a second person. Owner approved ("approval") with the ADR's defaults: owner-only `runs:approve`, 1h TTL, off by default.
