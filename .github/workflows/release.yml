@@ -182,9 +182,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd dist-binaries
-          sha256sum machinarchy-* > checksums.txt
-          cat checksums.txt
+          # Runs only after the build step succeeded; refuses empty output and
+          # verifies the manifest it wrote.
+          machinarchy/scripts/release/checksums.sh dist-binaries
 
       - name: Generate release notes
         env:

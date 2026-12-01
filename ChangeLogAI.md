@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — Checksum manifest script and make target (14.5; branch ai/p14-scale-operations)
+
+- **Why:** step 14.5 / ROADMAP Ph5 artifact integrity. The release workflow already wrote `checksums.txt` and the README already documented verification; the manifest logic was inline and untested.
+- **Implemented:** `scripts/release/checksums.sh DIR` (sha256sum or shasum): lists regular `machinarchy-*` files only (skips symlink aliases and `checksums.txt`), sorted, refuses an empty directory or an empty binary, writes atomically and verifies the result. `make checksums` (release build, then `bin/checksums.txt`). `release.yml` now calls the script after the build step. `scripts/release/checksums_test.sh` covers listing, sorting, rerun, tamper detection and refusals. README and CONTRIBUTING note it.
+- **Limits:** the release workflow change was not executed (needs a real release); agent binaries are published by the agent repository, outside this repo; no signing beyond the existing GitHub attestation.
+- **Checks run:** `scripts/release/checksums_test.sh`, `shellcheck`, `make checksums` (see below).
+
 ## 2026-12-01 — Backup/restore exercise, recovery objectives, profiles, SLOs, metrics review (14.4; branch ai/p14-scale-operations)
 
 - **Why:** step 14.4 and the acceptance carried from 11.5: ADR-046/ADR-022 required a recorded restore exercise and published RPO/RTO; none existed.

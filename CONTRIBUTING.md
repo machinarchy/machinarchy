@@ -44,7 +44,7 @@ Set `MACHINARCHY_HA_LOG_DIR` to keep the process logs of a failed run.
 
 Install `golangci-lint` and the Swaggo CLI before using the corresponding targets. Do not commit credentials, local database files, generated binaries, or unreviewed generated API changes.
 
-`make smoke` builds the binaries and drives the CLI against a fresh monolith (`scripts/smoke.sh`). After changing a route, run `make api-docs`; a test fails if the generated spec misses a registered route.
+`make smoke` builds the binaries and drives the CLI against a fresh monolith (`scripts/smoke.sh`). `make checksums` builds release binaries and writes `bin/checksums.txt`; `scripts/release/checksums_test.sh` tests the script. After changing a route, run `make api-docs`; a test fails if the generated spec misses a registered route.
 
 ## API and security guidelines
 
