@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — `test/ha` harness starts agents through the gateway (13.3 = 10.4; branch ai/p13-test-coverage-ci)
+
+- **Why:** the harness used removed `MACHINARCHY_AGENT_NATS_*` settings (ADR-059), so `test/ha` could not pass. Owner lifted the 10.4 hold ("start", 2026-12-01).
+- **Implemented (test code only):** each Control Manager gets its own `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR`; a TCP `grpcBalancer` spreads agent gateway connections over them and skips a dead replica; agents use `MACHINARCHY_AGENT_SERVER_URL` (plus enrolment token, controller key, state file); dropped `MACHINARCHY_AGENT_NAME` (rejected by the agent) and the NATS bootstrap credentials. `partition NATS` adapted: agent streams stay on the replica they connected to, so after earlier scenarios cm-1 may have no agents and answer no renewals; the post-heal check is now "cm-1 ready again" instead of "cm-1 answering agents again". Operations during and after the cut are still asserted. Comments in `gatewaysShareTraffic` updated (balancer, not NATS queue group).
+- **Checks run:** `go vet ./test/ha/`, `gofmt -l test/ha` (clean), `MACHINARCHY_HA=1 go test -count=1 -v -timeout 40m ./test/ha/` — all 8 scenarios PASS (537s; Docker PostgreSQL 16).
+- **Not run:** CI wiring (out of scope), full suite. No product bugs found.
+
 ## 2026-11-28 — RabbitMQ in CI, amqps and end-to-end tests (13.2; branch ai/p13-test-coverage-ci)
 
 - **Why:** step 13.2 under ADR-065 (approved 2026-11-28): RabbitMQ was never exercised in CI or end to end.
