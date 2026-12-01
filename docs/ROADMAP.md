@@ -27,7 +27,7 @@ Accounts in one installation now share a default workspace (workspace 1): self-r
 
 Do not grant elevated roles merely because someone can self-register. Define a trusted bootstrap/provisioning path and assign each account its installation-wide role through that path. Environment-specific roles and access lists are deferred until there is a concrete need for different users to access different environments.
 
-Preserve the later multi-tenant idea: organizations may eventually have separate workspaces, member invitations and role assignment, and possibly environment-level policies. That future feature must be designed as an explicit organization lifecycle and authorization model, rather than emerging from account signup. Before changing the shipped workspace behavior, provide a reviewed migration that identifies which existing workspace's data becomes shared; never silently merge independently owned workspaces.
+Planned direction (owner, 2026-12-01): the default workspace stays, and the ability to add further workspaces (with their own members, roles and policies) is a planned later feature, not shipped yet and not scheduled in the current plan. Organizations may then have separate workspaces, member invitations and role assignment, and possibly environment-level policies. That future feature must be designed as an explicit organization lifecycle and authorization model, rather than emerging from account signup. Before changing the shipped workspace behavior, provide a reviewed migration that identifies which existing workspace's data becomes shared; never silently merge independently owned workspaces.
 
 ## Current-state assessment
 

@@ -4,6 +4,7 @@
 
 - **Why:** step 15.1 planned a path to consolidate legacy per-account workspaces. `docs/SECURITY.md` says pre-baseline databases are refused at startup and migrations are a single baseline plus 000002-000008, so no supported database can hold them. Owner confirmed dropping it.
 - **Implemented:** docs only. `docs/ROADMAP.md` (workspace paragraph, Phase 1 and Phase 4 status, risk-table row) no longer lists consolidation as open work. No code change.
+- **Also:** `docs/ROADMAP.md` tenancy paragraph now states the owner direction that the default workspace stays and adding more workspaces is a planned later feature (not implemented, not in the current plan).
 - **Checks run:** none applicable (docs only; link checker not run).
 
 ## 2026-12-01 — Checksum manifest script and make target (14.5; branch ai/p14-scale-operations)
