@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-01 — 100-host fleet benchmarks (14.1; branch ai/p14-scale-operations)
+
+- **Why:** ROADMAP Ph2/4/5 and the risk table assert a 100-host scale target with no recorded evidence.
+- **Implemented (test code only, no behavior change):** `test/bench/fleet_test.go`, `BenchmarkFleet100/{import,list,check,execute}`: real SQLite stores, services and operation worker; fake SSH connector and host checker (no network time). Reports p50/p95/p99, heap in use and goroutines. Run: `go test -run '^$' -bench Fleet100 -benchtime 30x ./test/bench/`.
+- **Baseline (30 iterations, Intel i7-9750H 12 threads, macOS, Go 1.27, SQLite):** import 100 hosts p50 90 ms / p95 104 ms; list 100 hosts p50 1.4 ms / p99 2.1 ms; check (per host, 10 parallel) p50 0.55 ms / p95 2.0 ms / p99 3.1 ms; execute 100 targets (concurrency 10, 4 workers) p50 499 ms / p95 539 ms / p99 626 ms. Heap 2.5-3 MiB, 4-9 goroutines after each run, no growth. Execute is dominated by the worker's 500 ms queue scan interval, not per-target cost. The 30-sample run-level p95/p99 are rough.
+- **Checks run:** `go vet ./test/bench/`, `golangci-lint run ./test/bench/...` (0 issues), benchmark runs at 5x and 30x, and with `-race` at 1x (no races).
+- **Not run:** PostgreSQL, real SSH or agent hosts (remote latency is not measured), full suite. The benchmark makes no claim above 100 hosts.
+
 ## 2026-12-01 — Tests for `pkg/crypto` and `internal/sessionkey` (13.4; branch ai/p13-test-coverage-ci)
 
 - **Why:** `go test -cover ./...` showed both packages with no tests (AUDIT/03 Q-14); they sit on trust boundaries (secret encryption, session-token verification).
