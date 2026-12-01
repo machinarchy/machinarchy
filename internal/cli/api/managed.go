@@ -129,11 +129,20 @@ type OperationSpec struct {
 	Capability *CapabilitySpec `json:"capability,omitempty" yaml:"capability,omitempty"`
 }
 
+// OperationApproval is the approval record of a run that needed one.
+type OperationApproval struct {
+	ExpiresAt       time.Time  `json:"expiresAt" yaml:"expiresAt"`
+	Decision        string     `json:"decision,omitempty" yaml:"decision,omitempty"`
+	DecidedByUserID int        `json:"decidedByUserId,omitempty" yaml:"decidedByUserId,omitempty"`
+	DecidedAt       *time.Time `json:"decidedAt,omitempty" yaml:"decidedAt,omitempty"`
+}
+
 type OperationStatus struct {
-	State       string            `json:"state" yaml:"state"`
-	CancelAsked bool              `json:"cancelAsked,omitempty" yaml:"cancelAsked,omitempty"`
-	Conditions  []Condition       `json:"conditions,omitempty" yaml:"conditions,omitempty"`
-	Targets     []OperationTarget `json:"targets" yaml:"targets"`
+	State       string             `json:"state" yaml:"state"`
+	Approval    *OperationApproval `json:"approval,omitempty" yaml:"approval,omitempty"`
+	CancelAsked bool               `json:"cancelAsked,omitempty" yaml:"cancelAsked,omitempty"`
+	Conditions  []Condition        `json:"conditions,omitempty" yaml:"conditions,omitempty"`
+	Targets     []OperationTarget  `json:"targets" yaml:"targets"`
 }
 
 type OperationTarget struct {
@@ -431,6 +440,24 @@ func (c *HTTPClient) ExportOperation(ctx context.Context, id string) (json.RawMe
 		return nil, err
 	}
 	return document, nil
+}
+
+// ApproveOperation releases a run that waits for approval (ADR-066).
+func (c *HTTPClient) ApproveOperation(ctx context.Context, id string) (*Operation, error) {
+	var op Operation
+	if err := c.request(ctx, http.MethodPost, managedPath("operations", id, "approve"), nil, &op); err != nil {
+		return nil, err
+	}
+	return &op, nil
+}
+
+// RejectOperation cancels a run that waits for approval.
+func (c *HTTPClient) RejectOperation(ctx context.Context, id string) (*Operation, error) {
+	var op Operation
+	if err := c.request(ctx, http.MethodPost, managedPath("operations", id, "reject"), nil, &op); err != nil {
+		return nil, err
+	}
+	return &op, nil
 }
 
 func (c *HTTPClient) CancelOperation(ctx context.Context, id string) (*Operation, error) {

@@ -41,6 +41,8 @@ type CapabilitySpec struct {
 type OperationState string
 
 const (
+	// OperationPendingApproval waits for an owner other than the initiator (ADR-066).
+	OperationPendingApproval    OperationState = "PendingApproval"
 	OperationQueued             OperationState = "Queued"
 	OperationRunning            OperationState = "Running"
 	OperationCancelRequested    OperationState = "CancelRequested"
@@ -134,11 +136,30 @@ type OperationTarget struct {
 	OutputExpired bool `json:"outputExpired,omitempty"`
 }
 
+// Approval decisions.
+const (
+	ApprovalApproved = "approved"
+	ApprovalRejected = "rejected"
+	ApprovalExpired  = "expired"
+)
+
+// OperationApproval is the approval record of a run that needed one.
+type OperationApproval struct {
+	// ExpiresAt is when a pending run is cancelled if nobody decided.
+	ExpiresAt time.Time `json:"expiresAt"`
+	// Decision is empty while pending, then approved, rejected or expired.
+	Decision        string     `json:"decision,omitempty"`
+	DecidedByUserID int        `json:"decidedByUserId,omitempty"`
+	DecidedAt       *time.Time `json:"decidedAt,omitempty"`
+}
+
 type OperationStatus struct {
-	State       OperationState    `json:"state"`
-	CancelAsked bool              `json:"cancelAsked,omitempty"`
-	Conditions  []Condition       `json:"conditions,omitempty"`
-	Targets     []OperationTarget `json:"targets"`
+	State OperationState `json:"state"`
+	// Approval is set for runs that needed approval (ADR-066).
+	Approval    *OperationApproval `json:"approval,omitempty"`
+	CancelAsked bool               `json:"cancelAsked,omitempty"`
+	Conditions  []Condition        `json:"conditions,omitempty"`
+	Targets     []OperationTarget  `json:"targets"`
 }
 
 type Operation struct {
@@ -240,7 +261,10 @@ func (o *Operation) Validate() error {
 	if err := ValidateConditions(o.Status.Conditions, o.Revision); err != nil {
 		return err
 	}
-	if o.Status.State == OperationQueued && (o.StartedAt != nil || o.FinishedAt != nil) {
+	if o.Status.State == OperationPendingApproval && o.Status.Approval == nil {
+		return fmt.Errorf("%w: a run waiting for approval needs its approval record", ErrInvalidResource)
+	}
+	if (o.Status.State == OperationQueued || o.Status.State == OperationPendingApproval) && (o.StartedAt != nil || o.FinishedAt != nil) {
 		return fmt.Errorf("%w: queued Operation cannot have start or finish timestamps", ErrInvalidResource)
 	}
 	if (o.Status.State == OperationRunning || o.Status.State == OperationCancelRequested) && (o.StartedAt == nil || o.FinishedAt != nil) {
@@ -256,7 +280,7 @@ func (o *Operation) Validate() error {
 		if validFinalOperationState(o.Status.State) && !isFinalTargetState(target.State) {
 			return fmt.Errorf("%w: terminal Operation must have terminal targets", ErrInvalidResource)
 		}
-		if o.Status.State == OperationQueued && target.State != TargetPending {
+		if (o.Status.State == OperationQueued || o.Status.State == OperationPendingApproval) && target.State != TargetPending {
 			return fmt.Errorf("%w: queued Operation targets must be pending", ErrInvalidResource)
 		}
 		if (target.State == TargetRunning) && o.Status.State != OperationRunning && o.Status.State != OperationCancelRequested {
@@ -330,6 +354,66 @@ func validCapabilityName(name string) bool {
 	return true
 }
 
+// RequireApproval holds a new Operation until an owner other than its
+// initiator approves it before expires (ADR-066).
+func (o *Operation) RequireApproval(expires time.Time) error {
+	if o == nil || o.Status.State != OperationQueued || o.Status.Approval != nil || expires.IsZero() {
+		return ErrInvalidTransition
+	}
+	o.Status.State = OperationPendingApproval
+	o.Status.Approval = &OperationApproval{ExpiresAt: expires.UTC()}
+	return o.Validate()
+}
+
+// Approve releases a pending run to the queue.
+func (o *Operation) Approve(by int, now time.Time) error {
+	if err := o.decide(by, now, ApprovalApproved); err != nil {
+		return err
+	}
+	o.Status.State = OperationQueued
+	o.Revision++
+	return nil
+}
+
+// Reject cancels a pending run; nothing has run.
+func (o *Operation) Reject(by int, now time.Time) error {
+	if err := o.decide(by, now, ApprovalRejected); err != nil {
+		return err
+	}
+	o.cancelUnstarted(now)
+	return nil
+}
+
+// ExpireApproval cancels a pending run whose window closed.
+func (o *Operation) ExpireApproval(now time.Time) error {
+	if err := o.decide(0, now, ApprovalExpired); err != nil {
+		return err
+	}
+	o.cancelUnstarted(now)
+	return nil
+}
+
+func (o *Operation) decide(by int, now time.Time, decision string) error {
+	if o == nil || o.Status.State != OperationPendingApproval || o.Status.Approval == nil {
+		return ErrNotPendingApproval
+	}
+	decided := now.UTC()
+	o.Status.Approval.Decision, o.Status.Approval.DecidedByUserID, o.Status.Approval.DecidedAt = decision, by, &decided
+	return nil
+}
+
+func (o *Operation) cancelUnstarted(now time.Time) {
+	o.Status.State = OperationCancelled
+	finished := now.UTC()
+	o.FinishedAt = &finished
+	for i := range o.Status.Targets {
+		if o.Status.Targets[i].State == TargetPending {
+			o.Status.Targets[i].State = TargetCancelled
+		}
+	}
+	o.Revision++
+}
+
 func (o *Operation) Start(now time.Time) error {
 	if o == nil || o.Status.State != OperationQueued {
 		return ErrInvalidTransition
@@ -352,7 +436,7 @@ func (o *Operation) RequestCancel(now time.Time) error {
 		return nil
 	}
 	o.Status.CancelAsked = true
-	if o.Status.State == OperationQueued {
+	if o.Status.State == OperationQueued || o.Status.State == OperationPendingApproval {
 		o.Status.State = OperationCancelled
 		finished := now.UTC()
 		o.FinishedAt = &finished
@@ -432,7 +516,7 @@ func (o *Operation) IsTerminal() bool { return o == nil || validFinalOperationSt
 
 func validOperationState(state OperationState) bool {
 	switch state {
-	case OperationQueued, OperationRunning, OperationCancelRequested, OperationSucceeded,
+	case OperationPendingApproval, OperationQueued, OperationRunning, OperationCancelRequested, OperationSucceeded,
 		OperationPartiallySucceeded, OperationFailed, OperationCancelled, OperationTimedOut, OperationInterrupted:
 		return true
 	default:

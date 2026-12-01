@@ -429,6 +429,33 @@ only and chain to each other.
 - Not covered: a compromised controller can write false anchors; anchors are
   not signed. Run the verification from a machine that is not the server.
 
+## Run approval
+
+By default every run starts as soon as an operator or owner confirms it. You can
+make some runs wait for a second person (ADR-066). Both rules are off unless set:
+
+- `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (`0` = off, otherwise 1-200): a run on
+  more hosts than this waits.
+- `MACHINARCHY_RUN_APPROVAL_PROGRAMS`: comma-separated program names or paths;
+  a run whose first argument is one of them (or has that base name) waits.
+  No spaces or wildcards.
+- `MACHINARCHY_RUN_APPROVAL_TTL` (default `1h`, `1m` to `168h`): a run nobody
+  decided in this time is cancelled (state `Cancelled`, approval decision
+  `expired`) by the Control Manager, checked every 30 seconds.
+
+A held run has the state `PendingApproval`; the Operation worker only reads
+queued runs, so it cannot start. `POST /api/v1/managed/operations/{id}/approve`
+(or `/reject`) needs the owner-only permission `runs:approve` and is refused for
+the person who started the run, even an owner. Approving queues the run exactly
+as submitted; rejecting cancels it. Each outcome is a chained audit event
+(`operation.approved`, `operation.rejected`, `operation.approval_expired`; the
+creation event carries `approval: required`). A host with a waiting run cannot be
+deleted. Agent capability runs are not held.
+
+Not covered: notifications of waiting runs (list them with `machinarchy run
+--state PendingApproval`), approval by more than one person, and changing the
+rules without a restart.
+
 ## Run output retention
 
 Finished runs keep their captured output (stdout/stderr, encrypted) forever by

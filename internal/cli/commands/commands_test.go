@@ -310,6 +310,14 @@ func (f *fakeClient) ExportOperation(_ context.Context, id string) (json.RawMess
 	return json.RawMessage(`{"exportedAt":"2026-12-01T10:00:00Z","operation":{"id":"` + id + `","status":{"state":"Succeeded"}}}`), nil
 }
 
+func (f *fakeClient) ApproveOperation(_ context.Context, id string) (*api.Operation, error) {
+	return &api.Operation{ID: id, Status: api.OperationStatus{State: "Queued"}}, nil
+}
+
+func (f *fakeClient) RejectOperation(_ context.Context, id string) (*api.Operation, error) {
+	return &api.Operation{ID: id, Status: api.OperationStatus{State: "Cancelled"}}, nil
+}
+
 func (f *fakeClient) CancelOperation(_ context.Context, id string) (*api.Operation, error) {
 	return &api.Operation{ID: id, Status: api.OperationStatus{State: "CancelRequested"}}, nil
 }

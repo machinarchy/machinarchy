@@ -661,6 +661,46 @@ func (h *Handler) TargetOutput(c echo.Context) error {
 	})
 }
 
+// @Summary Approve a run that waits for approval
+// @Description Owner-only. The owner who started the run cannot approve it. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Operation ID"
+// @Success 200 {object} resource.Operation
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/operations/{id}/approve [post]
+func (h *Handler) ApproveOperation(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
+		return h.service.ApproveOperation(ctx, p, id)
+	})
+}
+
+// @Summary Reject a run that waits for approval
+// @Description Owner-only. The owner who started the run cannot decide it. The run is cancelled and nothing runs.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Operation ID"
+// @Success 200 {object} resource.Operation
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/operations/{id}/reject [post]
+func (h *Handler) RejectOperation(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
+		return h.service.RejectOperation(ctx, p, id)
+	})
+}
+
 // @Summary Request cancellation of an operation
 // @Tags Managed
 // @Produce json

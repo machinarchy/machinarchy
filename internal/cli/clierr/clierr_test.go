@@ -95,7 +95,7 @@ func TestNewExitCodes(t *testing.T) {
 	want := map[int]string{
 		ExitOK: "ok", ExitFailure: "failure", ExitUsage: "usage", ExitAuth: "auth", ExitUnavailable: "unavailable",
 		ExitWaitTimeout: "waitTimeout", ExitNotFound: "notFound", ExitConflict: "conflict",
-		ExitPartial: "partial", ExitAllFailed: "allFailed", ExitInterrupted: "interrupted",
+		ExitPartial: "partial", ExitAllFailed: "allFailed", ExitApprovalPending: "approvalPending", ExitInterrupted: "interrupted",
 	}
 	if ExitWaitTimeout != 5 || ExitPartial != 8 || ExitAllFailed != 9 {
 		t.Fatalf("codes = %d, %d, %d; want 5, 8, 9", ExitWaitTimeout, ExitPartial, ExitAllFailed)

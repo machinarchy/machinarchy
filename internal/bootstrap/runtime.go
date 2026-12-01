@@ -457,6 +457,7 @@ func (r *Runtime) NewAPIServer(
 		return nil, fmt.Errorf("construct managed resource application service: %w", err)
 	}
 	managedResources.UseEnvironments(r.stores.Environments)
+	managedResources.SetRunApprovalPolicy(cfg.RunApproval)
 	hostChecker, err := r.newHostReconciler()
 	if err != nil {
 		return nil, err

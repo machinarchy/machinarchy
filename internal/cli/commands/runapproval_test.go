@@ -1,0 +1,105 @@
+package commands_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/machinarchy/machinarchy/internal/cli/api"
+	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+)
+
+func approvalFake() *runFake {
+	fake := newRunFake(fleet("web", 3, 1)...)
+	fake.needsApproval = true
+
+	return fake
+}
+
+func TestRunHeldForApprovalExitsWithoutWatching(t *testing.T) {
+	fake := approvalFake()
+	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "systemctl", "stop", "nginx")
+	if got.code != clierr.ExitApprovalPending {
+		t.Fatalf("exit = %d, want %d:\n%s\n%s", got.code, clierr.ExitApprovalPending, got.stdout, got.stderr)
+	}
+	for _, want := range []string{"waits for approval", "has not started", "machinarchy run r-9a8b7c6d --approve", "cancelled at 2026-12-01 12:00 UTC"} {
+		if !strings.Contains(got.stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, got.stderr)
+		}
+	}
+	if got.stdout != "" {
+		t.Errorf("stdout = %q, want nothing", got.stdout)
+	}
+	if fake.polls[fake.created[0]] != 0 {
+		t.Errorf("the CLI polled a run that is waiting %d times", fake.polls[fake.created[0]])
+	}
+}
+
+func TestQuietRunHeldForApprovalPrintsTheID(t *testing.T) {
+	got := runCLI(t, approvalFake(), runCfg{}, "-q", "run", "--on", "tier=web", "--yes", "--", "uptime")
+	if got.code != clierr.ExitApprovalPending || strings.TrimSpace(got.stdout) != runID("9a8b7c6d", 1) {
+		t.Fatalf("exit %d stdout %q stderr %q", got.code, got.stdout, got.stderr)
+	}
+}
+
+func TestApproveAndRejectDecideAPendingRun(t *testing.T) {
+	for verb, want := range map[string]struct{ call, text string }{
+		"--approve": {"approve", "Approved run r-9a8b7c6d"},
+		"--reject":  {"reject", "Rejected run r-9a8b7c6d"},
+	} {
+		fake := approvalFake()
+		runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "systemctl", "stop", "nginx")
+		got := runCLI(t, fake, runCfg{}, "run", "r-9a8b7c6d", verb, "--yes")
+		if got.code != 0 || !strings.Contains(got.stderr, want.text) {
+			t.Fatalf("%s: exit %d\n%s\n%s", verb, got.code, got.stdout, got.stderr)
+		}
+		if len(fake.decisions) != 1 || fake.decisions[0] != want.call+" "+runID("9a8b7c6d", 1) {
+			t.Fatalf("%s: decisions = %v", verb, fake.decisions)
+		}
+		// What is being decided is shown first: the command and the hosts.
+		for _, shown := range []string{"systemctl stop nginx", "Hosts (3)"} {
+			if !strings.Contains(got.stderr, shown) {
+				t.Errorf("%s: stderr lacks %q:\n%s", verb, shown, got.stderr)
+			}
+		}
+	}
+}
+
+func TestDecisionNeedsConfirmationAndAPendingRun(t *testing.T) {
+	fake := approvalFake()
+	runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
+	// No terminal and no --yes: nothing is decided.
+	if got := runCLI(t, fake, runCfg{}, "run", "r-9a8b7c6d", "--approve"); got.code == 0 || len(fake.decisions) != 0 {
+		t.Fatalf("approved without confirmation: exit %d decisions %v", got.code, fake.decisions)
+	}
+	// A run that is not waiting is refused before anything is sent.
+	fake.put(operation(runID("55555555", 5), "Succeeded", target("web-01", "Succeeded", exit(0), "ok\n", "")))
+	got := runCLI(t, fake, runCfg{}, "run", "r-55555555", "--approve", "--yes")
+	if got.code != clierr.ExitConflict || !strings.Contains(got.stderr, "not waiting for approval") || len(fake.decisions) != 0 {
+		t.Fatalf("approve of a finished run: exit %d decisions %v\n%s", got.code, fake.decisions, got.stderr)
+	}
+}
+
+func TestServerRefusalOfADecisionIsReported(t *testing.T) {
+	fake := approvalFake()
+	runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
+	fake.decideErr = &api.Error{Status: 403, Message: "the person who started a run cannot decide its approval"}
+	got := runCLI(t, fake, runCfg{}, "run", "r-9a8b7c6d", "--approve", "--yes")
+	if got.code != clierr.ExitAuth || !strings.Contains(got.stderr, "cannot decide its approval") {
+		t.Fatalf("exit %d\n%s", got.code, got.stderr)
+	}
+}
+
+func TestApproveFlagsAreExclusive(t *testing.T) {
+	fake := approvalFake()
+	for name, args := range map[string][]string{
+		"both":        {"run", "r-9a8b7c6d", "--approve", "--reject"},
+		"no run":      {"run", "--approve"},
+		"with cancel": {"run", "r-9a8b7c6d", "--approve", "--cancel"},
+		"with export": {"run", "r-9a8b7c6d", "--reject", "--export", "x.json"},
+		"with --on":   {"run", "--on", "all", "--approve", "--", "uptime"},
+	} {
+		if got := runCLI(t, fake, runCfg{}, args...); got.code != clierr.ExitUsage {
+			t.Errorf("%s: exit = %d, want %d\n%s", name, got.code, clierr.ExitUsage, got.stderr)
+		}
+	}
+}

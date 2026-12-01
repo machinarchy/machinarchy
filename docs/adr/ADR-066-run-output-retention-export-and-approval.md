@@ -1,6 +1,6 @@
 # ADR-066: Run output retention, export, and an approval step for broad or destructive runs
 
-**Status:** Accepted 2026-12-01 (owner "start"; open questions answered with the proposed defaults, work split). Retention and export implemented; approval not yet (roadmap 14.2)
+**Status:** Accepted 2026-12-01 (owner "start"; open questions answered with the proposed defaults, work split). Retention, export and approval implemented (roadmap 14.2)
 **Date:** 2026-12-01
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
 
@@ -49,6 +49,8 @@ Migration adds a nullable `output_expired` flag on `operation_targets` and widen
 
 ## Implementation notes
 Export (step 14.2, part 2) deviates from section 2: JSON only (no NDJSON), the CLI form is `machinarchy run ID --export FILE|-` with `--force` (the `run` command is mode-based, so no `run export` subcommand), and a run that has not finished answers 409. The response is the finished Operation as stored (`{exportedAt, operation}`), so size follows the existing per-target output caps. The audit event is recorded before the data is returned; an export that cannot be recorded is refused.
+
+Approval (part 3) follows section 3 with these differences: configuration is `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (more than N hosts), `_PROGRAMS` and `_TTL`; the permission is `runs:approve` (owner-only); the binding to the targets hash is inherent, since an Operation's targets and arguments are immutable once stored; the run waits in the new state `PendingApproval` (migration 000008, which rebuilds `operations` on SQLite) with its record in `operation_approvals`; expiry is a 30-second sweep by the Operation worker, and a late approval cancels instead of approving; the CLI is `run ID --approve|--reject` and a held `run` exits 10; agent capability runs are not held; initiators can still cancel their run.
 
 ## Owner decisions (2026-12-01)
 The four questions below were answered with the proposed defaults: configuration-only retention, `runs:approve` owner-only, approval TTL 1h, and the work split into retention + export first, approval second. The proposed `spec` argument clearing in section 1.2 is **not** part of the first version: only output is cleared.

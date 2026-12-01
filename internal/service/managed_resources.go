@@ -28,6 +28,7 @@ type ManagedResourceService struct {
 	environments EnvironmentNames
 	checker      HostChecker
 	checking     sync.Map // resource.ID of Hosts with a check in flight
+	approval     domain.RunApprovalPolicy
 }
 
 type SecretReferenceReader interface {
@@ -267,6 +268,15 @@ func (s *ManagedResourceService) RotateAccessProfileCredential(ctx context.Conte
 	return s.UpdateAccessProfile(ctx, principal, id, expected, spec)
 }
 
+// SetRunApprovalPolicy sets which runs wait for a second owner's approval
+// (ADR-066). Call it before serving requests; the zero policy requires none.
+func (s *ManagedResourceService) SetRunApprovalPolicy(policy domain.RunApprovalPolicy) {
+	if policy.TTL <= 0 {
+		policy.TTL = time.Hour
+	}
+	s.approval = policy
+}
+
 func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, run resource.RunSpec) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
@@ -285,6 +295,11 @@ func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal 
 		resource.OperationSpec{Targets: targets, Run: &run}, time.Now().UTC())
 	if err != nil {
 		return nil, err
+	}
+	if s.approval.Required(run.Argv, len(targets)) {
+		if err = operation.RequireApproval(time.Now().UTC().Add(s.approval.TTL)); err != nil {
+			return nil, err
+		}
 	}
 	if err = s.operations.CreateOperation(ctx, operation); err != nil {
 		return nil, err
@@ -524,6 +539,58 @@ func (s *ManagedResourceService) CancelOperation(ctx context.Context, principal 
 		}
 	}
 	return nil, resource.ErrConflict
+}
+
+// ApproveOperation releases a run that waits for approval to the queue
+// (ADR-066). Only an owner other than the run's initiator may decide; the
+// decision is audited with the decider as actor.
+func (s *ManagedResourceService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
+	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) error { return op.Approve(principal.UserID, now) })
+}
+
+// RejectOperation cancels a run that waits for approval; nothing has run.
+func (s *ManagedResourceService) RejectOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
+	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) error { return op.Reject(principal.UserID, now) })
+}
+
+func (s *ManagedResourceService) decideApproval(ctx context.Context, principal domain.Principal, id resource.ID,
+	decide func(*resource.Operation, time.Time) error) (*resource.Operation, error) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsApprove) {
+		return nil, domain.ErrPermissionDenied
+	}
+	approvals, ok := s.operations.(resource.OperationApprovalRepository)
+	if !ok {
+		return nil, errors.New("operation store cannot record approvals")
+	}
+	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if op.Status.State != resource.OperationPendingApproval || op.Status.Approval == nil {
+		return nil, resource.ErrNotPendingApproval
+	}
+	if op.CreatedBy.UserID == principal.UserID {
+		return nil, resource.ErrSelfApproval
+	}
+	now := time.Now().UTC()
+	expected := op.Revision
+	if now.After(op.Status.Approval.ExpiresAt) {
+		// The window is closed: cancel instead of approving, so a late approval never starts a run.
+		if err = op.ExpireApproval(now); err != nil {
+			return nil, err
+		}
+		if err = approvals.DecideOperationApproval(domain.WithAuditActor(context.WithoutCancel(ctx), domain.AuditActor{Source: "system"}), op, expected); err != nil && !errors.Is(err, resource.ErrConflict) {
+			return nil, err
+		}
+		return nil, resource.ErrApprovalExpired
+	}
+	if err = decide(op, now); err != nil {
+		return nil, err
+	}
+	if err = approvals.DecideOperationApproval(ctx, op, expected); err != nil {
+		return nil, err
+	}
+	return s.operations.GetOperation(ctx, principal.WorkspaceID, id)
 }
 
 // TrustHostKeys pins SSH host key fingerprints for a Host (AUDIT/10b §2).

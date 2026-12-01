@@ -107,7 +107,9 @@ type Config struct {
 	// RunOutputRetention clears the stored output of finished runs older than
 	// this (ADR-066); 0 keeps it forever.
 	RunOutputRetention time.Duration
-	SSHTargetPolicy    netpolicy.Policy
+	// RunApproval says which runs wait for a second owner's approval (ADR-066).
+	RunApproval     domain.RunApprovalPolicy
+	SSHTargetPolicy netpolicy.Policy
 	// SSHHostKeyPolicy is the host-key trust policy for Access Profiles that
 	// do not set one: tofu, approve or pinned (AUDIT/10b §2).
 	SSHHostKeyPolicy string
@@ -651,6 +653,12 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.RunOutputRetention = retention
+
+	approval, err := loadRunApproval(get)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.RunApproval = approval
 
 	targetPolicy, err := loadSSHTargetPolicy(get)
 	if err != nil {

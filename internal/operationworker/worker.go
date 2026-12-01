@@ -159,6 +159,8 @@ func (w *Worker) Start(ctx context.Context) error {
 		wg.Add(1)
 		go func() { defer wg.Done(); w.runCapabilityRelay(ctx) }()
 	}
+	wg.Add(1)
+	go func() { defer wg.Done(); w.runApprovalExpiry(ctx) }()
 	for i := 0; i < w.workers; i++ {
 		wg.Add(1)
 		go func() { defer wg.Done(); w.runWorker(ctx) }()
@@ -802,4 +804,28 @@ func (w *Worker) finishWithoutExecution(ctx context.Context, op *resource.Operat
 		}
 	}
 	return resource.ErrConflict
+}
+
+// approvalExpiryInterval is how often pending runs past their approval
+// window are cancelled (ADR-066).
+const approvalExpiryInterval = 30 * time.Second
+
+// runApprovalExpiry cancels runs nobody approved in time. It is idempotent,
+// so every worker may do it.
+func (w *Worker) runApprovalExpiry(ctx context.Context) {
+	ticker := time.NewTicker(approvalExpiryInterval)
+	defer ticker.Stop()
+	for {
+		expired, err := resource.ExpireApprovals(ctx, w.deps.Operations, time.Now().UTC(), 100)
+		if err != nil && ctx.Err() == nil {
+			w.deps.Logger.Warn("expire pending run approvals failed", "error", err)
+		} else if expired > 0 {
+			w.deps.Logger.Info("pending runs cancelled: approval window closed", "runs", expired)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }

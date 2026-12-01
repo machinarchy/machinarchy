@@ -70,6 +70,17 @@ type OutputExpirer interface {
 	ExpireOperationOutput(ctx context.Context, cutoff time.Time, limit int) (OutputExpiry, error)
 }
 
+// OperationApprovalRepository records approval decisions (ADR-066).
+type OperationApprovalRepository interface {
+	// DecideOperationApproval stores a run already moved by Approve, Reject or
+	// ExpireApproval (compare-and-swap on expectedRevision) with its approval
+	// record and one audit event, in one transaction. The actor of the event
+	// is the context's; expiry has none.
+	DecideOperationApproval(ctx context.Context, op *Operation, expectedRevision uint64) error
+	// ListExpiredApprovals returns up to limit pending runs whose window closed before now.
+	ListExpiredApprovals(ctx context.Context, now time.Time, limit int) ([]OperationKey, error)
+}
+
 // OperationExport is the document `GET /operations/{id}/export` returns: the
 // finished Operation with its output as stored (ADR-066).
 type OperationExport struct {

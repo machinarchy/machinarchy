@@ -86,6 +86,10 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/operations/{id}/targets/{hostId}/output": writers,
 	"POST /api/v1/managed/operations":                             writers, "POST /api/v1/managed/operations/preview": readers,
 	"POST /api/v1/managed/operations/{id}/cancel": writers,
+	// An export carries the stored output, so it needs the execute permission, like the output endpoint.
+	"GET /api/v1/managed/operations/{id}/export": writers,
+	// Approval is an owner decision (runs:approve); the service also refuses the run's initiator (ADR-066).
+	"POST /api/v1/managed/operations/{id}/approve": ownerOnly, "POST /api/v1/managed/operations/{id}/reject": ownerOnly,
 }
 
 type principal struct {

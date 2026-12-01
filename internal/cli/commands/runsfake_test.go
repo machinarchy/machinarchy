@@ -48,9 +48,13 @@ type runFake struct {
 	changed   bool
 	created   []string
 
-	cancels      []string
-	cancelScript func(op api.Operation) []api.Operation
-	outputByHost map[string]string // "runID/hostID/stream"
+	cancels []string
+	// needsApproval makes the server hold new runs for approval; decisions lists approve/reject calls.
+	needsApproval bool
+	decisions     []string
+	decideErr     error
+	cancelScript  func(op api.Operation) []api.Operation
+	outputByHost  map[string]string // "runID/hostID/stream"
 }
 
 func newRunFake(hosts ...api.Host) *runFake {
@@ -214,6 +218,19 @@ func (r *runFake) SubmitOperation(ctx context.Context, input api.OperationInput)
 	defer r.mu.Unlock()
 	id := runID("9a8b7c6d", len(r.submits))
 	r.created = append(r.created, id)
+	if r.needsApproval {
+		var pending []api.OperationTarget
+		for _, host := range set.Hosts {
+			pending = append(pending, api.OperationTarget{Spec: api.OperationTargetSpec{HostID: host.Metadata.ID, DisplayName: host.Metadata.Name}, State: "Pending"})
+		}
+		op := operation(id, "PendingApproval", pending...)
+		op.Spec = api.OperationSpec{Run: input.Run, Capability: input.Capability}
+		op.Status.Approval = &api.OperationApproval{ExpiresAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
+		r.store[id] = &op
+		r.order = append([]string{id}, r.order...)
+
+		return &op, nil
+	}
 	var script []api.Operation
 	if r.script != nil {
 		script = r.script(set.Hosts)
@@ -379,4 +396,29 @@ func runCLI(t *testing.T, fake *runFake, c runCfg, args ...string) result {
 
 func (r *runFake) builder() cli.APIClientBuilder {
 	return func(config.Target) (api.Client, error) { return r, nil }
+}
+
+func (r *runFake) ApproveOperation(_ context.Context, id string) (*api.Operation, error) {
+	return r.decide(id, "approve", "Queued")
+}
+
+func (r *runFake) RejectOperation(_ context.Context, id string) (*api.Operation, error) {
+	return r.decide(id, "reject", "Cancelled")
+}
+
+func (r *runFake) decide(id, verb, state string) (*api.Operation, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.decisions = append(r.decisions, verb+" "+id)
+	if r.decideErr != nil {
+		return nil, r.decideErr
+	}
+	op, ok := r.store[id]
+	if !ok {
+		return nil, &api.Error{Status: 404, Message: "resource not found"}
+	}
+	op.Status.State = state
+	copyOf := *op
+
+	return &copyOf, nil
 }

@@ -190,7 +190,9 @@ func showRun(command *cobra.Command, f *cli.Factory, client api.Client, id strin
 	if err := printAndExit(command, f, client, op, o.result()); err != nil {
 		return err
 	}
-	if !terminalOperationStates[op.Status.State] && !f.Config().Quiet() {
+	if op.Status.State == "PendingApproval" && !f.Config().Quiet() {
+		writeLine(f.Streams.ErrOut, "\n"+pendingApprovalText(op))
+	} else if !terminalOperationStates[op.Status.State] && !f.Config().Quiet() {
 		writeLine(f.Streams.ErrOut, "\nThis run is still going. Watch it:  machinarchy run "+shortRunID(op.ID)+" --follow")
 	}
 

@@ -384,6 +384,9 @@ func launch(command *cobra.Command, f *cli.Factory, client api.Client, r *runReq
 	}
 	id := op.ID
 	quiet := f.Config().Quiet()
+	if op.Status.State == "PendingApproval" {
+		return reportPendingApproval(command, f, op, quiet)
+	}
 
 	if quiet {
 		// Only the ID goes to stdout, so a script can keep it.

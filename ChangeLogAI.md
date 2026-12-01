@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-01 — Approval step for broad or destructive runs (14.2, part 3; ADR-066; branch ai/p14-scale-operations)
+
+- **Why:** last part of step 14.2: some runs should need a second person. Owner approved ("approval") with the ADR's defaults: owner-only `runs:approve`, 1h TTL, off by default.
+- **Implemented:** `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` / `_PROGRAMS` / `_TTL` (`internal/config/run_approval.go`; with no rule set nothing changes). Runs that match are stored in the new state `PendingApproval`, which the worker never reads (it only scans `Queued`). Migration 000008: PostgreSQL widens the state CHECK; SQLite rebuilds `operations` (children copied to temp tables and restored in the same transaction, verified on a populated database: rows, cascade and FK check intact); new table `operation_approvals`. `POST /operations/{id}/approve|reject` (owner-only `runs:approve`; the initiator is refused, even an owner; wrong state or closed window answer 409, a late approval cancels instead of approving). Compare-and-swap on the revision so a run is decided once and loses to a concurrent cancel. Audit events `operation.approved|rejected|approval_expired` in the same transaction; creation event carries `approval=required`. Worker sweep every 30 s cancels runs past their window. A host with a pending run cannot be deleted. CLI: `run ID --approve|--reject` (shows command and hosts, confirms), a held `run` prints the ID (`-q`), does not watch and exits 10. Swagger, `docs/operations.md`, `docs/cli/commands.md`, ADR-066 (now fully implemented).
+- **Limits:** agent capability runs are not held; the policy is bootstrap configuration (restart to change); no notification of waiting runs; one approver is enough.
+- **Checks run:** `go test -race` for `internal/domain/...`, `internal/config`, `internal/service` (`run_approval_test.go`: policy, queue invisibility, wrong roles, self-approval, cross-workspace, double decision, rejection, expiry, late approval), `internal/cli/...` (approve/reject/held-run/usage tests); `go test ./internal/store/...` on SQLite and PostgreSQL 16 (Docker) with the new `operation approval` contract test and migration count; swagger route test; `golangci-lint`, `go vet`.
+- **Also fixed:** `internal/bootstrap/authz_matrix_test.go` lacked entries for the export route of the previous step (it failed until now) and the two new routes: export is `writers`, approve/reject are `ownerOnly`.
+- **Full suite:** `go test -race ./...` and `golangci-lint run ./...` pass (SQLite; PostgreSQL only for `internal/store`).
+- **Not run:** e2e, PostgreSQL for the HTTP matrix, a real controller expiring a run end to end (expiry is covered at service/store level).
+
 ## 2026-12-01 — Run export (14.2, part 2; ADR-066; branch ai/p14-scale-operations)
 
 - **Why:** retention clears old output permanently, so owners need a supported way to save a run first.

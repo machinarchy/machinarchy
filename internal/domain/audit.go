@@ -65,6 +65,10 @@ const (
 	// AuditOperationExported records one export of a finished run's output
 	// (ADR-066); details carry the target count only.
 	AuditOperationExported = "operation.exported"
+	// Run approval decisions (ADR-066): who decided is the audit actor; expiry is the system's.
+	AuditOperationApproved        = "operation.approved"
+	AuditOperationRejected        = "operation.rejected"
+	AuditOperationApprovalExpired = "operation.approval_expired"
 	// AuditSecretVersionRetired records one secret version retired (ADR-064).
 	AuditSecretVersionRetired = "secret.version_retired"
 	AuditAPITokenCreated      = "api_token.created"
