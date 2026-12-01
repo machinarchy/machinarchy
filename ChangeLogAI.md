@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-01 — Merge main (0.0.5) into ai/p19-config-leftovers
+
+- **Merged:** `origin/main` (release 0.0.5, squash of earlier phase work) with `-X ours` for conflicting hunks: main's squash predates this branch's later work, so the branch version was kept in 22 conflicting files. Only main's `CHANGELOG.md` and release manifest changes were taken.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test -race ./...`: pass. e2e, PostgreSQL contract, `test/ha` not run.
+
 ## 2026-12-01 — Owner decisions on the architecture review (docs only; branch docs/product-vision)
 
 - **Decided:** Option B accepted; CM first on Linux amd64/arm64; broker code kept as an optional `broker` delivery engine with `database` as default; no legacy API shapes; schema rebuilt freely during development.
