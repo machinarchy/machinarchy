@@ -605,6 +605,26 @@ func (h *Handler) GetOperation(c echo.Context) error {
 	})
 }
 
+// @Summary Export a finished operation
+// @Description The finished Operation with each target's stored output (stdout, stderr, exit code, whether output expired) as one JSON document. Only callers allowed to execute runs may export; each export is audited (operation.exported). A run that has not finished answers 409.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Operation ID"
+// @Success 200 {object} resource.OperationExport
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/operations/{id}/export [get]
+func (h *Handler) ExportOperation(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.OperationExport, error) {
+		return h.service.ExportOperation(ctx, p, id)
+	})
+}
+
 // @Summary Get one target's output
 // @Description One stream of one target's output: live while a detached command runs (poll it to follow), final afterwards. Long output keeps its first and last 15 KiB; bytes is the full size. Only callers allowed to execute runs may read output.
 // @Tags Managed

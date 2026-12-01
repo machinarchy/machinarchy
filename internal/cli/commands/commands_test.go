@@ -101,6 +101,7 @@ type fakeClient struct {
 	createdIn []int
 	oldServer bool // ignores environments on hosts, like a server before C-01
 	calls     int
+	exportErr error
 }
 
 var _ api.Client = (*fakeClient)(nil)
@@ -298,6 +299,15 @@ func (f *fakeClient) TargetOutput(_ context.Context, operationID, hostID, stream
 
 func (f *fakeClient) CreateHostsBatch(context.Context, []api.HostInput, bool) (*api.HostBatchResult, error) {
 	return nil, &api.Error{Status: 404, Message: "resource not found"}
+}
+
+// ExportOperation serves a canned export document, or the run's own state.
+func (f *fakeClient) ExportOperation(_ context.Context, id string) (json.RawMessage, error) {
+	f.calls++
+	if f.exportErr != nil {
+		return nil, f.exportErr
+	}
+	return json.RawMessage(`{"exportedAt":"2026-12-01T10:00:00Z","operation":{"id":"` + id + `","status":{"state":"Succeeded"}}}`), nil
 }
 
 func (f *fakeClient) CancelOperation(_ context.Context, id string) (*api.Operation, error) {

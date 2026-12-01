@@ -27,6 +27,8 @@ type runOptions struct {
 	timeout, concurrency             string
 	waitTimeoutText, groups          string
 	host, stream, state              string
+	exportPath                       string
+	force                            bool
 	limit                            int
 	detach, noWait, noGroups         bool
 	failOnDrift, follow, retryFailed bool
@@ -56,6 +58,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 			"  run ID                                                   the result of one run\n" +
 			"  run ID --host NAME [--stream stdout|stderr] [--follow]   the full output of one host\n" +
 			"  run ID --follow                                          watch a run that is going\n" +
+			"  run ID --export FILE|-                                   save a finished run with its output as JSON\n" +
 			"  run ID --retry-failed                                    run it again on the hosts that failed\n" +
 			"  run ID --cancel                                          ask for the run to be cancelled\n\n" +
 			"TARGET is host names (web-01,web-02), a name pattern (web-*), tags (tier=web or tier=web,region in (eu,us)),\n" +
@@ -97,6 +100,8 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 	flags.BoolVar(&o.includeCancelled, "include-cancelled", false, "With --retry-failed: also hosts that were cancelled")
 	flags.BoolVar(&o.cancel, "cancel", false, "Ask for the run to be cancelled, then watch it end")
 	flags.BoolVar(&o.noWait, "no-wait", false, "With --cancel: return as soon as the request is sent")
+	flags.StringVar(&o.exportPath, "export", "", "Save a finished run and its output as JSON to this new file, or - for the terminal")
+	flags.BoolVar(&o.force, "force", false, "With --export: replace an existing file")
 	flags.StringVar(&o.host, "host", "", "With a run ID: show the full output of this host. Without: list runs that include it")
 	flags.StringVar(&o.stream, "stream", "", "With --host: only stdout or only stderr (default both)")
 	flags.BoolVar(&o.raw, "raw", false, "With --host: write the output as it is, unfiltered (not to a terminal)")
@@ -117,6 +122,7 @@ const (
 	modeFollow  = "follow"
 	modeRetry   = "retry"
 	modeCancel  = "cancel"
+	modeExport  = "export"
 )
 
 // allowedFlags are the flags each mode accepts; any other flag the person set
@@ -129,12 +135,13 @@ var allowedFlags = map[string][]string{
 	modeFollow:  {"follow", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
 	modeRetry: {"retry-failed", "include-unknown", "include-cancelled", "timeout", "concurrency", "detach", "wait-timeout",
 		"no-groups", "groups", "fail-on-drift"},
+	modeExport: {"export", "force"},
 	modeCancel: {"cancel", "no-wait", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
 }
 
 var modeNames = map[string]string{
 	modeExecute: "a run", modeList: "listing runs", modeShow: "showing a run", modeHost: "showing a host's output",
-	modeFollow: "following a run", modeRetry: "--retry-failed", modeCancel: "--cancel",
+	modeFollow: "following a run", modeRetry: "--retry-failed", modeCancel: "--cancel", modeExport: "--export",
 }
 
 // dispatchRun decides what the person asked for and does it.
@@ -177,6 +184,8 @@ func dispatchRun(command *cobra.Command, f *cli.Factory, o *runOptions, args []s
 		return retryFailed(command, f, client, id, *o)
 	case modeCancel:
 		return cancelRun(command, f, client, id, *o)
+	case modeExport:
+		return exportRun(command, f, client, id, *o)
 	case modeHost:
 		return showHostOutput(command, f, client, id, *o)
 	case modeFollow:
@@ -197,7 +206,7 @@ func (o *runOptions) mode(command *cobra.Command, pos, program []string, dash in
 
 		return modeExecute, nil
 	case len(pos) == 0 && len(program) == 0:
-		if o.retryFailed || o.cancel || o.follow {
+		if o.retryFailed || o.cancel || o.follow || flags.Changed("export") {
 			return "", clierr.Newf(clierr.ExitUsage, "machinarchy run   lists the recent runs and their IDs", "which run? give its ID, for example: machinarchy run r-4k2p9x1a --follow")
 		}
 
@@ -209,6 +218,10 @@ func (o *runOptions) mode(command *cobra.Command, pos, program []string, dash in
 	}
 
 	switch {
+	case flags.Changed("export") && (o.retryFailed || o.cancel):
+		return "", clierr.Usagef("--export cannot be combined with --retry-failed or --cancel")
+	case flags.Changed("export"):
+		return modeExport, nil
 	case o.retryFailed && o.cancel:
 		return "", clierr.Usagef("--retry-failed and --cancel cannot be used together")
 	case o.retryFailed:

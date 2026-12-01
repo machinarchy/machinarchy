@@ -438,6 +438,34 @@ func redactOperation(op *resource.Operation) *resource.Operation {
 	return &redacted
 }
 
+// ExportOperation returns a finished Operation with its stored output as one
+// document (ADR-066). Output can carry secrets, so it needs the permission to
+// execute runs, as the output endpoint does; the export is audited before the
+// data is returned, and refused when it cannot be recorded.
+func (s *ManagedResourceService) ExportOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.OperationExport, error) {
+	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
+		return nil, err
+	}
+	if !principal.Role.Allows(domain.PermissionRunsExecute) {
+		return nil, domain.ErrPermissionDenied
+	}
+	recorder, ok := s.operations.(resource.OperationExportRecorder)
+	if !ok {
+		return nil, errors.New("operation store cannot record exports")
+	}
+	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if !op.IsTerminal() {
+		return nil, resource.ErrOperationNotFinished
+	}
+	if err := recorder.RecordOperationExport(ctx, principal.WorkspaceID, op.ID, len(op.Status.Targets)); err != nil {
+		return nil, fmt.Errorf("record Operation export: %w", err)
+	}
+	return &resource.OperationExport{ExportedAt: time.Now().UTC(), Operation: op}, nil
+}
+
 // TargetOutput returns one output stream of one Operation target: live
 // while a detached command runs, final afterwards. Output can carry
 // secrets, so only principals allowed to execute runs may read it, as with

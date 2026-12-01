@@ -424,6 +424,15 @@ func (c *HTTPClient) TargetOutput(ctx context.Context, operationID, hostID, stre
 	return &out, nil
 }
 
+// ExportOperation reads a finished run with its stored output (ADR-066).
+func (c *HTTPClient) ExportOperation(ctx context.Context, id string) (json.RawMessage, error) {
+	var document json.RawMessage
+	if err := c.get(ctx, managedPath("operations", id, "export"), &document); err != nil {
+		return nil, err
+	}
+	return document, nil
+}
+
 func (c *HTTPClient) CancelOperation(ctx context.Context, id string) (*Operation, error) {
 	var op Operation
 	if err := c.request(ctx, http.MethodPost, managedPath("operations", id, "cancel"), nil, &op); err != nil {

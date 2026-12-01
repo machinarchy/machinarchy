@@ -142,6 +142,7 @@ var common = []Mapping{
 	{domain.ErrExecutionNotAllowed, http.StatusForbidden, CodeExecutionNotAllowed, ""},
 	{resource.ErrTargetsChanged, http.StatusConflict, CodeTargetsChanged, resource.ErrTargetsChanged.Error()},
 	{resource.ErrConflict, http.StatusConflict, CodeConflict, "resource revision conflict"},
+	{resource.ErrOperationNotFinished, http.StatusConflict, CodeConflict, resource.ErrOperationNotFinished.Error()},
 	{resource.ErrAlreadyExists, http.StatusConflict, CodeAlreadyExists, resource.ErrAlreadyExists.Error()},
 	{resource.ErrHostNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrOperationNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},

@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-01 — Run export (14.2, part 2; ADR-066; branch ai/p14-scale-operations)
+
+- **Why:** retention clears old output permanently, so owners need a supported way to save a run first.
+- **Implemented:** `GET /api/v1/managed/operations/{id}/export` (finished runs only, 409 otherwise; needs `runs:execute`, as the output endpoint does) returns `{exportedAt, operation}`; the service records an `operation.exported` audit event (target count, no output) before returning, and refuses when it cannot record. CLI `machinarchy run ID --export FILE|-` (`--force` to replace): new file mode 0600, never overwrites without `--force`, no file left when the server refuses. Swagger regenerated; `docs/cli/commands.md`, `docs/operations.md`, ADR-066 implementation note.
+- **Deviations from the ADR text:** JSON only (no NDJSON); `run ID --export` instead of a `run export` subcommand; no `truncated` field beyond what the stored output already carries.
+- **Planned, not implemented:** the `runs:approve` approval step (14.2 part 3).
+- **Checks run:** `go test -race` for `internal/service` (new `TestExportOperation`: queued run, reader, no-workspace and cross-workspace refusals, audit event without output), `internal/cli/...` (new export tests: 0600 file, no overwrite, `--force`, `-`, server refusal leaves no file, usage errors), `internal/transport/...` incl. the swagger route check; `golangci-lint`, `go vet`.
+- **Not run:** PostgreSQL for the export audit path (same code as the retention audit, covered there), full suite, e2e, a real server round trip.
+
 ## 2026-12-01 — Run output retention (14.2, part 1; ADR-066 accepted; branch ai/p14-scale-operations)
 
 - **Why:** run output (can hold secrets a command printed) was kept forever. Owner approved ADR-066 ("start") with the proposed defaults and a split: retention and export first, approval later.

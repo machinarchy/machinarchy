@@ -62,6 +62,9 @@ const (
 	// AuditOperationOutputExpired records one retention sweep that cleared
 	// run output (ADR-066); details carry counts and the cutoff only.
 	AuditOperationOutputExpired = "operation.output_expired"
+	// AuditOperationExported records one export of a finished run's output
+	// (ADR-066); details carry the target count only.
+	AuditOperationExported = "operation.exported"
 	// AuditSecretVersionRetired records one secret version retired (ADR-064).
 	AuditSecretVersionRetired = "secret.version_retired"
 	AuditAPITokenCreated      = "api_token.created"

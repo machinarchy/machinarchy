@@ -1051,6 +1051,13 @@ definitions:
       workspaceId:
         type: integer
     type: object
+  resource.OperationExport:
+    properties:
+      exportedAt:
+        type: string
+      operation:
+        $ref: '#/definitions/resource.Operation'
+    type: object
   resource.OperationKind:
     enum:
     - Run
@@ -1145,6 +1152,11 @@ definitions:
           byte offset). Live is stored encrypted on its own and never serialized
           with the target; the output endpoint serves it to callers allowed to
           see output.
+      outputExpired:
+        description: |-
+          OutputExpired says the output was cleared by retention (ADR-066); the
+          state, exit code and error class are kept.
+        type: boolean
       progress:
         allOf:
         - $ref: '#/definitions/resource.TargetProgressSummary'
@@ -2951,6 +2963,50 @@ paths:
       security:
       - BearerAuth: []
       summary: Request cancellation of an operation
+      tags:
+      - Managed
+  /api/v1/managed/operations/{id}/export:
+    get:
+      description: The finished Operation with each target's stored output (stdout,
+        stderr, exit code, whether output expired) as one JSON document. Only callers
+        allowed to execute runs may export; each export is audited (operation.exported).
+        A run that has not finished answers 409.
+      parameters:
+      - description: Operation ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.OperationExport'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Export a finished operation
       tags:
       - Managed
   /api/v1/managed/operations/{id}/targets/{hostId}/output:

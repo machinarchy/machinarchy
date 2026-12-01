@@ -96,7 +96,9 @@ var (
 	ErrAlreadyExists     = errors.New("a resource with this name already exists")
 	ErrInvalidTransition = errors.New("invalid resource lifecycle transition")
 	ErrOperationFinished = errors.New("operation is already terminal")
-	ErrInvalidResource   = errors.New("invalid resource")
+	// ErrOperationNotFinished refuses an export of a run that is still queued or running.
+	ErrOperationNotFinished = errors.New("operation has not finished")
+	ErrInvalidResource      = errors.New("invalid resource")
 )
 
 func NewHost(workspaceID, environmentID int, name string, labels map[string]string, spec HostSpec, now time.Time) (*Host, error) {

@@ -210,6 +210,7 @@ machinarchy run r-4k2p9x1a                       # the grouped result of one run
 machinarchy run r-4k2p9x1a --host web-01         # the full output of one host
 machinarchy run r-4k2p9x1a --follow              # watch a run that is going
 machinarchy run r-4k2p9x1a --retry-failed        # a new run on the hosts that failed
+machinarchy run r-4k2p9x1a --export run.json     # save a finished run and its output
 machinarchy run r-4k2p9x1a --cancel              # ask for the run to be cancelled
 ```
 
@@ -222,6 +223,8 @@ machinarchy run r-4k2p9x1a --cancel              # ask for the run to be cancell
 **Detaching.** `--detach`, or a `--timeout` above 15 minutes, runs the command detached on the hosts (a supervisor keeps it running) and `run` returns as soon as the run is accepted; follow it with `run ID --follow`. `--wait-timeout 10m` stops watching after that long and exits 5; the run keeps going.
 
 **Ctrl+C.** Pressing it while watching only stops the watching: "Stopped watching. The run keeps going on the hosts." with the `--follow` and `--cancel` commands, exit 130; a second Ctrl+C ends the process at once. Pressing it while the run is being sent prints that the run "may or may not have been created" with `Next: machinarchy run`; the CLI never sends it again by itself. The same message appears when the connection drops at that moment (exit 4). A watch that loses the server (several failed polls in a row) prints "Lost contact with the server; the run keeps going." with the resume command (exit 4).
+
+**Export.** `run ID --export FILE` saves a finished run with the output the server still holds as indented JSON (`-` prints it instead). The file is new and readable only by you; an existing file is kept unless you add `--force`. Only people who may execute runs can export, because output can contain secrets; each export is an audit event (`operation.exported`, no output in it). A run that has not finished answers with a conflict. Output cleared by retention (`MACHINARCHY_RUN_OUTPUT_RETENTION`, ADR-066) is exported as expired (`outputExpired`), so export before it expires.
 
 **Retry and cancel.** `--retry-failed` starts a **new** run (new ID) of the same command on the hosts of run ID that failed or timed out. Hosts whose outcome is unknown (`Lost`, `Interrupted`) and hosts that were cancelled are skipped and listed, because the command may already have run there; `--include-unknown` and `--include-cancelled` add them with a warning. The preview, confirmation and protected-env rules apply as for any run, and the old run is not changed. The command is read from the old run, which only operators and owners can see. `--cancel` asks the controller to cancel and then follows the run to its end (or returns at once with `--no-wait`). A cancel is a request: the CLI never says a run "stopped" before the controller reports the final state; a host that finished first keeps its result, and a host that could not be reached while cancelling is flagged ("the command may still be running there").
 

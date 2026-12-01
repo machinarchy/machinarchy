@@ -25,6 +25,7 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.POST("/operations", h.SubmitOperation)
 	g.POST("/operations/preview", h.PreviewOperation)
 	g.GET("/operations/:id", h.GetOperation)
+	g.GET("/operations/:id/export", h.ExportOperation)
 	g.POST("/operations/:id/cancel", h.CancelOperation)
 	g.GET("/operations/:id/targets/:hostId/output", h.TargetOutput)
 }

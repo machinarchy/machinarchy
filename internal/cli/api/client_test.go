@@ -140,6 +140,7 @@ func TestEveryRequestCarriesAuthenticationAndStandardHeaders(t *testing.T) {
 		{"ListOperations", func() error { _, err := client.ListOperations(ctx, OperationQuery{}); return err }},
 		{"CancelOperation", func() error { _, err := client.CancelOperation(ctx, "o1"); return err }},
 		{"TargetOutput", func() error { _, err := client.TargetOutput(ctx, "o1", "h1", "stderr", 42); return err }},
+		{"ExportOperation", func() error { _, err := client.ExportOperation(ctx, "o1"); return err }},
 		{"ListEnvironments", func() error { _, err := client.ListEnvironments(ctx); return err }},
 		{"RuntimeConfig", func() error { _, err := client.RuntimeConfig(ctx); return err }},
 		{"ConfigHistory", func() error { _, err := client.ConfigHistory(ctx, 0); return err }},
@@ -984,5 +985,20 @@ func TestDecodeFailureNamesIncompatibleServer(t *testing.T) {
 		if got := err.Error() + " " + coded.Hint; !strings.Contains(got, tc.want) || strings.Contains(got, "\x1b") {
 			t.Errorf("%s: %q lacks %q or has a control character", name, got, tc.want)
 		}
+	}
+}
+
+func TestExportOperationReturnsTheServerDocument(t *testing.T) {
+	rec := &recorder{}
+	client := newClient(t, respond(rec, http.StatusOK, `{"exportedAt":"2026-12-01T10:00:00Z","operation":{"id":"o1"}}`, nil))
+	got, err := client.ExportOperation(context.Background(), "o1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != `{"exportedAt":"2026-12-01T10:00:00Z","operation":{"id":"o1"}}` {
+		t.Fatalf("document = %s", got)
+	}
+	if requests := rec.all(); len(requests) != 1 || requests[0].Method != http.MethodGet || requests[0].RequestURI != "/api/v1/managed/operations/o1/export" {
+		t.Fatalf("requests = %+v", requests)
 	}
 }

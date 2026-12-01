@@ -104,3 +104,26 @@ func (s *Store) expireWorkspaceOutput(ctx context.Context, workspaceID int, ids 
 	}
 	return expired, nil
 }
+
+var _ resource.OperationExportRecorder = (*Store)(nil)
+
+// RecordOperationExport implements resource.OperationExportRecorder: one
+// chained audit event in its own transaction. The actor comes from ctx.
+func (s *Store) RecordOperationExport(ctx context.Context, workspaceID int, operationID resource.ID, targets int) error {
+	if workspaceID <= 0 || operationID.Validate() != nil {
+		return fmt.Errorf("%w: workspace and Operation ID are required", resource.ErrInvalidResource)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin Operation export audit: %w", err)
+	}
+	defer sqlx.Rollback(tx, s.logger, "Operation export audit")
+	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationExported,
+		TargetType: domain.AuditTargetOperation, TargetID: string(operationID), Details: map[string]string{"targets": strconv.Itoa(targets)}}); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit Operation export audit: %w", err)
+	}
+	return nil
+}

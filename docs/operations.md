@@ -446,6 +446,9 @@ default. Output can contain secrets a command printed, so you can expire it
   (counts and the cutoff, never output), and increments
   `machinarchy_run_output_swept_total`; failures increment
   `machinarchy_run_output_sweep_failures_total`.
+- Export before output expires: `machinarchy run ID --export FILE` or
+  `GET /api/v1/managed/operations/{id}/export` (execute permission; audited as
+  `operation.exported`; finished runs only).
 - Deleting the Operation rows themselves, and the argument list of an old run,
   are not covered.
 

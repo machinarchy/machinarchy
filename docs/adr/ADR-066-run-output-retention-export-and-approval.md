@@ -1,6 +1,6 @@
 # ADR-066: Run output retention, export, and an approval step for broad or destructive runs
 
-**Status:** Accepted 2026-12-01 (owner "start"; open questions answered with the proposed defaults, work split). Retention implemented; export and approval not yet (roadmap 14.2)
+**Status:** Accepted 2026-12-01 (owner "start"; open questions answered with the proposed defaults, work split). Retention and export implemented; approval not yet (roadmap 14.2)
 **Date:** 2026-12-01
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
 
@@ -46,6 +46,9 @@ Migration adds a nullable `output_expired` flag on `operation_targets` and widen
 - A new Operation state and permission widen the API surface and must be covered by authorization negative tests (self-approval, wrong hash, expired approval, approver without `runs:approve`, worker never picking up `PendingApproval`).
 - Retention removes output the owner may later want: export must happen before expiry; the runbook says so.
 - Not covered: per-target output size quotas, encrypted-at-rest export files, and notification of pending approvals (polling or `run list --pending` only).
+
+## Implementation notes
+Export (step 14.2, part 2) deviates from section 2: JSON only (no NDJSON), the CLI form is `machinarchy run ID --export FILE|-` with `--force` (the `run` command is mode-based, so no `run export` subcommand), and a run that has not finished answers 409. The response is the finished Operation as stored (`{exportedAt, operation}`), so size follows the existing per-target output caps. The audit event is recorded before the data is returned; an export that cannot be recorded is refused.
 
 ## Owner decisions (2026-12-01)
 The four questions below were answered with the proposed defaults: configuration-only retention, `runs:approve` owner-only, approval TTL 1h, and the work split into retention + export first, approval second. The proposed `spec` argument clearing in section 1.2 is **not** part of the first version: only output is cleared.

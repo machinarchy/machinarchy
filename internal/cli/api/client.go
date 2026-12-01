@@ -78,6 +78,9 @@ type Client interface {
 	GetOperation(context.Context, string) (*Operation, error)
 	CancelOperation(context.Context, string) (*Operation, error)
 	TargetOutput(ctx context.Context, operationID, hostID, stream string, from int64) (*TargetOutput, error)
+	// ExportOperation returns the server's export document of a finished run
+	// as it came (ADR-066), so the file keeps every field the server sends.
+	ExportOperation(ctx context.Context, id string) (json.RawMessage, error)
 	ListOperations(context.Context, OperationQuery) (Page[OperationSummary], error)
 }
 

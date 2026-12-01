@@ -70,6 +70,19 @@ type OutputExpirer interface {
 	ExpireOperationOutput(ctx context.Context, cutoff time.Time, limit int) (OutputExpiry, error)
 }
 
+// OperationExport is the document `GET /operations/{id}/export` returns: the
+// finished Operation with its output as stored (ADR-066).
+type OperationExport struct {
+	ExportedAt time.Time  `json:"exportedAt"`
+	Operation  *Operation `json:"operation"`
+}
+
+// OperationExportRecorder appends the audit event of one export before the
+// data leaves the controller, so an export that cannot be recorded is refused.
+type OperationExportRecorder interface {
+	RecordOperationExport(ctx context.Context, workspaceID int, operationID ID, targets int) error
+}
+
 // DetachedTargetRepository persists detached-execution progress (AUDIT/10b
 // §1.3) with single-row writes, like OperationTargetRepository.
 type DetachedTargetRepository interface {
