@@ -71,5 +71,42 @@ func TestLoadAuditAnchor(t *testing.T) {
 // elsewhere cannot mask or cause the failure under test.
 func loadAuditAnchorForTest() (AuditAnchorConfig, error) {
 	environment := Environment(strings.ToLower(os.Getenv("MACHINARCHY_ENVIRONMENT")))
-	return loadAuditAnchor(func(key string, def ...string) string { return GetEnv(key, def...) }, environment)
+	cfg, err := loadAuditAnchor(func(key string, def ...string) string { return GetEnv(key, def...) })
+	if err != nil {
+		return AuditAnchorConfig{}, err
+	}
+	cfg = cfg.WithDefaults()
+	return cfg, cfg.Validate(environment)
+}
+
+func TestAuditAnchorConfigValidate(t *testing.T) {
+	valid := map[string]AuditAnchorConfig{
+		"off":         {Sink: AuditAnchorOff},
+		"file":        {Sink: AuditAnchorFile, File: "/var/log/a", Interval: time.Minute},
+		"https":       {Sink: AuditAnchorHTTP, URL: "https://anchor.example/a", Interval: time.Minute},
+		"http in dev": {Sink: AuditAnchorHTTP, URL: "http://127.0.0.1:9/a", Interval: time.Minute},
+	}
+	for name, cfg := range valid {
+		if err := cfg.Validate(Development); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	invalid := map[string]AuditAnchorConfig{
+		"required while off": {Sink: AuditAnchorOff, Required: true},
+		"relative file":      {Sink: AuditAnchorFile, File: "a.log", Interval: time.Minute},
+		"url credentials":    {Sink: AuditAnchorHTTP, URL: "https://u:p@anchor.example/a", Interval: time.Minute},
+		"short interval":     {Sink: AuditAnchorFile, File: "/var/log/a", Interval: time.Second},
+		"unknown sink":       {Sink: "s3"},
+	}
+	for name, cfg := range invalid {
+		if err := cfg.Validate(Development); err == nil || !strings.Contains(err.Error(), "MACHINARCHY_AUDIT_ANCHOR") {
+			t.Errorf("%s: error = %v", name, err)
+		}
+	}
+	if err := (AuditAnchorConfig{Sink: AuditAnchorHTTP, URL: "http://anchor.example/a", Interval: time.Minute}).Validate(Production); err == nil {
+		t.Error("plain http outside development was accepted")
+	}
+	if got := (AuditAnchorConfig{Sink: AuditAnchorFile}).WithDefaults().Interval; got != DefaultAuditAnchorInterval {
+		t.Errorf("default interval = %v", got)
+	}
 }

@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — Config leftovers: parse vs validate (19.1; branch ai/p19-config-leftovers)
+
+- **Why:** audit anchor, run approval, run output retention and SSH target policy still mixed reading with rules in one loader (left out of 17.2).
+- **Implemented:** `AuditAnchorConfig` gets `WithDefaults()` and `Validate(environment)`; `loadAuditAnchor` only reads. Run approval and run output retention split into `parseX` + `validateX`; `loadX` composes them. New `TestAuditAnchorConfigValidate`. Env names, defaults and error messages unchanged.
+- **Deviations:** (1) `loadSSHTargetPolicy` unchanged: it only parses (CIDRs, ports), nothing separate to validate. (2) With several invalid settings at once, parse errors now come before rule errors, so a different one may be reported first (single-error cases identical). (3) Audit anchor: for the http sink the token file is read before the URL is checked.
+- **Checks run:** `make fmt`, `go build ./...`, `go vet ./internal/config/...`, `golangci-lint run ./internal/config/...`, `go test -race ./...`: pass. e2e, PostgreSQL contract not run.
+
 ## 2026-12-01 — Re-sync ROADMAP status lines (18.1; branch ai/p18-roadmap-sync)
 
 - **Why:** `docs/ROADMAP.md` (synced 2026-11-28) still called `test/ha` broken and listed benchmarks, output retention/export and the approval step as open.

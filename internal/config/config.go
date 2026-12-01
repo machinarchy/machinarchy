@@ -267,8 +267,12 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	}
 	cfg.Mail = mail
 
-	anchor, err := loadAuditAnchor(get, cfg.Environment)
+	anchor, err := loadAuditAnchor(get)
 	if err != nil {
+		return Config{}, err
+	}
+	anchor = anchor.WithDefaults()
+	if err := anchor.Validate(cfg.Environment); err != nil {
 		return Config{}, err
 	}
 	cfg.AuditAnchor = anchor
