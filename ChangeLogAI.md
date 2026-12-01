@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-01 — Retry RabbitMQ management 5xx in test helper
+
+- **Changed:** `internal/broker/rabbitmq/rabbitmqtest/rabbitmqtest.go` retries management API calls up to 10 times (1 s apart) on 5xx or connection errors. CI saw `PUT /api/vhosts/...: status 500` in `TestAgentEnrolsAndRunsCapabilitiesOnRabbitMQ` right after the container passed its ping health check. Cause inferred, not confirmed (management plugin not ready yet); the helper still fails on persistent errors.
+- **Checks run:** `go vet`, `go test -race ./internal/broker/...`: pass. Without RabbitMQ locally the RabbitMQ tests skip, so the retry itself was not exercised; e2e not run.
+
 ## 2026-12-01 — Merge main (0.0.5) into ai/p19-config-leftovers
 
 - **Merged:** `origin/main` (release 0.0.5, squash of earlier phase work) with `-X ours` for conflicting hunks: main's squash predates this branch's later work, so the branch version was kept in 22 conflicting files. Only main's `CHANGELOG.md` and release manifest changes were taken.
