@@ -1,0 +1,12 @@
+$ array
+$[] object
+$[].action string
+$[].actorUsername string
+$[].details object
+$[].hash string
+$[].id number
+$[].occurredAt string
+$[].outcome string
+$[].prevHash string
+$[].targetId string
+$[].targetType string

@@ -1,0 +1,6 @@
+$ object
+$.checkedAt string
+$.hostId string
+$.reachable boolean
+$.ready boolean
+$.reason string

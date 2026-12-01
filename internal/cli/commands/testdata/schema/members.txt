@@ -1,0 +1,6 @@
+$ array
+$[] object
+$[].createdAt string
+$[].id number
+$[].role string
+$[].username string

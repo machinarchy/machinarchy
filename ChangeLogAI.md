@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-01 — Output schema goldens for members, audit and hosts check (15.2; branch ai/p15-workspace-cli-followups)
+
+- **Why:** step 15.2 (split from the command cut by the owner). N-01/N-02 already had schema goldens for hosts, envs, access, tokens, whoami, run, home and version; commands added later had none.
+- **Implemented:** tests only. `TestOutputSchemas` now also covers `members`, `members invites`, `audit`, `audit verify` and `hosts check` in `-o json` and `-o yaml` (key paths and types; keys may be added, never removed or retyped), with byte-stability (N-02) for `hosts check`. Goldens in `internal/cli/commands/testdata/schema/`. No product code change.
+- **Not done / limits:** time-stamped or map-ordered outputs (members, invites, audit) check shape only, not byte stability; other `-o` commands (`hosts import`, `run approve`, `secrets`/management documents, `audit prune`) still have no golden. The CLI top-level command cut is now step 15.3 and stays blocked on owner-run A-01.
+- **Checks run:** `go vet ./internal/cli/...`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/commands/...`: pass. Full suite, e2e, PostgreSQL not run.
+
 ## 2026-12-01 — Drop legacy workspace consolidation (15.1; branch ai/p15-workspace-cli-followups)
 
 - **Why:** step 15.1 planned a path to consolidate legacy per-account workspaces. `docs/SECURITY.md` says pre-baseline databases are refused at startup and migrations are a single baseline plus 000002-000008, so no supported database can hold them. Owner confirmed dropping it.
