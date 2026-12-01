@@ -185,6 +185,32 @@ func (h *Handler) Delete(c echo.Context) error {
 	return c.NoContent(204)
 }
 
+// @Summary Retire one secret version
+// @Description Workspace owner, human session only. Refused with 409 for the current version or while an Access Profile or unfinished Operation still pins it (ADR-064).
+// @Tags Secrets
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Secret ID"
+// @Param version path int true "Version"
+// @Success 204
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/secrets/{id}/versions/{version} [delete]
+func (h *Handler) RetireVersion(c echo.Context) error {
+	version, err := strconv.ParseUint(c.Param("version"), 10, 64)
+	if err != nil || version == 0 {
+		return httperr.Status(c, 400, "invalid version")
+	}
+	p, _ := middleware.Principal(c)
+	if err = h.service.RetireVersion(c.Request().Context(), p, secrets.Ref{ID: c.Param("id"), Version: version}); err != nil {
+		return respondError(c, err)
+	}
+	return c.NoContent(204)
+}
+
 // @Summary Move secrets and Operation data off an old encryption key
 // @Description Moves secrets and Operation data off oldKeyId to the current key, batchSize at a time per kind; repeat until done. Workspace owner, human session only.
 // @Tags Secrets
@@ -225,6 +251,7 @@ func (h *Handler) Rewrap(c echo.Context) error {
 var errorMappings = []httperr.Mapping{
 	httperr.Map(secrets.ErrUnauthorized, http.StatusForbidden, "permission denied"),
 	httperr.Map(secrets.ErrNotFound, http.StatusNotFound, "secret not found"),
+	httperr.Map(secrets.ErrVersionPinned, http.StatusConflict, "secret version is still pinned"),
 	httperr.Map(secrets.ErrConflict, http.StatusConflict, "secret version conflict"),
 	httperr.Map(secrets.ErrInvalid, http.StatusBadRequest, "invalid secret request"),
 	httperr.Map(secrets.ErrKeyUnavailable, http.StatusServiceUnavailable, "configured secret key is unavailable"),

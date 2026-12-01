@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/agentgateway/server"
 	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/transport/grpcserver"
 )
 
 // agentGRPC serves the agent-facing gRPC service (ADR-059) on its own listener:
@@ -20,7 +20,7 @@ type agentGRPC struct {
 	addr     string
 	certFile string
 	keyFile  string
-	server   *server.Server
+	server   *grpcserver.Server
 	shutdown time.Duration
 }
 
@@ -29,7 +29,7 @@ func newAgentGRPC(cfg config.AgentGatewayConfig, gateway *agentgateway.Gateway, 
 	if gateway == nil || cfg.GRPCAddr == "" {
 		return nil, nil
 	}
-	srv, err := server.New(server.Config{Gateway: gateway, Logger: slog.Default()})
+	srv, err := grpcserver.New(grpcserver.Config{Gateway: gateway, Logger: slog.Default()})
 	if err != nil {
 		return nil, fmt.Errorf("configure agent gRPC service: %w", err)
 	}

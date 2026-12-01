@@ -28,6 +28,7 @@ type ManagedResourceService struct {
 	environments EnvironmentNames
 	checker      HostChecker
 	checking     sync.Map // resource.ID of Hosts with a check in flight
+	approval     domain.RunApprovalPolicy
 }
 
 type SecretReferenceReader interface {
@@ -218,6 +219,64 @@ func (s *ManagedResourceService) UpdateAccessProfile(ctx context.Context, princi
 	return s.profiles.UpdateAccessProfile(ctx, principal.WorkspaceID, id, expected, spec, principal.UserID, time.Now().UTC())
 }
 
+// ErrCredentialRotationUnsupported is returned when a profile holds no
+// SecretRef to rotate (an agent profile authenticates itself).
+var ErrCredentialRotationUnsupported = errors.New("access profile has no rotatable credential")
+
+// RotateAccessProfileCredential pins the profile to another version of the
+// secret it already references (ADR-064). secretVersion 0 means the newest
+// version that is not retired. It creates a new profile revision under the
+// same optimistic-concurrency rule as UpdateAccessProfile; queued and running
+// Operations keep the revision they captured.
+func (s *ManagedResourceService) RotateAccessProfileCredential(ctx context.Context, principal domain.Principal, id resource.ID, expected, secretVersion uint64) (*resource.AccessProfileRevision, error) {
+	if err := authorizeProfileOwner(principal); err != nil {
+		return nil, err
+	}
+	profile, err := s.profiles.GetAccessProfile(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if profile.DeletedAt != nil {
+		return nil, resource.ErrAccessProfileNotFound
+	}
+	if profile.CurrentRevision != expected {
+		return nil, resource.ErrConflict
+	}
+	current, err := s.profiles.GetAccessProfileRevision(ctx, principal.WorkspaceID, id, expected)
+	if err != nil {
+		return nil, err
+	}
+	spec := current.Spec
+	if spec.Connector == resource.ConnectorAgent || spec.Credential.ID == "" {
+		return nil, ErrCredentialRotationUnsupported
+	}
+	if s.secretReader == nil {
+		return nil, errors.New("access profile secret validation is unavailable")
+	}
+	if secretVersion == 0 {
+		versions, verr := s.secretReader.Versions(ctx, principal, spec.Credential.ID)
+		if verr != nil {
+			return nil, errors.New("access profile SecretRef is unavailable")
+		}
+		for _, version := range versions {
+			if version.RetiredAt == nil && version.Ref.Version > secretVersion {
+				secretVersion = version.Ref.Version
+			}
+		}
+	}
+	spec.Credential.Version = secretVersion
+	return s.UpdateAccessProfile(ctx, principal, id, expected, spec)
+}
+
+// SetRunApprovalPolicy sets which runs wait for a second owner's approval
+// (ADR-066). Call it before serving requests; the zero policy requires none.
+func (s *ManagedResourceService) SetRunApprovalPolicy(policy domain.RunApprovalPolicy) {
+	if policy.TTL <= 0 {
+		policy.TTL = time.Hour
+	}
+	s.approval = policy
+}
+
 func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, run resource.RunSpec) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
@@ -236,6 +295,11 @@ func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal 
 		resource.OperationSpec{Targets: targets, Run: &run}, time.Now().UTC())
 	if err != nil {
 		return nil, err
+	}
+	if s.approval.Required(run.Argv, len(targets)) {
+		if err = operation.RequireApproval(time.Now().UTC().Add(s.approval.TTL)); err != nil {
+			return nil, err
+		}
 	}
 	if err = s.operations.CreateOperation(ctx, operation); err != nil {
 		return nil, err
@@ -389,6 +453,34 @@ func redactOperation(op *resource.Operation) *resource.Operation {
 	return &redacted
 }
 
+// ExportOperation returns a finished Operation with its stored output as one
+// document (ADR-066). Output can carry secrets, so it needs the permission to
+// execute runs, as the output endpoint does; the export is audited before the
+// data is returned, and refused when it cannot be recorded.
+func (s *ManagedResourceService) ExportOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.OperationExport, error) {
+	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
+		return nil, err
+	}
+	if !principal.Role.Allows(domain.PermissionRunsExecute) {
+		return nil, domain.ErrPermissionDenied
+	}
+	recorder, ok := s.operations.(resource.OperationExportRecorder)
+	if !ok {
+		return nil, errors.New("operation store cannot record exports")
+	}
+	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if !op.IsTerminal() {
+		return nil, resource.ErrOperationNotFinished
+	}
+	if err := recorder.RecordOperationExport(ctx, principal.WorkspaceID, op.ID, len(op.Status.Targets)); err != nil {
+		return nil, fmt.Errorf("record Operation export: %w", err)
+	}
+	return &resource.OperationExport{ExportedAt: time.Now().UTC(), Operation: op}, nil
+}
+
 // TargetOutput returns one output stream of one Operation target: live
 // while a detached command runs, final afterwards. Output can carry
 // secrets, so only principals allowed to execute runs may read it, as with
@@ -447,6 +539,58 @@ func (s *ManagedResourceService) CancelOperation(ctx context.Context, principal 
 		}
 	}
 	return nil, resource.ErrConflict
+}
+
+// ApproveOperation releases a run that waits for approval to the queue
+// (ADR-066). Only an owner other than the run's initiator may decide; the
+// decision is audited with the decider as actor.
+func (s *ManagedResourceService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
+	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) error { return op.Approve(principal.UserID, now) })
+}
+
+// RejectOperation cancels a run that waits for approval; nothing has run.
+func (s *ManagedResourceService) RejectOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
+	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) error { return op.Reject(principal.UserID, now) })
+}
+
+func (s *ManagedResourceService) decideApproval(ctx context.Context, principal domain.Principal, id resource.ID,
+	decide func(*resource.Operation, time.Time) error) (*resource.Operation, error) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsApprove) {
+		return nil, domain.ErrPermissionDenied
+	}
+	approvals, ok := s.operations.(resource.OperationApprovalRepository)
+	if !ok {
+		return nil, errors.New("operation store cannot record approvals")
+	}
+	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if op.Status.State != resource.OperationPendingApproval || op.Status.Approval == nil {
+		return nil, resource.ErrNotPendingApproval
+	}
+	if op.CreatedBy.UserID == principal.UserID {
+		return nil, resource.ErrSelfApproval
+	}
+	now := time.Now().UTC()
+	expected := op.Revision
+	if now.After(op.Status.Approval.ExpiresAt) {
+		// The window is closed: cancel instead of approving, so a late approval never starts a run.
+		if err = op.ExpireApproval(now); err != nil {
+			return nil, err
+		}
+		if err = approvals.DecideOperationApproval(domain.WithAuditActor(context.WithoutCancel(ctx), domain.AuditActor{Source: "system"}), op, expected); err != nil && !errors.Is(err, resource.ErrConflict) {
+			return nil, err
+		}
+		return nil, resource.ErrApprovalExpired
+	}
+	if err = decide(op, now); err != nil {
+		return nil, err
+	}
+	if err = approvals.DecideOperationApproval(ctx, op, expected); err != nil {
+		return nil, err
+	}
+	return s.operations.GetOperation(ctx, principal.WorkspaceID, id)
 }
 
 // TrustHostKeys pins SSH host key fingerprints for a Host (AUDIT/10b §2).

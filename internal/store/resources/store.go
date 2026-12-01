@@ -455,7 +455,7 @@ func (s *Store) DeleteHost(ctx context.Context, workspaceID int, id resource.ID,
 	}
 	var activeOperations int
 	if err = tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(DISTINCT o.id) FROM operations o JOIN operation_targets t ON t.operation_id=o.id
-		WHERE o.workspace_id=? AND t.host_id=? AND o.state IN (?,?,?)`), workspaceID, string(id), string(resource.OperationQueued),
+		WHERE o.workspace_id=? AND t.host_id=? AND o.state IN (?,?,?,?)`), workspaceID, string(id), string(resource.OperationPendingApproval), string(resource.OperationQueued),
 		string(resource.OperationRunning), string(resource.OperationCancelRequested)).Scan(&activeOperations); err != nil {
 		return fmt.Errorf("check active Operations before Host deletion: %w", err)
 	}
@@ -632,8 +632,16 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 			return fmt.Errorf("insert Operation target: %w", err)
 		}
 	}
+	details := map[string]string{"kind": string(operation.Kind)}
+	if operation.Status.State == resource.OperationPendingApproval {
+		if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operation_approvals (operation_id, expires_at) VALUES (?, ?)`),
+			string(operation.ID), sqlx.Time(operation.Status.Approval.ExpiresAt)); err != nil {
+			return fmt.Errorf("insert Operation approval: %w", err)
+		}
+		details["approval"] = "required"
+	}
 	if err := s.audit(ctx, tx, operation.WorkspaceID, domain.AuditOperationCreated,
-		domain.AuditTargetOperation, string(operation.ID), map[string]string{"kind": string(operation.Kind)}); err != nil {
+		domain.AuditTargetOperation, string(operation.ID), details); err != nil {
 		return err
 	}
 	eventID, err := resource.NewResourceID()
@@ -768,8 +776,8 @@ func (s *Store) ListRunningOperations(ctx context.Context, limit int) ([]resourc
 
 func (s *Store) ListActiveOperationsForHost(ctx context.Context, workspace int, hostID resource.ID) ([]resource.OperationKey, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT DISTINCT o.workspace_id,o.id FROM operations o JOIN operation_targets t ON t.operation_id=o.id
-		WHERE o.workspace_id=? AND t.host_id=? AND o.state IN (?,?,?) ORDER BY o.id`), workspace, string(hostID),
-		string(resource.OperationQueued), string(resource.OperationRunning), string(resource.OperationCancelRequested))
+		WHERE o.workspace_id=? AND t.host_id=? AND o.state IN (?,?,?,?) ORDER BY o.id`), workspace, string(hostID),
+		string(resource.OperationPendingApproval), string(resource.OperationQueued), string(resource.OperationRunning), string(resource.OperationCancelRequested))
 	if err != nil {
 		return nil, fmt.Errorf("list active Operations for Host: %w", err)
 	}
@@ -832,6 +840,9 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 		return nil, err
 	}
 	operation.Kind, operation.Status.State, operation.Status.CancelAsked = resource.OperationKind(kind), resource.OperationState(state), cancelAsked
+	if operation.Status.Approval, err = s.readApproval(ctx, tx, operation.ID); err != nil {
+		return nil, err
+	}
 	if operation.CreatedAt, err = time.Parse(time.RFC3339Nano, created); err != nil {
 		return nil, fmt.Errorf("parse Operation creation time: %w", err)
 	}
@@ -842,7 +853,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, s.bind(`SELECT host_id, host_generation, display_name,
-		access_profile_id, access_profile_revision, state, exit_code, output, error_class, launch, live
+		access_profile_id, access_profile_revision, state, exit_code, output, error_class, launch, live, output_expired
 		FROM operation_targets WHERE operation_id = ? ORDER BY host_id`), string(id))
 	if err != nil {
 		return nil, fmt.Errorf("read Operation targets: %w", err)
@@ -857,7 +868,8 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 		var hostID, displayName, profileID, targetState, output, errorClass, launchText, liveText string
 		var generation, profileRevision uint64
 		var exitCode sql.NullInt64
-		if err := rows.Scan(&hostID, &generation, &displayName, &profileID, &profileRevision, &targetState, &exitCode, &output, &errorClass, &launchText, &liveText); err != nil {
+		var expired bool
+		if err := rows.Scan(&hostID, &generation, &displayName, &profileID, &profileRevision, &targetState, &exitCode, &output, &errorClass, &launchText, &liveText, &expired); err != nil {
 			return nil, fmt.Errorf("scan Operation target: %w", err)
 		}
 		launch, live, err := s.decodeDetached(ctx, workspaceID, string(id), hostID, launchText, liveText)
@@ -875,7 +887,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 		if !ok || spec.HostGeneration != generation || spec.DisplayName != displayName || spec.AccessProfileID != resource.ID(profileID) || spec.AccessProfileRevision != profileRevision {
 			return nil, fmt.Errorf("stored Operation target does not match immutable spec")
 		}
-		target := resource.OperationTarget{Spec: spec, State: resource.TargetState(targetState), Launch: launch, Live: live}
+		target := resource.OperationTarget{Spec: spec, State: resource.TargetState(targetState), Launch: launch, Live: live, OutputExpired: expired}
 		if live != nil {
 			target.Progress = live.Summary()
 		}

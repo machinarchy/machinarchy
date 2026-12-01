@@ -132,7 +132,7 @@ func newConfigRollback(f *cli.Factory) *cobra.Command {
 func NewSecretCommand(factory *cli.Factory) *cobra.Command {
 	root := &cobra.Command{Use: "secret", Short: "Manage encrypted secrets (values are write-only)", Args: cobra.NoArgs,
 		Example: "  machinarchy secret list\n  machinarchy secret create db-password --value-stdin"}
-	root.AddCommand(newSecretList(factory), newSecretCreate(factory), newSecretVersions(factory), newSecretRotate(factory), newSecretRewrap(factory), newSecretDelete(factory))
+	root.AddCommand(newSecretList(factory), newSecretCreate(factory), newSecretVersions(factory), newSecretRotate(factory), newSecretRewrap(factory), newSecretRetireVersion(factory), newSecretDelete(factory))
 	return root
 }
 
@@ -299,6 +299,28 @@ func newSecretRewrap(f *cli.Factory) *cobra.Command {
 	c.Flags().StringVar(&oldKeyID, "old-key-id", "", "Key ID to move off (e.g. bootstrap-v1 or local:bootstrap-v1)")
 	c.Flags().IntVar(&batchSize, "batch-size", 100, "Maximum values of each kind to rewrap in this call (1-256)")
 	return c
+}
+func newSecretRetireVersion(f *cli.Factory) *cobra.Command {
+	return &cobra.Command{Use: "retire-version ID VERSION", Short: "Retire one old secret version once nothing pins it", Args: cobra.ExactArgs(2),
+		Long: "Retires one version of a secret so it can no longer be used. The server refuses the newest version and any version\n" +
+			"that a current access entry or an unfinished run still uses. Change the password or key on the hosts first.",
+		Example: "  machinarchy secret retire-version s9 1", RunE: func(cmd *cobra.Command, args []string) error {
+			version, e := strconv.ParseUint(args[1], 10, 64)
+			if e != nil || version == 0 {
+				return clierr.Usagef("VERSION must be a positive number")
+			}
+			if e = f.RequireConfirmation(fmt.Sprintf("Retire version %d of secret %q?", version, args[0])); e != nil {
+				return e
+			}
+			client, e := f.NewManagementClient(cmd.Context())
+			if e != nil {
+				return e
+			}
+			if e = client.RetireSecretVersion(cmd.Context(), args[0], version); e != nil {
+				return e
+			}
+			return printMessage(cmd, f, msg.Get("secret.version_retired"))
+		}}
 }
 func newSecretDelete(f *cli.Factory) *cobra.Command {
 	return &cobra.Command{Use: "delete ID", Short: "Retire a secret without immediately removing retained ciphertext", Args: cobra.ExactArgs(1),

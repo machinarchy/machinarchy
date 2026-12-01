@@ -52,8 +52,8 @@ func baseline(t *testing.T, topo *topology) {
 }
 
 // gatewaysShareTraffic: with both Control Managers healthy and not
-// restarted, the NATS queue group spreads agent lease renewals over both
-// gateways (AUDIT/20 F20-09). Each must answer at least a fifth of them.
+// restarted, the gateway load balancer spreads agent streams over both
+// gateways (AUDIT/20 F20-09). Each must answer at least a fifth of renewals.
 func gatewaysShareTraffic(t *testing.T, topo *topology) {
 	const renewals = "machinarchy_agent_gateway_lease_renewals_total"
 	const window = 2 * time.Minute
@@ -67,7 +67,7 @@ func gatewaysShareTraffic(t *testing.T, topo *topology) {
 	}
 	for i, d := range delta {
 		if d < total/5 {
-			t.Errorf("cm-%d answered %.0f of %.0f renewals; the queue group is not sharing agent traffic", i+1, d, total)
+			t.Errorf("cm-%d answered %.0f of %.0f renewals; agent streams are not spread over both gateways", i+1, d, total)
 		}
 	}
 }
@@ -258,8 +258,7 @@ func apiPort(p *process) int {
 }
 
 // partitionNATS: one Control Manager loses NATS for 30 s. Agents and the
-// other gateway keep working (the queue group shares agent traffic), and the
-// cut-off replica rejoins.
+// other gateway keep working, and the cut-off replica rejoins.
 func partitionNATS(t *testing.T, topo *topology) {
 	const renewals = "machinarchy_agent_gateway_lease_renewals_total"
 	before := []float64{topo.metric(topo.cmPorts[0], renewals), topo.metric(topo.cmPorts[1], renewals)}
@@ -280,8 +279,10 @@ func partitionNATS(t *testing.T, topo *topology) {
 	t.Logf("cm-1 readiness while cut off from NATS: %v", ready(topo.cmPorts[0]))
 	time.Sleep(time.Until(cut.Add(30 * time.Second)))
 	topo.cmProxy[0].Heal()
-	healed := topo.metric(topo.cmPorts[0], renewals)
-	waitFor(t, 90*time.Second, "cm-1 answering agents again", func() bool { return topo.metric(topo.cmPorts[0], renewals) > healed })
+	// An agent's gateway stream stays on the replica it connected to (ADR-059),
+	// so after earlier scenarios the agents may all be on cm-2 and cm-1 has no
+	// renewals to answer. The cut-off replica rejoining is shown by readiness.
+	waitFor(t, 90*time.Second, "cm-1 ready again", func() bool { return ready(topo.cmPorts[0]) })
 	after := topo.submit(map[string]any{"hostIds": topo.agentIDs, "capability": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}})
 	if op := topo.waitTerminal(after, 2*time.Minute); op.Status.State != "Succeeded" {
 		t.Errorf("capability Operation after healing: %s %v", op.Status.State, op.states())

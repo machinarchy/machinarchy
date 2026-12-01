@@ -135,6 +135,9 @@ func TestTokensListNeverShowsSecrets(t *testing.T) {
 	if q := runAuth(t, authRun{config: path}, "tokens", "-q"); q.code != 0 || strings.TrimSpace(q.stdout) != "1" {
 		t.Fatalf("-q = %+v", q)
 	}
+	if n := runAuth(t, authRun{config: path}, "tokens", "-o", "name"); n.code != 0 || strings.TrimSpace(n.stdout) != "1" {
+		t.Fatalf("-o name = %+v", n)
+	}
 }
 
 func TestTokensRevoke(t *testing.T) {

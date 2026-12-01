@@ -90,6 +90,12 @@ type combinedWorkers []workerLifecycle
 // backgroundWorkers is the Control Manager role's worker set: the engine, the
 // Operation worker and, when configured, the agent gateway.
 func (r *Runtime) backgroundWorkers(workers ...workerLifecycle) combinedWorkers {
+	if r.anchorer != nil {
+		workers = append(workers, r.anchorer)
+	}
+	if r.outputSweeper != nil {
+		workers = append(workers, r.outputSweeper)
+	}
 	if r.agentGateway != nil {
 		workers = append(workers, r.agentGateway)
 	}

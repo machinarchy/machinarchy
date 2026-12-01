@@ -49,6 +49,7 @@ keyring file, and the agent gateway key and enrollment token.
 
 | Setting | Notes |
 |---|---|
+| `MACHINARCHY_AUDIT_ANCHOR_SINK` (`off`, `file`, `http`), `_FILE`, `_URL`, `_TOKEN_FILE` / `_TOKEN`, `_INTERVAL`, `_REQUIRED` | Audit anchors ([ADR-063](adr/ADR-063-audit-anchor-sink.md)); see "Audit anchors" below. Off by default. |
 | `MACHINARCHY_SMTP_HOST`, `_PORT`, `_TLS`, `_USERNAME`, `_PASSWORD_FILE`, `_FROM`, `MACHINARCHY_PUBLIC_URL` | Mail for `members invite` ([ADR-060](adr/ADR-060-member-onboarding.md)); off unless `_HOST` is set, then `_FROM` and `MACHINARCHY_PUBLIC_URL` (the address invitees are told to use) are required. `_TLS` is `starttls` (default, port 587; the server must offer it), `tls` (implicit, 465) or `none` (loopback hosts only). The password comes from a `0600` file (`_PASSWORD_FILE`) or `MACHINARCHY_SMTP_PASSWORD`. Without mail, `members invite` answers 501; accepting, listing and revoking still work. |
 | `MACHINARCHY_ENVIRONMENT` | `production` (default) enforces secure cookies, explicit `MACHINARCHY_CORS_ALLOWED_ORIGINS`, PostgreSQL `sslmode=verify-full` and TLS to NATS. |
 | `MACHINARCHY_KMS_PROVIDER` | Root of trust for the Secret Store: `local` (default, built in: root keys from `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` and the keyring file). External KMS providers are optional adapters added later. New key IDs are written as `local:<MACHINARCHY_ENCRYPTION_KEY_ID>`; IDs stored without the prefix keep working. |
@@ -171,6 +172,17 @@ so every replica enforces the same limits. An account entering backoff is
 audited once per window (`auth.login_throttled`, outcome `denied`). A
 successful login clears the account's count.
 
+**Denied requests.** A signed-in user or API token refused by a permission,
+owner-only, or human-session rule is audited as `authz.denied` (outcome
+`denied`; target is the permission name, `owner_only`, or
+`human_session_required`; details `method`, `route`, `role`, `via`). The first
+denial per actor, rule, and route is recorded, then at most one more per 15
+minutes carrying `suppressed`, so a refusal loop cannot grow the chain. The
+table is per process: with several API replicas each records its own first
+denial. The counter `machinarchy_authz_denied_total{target}` counts every
+denial. Requests without valid credentials (401) and service-level refusals are
+not audited.
+
 **Rotating the signing key.** Sessions are signed with
 `MACHINARCHY_OPERATOR_TOKEN`, and each token names its key (`kid`).
 
@@ -187,19 +199,21 @@ it carry no session ID. Log in again.
 
 ### Agent gateway
 
-The gateway is on when `MACHINARCHY_AGENT_GATEWAY_NATS_URL` is set. Its
+The gateway is on when `MACHINARCHY_BROKER_ENGINE` is set (`nats`, `rabbitmq` or `memory`; `memory` is development only and refused in production). The pre-broker names `MACHINARCHY_BROKER_NATS_*` are rejected at startup with the new name. Its
 signing key is generated at the first start and kept in the Secret Store;
 see [rotating the controller signing key](#rotating-the-controller-signing-key).
 
 | Variable | Purpose |
 |---|---|
-| `MACHINARCHY_AGENT_GATEWAY_NATS_URL` | `tls://host:4222` (production) or `nats://` (development). No credentials in the URL. |
+| `MACHINARCHY_BROKER_ENGINE` | `nats`, `rabbitmq` or `memory`. Empty: no gateway. |
+| `MACHINARCHY_BROKER_NATS_URL` | `tls://host:4222` (production) or `nats://` (development). No credentials in the URL. |
+| `MACHINARCHY_BROKER_RABBITMQ_URL`, `_RABBITMQ_CA_FILE` | `amqps://host:5671` (production) or `amqp://`; no credentials in the URL. Optional CA bundle. |
 | `MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE` | Optional. The controller signing key lives in the Secret Store. This file (a base64 32-byte Ed25519 seed) is imported once, at the first start after upgrading, so enrolled agents keep working; without it a key is generated. Remove the setting afterwards. The public key agents pin is at `GET /api/v1/agents/controller-key`. |
 | `MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE` | **Development only** (refused in production): a shared token any host can enrol with. Normally hosts use per-host tokens; see [enrolling a host](#enrolling-a-host). |
-| `MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE`, `_NATS_CA_FILE`, `_NATS_CERT_FILE`, `_NATS_KEY_FILE` | NATS authentication and TLS. |
+| `MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`, `_NATS_CA_FILE`, `_NATS_CERT_FILE`, `_NATS_KEY_FILE` | NATS authentication and TLS. |
 | `MACHINARCHY_AGENT_GATEWAY_LEASE_TTL` / `_HEARTBEAT` | Default 60s / 15s; the heartbeat must be at least 5s and at most half the TTL. |
-| `MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT` | Public key (`A...`) of the NATS account the agents use. With the signing key below, every agent gets its own NATS user JWT. **Required in production.** |
-| `MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE` | Seed (`SA...`, file `0600`) of a signing key listed in that account's JWT. The gateway signs agent JWTs with it. |
+| `MACHINARCHY_BROKER_NATS_ACCOUNT` | Public key (`A...`) of the NATS account the agents use. With the signing key below, every agent gets its own NATS user JWT. **Required in production.** |
+| `MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE` | Seed (`SA...`, file `0600`) of a signing key listed in that account's JWT. The gateway signs agent JWTs with it. |
 | `MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL` | Agent JWT lifetime, default `1h` (5m–24h, at least twice the heartbeat). Renewals refresh it. After a revocation, the agent keeps NATS access only until its current JWT expires. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` | Listen address (`host:port`) of the agent-facing gRPC service (ADR-059). Off when empty. The service speaks HTTP/2; behind a proxy it must pass gRPC through. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` / `_KEY_FILE` | TLS certificate and key for that listener, set together. **Required in production**; without them the listener is plaintext (development only, logged as a warning). |
@@ -249,8 +263,8 @@ It writes, all `0600`:
 | File | Use |
 |---|---|
 | `nats-server.conf` | Operator, system account and the `MACHINARCHY` account (JetStream on), preloaded in a memory resolver. Enable the `tls` block for production. |
-| `controller.creds` | The agent gateway (`MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE`). |
-| `keys/account-signing.nk` | The gateway signs per-agent JWTs with it (`MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE`). |
+| `controller.creds` | The agent gateway (`MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`). |
+| `keys/account-signing.nk` | The gateway signs per-agent JWTs with it (`MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE`). |
 | `bootstrap.creds` | Every agent host (`MACHINARCHY_AGENT_NATS_CREDENTIALS_FILE`), used to enrol and to recover an expired JWT. |
 | `machinarchy.env`, `agent.env` | The settings above, ready to copy. |
 | `keys/operator.nk`, `keys/sys.nk`, `keys/machinarchy.nk` | Keep offline; needed only to change accounts. |
@@ -263,7 +277,7 @@ The permissions, if you create the users with `nsc` instead:
 | bootstrap | `machinarchy-agent.v1.register`, `machinarchy-agent.v1.lease.renew` | `_INBOX.>` | — |
 | each agent (issued by the gateway) | register, renew, its own result subject, `$JS.API.CONSUMER.INFO` / `MSG.NEXT` and `$JS.ACK` for its own consumer | `_INBOX_AGENT.<agent-id>.>` | expires after `MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL` |
 
-The lists come from `agentgateway.ControllerPermissions` and
+The lists come from `ControllerPermissions` in `internal/broker/nats` and
 `agentv1.BootstrapPermissions` / `AgentPermissions`.
 
 #### Enrolling a host
@@ -380,6 +394,90 @@ Most runtime settings apply to every running process at once (SSH policy, allowe
 | `operations.workers`, `operations.timeoutSeconds` | Operation workers and timeout |
 
 Publishing a revision that changes one of them succeeds: the revision is stored, the response lists the settings in `restartRequired`, and any hot-reloadable change in it applies at once. Restart the processes one at a time (a rolling restart keeps the service up). Until then `GET /api/v1/runtime-config/status` shows `restartPending: true` for every process that started with other values (`startedRevision` is the revision it read at startup), and the flag clears when the process has restarted or the settings are rolled back.
+
+## Audit anchors
+
+The audit trail is hash-chained inside the database, so a database
+administrator can rewrite it or cut its newest events without `audit verify`
+noticing. With an anchor sink the Control Manager (or monolith) writes the
+head hash of each workspace's chain to storage outside the database
+([ADR-063](adr/ADR-063-audit-anchor-sink.md)). Records hold hashes and counters
+only and chain to each other.
+
+- `MACHINARCHY_AUDIT_ANCHOR_SINK=file` appends JSON lines to
+  `MACHINARCHY_AUDIT_ANCHOR_FILE` (absolute path, created `0600`, fsynced).
+  Make it tamper-resistant yourself: an append-only mount or `chattr +a`, a
+  separate OS user, or a shipper to WORM storage. The file is only as strong as
+  that.
+- `MACHINARCHY_AUDIT_ANCHOR_SINK=http` POSTs each record to
+  `MACHINARCHY_AUDIT_ANCHOR_URL` (https; plain http only in development) with
+  an optional bearer token (`_TOKEN_FILE`, 0600, or `_TOKEN`) and an
+  `Idempotency-Key` of the record's `anchorHash`. A 2xx answer acknowledges it;
+  redirects are not followed. Delivery is at least once: dedupe on `anchorHash`.
+- A workspace is anchored when its head changed, at most once per
+  `MACHINARCHY_AUDIT_ANCHOR_INTERVAL` (default `5m`, minimum `10s`), and at once
+  after a prune. Audited work is never blocked by the sink; failures are retried
+  with backoff and show in the metrics below.
+- `MACHINARCHY_AUDIT_ANCHOR_REQUIRED=true` makes an owner's `audit prune`
+  answer 409 while the newest anchor is older than twice the interval and the
+  head is not yet anchored.
+- Check the sink against the server with
+  `machinarchy audit verify --anchors FILE` (the lines your sink holds). It
+  reports edited or missing anchors, a rewritten event, and anchored events the
+  server no longer has (a removed tail). Anchors older than a prune checkpoint
+  are counted but cannot be re-checked.
+- Not covered: a compromised controller can write false anchors; anchors are
+  not signed. Run the verification from a machine that is not the server.
+
+## Run approval
+
+By default every run starts as soon as an operator or owner confirms it. You can
+make some runs wait for a second person (ADR-066). Both rules are off unless set:
+
+- `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (`0` = off, otherwise 1-200): a run on
+  more hosts than this waits.
+- `MACHINARCHY_RUN_APPROVAL_PROGRAMS`: comma-separated program names or paths;
+  a run whose first argument is one of them (or has that base name) waits.
+  No spaces or wildcards.
+- `MACHINARCHY_RUN_APPROVAL_TTL` (default `1h`, `1m` to `168h`): a run nobody
+  decided in this time is cancelled (state `Cancelled`, approval decision
+  `expired`) by the Control Manager, checked every 30 seconds.
+
+A held run has the state `PendingApproval`; the Operation worker only reads
+queued runs, so it cannot start. `POST /api/v1/managed/operations/{id}/approve`
+(or `/reject`) needs the owner-only permission `runs:approve` and is refused for
+the person who started the run, even an owner. Approving queues the run exactly
+as submitted; rejecting cancels it. Each outcome is a chained audit event
+(`operation.approved`, `operation.rejected`, `operation.approval_expired`; the
+creation event carries `approval: required`). A host with a waiting run cannot be
+deleted. Agent capability runs are not held.
+
+Not covered: notifications of waiting runs (list them with `machinarchy run
+--state PendingApproval`), approval by more than one person, and changing the
+rules without a restart.
+
+## Run output retention
+
+Finished runs keep their captured output (stdout/stderr, encrypted) forever by
+default. Output can contain secrets a command printed, so you can expire it
+(ADR-066):
+
+- `MACHINARCHY_RUN_OUTPUT_RETENTION` (for example `720h`; minimum `24h`; empty
+  or `0` = keep forever, the default). A Control Manager sweep (every 10
+  minutes, idempotent, safe with several replicas) clears the output of runs
+  that finished longer ago than this.
+- Only finished runs are touched. The run, its state, each target's state, exit
+  code and error class, and the audit events stay. A cleared target reports
+  `outputExpired: true`. Clearing is permanent: export what you need first.
+- Each sweep that clears output writes one audit event, `operation.output_expired`
+  (counts and the cutoff, never output), and increments
+  `machinarchy_run_output_swept_total`; failures increment
+  `machinarchy_run_output_sweep_failures_total`.
+- Export before output expires: `machinarchy run ID --export FILE` or
+  `GET /api/v1/managed/operations/{id}/export` (execute permission; audited as
+  `operation.exported`; finished runs only).
+- Deleting the Operation rows themselves, and the argument list of an old run,
+  are not covered.
 
 ## Key management
 
@@ -604,6 +702,7 @@ Control Manager's operations listener is never public.
 | `machinarchy_controlmanager_host_key_events_total{event}` | Hosts entering `pending_approval` or `changed` (an untrusted key), and TOFU pins (`tofu_pinned`); once per transition, not per retry. |
 | `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution. |
 | `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
+| `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed; age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}` | Agent traffic; `invalid` counts unauthenticated messages. |
 
 Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000
@@ -628,6 +727,92 @@ under `"error"`.
 | Per-host command | `timeoutSeconds` of the Operation: max 900s attached, 86400s detached |
 | Reconcile | runtime configuration `reconciliation.timeoutSeconds` |
 | Shutdown | `MACHINARCHY_SHUTDOWN_TIMEOUT` |
+
+## Backup and restore
+
+What must be backed up, and what cannot be recovered without it:
+
+| Item | Where | Backed up how |
+|---|---|---|
+| Database (hosts, users, Operations, audit, secret ciphertext, outbox) | SQLite file or PostgreSQL database | Below. The authoritative copy. |
+| Encryption key set (`MACHINARCHY_ENCRYPTION_SECRET[_FILE]`, key ID, keyring file) | Your secret manager or file | **Separately** from the database, under separate access (ADR-046). A database backup without the matching keys cannot decrypt stored credentials; a backup that holds both defeats the separation. |
+| Controller signing key, agent gateway keys | Secret Store (in the database) | With the database; agents pin the public key. |
+| Audit archives and anchor sink | Where `audit export` and the anchor sink wrote them | Already off-database; keep them past the database backup retention. |
+| NATS/RabbitMQ state | Broker | Not backed up. The broker carries notifications; the outbox in the database is the source of truth and is replayed. |
+
+**SQLite.** Never copy the `.db` file while the server runs: committed data can still be in the `-wal` file. Take a consistent copy with SQLite itself, on a host that has the `sqlite3` CLI and the file (the distroless image has none; use a sidecar or the volume's host):
+
+```sh
+sqlite3 /data/machinarchy.db "VACUUM INTO '/backups/machinarchy-$(date -u +%Y%m%dT%H%M%SZ).db'"
+chmod 600 /backups/machinarchy-*.db
+```
+
+It reads one snapshot, applies the WAL, and is safe with the server running. Restore by stopping the controller, placing the copy at the configured path (mode `0600`, directory `0700`; the store refuses looser permissions), and starting it.
+
+**PostgreSQL.** Either logical dumps (`pg_dump --format=custom`; restore with `pg_restore` into an empty database) or, for a lower RPO, base backups with WAL archiving (point-in-time recovery) as your platform provides. The `pg_dump` major version must be at least the server's. Stop every controller replica before restoring so no old process writes to the restored database, then start one and check readiness before starting the rest.
+
+**After any restore**, run through this list (it is what `TestRestoreExercise` automates):
+
+1. The process starts: the schema is accepted (a database the build cannot run, such as one from an incompatible schema, is refused at startup; see "Upgrades and schema").
+2. `machinarchy audit verify` is valid and its `headHash` and event count match what you recorded, or an off-database anchor and `audit export` archive. Events written after the backup are gone; the anchor shows how many.
+3. A stored secret resolves: run `machinarchy hosts check NAME` for a host that uses a stored credential. A `decrypt` error means the key set does not match the backup (see "Rotating the root key" and the runbook).
+4. Undelivered outbox events are delivered again (they are claimable by the Control Manager), and delivered ones are not repeated. The next periodic host resync repairs anything else.
+5. Operations that were running at backup time have lost their leases: they end `Interrupted`, and detached targets are polled again once leases expire (2 minutes at most; see "High availability"). The commands may have run.
+
+**Restore exercise.** `go test -run TestRestoreExercise -v ./internal/store/` takes a backup with the procedure above (SQLite `VACUUM INTO`; PostgreSQL `pg_dump` and `psql` into a second schema), restores it, and checks items 1 to 4 on a database with audit events, a canary secret and a mix of delivered and pending outbox events. It also proves that opening the restored copy with a different key does not decrypt the canary. Run it against PostgreSQL with `MACHINARCHY_TEST_POSTGRES_URL` set and `pg_dump`/`psql` on `PATH` (or `MACHINARCHY_TEST_PG_BIN_DIR`); whether CI has `pg_dump` is not verified, so the PostgreSQL half skips there unless `MACHINARCHY_REQUIRE_POSTGRES_TESTS` makes the missing tool a failure. Repeat the exercise by hand on a copy of production data before relying on a backup, and after every major version upgrade; record the date, the backup age, the elapsed time and the audit head.
+
+### Recovery objectives
+
+These are targets the design supports, not guarantees from the product: the backup schedule is yours.
+
+| Mode | RPO (data lost) | RTO (time to serve again) |
+|---|---|---|
+| SQLite, one process | The backup interval (nothing is streamed). Daily is a common choice; hourly if the audit trail matters. | Minutes: copy the file back and start. The exercise restores a small database in under a second; time grows with file size and copy speed. |
+| PostgreSQL, scheduled dumps | The dump interval. | Dump size and restore speed, plus up to 2 minutes for leases to expire. |
+| PostgreSQL with PITR | Seconds to the last archived WAL segment (platform dependent). | Base-backup restore and WAL replay time, plus the lease wait. |
+| Key set | None may be lost: losing it makes stored credentials unrecoverable. | Immediate from the secret manager; re-enter SSH credentials (`access rotate`) if truly lost. |
+
+Alert on backup age and on the age of the last restore exercise; the application does not know when you take a backup. These objectives were not measured on production-size data. The restore exercise ran on SQLite and PostgreSQL 15 (matching `pg_dump`) with a small fixture; large-database restore times are not recorded.
+
+## Deployment profiles
+
+| Profile | Database | Processes | Broker | Use when | Limits |
+|---|---|---|---|---|---|
+| Single node | SQLite on a local volume | `machinarchy-monolith`, one instance | `memory` (development) or none for SSH-only | One team, tens of hosts, a single host you can back up and restart | One writer; no failover; restart means short downtime. Never run two controllers on one file. |
+| Single node, agents | SQLite | Monolith or API + one Control Manager | `nats` or `rabbitmq` with TLS for agent hosts | Same, plus `machinarchy-agent` hosts | The gateway and broker are single points of failure. |
+| High availability | PostgreSQL (managed, with PITR) | 2 or more API replicas behind a load balancer; 2 or more Control Managers | `nats` or `rabbitmq` with TLS and per-agent credentials | Hundreds of hosts, an uptime goal | Recovery times in "High availability"; the 100-host measurements in `ChangeLogAI.md` (2026-12-01) are control-plane only and SQLite only. |
+
+Production refuses the `memory` broker (ADR-062). Kubernetes is optional (ADR-051); the probes are in "Kubernetes probes".
+
+## Service objectives
+
+Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency.
+
+| Objective | Target | Signal |
+|---|---|---|
+| API available | 99.5% of 1-minute windows ready | `/healthz/ready`; `machinarchy_http_requests_total{status=~"5.."}` against all requests |
+| API read latency | p95 under 250 ms for list and show | `machinarchy_http_request_duration_seconds` by `route` (a 100-host list took 1.4 ms in the benchmark) |
+| Control Manager keeps up | `queue_depth` under 1000 for 10 minutes | `machinarchy_controlmanager_queue_depth` |
+| Operations start | A queued run starts within 5 seconds | The worker scans every 500 ms; the benchmark's 100-target run was dominated by that tick |
+| Host drift repaired | Within 1.5 x `controlManager.resyncSeconds` | See "High availability" |
+| Audit anchored | Anchor lag under twice the interval | `machinarchy_audit_anchor_lag_seconds` |
+| Backups | Newest backup younger than the RPO; newest restore exercise under 90 days | Your backup system |
+
+## Metrics cardinality
+
+Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label takes values from a fixed set, so series count does not grow with hosts, users, Operations or requests:
+
+| Metric | Labels | Value set |
+|---|---|---|
+| `http_requests_total`, `_duration_seconds` | `method`, `route`, `status` | HTTP methods; the router's route template (never the URL, so IDs do not appear; unmatched paths collapse into `unmatched`); status codes. About routes x methods x a few statuses. |
+| `controlmanager_reconciles_total`, `_duration_seconds` | `controller`, `outcome` | Registered controllers (a handful); 3 outcomes. |
+| `controlmanager_outbox_deliveries_total` | `outcome` | `claimed`, `quarantined`. |
+| `controlmanager_host_key_events_total` | `event` | 3 events. |
+| `operationworker_targets_total`, `_launches_total`, `_polls_total` | `state` / `outcome` | Target states; launch and poll outcomes. |
+| `agent_gateway_*_total` | `outcome`, `status`, `type` | Fixed protocol enums; unauthenticated input maps to `invalid`, never to a label value. |
+| `authz_denied_total` | `target` | A permission name, `human_session` or `owner_only`. |
+
+No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
 
 ## Upgrades and schema
 

@@ -340,9 +340,11 @@ func (s *Store) Verbose() bool {
 	return s != nil && s.v != nil && s.v.GetBool("verbose")
 }
 
-// Quiet reports whether status output should be suppressed.
+// Quiet reports whether status output should be suppressed and lists should
+// print only identifiers. "-o name" is the same switch, so one code path serves
+// both and the two can never disagree.
 func (s *Store) Quiet() bool {
-	return s != nil && s.v != nil && s.v.GetBool("quiet")
+	return s != nil && s.v != nil && (s.v.GetBool("quiet") || s.OutputExplicit() == "name")
 }
 
 // NoHeaders reports whether table headers should be omitted.

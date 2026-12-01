@@ -13,6 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
+	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store/sqlx"
 )
 
@@ -141,6 +142,10 @@ func (s *Store) UpdateAccessProfile(ctx context.Context, workspaceID int, id res
 	if p.CurrentRevision != expected {
 		return nil, resource.ErrConflict
 	}
+	before, err := s.GetAccessProfileRevision(ctx, workspaceID, id, expected)
+	if err != nil {
+		return nil, err
+	}
 	r, err := p.NextRevision(expected, spec, actor, now)
 	if err != nil {
 		return nil, err
@@ -178,6 +183,14 @@ func (s *Store) UpdateAccessProfile(ctx context.Context, workspaceID int, id res
 	}
 	if err = s.accessProfileAuditAndEvent(ctx, tx, workspaceID, *p, r, false); err != nil {
 		return nil, err
+	}
+	if before != nil && before.Spec.Credential.ID != "" && before.Spec.Credential.ID == spec.Credential.ID &&
+		before.Spec.Credential.Version != spec.Credential.Version {
+		if err = s.audit(ctx, tx, workspaceID, domain.AuditAccessCredentialRotated, "access-profile", string(id), map[string]string{
+			"old_revision": fmt.Sprint(expected), "new_revision": fmt.Sprint(r.Revision), "secret_id": spec.Credential.ID,
+			"old_version": fmt.Sprint(before.Spec.Credential.Version), "new_version": fmt.Sprint(spec.Credential.Version)}); err != nil {
+			return nil, err
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return nil, err
@@ -288,3 +301,57 @@ func (s *Store) validateHostAccessProfile(ctx context.Context, q queryRower, wor
 }
 
 var _ resource.AccessProfileRepository = (*Store)(nil)
+
+// SecretVersionPins names the Access Profile revisions that still pin ref:
+// each live profile's current revision and the revision captured by every
+// unfinished Operation target (ADR-064). Agent profiles hold no SecretRef.
+func (s *Store) SecretVersionPins(ctx context.Context, ref secrets.Ref) ([]string, error) {
+	pinned := func(document string) bool {
+		var spec resource.AccessProfileSpec
+		if json.Unmarshal([]byte(document), &spec) != nil {
+			return true // unreadable documents fail closed
+		}
+		return spec.Credential.ID == ref.ID && spec.Credential.Version == ref.Version
+	}
+	var pins []string
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT p.id, r.revision, r.document FROM access_profiles p JOIN access_profile_revisions r ON r.profile_id=p.id AND r.revision=p.current_revision WHERE p.deleted_at IS NULL`))
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id, document string
+		var revision uint64
+		if err = rows.Scan(&id, &revision, &document); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		if pinned(document) {
+			pins = append(pins, fmt.Sprintf("access profile %s revision %d", id, revision))
+		}
+	}
+	if err = rows.Close(); err != nil {
+		return nil, err
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	rows, err = s.db.QueryContext(ctx, s.bind(`SELECT DISTINCT t.access_profile_id, t.access_profile_revision, r.document FROM operation_targets t JOIN access_profile_revisions r ON r.profile_id=t.access_profile_id AND r.revision=t.access_profile_revision WHERE t.state IN ('Pending','Running') AND t.access_profile_id <> ''`))
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id, document string
+		var revision uint64
+		if err = rows.Scan(&id, &revision, &document); err != nil {
+			_ = rows.Close()
+			return nil, err
+		}
+		if pinned(document) {
+			pins = append(pins, fmt.Sprintf("unfinished operation on access profile %s revision %d", id, revision))
+		}
+	}
+	if err = rows.Close(); err != nil {
+		return nil, err
+	}
+	return pins, rows.Err()
+}

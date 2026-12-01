@@ -43,6 +43,11 @@ func TestHelpLayout(t *testing.T) {
 		last = at
 	}
 
+	// completion is listed (kubectl, gh and docker list it too), not hidden.
+	if !strings.Contains(root.stdout, "\n  completion ") {
+		t.Errorf("completion must be listed in the root help:\n%s", root.stdout)
+	}
+
 	for _, args := range [][]string{{"hosts", "show", "--help"}, {"run", "--help"}, {"secret", "list", "--help"}} {
 		got := execute(t, nil, "", args...)
 		_, examples, found := strings.Cut(got.stdout, "\nExamples:\n")
@@ -57,6 +62,7 @@ func TestHelpLayout(t *testing.T) {
 func TestRemovedFormsNameTheReplacement(t *testing.T) {
 	for args, want := range map[string]string{
 		"get hosts":                          "machinarchy hosts",
+		"get agent-tokens":                   "machinarchy hosts agent-tokens",
 		"logs operation 1":                   "machinarchy run ID --follow",
 		"trust host web-01":                  "machinarchy hosts trust NAME",
 		"config set-credentials x --token t": "machinarchy login URL --with-token",

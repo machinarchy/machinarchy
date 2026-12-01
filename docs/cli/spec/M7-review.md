@@ -28,10 +28,10 @@ All tracked S and T items with tests pass (table in the working notes). Gaps: S-
 - **Unmeasured:** time to first managed thing, completion budget.
 
 ## 6. Open findings
-- F7.3-1: removed commands do not name the replacement (generic `unknown command`).
-- F7.3-2: `logs operation 1` suggests `login operation 1` (`suggest.go`); should point to `run ID --follow`.
-- F7.3-3: `config set-credentials --token` does not name `login --with-token`.
-- F3 (HTTPS wording on loopback HTTP), F9 (`no env`).
+- ~~F7.3-1~~ (fixed in 5328ee2): removed commands do not name the replacement (generic `unknown command`).
+- ~~F7.3-2~~ (fixed in 5328ee2): `logs operation 1` suggests `login operation 1` (`suggest.go`); should point to `run ID --follow`.
+- ~~F7.3-3~~ (fixed in 5328ee2): `config set-credentials --token` does not name `login --with-token`.
+- F3 (HTTPS wording on loopback HTTP). ~~F9~~ (fixed 2026-11-27): a run with no env chosen uses `default`.
 
 ## 7. Controller work still needed
 | ID | Need | Effect until done |

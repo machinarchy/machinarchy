@@ -51,8 +51,8 @@ func NewAccessCommand(f *cli.Factory) *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE:    listAccess(f),
 	}
-	command.AddCommand(newAccessShowCommand(f), newAccessAddCommand(f), newAccessRemoveCommand(f))
-	completeChildren(command, completeAccessNames(f, true), "show", "remove")
+	command.AddCommand(newAccessShowCommand(f), newAccessAddCommand(f), newAccessRotateCommand(f), newAccessRemoveCommand(f))
+	completeChildren(command, completeAccessNames(f, true), "show", "rotate", "remove")
 
 	return command
 }
@@ -606,4 +606,83 @@ func newAccessRemoveCommand(f *cli.Factory) *cobra.Command {
 			return printMessage(command, f, msg.Get("access.removed").With(msg.Vars{"name": sanitize.Line(args[0])}))
 		},
 	}
+}
+
+func newAccessRotateCommand(f *cli.Factory) *cobra.Command {
+	var version uint64
+	var checkAll bool
+	command := &cobra.Command{
+		Use:   "rotate NAME [--version N] [--check-all]",
+		Short: "Point an access entry at another version of its key or password (owner)",
+		Long: "Pins the access entry to another version of the secret it already uses (default: the newest; create one with\n" +
+			"'machinarchy secret rotate'). New work uses the new version; runs already queued keep the old one. Afterwards it\n" +
+			"checks one host that uses the entry (--check-all: every host) and exits non-zero if a check fails. A failed check does\n" +
+			"not undo the change: roll back with --version OLD. The old version stays valid until 'machinarchy secret retire-version'.",
+		Example: "  machinarchy access rotate deploy-key\n  machinarchy access rotate deploy-key --version 1 --check-all",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			client, access, inventory, err := accessClients(command.Context(), f)
+			if err != nil {
+				return err
+			}
+			id, err := resolveProfile(command, client, args[0])
+			if err != nil {
+				return err
+			}
+			detail, err := inventory.GetAccessProfile(command.Context(), id)
+			if err != nil {
+				return fmt.Errorf("read access entry: %w", err)
+			}
+			rotated, err := access.RotateAccessProfileCredential(command.Context(), id, detail.CurrentRevision, version)
+			if err != nil {
+				return fmt.Errorf("rotate access entry: %w", err)
+			}
+			out := command.OutOrStdout()
+			if _, err = fmt.Fprintf(out, "Access entry %s now uses revision %d.\n", sanitize.Line(args[0]), rotated.Revision); err != nil {
+				return err
+			}
+			hosts, err := listAllHosts(command.Context(), client, api.HostQuery{})
+			if err != nil {
+				return fmt.Errorf("list hosts: %w", err)
+			}
+			var failed []string
+			checked := 0
+			for _, host := range hosts {
+				if host.Spec.AccessProfileID != id {
+					continue
+				}
+				if checked > 0 && !checkAll {
+					break
+				}
+				checked++
+				name := sanitize.Line(host.Metadata.Name)
+				check, checkErr := client.CheckHost(command.Context(), string(host.Metadata.ID))
+				switch {
+				case checkErr != nil:
+					failed = append(failed, name)
+					_, err = fmt.Fprintf(out, "  %s: check failed: %s\n", name, sanitize.Line(checkErr.Error()))
+				case !check.Ready:
+					failed = append(failed, name)
+					_, err = fmt.Fprintf(out, "  %s: not ready (%s)\n", name, sanitize.Line(check.Reason))
+				default:
+					_, err = fmt.Fprintf(out, "  %s: ready\n", name)
+				}
+				if err != nil {
+					return err
+				}
+			}
+			if checked == 0 {
+				_, err = fmt.Fprintln(out, "No host uses this access entry yet, so nothing was checked.")
+				return err
+			}
+			if len(failed) > 0 {
+				return clierr.Newf(clierr.ExitConflict, "Roll back with: machinarchy access rotate "+args[0]+" --version OLD",
+					"credential changed, but %d host check(s) failed: %s", len(failed), strings.Join(failed, ", "))
+			}
+			return nil
+		},
+	}
+	command.Flags().Uint64Var(&version, "version", 0, "Secret version to use (default: newest not retired)")
+	command.Flags().BoolVar(&checkAll, "check-all", false, "Check every host that uses the entry, not just one")
+	return command
 }

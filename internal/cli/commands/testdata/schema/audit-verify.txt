@@ -1,0 +1,5 @@
+$ object
+$.events number
+$.headHash string
+$.reason string
+$.valid boolean

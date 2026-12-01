@@ -62,7 +62,7 @@ sudo install -m 0755 machinarchy-linux-amd64 /usr/local/bin/machinarchy
 machinarchy version
 ```
 
-Do not install a binary whose checksum does not match. `machinarchy version`
+`checksums.txt` lists every published `machinarchy-<os>-<arch>` binary, written only after all four builds succeeded. A local `make checksums` writes the same manifest to `bin/`. Do not install a binary whose checksum does not match. `machinarchy version`
 prints the version, commit, platform and Go version (`-o json` for scripts);
 there is no `--version` flag.
 

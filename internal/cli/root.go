@@ -95,9 +95,6 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 			"  machinarchy run --on all -- uptime",
 		SilenceErrors: true,
 		SilenceUsage:  true,
-		// Completion stays available but is not listed in help or menus:
-		// people should not have to know about a script generator.
-		CompletionOptions: cobra.CompletionOptions{HiddenDefaultCmd: true},
 	}
 	if options.Home != nil {
 		// Args stays nil on purpose: cobra still reports "unknown command"
@@ -117,7 +114,7 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 	flags := root.PersistentFlags()
 	flags.StringVar(&configPath, "config", "", "CLI config file (default: user config directory)")
 	flags.StringP("env", "n", "", "Machinarchy environment name or ID")
-	flags.StringP("output", "o", "", "Output format: table, json, or yaml (default depends on the command)")
+	flags.StringP("output", "o", "", "Output format: table, json, yaml, or name (one ID per line; same as -q)")
 	flags.BoolP("verbose", "v", false, "Enable debug logging")
 	flags.String("server", "", "Saved server name, or an address for this command only (MACHINARCHY_SERVER)")
 	flags.String("request-timeout", "", "Timeout for each API request, such as 10s or 2m (default 30s)")
@@ -198,6 +195,7 @@ func newRoot(options Options) (*cobra.Command, *Factory) {
 	root.SetUsageTemplate(usageTemplate)
 	if root.HasSubCommands() && groupIDs["advanced"] {
 		root.SetHelpCommandGroupID("advanced")
+		root.SetCompletionCommandGroupID("advanced")
 	}
 
 	return root, factory

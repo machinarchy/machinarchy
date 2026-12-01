@@ -4,7 +4,7 @@
 
 .PHONY: setup setup-local hooks-install
 .PHONY: deps deps-tidy
-.PHONY: build build-api build-controlmanager build-monolith build-monolit build-cli build-release
+.PHONY: build build-api build-controlmanager build-monolith build-monolit build-cli build-release checksums
 .PHONY: run-api run-controlmanager run-monolith run-monolit run-cli
 .PHONY: api-docs clean
 
@@ -53,6 +53,9 @@ build-cli: ## Build the CLI (bin/machinarchy)
 build-release: BUILD_FLAGS := -buildvcs=true -trimpath
 build-release: GO_LDFLAGS := -s -w $(BUILDINFO_LDFLAGS)
 build-release: build ## Build all binaries with release flags (-trimpath, stripped)
+
+checksums: build-release ## Release build plus BIN_DIR/checksums.txt (SHA-256, written only after every build succeeded)
+	@./scripts/release/checksums.sh "$(BIN_DIR)"
 
 ##@ Run locally (loads ENV_FILE, default .env; extra arguments via ARGS="...")
 run-api: ## Run the API server

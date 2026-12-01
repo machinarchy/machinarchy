@@ -1361,6 +1361,82 @@
                 }
             }
         },
+        "/api/v1/managed/access-profiles/{id}/rotate-credential": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Workspace owner only (ADR-064). Creates a new profile revision; secretVersion 0 means the newest non-retired version.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Pin an Access Profile to another version of its secret",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Access Profile ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.profileRotateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/resource.AccessProfileRevision"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/hosts": {
             "get": {
                 "security": [
@@ -2243,6 +2319,70 @@
                 }
             }
         },
+        "/api/v1/managed/operations/{id}/approve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner-only. The owner who started the run cannot approve it. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Approve a run that waits for approval",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Operation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Operation"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/operations/{id}/cancel": {
             "post": {
                 "security": [
@@ -2269,6 +2409,134 @@
                 "responses": {
                     "202": {
                         "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Operation"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/operations/{id}/export": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The finished Operation with each target's stored output (stdout, stderr, exit code, whether output expired) as one JSON document. Only callers allowed to execute runs may export; each export is audited (operation.exported). A run that has not finished answers 409.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Export a finished operation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Operation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.OperationExport"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/operations/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Owner-only. The owner who started the run cannot decide it. The run is cancelled and nothing runs.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Reject a run that waits for approval",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Operation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/resource.Operation"
                         }
@@ -3713,6 +3981,74 @@
                 }
             }
         },
+        "/api/v1/secrets/{id}/versions/{version}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Workspace owner, human session only. Refused with 409 for the current version or while an Access Profile or unfinished Operation still pins it (ADR-064).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Secrets"
+                ],
+                "summary": "Retire one secret version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Secret ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Version",
+                        "name": "version",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/sessions": {
             "get": {
                 "security": [
@@ -4949,6 +5285,18 @@
                 }
             }
         },
+        "managedresource.profileRotateRequest": {
+            "type": "object",
+            "properties": {
+                "expectedRevision": {
+                    "type": "integer"
+                },
+                "secretVersion": {
+                    "description": "SecretVersion 0 selects the secret's newest version that is not retired.",
+                    "type": "integer"
+                }
+            }
+        },
         "managedresource.profileUpdateRequest": {
             "type": "object",
             "properties": {
@@ -5623,6 +5971,36 @@
                 }
             }
         },
+        "resource.OperationApproval": {
+            "type": "object",
+            "properties": {
+                "decidedAt": {
+                    "type": "string"
+                },
+                "decidedByUserId": {
+                    "type": "integer"
+                },
+                "decision": {
+                    "description": "Decision is empty while pending, then approved, rejected or expired.",
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "description": "ExpiresAt is when a pending run is cancelled if nobody decided.",
+                    "type": "string"
+                }
+            }
+        },
+        "resource.OperationExport": {
+            "type": "object",
+            "properties": {
+                "exportedAt": {
+                    "type": "string"
+                },
+                "operation": {
+                    "$ref": "#/definitions/resource.Operation"
+                }
+            }
+        },
         "resource.OperationKind": {
             "type": "string",
             "enum": [
@@ -5662,6 +6040,7 @@
         "resource.OperationState": {
             "type": "string",
             "enum": [
+                "PendingApproval",
                 "Queued",
                 "Running",
                 "CancelRequested",
@@ -5673,6 +6052,7 @@
                 "Interrupted"
             ],
             "x-enum-varnames": [
+                "OperationPendingApproval",
                 "OperationQueued",
                 "OperationRunning",
                 "OperationCancelRequested",
@@ -5687,6 +6067,14 @@
         "resource.OperationStatus": {
             "type": "object",
             "properties": {
+                "approval": {
+                    "description": "Approval is set for runs that needed approval (ADR-066).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.OperationApproval"
+                        }
+                    ]
+                },
                 "cancelAsked": {
                     "type": "boolean"
                 },
@@ -5752,6 +6140,10 @@
                             "$ref": "#/definitions/resource.LaunchHandle"
                         }
                     ]
+                },
+                "outputExpired": {
+                    "description": "OutputExpired says the output was cleared by retention (ADR-066); the\nstate, exit code and error class are kept.",
+                    "type": "boolean"
                 },
                 "progress": {
                     "description": "Progress summarizes Live for API readers: sizes and timing, no output.",
@@ -5971,24 +6363,24 @@
         "resource.TargetState": {
             "type": "string",
             "enum": [
+                "Lost",
                 "Pending",
                 "Running",
                 "Succeeded",
                 "Failed",
                 "TimedOut",
                 "Cancelled",
-                "Interrupted",
-                "Lost"
+                "Interrupted"
             ],
             "x-enum-varnames": [
+                "TargetLost",
                 "TargetPending",
                 "TargetRunning",
                 "TargetSucceeded",
                 "TargetFailed",
                 "TargetTimedOut",
                 "TargetCancelled",
-                "TargetInterrupted",
-                "TargetLost"
+                "TargetInterrupted"
             ]
         },
         "secret.RewrapCounts": {

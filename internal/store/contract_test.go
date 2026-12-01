@@ -201,6 +201,8 @@ var contractTests = []struct {
 	{"audit detects a modified event", testAuditDetectsModification},
 	{"audit detects a removed event", testAuditDetectsRemoval},
 	{"concurrent audit appends keep one chain", testAuditConcurrentAppends},
+	{"authz denial is audited and keeps the chain valid", testAuthzDenialAudit},
+	{"audit anchors report heads and persist the newest anchor", testAuditAnchors},
 	{"audit prune leaves a verifiable checkpoint", testAuditPrune},
 	{"audit prune is scoped to its workspace", testAuditPruneIsScopedToItsWorkspace},
 	{"audit prune refuses a broken chain", testAuditPruneRefusesABrokenChain},
@@ -522,8 +524,8 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	f.member(t, "alice", domain.RoleOwner)
 	before := countMigrations(t, f)
-	if before != 5 {
-		t.Fatalf("applied migrations = %d, want the baseline, the default environment, protected environments, member onboarding and audit checkpoints", before)
+	if before != 8 {
+		t.Fatalf("applied migrations = %d, want the baseline, the default environment, protected environments, member onboarding, audit checkpoints, audit anchors, run output expiry and run approval", before)
 	}
 	if err := f.stores.Close(); err != nil {
 		t.Fatal(err)

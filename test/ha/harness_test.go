@@ -41,8 +41,8 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/testutil/natstest"
+	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
+	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 )
 
@@ -274,6 +274,52 @@ func (p *cutProxy) Cut() {
 
 func (p *cutProxy) Heal() { p.cut.Store(false) }
 
+// grpcBalancer spreads agent gateway connections over the Control Managers
+// at the TCP level, skipping a replica that refuses the connection, like the
+// load balancer in front of a deployment's gateways. Agents hold one stream
+// each, so a replica's death makes its agents reconnect through here.
+type grpcBalancer struct {
+	backends []string
+	next     atomic.Uint64
+	listener net.Listener
+}
+
+func newGRPCBalancer(t *testing.T, backends ...string) *grpcBalancer {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &grpcBalancer{backends: backends, listener: l}
+	t.Cleanup(func() { _ = l.Close() })
+	go func() {
+		for {
+			client, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go b.forward(client)
+		}
+	}()
+	return b
+}
+
+func (b *grpcBalancer) addr() string { return b.listener.Addr().String() }
+
+func (b *grpcBalancer) forward(client net.Conn) {
+	start := int(b.next.Add(1))
+	for i := range b.backends {
+		server, err := net.DialTimeout("tcp", b.backends[(start+i)%len(b.backends)], 2*time.Second)
+		if err != nil {
+			continue
+		}
+		go func() { _, _ = io.Copy(server, client); _ = server.Close(); _ = client.Close() }()
+		go func() { _, _ = io.Copy(client, server); _ = server.Close(); _ = client.Close() }()
+		return
+	}
+	_ = client.Close()
+}
+
 // balancer spreads API requests over the replicas and fails over to the next
 // one when a replica does not answer, like a load balancer with retries.
 type balancer struct {
@@ -445,6 +491,7 @@ type topology struct {
 	sshHosts []string // managed host IDs reached over SSH
 	agentIDs []string // managed host IDs reached through agents
 	cmPorts  []int
+	grpcLB   *grpcBalancer
 }
 
 func randomHex(t *testing.T, n int) string {
@@ -498,7 +545,7 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 	}
 
 	ns := natstest.Start(t)
-	controllerCreds := ns.ControllerCredentials(t, agentgateway.ControllerPermissions())
+	controllerCreds := ns.ControllerCredentials(t, natsbus.ControllerPermissions())
 	signer := ns.SignerFile(t)
 	seed := make([]byte, 32)
 	if _, err := rand.Read(seed); err != nil {
@@ -529,23 +576,29 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 		topo.api = append(topo.api, &process{name: fmt.Sprintf("api-%d", i+1), binary: apiBinary, dir: work,
 			env: append(append([]string{}, common...), fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port))})
 	}
+	var grpcAddrs []string
 	for i := range 2 {
 		proxy := newCutProxy(t, strings.TrimPrefix(ns.URL, "nats://"))
 		port := freePort(t)
 		topo.cmProxy = append(topo.cmProxy, proxy)
 		topo.cmPorts = append(topo.cmPorts, port)
+		grpcPort := freePort(t)
+		grpcAddrs = append(grpcAddrs, fmt.Sprintf("127.0.0.1:%d", grpcPort))
 		topo.cm = append(topo.cm, &process{name: fmt.Sprintf("cm-%d", i+1), binary: cmBinary, dir: work,
 			env: append(append([]string{}, common...),
 				fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
-				"MACHINARCHY_AGENT_GATEWAY_NATS_URL="+proxy.URL(),
+				fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=127.0.0.1:%d", grpcPort),
+				"MACHINARCHY_BROKER_ENGINE=nats",
+				"MACHINARCHY_BROKER_NATS_URL="+proxy.URL(),
 				"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE="+keyFile,
-				"MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE="+controllerCreds,
-				"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT="+ns.Account,
-				"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE="+signer,
+				"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE="+controllerCreds,
+				"MACHINARCHY_BROKER_NATS_ACCOUNT="+ns.Account,
+				"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE="+signer,
 				"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=20s",
 				"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
 			)})
 	}
+	topo.grpcLB = newGRPCBalancer(t, grpcAddrs...)
 	// Everything starts together, as replicas of a deployment do.
 	for _, p := range append(append([]*process{}, topo.api...), topo.cm...) {
 		p.start(t)
@@ -629,7 +682,6 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 		return owner.do(t, http.MethodGet, "/api/v1/agents/controller-key", nil, &key) == http.StatusOK && len(key.PublicKeys) > 0
 	})
 	hostname, _ := os.Hostname()
-	bootstrap := ns.BootstrapCredentials(t)
 	for i := range agentCount {
 		var host struct {
 			Metadata struct {
@@ -645,9 +697,7 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 			&token, http.StatusCreated)
 		agent := &process{name: fmt.Sprintf("agent-%d", i), binary: agentBinary, dir: work, env: []string{
 			"MACHINARCHY_ENVIRONMENT=development",
-			fmt.Sprintf("MACHINARCHY_AGENT_NAME=ha-agent-%d", i),
-			"MACHINARCHY_AGENT_NATS_URL=" + ns.URL,
-			"MACHINARCHY_AGENT_NATS_CREDENTIALS_FILE=" + bootstrap,
+			"MACHINARCHY_AGENT_SERVER_URL=http://" + topo.grpcLB.addr(),
 			"MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=" + strings.Join(key.PublicKeys, ","),
 			"MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE=" + secretFile(t, work, fmt.Sprintf("agent-%d.token", i), token.Token),
 			"MACHINARCHY_AGENT_STATE_FILE=" + filepath.Join(work, fmt.Sprintf("agent-%d", i), "state.json"),

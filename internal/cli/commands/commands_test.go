@@ -101,6 +101,7 @@ type fakeClient struct {
 	createdIn []int
 	oldServer bool // ignores environments on hosts, like a server before C-01
 	calls     int
+	exportErr error
 }
 
 var _ api.Client = (*fakeClient)(nil)
@@ -300,6 +301,23 @@ func (f *fakeClient) CreateHostsBatch(context.Context, []api.HostInput, bool) (*
 	return nil, &api.Error{Status: 404, Message: "resource not found"}
 }
 
+// ExportOperation serves a canned export document, or the run's own state.
+func (f *fakeClient) ExportOperation(_ context.Context, id string) (json.RawMessage, error) {
+	f.calls++
+	if f.exportErr != nil {
+		return nil, f.exportErr
+	}
+	return json.RawMessage(`{"exportedAt":"2026-12-01T10:00:00Z","operation":{"id":"` + id + `","status":{"state":"Succeeded"}}}`), nil
+}
+
+func (f *fakeClient) ApproveOperation(_ context.Context, id string) (*api.Operation, error) {
+	return &api.Operation{ID: id, Status: api.OperationStatus{State: "Queued"}}, nil
+}
+
+func (f *fakeClient) RejectOperation(_ context.Context, id string) (*api.Operation, error) {
+	return &api.Operation{ID: id, Status: api.OperationStatus{State: "Cancelled"}}, nil
+}
+
 func (f *fakeClient) CancelOperation(_ context.Context, id string) (*api.Operation, error) {
 	return &api.Operation{ID: id, Status: api.OperationStatus{State: "CancelRequested"}}, nil
 }
@@ -348,7 +366,6 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 
 	want := map[string][]string{
 		"envs":           {"add", "remove", "use"},
-		"get":            {"agent-tokens"},
 		"run":            nil,
 		"config":         {"path", "show"},
 		"tokens":         {"create", "revoke"},
@@ -358,11 +375,11 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"whoami":         nil,
 		"switch":         nil,
 		"runtime-config": {"get", "history", "publish", "rollback", "status", "validate"},
-		"secret":         {"create", "delete", "list", "rewrap", "rotate", "versions"},
+		"secret":         {"create", "delete", "list", "retire-version", "rewrap", "rotate", "versions"},
 		"version":        nil,
 		"login":          nil,
-		"access":         {"add", "remove", "show"},
-		"hosts":          {"add", "check", "enroll", "import", "move", "remove", "revoke-agent", "show", "tag", "trust"},
+		"access":         {"add", "remove", "rotate", "show"},
+		"hosts":          {"add", "agent-tokens", "check", "enroll", "import", "move", "remove", "revoke-agent", "show", "tag", "trust"},
 	}
 
 	var top []string
@@ -525,6 +542,54 @@ func TestVersion(t *testing.T) {
 		}
 		if got := execute(t, nil, "", "version", "-o", "xml"); got.code != clierr.ExitUsage {
 			t.Errorf("bad format: exit code = %d", got.code)
+		}
+	})
+}
+
+func TestVersionRemote(t *testing.T) {
+	var sawAuth bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/version" {
+			http.NotFound(w, r)
+			return
+		}
+		sawAuth = r.Header.Get("Authorization") != ""
+		_, _ = w.Write([]byte(`{"version":"1.2.3\u001b[31m","apiMin":1,"apiMax":2}`))
+	}))
+	defer server.Close()
+	cfg := writeConfig(t, server.URL, "tok-test-0123456789abcdef")
+
+	t.Run("text", func(t *testing.T) {
+		got := execute(t, nil, "", "--config", cfg, "version", "--remote")
+		if got.code != 0 || !strings.Contains(got.stdout, "server:     1.2.3") || !strings.Contains(got.stdout, "api:        1-2") {
+			t.Fatalf("result = %+v", got)
+		}
+		if strings.Contains(got.stdout, "\x1b") {
+			t.Errorf("server string leaked a control character: %q", got.stdout)
+		}
+		if sawAuth {
+			t.Error("the version endpoint received a credential")
+		}
+	})
+
+	t.Run("json", func(t *testing.T) {
+		got := execute(t, nil, "", "--config", cfg, "version", "--remote", "-o", "json")
+		var decoded struct {
+			Server struct {
+				APIMin, APIMax int
+			}
+		}
+		if err := json.Unmarshal([]byte(got.stdout), &decoded); err != nil || got.code != 0 || decoded.Server.APIMax != 2 {
+			t.Fatalf("result = %+v, err = %v", got, err)
+		}
+	})
+
+	t.Run("without a server it fails and the plain command still works", func(t *testing.T) {
+		if got := execute(t, nil, "", "version", "--remote"); got.code == 0 {
+			t.Errorf("--remote without a saved server succeeded: %+v", got)
+		}
+		if got := execute(t, nil, "", "version", "-o", "json"); got.code != 0 || strings.Contains(got.stdout, `"server"`) {
+			t.Errorf("plain version = %+v", got)
 		}
 	})
 }

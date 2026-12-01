@@ -22,6 +22,9 @@ var (
 	ErrInvalid        = errors.New("invalid secret request")
 	ErrKeyUnavailable = errors.New("secret encryption key unavailable")
 	ErrConflict       = errors.New("secret version conflict")
+	// ErrVersionPinned refuses retiring a version that a current Access
+	// Profile revision or an unfinished Operation target still pins (ADR-064).
+	ErrVersionPinned = errors.New("secret version is still pinned")
 )
 
 type Ref struct {
@@ -80,10 +83,19 @@ type Repository interface {
 	GetSecretVersion(context.Context, Ref) (StoredVersion, error)
 	ListSecretVersions(context.Context, string) ([]Version, error)
 	RetireSecret(context.Context, string, int) error
+	// RetireSecretVersion retires one version that is not the current one.
+	RetireSecretVersion(context.Context, Ref, int) error
 	ListRewrapCandidates(context.Context, string, int) ([]RewrapCandidate, error)
 	RewrapDEK(context.Context, Ref, string, string, []byte, int) error
 	CountVersionsByKey(context.Context, string) (int64, error)
 }
+
+// PinChecker lists what still uses a secret version: current Access Profile
+// revisions and the profile revisions of unfinished Operation targets.
+type PinChecker interface {
+	SecretVersionPins(context.Context, Ref) ([]string, error)
+}
+
 type WorkloadID string
 
 const (
@@ -135,6 +147,43 @@ type Service struct {
 	keys       KeyProvider
 	authorizer ResolutionAuthorizer
 	random     io.Reader
+	pins       PinChecker
+}
+
+// SetPinChecker installs the check RetireVersion needs; without one,
+// RetireVersion refuses (fail closed).
+func (s *Service) SetPinChecker(p PinChecker) { s.pins = p }
+
+// RetireVersion retires one non-current version of a secret once nothing
+// pins it (ADR-064). Retired versions no longer resolve.
+func (s *Service) RetireVersion(ctx context.Context, actor domain.Principal, ref Ref) error {
+	if err := authorize(actor); err != nil {
+		return err
+	}
+	if ref.ID == "" || ref.Version == 0 || s.pins == nil {
+		return ErrInvalid
+	}
+	meta, err := s.repo.GetSecret(ctx, ref.ID)
+	if err != nil {
+		return err
+	}
+	if meta.RetiredAt != nil {
+		return ErrNotFound
+	}
+	if systemPurpose(meta.Purpose) {
+		return ErrInvalid
+	}
+	if ref.Version == meta.CurrentVersion {
+		return ErrConflict // rotate first; the newest version is the one new profiles use
+	}
+	pins, err := s.pins.SecretVersionPins(ctx, ref)
+	if err != nil {
+		return err
+	}
+	if len(pins) > 0 {
+		return fmt.Errorf("%w by %s", ErrVersionPinned, strings.Join(pins, ", "))
+	}
+	return s.repo.RetireSecretVersion(ctx, ref, actor.UserID)
 }
 
 func New(repo Repository, keys KeyProvider, authorizer ResolutionAuthorizer) (*Service, error) {

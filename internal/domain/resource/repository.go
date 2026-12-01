@@ -56,6 +56,44 @@ type OperationStore interface {
 	OperationTargetRepository
 }
 
+// OutputExpiry is the result of one retention sweep (ADR-066).
+type OutputExpiry struct {
+	Operations int
+	Targets    int
+}
+
+// OutputExpirer clears the stored output of finished Operations that ended
+// before cutoff, keeping state, exit codes and the Operation itself. It
+// handles at most limit Operations per call, records one audit event per
+// workspace, and is idempotent, so concurrent replicas are harmless.
+type OutputExpirer interface {
+	ExpireOperationOutput(ctx context.Context, cutoff time.Time, limit int) (OutputExpiry, error)
+}
+
+// OperationApprovalRepository records approval decisions (ADR-066).
+type OperationApprovalRepository interface {
+	// DecideOperationApproval stores a run already moved by Approve, Reject or
+	// ExpireApproval (compare-and-swap on expectedRevision) with its approval
+	// record and one audit event, in one transaction. The actor of the event
+	// is the context's; expiry has none.
+	DecideOperationApproval(ctx context.Context, op *Operation, expectedRevision uint64) error
+	// ListExpiredApprovals returns up to limit pending runs whose window closed before now.
+	ListExpiredApprovals(ctx context.Context, now time.Time, limit int) ([]OperationKey, error)
+}
+
+// OperationExport is the document `GET /operations/{id}/export` returns: the
+// finished Operation with its output as stored (ADR-066).
+type OperationExport struct {
+	ExportedAt time.Time  `json:"exportedAt"`
+	Operation  *Operation `json:"operation"`
+}
+
+// OperationExportRecorder appends the audit event of one export before the
+// data leaves the controller, so an export that cannot be recorded is refused.
+type OperationExportRecorder interface {
+	RecordOperationExport(ctx context.Context, workspaceID int, operationID ID, targets int) error
+}
+
 // DetachedTargetRepository persists detached-execution progress (AUDIT/10b
 // §1.3) with single-row writes, like OperationTargetRepository.
 type DetachedTargetRepository interface {

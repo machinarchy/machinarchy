@@ -285,6 +285,8 @@ func init() {
 		Primary: "No resources found."})
 	register(Message{ID: "secret.created", Kind: KindInfo,
 		Primary: "Secret \"{name}\" created: {id} (version {version})."})
+	register(Message{ID: "secret.version_retired", Kind: KindInfo,
+		Primary: "Secret version retired."})
 	register(Message{ID: "secret.retired", Kind: KindInfo,
 		Primary: "Secret retired."})
 	register(Message{ID: "auth.not_signed_in_server", Kind: KindInfo,

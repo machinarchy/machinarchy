@@ -46,10 +46,10 @@ func printList(command *cobra.Command, f *cli.Factory, document any, ids []strin
 	return printer.Table(headers, rows)
 }
 
-func newGetAgentTokensCommand(f *cli.Factory) *cobra.Command {
+func newHostsAgentTokensCommand(f *cli.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:     "agent-tokens",
-		Example: "  machinarchy get agent-tokens",
+		Example: "  machinarchy hosts agent-tokens",
 		Short:   "List agent enrolment tokens (never their secrets)",
 		Args:    cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {

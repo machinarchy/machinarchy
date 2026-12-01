@@ -2,7 +2,7 @@
 // agents (AUDIT M-10): an operator, a system account, the MACHINARCHY account
 // with JetStream and a signing key, and two users:
 //
-//   - controller: the agent gateway, with agentgateway.ControllerPermissions;
+//   - controller: the agent gateway, with nats.ControllerPermissions (internal/broker/nats);
 //   - bootstrap: the shared credential agents use before enrolment, with
 //     agentv1.BootstrapPermissions.
 //
@@ -31,7 +31,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
+	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
 )
 
 func main() {
@@ -86,7 +86,7 @@ func run(out, accountName string) error {
 		return err
 	}
 
-	controller := agentgateway.ControllerPermissions()
+	controller := natsbus.ControllerPermissions()
 	bootstrap := agentv1.BootstrapPermissions()
 	if err := s.user("controller", accountKey, signer, controller, true); err != nil {
 		return err
@@ -105,9 +105,9 @@ func run(out, accountName string) error {
 	s.files["nats-server.conf"] = []byte(serverConfig(operatorJWT, system, map[string]string{system: systemJWT, accountKey: accountJWT}))
 	s.files["machinarchy.env"] = []byte(strings.Join([]string{
 		"# machinarchy (agent gateway). Paths are relative to this directory; make them absolute.",
-		"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT=" + accountKey,
-		"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE=keys/account-signing.nk",
-		"MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE=controller.creds",
+		"MACHINARCHY_BROKER_NATS_ACCOUNT=" + accountKey,
+		"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE=keys/account-signing.nk",
+		"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE=controller.creds",
 		"",
 	}, "\n"))
 	s.files["agent.env"] = []byte("# every agent host (only until it has enrolled, and to recover an expired JWT)\n" +

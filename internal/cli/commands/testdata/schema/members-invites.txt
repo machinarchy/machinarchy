@@ -1,0 +1,8 @@
+$ array
+$[] object
+$[].createdAt string
+$[].email string
+$[].expiresAt string
+$[].id number
+$[].invitedBy string
+$[].role string

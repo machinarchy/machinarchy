@@ -78,6 +78,12 @@ type Client interface {
 	GetOperation(context.Context, string) (*Operation, error)
 	CancelOperation(context.Context, string) (*Operation, error)
 	TargetOutput(ctx context.Context, operationID, hostID, stream string, from int64) (*TargetOutput, error)
+	// ExportOperation returns the server's export document of a finished run
+	// as it came (ADR-066), so the file keeps every field the server sends.
+	ExportOperation(ctx context.Context, id string) (json.RawMessage, error)
+	// ApproveOperation and RejectOperation decide a run that waits for approval (ADR-066).
+	ApproveOperation(ctx context.Context, id string) (*Operation, error)
+	RejectOperation(ctx context.Context, id string) (*Operation, error)
 	ListOperations(context.Context, OperationQuery) (Page[OperationSummary], error)
 }
 
@@ -96,6 +102,7 @@ type ManagementClient interface {
 	RotateSecret(context.Context, string, uint64, string) (json.RawMessage, error)
 	RewrapSecrets(context.Context, string, int) (json.RawMessage, error)
 	DeleteSecret(context.Context, string) error
+	RetireSecretVersion(context.Context, string, uint64) error
 }
 
 // HTTPClient is an immutable, concurrency-safe client for the Machinarchy API.
@@ -312,30 +319,8 @@ func (c *HTTPClient) request(ctx context.Context, method, endpoint string, paylo
 // old server (no endpoint), an unreachable one or a compatible one keeps the
 // original error.
 func (c *HTTPClient) explainDecodeFailure(ctx context.Context, original error) error {
-	endpoint := c.baseURL.JoinPath("/api/v1/version")
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
-	if err != nil {
-		return original
-	}
-	request.Header.Set("Accept", "application/json")
-	request.Header.Set("User-Agent", c.userAgent)
-
-	response, err := c.http.Do(request)
-	if err != nil {
-		return original
-	}
-	defer func() { _ = response.Body.Close() }()
-	if response.StatusCode != http.StatusOK {
-		return original
-	}
-
-	var info struct {
-		Version string `json:"version"`
-		APIMin  *int   `json:"apiMin"`
-		APIMax  *int   `json:"apiMax"`
-	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxErrorBodyBytes))
-	if err != nil || json.Unmarshal(body, &info) != nil || info.APIMin == nil || info.APIMax == nil {
+	info, err := c.ServerVersion(ctx)
+	if err != nil || info.APIMin == nil || info.APIMax == nil {
 		return original
 	}
 	if *info.APIMax >= buildinfo.APIMin && *info.APIMin <= buildinfo.APIMax {
@@ -346,6 +331,47 @@ func (c *HTTPClient) explainDecodeFailure(ctx context.Context, original error) e
 		fmt.Errorf("incompatible server: this server speaks API version %s (release %s); this CLI supports %s",
 			apiRange(*info.APIMin, *info.APIMax), sanitiseVersion(info.Version), apiRange(buildinfo.APIMin, buildinfo.APIMax)),
 		"Use a CLI of the same release as the server, or update whichever is older (docs/cli/commands.md, section \"Supported servers\").")
+}
+
+// ServerVersion is the public /api/v1/version document. The range pointers are
+// nil when an older server did not report them.
+type ServerVersion struct {
+	Version string `json:"version"`
+	APIMin  *int   `json:"apiMin"`
+	APIMax  *int   `json:"apiMax"`
+}
+
+// ServerVersion asks the public version endpoint. It sends no credential. The
+// release string is sanitised for display.
+func (c *HTTPClient) ServerVersion(ctx context.Context) (*ServerVersion, error) {
+	endpoint := c.baseURL.JoinPath("/api/v1/version")
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Accept", "application/json")
+	request.Header.Set("User-Agent", c.userAgent)
+
+	response, err := c.http.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("server returned HTTP %d for the version endpoint", response.StatusCode)
+	}
+
+	var info ServerVersion
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxErrorBodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(body, &info); err != nil {
+		return nil, fmt.Errorf("decode the version document: %w", err)
+	}
+	info.Version = sanitiseVersion(info.Version)
+
+	return &info, nil
 }
 
 func apiRange(lo, hi int) string {
@@ -533,6 +559,9 @@ func (c *HTTPClient) RotateSecret(ctx context.Context, id string, expected uint6
 }
 func (c *HTTPClient) RewrapSecrets(ctx context.Context, oldKeyID string, batchSize int) (json.RawMessage, error) {
 	return c.raw(ctx, http.MethodPost, "/api/v1/secrets/rewrap", map[string]any{"oldKeyId": oldKeyID, "batchSize": batchSize})
+}
+func (c *HTTPClient) RetireSecretVersion(ctx context.Context, id string, version uint64) error {
+	return c.request(ctx, http.MethodDelete, "/api/v1/secrets/"+url.PathEscape(id)+"/versions/"+strconv.FormatUint(version, 10), nil, nil)
 }
 func (c *HTTPClient) DeleteSecret(ctx context.Context, id string) error {
 	return c.request(ctx, http.MethodDelete, "/api/v1/secrets/"+url.PathEscape(id), nil, nil)

@@ -30,7 +30,7 @@ export MACHINARCHY_TEST_POSTGRES_URL='postgres://user:password@localhost:5432/po
 go test ./internal/store/... -count=1
 ```
 
-Each test creates and drops its own schema, so the database may be shared, but use a disposable server. Set `MACHINARCHY_REQUIRE_POSTGRES_TESTS=1` to fail instead of skip when the URL is missing. The URL must use the `postgres://` form. GitHub Actions (`.github/workflows/ci.yml`) runs formatting, build, vet, and `go test -race` with a PostgreSQL service on every pull request.
+`TestRestoreExercise` (backup then restore, ADR-046) also needs `pg_dump` and `psql` (major version at least the server's) on `PATH` or in `MACHINARCHY_TEST_PG_BIN_DIR` for the PostgreSQL half. Each test creates and drops its own schema, so the database may be shared, but use a disposable server. Set `MACHINARCHY_REQUIRE_POSTGRES_TESTS=1` to fail instead of skip when the URL is missing. The URL must use the `postgres://` form. RabbitMQ tests (broker contract, `amqps`, agent end-to-end on `MACHINARCHY_BROKER_ENGINE=rabbitmq`) skip unless `MACHINARCHY_TEST_AMQP_URL` is set. Start a disposable broker with `docker run --rm -p 5672:5672 -p 15672:15672 -e RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS="-rabbit loopback_users []" rabbitmq:4-management`, then set `MACHINARCHY_TEST_AMQP_URL=amqp://guest:guest@127.0.0.1:5672/` and `MACHINARCHY_TEST_AMQP_MANAGEMENT_URL=http://127.0.0.1:15672` (each test then gets its own virtual host). `MACHINARCHY_REQUIRE_AMQP_TESTS=1` fails instead of skipping (ADR-065). GitHub Actions (`.github/workflows/ci.yml`) runs formatting, build, vet, and `go test -race` with PostgreSQL and RabbitMQ services on every pull request.
 
 Every store method that records an intent (a user or API action that changes inventory, access, configuration or secrets) or an Operation's outcome must record an audit event in the same transaction, with a contract test in `internal/store/contract_test.go` that checks the event. System-driven progress (a reconcile's status, an Operation starting, target transitions, launches, capability dispatch) is not audited: each event takes the workspace's audit-chain lock (AUDIT/20 F20-05; see "audit records intents and outcomes" in the contract tests). Never put credentials or token hashes in event details.
 
@@ -44,7 +44,7 @@ Set `MACHINARCHY_HA_LOG_DIR` to keep the process logs of a failed run.
 
 Install `golangci-lint` and the Swaggo CLI before using the corresponding targets. Do not commit credentials, local database files, generated binaries, or unreviewed generated API changes.
 
-`make smoke` builds the binaries and drives the CLI against a fresh monolith (`scripts/smoke.sh`). After changing a route, run `make api-docs`; a test fails if the generated spec misses a registered route.
+`make smoke` builds the binaries and drives the CLI against a fresh monolith (`scripts/smoke.sh`). `make checksums` builds release binaries and writes `bin/checksums.txt`; `scripts/release/checksums_test.sh` tests the script. After changing a route, run `make api-docs`; a test fails if the generated spec misses a registered route.
 
 ## API and security guidelines
 

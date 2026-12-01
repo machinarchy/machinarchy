@@ -11,6 +11,9 @@ import (
 type AccessClient interface {
 	CreateAccessProfile(ctx context.Context, input AccessProfileInput) (*AccessProfile, error)
 	DeleteAccessProfile(ctx context.Context, id string) error
+	// RotateAccessProfileCredential pins the profile to another version of its
+	// secret (0 = newest not retired) and returns the new revision (ADR-064).
+	RotateAccessProfileCredential(ctx context.Context, id string, expectedRevision, secretVersion uint64) (*AccessProfileRotation, error)
 	CreateAPIToken(ctx context.Context, name, role string, expiresInHours int) (*IssuedToken, error)
 	ListAPITokens(ctx context.Context) ([]Token, error)
 	RevokeAPIToken(ctx context.Context, id string) error
@@ -76,6 +79,21 @@ func (c *HTTPClient) CreateAccessProfile(ctx context.Context, input AccessProfil
 		return nil, err
 	}
 	return &profile, nil
+}
+
+// AccessProfileRotation is the new Access Profile revision a rotation made.
+type AccessProfileRotation struct {
+	Revision uint64         `json:"revision" yaml:"revision"`
+	Spec     map[string]any `json:"spec,omitempty" yaml:"spec,omitempty"`
+}
+
+func (c *HTTPClient) RotateAccessProfileCredential(ctx context.Context, id string, expectedRevision, secretVersion uint64) (*AccessProfileRotation, error) {
+	var out AccessProfileRotation
+	body := map[string]any{"expectedRevision": expectedRevision, "secretVersion": secretVersion}
+	if err := c.request(ctx, http.MethodPost, managedPath("access-profiles", id, "rotate-credential"), body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 func (c *HTTPClient) DeleteAccessProfile(ctx context.Context, id string) error {

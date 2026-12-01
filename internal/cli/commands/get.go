@@ -9,24 +9,10 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/spf13/cobra"
 )
 
 // maxListPages bounds how many pages a command follows (500 items each).
 const maxListPages = 200
-
-// NewGetCommand registers the one remaining read command: agent-tokens (the source of the agent ID that
-// `hosts revoke-agent` needs until the server reports it per host, C-09).
-func NewGetCommand(factory *cli.Factory) *cobra.Command {
-	command := &cobra.Command{
-		Use:     "get",
-		Short:   "Display one or more resources",
-		Args:    cobra.NoArgs,
-		Example: "  machinarchy get agent-tokens",
-	}
-	command.AddCommand(newGetAgentTokensCommand(factory))
-	return command
-}
 
 // collect follows nextCursor until the last page.
 func collect[T any](fetch func(cursor string) (api.Page[T], error)) ([]T, error) {

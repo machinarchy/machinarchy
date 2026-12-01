@@ -1,5 +1,358 @@
 # ChangeLogAI
 
+## 2026-12-01 — Fix RabbitMQ CI service: loopback_users
+
+- **Changed:** `.github/workflows/ci.yml` sets `-rabbit loopback_users []` instead of `none`. With `none` the broker passes an atom where a list is expected, so the management API crashed (`lists:member(<<"guest">>, none)`) and every `PUT /api/vhosts/...` returned 500, failing `TestAgentEnrolsAndRunsCapabilitiesOnRabbitMQ` in CI.
+- **Reverted:** the 5xx retry in `rabbitmqtest.go` (35ed846) was based on a wrong readiness theory and is removed.
+- **Checks run:** reproduced locally with `rabbitmq:4.1-management-alpine`: `none` gives 500, `[]` gives 201 (vhost) and 204 (permissions). CI run not yet seen; e2e not run locally.
+
+## 2026-12-01 — Merge main (0.0.5) into ai/p19-config-leftovers
+
+- **Merged:** `origin/main` (release 0.0.5, squash of earlier phase work) with `-X ours` for conflicting hunks: main's squash predates this branch's later work, so the branch version was kept in 22 conflicting files. Only main's `CHANGELOG.md` and release manifest changes were taken.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test -race ./...`: pass. e2e, PostgreSQL contract, `test/ha` not run.
+
+## 2026-12-01 — Owner decisions on the architecture review (docs only; branch docs/product-vision)
+
+- **Decided:** Option B accepted; CM first on Linux amd64/arm64; broker code kept as an optional `broker` delivery engine with `database` as default; no legacy API shapes; schema rebuilt freely during development.
+- **Updated:** `docs/architecture-review-cm.md` (status, summary, Option B delivery port, R3/R5, ADR list, risks, §10 decisions, new §11 comparison with today and with Kubernetes); `docs/product-vision.md` (stage R accepted, R3/R5, D6, D8, A4).
+- **Also:** six more Option B risks added to review §9 (coarse sudo privilege, devices that cannot run the executor, host-side visibility, engine starvation, `LISTEN/NOTIFY` with PgBouncer, JSON task inputs).
+- **Also:** review F15 (SSH I/O inside the Host reconcile step, shared 4-worker queue); design and R2/R4 updated: per-controller queues and limits, no remote I/O in controllers (Host checks become dispatcher probes), per-class dispatcher slots, import and starvation tests.
+- **Also:** executor upload risk in review §9 updated with measured sizes of the current agent build (12.7 MB raw, 5.0 MB gzip, 3.8 MB xz; `gzip`/`xz` on the existing `bin/machinarchy-agent`) and concrete mitigations.
+- **Also:** ADR-067 marked Accepted (owner, 2026-12-01); product-vision status and ROADMAP pointer updated to match.
+- **Checks run:** none (docs only).
+
+## 2026-12-01 — Architecture review for the CM direction (docs only; branch docs/product-vision)
+
+- **Why:** owner asked for a full architecture review and 2–3 target architectures for configuration management, choosing the best long-term option rather than the fastest.
+- **Added:** `docs/architecture-review-cm.md`: strengths to keep; findings F1–F14 (two scheduling engines; operation worker with three executors; kind-specific Operation model, with approval applied to Run but not Capability; no SSH/agent parity while `runner.sh` already ships shell code to hosts; broker duplicating database durability; ADR-059 drift: per-agent NATS JWTs still issued and agent NATS subjects still served; Host-specific engine resync; Agent type living in the gateway; two audit trails; mixed time/JSON storage; one large managed service; 200-target cap; conflicting verification claims; minor layering). Options A (extend), B (one executor, task model, one engine, no broker; recommended), C (agent-first pull). Migration stage R1–R7 and ADR list. `docs/product-vision.md`: stage R added (conditional on accepting Option B); C1 links the review.
+- **Checks run:** none (docs only; no Go toolchain on the review machine). Findings are from reading code, schema and ADRs; not verified by running tests.
+
+## 2026-12-01 — Proposed product vision and CM direction (docs only; branch docs/product-vision)
+
+- **Why:** a generic feature roadmap (stack `tmp/feature-roadmap.md`) proposed a configuration-management direction but ignored shipped work and conflicted with ADRs on brokers, HA and SSH/agent parity.
+- **Added (proposals, nothing implemented):** `docs/product-vision.md` (baseline table of shipped/partial/missing capabilities, principles, decisions D1–D10, 44 small phases (A1–H8, plus E6+ item types) grouped in stages A–I, each with one exit check; an appendix maps all 128 checklist items and every section of the draft to a phase or to shipped work); `docs/adr/ADR-067-configuration-management-direction.md` (status Proposed); ADR index row; a pointer at the top of `docs/ROADMAP.md`.
+- **Noted for Phase 0 (not fixed here):** doc contradictions in `architecture.md` (agent "not integrated"), `ROADMAP.md` (signup workspace, ADR-040 risk row, Phase 7), ADR index (ADR-046 status), stack README (protocol module location); stray branch `$`.
+- **Checks run:** none (docs only; Go not available on the review machine). Link checker and `make fmt` not run.
+
+## 2026-12-01 — Config leftovers: parse vs validate (19.1; branch ai/p19-config-leftovers)
+
+- **Why:** audit anchor, run approval, run output retention and SSH target policy still mixed reading with rules in one loader (left out of 17.2).
+- **Implemented:** `AuditAnchorConfig` gets `WithDefaults()` and `Validate(environment)`; `loadAuditAnchor` only reads. Run approval and run output retention split into `parseX` + `validateX`; `loadX` composes them. New `TestAuditAnchorConfigValidate`. Env names, defaults and error messages unchanged.
+- **Deviations:** (1) `loadSSHTargetPolicy` unchanged: it only parses (CIDRs, ports), nothing separate to validate. (2) With several invalid settings at once, parse errors now come before rule errors, so a different one may be reported first (single-error cases identical). (3) Audit anchor: for the http sink the token file is read before the URL is checked.
+- **Checks run:** `make fmt`, `go build ./...`, `go vet ./internal/config/...`, `golangci-lint run ./internal/config/...`, `go test -race ./...`: pass. e2e, PostgreSQL contract not run.
+
+## 2026-12-01 — Re-sync ROADMAP status lines (18.1; branch ai/p18-roadmap-sync)
+
+- **Why:** `docs/ROADMAP.md` (synced 2026-11-28) still called `test/ha` broken and listed benchmarks, output retention/export and the approval step as open.
+- **Implemented (docs only):** Phase 4, 5 and 6 status lines and the sync date updated from ChangeLogAI entries for 13.2, 13.3, 14.1-14.5, 15.2, 15.5-15.7. Each claim traced to a changelog entry; code not re-read. `docs/architecture.md` has no config-package description, so it is unchanged.
+- **Still open (stated in the docs):** failed-login audit for unknown users, real-host/PostgreSQL benchmarks, measured RPO/RTO.
+- **Checks run:** `make fmt`. Link checker not run.
+
+## 2026-12-01 — Config defaults and validation on each sub-struct (17.2; branch ai/p17-config-restructure)
+
+- **Why:** `loadWithGetter` mixed reading, defaults and rules for every area. Owner direction 2026-11-28: each sub-struct owns its own, no behavior change.
+- **Implemented:** `DatabaseConfig`, `HTTPConfig`, `BrokerConfig` (+ `NATSConfig`, `RabbitMQConfig`), `AgentGatewayConfig`, `MailConfig` and `BootstrapAdminConfig` each have a loader, `WithDefaults()` and `Validate(...)`. `loadWithGetter` composes them and runs the cross-field checks (environment-dependent rules take the `Environment`). Env names, defaults and error messages are unchanged; `validate_test.go` adds one `Validate` table test per sub-struct.
+- **Deviations:** (1) when several settings in one area are invalid at once, parse errors now come before range/rule errors, so a different one of them may be reported first (single-error cases are identical). (2) `agentgateway_test.go` called the removed `loadAgentGRPC`; it now calls `readAgentGRPC` + `validateGRPC` (same assertion). (3) `HTTPConfig.Validate` judges values as given (0 is out of range); it is not defaulted first.
+- **Checks run:** `make fmt`, `go build ./...`, `go vet`, `golangci-lint run ./internal/config/...`, `go test -race ./...` (all packages): pass. e2e, PostgreSQL contract, `test/ha` not run.
+
+## 2026-12-01 — Split `internal/config` into domain files (17.1; branch ai/p17-config-restructure)
+
+- **Why:** `config.go` had grown to 1264 lines. Owner direction 2026-11-28: one package, domain files. Phase 16 (decision only, needs measurement) was left pending; owner said "start", so 17.1 ran next.
+- **Implemented:** pure move, no logic change: `config.go` (Config, Environment, Load*), `database.go`, `http.go`, `broker.go`, `agentgateway.go`, `mail.go`, `bootstrapadmin.go`, `sshpolicy.go`, `cli.go`, `parse.go`. `config_test.go` split to match (`*_test.go` per domain). Same 27 top-level tests, unchanged bodies. Declarations were moved by AST; imports fixed with goimports.
+- **Not done / limits:** 17.2 (per-struct `WithDefaults`/`Validate`) not started.
+- **Checks run:** `make fmt`, `go build ./...`, `go vet ./internal/config`, `go test -race ./internal/config/... ./internal/bootstrap/...`: pass. Full suite, e2e not run.
+
+## 2026-12-01 — Server version in `machinarchy version` (15.7; branch ai/p15-workspace-cli-followups)
+
+- **Why:** operators could not see which server release they talk to without a failed command. Owner approved 15.7 ("start"); no new API was needed, the public `GET /api/v1/version` already exists.
+- **Implemented:** `machinarchy version --remote` adds `server:` and `api:` lines (and a `server` object in JSON/YAML). `api.HTTPClient.ServerVersion` reads the endpoint without a credential and sanitises the release string; the C-11 decode-failure explanation now reuses it. Plain `version` is unchanged: no network, no config file. Tests: `TestVersionRemote` (text, JSON, no credential sent, control characters stripped, failure without a server). `docs/cli/commands.md` updated.
+- **Not done / limits:** `--remote` needs a saved server or `--server` and, because the shared client validates a token, a credential; it is opt-in rather than default so offline use keeps working. Clients other than the real HTTP one report an error.
+- **Checks run:** `go vet`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e, PostgreSQL not run.
+
+## 2026-12-01 — `-o name` output (15.6; branch ai/p15-workspace-cli-followups)
+
+- **Why:** kubectl-style one-ID-per-line output for scripts. Checked overlap with `-q` first: they are the same behavior, so `-o name` is an alias, not a second implementation.
+- **Implemented:** `-o name` / `MACHINARCHY_OUTPUT=name` is accepted; `Store.Quiet()` is true for `--quiet` or `-o name`, so every list that prints IDs under `-q` prints them under `-o name`. `ParseFormat("name")` returns the table format. `-o` help and the unsupported-format error now list `name`. Tests: config (`-o name` is quiet, `-o json` is not), `ParseFormat`, `tokens` and `hosts --status` (`-o name` equals `-q`). `docs/cli/commands.md` updated.
+- **Not done / limits:** no new per-command ID support; commands that print no IDs under `-q` treat `-o name` the same (status output suppressed, no error). `-o name` is not checked against `MACHINARCHY_OUTPUT` values in docs other than `commands.md`.
+- **Checks run:** `go vet ./internal/cli/...`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e, PostgreSQL not run.
+
+## 2026-12-01 — List `completion` in root help (15.5; branch ai/p15-workspace-cli-followups)
+
+- **Why:** CLI comparison with kubectl, gh and docker, which all list `completion`. It was hidden; only the help footer pointed to it. Owner approved.
+- **Implemented:** `completion` is listed under Advanced in `machinarchy --help` (cobra `HiddenDefaultCmd` removed, completion command put in the `advanced` group). Behavior of the command is unchanged. `TestHelpLayout` asserts it is listed; `docs/cli/commands.md` and `docs/cli/spec/02-commands.md` updated.
+- **Not done / limits:** root help now lists 15 commands again (14 after 15.4, plus `completion`); the spec target of 10 stays unenforced.
+- **Checks run:** `go vet ./internal/cli/...`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e not run.
+
+## 2026-12-01 — Move `get agent-tokens` to `hosts agent-tokens` (15.4; branch ai/p15-workspace-cli-followups)
+
+- **Why:** CLI comparison with kubectl/gh. `get` had one subcommand and invited `get hosts`-style guesses; the command exists only to find the agent ID for `hosts revoke-agent`, so it belongs under `hosts`. Owner approved.
+- **Implemented:** `machinarchy hosts agent-tokens` (owner-only, same output and API call); top-level `get` removed (14 commands in `--help`); `get agent-tokens` is refused with the usual "was removed" message naming `machinarchy hosts agent-tokens` (exit 2, nothing sent). Hints in `hosts revoke-agent` errors, `docs/cli/commands.md` and `docs/cli/configuration.md` updated; tests moved/extended (owner-session check, removed-form, command tree). Historical spec/notes files still mention `get agent-tokens`.
+- **Not done / limits:** no API change; steps 15.5 (list `completion` in help) and 15.6 (`-o name`) are planned, not implemented.
+- **Checks run:** `go vet ./internal/cli/...`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/...`: pass. Full suite, e2e, PostgreSQL not run.
+
+## 2026-12-01 — Revert hiding of operator commands; keep all commands listed (15.3; branch ai/p15-workspace-cli-followups)
+
+- **Why:** step 15.3. Commit 88c429c hid `get`, `runtime-config`, `secret` and `version` from root `--help` to approach the spec target of 10. Owner reversed it: kubectl lists everything in groups, the runbook and `access remove` send operators to `secret`, and the 10-command target was arbitrary with no A-01 evidence behind it.
+- **Implemented:** 88c429c reverted; root `--help` lists all 15 commands in the four groups again. `docs/cli/spec/M6-notes.md` records that the target of 10 is not enforced and any cut waits for the human A-01 result.
+- **Not done / limits:** A-01 human beginner test still not recorded. No command was removed or hidden.
+- **Checks run:** `go test -race ./internal/cli/...`, vet, lint (see below); full suite, e2e, PostgreSQL not run.
+
+## 2026-12-01 — Output schema goldens for members, audit and hosts check (15.2; branch ai/p15-workspace-cli-followups)
+
+- **Why:** step 15.2 (split from the command cut by the owner). N-01/N-02 already had schema goldens for hosts, envs, access, tokens, whoami, run, home and version; commands added later had none.
+- **Implemented:** tests only. `TestOutputSchemas` now also covers `members`, `members invites`, `audit`, `audit verify` and `hosts check` in `-o json` and `-o yaml` (key paths and types; keys may be added, never removed or retyped), with byte-stability (N-02) for `hosts check`. Goldens in `internal/cli/commands/testdata/schema/`. No product code change.
+- **Not done / limits:** time-stamped or map-ordered outputs (members, invites, audit) check shape only, not byte stability; other `-o` commands (`hosts import`, `run approve`, `secrets`/management documents, `audit prune`) still have no golden. The CLI top-level command cut is now step 15.3 and stays blocked on owner-run A-01.
+- **Checks run:** `go vet ./internal/cli/...`, `go test -race -count=1 ./internal/cli/...`, `golangci-lint run ./internal/cli/commands/...`: pass. Full suite, e2e, PostgreSQL not run.
+
+## 2026-12-01 — Drop legacy workspace consolidation (15.1; branch ai/p15-workspace-cli-followups)
+
+- **Why:** step 15.1 planned a path to consolidate legacy per-account workspaces. `docs/SECURITY.md` says pre-baseline databases are refused at startup and migrations are a single baseline plus 000002-000008, so no supported database can hold them. Owner confirmed dropping it.
+- **Implemented:** docs only. `docs/ROADMAP.md` (workspace paragraph, Phase 1 and Phase 4 status, risk-table row) no longer lists consolidation as open work. No code change.
+- **Also:** `docs/ROADMAP.md` tenancy paragraph now states the owner direction that the default workspace stays and adding more workspaces is a planned later feature (not implemented, not in the current plan).
+- **Checks run:** none applicable (docs only; link checker not run).
+
+## 2026-12-01 — Checksum manifest script and make target (14.5; branch ai/p14-scale-operations)
+
+- **Why:** step 14.5 / ROADMAP Ph5 artifact integrity. The release workflow already wrote `checksums.txt` and the README already documented verification; the manifest logic was inline and untested.
+- **Implemented:** `scripts/release/checksums.sh DIR` (sha256sum or shasum): lists regular `machinarchy-*` files only (skips symlink aliases and `checksums.txt`), sorted, refuses an empty directory or an empty binary, writes atomically and verifies the result. `make checksums` (release build, then `bin/checksums.txt`). `release.yml` now calls the script after the build step. `scripts/release/checksums_test.sh` covers listing, sorting, rerun, tamper detection and refusals. README and CONTRIBUTING note it.
+- **Limits:** the release workflow change was not executed (needs a real release); agent binaries are published by the agent repository, outside this repo; no signing beyond the existing GitHub attestation.
+- **Checks run:** `scripts/release/checksums_test.sh`, `shellcheck`, `make checksums` (see below).
+
+## 2026-12-01 — Backup/restore exercise, recovery objectives, profiles, SLOs, metrics review (14.4; branch ai/p14-scale-operations)
+
+- **Why:** step 14.4 and the acceptance carried from 11.5: ADR-046/ADR-022 required a recorded restore exercise and published RPO/RTO; none existed.
+- **Implemented:** `internal/store/restore_exercise_test.go` (`TestRestoreExercise`): populates audit events, a canary secret and delivered plus pending outbox events; backs up (SQLite `VACUUM INTO`; PostgreSQL `pg_dump` and `psql` into a second schema); opens the restored copy and checks schema acceptance, audit chain validity with the same head and count, canary decryption (and failure with a different key), and outbox replay (only the undelivered event is claimable). No product code changed.
+- **Docs:** `docs/operations.md` new sections: Backup and restore (what to back up, SQLite and PostgreSQL procedures, post-restore checklist), Recovery objectives (RPO/RTO per mode), Deployment profiles, Service objectives, Metrics cardinality (review of every metric vector: all labels bounded, no identifiers); `docs/runbook.md` "After restoring a backup"; `CONTRIBUTING.md` tool note.
+- **Limits:** RPO/RTO are targets set by the operator's backup schedule, not measured on production-size data; Operation uncertainty after a restore is documented (lease expiry) but not exercised by this test; no backup-age metric or alert exists (the application does not know when backups run); CI may lack `pg_dump`, so the PostgreSQL half may skip there (not verified).
+- **Checks run:** `go vet ./internal/store/`; `go test -run TestRestoreExercise` on SQLite and on PostgreSQL 15 (Docker, `pg_dump` 15.1, `MACHINARCHY_REQUIRE_POSTGRES_TESTS=1`): pass.
+- **Not run:** PostgreSQL 16 (CI version; local `pg_dump` is 15), the CI workflow, restore at production data sizes.
+
+## 2026-12-01 — Approval step for broad or destructive runs (14.2, part 3; ADR-066; branch ai/p14-scale-operations)
+
+- **Why:** last part of step 14.2: some runs should need a second person. Owner approved ("approval") with the ADR's defaults: owner-only `runs:approve`, 1h TTL, off by default.
+- **Implemented:** `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` / `_PROGRAMS` / `_TTL` (`internal/config/run_approval.go`; with no rule set nothing changes). Runs that match are stored in the new state `PendingApproval`, which the worker never reads (it only scans `Queued`). Migration 000008: PostgreSQL widens the state CHECK; SQLite rebuilds `operations` (children copied to temp tables and restored in the same transaction, verified on a populated database: rows, cascade and FK check intact); new table `operation_approvals`. `POST /operations/{id}/approve|reject` (owner-only `runs:approve`; the initiator is refused, even an owner; wrong state or closed window answer 409, a late approval cancels instead of approving). Compare-and-swap on the revision so a run is decided once and loses to a concurrent cancel. Audit events `operation.approved|rejected|approval_expired` in the same transaction; creation event carries `approval=required`. Worker sweep every 30 s cancels runs past their window. A host with a pending run cannot be deleted. CLI: `run ID --approve|--reject` (shows command and hosts, confirms), a held `run` prints the ID (`-q`), does not watch and exits 10. Swagger, `docs/operations.md`, `docs/cli/commands.md`, ADR-066 (now fully implemented).
+- **Limits:** agent capability runs are not held; the policy is bootstrap configuration (restart to change); no notification of waiting runs; one approver is enough.
+- **Checks run:** `go test -race` for `internal/domain/...`, `internal/config`, `internal/service` (`run_approval_test.go`: policy, queue invisibility, wrong roles, self-approval, cross-workspace, double decision, rejection, expiry, late approval), `internal/cli/...` (approve/reject/held-run/usage tests); `go test ./internal/store/...` on SQLite and PostgreSQL 16 (Docker) with the new `operation approval` contract test and migration count; swagger route test; `golangci-lint`, `go vet`.
+- **Also fixed:** `internal/bootstrap/authz_matrix_test.go` lacked entries for the export route of the previous step (it failed until now) and the two new routes: export is `writers`, approve/reject are `ownerOnly`.
+- **Full suite:** `go test -race ./...` and `golangci-lint run ./...` pass (SQLite; PostgreSQL only for `internal/store`).
+- **Not run:** e2e, PostgreSQL for the HTTP matrix, a real controller expiring a run end to end (expiry is covered at service/store level).
+
+## 2026-12-01 — Run export (14.2, part 2; ADR-066; branch ai/p14-scale-operations)
+
+- **Why:** retention clears old output permanently, so owners need a supported way to save a run first.
+- **Implemented:** `GET /api/v1/managed/operations/{id}/export` (finished runs only, 409 otherwise; needs `runs:execute`, as the output endpoint does) returns `{exportedAt, operation}`; the service records an `operation.exported` audit event (target count, no output) before returning, and refuses when it cannot record. CLI `machinarchy run ID --export FILE|-` (`--force` to replace): new file mode 0600, never overwrites without `--force`, no file left when the server refuses. Swagger regenerated; `docs/cli/commands.md`, `docs/operations.md`, ADR-066 implementation note.
+- **Deviations from the ADR text:** JSON only (no NDJSON); `run ID --export` instead of a `run export` subcommand; no `truncated` field beyond what the stored output already carries.
+- **Planned, not implemented:** the `runs:approve` approval step (14.2 part 3).
+- **Checks run:** `go test -race` for `internal/service` (new `TestExportOperation`: queued run, reader, no-workspace and cross-workspace refusals, audit event without output), `internal/cli/...` (new export tests: 0600 file, no overwrite, `--force`, `-`, server refusal leaves no file, usage errors), `internal/transport/...` incl. the swagger route check; `golangci-lint`, `go vet`.
+- **Not run:** PostgreSQL for the export audit path (same code as the retention audit, covered there), full suite, e2e, a real server round trip.
+
+## 2026-12-01 — Run output retention (14.2, part 1; ADR-066 accepted; branch ai/p14-scale-operations)
+
+- **Why:** run output (can hold secrets a command printed) was kept forever. Owner approved ADR-066 ("start") with the proposed defaults and a split: retention and export first, approval later.
+- **Implemented:** `MACHINARCHY_RUN_OUTPUT_RETENTION` (min 24h, 0/empty = off; `internal/config/run_output.go`); migration 000007 (SQLite, PostgreSQL) adds `operation_targets.output_expired`; `Store.ExpireOperationOutput` clears `output`/`live` of finished Operations older than the cutoff, keeping state, exit code, error class and the Operation, and chains one `operation.output_expired` audit event per workspace (counts and cutoff only); `OperationTarget.outputExpired` in API JSON; `internal/outputretention` sweeper (10 min, batches of 100, metrics `machinarchy_run_output_swept_total` / `_sweep_failures_total`) started with the Control Manager workers; `docs/operations.md`; ADR-066 status and README row.
+- **Deviation from the ADR text:** argument (`spec`) clearing was left out; only output is cleared. Retention is not reachable from the CLI (configuration only, as decided).
+- **Planned, not implemented:** export endpoint/CLI and the `runs:approve` approval step (14.2 parts 2 and 3).
+- **Checks run:** `go test -race` for `internal/config`, `internal/outputretention`, `internal/bootstrap`; `go test ./internal/store/...` against SQLite and PostgreSQL 16 (Docker) including the new contract test `operation output expiry`; `golangci-lint run` on touched packages (0 issues); `go vet ./...`.
+- **Not run:** full suite, e2e, a real controller sweep end to end.
+
+## 2026-12-01 — ADR-066 proposed: run output retention, export and approval (14.2, first half; branch ai/p14-scale-operations)
+
+- **Why:** step 14.2 requires the ADR (Proposed) before code, as decided in 11.6.
+- **Implemented (docs only):** `docs/adr/ADR-066-run-output-retention-export-and-approval.md` and its `docs/adr/README.md` row. Proposes configuration-only output expiry that keeps run history, an audited `export` endpoint and CLI, and a `PendingApproval` state with a `runs:approve` second-person gate, all off by default. Four open questions for the owner are listed in the ADR.
+- **Not implemented:** no code, API, migration or CLI change. Retention, export and approval are planned only and need owner approval of the ADR first.
+- **Checks run:** none applicable (docs only); link checker not run.
+
+## 2026-12-01 — 100-host fleet benchmarks (14.1; branch ai/p14-scale-operations)
+
+- **Why:** ROADMAP Ph2/4/5 and the risk table assert a 100-host scale target with no recorded evidence.
+- **Implemented (test code only, no behavior change):** `test/bench/fleet_test.go`, `BenchmarkFleet100/{import,list,check,execute}`: real SQLite stores, services and operation worker; fake SSH connector and host checker (no network time). Reports p50/p95/p99, heap in use and goroutines. Run: `go test -run '^$' -bench Fleet100 -benchtime 30x ./test/bench/`.
+- **Baseline (30 iterations, Intel i7-9750H 12 threads, macOS, Go 1.27, SQLite):** import 100 hosts p50 90 ms / p95 104 ms; list 100 hosts p50 1.4 ms / p99 2.1 ms; check (per host, 10 parallel) p50 0.55 ms / p95 2.0 ms / p99 3.1 ms; execute 100 targets (concurrency 10, 4 workers) p50 499 ms / p95 539 ms / p99 626 ms. Heap 2.5-3 MiB, 4-9 goroutines after each run, no growth. Execute is dominated by the worker's 500 ms queue scan interval, not per-target cost. The 30-sample run-level p95/p99 are rough.
+- **Checks run:** `go vet ./test/bench/`, `golangci-lint run ./test/bench/...` (0 issues), benchmark runs at 5x and 30x, and with `-race` at 1x (no races).
+- **Not run:** PostgreSQL, real SSH or agent hosts (remote latency is not measured), full suite. The benchmark makes no claim above 100 hosts.
+
+## 2026-12-01 — Tests for `pkg/crypto` and `internal/sessionkey` (13.4; branch ai/p13-test-coverage-ci)
+
+- **Why:** `go test -cover ./...` showed both packages with no tests (AUDIT/03 Q-14); they sit on trust boundaries (secret encryption, session-token verification).
+- **Implemented (test code only, no behavior change):** `pkg/crypto/crypto_test.go` (AES-GCM round trips, AAD binding, wrong key, tampering, short and bad-base64 payloads, key-length rejection, nonce freshness, `DeriveKey` determinism, domain separation and input checks); `internal/sessionkey/sessionkey_test.go` (secret validation, key id, sign/parse, rotation with previous keys and dropped keys, rejection of wrong issuer, missing/expired/future/too-old/over-long times, missing claims, forged signature, missing or unknown `kid`, `alg=none`, HS512).
+- **Coverage:** `pkg/crypto` 82.8%, `internal/sessionkey` 97.7%.
+- **Checks run:** `go test -race -cover` and `go vet` on both packages; `golangci-lint run` on both (0 issues).
+- **Not run:** full suite, e2e. Other 0% packages (`telemetry`, `buildinfo`, `store/accounts`, `store/agents`, `store/postgres` own-package coverage, `cmd/*`) are not covered by this step; `store/*` is exercised through other packages' tests.
+
+## 2026-12-01 — `test/ha` harness starts agents through the gateway (13.3 = 10.4; branch ai/p13-test-coverage-ci)
+
+- **Why:** the harness used removed `MACHINARCHY_AGENT_NATS_*` settings (ADR-059), so `test/ha` could not pass. Owner lifted the 10.4 hold ("start", 2026-12-01).
+- **Implemented (test code only):** each Control Manager gets its own `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR`; a TCP `grpcBalancer` spreads agent gateway connections over them and skips a dead replica; agents use `MACHINARCHY_AGENT_SERVER_URL` (plus enrolment token, controller key, state file); dropped `MACHINARCHY_AGENT_NAME` (rejected by the agent) and the NATS bootstrap credentials. `partition NATS` adapted: agent streams stay on the replica they connected to, so after earlier scenarios cm-1 may have no agents and answer no renewals; the post-heal check is now "cm-1 ready again" instead of "cm-1 answering agents again". Operations during and after the cut are still asserted. Comments in `gatewaysShareTraffic` updated (balancer, not NATS queue group).
+- **Checks run:** `go vet ./test/ha/`, `gofmt -l test/ha` (clean), `MACHINARCHY_HA=1 go test -count=1 -v -timeout 40m ./test/ha/` — all 8 scenarios PASS (537s; Docker PostgreSQL 16).
+- **Not run:** CI wiring (out of scope), full suite. No product bugs found.
+
+## 2026-11-28 — RabbitMQ in CI, amqps and end-to-end tests (13.2; branch ai/p13-test-coverage-ci)
+
+- **Why:** step 13.2 under ADR-065 (approved 2026-11-28): RabbitMQ was never exercised in CI or end to end.
+- **Implemented:** `rabbitmq` service in `.github/workflows/ci.yml` with `MACHINARCHY_TEST_AMQP_URL`, `MACHINARCHY_TEST_AMQP_MANAGEMENT_URL`, `MACHINARCHY_REQUIRE_AMQP_TESTS=1`; new `internal/broker/rabbitmq/rabbitmqtest` (per-test vhost, skip or fail when no broker); broker contract uses it; `internal/bootstrap/rabbitmq_tls_test.go` (live `amqps` through an in-process TLS proxy: trusted CA carries a message, other CA and system roots are refused); `test/e2e/agent_test.go` runs the agent scenario on NATS and on RabbitMQ (`TestAgentEnrolsAndRunsCapabilitiesOnRabbitMQ`). Docs: ADR-065 Accepted, ADR-062 limits, `docs/adr/README.md`, `docs/ROADMAP.md`, `CONTRIBUTING.md`. No product behavior change.
+- **Checks run:** against a local `rabbitmq:4-management` container: `go test -race` of `internal/broker/rabbitmq/...`, `TestRabbitMQOverTLS`, and all of `test/e2e` (NATS, RabbitMQ and rotation tests) pass; `go build ./...`; `golangci-lint run` on broker, bootstrap and test packages.
+- **Not run:** the GitHub Actions workflow itself (the image tag exists and pulls; the health check is untested in CI), full suite, test/ha.
+- **Known limitation:** TLS is terminated by a test proxy, not by RabbitMQ itself; broker restart, clustering and load are untested.
+
+## 2026-11-28 — ADR-065 proposed: RabbitMQ CI policy (13.2, first half; branch ai/p13-test-coverage-ci)
+
+- **Why:** step 13.2 requires the ADR (Proposed) before wiring RabbitMQ into CI and e2e.
+- **Changed:** `docs/adr/ADR-065-rabbitmq-ci-policy.md` (new), `docs/adr/README.md`. Docs only; no CI or code change yet.
+- **Planned, not implemented:** RabbitMQ service in `ci.yml`, required AMQP contract, e2e on rabbitmq, live `amqps` test. Owner approval of the ADR is needed first.
+- **Checks run:** none applicable (no link checker).
+
+## 2026-11-28 — PostgreSQL run of the 13.1 denial-path tests (branch ai/p13-test-coverage-ci)
+
+- **Why:** close the PostgreSQL gap left by 13.1. No code change; changelog only.
+- **Checks run:** against a throwaway `postgres:16` Docker container with `MACHINARCHY_TEST_POSTGRES_URL` set: `go test -race -count=1 ./internal/bootstrap/...` pass; the postgres subtests of `TestCredentialDenialPaths` and `TestSharedInventoryAcrossAccounts` ran (not skipped) and passed; `go test ./internal/store/...` pass.
+- **Not run:** full suite, test/e2e, test/ha.
+
+## 2026-11-28 — HTTP denial-path and shared-inventory tests on both engines (13.1; branch ai/p13-test-coverage-ci)
+
+- **Why:** step 13.1; the route authorization matrix ran on SQLite only, and invalid-credential and multi-account behavior had no HTTP-level test.
+- **Changed (tests only, no product behavior change):** `internal/bootstrap/engine_test.go` (engine-parametrized fixture: SQLite always, PostgreSQL in an isolated schema when `MACHINARCHY_TEST_POSTGRES_URL` is set; `MACHINARCHY_REQUIRE_POSTGRES_TESTS` fails instead of skipping), `authz_matrix_test.go` (matrix now runs per engine), new `denial_paths_test.go` (revoked, garbage, tampered and truncated credentials get 401 on protected routes; every account and token sees one shared inventory, readers and reader tokens cannot write, demotion takes effect on the existing session).
+- **Checks run:** `go build ./...`, `go test -race ./internal/bootstrap/` (SQLite), `golangci-lint run ./internal/bootstrap/...`: pass.
+- **Not run:** PostgreSQL subtests (no PostgreSQL server available locally; they skip), full suite, test/e2e, test/ha.
+
+## 2026-11-28 — Correct SSH port-policy docs (12.4 dropped; branch ai/p12-audit-security-gaps)
+
+- **Why:** step 12.4 assumed port restrictions and address re-checks were missing. Code shows `Policy.CheckPort` (default-deny, `MACHINARCHY_SSH_ALLOWED_PORTS`) and a policy check on every dial (`pkg/netpolicy`, `internal/hostaccess/connector.go`). Owner chose a docs fix and dropped the step.
+- **Changed:** `docs/ROADMAP.md`, `docs/SECURITY.md` only. Docs only; no behavior change.
+- **Known limitation (unchanged):** a denied target can still be registered; it reports `TargetNotAllowed` instead of being rejected at the API.
+- **Checks run:** none applicable (no link checker).
+
+## 2026-11-28 — Credential rotation and Host reason stability (12.3; branch ai/p12-audit-security-gaps)
+
+- **Why:** step 12.3; ADR-064 approved by the owner (now Implemented). Rotating a secret did not repoint profiles, old versions were never retired on purpose, and reason names had no stability promise.
+- **Implemented:** `POST /api/v1/managed/access-profiles/{id}/rotate-credential` (owner, human; `expectedRevision`, optional `secretVersion`, 0 = newest not retired) via `ManagedResourceService.RotateAccessProfileCredential`, which reuses `UpdateAccessProfile` validation (version exists, not retired, SSH purpose). The store writes one chained `access.credential_rotated` audit event (ids and versions only) in the same transaction when a revision changes the secret version. `DELETE /api/v1/secrets/{id}/versions/{version}` retires one version (`secrets.Service.RetireVersion`, `Repository.RetireSecretVersion`, management audit `secret.version_retired`); refused with 409 for the secret's current version and while a live profile's current revision or an unfinished Operation target's profile revision pins it (`Store.SecretVersionPins`; fails closed without a checker or on unreadable documents). CLI: `access rotate NAME [--version N] [--check-all]` (checks one host or all, exits 7 on a failed check, keeps the change) and `secret retire-version ID VERSION`. `internal/hostaccess/reason_contract_test.go` pins Host reason names against `reconciler.go` and `docs/runbook.md`.
+- **Docs:** `docs/runbook.md` (rotation procedure, stability promise, missing reasons documented), `docs/SECURITY.md`, `docs/ROADMAP.md`, `docs/cli/commands.md`, ADR-064 and README status.
+- **Limits / not done:** `access show` and `secret versions` do not yet list which profiles pin each version (the retire refusal names them); the post-rotation check runs from the CLI, not the server; no scheduled rotation, no external secret manager, no rotation of the credential on the remote host.
+
+## 2026-11-28 — Propose ADR-064 credential rotation (12.3, first part; branch ai/p12-audit-security-gaps)
+
+- **Why:** step 12.3 requires the new ADR to be approved before credential rotation and the Host reason stability promise are built.
+- **Changed:** `docs/adr/ADR-064-credential-rotation-and-reason-stability.md` (Proposed) and its row in `docs/adr/README.md`. Docs only; nothing is implemented, no behavior changes.
+- **Checks run:** none applicable (no link checker).
+
+## 2026-11-28 — Off-database audit anchor (12.2; branch ai/p12-audit-security-gaps)
+
+- **Why:** ADR-040/ADR-063: a database administrator could rewrite the audit chain or cut its tail undetected. Design approved by the owner (ADR-063 Accepted).
+- **Implemented:** new `internal/auditanchor` (anchor `Record` with its own hash chain, `file` and `http` sinks; the HTTP sink sends `Idempotency-Key`, optional bearer, no redirects) and `internal/auditanchor/job` (`Anchorer`: anchors a workspace when its head changed, at most once per interval, at once after a prune, with backoff and metrics `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds`; `Guard` for the required mode). Migration `000006_audit_anchors` (SQLite and PostgreSQL) keeps the newest anchor per workspace. Config `MACHINARCHY_AUDIT_ANCHOR_SINK|FILE|URL|TOKEN_FILE|TOKEN|INTERVAL|REQUIRED` (`internal/config/audit_anchor.go`; off by default). The job runs with the Control Manager workers. With `_REQUIRED=true`, `POST /api/v1/audit/prune` answers 409 while the anchor is stale (`domain.ErrAuditAnchorStale`). CLI `audit verify --anchors FILE` (`internal/cli/anchorcheck`, independent of server code per ADR-035) reports edited/missing anchors, rewritten events and removed tail events. `service.NewAuditService` takes an optional guard.
+- **Limits:** only chain heads are anchored; anchors are not signed, so a compromised controller can write false anchors; the `file` sink is only as strong as the operator's mount or shipper; multiple controllers may each anchor (duplicates carry the same head). Anchors older than a prune checkpoint can be counted but not re-checked.
+- **Docs:** `docs/operations.md` (new "Audit anchors" section, config and metrics rows), `docs/SECURITY.md`, `docs/ROADMAP.md`, `docs/cli/commands.md`, `docs/adr/` (ADR-040 Partially implemented, ADR-063 Implemented).
+- **Checks run:** `make fmt`, `go build ./...`, `go vet ./...`, `golangci-lint run ./...`, `go test -race ./...`, `gosec` on the touched packages and `govulncheck ./...` pass. New tests: record/sink, job and guard, config, SQLite store contract, audit service guard, CLI `--anchors`, and a bootstrap end-to-end run with the file sink. Not run: PostgreSQL contract tests (no local server), `test/e2e`, `test/ha`.
+
+## 2026-11-28 — Accept ADR-063 (12.2; branch ai/p12-audit-security-gaps)
+
+- **Why:** owner approved the audit anchor sink design.
+- **Changed:** `docs/adr/ADR-063-audit-anchor-sink.md` status Proposed -> Accepted; `docs/adr/README.md` row. Not implemented yet. Docs only.
+- **Checks run:** `make fmt` (no Go changes); no link checker.
+
+## 2026-11-28 — Propose ADR-063 audit anchor sink (12.2, first part; branch ai/p12-audit-security-gaps)
+
+- **Why:** step 12.2 requires the new ADR to be approved before the ADR-040 anchor is built.
+- **Changed:** `docs/adr/ADR-063-audit-anchor-sink.md` (Proposed) and its row in `docs/adr/README.md`. Docs only; nothing is implemented, no behavior changes.
+- **Checks run:** none applicable (no link checker).
+
+## 2026-11-28 — Audit authorization denials (12.1; branch ai/p12-audit-security-gaps)
+
+- **Why:** denied attempts were not in the audit trail (ADR-040, ROADMAP Ph1/3). Design approved by the owner (`.plan/12.1.md`, local).
+- **Implemented:** new audit action `authz.denied` (outcome `denied`, target type `permission`, target = permission name / `owner_only` / `human_session_required`; details `method`, `route` pattern, `role`, `via`). `RequirePermission`, `RequireOwner`, `RequireHuman` mark the denial; `middleware.DenialAuditor` (mounted on `/api/v1`) writes it through `domain.AuthzDenialStore` (`accounts.Store.RecordAuthzDenial`, own transaction, same hash chain). Dedupe per workspace/actor/rule/route in a bounded in-process table: one event per 15 min with a `suppressed` count; metric `machinarchy_authz_denied_total{target}` counts every denial; a failed audit write is logged and never changes the 403.
+- **Limits:** 401s, failed logins for unknown users, and service-level `ErrPermissionDenied` refusals are not audited. Dedupe is per process, so each replica records its own first denial. No API/OpenAPI shape change beyond the new action value.
+- **Docs:** `docs/operations.md`, `docs/SECURITY.md`, `docs/ROADMAP.md`.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test -race ./...` pass (new unit, SQLite contract, and bootstrap end-to-end tests). PostgreSQL contract run and golangci-lint not run.
+
+## 2026-11-28 — Resolve ADR vs ROADMAP conflicts (11.4; branch ai/p11-adr-hygiene)
+
+- **Why:** ROADMAP said Host events share no outbox and the control-manager only logs; ADR-018/059 rows predated engine selection.
+- **Changed:** `docs/ROADMAP.md` status line and outbox risk row now match code (outbox implemented, ADR-017 stands); `docs/adr/README.md` ADR-018 and ADR-059 notes reference the engines of ADR-062. Docs only; no code change.
+- **Checks run:** none applicable (no link checker).
+
+## 2026-11-28 — ADR implementation audit, batch 3: remaining Accepted ADRs (11.3 done; branch ai/p11-adr-hygiene)
+
+- **Why:** finish giving every plain "Accepted" ADR an implementation marker.
+- **Changed:** `docs/adr/README.md` rows for ADR-030, 032, 036-038, 040-044, 046, 049, 051. Not implemented: 040 (external audit anchor), 046 (restore exercise, key canary, RPO/RTO). Partially: 036 (denial audit events), 037, 041 (step-up/second-person approval). Docs only.
+- **Checks run:** none applicable (code read only; no link checker).
+
+## 2026-11-28 — ADR implementation audit, batch 2: ADR-013 to 029 (11.3, partial; branch ai/p11-adr-hygiene)
+
+- **Why:** these ADRs were plain "Accepted" with no implementation marker.
+- **Changed:** `docs/adr/README.md` rows for ADR-013..017, 019..029 now carry a status and note. Partially implemented: 015 (SQLite one-manager rule is docs only), 017 (no consumer Inbox), 019 (`Stores.DB` exposed), 022 (Operation/metrics retention unverified), 025 (no PostgreSQL `LISTEN`). Docs only.
+- **Checks run:** none applicable (code read only; no link checker). Remaining 11.3 ADRs not yet audited.
+
+## 2026-11-28 — ADR implementation audit, batch 1: 0001-0003, 005-012 (11.3, partial; branch ai/p11-adr-hygiene)
+
+- **Why:** these ADRs were plain "Accepted" with no implementation marker.
+- **Changed:** `docs/adr/README.md` rows for 0001-0003 and 005-012 now carry a status and one-line note; ADR-007 is "Partially implemented" (outbox and polling exist, no `LISTEN/NOTIFY` found). Docs only.
+- **Checks run:** none applicable (code read only; no link checker). Remaining 11.3 ADRs not yet audited.
+
+## 2026-11-28 — Re-audit ADR-031/039/050/047 statuses (11.2; branch ai/p11-adr-hygiene)
+
+- **Why:** the agent gateway exists, so "not implemented" was wrong for ADR-031/039/050.
+- **Changed:** `docs/adr/README.md` rows: 031, 039, 050 now "Partially implemented" with what exists and what is missing; ADR-047 two-managers-on-SQLite guard recorded as open (not built). Docs only.
+- **Checks run:** none applicable (code read only; no link checker).
+
+## 2026-11-28 — Accept ADR-053 and ADR-062 (11.1; branch ai/p11-adr-hygiene)
+
+- **Why:** owner approved both ADRs on 2026-11-28.
+- **Changed:** status lines in `ADR-053` and `ADR-062`, matching rows in `docs/adr/README.md`. Docs only.
+- **Checks run:** none applicable (no link checker run).
+
+## 2026-11-28 — Sync ROADMAP with broker work and record open gaps
+
+- **Why:** the roadmap did not mention the broker engine selection (ADR-062) and omitted the broken `test/ha` harness and remaining open items.
+- **Changed:** `docs/ROADMAP.md` (sync date, capabilities line, Phase 5 status). Docs only.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test ./...` all passed (no code changed). Not run: link checker.
+
+## 2026-11-28 — L3 verification of the broker moves (10.3; branch ai/p9-grpc-transport-move)
+
+- **Why:** the 9.1 move and the broker commits had not been run against Postgres, the HA harness, the vuln scan or the real agent binary.
+- **Result:** no regression found, no code change. Postgres contract (`scripts/db/test-postgres.sh`, `./internal/store/...`) passes; `TestRealAgentBinaryAgainstGateway` passes with an agent built from `../machinarchy-agent` (branch ai/protocol-auto-tag, dirty `AGENTS.md`); `make vuln` reports no unaccepted vulnerabilities.
+- **Known failure, not caused by these commits:** `MACHINARCHY_HA=1 go test ./test/ha/` fails at startup (`TestHighAvailability`): the harness starts agents with `MACHINARCHY_AGENT_NATS_URL`, `_CREDENTIALS_FILE` and `MACHINARCHY_AGENT_NAME`, which the current agent rejects (agent NATS transport was removed; agents are gateway-only, ADR-059). The harness has used these settings since the initial commit; a32aa94 only renamed imports. Fixing it means rewriting the harness to enrol agents through the gateway: a new step, not done.
+- **Checks run:** the three passing runs above. Not run: full race suite, lint (no code changed).
+
+## 2026-11-28 — RabbitMQ adapter run against a live server (10.2; branch ai/p9-grpc-transport-move)
+
+- **Why:** the adapter had only ever skipped its contract tests (no server).
+- **Result:** `internal/broker/rabbitmq` contract and error tests pass against RabbitMQ 3 (docker `rabbitmq:3-alpine`), `-race -count=3`. No adapter bug found, no code change. The tests connect only after the broker has finished starting; an early run failed with `EOF` because the AMQP listener was not up yet (test setup, not an adapter fault).
+- **How to rerun:** `MACHINARCHY_TEST_AMQP_URL=amqp://guest:guest@127.0.0.1:5672/ go test -race ./internal/broker/rabbitmq/` (documented in the test file header).
+- **Not done:** end-to-end agent run with engine=rabbitmq (the e2e harness in `test/e2e` issues NATS credentials; a RabbitMQ variant would be new test infrastructure, left unplanned); TLS (`amqps://`) path not exercised; CI does not run this test. ADR-062 text updated to match.
+- **Checks run:** the contract run above, `go vet ./internal/broker/...`. Not run: full suite, lint, Postgres contract.
+
+## 2026-11-28 — ADR-062: broker engine selection (10.1; branch ai/p9-grpc-transport-move)
+
+- **Why:** the engine switch and the `MACHINARCHY_BROKER_NATS_*` rename had no ADR; ADR-059 only said "RabbitMQ or Kafka later".
+- **Change:** new `docs/adr/ADR-062-broker-engine-selection.md` (status Proposed, owner must approve), row in `docs/adr/README.md`, one-line pointer in ADR-059. Docs only; no code or behavior change.
+- **Not done:** live RabbitMQ run (10.2), full verification (10.3).
+- **Checks run:** none applicable (docs only); link checker not run.
+
+## 2026-11-27 — Broker engine switch `MACHINARCHY_BROKER_ENGINE` (branch ai/p9-grpc-transport-move)
+
+- **Why:** brokers are a pluggable family like `store`; the engine is chosen by env, not hardcoded to NATS.
+- **Config (breaking):** the gateway is on when `MACHINARCHY_BROKER_ENGINE` is set (`nats`, `rabbitmq`, `memory`; empty = off, which replaces "off unless the NATS URL is set"). `MACHINARCHY_AGENT_GATEWAY_NATS_*` is renamed `MACHINARCHY_BROKER_NATS_*`; the old names are refused at startup with the new name. New `MACHINARCHY_BROKER_RABBITMQ_URL` and `_CA_FILE`. Production: `memory` refused, NATS needs TLS and per-agent credentials (as before), RabbitMQ needs `amqps://`. Gateway-level settings (`MACHINARCHY_AGENT_GATEWAY_*` enrolment, signing key, lease, heartbeat, gRPC, `AGENT_JWT_TTL`) are unchanged.
+- **Code:** `internal/bootstrap/broker.go` builds the engine. `natsjwt.go` moved to `internal/broker/nats` as `Issuer` (with `ControllerPermissions`); the gateway no longer knows NATS and uses the optional `broker.CredentialIssuer` interface (`Config.NATSIssuer` removed). `internal/testutil/natstest` moved to `internal/broker/nats/natstest`. `deployments/nats/generate` prints the new names. Docs: `.env.example`, `docs/operations.md`, `docs/runbook.md`, `docs/architecture.md`.
+- **Limitations:** the `NATSUserJWT` wire field keeps its name (protocol change is separate); RabbitMQ has no per-agent credentials and its dedupe is per process (existing adapter limits); not tested against a live RabbitMQ server here. Rollout: operators must rename env vars and set the engine before upgrading.
+- **Checks run:** `go build`, `go vet ./...`, golangci-lint `./...` (0 issues), `go test -race -count=1 ./...` (full repo), `go test ./test/e2e`. Not run: Postgres contract, HA harness, vuln scan, live RabbitMQ.
+
+## 2026-11-27 — Move the message bus to `internal/broker` (branch ai/p9-grpc-transport-move)
+
+- **Why:** brokers are a pluggable backend family like `store`, so they sit at the top level, not inside `agentgateway`.
+- **Change:** `internal/agentgateway/bus` -> `internal/broker` (`nats`, `memory`, `rabbitmq`, `brokertest`). Package `bus` -> `broker`, interface `Bus` -> `Broker`, `bustest` -> `brokertest`, `Config.Bus` -> `Config.Broker`. The import-guard test in `internal/agentgateway` now only allows `natsjwt.go` to import nats-io and forbids amqp091-go there. No behavior change.
+- **Not done (needs owner decision):** `MACHINARCHY_BROKER_ENGINE` env switch, moving the NATS env vars and `natsjwt.go` into `internal/broker/nats`.
+- **Checks run:** `go build`, `go vet ./...`, golangci-lint (broker, agentgateway, bootstrap, transport), `go test -race` for broker, agentgateway, grpcserver, bootstrap. Not run: full suite.
+
+## 2026-11-27 — Move the agent gRPC adapter to `internal/transport/grpcserver` (9.1; branch ai/p9-grpc-transport-move)
+
+- **Why:** the gRPC adapter over the agent gateway mirrors `internal/transport/http`; it belongs beside it, not inside the gateway package.
+- **Change:** `git mv internal/agentgateway/server internal/transport/grpcserver`; directory and package are `grpcserver` (a `grpc` name would clash with google.golang.org/grpc), imported in `internal/bootstrap/agentgrpc.go`. Path mentions updated in `docs/architecture.md`, `docs/adr/README.md` (ADR-059 text left as historical). No behavior change.
+- **Checks run:** `go build ./...`, `go test -race` for `internal/agentgateway/...`, `internal/transport/...`, `internal/bootstrap/...`, golangci-lint on transport and bootstrap. Not run: full repo suite, `TestRealAgentBinaryAgainstGateway` (needs agent binary).
+
+## 2026-11-27 — `run` uses the `default` env when none is chosen (F9; branch ai/p8-cli-scorecard-fixes)
+
+- **Why:** owner decision: like the Kubernetes default namespace, a run with no env chosen must not go ahead in "no env" (scorecard F9). Every workspace already has a `default` env.
+- **Change:** `activeEnv` (`internal/cli/commands/runexec.go`) resolves an empty env to the server's `default`; `--env any` stays the explicit unscoped choice; a server without `default` keeps the old behaviour. Affects `run`, `run --again`/retry and `--cancel` scope. Test `TestRunUsesDefaultEnvWhenNoneChosen`. Docs: `docs/cli/commands.md`, `M7-review.md` (F7.3-1..3 were already fixed in 5328ee2).
+- **Limitation:** hosts in other envs need `--env NAME` or `--env any`.
+- **Checks run:** `go test -race ./internal/cli/...`, `go vet`, golangci-lint on `./internal/cli/...`. Not run: Postgres contract, e2e, vuln.
+
 ## 2026-11-27 — Beta release baseline 0.0.4 (branch ai/beta-manifest-baseline)
 
 - **Why:** `.github/release-please/manifest.beta.json` was `{}`, so Release Please had no baseline on `beta` and opened "chore(beta): release 0.0.3" (PR 21, closed unmerged) from the whole history. It now matches the stable manifest (`0.0.4`), so the next beta should be `0.0.5-beta.1`.

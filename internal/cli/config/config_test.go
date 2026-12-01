@@ -345,3 +345,12 @@ func TestPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestOutputNameIsQuiet(t *testing.T) {
+	if store := load(t, "", "-o", "name"); !store.Quiet() {
+		t.Fatal("-o name must behave as --quiet")
+	}
+	if store := load(t, "", "-o", "json"); store.Quiet() {
+		t.Fatal("-o json must not be quiet")
+	}
+}

@@ -19,6 +19,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -28,8 +29,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/testutil/natstest"
+	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
+	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
+	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq/rabbitmqtest"
 )
 
 func required() bool { return os.Getenv("MACHINARCHY_E2E_REQUIRED") == "1" }
@@ -257,28 +259,66 @@ type agentList struct {
 // capability Operation over two agents with signed commands and verified
 // results, revocation and graceful shutdown of every process.
 func TestAgentEnrolsAndRunsCapabilitiesThroughMachinarchy(t *testing.T) {
+	runAgentEndToEnd(t, func(t *testing.T) []string {
+		// NATS in operator mode, as deployments/nats/generate sets it up: the
+		// gateway has the controller permissions, agents start with the
+		// bootstrap credential and receive their own JWT (AUDIT M-10).
+		ns := natstest.Start(t)
+		return []string{
+			"MACHINARCHY_BROKER_ENGINE=nats",
+			"MACHINARCHY_BROKER_NATS_URL=" + ns.URL,
+			"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE=" + ns.ControllerCredentials(t, natsbus.ControllerPermissions()),
+			"MACHINARCHY_BROKER_NATS_ACCOUNT=" + ns.Account,
+			"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE=" + ns.SignerFile(t),
+		}
+	})
+}
+
+// TestAgentEnrolsAndRunsCapabilitiesOnRabbitMQ is the same end-to-end path on
+// the RabbitMQ engine (ADR-062, ADR-065). It needs a broker:
+// MACHINARCHY_TEST_AMQP_URL, or it skips (fails when
+// MACHINARCHY_REQUIRE_AMQP_TESTS is set, as in CI). Each run gets its own
+// vhost, so parallel tests and the broker contract do not share queues.
+func TestAgentEnrolsAndRunsCapabilitiesOnRabbitMQ(t *testing.T) {
 	if testing.Short() {
 		t.Skip("end-to-end test")
 	}
-	t.Parallel() // independent NATS, ports, database and work directory
+	parsed, err := neturl.Parse(rabbitmqtest.URL(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Configuration forbids credentials in the URL; the adapter dials with
+	// the broker's default guest account.
+	parsed.User = nil
+	url := parsed.String()
+	runAgentEndToEnd(t, func(*testing.T) []string {
+		return []string{
+			"MACHINARCHY_BROKER_ENGINE=rabbitmq",
+			"MACHINARCHY_BROKER_RABBITMQ_URL=" + url,
+		}
+	})
+}
+
+// runAgentEndToEnd runs the scenario against the broker engine whose
+// monolith settings brokerEnv returns.
+func runAgentEndToEnd(t *testing.T, brokerEnv func(t *testing.T) []string) {
+	if testing.Short() {
+		t.Skip("end-to-end test")
+	}
+	t.Parallel() // independent broker, ports, database and work directory
 	monolith, agentBinary := builtBinaries(t)
 	work := t.TempDir()
 	if err := os.Chmod(work, 0o700); err != nil {
 		t.Fatal(err)
 	}
 
-	// NATS in operator mode, as deployments/nats/generate sets it up: the
-	// gateway has the controller permissions, agents start with the bootstrap
-	// credential and receive their own JWT (AUDIT M-10).
-	ns := natstest.Start(t)
-	natsURL := ns.URL
 	seed := make([]byte, 32)
 	if _, err := rand.Read(seed); err != nil {
 		t.Fatal(err)
 	}
 	port := freePort(t)
 	grpcPort := freePort(t)
-	server := start(t, monolith, []string{
+	env := []string{
 		"MACHINARCHY_ENVIRONMENT=development",
 		fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
 		fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=127.0.0.1:%d", grpcPort),
@@ -286,14 +326,11 @@ func TestAgentEnrolsAndRunsCapabilitiesThroughMachinarchy(t *testing.T) {
 		"MACHINARCHY_OPERATOR_TOKEN=" + randomText(t, 24),
 		"MACHINARCHY_ENCRYPTION_SECRET=" + randomText(t, 24),
 		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-admin-password",
-		"MACHINARCHY_AGENT_GATEWAY_NATS_URL=" + natsURL,
 		"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE=" + secretFile(t, work, "signing.key", base64.StdEncoding.EncodeToString(seed)),
-		"MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE=" + ns.ControllerCredentials(t, agentgateway.ControllerPermissions()),
-		"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT=" + ns.Account,
-		"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE=" + ns.SignerFile(t),
 		"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=12s",
 		"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
-	}, filepath.Join(work, "server.log"))
+	}
+	server := start(t, monolith, append(env, brokerEnv(t)...), filepath.Join(work, "server.log"))
 	client := &api{base: fmt.Sprintf("http://127.0.0.1:%d", port)}
 	defer func() {
 		if t.Failed() {

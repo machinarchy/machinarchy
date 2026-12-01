@@ -16,18 +16,21 @@ import (
 	"github.com/machinarchy/machinarchy/internal/agentkeys"
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/machinarchy/machinarchy/internal/auditanchor/job"
 	"github.com/machinarchy/machinarchy/internal/config"
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/operationworker"
+	"github.com/machinarchy/machinarchy/internal/outputretention"
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/sessionkey"
 	"github.com/machinarchy/machinarchy/internal/store"
 	httpserver "github.com/machinarchy/machinarchy/internal/transport/http"
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 	httpv1 "github.com/machinarchy/machinarchy/internal/transport/http/v1"
 	secretapi "github.com/machinarchy/machinarchy/internal/transport/http/v1/secret"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
@@ -52,6 +55,12 @@ type Runtime struct {
 	agentGateway *agentgateway.Gateway
 	agentGRPC    *agentGRPC
 	agentKeys    *agentkeys.Manager
+	// anchorer sends audit head hashes to the external sink (ADR-063); nil when
+	// anchoring is off. anchorGuard is set only when anchoring is required.
+	anchorer    *job.Anchorer
+	anchorGuard domain.AnchorGuard
+	// outputSweeper clears old run output (ADR-066); nil when retention is off.
+	outputSweeper *outputretention.Sweeper
 }
 
 // Open initializes the shared persistence infrastructure for the API and the
@@ -165,6 +174,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 	if err != nil {
 		return nil, err
 	}
+	if pins, ok := stores.ResourceProfiles.(secrets.PinChecker); ok {
+		secretService.SetPinChecker(pins)
+	}
 	operationSecretService, err := secrets.New(stores.Management, keyProvider, operationAuthorizer)
 	if err != nil {
 		return nil, err
@@ -193,6 +205,21 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 	runtime := &Runtime{hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
+	if runtime.anchorer, runtime.anchorGuard, err = newAuditAnchor(cfg.AuditAnchor, stores.AuditAnchors, metrics); err != nil {
+		cancel()
+		return nil, errors.Join(err, wrapCloseError("close datastore after audit anchor failure", stores.Close()))
+	}
+	if cfg.RunOutputRetention > 0 {
+		expirer, ok := stores.Operations.(resource.OutputExpirer)
+		if !ok {
+			cancel()
+			return nil, errors.Join(errors.New("operation store does not support run output retention"), wrapCloseError("close datastore after retention failure", stores.Close()))
+		}
+		if runtime.outputSweeper, err = outputretention.New(expirer, cfg.RunOutputRetention, metrics, slog.Default()); err != nil {
+			cancel()
+			return nil, errors.Join(err, wrapCloseError("close datastore after retention failure", stores.Close()))
+		}
+	}
 	runtime.configWG.Add(1)
 	go func() {
 		defer runtime.configWG.Done()
@@ -430,6 +457,7 @@ func (r *Runtime) NewAPIServer(
 		return nil, fmt.Errorf("construct managed resource application service: %w", err)
 	}
 	managedResources.UseEnvironments(r.stores.Environments)
+	managedResources.SetRunApprovalPolicy(cfg.RunApproval)
 	hostChecker, err := r.newHostReconciler()
 	if err != nil {
 		return nil, err
@@ -443,7 +471,7 @@ func (r *Runtime) NewAPIServer(
 		Invitations: invitations,
 		Users:       r.stores.Users, Environments: r.stores.Environments, Access: r.stores.Access,
 		Sessions: r.stores.Sessions, SessionKeys: sessionKeys, SessionTTL: sessionTTL,
-		Audit: r.stores.Audit, Configuration: r.configuration, Secrets: r.secrets, OperationData: operationData(r.stores), ManagedResources: managedResources,
+		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, slog.Default()), AnchorGuard: r.anchorGuard, Configuration: r.configuration, Secrets: r.secrets, OperationData: operationData(r.stores), ManagedResources: managedResources,
 		Agents:    r.stores.Agents,
 		AgentKeys: agentKeyAPI(r.agentKeys),
 		SignupEnabled: func() bool {

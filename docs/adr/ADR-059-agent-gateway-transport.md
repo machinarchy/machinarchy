@@ -7,7 +7,7 @@
 
 Today an agent connects to the controller's NATS broker. `internal/agentgateway` imports `nats.go` and JetStream directly, `agentv1/subjects.go` makes NATS subjects and JetStream names the wire contract, per-agent NATS JWTs are the agent credential, and the agent configuration is NATS-only. Operators therefore have to expose the broker and hand its address to every agent.
 
-Owner decision (2026-11-26): no broker address or credential is exposed. An agent needs only the server URL and an enrolment token. The broker becomes an internal detail that can be swapped (NATS now; RabbitMQ or Kafka later).
+Owner decision (2026-11-26): no broker address or credential is exposed. An agent needs only the server URL and an enrolment token. The broker becomes an internal detail that can be swapped (NATS now; RabbitMQ or Kafka later). (Update 2026-11-28: engine selection is recorded in ADR-062.)
 
 ## Decision (owner answers 2026-11-26)
 

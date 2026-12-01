@@ -341,7 +341,7 @@ func agentOfHost(ctx context.Context, access api.AccessClient, inventory api.Inv
 		return candidates[0], nil
 	case 0:
 		return "", clierr.Detailed(clierr.ExitUsage, fmt.Errorf("no active agent found for host %q", name),
-			"the server did not report an enrolled agent for this host; 'get agent-tokens' shows the ID as 'used by ID'",
+			"the server did not report an enrolled agent for this host; 'hosts agent-tokens' shows the ID as 'used by ID'",
 			"machinarchy hosts revoke-agent "+name+" --agent-id ID")
 	default:
 		quoted := make([]string, len(candidates))
@@ -363,7 +363,7 @@ func newHostsRevokeAgentCommand(f *cli.Factory) *cobra.Command {
 			"not touched. You confirm by typing the host's name (in a script: --confirm NAME); --yes is not enough. A host in a protected\n" +
 			"env also needs the env's name. The agent is found from the host's used enrolment token; if the host has none or several\n" +
 			"active agents, or the server does not report which token belongs to the host, give --agent-id ID (the ID that\n" +
-			"'machinarchy get agent-tokens' shows as 'used by ID').",
+			"'machinarchy hosts agent-tokens' shows as 'used by ID').",
 		Example: "  machinarchy hosts revoke-agent web-01\n  machinarchy hosts revoke-agent web-01 --agent-id agent-3f9 --confirm web-01",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {

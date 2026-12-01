@@ -1,0 +1,62 @@
+# ADR-066: Run output retention, export, and an approval step for broad or destructive runs
+
+**Status:** Accepted 2026-12-01 (owner "start"; open questions answered with the proposed defaults, work split). Retention, export and approval implemented (roadmap 14.2)
+**Date:** 2026-12-01
+**Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
+
+## Context
+
+Run results are stored with the Operation: `operations.spec_encrypted` and, per target, `operation_targets.output` (encrypted) plus `live` progress. Nothing deletes them: Operation rows and output grow without bound, and output can contain secrets printed by commands (AUDIT S-04), so keeping it forever is also a risk. There is no supported way to take a run's output out of the controller except reading it through the API. Separately, any caller with `runs:execute` can run any allow-listed program on any number of hosts after a preview and a typed confirmation; there is no second person or policy gate for broad or destructive runs.
+
+## Decision (proposed)
+
+### 1. Output retention
+1. A controller setting `MACHINARCHY_RUN_OUTPUT_RETENTION` (duration, default `0` = keep forever, unchanged behavior; minimum when set: 24h).
+2. When set, a background sweep (same worker process as the Operation worker, at most one sweeper per database via a lease, like other scans) clears `operation_targets.output` and `live` and `spec` arguments of terminal Operations older than the retention. The Operation row, state, per-target state, exit code, error class, timestamps, actor and the audit events are kept: history stays, output goes. Running or `CancelRequested` Operations are never swept.
+3. A cleared target reports `output_expired` (new field on the target, not an error). Reads return empty output plus that marker.
+4. Each sweep records one chained audit event (counts and the cutoff time, no content) and a metric `machinarchy_run_output_swept_total`.
+5. Owner-only `POST /operations/prune` is **not** added: retention is configuration, not an interactive deletion (unlike audit prune, ADR-061, which owns evidence). Deleting Operation rows is out of scope.
+
+### 2. Output export
+1. `GET /operations/{id}/export` returns a single document (JSON, or NDJSON with `?format=ndjson`) with the Operation metadata, per-target state/exit code and stdout/stderr, subject to the existing redaction rules: callers without `runs:execute` get no output (as `redactOperation` does today).
+2. Size is bounded by the existing per-target output caps; the response states `truncated` per stream. No new storage.
+3. CLI: `machinarchy run export ID [--output FILE]` (the file is created `0600`; refuses to overwrite without `--force`). Exporting is audited (one event: operation id, actor, bytes; no content).
+4. Export of an expired target returns the `output_expired` marker, never partial data.
+
+### 3. Approval step for broad or destructive runs
+1. A policy, set by owners (`MACHINARCHY_RUN_APPROVAL_*`, bootstrap config first; runtime config later): a run **requires approval** when its target count exceeds `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (default `0` = off) or its program is in `MACHINARCHY_RUN_APPROVAL_PROGRAMS` (default empty).
+2. A run that requires approval is created in a new Operation state `PendingApproval` and is not queued. The preview already returns the targets hash; the approval binds to that hash and to the argv, so changing either invalidates it.
+3. A different user holding a new permission `runs:approve` (owner only by default; no self-approval, even for an owner) approves or rejects with `POST /operations/{id}/approve|reject`. Approval expires after `MACHINARCHY_RUN_APPROVAL_TTL` (default 1h) and then the Operation becomes `Cancelled` with reason `approval_expired`.
+4. Initiator, approver, decision and targets hash are chained audit events. Approving requires the same typed confirmation as `run`.
+5. CLI: `machinarchy run` prints that approval is needed and the Operation ID; `machinarchy run approve|reject ID`.
+6. With the policy off, nothing changes: no new state is reachable.
+
+### 4. Compatibility and migration
+Migration adds a nullable `output_expired` flag on `operation_targets` and widens the `operations.state` check with `PendingApproval` (SQLite and PostgreSQL migrations, with the migration tests). All new API fields are additive; the API and CLI contracts for existing runs are unchanged when the settings are at their defaults.
+
+## Alternatives considered
+- **Delete Operation rows after retention:** loses the run history and the link from audit events to a run. Rejected; output is the sensitive part.
+- **Export through the audit export:** output is not audit evidence and would have to enter the hash chain. Rejected.
+- **Approval by any second `runs:execute` holder:** weak control, since the approver could be the initiator's alias. A separate permission keeps it explicit.
+- **Always require approval:** breaks single-operator use. Off by default.
+- **External workflow/approval tool:** deferred to roadmap Phase 16 (only on measured need).
+
+## Consequences
+- Operators who set nothing see no change; disk growth of run output stays their responsibility until they set a retention.
+- A new Operation state and permission widen the API surface and must be covered by authorization negative tests (self-approval, wrong hash, expired approval, approver without `runs:approve`, worker never picking up `PendingApproval`).
+- Retention removes output the owner may later want: export must happen before expiry; the runbook says so.
+- Not covered: per-target output size quotas, encrypted-at-rest export files, and notification of pending approvals (polling or `run list --pending` only).
+
+## Implementation notes
+Export (step 14.2, part 2) deviates from section 2: JSON only (no NDJSON), the CLI form is `machinarchy run ID --export FILE|-` with `--force` (the `run` command is mode-based, so no `run export` subcommand), and a run that has not finished answers 409. The response is the finished Operation as stored (`{exportedAt, operation}`), so size follows the existing per-target output caps. The audit event is recorded before the data is returned; an export that cannot be recorded is refused.
+
+Approval (part 3) follows section 3 with these differences: configuration is `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (more than N hosts), `_PROGRAMS` and `_TTL`; the permission is `runs:approve` (owner-only); the binding to the targets hash is inherent, since an Operation's targets and arguments are immutable once stored; the run waits in the new state `PendingApproval` (migration 000008, which rebuilds `operations` on SQLite) with its record in `operation_approvals`; expiry is a 30-second sweep by the Operation worker, and a late approval cancels instead of approving; the CLI is `run ID --approve|--reject` and a held `run` exits 10; agent capability runs are not held; initiators can still cancel their run.
+
+## Owner decisions (2026-12-01)
+The four questions below were answered with the proposed defaults: configuration-only retention, `runs:approve` owner-only, approval TTL 1h, and the work split into retention + export first, approval second. The proposed `spec` argument clearing in section 1.2 is **not** part of the first version: only output is cleared.
+
+## Open questions (as proposed)
+1. Is configuration-only retention (no interactive prune) acceptable?
+2. Should `runs:approve` be owner-only, or a role of its own?
+3. Default for `MACHINARCHY_RUN_APPROVAL_TTL` (proposed 1h) and whether the approval policy should be runtime-configurable in the first version.
+4. May the work be split: retention + export first, approval second?

@@ -57,7 +57,7 @@ func TestAuditServiceRequiresAHumanOwner(t *testing.T) {
 	for name, principal := range denied {
 		t.Run(name, func(t *testing.T) {
 			store := &auditFakeStore{}
-			svc, err := NewAuditService(store)
+			svc, err := NewAuditService(store, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -80,7 +80,7 @@ func TestAuditServiceRequiresAHumanOwner(t *testing.T) {
 
 func TestAuditServiceListAndVerifyUseTheCallersWorkspace(t *testing.T) {
 	store := &auditFakeStore{events: []domain.AuditEvent{{ID: 2}, {ID: 1}}}
-	svc, _ := NewAuditService(store)
+	svc, _ := NewAuditService(store, nil)
 	owner := domain.Principal{UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner}
 
 	events, err := svc.List(context.Background(), owner, domain.AuditFilter{Limit: domain.MaxAuditPageSize * 10, Action: " host.created "})
@@ -99,7 +99,7 @@ func TestAuditServiceListAndVerifyUseTheCallersWorkspace(t *testing.T) {
 
 func TestAuditServiceRejectsBadFiltersAndPropagatesStoreErrors(t *testing.T) {
 	store := &auditFakeStore{}
-	svc, _ := NewAuditService(store)
+	svc, _ := NewAuditService(store, nil)
 	owner := domain.Principal{UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner}
 
 	if _, err := svc.List(context.Background(), owner, domain.AuditFilter{Limit: -1}); !errors.Is(err, domain.ErrInvalidInput) {
@@ -115,7 +115,7 @@ func TestAuditServiceRejectsBadFiltersAndPropagatesStoreErrors(t *testing.T) {
 	if _, err := svc.Verify(context.Background(), owner); err == nil {
 		t.Error("store errors must be returned from Verify")
 	}
-	if _, err := NewAuditService(nil); err == nil {
+	if _, err := NewAuditService(nil, nil); err == nil {
 		t.Error("a nil store must be rejected")
 	}
 }
@@ -132,14 +132,14 @@ func TestAuditServicePruneValidatesAndScopes(t *testing.T) {
 		"negative cuts": {BeforeID: -3, ArchiveCount: 1, ArchiveHeadHash: hash},
 	} {
 		store := &auditFakeStore{}
-		svc, _ := NewAuditService(store)
+		svc, _ := NewAuditService(store, nil)
 		if _, err := svc.Prune(context.Background(), owner, req); !errors.Is(err, domain.ErrInvalidInput) || store.pruneCalls != 0 {
 			t.Errorf("%s: error = %v, store calls = %d; want ErrInvalidInput and no store call", name, err, store.pruneCalls)
 		}
 	}
 
 	store := &auditFakeStore{}
-	svc, _ := NewAuditService(store)
+	svc, _ := NewAuditService(store, nil)
 	if _, err := svc.Prune(context.Background(), owner, domain.AuditPruneRequest{BeforeID: 5, ArchiveCount: 4, ArchiveHeadHash: hash}); err != nil {
 		t.Fatalf("Prune() error = %v", err)
 	}
@@ -148,8 +148,35 @@ func TestAuditServicePruneValidatesAndScopes(t *testing.T) {
 	}
 
 	failing := &auditFakeStore{err: domain.ErrAuditArchiveMismatch}
-	svc, _ = NewAuditService(failing)
+	svc, _ = NewAuditService(failing, nil)
 	if _, err := svc.Prune(context.Background(), owner, domain.AuditPruneRequest{BeforeID: 5, ArchiveCount: 4, ArchiveHeadHash: hash}); !errors.Is(err, domain.ErrAuditArchiveMismatch) {
 		t.Errorf("mismatch error = %v, want ErrAuditArchiveMismatch", err)
+	}
+}
+
+type fakeGuard struct{ err error }
+
+func (g fakeGuard) CheckAnchorFresh(context.Context, int) error { return g.err }
+
+func TestAuditServicePruneWaitsForAFreshAnchor(t *testing.T) {
+	owner := domain.Principal{UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner}
+	req := domain.AuditPruneRequest{BeforeID: 5, ArchiveCount: 4, ArchiveHeadHash: strings.Repeat("a", 64)}
+	for name, tc := range map[string]struct {
+		guard      domain.AnchorGuard
+		err        error
+		wantStale  bool
+		wantPruned int
+	}{
+		"no guard":       {nil, nil, false, 1},
+		"fresh":          {fakeGuard{}, nil, false, 1},
+		"stale":          {fakeGuard{domain.ErrAuditAnchorStale}, nil, true, 0},
+		"guard unusable": {fakeGuard{errors.New("db down")}, nil, false, 0},
+	} {
+		store := &auditFakeStore{}
+		svc, _ := NewAuditService(store, tc.guard)
+		_, err := svc.Prune(context.Background(), owner, req)
+		if errors.Is(err, domain.ErrAuditAnchorStale) != tc.wantStale || store.pruneCalls != tc.wantPruned {
+			t.Errorf("%s: err = %v, prune calls = %d, want stale=%v prunes=%d", name, err, store.pruneCalls, tc.wantStale, tc.wantPruned)
+		}
 	}
 }

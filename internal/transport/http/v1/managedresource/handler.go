@@ -55,6 +55,11 @@ type profileRequest struct {
 	Description string                     `json:"description,omitempty"`
 	Spec        resource.AccessProfileSpec `json:"spec"`
 }
+type profileRotateRequest struct {
+	ExpectedRevision uint64 `json:"expectedRevision"`
+	// SecretVersion 0 selects the secret's newest version that is not retired.
+	SecretVersion uint64 `json:"secretVersion,omitempty"`
+}
 type profileUpdateRequest struct {
 	ExpectedRevision uint64                     `json:"expectedRevision"`
 	Spec             resource.AccessProfileSpec `json:"spec"`
@@ -110,6 +115,7 @@ func call[T any](c echo.Context, status int, parse func() error, run func(contex
 			Status: http.StatusConflict, Code: httperr.CodeProtectedEnvironment, Message: ""},
 			httperr.Mapping{Target: service.ErrAccessProfileOwnerRequired,
 				Status: http.StatusForbidden, Code: httperr.CodePermissionDenied, Message: "workspace owner permission is required"},
+			httperr.Map(service.ErrCredentialRotationUnsupported, http.StatusBadRequest, service.ErrCredentialRotationUnsupported.Error()),
 			httperr.Map(service.ErrHostCheckInProgress, http.StatusConflict, service.ErrHostCheckInProgress.Error()),
 			httperr.Map(service.ErrHostCheckUnavailable, http.StatusServiceUnavailable, service.ErrHostCheckUnavailable.Error()))
 	}
@@ -450,6 +456,29 @@ func (h *Handler) UpdateProfile(c echo.Context) error {
 	})
 }
 
+// @Summary Pin an Access Profile to another version of its secret
+// @Description Workspace owner only (ADR-064). Creates a new profile revision; secretVersion 0 means the newest non-retired version.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param id path string true "Access Profile ID"
+// @Param request body profileRotateRequest true "Request"
+// @Success 201 {object} resource.AccessProfileRevision
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/access-profiles/{id}/rotate-credential [post]
+func (h *Handler) RotateProfileCredential(c echo.Context) error {
+	var id resource.ID
+	var request profileRotateRequest
+	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.AccessProfileRevision, error) {
+		return h.service.RotateAccessProfileCredential(ctx, p, id, request.ExpectedRevision, request.SecretVersion)
+	})
+}
+
 // @Summary Delete an Access Profile
 // @Description Owner only; refused with 409 while a host is bound to it.
 // @Tags Managed
@@ -576,6 +605,26 @@ func (h *Handler) GetOperation(c echo.Context) error {
 	})
 }
 
+// @Summary Export a finished operation
+// @Description The finished Operation with each target's stored output (stdout, stderr, exit code, whether output expired) as one JSON document. Only callers allowed to execute runs may export; each export is audited (operation.exported). A run that has not finished answers 409.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Operation ID"
+// @Success 200 {object} resource.OperationExport
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/operations/{id}/export [get]
+func (h *Handler) ExportOperation(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.OperationExport, error) {
+		return h.service.ExportOperation(ctx, p, id)
+	})
+}
+
 // @Summary Get one target's output
 // @Description One stream of one target's output: live while a detached command runs (poll it to follow), final afterwards. Long output keeps its first and last 15 KiB; bytes is the full size. Only callers allowed to execute runs may read output.
 // @Tags Managed
@@ -609,6 +658,46 @@ func (h *Handler) TargetOutput(c echo.Context) error {
 	})
 	return call(c, http.StatusOK, parse, func(ctx context.Context, p domain.Principal) (*resource.TargetOutput, error) {
 		return h.service.TargetOutput(ctx, p, id, hostID, stream, from)
+	})
+}
+
+// @Summary Approve a run that waits for approval
+// @Description Owner-only. The owner who started the run cannot approve it. The run is queued and executes as submitted. 409 when the run is not waiting or its window closed (it is then cancelled).
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Operation ID"
+// @Success 200 {object} resource.Operation
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/operations/{id}/approve [post]
+func (h *Handler) ApproveOperation(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
+		return h.service.ApproveOperation(ctx, p, id)
+	})
+}
+
+// @Summary Reject a run that waits for approval
+// @Description Owner-only. The owner who started the run cannot decide it. The run is cancelled and nothing runs.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Operation ID"
+// @Success 200 {object} resource.Operation
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/operations/{id}/reject [post]
+func (h *Handler) RejectOperation(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
+		return h.service.RejectOperation(ctx, p, id)
 	})
 }
 

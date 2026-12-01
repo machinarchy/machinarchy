@@ -95,6 +95,9 @@ func TestHostsListMapsReadiness(t *testing.T) {
 	if strings.TrimSpace(ready.stdout) != "web-01" {
 		t.Fatalf("--status ready = %+v", ready)
 	}
+	if named := execute(t, nil, "", "--config", config, "hosts", "--status", "ready", "-o", "name"); named.stdout != ready.stdout || named.code != 0 {
+		t.Fatalf("-o name = %+v, want the same as -q: %+v", named, ready)
+	}
 	attention := execute(t, nil, "", "--config", config, "hosts", "--status", "attention", "-q")
 	if len(dataLines(attention.stdout)) != 6 || strings.Contains(attention.stdout, "web-01") {
 		t.Fatalf("--status attention = %+v", attention)

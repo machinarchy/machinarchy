@@ -37,6 +37,8 @@ const (
 	PermissionMembersManage  Permission = "members:manage"
 	PermissionAuditRead      Permission = "audit:read"
 	PermissionRunsExecute    Permission = "runs:execute"
+	// PermissionRunsApprove decides runs that wait for approval (ADR-066). Owners only.
+	PermissionRunsApprove Permission = "runs:approve"
 )
 
 // Principal is the authenticated identity attached to an API request. API

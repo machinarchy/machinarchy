@@ -122,7 +122,29 @@ func schemaCases(t *testing.T) []schemaCase {
 	homeSrv := homeServer(t, []homeHost{ready("a")}, twoRuns(time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)), nil)
 	homePath := sessionConfig(t, homeSrv.URL, inHours(5))
 
+	_, membersPath := memberServer(t)
+	_, invitesPath := memberServer(t)
+	if got := runAuth(t, authRun{config: invitesPath}, "members", "invite", "new.person@example.test", "--role", "operator"); got.code != 0 {
+		t.Fatalf("seed invite = %+v", got)
+	}
+	_, auditPath := auditServer(t, 3, 0)
+	checkSrv := checkServer(t, `{"hostId":"h1","ready":true,"reachable":true,"reason":"SSHVerified","checkedAt":"2026-11-27T10:00:00Z"}`, 200)
+	checkConfig := writeConfig(t, checkSrv.URL, "tok")
+
 	return []schemaCase{
+		{"members", func(t *testing.T, format string) string {
+			return runAuth(t, authRun{config: membersPath}, "members", "-o", format).stdout
+		}, false},
+		{"members-invites", func(t *testing.T, format string) string {
+			return runAuth(t, authRun{config: invitesPath}, "members", "invites", "-o", format).stdout
+		}, false},
+		{"audit", func(t *testing.T, format string) string {
+			return runAuth(t, authRun{config: auditPath}, "audit", "-o", format).stdout
+		}, false},
+		{"audit-verify", func(t *testing.T, format string) string {
+			return runAuth(t, authRun{config: auditPath}, "audit", "verify", "-o", format).stdout
+		}, false},
+		{"hosts-check", api(checkConfig, "hosts", "check", "web-01"), true},
 		{"hosts", api(hostsConfig, "hosts"), true},
 		{"hosts-show", api(hostsConfig, "hosts", "show", "web-01"), true},
 		{"envs", api(hostsConfig, "envs"), true},

@@ -18,6 +18,7 @@ type removedForm struct {
 }
 
 var removedForms = []removedForm{
+	{words: []string{"get", "agent-tokens"}, use: "machinarchy hosts agent-tokens"},
 	{words: []string{"get", "hosts"}, use: "machinarchy hosts"},
 	{words: []string{"get", "profiles"}, use: "machinarchy access"},
 	{words: []string{"get", "operations"}, use: "machinarchy run"},

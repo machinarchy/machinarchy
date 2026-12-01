@@ -2,17 +2,13 @@ package bootstrap
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/machinarchy/machinarchy/internal/config"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -68,7 +64,7 @@ var matrix = map[string]access{
 
 	"GET /api/v1/secrets": ownerHuman, "POST /api/v1/secrets": ownerHuman, "GET /api/v1/secrets/{id}": ownerHuman,
 	"DELETE /api/v1/secrets/{id}": ownerHuman, "GET /api/v1/secrets/{id}/versions": ownerHuman,
-	"POST /api/v1/secrets/{id}/rotate": ownerHuman, "POST /api/v1/secrets/rewrap": ownerHuman,
+	"POST /api/v1/secrets/{id}/rotate": ownerHuman, "DELETE /api/v1/secrets/{id}/versions/{version}": ownerHuman, "POST /api/v1/secrets/rewrap": ownerHuman,
 
 	"GET /api/v1/agents": readers, "GET /api/v1/agents/controller-key": readers,
 	"POST /api/v1/agents/{id}/revoke":      ownerHuman,
@@ -84,12 +80,16 @@ var matrix = map[string]access{
 	"POST /api/v1/managed/hosts/{id}/trust": ownerOnly, // trusting keys decides where credentials go (S-02)
 	"GET /api/v1/managed/access-profiles":   readers, "GET /api/v1/managed/access-profiles/{id}": readers,
 	"POST /api/v1/managed/access-profiles": ownerOnly, "PUT /api/v1/managed/access-profiles/{id}": ownerOnly,
-	"DELETE /api/v1/managed/access-profiles/{id}": ownerOnly,
-	"GET /api/v1/managed/operations":              readers, "GET /api/v1/managed/operations/{id}": readers,
+	"DELETE /api/v1/managed/access-profiles/{id}": ownerOnly, "POST /api/v1/managed/access-profiles/{id}/rotate-credential": ownerOnly,
+	"GET /api/v1/managed/operations": readers, "GET /api/v1/managed/operations/{id}": readers,
 	// Output can carry secrets: only callers allowed to execute runs (AUDIT S-04).
 	"GET /api/v1/managed/operations/{id}/targets/{hostId}/output": writers,
 	"POST /api/v1/managed/operations":                             writers, "POST /api/v1/managed/operations/preview": readers,
 	"POST /api/v1/managed/operations/{id}/cancel": writers,
+	// An export carries the stored output, so it needs the execute permission, like the output endpoint.
+	"GET /api/v1/managed/operations/{id}/export": writers,
+	// Approval is an owner decision (runs:approve); the service also refuses the run's initiator (ADR-066).
+	"POST /api/v1/managed/operations/{id}/approve": ownerOnly, "POST /api/v1/managed/operations/{id}/reject": ownerOnly,
 }
 
 type principal struct {
@@ -163,36 +163,16 @@ func (c apiClient) mustJSON(method, path, token string, body any, want int, out 
 }
 
 // TestRouteAuthorizationMatrix drives the fully wired API server (real
-// SQLite stores, services, JWT and role middleware) and checks every
-// documented route against every kind of principal.
+// stores, services, JWT and role middleware) on every available engine and
+// checks every documented route against every kind of principal.
 func TestRouteAuthorizationMatrix(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	cfg := config.Config{
-		ListenAddr: "127.0.0.1:0", Environment: config.Development, SignupEnabled: true, APIDocsEnabled: true,
-		OperatorToken:    "matrix-operator-token-0123456789abcdef",
-		EncryptionSecret: "matrix-encryption-secret-0123456789abcdef",
-		ShutdownTimeout:  10 * time.Second,
-		Database:         config.DatabaseConfig{Engine: config.SQLite, Path: filepath.Join(dir, "m.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   config.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "matrix-admin-password"},
-	}
-	runtime, err := Open(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = runtime.Close() })
-	server, err := runtime.NewAPIServer(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = server.Shutdown(context.Background()) })
-	c := apiClient{t: t, handler: server.Handler(), calls: new(int)}
+	forEachEngine(t, func(t *testing.T, engine config.DatabaseEngine) {
+		c := newEngineServer(t, engine, "matrix", "matrix-admin-password")
+		runRouteAuthorizationMatrix(t, c)
+	})
+}
 
-	// Principals: owner session, operator and reader sessions, and API tokens.
+func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 	var session struct {
 		Token string `json:"token"`
 		User  struct {
@@ -293,7 +273,7 @@ func TestRouteAuthorizationMatrix(t *testing.T) {
 				path = strings.Replace(path, "{revision}", id, 1)
 			}
 		}
-		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{hostId}", host.Metadata.ID).Replace(path)
+		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{version}", "1", "{hostId}", host.Metadata.ID).Replace(path)
 	}
 	// Bodies that pass validation where it is cheap, so a 400 cannot mask a
 	// missing authorization check.

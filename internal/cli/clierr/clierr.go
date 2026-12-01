@@ -34,6 +34,9 @@ const (
 	ExitPartial = 8
 	// ExitAllFailed reports a run that finished with every host failed.
 	ExitAllFailed = 9
+	// ExitApprovalPending reports a run that was accepted but waits for an
+	// owner's approval; nothing has run yet (ADR-066).
+	ExitApprovalPending = 10
 	// ExitInterrupted reports that the process was interrupted locally.
 	ExitInterrupted = 130
 )
@@ -220,6 +223,8 @@ func Name(code int) string {
 		return "partial"
 	case ExitAllFailed:
 		return "allFailed"
+	case ExitApprovalPending:
+		return "approvalPending"
 	case ExitInterrupted:
 		return "interrupted"
 	default:

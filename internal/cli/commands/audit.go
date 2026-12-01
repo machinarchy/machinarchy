@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/machinarchy/machinarchy/internal/cli"
+	"github.com/machinarchy/machinarchy/internal/cli/anchorcheck"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
@@ -94,13 +95,15 @@ func listAudit(f *cli.Factory) func(*cobra.Command, []string) error {
 }
 
 func newAuditVerifyCommand(f *cli.Factory) *cobra.Command {
-	return &cobra.Command{
+	command := &cobra.Command{
 		Use:   "verify",
 		Short: "Check the audit trail's hash chain",
 		Long: "Recomputes every event's hash and link on the server. A valid result proves no earlier event was edited, removed\n" +
 			"or reordered. It cannot see events removed from the end: keep the printed head hash somewhere outside the server\n" +
-			"and compare it next time. Exits non-zero when the chain is broken.",
-		Example: "  machinarchy audit verify",
+			"and compare it next time. With --anchors FILE (the JSON lines the server's anchor sink wrote, ADR-063) it also\n" +
+			"checks that every anchored head is still in the trail, which does expose removed tail events. Exits non-zero\n" +
+			"when the chain or an anchor check fails.",
+		Example: "  machinarchy audit verify\n  machinarchy audit verify --anchors audit-anchors.jsonl",
 		Args:    cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			client, err := auditClient(command, f)
@@ -133,10 +136,81 @@ func newAuditVerifyCommand(f *cli.Factory) *cobra.Command {
 			if !result.Valid {
 				return clierr.Detailed(clierr.ExitFailure, errors.New("the audit hash chain is broken"), "", "machinarchy audit export --output audit.jsonl")
 			}
-
-			return nil
+			anchorsPath, err := command.Flags().GetString("anchors")
+			if err != nil {
+				return err
+			}
+			if anchorsPath == "" {
+				return nil
+			}
+			return verifyAnchors(command, client, result, anchorsPath)
 		},
 	}
+	command.Flags().String("anchors", "", "also check the anchor records in this JSON-lines file against the trail")
+
+	return command
+}
+
+// verifyAnchors checks the sink's anchor records against the server's trail.
+func verifyAnchors(command *cobra.Command, client api.AuditClient, verification *api.AuditVerification, path string) error {
+	file, err := os.Open(path) //nolint:gosec // user-chosen input path
+	if err != nil {
+		return clierr.Detailed(clierr.ExitFailure, fmt.Errorf("cannot read %s: %w", sanitize.Line(path), err), "", "")
+	}
+	records, err := anchorcheck.Parse(file)
+	_ = file.Close()
+	if err != nil {
+		return clierr.Detailed(clierr.ExitFailure, err, "", "")
+	}
+	workspace, lowest := 0, int64(0)
+	for _, r := range records {
+		if workspace != 0 && r.WorkspaceID != workspace {
+			return clierr.Detailed(clierr.ExitUsage, errors.New("the anchor file holds more than one workspace"), "", "")
+		}
+		workspace = r.WorkspaceID
+		if lowest == 0 || r.EventID < lowest {
+			lowest = r.EventID
+		}
+	}
+	if workspace == 0 {
+		return clierr.Detailed(clierr.ExitFailure, errors.New("the anchor file holds no records"), "", "")
+	}
+	chain := anchorcheck.Chain{Hashes: map[int64]string{}}
+	if cp := verification.Checkpoint; cp != nil {
+		chain.CheckpointID, chain.CheckpointHash = cp.LastEventID, cp.LastHash
+	}
+	var before int64
+	for done := false; !done; {
+		events, err := client.ListAuditEvents(command.Context(), "", before, auditPageSize)
+		if err != nil {
+			return fmt.Errorf("list audit events: %w", err)
+		}
+		for _, e := range events {
+			if chain.Head == 0 {
+				chain.Head = e.ID
+			}
+			chain.Hashes[e.ID] = e.Hash
+			before = e.ID
+			if e.ID <= lowest {
+				done = true
+			}
+		}
+		if len(events) < auditPageSize {
+			done = true
+		}
+	}
+	result := anchorcheck.Verify(workspace, records, chain)
+	out := command.OutOrStdout()
+	_, _ = fmt.Fprintf(out, "Anchors checked: %d (%d older than the prune checkpoint).\n", result.Checked, result.Covered)
+	for _, problem := range result.Problems {
+		_, _ = fmt.Fprintf(out, "ANCHOR PROBLEM: %s\n", sanitize.Line(problem))
+	}
+	if !result.OK() {
+		return clierr.Detailed(clierr.ExitFailure, errors.New("the anchors do not match the audit trail"), "", "")
+	}
+	_, _ = fmt.Fprintln(out, "Every anchor matches the trail.")
+
+	return nil
 }
 
 // auditSummary is the last line of an export.

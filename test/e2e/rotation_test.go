@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/testutil/natstest"
+	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
+	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 )
 
 // TestControllerSigningKeyRotation is the runbook procedure of AUDIT M-3
@@ -51,10 +51,11 @@ func TestControllerSigningKeyRotation(t *testing.T) {
 		"MACHINARCHY_OPERATOR_TOKEN=" + randomText(t, 24),
 		"MACHINARCHY_ENCRYPTION_SECRET=" + randomText(t, 24),
 		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-admin-password",
-		"MACHINARCHY_AGENT_GATEWAY_NATS_URL=" + ns.URL,
-		"MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE=" + ns.ControllerCredentials(t, agentgateway.ControllerPermissions()),
-		"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT=" + ns.Account,
-		"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE=" + ns.SignerFile(t),
+		"MACHINARCHY_BROKER_ENGINE=nats",
+		"MACHINARCHY_BROKER_NATS_URL=" + ns.URL,
+		"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE=" + ns.ControllerCredentials(t, natsbus.ControllerPermissions()),
+		"MACHINARCHY_BROKER_NATS_ACCOUNT=" + ns.Account,
+		"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE=" + ns.SignerFile(t),
 		"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=20s",
 		"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
 	}

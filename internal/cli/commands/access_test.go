@@ -64,11 +64,11 @@ func TestOldResourceCommandsAreGone(t *testing.T) {
 	}
 }
 
-// `get agent-tokens` stays: it is where the agent ID for `hosts revoke-agent` comes from.
+// `hosts agent-tokens` stays: it is where the agent ID for `hosts revoke-agent` comes from.
 func TestGetAgentTokensShowsWhoUsedThem(t *testing.T) {
 	server := accessServer(t)
 	config := writeConfig(t, server.URL, "owner-session")
-	got := execute(t, nil, "", "--config", config, "get", "agent-tokens")
+	got := execute(t, nil, "", "--config", config, "hosts", "agent-tokens")
 	if got.code != 0 || !strings.Contains(got.stdout, "used by agent-9") || strings.Contains(got.stdout, "mae_secret") {
 		t.Fatalf("result %+v", got)
 	}

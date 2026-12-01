@@ -17,7 +17,7 @@ func DefaultGroups() []cli.CommandGroup {
 			Title: "Get started",
 			Commands: []cli.CommandBuilder{
 				NewLoginCommand,
-				owner(NewHostsCommand, "add", "move", "trust", "enroll", "revoke-agent"),
+				owner(NewHostsCommand, "add", "move", "trust", "enroll", "agent-tokens", "revoke-agent"),
 				NewRunCommand,
 			},
 		},
@@ -45,7 +45,6 @@ func DefaultGroups() []cli.CommandGroup {
 			ID:    "advanced",
 			Title: "Advanced",
 			Commands: []cli.CommandBuilder{
-				owner(NewGetCommand, "agent-tokens"),
 				NewConfigCommand,
 				owner(NewRuntimeConfigCommand),
 				owner(NewSecretCommand),
