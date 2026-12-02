@@ -459,10 +459,13 @@ By default every run starts as soon as an operator or owner confirms it. You can
 make some runs wait for a second person (ADR-066). Both rules are off unless set:
 
 - `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (`0` = off, otherwise 1-200): a run on
-  more hosts than this waits.
+  more hosts than this waits. For agent capabilities, this rule skips the
+  read-only ones (`runtime.info`, `system.facts`, `service.status`) and covers
+  every other name, such as `service.control`.
 - `MACHINARCHY_RUN_APPROVAL_PROGRAMS`: comma-separated program names or paths;
   a run whose first argument is one of them (or has that base name) waits.
-  No spaces or wildcards.
+  No spaces or wildcards. A capability run waits when its exact name is listed
+  (for example `service.control`), read-only or not.
 - `MACHINARCHY_RUN_APPROVAL_TTL` (default `1h`, `1m` to `168h`): a run nobody
   decided in this time is cancelled (state `Cancelled`, approval decision
   `expired`) by the Control Manager, checked every 30 seconds.
@@ -474,7 +477,11 @@ the person who started the run, even an owner. Approving queues the run exactly
 as submitted; rejecting cancels it. Each outcome is a chained audit event
 (`operation.approved`, `operation.rejected`, `operation.approval_expired`; the
 creation event carries `approval: required`). A host with a waiting run cannot be
-deleted. Agent capability runs are not held.
+deleted. The controller's own fact refresh is never held.
+
+Upgrading: a server that already sets `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`
+starts holding large `service.control` runs; automation that expects them to
+start at once gets `PendingApproval` (CLI exit code 10).
 
 Not covered: notifications of waiting runs (list them with `machinarchy run
 --state PendingApproval`), approval by more than one person, and changing the

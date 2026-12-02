@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-02 — Hold capability runs for approval (Phase 27.3)
+
+- **Behavior changed (security, ADR-069 section 3):** user-submitted capability runs now follow the approval policy. `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` covers every capability except `runtime.info`, `system.facts` and `service.status`; an exact name in `MACHINARCHY_RUN_APPROVAL_PROGRAMS` holds any capability. Permissions, self-approval, expiry and audit are unchanged. The fact refresh is never held; with the policy unset nothing changes.
+- **Release note needed:** installs that already set `MIN_TARGETS` start holding large `service.control` runs; automation gets `PendingApproval` (CLI exit 10).
+- **CLI:** the approval prompt now shows a capability's input, so the approver sees what would be done.
+- **Docs:** `docs/operations.md`, `docs/cli/commands.md`, ADR-066 and ADR-069 status.
+- **Not implemented:** mutual TLS and binding epochs (27.4, 27.5).
+- **Checks run:** `go build ./...`, `go vet ./internal/...`, `go test -race ./internal/...`, `golangci-lint run ./internal/...`, and `scripts/db/test-postgres.sh` on PostgreSQL 15: all pass. On the default PostgreSQL 16 image the only failure seen was `TestRestoreExercise`: local `pg_dump` 15.1 cannot dump a 16 server. e2e and HA not run.
+
 ## 2026-12-02 — Accept ADR-069 (Phase 27.2)
 
 - **Decision (owner):** ADR-069 accepted as proposed; status updated in the ADR and `docs/adr/README.md`. This closes the design question left open in the 27.1 entry.

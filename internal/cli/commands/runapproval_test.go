@@ -103,3 +103,17 @@ func TestApproveFlagsAreExclusive(t *testing.T) {
 		}
 	}
 }
+
+func TestHeldCapabilityRunShowsItsInputToTheApprover(t *testing.T) {
+	fake := approvalFake()
+	held := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--do", "service.control", "service=nginx.service", "action=stop")
+	if held.code != clierr.ExitApprovalPending {
+		t.Fatalf("exit = %d, want %d:\n%s", held.code, clierr.ExitApprovalPending, held.stderr)
+	}
+	got := runCLI(t, fake, runCfg{}, "run", "r-9a8b7c6d", "--approve", "--yes")
+	for _, want := range []string{"capability service.control", "Input: ", "nginx.service", "stop"} {
+		if got.code != 0 || !strings.Contains(got.stderr, want) {
+			t.Fatalf("exit %d, stderr lacks %q:\n%s", got.code, want, got.stderr)
+		}
+	}
+}
