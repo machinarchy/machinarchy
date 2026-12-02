@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/machinarchy/machinarchy/compare/v0.1.2...v0.1.3) (2026-12-02)
+
+
+### Bug Fixes
+
+* **hosts:** store, show and refresh agent-host facts ([#38](https://github.com/machinarchy/machinarchy/issues/38)) ([b2673d1](https://github.com/machinarchy/machinarchy/commit/b2673d110d6d9b6ef20b6dc0fec1fa42fd224532))
+
 ## [0.1.2](https://github.com/machinarchy/machinarchy/compare/v0.1.1...v0.1.2) (2026-12-02)
 
 
