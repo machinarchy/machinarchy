@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-02 — Design for custom facts and package inventory (Phase 29.1)
+
+- **Docs only:** ADR-070 (proposed) and its index row: root-owned static fact files, a separate `system.packages` capability, selector rules and the protocol changes the agent repository needs.
+- **Not implemented:** no code, protocol or agent change. Waits for owner acceptance (29.3).
+- **Checks run:** `go test ./docs/...` (no test files, so it checks nothing), `make fmt`. No other tests apply to a docs-only change.
+
 ## 2026-12-02 — Host fact history (Phase 29.2)
 
 - **Behavior added:** each host keeps the changes of its reported facts (collection time, available bytes and list order ignored), at most 100 entries, written in the same transaction as the latest facts. Read with `GET /api/v1/managed/hosts/{id}/facts/history` (host-read permission).
