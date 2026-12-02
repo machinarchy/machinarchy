@@ -296,4 +296,3 @@ jobs:
       registry: ghcr.io
       organization: ${{ github.repository_owner }}
       docker_push: true
-    secrets:
