@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-02 — Refresh agent-host facts automatically (Phase 25.4)
+
+- **Behavior added:** with `MACHINARCHY_FACTS_REFRESH_INTERVAL` set (minimum `1h`; unset or `0` = off, the default), the Control Manager submits `system.facts` runs for managed agent hosts whose facts are missing or older than the interval: at most one run of 200 hosts per workspace per minute, at most one attempt per host per interval, none while an earlier refresh is unfinished.
+- **Visible effects:** the runs appear in the run list with no creator; their audit event has no actor and the source `facts-refresh`. They are not gated by the execution-enabled setting or protected-environment confirmation, because they only read. Metrics `machinarchy_facts_refresh_*`.
+- **Limits:** needs the agent gateway in the Control Manager process. Refresh runs are never deleted, so the run history grows with the fleet. SSH hosts, disks and interfaces are not covered.
+- **No schema change:** stale hosts and earlier attempts come from existing tables.
+- **Affected:** `internal/controlmanager`, `internal/config`, `internal/bootstrap`, `internal/domain/resource`, `internal/store/resources`, `.env.example`, `docs/operations.md`, `docs/architecture.md`.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `make smoke`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...` (includes `./test/e2e`; the added `internal/bootstrap` test ran separately afterwards), `go test ./test/e2e/`, `scripts/db/test-postgres.sh` with `postgres:15-alpine`: pass. With `postgres:16-alpine` only `TestRestoreExercise/postgres` failed (local `pg_dump` is 15.1). Not run: `make test-ha`, CI, a run against a real agent, a process started with both the interval and the agent gateway.
+
 ## 2026-12-02 — Show host facts in the API and CLI (Phase 25.2)
 
 - **Behavior changed:** `GET /api/v1/managed/hosts/{id}` now returns `facts` with the collection time, `null` when none are stored, with the same permission and workspace scope as before. `hosts show` prints them (or `none reported`), and its `-o json|yaml` has the `facts` key. The host list is unchanged.

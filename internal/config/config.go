@@ -65,6 +65,9 @@ type Config struct {
 	// RunOutputRetention clears the stored output of finished runs older than
 	// this (ADR-066); 0 keeps it forever.
 	RunOutputRetention time.Duration
+	// FactsRefreshInterval keeps the facts of agent Hosts no older than this;
+	// 0 turns the refresh off.
+	FactsRefreshInterval time.Duration
 	// RunApproval says which runs wait for a second owner's approval (ADR-066).
 	RunApproval     domain.RunApprovalPolicy
 	SSHTargetPolicy netpolicy.Policy
@@ -282,6 +285,12 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.RunOutputRetention = retention
+
+	factsRefresh, err := loadFactsRefreshInterval(get)
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.FactsRefreshInterval = factsRefresh
 
 	approval, err := loadRunApproval(get)
 	if err != nil {

@@ -65,6 +65,8 @@ type Runtime struct {
 	anchorGuard domain.AnchorGuard
 	// outputSweeper clears old run output (ADR-066); nil when retention is off.
 	outputSweeper *outputretention.Sweeper
+	// factsRefresher asks agent Hosts for their facts again; nil when off.
+	factsRefresher *controlmanager.FactsRefresher
 }
 
 // Open initializes the shared persistence infrastructure for the API and the
@@ -227,6 +229,14 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 			return nil, errors.Join(err, wrapCloseError("close datastore after retention failure", stores.Close()))
 		}
 	}
+	if cfg.FactsRefreshInterval > 0 {
+		if gateway == nil {
+			slog.Warn("fact refresh is off: it needs the agent gateway in this process")
+		} else if runtime.factsRefresher, err = newFactsRefresher(stores, cfg.FactsRefreshInterval, metrics); err != nil {
+			cancel()
+			return nil, errors.Join(err, wrapCloseError("close datastore after fact refresh failure", stores.Close()))
+		}
+	}
 	runtime.configWG.Add(1)
 	go func() {
 		defer runtime.configWG.Done()
@@ -243,6 +253,21 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 		}()
 	}
 	return runtime, nil
+}
+
+// newFactsRefresher builds the fact refresh. SQLite has no leases and needs
+// none: only one Control Manager can run on it.
+func newFactsRefresher(stores *store.Stores, interval time.Duration, registerer prometheus.Registerer) (*controlmanager.FactsRefresher, error) {
+	due, ok := stores.Operations.(resource.FactsRefreshRepository)
+	if !ok {
+		return nil, errors.New("operation store does not support fact refresh")
+	}
+	leases := stores.ResourceLeases
+	if stores.Engine() == store.EngineSQLite {
+		leases = nil
+	}
+	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: due, Hosts: stores.ResourceHosts,
+		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Leases: leases, Registerer: registerer, Logger: slog.Default()}, interval)
 }
 
 type runtimeProfileBindings struct {

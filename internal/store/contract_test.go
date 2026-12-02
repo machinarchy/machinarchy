@@ -186,6 +186,7 @@ var contractTests = []struct {
 	{"operation data keys", testOperationDataKeys},
 	{"capability operations", testCapabilityOperations},
 	{"host facts", testHostFacts},
+	{"hosts due for facts", testHostsDueForFacts},
 	{"host recheck request", testHostRecheck},
 	{"host label selectors", testHostLabelSelectors},
 	{"host resync keyset uses an index", testHostKeysPlan},

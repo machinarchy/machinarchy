@@ -1,6 +1,7 @@
 package operationworker_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/controlmanager"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -119,5 +122,47 @@ func TestSystemFactsResultIsStoredOnItsHost(t *testing.T) {
 	current, err := e.stores.ResourceHosts.GetHost(e.ctx, 1, host.Metadata.ID)
 	if err != nil || current.Metadata.Generation != host.Metadata.Generation {
 		t.Fatalf("facts changed the Host generation: %+v, %v", current, err)
+	}
+}
+
+// dueHosts stands in for the store's list of Hosts whose facts are stale.
+type dueHosts []resource.HostKey
+
+func (d dueHosts) ListHostsDueForFacts(context.Context, time.Time, resource.HostKey, int) ([]resource.HostKey, error) {
+	return d, nil
+}
+
+// The fact refresh creates an Operation with no creator, with execution
+// settings having no say: the worker runs it, the facts are stored and its
+// creation is audited.
+func TestFactsRefreshOperationRunsAndStoresFacts(t *testing.T) {
+	t.Parallel()
+	e := newCapabilityEnv(t)
+	host := e.host("web", "agent-web")
+	refresher, err := controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{
+		Due: dueHosts{{WorkspaceID: 1, ID: host.Metadata.ID}}, Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles,
+		Operations: e.stores.Operations, Logger: testLogger()}, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.start()
+	if err := refresher.Once(e.ctx); err != nil {
+		t.Fatal(err)
+	}
+	cmd := e.waitRequests(1)[0]
+	if err := e.result(cmd, agentv1.StatusSucceeded, "", factsOutput(time.Now(), "6.12")); err != nil {
+		t.Fatal(err)
+	}
+	facts := e.stores.Operations.(resource.HostFactsRepository)
+	e.waitFor("stored facts", func() bool {
+		stored, err := facts.GetHostFacts(e.ctx, 1, host.Metadata.ID)
+		return err == nil && stored.Kernel == "6.12"
+	})
+	events, err := e.stores.Audit.ListAuditEvents(e.ctx, 1, domain.AuditFilter{Action: domain.AuditOperationCreated, Limit: 10})
+	if err != nil || len(events) != 1 || events[0].ActorUserID != 0 || events[0].Source != "facts-refresh" {
+		t.Fatalf("audit events = %+v, %v", events, err)
+	}
+	if op := e.waitTerminal(resource.ID(events[0].TargetID)); op.Status.State != resource.OperationSucceeded || op.CreatedBy != (resource.ActorRef{}) {
+		t.Fatalf("operation = %s by %+v", op.Status.State, op.CreatedBy)
 	}
 }

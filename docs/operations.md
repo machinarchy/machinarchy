@@ -477,6 +477,29 @@ Not covered: notifications of waiting runs (list them with `machinarchy run
 --state PendingApproval`), approval by more than one person, and changing the
 rules without a restart.
 
+## Host fact refresh
+
+`system.facts` results are stored on their host. The Control Manager can ask
+agent hosts for them again so they do not go stale:
+
+- `MACHINARCHY_FACTS_REFRESH_INTERVAL` (suggested `24h`; minimum `1h`; empty or
+  `0` = off, the default). It needs the agent gateway in the Control Manager
+  process; without it a warning is logged and nothing is refreshed.
+- Once a minute, managed hosts bound to an unrevoked agent, on an enabled
+  agent Access Profile, whose facts are missing or collected longer ago than
+  the interval, are put into one `system.facts` run per workspace of at most
+  200 hosts. Further hosts follow in the next minutes.
+- A host is asked at most once per interval, and not while an earlier refresh
+  of it is unfinished, so offline or failing hosts are not retried sooner.
+- The refreshes are ordinary runs with no creator: they appear in the run list
+  and are kept like any run (output retention applies to their output). Their
+  `operation.created` audit event has no actor and the source `facts-refresh`.
+- Collecting facts only reads from the host, so it happens whether or not
+  command execution is enabled, and includes protected environments.
+- Metrics: `machinarchy_facts_refresh_operations_total`,
+  `machinarchy_facts_refresh_targets_total`,
+  `machinarchy_facts_refresh_failures_total`.
+
 ## Run output retention
 
 Finished runs keep their captured output (stdout/stderr, encrypted) forever by
