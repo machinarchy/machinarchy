@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-02 — Propose agent hardening design (Phase 27.1)
+
+- **Design only, nothing implemented:** new `docs/adr/ADR-069-*.md` (status Proposed) and its row in `docs/adr/README.md`.
+- **Proposed:** mutual TLS using the agent's existing identity key (no CA, no protocol change); refuse results from a superseded host binding; hold non-read-only capability runs under the ADR-066 policy.
+- **Open for the owner:** the design departs from the "short-lived identities" wording of ADR-050/039; the CA alternative is described in the ADR.
+- **Checks run:** `go test ./docs/... ./internal/cli/...`. No other checks: documentation only.
+
 ## 2026-12-02 — Fix stale security, roadmap and operations docs (Phase 21.3)
 
 - **Docs only.** Each changed claim was checked against code or the agent repository (read only).
