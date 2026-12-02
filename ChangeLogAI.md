@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-02 — Host fact history (Phase 29.2)
+
+- **Behavior added:** each host keeps the changes of its reported facts (collection time, available bytes and list order ignored), at most 100 entries, written in the same transaction as the latest facts. Read with `GET /api/v1/managed/hosts/{id}/facts/history` (host-read permission).
+- **Retention:** new `MACHINARCHY_FACTS_HISTORY_RETENTION` (min `24h`; unset = off) prunes older entries hourly and keeps each host's newest.
+- **Release note needed:** migration 000005; older builds refuse an upgraded database.
+- **Limitations:** no CLI command. History starts empty on upgrade. Churning interfaces or mounts use up entries. Done before 29.1 (package and custom facts) at the owner's request.
+- **Docs:** operations, architecture, product-vision status, OpenAPI, `.env.example`.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test -race ./...` (SQLite), store, bootstrap, transport and operationworker tests on PostgreSQL 15, `make lint`, `make vuln` pass. Not run: PostgreSQL 16, `test/e2e` as required, `test/ha`, benchmarks, CI.
+
 ## 2026-12-02 — One-command agent install (Phase 28.1)
 
 - **Changed:** `hosts add --agent` and `hosts enroll` print one command that downloads the agent release's `install.sh` and enrols the host; new `--agent-url` sets the gateway address in the install blob (default: the CLI's server URL, which is wrong when the gRPC gateway listens elsewhere).

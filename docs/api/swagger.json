@@ -1907,6 +1907,64 @@
                 }
             }
         },
+        "/api/v1/managed/hosts/{id}/facts/history": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The facts as they changed, newest first, at most 100 entries. An entry is added only when something other than the collection time or the available bytes changed.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get a managed host's fact history",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.HostFactsHistory"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/hosts/{id}/labels": {
             "patch": {
                 "security": [
@@ -6469,24 +6527,24 @@
         "resource.TargetState": {
             "type": "string",
             "enum": [
-                "Lost",
                 "Pending",
                 "Running",
                 "Succeeded",
                 "Failed",
                 "TimedOut",
                 "Cancelled",
-                "Interrupted"
+                "Interrupted",
+                "Lost"
             ],
             "x-enum-varnames": [
-                "TargetLost",
                 "TargetPending",
                 "TargetRunning",
                 "TargetSucceeded",
                 "TargetFailed",
                 "TargetTimedOut",
                 "TargetCancelled",
-                "TargetInterrupted"
+                "TargetInterrupted",
+                "TargetLost"
             ]
         },
         "secret.RewrapCounts": {
@@ -6640,6 +6698,17 @@
                 },
                 "status": {
                     "$ref": "#/definitions/resource.HostStatus"
+                }
+            }
+        },
+        "service.HostFactsHistory": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.HostFacts"
+                    }
                 }
             }
         },

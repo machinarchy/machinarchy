@@ -70,6 +70,9 @@ type Config struct {
 	FactsRefreshInterval time.Duration
 	// FactsRefreshSSH also refreshes SSH Hosts at that interval.
 	FactsRefreshSSH bool
+	// FactsHistoryRetention prunes fact history entries older than this; zero
+	// keeps them up to the bound per Host.
+	FactsHistoryRetention time.Duration
 	// RunApproval says which runs wait for a second owner's approval (ADR-066).
 	RunApproval     domain.RunApprovalPolicy
 	SSHTargetPolicy netpolicy.Policy
@@ -294,6 +297,10 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	}
 	cfg.FactsRefreshInterval = factsRefresh
 	if cfg.FactsRefreshSSH, err = loadFactsRefreshSSH(get); err != nil {
+		return Config{}, err
+	}
+
+	if cfg.FactsHistoryRetention, err = loadFactsHistoryRetention(get); err != nil {
 		return Config{}, err
 	}
 

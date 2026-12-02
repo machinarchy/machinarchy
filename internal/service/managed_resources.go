@@ -595,6 +595,32 @@ func (s *ManagedResourceService) GetHostDetail(ctx context.Context, principal do
 	return detail, nil
 }
 
+// HostFactsHistory is a Host's facts as they changed, newest first. Each item
+// is the first observation of a state, so its collection time says when the
+// change was seen.
+type HostFactsHistory struct {
+	Items []resource.HostFacts `json:"items"`
+}
+
+// GetHostFactsHistory reads a Host's fact history with the authority of a Host
+// read. The history is bounded, so it is returned whole.
+func (s *ManagedResourceService) GetHostFactsHistory(ctx context.Context, principal domain.Principal, id resource.ID) (*HostFactsHistory, error) {
+	if _, err := s.GetHost(ctx, principal, id); err != nil {
+		return nil, err
+	}
+	result := &HostFactsHistory{Items: []resource.HostFacts{}}
+	history, ok := s.facts.(resource.HostFactsHistoryRepository)
+	if !ok {
+		return result, nil
+	}
+	items, err := history.ListHostFactsHistory(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	result.Items = items
+	return result, nil
+}
+
 func (s *ManagedResourceService) CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied

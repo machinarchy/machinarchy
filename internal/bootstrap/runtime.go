@@ -22,6 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/factshistory"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/outputretention"
@@ -65,6 +66,8 @@ type Runtime struct {
 	anchorGuard domain.AnchorGuard
 	// outputSweeper clears old run output (ADR-066); nil when retention is off.
 	outputSweeper *outputretention.Sweeper
+	// factsHistorySweeper prunes old fact history; nil when retention is off.
+	factsHistorySweeper *factshistory.Sweeper
 	// factsRefresher asks Hosts for their facts again; nil when off.
 	factsRefresher *controlmanager.FactsRefresher
 }
@@ -227,6 +230,17 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 		if runtime.outputSweeper, err = outputretention.New(expirer, cfg.RunOutputRetention, metrics, slog.Default()); err != nil {
 			cancel()
 			return nil, errors.Join(err, wrapCloseError("close datastore after retention failure", stores.Close()))
+		}
+	}
+	if cfg.FactsHistoryRetention > 0 {
+		history, ok := stores.Operations.(resource.HostFactsHistoryRepository)
+		if !ok {
+			cancel()
+			return nil, errors.Join(errors.New("operation store does not support fact history"), wrapCloseError("close datastore after fact history failure", stores.Close()))
+		}
+		if runtime.factsHistorySweeper, err = factshistory.New(history, cfg.FactsHistoryRetention, metrics, slog.Default()); err != nil {
+			cancel()
+			return nil, errors.Join(err, wrapCloseError("close datastore after fact history failure", stores.Close()))
 		}
 	}
 	if cfg.FactsRefreshInterval > 0 {

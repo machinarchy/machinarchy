@@ -1406,7 +1406,6 @@ definitions:
     type: object
   resource.TargetState:
     enum:
-    - Lost
     - Pending
     - Running
     - Succeeded
@@ -1414,9 +1413,9 @@ definitions:
     - TimedOut
     - Cancelled
     - Interrupted
+    - Lost
     type: string
     x-enum-varnames:
-    - TargetLost
     - TargetPending
     - TargetRunning
     - TargetSucceeded
@@ -1424,6 +1423,7 @@ definitions:
     - TargetTimedOut
     - TargetCancelled
     - TargetInterrupted
+    - TargetLost
   secret.RewrapCounts:
     properties:
       remaining:
@@ -1527,6 +1527,13 @@ definitions:
         $ref: '#/definitions/resource.HostSpec'
       status:
         $ref: '#/definitions/resource.HostStatus'
+    type: object
+  service.HostFactsHistory:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.HostFacts'
+        type: array
     type: object
   tokens.CreateRequest:
     properties:
@@ -2753,6 +2760,45 @@ paths:
       security:
       - BearerAuth: []
       summary: Check a Host's SSH access now
+      tags:
+      - Managed
+  /api/v1/managed/hosts/{id}/facts/history:
+    get:
+      description: The facts as they changed, newest first, at most 100 entries. An
+        entry is added only when something other than the collection time or the available
+        bytes changed.
+      parameters:
+      - description: Host ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.HostFactsHistory'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a managed host's fact history
       tags:
       - Managed
   /api/v1/managed/hosts/{id}/labels:

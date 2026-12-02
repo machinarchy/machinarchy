@@ -256,6 +256,25 @@ func (h *Handler) GetHost(c echo.Context) error {
 	})
 }
 
+// @Summary Get a managed host's fact history
+// @Description The facts as they changed, newest first, at most 100 entries. An entry is added only when something other than the collection time or the available bytes changed.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Host ID"
+// @Success 200 {object} service.HostFactsHistory
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/hosts/{id}/facts/history [get]
+func (h *Handler) GetHostFactsHistory(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.HostFactsHistory, error) {
+		return h.service.GetHostFactsHistory(ctx, p, id)
+	})
+}
+
 // @Summary Replace a managed host spec
 // @Description Changing the profile, endpoint or trust of a bound host needs the owner.
 // @Tags Managed

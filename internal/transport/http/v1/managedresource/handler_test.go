@@ -363,6 +363,19 @@ func TestHostDetailFacts(t *testing.T) {
 		t.Fatalf("another workspace: %v", err)
 	}
 
+	// History has the same authority; an unknown Host is not an empty history.
+	history := f.expect(f.do(domain.RoleReader, http.MethodGet, path+"/facts/history", nil), http.StatusOK, "history")
+	entries, _ := history.body["items"].([]any)
+	if len(entries) != 1 || entries[0].(map[string]any)["collectedAt"] != collected.Format(time.RFC3339) {
+		t.Fatalf("history = %s", history.raw)
+	}
+	f.expect(f.do("", http.MethodGet, path+"/facts/history", nil), http.StatusUnauthorized, "anonymous history")
+	f.expect(f.do(domain.Role("nobody"), http.MethodGet, path+"/facts/history", nil), http.StatusForbidden, "unknown role history")
+	if _, err := f.app.GetHostFactsHistory(context.Background(), domain.Principal{UserID: 1, WorkspaceID: 2, Role: domain.RoleOwner}, id); !errors.Is(err, resource.ErrHostNotFound) {
+		t.Fatalf("history from another workspace: %v", err)
+	}
+	f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts/00000000-0000-4000-8000-00000000dead/facts/history", nil), http.StatusNotFound, "history of an unknown host")
+
 	// The list does not carry facts.
 	list := f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts", nil), http.StatusOK, "list")
 	if strings.Contains(list.raw, `"facts"`) {

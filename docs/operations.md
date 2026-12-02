@@ -579,6 +579,26 @@ stale:
   `machinarchy_facts_refresh_targets_total`,
   `machinarchy_facts_refresh_failures_total`.
 
+## Host fact history
+
+Besides the latest facts, the controller keeps what changed, for each host:
+
+- An entry is added when stored facts differ from the host's newest entry. The
+  collection time, the available bytes of memory and disks, and list order do
+  not count. Anything else does, including network interfaces and mounted
+  disks that come and go.
+- Each host keeps at most 100 entries; a new one drops the oldest.
+- `MACHINARCHY_FACTS_HISTORY_RETENTION` (for example `2160h`; minimum `24h`;
+  empty or `0` = off, the default) also prunes older entries, in a Control
+  Manager sweep (hourly, idempotent, safe with several replicas). A host's
+  newest entry is kept whatever its age. Metrics:
+  `machinarchy_facts_history_pruned_total` and
+  `machinarchy_facts_history_prune_failures_total`.
+- Read it with `GET /api/v1/managed/hosts/{id}/facts/history` (newest first;
+  the permission that reads the host). There is no CLI command yet.
+- History is removed with the host. It starts empty on upgrade: the first facts
+  stored afterwards are the first entry.
+
 ## Run output retention
 
 Finished runs keep their captured output (stdout/stderr, encrypted) forever by
@@ -961,8 +981,9 @@ it (`ErrIncompatibleSchema`) and it must be recreated (delete the SQLite file,
 or drop and recreate the PostgreSQL database). A database at the baseline is
 upgraded in place.
 
-Migration 2 adds the `managed_host_facts` table. There is no downgrade: a build
-without that migration refuses the upgraded database, and replicas of the older
+Migration 2 adds the `managed_host_facts` table, and migration 5 adds
+`managed_host_fact_history`. There is no downgrade: a build without a
+migration refuses the upgraded database, and replicas of the older
 build cannot restart against it, so upgrade all replicas together. Take a
 backup before any upgrade.
 
