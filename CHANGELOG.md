@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/machinarchy/machinarchy/compare/v0.1.3...v0.1.4) (2026-12-02)
+
+
+### Bug Fixes
+
+* **hosts:** store and show agent-host disks and interfaces (25.6) ([#41](https://github.com/machinarchy/machinarchy/issues/41)) ([a10329d](https://github.com/machinarchy/machinarchy/commit/a10329df615fe54b5ae65bd5780a3ff033e293c8))
+
 ## [0.1.3](https://github.com/machinarchy/machinarchy/compare/v0.1.2...v0.1.3) (2026-12-02)
 
 
