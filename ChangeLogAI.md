@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-02 — Run HA scenarios after merge, not on pull requests
+
+- **CI changed:** the `ha` job now runs only on pushes (`main`, `beta`, `alpha`). It took about 10 minutes on every pull request.
+- **Trade-off:** a failover regression is now found after merge, and `ha` does not gate releases. Run `make test-ha` before merging risky changes.
+- **Affected:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `CONTRIBUTING.md`.
+- **Checks run:** the workflow parses as YAML and no job `needs` `ha`: pass. Not run: `actionlint` (not installed), CI.
+
 ## 2026-12-02 — Target hosts by facts (Phase 26.1)
 
 - **Behavior added:** host list, target preview and run selectors accept `facts.os`, `facts.os_name`, `facts.os_version`, `facts.kernel`, `facts.arch` and `facts.cpus` (case-insensitive). A host without the value matches neither equality nor `!=`/`notin`; only `!facts.<name>` selects it. Unknown `facts.` keys are rejected.

@@ -164,6 +164,9 @@ jobs:
 
   ha:
     name: HA scenarios (PostgreSQL, NATS, two replicas)
+    # About 10 minutes, so not on pull requests: they run once the change is on
+    # main, beta or alpha. Run `make test-ha` locally to check before merging.
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:
