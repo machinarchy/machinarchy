@@ -115,6 +115,9 @@ func NewHost(workspaceID, environmentID int, name string, labels map[string]stri
 	if err != nil {
 		return nil, err
 	}
+	if err := domain.ValidateAddedLabelKeys(nil, labels); err != nil {
+		return nil, err
+	}
 	host := &Host{
 		Metadata: HostMetadata{ID: id, WorkspaceID: workspaceID, EnvironmentID: environmentID,
 			Name: strings.TrimSpace(name), Labels: cloneLabels(labels), Generation: 1, Revision: 1,
@@ -216,6 +219,9 @@ func (h *Host) UpdateMetadata(expectedRevision uint64, name string, environmentI
 		return fmt.Errorf("%w: invalid Host metadata", ErrInvalidResource)
 	}
 	if err := domain.ValidateLabels(labels); err != nil {
+		return err
+	}
+	if err := domain.ValidateAddedLabelKeys(h.Metadata.Labels, labels); err != nil {
 		return err
 	}
 	h.Metadata.Name = name

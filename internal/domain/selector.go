@@ -17,6 +17,14 @@ const (
 	MaxPreviewHosts = 500
 )
 
+// FactSelectorPrefix starts the selector keys that test what a host reported
+// about itself. A subject without such a value matches neither "!=" nor
+// "notin": what is unknown is not known to differ. Only "!key" selects it.
+const FactSelectorPrefix = "facts."
+
+// IsFactSelectorKey reports whether key tests an observed fact.
+func IsFactSelectorKey(key string) bool { return strings.HasPrefix(key, FactSelectorPrefix) }
+
 type selectorOp int
 
 const (
@@ -92,6 +100,18 @@ func (s *Selector) String() string {
 	return s.expr
 }
 
+// Keys returns the key of every requirement, in order.
+func (s *Selector) Keys() []string {
+	if s == nil {
+		return nil
+	}
+	keys := make([]string, len(s.reqs))
+	for i, req := range s.reqs {
+		keys[i] = req.key
+	}
+	return keys
+}
+
 // SelectorField returns a field's value, whether it is present, and whether
 // comparisons on it ignore case.
 type SelectorField func(key string) (value string, present, fold bool)
@@ -104,6 +124,9 @@ func (s *Selector) MatchesFields(field SelectorField) bool {
 	}
 	for _, req := range s.reqs {
 		value, present, fold := field(req.key)
+		if !present && IsFactSelectorKey(req.key) && (req.op == opNotEquals || req.op == opNotIn) {
+			return false
+		}
 		if !req.matchesValue(value, present, fold) {
 			return false
 		}

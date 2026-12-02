@@ -82,6 +82,9 @@ type HostFactsRepository interface {
 	SaveHostFacts(ctx context.Context, facts HostFacts) error
 	// GetHostFacts returns ErrHostFactsNotFound when none are stored.
 	GetHostFacts(ctx context.Context, workspaceID int, hostID ID) (*HostFacts, error)
+	// ListHostFacts returns the stored facts of the named Hosts, at most
+	// MaxPageSize of them. Hosts without facts are absent from the result.
+	ListHostFacts(ctx context.Context, workspaceID int, hostIDs []ID) (map[ID]*HostFacts, error)
 }
 
 // Validate checks facts received at now.

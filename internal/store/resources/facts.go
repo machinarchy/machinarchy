@@ -54,3 +54,40 @@ func (s *Store) GetHostFacts(ctx context.Context, workspaceID int, hostID resour
 	facts.WorkspaceID, facts.HostID = workspaceID, hostID
 	return facts, nil
 }
+
+// ListHostFacts implements resource.HostFactsRepository.
+func (s *Store) ListHostFacts(ctx context.Context, workspaceID int, hostIDs []resource.ID) (map[resource.ID]*resource.HostFacts, error) {
+	if len(hostIDs) > resource.MaxPageSize {
+		return nil, fmt.Errorf("%w: facts are read for at most %d Hosts at once", resource.ErrInvalidResource, resource.MaxPageSize)
+	}
+	found := make(map[resource.ID]*resource.HostFacts, len(hostIDs))
+	if len(hostIDs) == 0 {
+		return found, nil
+	}
+	args := []any{workspaceID}
+	for _, id := range hostIDs {
+		args = append(args, string(id))
+	}
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT host_id, facts FROM managed_host_facts WHERE workspace_id = ? AND host_id IN (`+
+		placeholders(len(hostIDs))+`)`), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list Host facts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var id, encoded string
+		if err := rows.Scan(&id, &encoded); err != nil {
+			return nil, fmt.Errorf("list Host facts: %w", err)
+		}
+		facts := &resource.HostFacts{}
+		if err := decodeJSON(encoded, facts); err != nil {
+			return nil, err
+		}
+		facts.WorkspaceID, facts.HostID = workspaceID, resource.ID(id)
+		found[facts.HostID] = facts
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list Host facts: %w", err)
+	}
+	return found, nil
+}

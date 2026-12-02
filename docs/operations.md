@@ -911,3 +911,8 @@ the candidates. A selector with no label requirement (`name=web-*`) still
 reads the whole inventory: 1.3 s on SQLite and 1.9 s on PostgreSQL for 50,000
 hosts on a laptop, within the 25 s request deadline. A preview may match at
 most 10,000 hosts.
+
+`facts.` requirements are checked on the candidates like built-in fields, with
+one facts read per page of 500 hosts. A selector with only `facts.` or built-in
+requirements therefore reads the whole inventory; add a label requirement to
+narrow it. This path has not been benchmarked.

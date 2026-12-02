@@ -40,7 +40,9 @@ The next step is the most urgent one: `hosts show NAME` for a changed host key, 
 
 `machinarchy hosts` lists the managed hosts (`GET /api/v1/managed/hosts`; the CLI follows every page). `hosts show NAME` shows one host by name or ID (see [Hosts](#hosts)); if a name is ambiguous, use the ID or narrow it with `--env`.
 
-`-l` / `--tagged` filters by tags, for example `-l tier=web`, `-l 'role in (web,db),!canary'` or `-l name=web-*`. Built-in fields are `id`, `name`, `environment`, `phase`, `presence` and `profile`; any other key is a tag.
+`-l` / `--tagged` filters by tags, for example `-l tier=web`, `-l 'role in (web,db),!canary'` or `-l name=web-*`. Built-in fields are `id`, `name`, `environment`, `phase`, `presence` and `profile`; keys starting with `facts.` test host facts; any other key is a tag.
+
+Facts are what an agent host last reported: `facts.os` (platform, for example `linux`), `facts.os_name`, `facts.os_version`, `facts.kernel`, `facts.arch` and `facts.cpus`. They work in `-l` and in `run --on` (`--on 'facts.os=linux,tier=web'`), ignore case and compare as text. SSH hosts report no facts. A host whose value is unknown matches neither `=`/`in` nor `!=`/`notin`; only `!facts.os` selects it. An unknown `facts.` key is an error, and new tags cannot start with `facts.`. Facts may be as old as the last collection (see [host fact refresh](../operations.md#host-fact-refresh)).
 
 `--env` / `-n` accepts a case-insensitive environment name or its numeric ID. The active server may also define a default environment.
 

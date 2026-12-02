@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-02 — Target hosts by facts (Phase 26.1)
+
+- **Behavior added:** host list, target preview and run selectors accept `facts.os`, `facts.os_name`, `facts.os_version`, `facts.kernel`, `facts.arch` and `facts.cpus` (case-insensitive). A host without the value matches neither equality nor `!=`/`notin`; only `!facts.<name>` selects it. Unknown `facts.` keys are rejected.
+- **Compatibility:** new label keys starting with `facts.` are refused. Existing ones are kept and stay writable, but selectors now read such a key as a fact, so they can no longer be selected by that label. No schema or API shape change.
+- **Limits:** agent hosts only (SSH collector is step 26.2); disks, interfaces and memory are not selectable; no maximum fact age; facts are host-reported (see `docs/SECURITY.md`); not benchmarked.
+- **Affected:** `internal/domain`, `internal/service`, `internal/store`, HTTP handler tests, `docs`.
+- **Checks run:** `make fmt`, `fmt-check`, `vet`, `lint`, `build`, `smoke`, `test-race`, `coverage` (65.0%; both test runs include `./test/e2e`), `FuzzParseSelector` for 20s, `scripts/db/test-postgres.sh` with `postgres:15-alpine`: pass. Not run: PostgreSQL 16, `make test-ha`, `govulncheck` (no dependency change), benchmarks, CI.
+
 ## 2026-12-02 — Store and show disks and network interfaces (Phase 25.6)
 
 - **Dependency:** agent protocol module `v0.1.0` → `v0.1.1` (adds `disks` and `interfaces` to `SystemFacts`; `ProtocolVersion` unchanged).

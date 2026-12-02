@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,9 +20,48 @@ const MaxTargetHosts = 10000
 // set the caller previewed and approved.
 var ErrTargetsChanged = errors.New("the targeted hosts changed since they were previewed")
 
-// IsHostBuiltinField reports whether key is a built-in Host selector field
-// rather than a label (see SelectorField).
+// hostFactFields are the selector keys that test stored facts.
+var hostFactFields = map[string]func(*HostFacts) string{
+	"facts.os":         func(f *HostFacts) string { return f.OSPlatform },
+	"facts.os_name":    func(f *HostFacts) string { return f.OSName },
+	"facts.os_version": func(f *HostFacts) string { return f.OSVersion },
+	"facts.kernel":     func(f *HostFacts) string { return f.Kernel },
+	"facts.arch":       func(f *HostFacts) string { return f.Architecture },
+	"facts.cpus": func(f *HostFacts) string {
+		if f.LogicalCPUs == 0 {
+			return ""
+		}
+		return strconv.Itoa(f.LogicalCPUs)
+	},
+}
+
+// ValidateHostSelector refuses a facts key that no Host has, so that a typo
+// is an error rather than an empty (or, with "!", a complete) selection.
+func ValidateHostSelector(selector *domain.Selector) error {
+	for _, key := range selector.Keys() {
+		if _, known := hostFactFields[key]; !known && domain.IsFactSelectorKey(key) {
+			names := make([]string, 0, len(hostFactFields))
+			for name := range hostFactFields {
+				names = append(names, name)
+			}
+			sort.Strings(names)
+			return fmt.Errorf("%w: unknown fact in the selector; use one of %s", domain.ErrInvalidInput, strings.Join(names, ", "))
+		}
+	}
+	return nil
+}
+
+// SelectorUsesFacts reports whether matching selector needs Host facts.
+func SelectorUsesFacts(selector *domain.Selector) bool {
+	return slices.ContainsFunc(selector.Keys(), domain.IsFactSelectorKey)
+}
+
+// IsHostBuiltinField reports whether key is a built-in Host selector field or
+// a fact rather than a label (see SelectorField).
 func IsHostBuiltinField(key string) bool {
+	if domain.IsFactSelectorKey(key) {
+		return true
+	}
 	switch key {
 	case "id", "name", "environment", "phase", "presence", "profile":
 		return true
@@ -30,10 +71,19 @@ func IsHostBuiltinField(key string) bool {
 
 // SelectorField exposes a managed Host to the shared selector syntax.
 // Built-in fields: id, name, environment, phase, presence and profile (the
-// Access Profile ID); name, environment, phase and presence ignore case. Any
-// other key is a label (case-sensitive).
-func (h *Host) SelectorField(environmentName string) domain.SelectorField {
+// Access Profile ID); name, environment, phase and presence ignore case. Keys
+// starting with "facts." read facts (nil when none are known) and ignore case.
+// Any other key is a label (case-sensitive).
+func (h *Host) SelectorField(environmentName string, facts *HostFacts) domain.SelectorField {
 	return func(key string) (string, bool, bool) {
+		if domain.IsFactSelectorKey(key) {
+			read, known := hostFactFields[key]
+			if !known || facts == nil {
+				return "", false, true
+			}
+			value := read(facts)
+			return value, value != "", true
+		}
 		switch key {
 		case "id":
 			return string(h.Metadata.ID), true, false
@@ -66,10 +116,14 @@ type HostTargetSet struct {
 
 // ResolveHostTargets applies rule to hosts. Include and Exclude entries are
 // Host IDs or names (names ignore case). environments maps IDs to names for
-// the "environment" field and may be nil.
-func ResolveHostTargets(rule domain.TargetRule, hosts []Host, environments map[int]string) (*HostTargetSet, error) {
+// the "environment" field and may be nil. facts holds the facts of the Hosts
+// that have any and may be nil when the selector tests none.
+func ResolveHostTargets(rule domain.TargetRule, hosts []Host, environments map[int]string, facts map[ID]*HostFacts) (*HostTargetSet, error) {
 	selector, err := rule.ParsedSelector()
 	if err != nil {
+		return nil, err
+	}
+	if err := ValidateHostSelector(selector); err != nil {
 		return nil, err
 	}
 	byID := make(map[ID]int, len(hosts))
@@ -89,7 +143,7 @@ func ResolveHostTargets(rule domain.TargetRule, hosts []Host, environments map[i
 
 	selected := map[int]bool{}
 	for i := range hosts {
-		if rule.All || selector.MatchesFields(hosts[i].SelectorField(environments[hosts[i].Metadata.EnvironmentID])) {
+		if rule.All || selector.MatchesFields(hosts[i].SelectorField(environments[hosts[i].Metadata.EnvironmentID], facts[hosts[i].Metadata.ID])) {
 			selected[i] = true
 		}
 	}

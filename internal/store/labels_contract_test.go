@@ -66,7 +66,7 @@ func testHostLabelSelectors(t *testing.T, f *fixture) {
 		// What the Go selector selects from the whole inventory...
 		var want []string
 		for _, name := range everyHost {
-			if selector.MatchesFields(hosts[name].SelectorField("")) {
+			if selector.MatchesFields(hosts[name].SelectorField("", nil)) {
 				want = append(want, name)
 			}
 		}
@@ -74,7 +74,7 @@ func testHostLabelSelectors(t *testing.T, f *fixture) {
 		candidates := list(resource.HostListFilter{Labels: selector.LabelConstraints(resource.IsHostBuiltinField)})
 		var got []string
 		for _, name := range candidates {
-			if selector.MatchesFields(hosts[name].SelectorField("")) {
+			if selector.MatchesFields(hosts[name].SelectorField("", nil)) {
 				got = append(got, name)
 			}
 		}
