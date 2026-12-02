@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-02 — Fix invalid `ci.yml` (empty `secrets:` key)
+
+- **Changed:** `.github/workflows/ci.yml`: removed the empty `secrets:` key under `docker-production-delivery`, left behind when 22.1 dropped the `AGENT_REPO_TOKEN` pass-through. GitHub rejected the file ("Unexpected value ''", line 299).
+- **Checks run:** YAML parses. Not run: GitHub's workflow validation (needs a push and CI run).
+
 ## 2026-12-02 — Squash migrations 2-8 into the baseline; single branch for the PR
 
 - **Changed:** `internal/store/migrations/{sqlite,postgres}/000001_baseline.up.sql` now contain the default environment row, `environments.protected`, `member_onboarding`, `audit_checkpoints` (with the checkpoint-aware delete guard), `audit_anchors`, `PendingApproval`, `operation_approvals` and `operation_targets.output_expired`; migrations 000002-000008 are deleted. The project is still in development, so no upgrade path is kept: a database that recorded versions 2-8 is refused with `ErrIncompatibleSchema` and must be recreated (existing behavior). `contract_test.go` now expects one applied migration. `docs/operations.md` states the new squash date. Stale "migration 000002" comments fixed.
