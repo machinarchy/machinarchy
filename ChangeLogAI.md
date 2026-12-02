@@ -1,8 +1,9 @@
 # ChangeLogAI
 
-## 2026-12-02 — Run HA scenarios after merge, not on pull requests
+## 2026-12-02 — Run fewer duplicate CI jobs
 
 - **CI changed:** the `ha` job now runs only on pushes (`main`, `beta`, `alpha`). It took about 10 minutes on every pull request.
+- **Release runs:** `verify`, `security` and `images` (which needs `verify`) now skip Release Please pull requests from this repository, and `ha` also skips the release commit. Full checks still run on the merge and gate publishing.
 - **Trade-off:** a failover regression is now found after merge, and `ha` does not gate releases. Run `make test-ha` before merging risky changes.
 - **Affected:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `CONTRIBUTING.md`.
 - **Checks run:** the workflow parses as YAML and no job `needs` `ha`: pass. Not run: `actionlint` (not installed), CI.
