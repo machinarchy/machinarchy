@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-02 — Custom facts (Phase 29.4)
+
+- **Behavior added (ADR-070):** custom facts from `/etc/machinarchy/facts.d` are validated, stored, shown (API, `hosts show`) and selectable as `facts.custom.<key>`, from agent hosts (protocol `v0.1.2`) and SSH hosts. `customTruncated` reports input that was left out. The controller rejects a whole facts report that breaks a bound.
+- **Selectors:** values now accept `+` and `~`, which were parse errors before.
+- **SSH collector:** reads the files as data with the trust and size rules; its reply cap is 16 KiB (was 8). Invalid UTF-8 outside a fact line no longer rejects the reply.
+- **Dependency:** `machinarchy-agent/protocol` v0.1.1 → v0.1.2. No migration.
+- **Limitations:** no package inventory yet (29.5, 29.6). A misspelled custom key is not an error. SSH hosts have two bounds agents do not (400-byte lines, about 12 KB of fact lines).
+- **Docs:** operations, CLI, security, architecture, product-vision status, OpenAPI, ADR-070 status.
+- **Checks run:** `go vet ./...`, `go test -race ./...` (SQLite), `test/e2e` as required with agent `ai/p29-more-facts`, PostgreSQL 16 for bootstrap, transport, operationworker, service and store packages (`TestRestoreExercise` could not run: local `pg_dump` is 15), store packages on PostgreSQL 15 (pass), the collector script in Debian and Alpine containers, `make lint`, `make vuln`, `make fmt`, `make tidy-check`, `shellcheck` on the collector. All with `GOWORK=off`. `make shellcheck` fails on `scripts/dev/setup-local.sh`, which this change does not touch. Not run: `test/ha`, benchmarks, CI, a real agent reporting custom facts.
+
 ## 2026-12-02 — Document signed commits
 
 - **Docs only:** `CONTRIBUTING.md` says every commit must be signed, how to set that up, and how to re-sign a Release Please pull request. No workflow change; release commits are still created unsigned.

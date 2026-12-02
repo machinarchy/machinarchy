@@ -545,11 +545,33 @@ outside a container, up to 16 mounted local disks and 16 network interfaces
 (8 addresses each). Interface addresses and MACs are visible to everyone who
 can read the host.
 
+### Custom facts
+
+Put static `key=value` files in `/etc/machinarchy/facts.d/*.facts` on a host
+(ADR-070). They are read as data, never executed.
+
+- The directory and each file must be owned by root and not writable by group
+  or others; files must be regular files, not symbolic links. On SSH hosts the
+  access account must be able to read them.
+- One `key=value` per line; blank lines and `#` comments are ignored; no
+  quoting or escapes. Files are read in name order and a later key wins.
+- Keys: `[a-z0-9]([a-z0-9_.-]*[a-z0-9])?`, at most 50 bytes. Values: 1 to 128
+  bytes of UTF-8 without control characters.
+- At most 16 files, 8 KiB each, 32 facts. Anything else is left out and the
+  facts are marked incomplete (`customTruncated`). SSH hosts also leave out
+  lines over 400 bytes and stop after about 12 KB of fact lines.
+- Do not put secrets in them: everyone who can read the host can read them, and
+  run output and fact history keep them.
+- A value that differs at nearly every collection uses up the fact history.
+
+Select them with `facts.custom.<key>`. Agent hosts need an agent built with
+protocol v0.1.2; older agents report none.
+
 SSH hosts answer `system.facts` too (`machinarchy run --on TARGET --do
 system.facts`). The controller sends a fixed, read-only POSIX sh script
 (`uname`, `os-release`, `getconf`/`nproc`) and stores the OS, name, version,
-kernel, architecture (named as agents name it) and CPU count; no memory, disks
-or interfaces. Nothing you type reaches the host, so it works while command
+kernel, architecture (named as agents name it), CPU count and custom facts; no
+memory, disks or interfaces. Nothing you type reaches the host, so it works while command
 execution is disabled. It needs a POSIX shell on the host, and its collection
 time is the controller's clock.
 

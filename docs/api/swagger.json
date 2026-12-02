@@ -5837,6 +5837,16 @@
                 "collectedAt": {
                     "type": "string"
                 },
+                "custom": {
+                    "description": "Custom are the operator's static facts. CustomTruncated reports that\nsome of the Host's custom input was left out.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "customTruncated": {
+                    "type": "boolean"
+                },
                 "disks": {
                     "description": "Disks and Interfaces are empty when the host does not report them (an\nolder agent, a container or a system other than Linux).",
                     "type": "array",

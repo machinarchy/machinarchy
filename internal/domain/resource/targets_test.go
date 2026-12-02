@@ -112,8 +112,9 @@ func TestResolveHostTargetsByFacts(t *testing.T) {
 	}
 	// DB-01 and cache-01 reported nothing; web-02 reported no kernel.
 	facts := map[ID]*HostFacts{
-		byName["web-01"]: {OSPlatform: "linux", OSName: "Debian GNU/Linux", OSVersion: "13", Kernel: "6.12", Architecture: "amd64", LogicalCPUs: 8},
-		byName["web-02"]: {OSPlatform: "darwin", Architecture: "arm64", LogicalCPUs: 4},
+		byName["web-01"]: {OSPlatform: "linux", OSName: "Debian GNU/Linux", OSVersion: "13", Kernel: "6.12", Architecture: "amd64", LogicalCPUs: 8,
+			Custom: map[string]string{"role": "Web", "build": "1.2+3~rc1", "rack.id": "r1"}},
+		byName["web-02"]: {OSPlatform: "darwin", Architecture: "arm64", LogicalCPUs: 4, Custom: map[string]string{"role": "db"}},
 	}
 	for selector, want := range map[string]string{
 		"facts.os=LINUX":                "web-01",
@@ -130,6 +131,14 @@ func TestResolveHostTargetsByFacts(t *testing.T) {
 		"facts.os_name!=x,facts.os=darwin":  "",
 		"!facts.os":                         "cache-01,DB-01",
 		"!facts.kernel,role in (web,cache)": "cache-01,web-02",
+		// Custom facts: keys exact, values ignore case, unknown stays unknown.
+		"facts.custom.role=web":           "web-01",
+		"facts.custom.build=1.2+3~rc1":    "web-01",
+		"facts.custom.rack.id":            "web-01",
+		"facts.custom.role!=web":          "web-02",
+		"facts.custom.rack.id!=r2":        "web-01",
+		"facts.custom.rack.id notin (r2)": "web-01",
+		"!facts.custom.rack.id":           "cache-01,DB-01,web-02",
 	} {
 		set, err := ResolveHostTargets(domain.TargetRule{Selector: selector}, hosts, environments, facts)
 		if err != nil {
@@ -139,7 +148,7 @@ func TestResolveHostTargetsByFacts(t *testing.T) {
 			t.Errorf("%s: matched = %q, want %q", selector, got, want)
 		}
 	}
-	for _, selector := range []string{"facts.oss=linux", "!facts.", "facts.Os"} {
+	for _, selector := range []string{"facts.oss=linux", "!facts.", "facts.Os", "facts.custom", "!facts.custom.Role", "facts.custom.a/b=1", "!facts.custom.a..b/"} {
 		if _, err := ResolveHostTargets(domain.TargetRule{Selector: selector}, hosts, environments, facts); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Errorf("%s: err = %v, want ErrInvalidInput", selector, err)
 		}

@@ -35,16 +35,24 @@ var hostFactFields = map[string]func(*HostFacts) string{
 	},
 }
 
-// ValidateHostSelector refuses a facts key that no Host has, so that a typo
-// is an error rather than an empty (or, with "!", a complete) selection.
+// customFactPrefix starts the selector keys that test custom facts.
+const customFactPrefix = domain.FactSelectorPrefix + "custom."
+
+// ValidateHostSelector refuses a facts key that no Host can have, so that a
+// typo is an error rather than an empty (or, with "!", a complete) selection.
+// Any well-formed custom key is accepted: what Hosts define is not known here.
 func ValidateHostSelector(selector *domain.Selector) error {
 	for _, key := range selector.Keys() {
+		if name, custom := strings.CutPrefix(key, customFactPrefix); custom && ValidCustomFactKey(name) {
+			continue
+		}
 		if _, known := hostFactFields[key]; !known && domain.IsFactSelectorKey(key) {
 			names := make([]string, 0, len(hostFactFields))
 			for name := range hostFactFields {
 				names = append(names, name)
 			}
 			sort.Strings(names)
+			names = append(names, customFactPrefix+"<key>")
 			return fmt.Errorf("%w: unknown fact in the selector; use one of %s", domain.ErrInvalidInput, strings.Join(names, ", "))
 		}
 	}
@@ -76,6 +84,13 @@ func IsHostBuiltinField(key string) bool {
 // Any other key is a label (case-sensitive).
 func (h *Host) SelectorField(environmentName string, facts *HostFacts) domain.SelectorField {
 	return func(key string) (string, bool, bool) {
+		if name, custom := strings.CutPrefix(key, customFactPrefix); custom {
+			if facts == nil {
+				return "", false, true
+			}
+			value, present := facts.Custom[name]
+			return value, present, true
+		}
 		if domain.IsFactSelectorKey(key) {
 			read, known := hostFactFields[key]
 			if !known || facts == nil {

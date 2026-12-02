@@ -35,6 +35,10 @@ type HostFacts struct {
 	RootFS       *HostCapacity `json:"rootFs,omitempty" yaml:"rootFs,omitempty"`
 	Disks        []HostDisk    `json:"disks,omitempty" yaml:"disks,omitempty"`
 	Interfaces   []HostNIC     `json:"interfaces,omitempty" yaml:"interfaces,omitempty"`
+	// Custom are the operator's static facts; CustomTruncated reports that
+	// some were left out.
+	Custom          map[string]string `json:"custom,omitempty" yaml:"custom,omitempty"`
+	CustomTruncated bool              `json:"customTruncated,omitempty" yaml:"customTruncated,omitempty"`
 }
 
 // HostDisk is one mounted filesystem.

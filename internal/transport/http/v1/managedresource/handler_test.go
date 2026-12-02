@@ -390,7 +390,8 @@ func TestTargetsByFacts(t *testing.T) {
 	facts := f.stores.ResourceHosts.(resource.HostFactsRepository)
 	for i, platform := range []string{"linux", "darwin"} { // host-2 reports none
 		if err := facts.SaveHostFacts(context.Background(), resource.HostFacts{WorkspaceID: 1, HostID: f.hosts[i].Metadata.ID,
-			CollectedAt: time.Now().UTC(), OSPlatform: platform, Architecture: "amd64", LogicalCPUs: 1}); err != nil {
+			CollectedAt: time.Now().UTC(), OSPlatform: platform, Architecture: "amd64", LogicalCPUs: 1,
+			Custom: map[string]string{"role": platform + "+1"}}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -407,10 +408,13 @@ func TestTargetsByFacts(t *testing.T) {
 		}
 	}
 	for query, want := range map[string][]int{
-		"facts.os%3Dlinux":              {0},
-		"facts.os!%3Dlinux":             {1},
-		"!facts.os":                     {2},
-		"facts.arch%3Damd64,tier%3Dweb": {0, 1},
+		"facts.os%3Dlinux":               {0},
+		"facts.os!%3Dlinux":              {1},
+		"!facts.os":                      {2},
+		"facts.custom.role%3Dlinux%2B1":  {0},
+		"facts.custom.role!%3Dlinux%2B1": {1},
+		"!facts.custom.role":             {2},
+		"facts.arch%3Damd64,tier%3Dweb":  {0, 1},
 	} {
 		check(f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts?selector="+query, nil), http.StatusOK, query), "items", want...)
 	}

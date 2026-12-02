@@ -330,6 +330,12 @@ func renderFacts(line func(label, value string), facts *api.HostFacts) {
 		}
 		line("Interface", text)
 	}
+	for _, key := range slices.Sorted(maps.Keys(facts.Custom)) {
+		line("Custom fact", sanitize.Line(key)+"="+sanitize.Line(facts.Custom[key]))
+	}
+	if facts.CustomTruncated {
+		line("Custom facts", "incomplete: the host left some input out")
+	}
 }
 
 func formatCapacity(c *api.HostCapacity) string {

@@ -33,7 +33,7 @@ SQLite (single node)  or  PostgreSQL (shared)
 - **Managed Host** (`managed_hosts`): name, labels, environment, desired presence, Access Profile binding, endpoint and trusted host keys; observed phase and conditions written by the Host controller. Revisions guard every write.
 - **Access Profile** (`access_profiles`, immutable revisions): connector, username, authentication method and a version-pinned SecretRef. Binding a host to a profile, or changing a bound host's endpoint or trust, needs the workspace owner.
 - **Operation** (`operations`, `operation_targets`): an immutable run spec (argv, no shell) with per-target state. Targets record their results with single-row forward-only writes. Cancellation is recorded and observed by the worker; uncertain executions become `Interrupted` on restart and are never replayed.
-- **Selectors** (`domain.Selector`): `key=value`, `!=`, `in`, `notin`, `key`, `!key` with `*`/`?` globs. For hosts, `id`, `name`, `environment`, `phase`, `presence` and `profile` are built in; `facts.*` keys read stored Host facts (an unknown value satisfies no `!=`/`notin`); anything else is a label. `POST /managed/operations/preview` resolves a rule and returns a targets hash that a submission can require.
+- **Selectors** (`domain.Selector`): `key=value`, `!=`, `in`, `notin`, `key`, `!key` with `*`/`?` globs. For hosts, `id`, `name`, `environment`, `phase`, `presence` and `profile` are built in; `facts.*` keys read stored Host facts, including `facts.custom.<key>` (an unknown value satisfies no `!=`/`notin`); anything else is a label. `POST /managed/operations/preview` resolves a rule and returns a targets hash that a submission can require.
 
 ## Persistence
 

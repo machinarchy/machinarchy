@@ -258,7 +258,8 @@ func validateSelectorValue(value string) error {
 	for _, r := range value {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9',
-			r == '.', r == '_', r == '-', r == '/', r == ':', r == '*', r == '?':
+			r == '.', r == '_', r == '-', r == '/', r == ':', r == '*', r == '?',
+			r == '+', r == '~': // used by versions and custom facts
 		default:
 			return fmt.Errorf("%w: selector value %q contains an unsupported character", ErrInvalidInput, truncateForError(value))
 		}

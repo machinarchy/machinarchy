@@ -904,6 +904,15 @@ definitions:
         type: string
       collectedAt:
         type: string
+      custom:
+        additionalProperties:
+          type: string
+        description: |-
+          Custom are the operator's static facts. CustomTruncated reports that
+          some of the Host's custom input was left out.
+        type: object
+      customTruncated:
+        type: boolean
       disks:
         description: |-
           Disks and Interfaces are empty when the host does not report them (an
