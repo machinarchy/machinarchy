@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-02 — One control manager per SQLite file (Phase 24.3)
+
+- **Behavior changed:** on SQLite, the control manager (standalone or in the monolith) now takes an exclusive advisory lock on `<database>.manager.lock` (mode 0600) and fails at startup if another process holds it (AUDIT A-11, ADR-047). A separate API process on the same file is not affected. The lock ends with the process; the lock file stays and needs no cleanup. PostgreSQL is unchanged (fenced leases).
+- **Limitations:** guards one machine and managers that include this change; it does not make a network filesystem safe, and hard links to the database are not detected. Non-Unix builds refuse to run a manager on SQLite.
+- **Affected:** `internal/store/sqlite` (`managerlock.go`, `managerlock_other.go`), `internal/bootstrap` (`runtime.go`, `managerlock_test.go`).
+- **Not done:** `docs/SECURITY.md`, `docs/ROADMAP.md`, ADR-047 and its index row still describe the missing guard until step 24.4.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `make smoke`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `go test ./test/e2e/`, `GOOS=linux go build ./...`: pass. The Go test covers two runtimes in one process; a manual run with two processes (monolith, then control manager) on one temporary database refused the second. Not run: PostgreSQL contract suite, `make test-ha`, CI, independent security review.
+
 ## 2026-12-02 — Reject denied targets at host registration and update (Phase 24.2)
 
 - **Behavior changed:** create, batch import (including validate-only) and update of a managed host now refuse an endpoint the SSH target policy denies (400 `invalid_request`; per-item `invalid` in a batch). A refused update writes nothing, including an environment move. With the default policy every TCP port is denied, so `MACHINARCHY_SSH_ALLOWED_PORTS` must be set before a host with an endpoint can be registered. A stored host whose endpoint became denied must have it changed to be updated.
