@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -439,5 +440,64 @@ func TestLoginTimingDoesNotRevealAccounts(t *testing.T) {
 	// without the dummy hash an unknown user took microseconds.
 	if unknown < known/3 || unknown > known*3 {
 		t.Fatalf("wrong password %s vs unknown user %s: the timing reveals which accounts exist", known, unknown)
+	}
+}
+
+// countingThrottle counts failures per account like the real store.
+type countingThrottle struct {
+	mu     sync.Mutex
+	counts map[string]int
+}
+
+func (c *countingThrottle) LoginBlockedUntil(context.Context, string, string, time.Time) (time.Time, error) {
+	return time.Time{}, nil
+}
+
+func (c *countingThrottle) RecordLoginFailure(_ context.Context, f domain.LoginFailure, _ domain.LoginThrottlePolicy, _ time.Time) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.counts == nil {
+		c.counts = map[string]int{}
+	}
+	c.counts[f.Account]++
+	return c.counts[f.Account], nil
+}
+
+func (c *countingThrottle) ResetLoginFailures(context.Context, string) error { return nil }
+
+func TestUnknownAccountFailureIsLoggedOncePerWindowWithoutSecrets(t *testing.T) {
+	users := &memUsers{}
+	auth, _ := newTestAuth(t, users, 0)
+	var logs strings.Builder
+	auth.logger = slog.New(slog.NewTextHandler(&logs, nil))
+	auth.throttle, auth.policy = &countingThrottle{}, domain.DefaultLoginThrottlePolicy()
+	ctx := context.Background()
+	if _, err := auth.SignUp(ctx, domain.AuthSignUpRequest{Username: "alice", Email: "alice@example.test", Password: "correct-horse-battery"}); err != nil {
+		t.Fatal(err)
+	}
+	attempt := func(name string) {
+		t.Helper()
+		_, err := auth.Login(ctx, domain.AuthLoginRequest{Username: name, Password: "hunter2-secret", Client: domain.ClientInfo{IP: "192.0.2.7"}})
+		if !errors.Is(err, domain.ErrInvalidCredentials) {
+			t.Fatalf("login %q: %v", name, err)
+		}
+	}
+	for range 5 {
+		attempt("mallory")
+	}
+	if n := strings.Count(logs.String(), "unknown account"); n != 1 {
+		t.Fatalf("unknown-account log lines = %d, want 1 per name per window\n%s", n, logs.String())
+	}
+	attempt("alice") // a real account is audited by the store, not logged here
+	if n := strings.Count(logs.String(), "unknown account"); n != 1 {
+		t.Fatalf("a known account was logged as unknown\n%s", logs.String())
+	}
+	for _, secret := range []string{"hunter2-secret", "mallory", "alice"} {
+		if strings.Contains(logs.String(), secret) {
+			t.Fatalf("log leaks %q:\n%s", secret, logs.String())
+		}
+	}
+	if !strings.Contains(logs.String(), "192.0.2.7") {
+		t.Fatalf("log lacks the client network:\n%s", logs.String())
 	}
 }

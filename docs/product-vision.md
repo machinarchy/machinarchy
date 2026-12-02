@@ -62,13 +62,13 @@ Legend: **Done** = shipped and described in `ROADMAP.md`/ADRs. **Partial** = exi
 | Scheduled runs, named groups | **Missing** | Only ad-hoc runs and selectors |
 | Preview-bound targets and approval | Done | targets hash, `runs:approve` (ADR-066). Agent capability runs are not held for approval |
 | Secrets | Partial | Envelope-encrypted store, version-pinned references, manual rotation (ADR-064). No external secret managers |
-| Audit | Partial | Hash chain, denials, external anchors (ADR-063). Failed logins for unknown users are not audited |
+| Audit | Partial | Hash chain, denials, external anchors (ADR-063). Unknown-account logins are logged, not audited |
 | Desired vs observed state | Partial | Host presence and conditions with a level-triggered reconcile loop (ADR-013). Nothing for packages, files or services |
 | Declarative configuration | **Missing** | No configuration kind, item providers, plan or apply |
 | Drift detection and convergence | **Missing** | — |
 | Rollout strategies (batches, canary, health gates) | **Missing** | Only per-Operation concurrency |
 | Brokers | Done (more than needed?) | NATS, RabbitMQ and memory engines (ADR-062); see decision D8 |
-| HA | Partial | Fenced PostgreSQL leases (ADR-048), `test/ha` harness; nothing stops two managers sharing one SQLite file (ADR-047) |
+| HA | Partial | Fenced PostgreSQL leases (ADR-048), `test/ha` harness; a startup lock stops two managers on one SQLite file on one machine (ADR-047) |
 | Verification of the above | **Weak** | Phases 2–15 not re-verified (`PLAN.md`); PostgreSQL contract suite never observed passing; benchmarks only on SQLite with a fake connector; 51 commits not merged to `main` |
 
 ---

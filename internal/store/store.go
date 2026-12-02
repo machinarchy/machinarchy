@@ -74,6 +74,7 @@ type Stores struct {
 	Environments     domain.EnvironmentStore
 	Audit            domain.AuditStore
 	AuthzDenials     domain.AuthzDenialStore
+	TokenRejections  domain.TokenRejectionStore
 	AuditAnchors     auditanchor.Store
 	ResourceHosts    resource.HostRepository
 	ResourceProfiles resource.AccessProfileRepository
@@ -205,6 +206,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	stores.Users, stores.Access, stores.Environments, stores.Audit = accountStore, accountStore, accountStore, accountStore
 	stores.Invitations, stores.AuthzDenials, stores.AuditAnchors = accountStore, accountStore, accountStore
 	stores.Sessions, stores.LoginThrottle = accountStore, accountStore
+	stores.TokenRejections = accountStore
 	stores.ResourceHosts, stores.ResourceProfiles, stores.Operations = resourceStore, resourceStore, resourceStore
 	stores.Outbox, stores.ResourceLeases = resourceStore, resourceStore
 	if stores.Agents, err = agents.New(db, dialect, accountStore.AppendAudit, slog.Default()); err != nil {

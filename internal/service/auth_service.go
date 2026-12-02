@@ -136,7 +136,13 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 		return nil, err
 	}
 	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || user == nil {
-		s.recordFailure(ctx, failure)
+		count := s.recordFailure(ctx, failure)
+		if user == nil && count == 1 {
+			// Unknown accounts have no workspace audit trail. Log the first
+			// failure per name per window (the network throttle bounds the
+			// names); never the submitted name or password.
+			s.logger.Warn("failed login for an unknown account", "network", failure.Network)
+		}
 		return nil, domain.ErrInvalidCredentials
 	}
 	s.resetFailures(ctx, failure.Account)
@@ -161,13 +167,16 @@ func (s *authService) checkThrottle(ctx context.Context, account, network string
 
 // recordFailure counts a failure. A storage error is logged, not returned:
 // the attempt has already failed either way.
-func (s *authService) recordFailure(ctx context.Context, failure domain.LoginFailure) {
+func (s *authService) recordFailure(ctx context.Context, failure domain.LoginFailure) int {
 	if s.throttle == nil {
-		return
+		return 0
 	}
-	if _, err := s.throttle.RecordLoginFailure(ctx, failure, s.policy, s.now()); err != nil {
+	count, err := s.throttle.RecordLoginFailure(ctx, failure, s.policy, s.now())
+	if err != nil {
 		s.logger.Warn("record failed login", "error", err)
+		return 0
 	}
+	return count
 }
 
 func (s *authService) resetFailures(ctx context.Context, account string) {

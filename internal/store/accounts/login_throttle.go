@@ -44,6 +44,15 @@ func (s *Store) RecordLoginFailure(ctx context.Context, failure domain.LoginFail
 	if err != nil {
 		return 0, err
 	}
+	// Audit the first failure of a real account per window: bounded to one
+	// event per account per window, whatever the attacker sends.
+	if accountFailures == 1 && failure.WorkspaceID > 0 {
+		if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: failure.WorkspaceID, Action: domain.AuditLoginFailed,
+			TargetType: domain.AuditTargetUser, TargetID: fmt.Sprint(failure.UserID), Outcome: domain.AuditOutcomeDenied,
+			Details: map[string]string{"network": failure.Network, "reason": "invalid_credentials"}}); err != nil {
+			return 0, err
+		}
+	}
 	if delay := policy.AccountDelay(accountFailures); delay > 0 {
 		if err := s.block(ctx, tx, "account", failure.Account, now.Add(delay)); err != nil {
 			return 0, err

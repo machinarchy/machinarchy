@@ -169,8 +169,29 @@ owner out:
 
 The client receives 429 with `Retry-After`. Counts are kept in the database,
 so every replica enforces the same limits. An account entering backoff is
-audited once per window (`auth.login_throttled`, outcome `denied`). A
-successful login clears the account's count.
+audited once per window (`auth.login_throttled`, outcome `denied`). The first
+failed login of an existing account per window is audited as
+`auth.login_failed` (outcome `denied`; details `network`, `reason`; never the
+password or submitted name), so a guessing loop adds one event per account per
+window. Unknown accounts have no workspace chain: the first failure per name
+per window is a `Warn` log line with the client network only. A successful
+login clears the account's count.
+
+**Rejected tokens.** A token refused with 401 is counted in
+`machinarchy_auth_token_rejected_total{reason}`; the response does not say why.
+If the token belongs to a workspace, it is audited as `auth.token_rejected`
+(outcome `denied`; no actor; target is the API token, or the user for a
+session; details `reason`, `network`, `session` or `user`, `suppressed`; never
+the token): a validly signed session that is no longer active
+(`session_ended`), or a stored API token (`api_token_revoked`,
+`api_token_expired`, `api_token_refused`). At most one event per API token, or
+per user for sessions, and reason per 15 minutes. Other rejections (`invalid`, which includes a session
+token past its signed expiry or signed with a dropped key,
+`api_token_unknown`, `api_token_cookie`) have no audit chain: one `Warn` log
+line per reason and client network per 15 minutes. Both tables are per process
+and bounded to 4096 entries; once the log table is full, new networks are only
+counted. Requests with no token at all are not recorded. A removed member's API
+tokens are deleted, so they report `api_token_unknown`.
 
 **Denied requests.** A signed-in user or API token refused by a permission,
 owner-only, or human-session rule is audited as `authz.denied` (outcome
@@ -180,8 +201,8 @@ denial per actor, rule, and route is recorded, then at most one more per 15
 minutes carrying `suppressed`, so a refusal loop cannot grow the chain. The
 table is per process: with several API replicas each records its own first
 denial. The counter `machinarchy_authz_denied_total{target}` counts every
-denial. Requests without valid credentials (401) and service-level refusals are
-not audited.
+denial. Service-level refusals are not audited; for 401s see "Rejected
+tokens" above.
 
 **Rotating the signing key.** Sessions are signed with
 `MACHINARCHY_OPERATOR_TOKEN`, and each token names its key (`kid`).
@@ -778,7 +799,7 @@ Alert on backup age and on the age of the last restore exercise; the application
 
 | Profile | Database | Processes | Broker | Use when | Limits |
 |---|---|---|---|---|---|
-| Single node | SQLite on a local volume | `machinarchy-monolith`, one instance | `memory` (development) or none for SSH-only | One team, tens of hosts, a single host you can back up and restart | One writer; no failover; restart means short downtime. Never run two controllers on one file. |
+| Single node | SQLite on a local volume | `machinarchy-monolith`, one instance | `memory` (development) or none for SSH-only | One team, tens of hosts, a single host you can back up and restart | One writer; no failover; restart means short downtime. Never run two controllers on one file: a second one on the same machine fails at startup (it cannot lock `<database>.manager.lock`; leave that file in place). |
 | Single node, agents | SQLite | Monolith or API + one Control Manager | `nats` or `rabbitmq` with TLS for agent hosts | Same, plus `machinarchy-agent` hosts | The gateway and broker are single points of failure. |
 | High availability | PostgreSQL (managed, with PITR) | 2 or more API replicas behind a load balancer; 2 or more Control Managers | `nats` or `rabbitmq` with TLS and per-agent credentials | Hundreds of hosts, an uptime goal | Recovery times in "High availability"; the 100-host measurements (below and in `ChangeLogAI.md`) are control-plane only. |
 

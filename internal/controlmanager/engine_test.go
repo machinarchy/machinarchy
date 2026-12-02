@@ -130,12 +130,19 @@ func TestEngineUsesLatestStateForDuplicateAndOutOfOrderEventsAndResyncsMisses(t 
 	ctx, cancel := context.WithCancel(context.Background())
 	started := make(chan error, 1)
 	go func() { started <- engine.Start(ctx) }()
+	ackCount := func() int {
+		outbox.mu.Lock()
+		defer outbox.mu.Unlock()
+		return len(outbox.acks)
+	}
+	// The startup scan alone reconciles both Hosts, so also wait for the event
+	// dispatcher, which acknowledges on its own goroutine.
 	deadline := time.After(3 * time.Second)
-	for calls.Load() < 2 {
+	for calls.Load() < 2 || ackCount() < 2 {
 		select {
 		case <-deadline:
 			cancel()
-			t.Fatal("startup recovery and event notifications did not reconcile keys")
+			t.Fatalf("reconciliations = %d, outbox acknowledgments = %d, want at least 2 and duplicate/out-of-order events admitted", calls.Load(), ackCount())
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
@@ -147,12 +154,9 @@ func TestEngineUsesLatestStateForDuplicateAndOutOfOrderEventsAndResyncsMisses(t 
 		cancel()
 		t.Fatal("startup scan did not recover a resource without an event")
 	}
-	outbox.mu.Lock()
-	ackCount := len(outbox.acks)
-	outbox.mu.Unlock()
-	if ackCount != 2 {
+	if got := ackCount(); got != 2 {
 		cancel()
-		t.Fatalf("outbox acknowledgments = %d, want duplicate/out-of-order events admitted", ackCount)
+		t.Fatalf("outbox acknowledgments = %d, want 2", got)
 	}
 	cancel()
 	select {

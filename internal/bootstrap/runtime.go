@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"strings"
@@ -29,6 +30,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/sessionkey"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/store/sqlite"
 	httpserver "github.com/machinarchy/machinarchy/internal/transport/http"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 	httpv1 "github.com/machinarchy/machinarchy/internal/transport/http/v1"
@@ -42,6 +44,8 @@ import (
 type Runtime struct {
 	hostKeyPolicy    string // deployment default host-key policy (MACHINARCHY_SSH_HOST_KEY_POLICY)
 	stores           *store.Stores
+	sqlitePath       string    // database file when the engine is SQLite
+	managerLock      io.Closer // held by the control manager on SQLite (ADR-047)
 	shutdownTimeout  time.Duration
 	configuration    *runtimeconfig.Service
 	snapshots        *runtimeconfig.SnapshotManager
@@ -205,6 +209,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 	runtime := &Runtime{hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
+	if stores.Engine() == store.EngineSQLite {
+		runtime.sqlitePath = cfg.Database.Path
+	}
 	if runtime.anchorer, runtime.anchorGuard, err = newAuditAnchor(cfg.AuditAnchor, stores.AuditAnchors, metrics); err != nil {
 		cancel()
 		return nil, errors.Join(err, wrapCloseError("close datastore after audit anchor failure", stores.Close()))
@@ -282,6 +289,13 @@ func (r *Runtime) Close() error {
 			closeErrors = append(closeErrors, fmt.Errorf("close datastore: %w", err))
 		}
 	}
+	// Last, so a successor cannot start while this process still writes.
+	if r.managerLock != nil {
+		if err := r.managerLock.Close(); err != nil {
+			closeErrors = append(closeErrors, fmt.Errorf("release control manager lock: %w", err))
+		}
+		r.managerLock = nil
+	}
 	return errors.Join(closeErrors...)
 }
 
@@ -313,10 +327,18 @@ func (r *Runtime) newHostReconciler() (*hostaccess.HostReconciler, error) {
 }
 
 // NewControlManager creates the background event processor over this runtime's
-// host store and event connection.
+// host store and event connection. On SQLite, which has no leases, it first
+// takes the database's control-manager lock and fails if another holds it.
 func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if r == nil || r.stores == nil || r.stores.ResourceHosts == nil || r.stores.Outbox == nil {
 		return nil, errors.New("runtime is not initialized")
+	}
+	if r.sqlitePath != "" && r.managerLock == nil {
+		lock, err := sqlite.LockManager(r.sqlitePath)
+		if err != nil {
+			return nil, err
+		}
+		r.managerLock = lock
 	}
 	var leases = r.stores.ResourceLeases
 	if leases != nil && r.stores.Engine() == store.EngineSQLite {
@@ -457,6 +479,7 @@ func (r *Runtime) NewAPIServer(
 		return nil, fmt.Errorf("construct managed resource application service: %w", err)
 	}
 	managedResources.UseEnvironments(r.stores.Environments)
+	managedResources.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
 	managedResources.SetRunApprovalPolicy(cfg.RunApproval)
 	hostChecker, err := r.newHostReconciler()
 	if err != nil {
@@ -471,7 +494,7 @@ func (r *Runtime) NewAPIServer(
 		Invitations: invitations,
 		Users:       r.stores.Users, Environments: r.stores.Environments, Access: r.stores.Access,
 		Sessions: r.stores.Sessions, SessionKeys: sessionKeys, SessionTTL: sessionTTL,
-		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, slog.Default()), AnchorGuard: r.anchorGuard, Configuration: r.configuration, Secrets: r.secrets, OperationData: operationData(r.stores), ManagedResources: managedResources,
+		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, slog.Default()), TokenAudit: middleware.NewTokenAuditor(r.stores.TokenRejections, r.metrics, slog.Default()), AnchorGuard: r.anchorGuard, Configuration: r.configuration, Secrets: r.secrets, OperationData: operationData(r.stores), ManagedResources: managedResources,
 		Agents:    r.stores.Agents,
 		AgentKeys: agentKeyAPI(r.agentKeys),
 		SignupEnabled: func() bool {

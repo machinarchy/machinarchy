@@ -1,5 +1,50 @@
 # ChangeLogAI
 
+## 2026-12-02 — Fix a timing race in a control-manager test
+
+- **Changed:** test only. `TestEngineUsesLatestStateForDuplicateAndOutOfOrderEventsAndResyncsMisses` counted outbox acknowledgments as soon as two reconciliations ran, which the startup scan alone can provide; it failed in CI run 46852860699 with 0 acknowledgments. It now waits for both. The engine is unchanged.
+- **Checks run:** the failure reproduced with a temporary 200 ms delay in the fake outbox claim; `go test -race` of the test with that delay (after the fix), 200 repeats without it, `make coverage`, `golangci-lint run ./internal/controlmanager/...`. Not run: CI.
+
+## 2026-12-02 — Document login/token audit events and target and manager guards (Phase 24.4)
+
+- **Changed:** documentation only, for behavior from 24.1-24.3: residual risks in `docs/SECURITY.md` (plus a new SQLite control-manager section), status and risk rows in `docs/ROADMAP.md`, ADR-047 implementation note, ADR-015 and ADR-047 index rows, the single-node row in `docs/operations.md`, and two stale rows in `docs/product-vision.md`.
+- **Not done:** other statements in `docs/SECURITY.md` that predate this phase were not re-audited.
+- **Checks run:** `git diff --check` and a relative-link check of the changed files. Not run: code tests (docs-only), CI.
+
+## 2026-12-02 — One control manager per SQLite file (Phase 24.3)
+
+- **Behavior changed:** on SQLite, the control manager (standalone or in the monolith) now takes an exclusive advisory lock on `<database>.manager.lock` (mode 0600) and fails at startup if another process holds it (AUDIT A-11, ADR-047). A separate API process on the same file is not affected. The lock ends with the process; the lock file stays and needs no cleanup. PostgreSQL is unchanged (fenced leases).
+- **Limitations:** guards one machine and managers that include this change; it does not make a network filesystem safe, and hard links to the database are not detected. Non-Unix builds refuse to run a manager on SQLite.
+- **Affected:** `internal/store/sqlite` (`managerlock.go`, `managerlock_other.go`), `internal/bootstrap` (`runtime.go`, `managerlock_test.go`).
+- **Not done:** `docs/SECURITY.md`, `docs/ROADMAP.md`, ADR-047 and its index row still describe the missing guard until step 24.4.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `make smoke`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `go test ./test/e2e/`, `GOOS=linux go build ./...`: pass. The Go test covers two runtimes in one process; a manual run with two processes (monolith, then control manager) on one temporary database refused the second. Not run: PostgreSQL contract suite, `make test-ha`, CI, independent security review.
+
+## 2026-12-02 — Reject denied targets at host registration and update (Phase 24.2)
+
+- **Behavior changed:** create, batch import (including validate-only) and update of a managed host now refuse an endpoint the SSH target policy denies (400 `invalid_request`; per-item `invalid` in a batch). A refused update writes nothing, including an environment move. With the default policy every TCP port is denied, so `MACHINARCHY_SSH_ALLOWED_PORTS` must be set before a host with an endpoint can be registered. A stored host whose endpoint became denied must have it changed to be updated.
+- **Scope:** IP literals and numeric ports only; hostnames are not resolved at save time and are still enforced at dial. Hosts on an agent Access Profile are exempt (never dialed).
+- **Affected:** `pkg/netpolicy` (`CheckEndpoint`), `internal/service` (`managed_resources.go`, `managed_hosts_batch.go`), `internal/bootstrap/runtime.go`, `scripts/smoke.sh` (allows its loopback ports), `docs/cli/user-full-guide.md`.
+- **Not done:** `docs/SECURITY.md`, `docs/ROADMAP.md` and ADR-047 still describe the old behavior until step 24.4.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `make smoke`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `go test ./test/e2e/` (RabbitMQ case skipped): pass. Not run: PostgreSQL contract suite (no store change), `make test-ha`, CI, independent security review.
+
+## 2026-12-02 — Audit token 401s (Phase 24.1, complete)
+
+- **Implemented:** tokens refused with 401 are counted (`machinarchy_auth_token_rejected_total{reason}`). Ones tied to a workspace (validly signed but ended session; stored API token that is revoked, expired or refused) add an `auth.token_rejected` audit event with outcome `denied`, no actor, and no token or hash, at most one per API token (or per user for sessions) and reason per 15 minutes. Others are logged once per reason and client network per window, in a table that stops logging when full. Responses are unchanged. A refused API token now costs one extra lookup by hash, behind the API rate limiter.
+- **Affected:** `internal/transport/http/middleware` (`auth.go`, `token_audit.go`; the window dedupe moved from `denial_audit.go` to `dedupe.go`), `internal/domain`, `internal/store/accounts`, wiring in `router.go` / `bootstrap/runtime.go`, `docs/operations.md`.
+- **Known limitations:** session tokens past their signed expiry or signed with a dropped key are unattributable (reason `invalid`); a removed member's API tokens are deleted and report `api_token_unknown`; dedupe tables are per process. `docs/SECURITY.md` residual-risk updates remain step 24.4.
+- **Checks run:** `go build ./...`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `scripts/db/test-postgres.sh` with `postgres:15-alpine` (also covers the login-failure contract not run for the previous entry): pass. The default `postgres:16-alpine` run failed only `TestRestoreExercise/postgres` because the local `pg_dump` is 15.1. Not run: `make test-ha`, CI, an independent security review (self-review of the diff only).
+
+## 2026-12-02 — Audit failed logins (Phase 24.1, partial)
+
+- **Implemented:** `auth.login_failed` audit event (outcome `denied`; details `network`, `reason`) for the first failed login of an existing account per throttle window, so a guessing loop adds one event per account per window. Unknown accounts have no workspace chain: the first failure per name per window logs one `Warn` line with the client network only (no name, no password). Responses and timing are unchanged. Documented in `docs/operations.md`. Files: `internal/domain/audit.go`, `internal/store/accounts/login_throttle.go`, `internal/service/auth_service.go`, tests.
+- **Not done (known limitation):** invalid/expired token 401s from the auth middleware are not audited or counted; follow-up needed. `docs/SECURITY.md` updates are step 24.4.
+- **Checks run:** `go build ./...`, `go vet`, `go test -race ./...` (SQLite contract; PostgreSQL contract not run, no Docker DB in this run). Not run: separate security review.
+
+## 2026-12-02 — Record `test/ha` CI evidence (Phase 23.3)
+
+- **Changed:** documentation only. The `ha` job ("HA scenarios (PostgreSQL, NATS, two replicas)") ran green in CI run 46778385059 (PR #35, `ai/p23-ci-fix`), alongside build/race/e2e, govulncheck/fuzz and container-image jobs. This closes the A1 exit gap: `test/ha` is confirmed in CI. It runs on PostgreSQL only by design; SQLite has no HA topology. The job is still not in `orchestrate-release` `needs`.
+- **Checks run:** `gh run view 46778385059` job conclusions. Not run: code tests (docs-only).
+
 ## 2026-12-02 — Fix invalid `secrets:` key in CI workflow
 
 - **Changed:** removed the empty `secrets:` mapping left on `docker-production-delivery` in `.github/workflows/ci.yml` when `AGENT_REPO_TOKEN` was dropped (Phase 22.1). GitHub rejected the workflow file, so the `main` push run 46776738774 failed in 0 s with no jobs.

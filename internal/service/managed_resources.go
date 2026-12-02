@@ -12,6 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
+	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 	"github.com/machinarchy/machinarchy/pkg/sshclient"
 )
 
@@ -29,6 +30,7 @@ type ManagedResourceService struct {
 	checker      HostChecker
 	checking     sync.Map // resource.ID of Hosts with a check in flight
 	approval     domain.RunApprovalPolicy
+	targetPolicy func() netpolicy.Policy
 }
 
 type SecretReferenceReader interface {
@@ -46,6 +48,34 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 		service.secretReader = secretReaders[0]
 	}
 	return service, nil
+}
+
+// errTargetDenied is fixed so a refusal does not describe the policy's rules.
+var errTargetDenied = fmt.Errorf("%w: %w (check the address and port)", domain.ErrInvalidInput, domain.ErrTargetNotAllowed)
+
+// UseTargetPolicy makes host registration and update refuse an endpoint the
+// SSH target policy denies. Without it only dialing enforces the policy.
+func (s *ManagedResourceService) UseTargetPolicy(policy func() netpolicy.Policy) {
+	s.targetPolicy = policy
+}
+
+// checkTarget refuses a denied endpoint before it is stored. Hostnames are not
+// resolved here. Agent hosts are never dialed, so their endpoint is not checked.
+// A profile that cannot be read does not exempt the endpoint.
+func (s *ManagedResourceService) checkTarget(ctx context.Context, workspaceID int, spec resource.HostSpec) error {
+	if s.targetPolicy == nil || s.targetPolicy().CheckEndpoint(spec.AccessTarget.Endpoint) == nil {
+		return nil
+	}
+	if spec.AccessProfileID != "" {
+		profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, spec.AccessProfileID)
+		if err == nil {
+			revision, err := s.profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision)
+			if err == nil && revision.Spec.Connector == resource.ConnectorAgent {
+				return nil
+			}
+		}
+	}
+	return errTargetDenied
 }
 
 // CreateHost creates a host in the workspace's default environment.
@@ -104,6 +134,9 @@ func (s *ManagedResourceService) CreateHostInEnvironment(ctx context.Context, pr
 	if err != nil {
 		return nil, err
 	}
+	if err = s.checkTarget(ctx, principal.WorkspaceID, host.Spec); err != nil {
+		return nil, err
+	}
 	if err = s.hosts.CreateHost(ctx, host); err != nil {
 		return nil, err
 	}
@@ -132,6 +165,10 @@ func (s *ManagedResourceService) UpdateHostInEnvironment(ctx context.Context, pr
 		}
 	}
 	if err := s.guardHost(ctx, principal.WorkspaceID, id, target); err != nil {
+		return err
+	}
+	// Before any write, so a refused update does not move the host either.
+	if err := s.checkTarget(ctx, principal.WorkspaceID, spec); err != nil {
 		return err
 	}
 	if spec.AccessProfileID == "" && target == 0 {

@@ -42,6 +42,12 @@ func testLoginThrottle(t *testing.T, f *fixture) {
 			t.Fatalf("failure %d: count %d, blocked until %v", i, n, blocked(account, "192.0.2.1", now))
 		}
 	}
+	// Only the first failure of the window is audited as auth.login_failed.
+	var failed int
+	if err := f.stores.DB.QueryRowContext(ctx, f.pick(`SELECT COUNT(*) FROM audit_events WHERE action = ?`,
+		`SELECT COUNT(*) FROM audit_events WHERE action = $1`), domain.AuditLoginFailed).Scan(&failed); err != nil || failed != 1 {
+		t.Fatalf("failed-login audit events after 3 failures = %d, %v; want 1", failed, err)
+	}
 	fail(account, "192.0.2.1", now)
 	if until := blocked(account, "192.0.2.99", now); !until.Equal(now.Add(time.Second).Truncate(time.Nanosecond)) && until.Sub(now) != time.Second {
 		t.Fatalf("4th failure: blocked until +%s, want +1s", until.Sub(now))
