@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-02 — Squash migrations 2-8 into the baseline; single branch for the PR
+
+- **Changed:** `internal/store/migrations/{sqlite,postgres}/000001_baseline.up.sql` now contain the default environment row, `environments.protected`, `member_onboarding`, `audit_checkpoints` (with the checkpoint-aware delete guard), `audit_anchors`, `PendingApproval`, `operation_approvals` and `operation_targets.output_expired`; migrations 000002-000008 are deleted. The project is still in development, so no upgrade path is kept: a database that recorded versions 2-8 is refused with `ErrIncompatibleSchema` and must be recreated (existing behavior). `contract_test.go` now expects one applied migration. `docs/operations.md` states the new squash date. Stale "migration 000002" comments fixed.
+- **Branch:** `ai/p23-ha-ci` work (23.3) cherry-picked onto `ai/p23-pg-baseline`, so one branch carries 21.1, 21.2, 22.1, 23.1, 23.3 and this change for one PR.
+- **Checks run:** `go build`, `go vet` (touched packages), `go test -race -count=1 ./...` (incl. e2e and `test/ha` default run): pass; `scripts/db/test-postgres.sh` with `postgres:15-alpine`: pass. A later non-race `go test ./...` showed `TestLoginTimingDoesNotRevealAccounts` fail once under load (timing test); it passes when rerun alone.
+- **Not run:** CI, `make test-ha` against the squashed schema, upgrade of an existing database (not supported by design).
+
 ## 2026-12-02 — Run `test/ha` in CI (Phase 23.3)
 
 - **Changed:** `mk/checks.mk` adds `make test-ha` (`MACHINARCHY_HA=1 go test -v -timeout 40m ./test/ha/`); `.github/workflows/ci.yml` adds an `ha` job (both repos checked out, Docker PostgreSQL started by the harness). The job is not in `orchestrate-release` `needs`, so it does not gate releases yet. `test/ha` runs on PostgreSQL only by design (multi-replica); SQLite has no HA topology.

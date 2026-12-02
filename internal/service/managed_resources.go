@@ -79,7 +79,7 @@ func (s *ManagedResourceService) resolveEnvironment(ctx context.Context, workspa
 		}
 	}
 	if requested == 0 {
-		return 0, nil // no default yet (database predates migration 000002)
+		return 0, nil // no default yet (database has no default environment)
 	}
 	return 0, domain.ErrEnvironmentUnknown
 }

@@ -831,12 +831,13 @@ No label carries a host, user, account, workspace, token, command, address or er
 ## Upgrades and schema
 
 The schema is one baseline per dialect (`internal/store/migrations`). The
-baseline was squashed again on 2026-11-25, before the first release, so a
-database created by an earlier development build records versions this build
+baseline was squashed again on 2026-12-02 (the former migrations 2-8 were
+folded in; the project is still in development), so a database created by
+an earlier build records versions this build
 does not ship: the process refuses it (`ErrIncompatibleSchema`) and it must be
 recreated (delete the SQLite file, or drop and recreate the PostgreSQL
-database). From the first release (0.0.1) on, schema changes are additive
-migrations and the baseline is not squashed again. Take a backup before any
+database). Once the project leaves development, schema changes become additive
+migrations and the baseline is no longer squashed. Take a backup before any
 upgrade.
 
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
