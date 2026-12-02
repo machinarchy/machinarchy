@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.2](https://github.com/machinarchy/machinarchy/compare/v0.1.1...v0.1.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **security:** close auth-audit, SSH-target and SQLite-manager gaps ([#36](https://github.com/machinarchy/machinarchy/issues/36)) ([87817bd](https://github.com/machinarchy/machinarchy/commit/87817bd7e2c071e619f9b5050e0f7f2457742bed))
+
 ## [0.1.1](https://github.com/machinarchy/machinarchy/compare/v0.1.0...v0.1.1) (2026-12-01)
 
 
