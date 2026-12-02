@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-02 — Audit failed logins (Phase 24.1, partial)
+
+- **Implemented:** `auth.login_failed` audit event (outcome `denied`; details `network`, `reason`) for the first failed login of an existing account per throttle window, so a guessing loop adds one event per account per window. Unknown accounts have no workspace chain: the first failure per name per window logs one `Warn` line with the client network only (no name, no password). Responses and timing are unchanged. Documented in `docs/operations.md`. Files: `internal/domain/audit.go`, `internal/store/accounts/login_throttle.go`, `internal/service/auth_service.go`, tests.
+- **Not done (known limitation):** invalid/expired token 401s from the auth middleware are not audited or counted; follow-up needed. `docs/SECURITY.md` updates are step 24.4.
+- **Checks run:** `go build ./...`, `go vet`, `go test -race ./...` (SQLite contract; PostgreSQL contract not run, no Docker DB in this run). Not run: separate security review.
+
 ## 2026-12-02 — Record `test/ha` CI evidence (Phase 23.3)
 
 - **Changed:** documentation only. The `ha` job ("HA scenarios (PostgreSQL, NATS, two replicas)") ran green in CI run 46778385059 (PR #35, `ai/p23-ci-fix`), alongside build/race/e2e, govulncheck/fuzz and container-image jobs. This closes the A1 exit gap: `test/ha` is confirmed in CI. It runs on PostgreSQL only by design; SQLite has no HA topology. The job is still not in `orchestrate-release` `needs`.

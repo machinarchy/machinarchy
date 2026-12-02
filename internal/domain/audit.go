@@ -49,6 +49,11 @@ const (
 	// AuditLoginThrottled records an account entering login backoff after
 	// repeated failures (AUDIT S-09), once per window.
 	AuditLoginThrottled = "auth.login_throttled"
+	// AuditLoginFailed records the first failed login of an existing account
+	// in a throttle window (24.1); details carry the client network and
+	// reason only, never the submitted identifier or password. Unknown
+	// accounts have no workspace and are logged and counted instead.
+	AuditLoginFailed = "auth.login_failed"
 	// AuditResourceHostKeyChanged records a host that started presenting
 	// an untrusted key (Ready reason HostKeyChanged), once per transition.
 	AuditResourceHostKeyChanged = "resource_host.host_key_changed"

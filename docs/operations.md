@@ -169,7 +169,13 @@ owner out:
 
 The client receives 429 with `Retry-After`. Counts are kept in the database,
 so every replica enforces the same limits. An account entering backoff is
-audited once per window (`auth.login_throttled`, outcome `denied`). A
+audited once per window (`auth.login_throttled`, outcome `denied`). The first
+failed login of an existing account per window is audited as
+`auth.login_failed` (outcome `denied`; details `network`, `reason`; never the
+password or submitted name), so a guessing loop adds one event per account per
+window. Unknown accounts have no workspace chain: the first failure per name
+per window is a `Warn` log line with the client network only. Invalid or
+expired API/session tokens (401 on other routes) are not yet audited. A
 successful login clears the account's count.
 
 **Denied requests.** A signed-in user or API token refused by a permission,
