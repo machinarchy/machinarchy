@@ -1,6 +1,6 @@
 # ADR-070: Custom facts in `system.facts`, and a separate package inventory capability
 
-**Status:** Proposed 2026-12-02 (roadmap 29.1). Nothing is implemented.
+**Status:** Accepted 2026-12-02 (owner, as proposed; roadmap 29.3). Nothing is implemented.
 **Date:** 2026-12-02
 **Extends:** ADR-057 (capability Operations), ADR-068 (protocol module)
 

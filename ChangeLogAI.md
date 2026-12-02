@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-02 — Accept ADR-070 (Phase 29.3, acceptance only)
+
+- **Docs only:** the owner accepted ADR-070 as proposed.
+- **Still open:** the agent-repository changes and the `protocol/v0.1.2` tag; nothing is implemented.
+- **Checks run:** none apply to this status change.
+
 ## 2026-12-02 — Design for custom facts and package inventory (Phase 29.1)
 
 - **Docs only:** ADR-070 (proposed) and its index row: root-owned static fact files, a separate `system.packages` capability, selector rules and the protocol changes the agent repository needs.
