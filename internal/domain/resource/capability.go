@@ -39,6 +39,10 @@ type AgentCommand struct {
 	HostID      ID
 	WorkspaceID int
 	AgentID     string
+	// BindingEpoch is the creation time of the host binding the command was
+	// issued under (ADR-069 section 2), compared for equality only. Zero
+	// means no epoch: the command is not checked.
+	BindingEpoch int64
 	// AgentOperationID is the agent's ID for this target's call; results
 	// carry it.
 	AgentOperationID string
@@ -55,6 +59,10 @@ type AgentCommand struct {
 
 // ErrAgentCommandNotFound reports an unknown agent operation or command.
 var ErrAgentCommandNotFound = errors.New("agent command not found")
+
+// ErrorClassStaleAssignment marks a target whose result came after its host
+// binding was replaced or its agent revoked.
+const ErrorClassStaleAssignment = "stale_assignment"
 
 // CapabilityRepository persists agent commands and capability targets.
 type CapabilityRepository interface {
@@ -78,4 +86,15 @@ type CapabilityRepository interface {
 	// ListOverdueCapabilityTargets returns request commands whose target is
 	// still Running after its ResultDueAt.
 	ListOverdueCapabilityTargets(ctx context.Context, now time.Time, limit int) ([]AgentCommand, error)
+	// BindingCurrent reports whether the command's host binding is still the
+	// host's current one and its agent is not revoked. A command without an
+	// epoch is always current.
+	BindingCurrent(ctx context.Context, command AgentCommand) (bool, error)
+	// StoreAgentResult stores an agent's result for the command's target,
+	// with the host facts it reported if any, in one transaction with the
+	// binding check. When the binding is no longer current, no output or
+	// facts are stored, the target becomes Interrupted with
+	// ErrorClassStaleAssignment and stale is true. ErrOperationFinished
+	// means the target was already final.
+	StoreAgentResult(ctx context.Context, command AgentCommand, state TargetState, result *TargetResult, facts *HostFacts) (stale bool, err error)
 }

@@ -24,6 +24,11 @@ definitions:
         items:
           type: string
         type: array
+      clientCertificate:
+        description: |-
+          ClientCertificate is true when the last registration or lease renewal
+          presented the agent's TLS client certificate.
+        type: boolean
       connected:
         description: Connected is true while the agent holds an unexpired, unrevoked
           lease.

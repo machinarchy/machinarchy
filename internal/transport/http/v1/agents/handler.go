@@ -200,6 +200,9 @@ type agentView struct {
 	RevokedAt      *time.Time `json:"revokedAt,omitempty"`
 	// Connected is true while the agent holds an unexpired, unrevoked lease.
 	Connected bool `json:"connected"`
+	// ClientCertificate is true when the last registration or lease renewal
+	// presented the agent's TLS client certificate.
+	ClientCertificate bool `json:"clientCertificate"`
 }
 
 // agentList is the response of GET /api/v1/agents.
@@ -226,7 +229,8 @@ func (h *Handler) List(c echo.Context) error {
 	for i, agent := range agents {
 		items[i] = agentView{ID: agent.ID, Hostname: agent.Hostname, AgentVersion: agent.AgentVersion, OS: agent.OS,
 			Architecture: agent.Architecture, Capabilities: agent.Capabilities, LeaseExpiresAt: agent.LeaseExpiresAt,
-			RegisteredAt: agent.RegisteredAt, LastSeenAt: agent.LastSeenAt, RevokedAt: agent.RevokedAt, Connected: agent.Connected(now)}
+			RegisteredAt: agent.RegisteredAt, LastSeenAt: agent.LastSeenAt, RevokedAt: agent.RevokedAt, Connected: agent.Connected(now),
+			ClientCertificate: agent.ClientCert}
 	}
 	return c.JSON(http.StatusOK, agentList{Items: items})
 }

@@ -17,6 +17,8 @@ package grpcserver
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/tls"
 	"errors"
 	"log/slog"
 	"net"
@@ -27,6 +29,7 @@ import (
 	"golang.org/x/time/rate"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
@@ -53,6 +56,12 @@ const (
 type Config struct {
 	Gateway *agentgateway.Gateway
 	Logger  *slog.Logger
+	// TLS, when set, makes the service terminate TLS itself and ask clients
+	// for a certificate (ADR-069). Without it the listener given to Serve is
+	// used as it is, and no call has a certificate.
+	TLS *tls.Config
+	// RequireClientCert refuses calls without the agent's certificate.
+	RequireClientCert bool
 	// MaxStreams bounds concurrently open Commands streams.
 	MaxStreams int
 	// OpenTimeout bounds the wait for a stream's opening request.
@@ -86,6 +95,9 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Gateway == nil {
 		return nil, errors.New("the agent gRPC service requires a gateway")
 	}
+	if cfg.RequireClientCert && cfg.TLS == nil {
+		return nil, errors.New("requiring client certificates needs TLS")
+	}
 	if cfg.MaxStreams <= 0 {
 		cfg.MaxStreams = DefaultMaxStreams
 	}
@@ -109,13 +121,21 @@ func New(cfg Config) (*Server, error) {
 	}
 	s := &Server{cfg: cfg, logger: cfg.Logger.With("component", "agent-grpc"),
 		streams: map[string]*streamRef{}, limiters: map[string]*rate.Limiter{}}
-	s.grpc = grpc.NewServer(
+	options := []grpc.ServerOption{
 		grpc.ForceServerCodecV2(codec{}),
 		grpc.MaxRecvMsgSize(agentv1.MaxResultMessageBytes),
 		grpc.MaxConcurrentStreams(1024),
 		grpc.KeepaliveParams(keepalive.ServerParameters{Time: time.Minute, Timeout: 20 * time.Second}),
 		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{MinTime: 20 * time.Second, PermitWithoutStream: true}),
-	)
+	}
+	if cfg.TLS != nil {
+		// The certificate is requested, not verified: the gateway compares its
+		// key with the key of the agent that signed the message.
+		config := cfg.TLS.Clone()
+		config.MinVersion, config.ClientAuth = tls.VersionTLS13, tls.RequestClientCert
+		options = append(options, grpc.Creds(credentials.NewTLS(config)))
+	}
+	s.grpc = grpc.NewServer(options...)
 	s.grpc.RegisterService(&serviceDesc, s)
 	return s, nil
 }
@@ -130,7 +150,8 @@ func IsGRPC(r *http.Request) bool {
 		r.Header.Get("Content-Type")[:len("application/grpc")] == "application/grpc"
 }
 
-// Serve accepts connections on l until Stop. l must already terminate TLS.
+// Serve accepts connections on l until Stop. With Config.TLS, l is a plain
+// listener; otherwise the caller decides what it carries.
 func (s *Server) Serve(l net.Listener) error { return s.grpc.Serve(l) }
 
 // Stop closes all connections and streams.
@@ -170,6 +191,30 @@ func (s *Server) allowCall(ctx context.Context) error {
 	return nil
 }
 
+// clientCert reports the certificate TLS accepted on this connection.
+func (s *Server) clientCert(ctx context.Context) agentgateway.ClientCert {
+	cert := agentgateway.ClientCert{Required: s.cfg.RequireClientCert}
+	p, ok := peer.FromContext(ctx)
+	if !ok {
+		return cert
+	}
+	info, ok := p.AuthInfo.(credentials.TLSInfo)
+	if !ok || len(info.State.PeerCertificates) == 0 {
+		return cert
+	}
+	cert.Presented = true
+	cert.Key, _ = info.State.PeerCertificates[0].PublicKey.(ed25519.PublicKey)
+	return cert
+}
+
+// answer turns a gateway reply into a gRPC one.
+func answer(out []byte, err error) (*frame, error) {
+	if err != nil {
+		return nil, errUnauthorized
+	}
+	return reply(out)
+}
+
 var (
 	errInvalid      = status.Error(codes.InvalidArgument, "invalid request")
 	errUnauthorized = status.Error(codes.Unauthenticated, "not authorized")
@@ -188,21 +233,21 @@ func (s *Server) register(ctx context.Context, in *frame) (*frame, error) {
 	if err := s.allowCall(ctx); err != nil {
 		return nil, err
 	}
-	return reply(s.cfg.Gateway.Register(ctx, in.data))
+	return answer(s.cfg.Gateway.Register(ctx, in.data, s.clientCert(ctx)))
 }
 
 func (s *Server) renew(ctx context.Context, in *frame) (*frame, error) {
 	if err := s.allowCall(ctx); err != nil {
 		return nil, err
 	}
-	return reply(s.cfg.Gateway.Renew(ctx, in.data))
+	return answer(s.cfg.Gateway.Renew(ctx, in.data, s.clientCert(ctx)))
 }
 
 func (s *Server) sendResult(ctx context.Context, in *frame) (*frame, error) {
 	if err := s.allowCall(ctx); err != nil {
 		return nil, err
 	}
-	err := s.cfg.Gateway.ReceiveResult(ctx, in.data, func(agentID string) bool { return s.limiter("agent:" + agentID).Allow() })
+	err := s.cfg.Gateway.ReceiveResult(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiter("agent:" + agentID).Allow() })
 	switch {
 	case err == nil:
 		return &frame{}, nil
@@ -283,7 +328,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	if open == nil {
 		return errInvalid
 	}
-	agentID, err := s.cfg.Gateway.AuthenticateStream(ctx, open.data)
+	agentID, err := s.cfg.Gateway.AuthenticateStream(ctx, open.data, s.clientCert(ctx))
 	if errors.Is(err, agentgateway.ErrUnavailable) {
 		return status.Error(codes.Unavailable, "gateway unavailable")
 	}

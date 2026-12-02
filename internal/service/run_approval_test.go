@@ -293,3 +293,61 @@ func TestExpiredApprovalCancelsInsteadOfApproving(t *testing.T) {
 		t.Fatalf("expiry audit events = %d, want 2", len(events))
 	}
 }
+
+func TestCapabilityRunsFollowTheApprovalPolicy(t *testing.T) {
+	ctx := context.Background()
+	f := newManagedFixture(t)
+	profile, err := f.service.CreateAccessProfile(ctx, f.owner, "agents", "", resource.AccessProfileSpec{Connector: resource.ConnectorAgent, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hosts []resource.ID
+	for _, name := range []string{"agent-a", "agent-b"} {
+		host, err := f.service.CreateHost(ctx, f.owner, name, nil, resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: profile.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		hosts = append(hosts, host.Metadata.ID)
+	}
+	submit := func(principal domain.Principal, name string) *resource.Operation {
+		t.Helper()
+		op, err := f.service.SubmitCapability(ctx, principal, hosts, resource.CapabilitySpec{Name: name})
+		if err != nil {
+			t.Fatalf("submit %s: %v", name, err)
+		}
+		return op
+	}
+
+	if op := submit(f.operator, "service.control"); op.Status.State != resource.OperationQueued || op.Status.Approval != nil {
+		t.Fatalf("policy unset: %s %+v", op.Status.State, op.Status.Approval)
+	}
+
+	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+	if op := submit(f.operator, "service.status"); op.Status.State != resource.OperationQueued {
+		t.Fatalf("read-only capability: %s", op.Status.State)
+	}
+	held := submit(f.operator, "service.control")
+	if held.Status.State != resource.OperationPendingApproval || queuedIDs(t, f)[held.ID] {
+		t.Fatalf("service.control: %s, queued %v", held.Status.State, queuedIDs(t, f)[held.ID])
+	}
+	byOwner := submit(f.owner, "service.control")
+	if _, err := f.service.ApproveOperation(ctx, f.owner, byOwner.ID); !errors.Is(err, resource.ErrSelfApproval) {
+		t.Fatalf("self approval = %v", err)
+	}
+	if _, err := f.service.ApproveOperation(ctx, f.operator, byOwner.ID); !errors.Is(err, domain.ErrPermissionDenied) {
+		t.Fatalf("approval without runs:approve = %v", err)
+	}
+	if queuedIDs(t, f)[byOwner.ID] {
+		t.Fatal("a refused decision queued the run")
+	}
+	if _, err := f.service.ApproveOperation(ctx, f.owner, held.ID); err != nil || !queuedIDs(t, f)[held.ID] {
+		t.Fatalf("approval = %v, queued %v", err, queuedIDs(t, f)[held.ID])
+	}
+
+	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{Programs: []string{"service.control"}, TTL: 30 * time.Millisecond})
+	late := submit(f.operator, "service.control")
+	time.Sleep(60 * time.Millisecond)
+	if _, err := f.service.ApproveOperation(ctx, f.owner, late.ID); !errors.Is(err, resource.ErrApprovalExpired) || queuedIDs(t, f)[late.ID] {
+		t.Fatalf("late approval = %v, queued %v", err, queuedIDs(t, f)[late.ID])
+	}
+}

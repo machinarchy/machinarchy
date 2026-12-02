@@ -1,5 +1,51 @@
 # ChangeLogAI
 
+## 2026-12-02 — Host binding epochs for agent commands (Phase 27.5)
+
+- **Behavior changed (security, ADR-069 section 2):** each capability command records the host binding it was issued under. A result after a rebind, same-key re-enrolment or revocation is acknowledged but refused: target `Interrupted`/`stale_assignment`, no output or facts. The check, the facts and the target are written in one transaction. An unpublished request for a superseded binding is not sent (`assignment_superseded`).
+- **Release note needed:** migration 000004; older builds refuse an upgraded database.
+- **Limitations:** an already published command can still run on a replaced machine until it expires. Commands written before the upgrade are not checked. A publish that succeeded but was never recorded can be reported `assignment_superseded` if the host is rebound before the retry. No protocol or agent change.
+- **Tests:** stale-result, superseded-request and restart cases in `internal/operationworker`; binding check and rebind race in the store contract.
+- **Docs:** operations, SECURITY, ADR-050/057/069, ADR index.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test -race ./...`, `golangci-lint run ./...` (includes gosec), `make vuln`, store tests on PostgreSQL 15, `test/e2e` with `MACHINARCHY_E2E_REQUIRED=1` and `make test-ha` (sibling agent d6cbab3) pass. The first full race run failed `TestSupersededRequestIsNotPublished` (a race in the test, fixed; `internal/operationworker` then passed again). On PostgreSQL 16 `TestRestoreExercise` fails because local `pg_dump` is 15. No benchmarks; no CI.
+
+## 2026-12-02 — Verify a certificate-presenting agent (Phase 27.4)
+
+- **Tests:** `TestRealAgentBinaryAgainstGateway` now also runs over TLS with client certificates `optional` and `required`.
+- **Checks run:** agent built from branch `ai/p27-agent-client-cert` (unreleased, unmerged): plaintext, `optional`, `required` pass, and `test/e2e` passes. Agent built from its `main` (add38ad): plaintext and `optional` pass; `required` fails to enrol, as expected. `go test -race ./internal/...`, `go vet` and `golangci-lint` on the changed package pass. PostgreSQL not rerun (test-only change).
+- **Unchanged limitation:** no released agent presents a certificate, so keep the default `optional`.
+
+## 2026-12-02 — Agent client certificates on the gRPC listener (Phase 27.4, controller side)
+
+- **Behavior added (security, ADR-069 section 1):** the listener requests a TLS client certificate. A presented certificate must hold the key of the agent the signed message names, on `Register`, `Renew`, `SendResult` and `Commands`. New `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` = `optional` (default) or `required`; `required` needs the listener's TLS certificate. TLS now terminates in the gRPC server.
+- **Visibility:** `clientCertificate` in `GET /api/v1/agents`; metric `machinarchy_agent_gateway_client_certificates_total`. Migration 000003 (older builds refuse an upgraded database).
+- **Not enforced by default; not implemented:** no released agent presents a certificate yet (agent repository, 27.2), so `required` would lock agents out. The setting does not cover the NATS agent subjects the controller still serves. Binding epochs: 27.5. The CLI has no agent list, so no CLI field was added.
+- **Docs:** operations, SECURITY (also the stale "capability runs are not held" from 27.3), ADR-050/059/069, `.env.example`, swagger.
+- **Checks run:** `go build ./...`, `go vet ./internal/... ./test/...`, `go test -race ./internal/... ./docs/...`, `golangci-lint run ./internal/...`, store tests on PostgreSQL 15, `test/e2e` and `TestRealAgentBinaryAgainstGateway` with the sibling agent at add38ad (no client certificate, optional mode): all pass. A real agent under `required` was **not** tested: no agent presents a certificate yet. PostgreSQL 16 and HA not run.
+
+## 2026-12-02 — Hold capability runs for approval (Phase 27.3)
+
+- **Behavior changed (security, ADR-069 section 3):** user-submitted capability runs now follow the approval policy. `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` covers every capability except `runtime.info`, `system.facts` and `service.status`; an exact name in `MACHINARCHY_RUN_APPROVAL_PROGRAMS` holds any capability. Permissions, self-approval, expiry and audit are unchanged. The fact refresh is never held; with the policy unset nothing changes.
+- **Release note needed:** installs that already set `MIN_TARGETS` start holding large `service.control` runs; automation gets `PendingApproval` (CLI exit 10).
+- **CLI:** the approval prompt now shows a capability's input, so the approver sees what would be done.
+- **Docs:** `docs/operations.md`, `docs/cli/commands.md`, ADR-066 and ADR-069 status.
+- **Not implemented:** mutual TLS and binding epochs (27.4, 27.5).
+- **Checks run:** `go build ./...`, `go vet ./internal/...`, `go test -race ./internal/...`, `golangci-lint run ./internal/...`, and `scripts/db/test-postgres.sh` on PostgreSQL 15: all pass. On the default PostgreSQL 16 image the only failure seen was `TestRestoreExercise`: local `pg_dump` 15.1 cannot dump a 16 server. e2e and HA not run.
+
+## 2026-12-02 — Accept ADR-069 (Phase 27.2)
+
+- **Decision (owner):** ADR-069 accepted as proposed; status updated in the ADR and `docs/adr/README.md`. This closes the design question left open in the 27.1 entry.
+- **Not implemented:** controller work (27.3 to 27.5) and the agent's client certificate (agent repository).
+- **Open:** whether `required` later becomes the production default.
+- **Checks run:** `go test ./docs/... ./internal/cli/...`.
+
+## 2026-12-02 — Propose agent hardening design (Phase 27.1)
+
+- **Design only, nothing implemented:** new `docs/adr/ADR-069-*.md` (status Proposed) and its row in `docs/adr/README.md`.
+- **Proposed:** mutual TLS using the agent's existing identity key (no CA, no protocol change); refuse results from a superseded host binding; hold non-read-only capability runs under the ADR-066 policy.
+- **Open for the owner:** the design departs from the "short-lived identities" wording of ADR-050/039; the CA alternative is described in the ADR.
+- **Checks run:** `go test ./docs/... ./internal/cli/...`. No other checks: documentation only.
+
 ## 2026-12-02 — Fix stale security, roadmap and operations docs (Phase 21.3)
 
 - **Docs only.** Each changed claim was checked against code or the agent repository (read only).

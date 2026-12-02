@@ -62,6 +62,8 @@ Unauthenticated or malformed requests get no answer, as now. Errors use the exis
 - The agent-repo spec (`agentv1/doc.go`, a transport-neutral `transport.md`) is to mirror this ADR. It is not written yet because the agent repo had uncommitted changes owned by someone else when this ADR was written.
 - Existing NATS agents must re-enrol after the controller upgrade.
 
+The gRPC listener can also ask agents for a TLS client certificate (ADR-069 section 1).
+
 ## Alternatives considered
 
 - **HTTP/2 plus WebSocket:** friendlier to some proxies, but needs hand-written framing and keep-alive; rejected by the owner (Q8).

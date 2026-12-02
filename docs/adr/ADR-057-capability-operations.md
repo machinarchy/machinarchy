@@ -38,6 +38,8 @@ Enrolled agents were a separate list with no link to managed hosts.
 7. **Restarts.** Capability Operations, like detached runs, are not interrupted by a controller restart. Unpublished commands are published, and results keep arriving.
 8. **`invoke` is removed.** `run --capability … --wait` replaces it for diagnostics, with an audit trail.
 
+ADR-069 section 2 adds: each command records the host binding it was issued under; a request for a replaced or revoked binding is not published (`assignment_superseded`), and its result is refused (`Interrupted`, `stale_assignment`) and acknowledged.
+
 ## Consequences
 
 - Agent work gains persistence, audit, encryption at rest, cancellation and per-target results, with no new API surface beyond a spec field and a profile connector.

@@ -238,10 +238,34 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 | `MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL` | Agent JWT lifetime, default `1h` (5m–24h, at least twice the heartbeat). Renewals refresh it. After a revocation, the agent keeps NATS access only until its current JWT expires. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` | Listen address (`host:port`) of the agent-facing gRPC service (ADR-059). Off when empty. The service speaks HTTP/2; behind a proxy it must pass gRPC through. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` / `_KEY_FILE` | TLS certificate and key for that listener, set together. **Required in production**; without them the listener is plaintext (development only, logged as a warning). |
+| `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | `optional` (default) or `required` (needs the TLS files above). See [agent client certificates](#agent-client-certificates). |
 
 #### Agent gRPC service
 
 Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the internal broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open streams at 10000). Commands queued while an agent is away are delivered when it reconnects. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
+
+#### Agent client certificates
+
+An agent can authenticate the TLS connection with a self-signed certificate for
+its identity key (ADR-069). There is no CA, and the certificate's names and
+dates are ignored: its key must be the key of the agent that signed the call. A
+certificate with any other key is always refused.
+
+With `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=optional` a call without a
+certificate is accepted, so mutual TLS is **not enforced**. With `required` it
+is refused. **Released agents do not present a certificate yet**: `required`
+locks them out. Once an agent release does:
+
+1. Upgrade the controller, then every agent.
+2. Check `GET /api/v1/agents`: every agent that is not revoked must show
+   `"clientCertificate": true` (the state of its last registration or lease
+   renewal). `machinarchy_agent_gateway_client_certificates_total` counts calls
+   by method and outcome (`presented`, `missing`, `mismatch`).
+3. Set `required`. To roll back, set `optional`.
+
+A proxy in front of the listener must pass TLS through: one that terminates TLS
+hides the certificate and only works with `optional`. The setting covers the
+gRPC listener only, not the NATS agent subjects the controller still serves.
 
 #### Rotating the controller signing key
 
@@ -387,6 +411,7 @@ targets, whose final state then comes from the agent.
 | `timed_out` / `cancelled` | `TimedOut` / `Cancelled` |
 | `unknown` | `Interrupted` (`outcome_unknown`): the agent cannot tell whether it ran; never retried |
 | no result by lifetime + timeout + 2 min | `Lost` (`no_result`) |
+| any result after the host was rebound or the agent revoked | `Interrupted` (`stale_assignment`): no output or facts are stored |
 
 All targets of a capability Operation are dispatched at once, since each agent runs on its own host. The number of targets per Operation bounds the load.
 
@@ -397,6 +422,15 @@ Targets that cannot be dispatched fail with these error classes:
 - `host_snapshot_stale`: the host changed after submission.
 - `agent_gateway_unavailable`: this process does not run the gateway.
 - `agent_command_undelivered`: the command could not be published before it expired.
+- `assignment_superseded`: the host was rebound or the agent revoked before the command was published.
+
+A command is tied to the host binding it was issued under (ADR-069). Enrolling
+again for the host, even with the same agent key, starts a new binding, so the
+outcome of outstanding work is reported as unknown. A command that was already
+published can still **run** on a replaced machine until it expires; only its
+result is refused. Revoke a replaced agent. Commands written before the upgrade
+that added this are not checked. The upgrade adds a database migration, so
+older builds refuse the upgraded database.
 
 An agent host's `Ready` condition reports `AgentConnected`,
 `AgentDisconnected`, `AgentNotEnrolled` or `AgentGatewayDisabled`.
@@ -459,10 +493,13 @@ By default every run starts as soon as an operator or owner confirms it. You can
 make some runs wait for a second person (ADR-066). Both rules are off unless set:
 
 - `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (`0` = off, otherwise 1-200): a run on
-  more hosts than this waits.
+  more hosts than this waits. For agent capabilities, this rule skips the
+  read-only ones (`runtime.info`, `system.facts`, `service.status`) and covers
+  every other name, such as `service.control`.
 - `MACHINARCHY_RUN_APPROVAL_PROGRAMS`: comma-separated program names or paths;
   a run whose first argument is one of them (or has that base name) waits.
-  No spaces or wildcards.
+  No spaces or wildcards. A capability run waits when its exact name is listed
+  (for example `service.control`), read-only or not.
 - `MACHINARCHY_RUN_APPROVAL_TTL` (default `1h`, `1m` to `168h`): a run nobody
   decided in this time is cancelled (state `Cancelled`, approval decision
   `expired`) by the Control Manager, checked every 30 seconds.
@@ -474,7 +511,11 @@ the person who started the run, even an owner. Approving queues the run exactly
 as submitted; rejecting cancels it. Each outcome is a chained audit event
 (`operation.approved`, `operation.rejected`, `operation.approval_expired`; the
 creation event carries `approval: required`). A host with a waiting run cannot be
-deleted. Agent capability runs are not held.
+deleted. The controller's own fact refresh is never held.
+
+Upgrading: a server that already sets `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`
+starts holding large `service.control` runs; automation that expects them to
+start at once gets `PendingApproval` (CLI exit code 10).
 
 Not covered: notifications of waiting runs (list them with `machinarchy run
 --state PendingApproval`), approval by more than one person, and changing the

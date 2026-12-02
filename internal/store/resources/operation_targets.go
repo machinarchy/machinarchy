@@ -16,9 +16,8 @@ import (
 // one target's row and output.
 func (s *Store) UpdateOperationTarget(ctx context.Context, workspaceID int, operationID, hostID resource.ID,
 	state resource.TargetState, result *resource.TargetResult) error {
-	if workspaceID <= 0 || operationID.Validate() != nil || hostID.Validate() != nil ||
-		!resource.ValidTargetState(state) || state == resource.TargetPending {
-		return fmt.Errorf("%w: workspace, Operation, host and a forward target state are required", resource.ErrInvalidResource)
+	if err := validateTargetUpdate(workspaceID, operationID, hostID, state); err != nil {
+		return err
 	}
 	result = resource.NormalizeTargetResult(result)
 	output, err := s.encryptTargetOutput(ctx, workspaceID, operationID, hostID, result)
@@ -35,6 +34,30 @@ func (s *Store) UpdateOperationTarget(ctx context.Context, workspaceID int, oper
 			return err
 		}
 	}
+	if err := s.updateTargetTx(ctx, tx, workspaceID, operationID, hostID, state, result, output); err != nil {
+		return err
+	}
+	// System-driven progress is not audited (AUDIT/20 F20-05, owner
+	// decision): the audit trail records intents and outcomes, and every
+	// append serializes on the workspace's chain lock. The state is in the
+	// row itself.
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit Operation target update: %w", err)
+	}
+	return nil
+}
+
+func validateTargetUpdate(workspaceID int, operationID, hostID resource.ID, state resource.TargetState) error {
+	if workspaceID <= 0 || operationID.Validate() != nil || hostID.Validate() != nil ||
+		!resource.ValidTargetState(state) || state == resource.TargetPending {
+		return fmt.Errorf("%w: workspace, Operation, host and a forward target state are required", resource.ErrInvalidResource)
+	}
+	return nil
+}
+
+// updateTargetTx writes one target inside tx; output is already sealed.
+func (s *Store) updateTargetTx(ctx context.Context, tx *sql.Tx, workspaceID int, operationID, hostID resource.ID,
+	state resource.TargetState, result *resource.TargetResult, output string) error {
 	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?, exit_code = ?, output = ?, error_class = ?
 		WHERE operation_id = ? AND host_id = ? AND state IN (?, ?)
 		AND EXISTS (SELECT 1 FROM operations WHERE id = ? AND workspace_id = ? AND state IN (?, ?))`),
@@ -58,13 +81,6 @@ func (s *Store) UpdateOperationTarget(ctx context.Context, workspaceID int, oper
 			return fmt.Errorf("inspect Operation for target update: %w", err)
 		}
 		return resource.ErrOperationFinished
-	}
-	// System-driven progress is not audited (AUDIT/20 F20-05, owner
-	// decision): the audit trail records intents and outcomes, and every
-	// append serializes on the workspace's chain lock. The state is in the
-	// row itself.
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation target update: %w", err)
 	}
 	return nil
 }

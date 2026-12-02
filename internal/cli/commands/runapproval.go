@@ -107,6 +107,10 @@ func showPending(f *cli.Factory, op *api.Operation) {
 		writeLine(out, fmt.Sprintf("Run %s waits for approval: %s", short, sanitize.Line(strings.Join(op.Spec.Run.Argv, " "))))
 	case op.Spec.Capability != nil && op.Spec.Capability.Name != "":
 		writeLine(out, fmt.Sprintf("Run %s waits for approval: capability %s", short, sanitize.Line(op.Spec.Capability.Name)))
+		// The input says what the capability does (which service, which action).
+		if input := string(op.Spec.Capability.Input); input != "" && input != "{}" {
+			writeLine(out, "Input: "+sanitize.Line(input))
+		}
 	default:
 		writeLine(out, fmt.Sprintf("Run %s waits for approval.", short))
 	}

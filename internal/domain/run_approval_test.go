@@ -33,3 +33,28 @@ func TestOnlyOwnersApproveRuns(t *testing.T) {
 		t.Fatal("runs:approve must be owner-only")
 	}
 }
+
+func TestCapabilityApprovalRule(t *testing.T) {
+	byCount := RunApprovalPolicy{MinTargets: 2}
+	byName := RunApprovalPolicy{Programs: []string{"service.status", "control"}}
+	for _, tc := range []struct {
+		policy  RunApprovalPolicy
+		name    string
+		targets int
+		want    bool
+	}{
+		{RunApprovalPolicy{}, "service.control", 100, false},
+		{byCount, "service.control", 3, true},
+		{byCount, "service.control", 2, false},
+		{byCount, "future.thing", 3, true},
+		{byCount, "runtime.info", 100, false},
+		{byCount, "system.facts", 100, false},
+		{byCount, "service.status", 100, false},
+		{byName, "service.status", 1, true},
+		{byName, "service.control", 100, false}, // exact name only
+	} {
+		if got := tc.policy.RequiredForCapability(tc.name, tc.targets); got != tc.want {
+			t.Errorf("%+v %s on %d = %v, want %v", tc.policy, tc.name, tc.targets, got, tc.want)
+		}
+	}
+}

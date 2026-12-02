@@ -372,6 +372,11 @@ func (s *ManagedResourceService) SubmitCapability(ctx context.Context, principal
 	if err != nil {
 		return nil, err
 	}
+	if s.approval.RequiredForCapability(capability.Name, len(targets)) {
+		if err = operation.RequireApproval(time.Now().UTC().Add(s.approval.TTL)); err != nil {
+			return nil, err
+		}
+	}
 	if err = s.operations.CreateOperation(ctx, operation); err != nil {
 		return nil, err
 	}

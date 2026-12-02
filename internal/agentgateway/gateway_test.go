@@ -115,7 +115,7 @@ func (s *memStore) GetAgent(_ context.Context, id string) (*Agent, error) {
 	return &copied, nil
 }
 
-func (s *memStore) RenewAgentLease(_ context.Context, id, leaseID string, expiresAt, now time.Time) error {
+func (s *memStore) RenewAgentLease(_ context.Context, id, leaseID string, expiresAt, now time.Time, _ bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	agent, ok := s.agents[id]

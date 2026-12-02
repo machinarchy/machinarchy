@@ -3,6 +3,12 @@ package grpcserver_test
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/pem"
+	"math/big"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,13 +18,19 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy/internal/transport/grpcserver"
 )
 
 // TestRealAgentBinaryAgainstGateway is the cross-repo compatibility run
 // (plan step 8.4): the machinarchy-agent binary built from the sibling
 // repository enrols with only a server URL and token, runs a command through
 // this gateway, and after a restart receives a command queued while it was
-// down. It runs only when MACHINARCHY_AGENT_BIN names the binary:
+// down. Over TLS it also runs with client certificates optional and required
+// (ADR-069); a released agent that presents none passes only the first two:
+//
+//	-run 'RealAgent/(plaintext|optional)'
+//
+// It runs only when MACHINARCHY_AGENT_BIN names the binary:
 //
 //	(cd ../machinarchy-agent && make build) &&
 //	MACHINARCHY_AGENT_BIN=$PWD/../machinarchy-agent/bin/machinarchy-agent go test -run RealAgent ./internal/transport/grpcserver/
@@ -27,7 +39,51 @@ func TestRealAgentBinaryAgainstGateway(t *testing.T) {
 	if bin == "" {
 		t.Skip("MACHINARCHY_AGENT_BIN is not set")
 	}
-	e := newEnv(t, nil)
+	t.Run("plaintext", func(t *testing.T) { runRealAgent(t, bin, newEnv(t, nil), "") })
+	for name, required := range map[string]bool{"optional": false, "required": true} {
+		t.Run(name, func(t *testing.T) {
+			certificate, caFile := loopbackCertificate(t)
+			e := newEnv(t, func(c *grpcserver.Config) {
+				c.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS13}
+				c.RequireClientCert = required
+			})
+			id := runRealAgent(t, bin, e, caFile)
+			if used := e.usesClientCert(id); required && !used {
+				t.Error("certificate use not recorded")
+			} else {
+				t.Logf("agent presents a client certificate: %v", used)
+			}
+		})
+	}
+}
+
+// loopbackCertificate is a server certificate for 127.0.0.1 that the agent can
+// verify, and the file holding it.
+func loopbackCertificate(t *testing.T) (tls.Certificate, string) {
+	t.Helper()
+	key := seedKey(201)
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true, IsCA: true, IPAddresses: []net.IP{net.IPv4(127, 0, 0, 1)}}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caFile := filepath.Join(t.TempDir(), "ca.pem")
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, caFile
+}
+
+// runRealAgent runs the compatibility sequence, over https when caFile is set,
+// and returns the agent ID.
+func runRealAgent(t *testing.T, bin string, e *env, caFile string) string {
+	t.Helper()
+	scheme := "http://"
+	if caFile != "" {
+		scheme = "https://"
+	}
 	results := make(chan agentv1.Result, 16)
 	e.gateway.SetResultHandler(func(_ context.Context, result agentv1.Result) error {
 		results <- result
@@ -43,7 +99,8 @@ func TestRealAgentBinaryAgainstGateway(t *testing.T) {
 		cmd := exec.Command(bin) // #nosec G204 -- test-selected binary
 		cmd.Env = []string{
 			"MACHINARCHY_ENVIRONMENT=development",
-			"MACHINARCHY_AGENT_SERVER_URL=http://" + e.conn.Target(),
+			"MACHINARCHY_AGENT_SERVER_URL=" + scheme + e.conn.Target(),
+			"MACHINARCHY_AGENT_SERVER_CA_FILE=" + caFile,
 			"MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=" + agentv1.EncodePublicKey(e.signer.Public().(ed25519.PublicKey)),
 			"MACHINARCHY_AGENT_STATE_FILE=" + stateFile,
 			"MACHINARCHY_AGENT_ENROLLMENT_TOKEN=" + token,
@@ -113,4 +170,5 @@ func TestRealAgentBinaryAgainstGateway(t *testing.T) {
 	e.publish(id, "op-compat-0002") // queued while the agent is down
 	start("")                       // restart without a token: the stored identity suffices
 	await("op-compat-0002")
+	return id
 }

@@ -59,7 +59,7 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 		}
 		pub := ed25519.NewKeyFromSeed(append(make([]byte, ed25519.SeedSize-1), seed)).Public().(ed25519.PublicKey)
 		agent, err := f.stores.Agents.RegisterAgent(ctx, agentgateway.Agent{ID: fmt.Sprintf("agent-%d", seed), Hostname: "h", PublicKey: pub,
-			LeaseID: "lease", LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: now, LastSeenAt: now}, request,
+			LeaseID: "lease", LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: time.Now().UTC(), LastSeenAt: now}, request,
 			agentgateway.Enrollment{TokenHash: agentgateway.HashEnrollmentToken(secret), Hostname: "h"})
 		if err != nil {
 			t.Fatal(err)
@@ -213,6 +213,8 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 	if overdue, _ := capabilities.ListOverdueCapabilityTargets(ctx, now.Add(11*time.Minute), 10); len(overdue) != 0 {
 		t.Fatalf("a finished target is overdue: %+v", overdue)
 	}
+
+	testBindingEpoch(t, f, capabilities, command, enrol(hosts[1], 4, "req-4"), hosts[1], enrol)
 }
 
 // AUDIT G-13C-01: RequestHostRecheck queues one reconcile event for the Host
@@ -266,5 +268,91 @@ func testHostRecheck(t *testing.T, f *fixture) {
 	missing, _ := resource.NewResourceID()
 	if err := rechecker.RequestHostRecheck(ctx, ws, missing, "host-key-rejected"); err != nil {
 		t.Fatalf("recheck of a missing Host = %v, want nil", err)
+	}
+}
+
+// ADR-069 section 2: a result is stored only under the binding its command was
+// issued under; a rebind racing the result never lets stale output through.
+func testBindingEpoch(t *testing.T, f *fixture, capabilities resource.CapabilityRepository, base resource.AgentCommand,
+	agent agentgateway.Agent, host *resource.Host, enrol func(*resource.Host, byte, string) agentgateway.Agent) {
+	t.Helper()
+	ctx := context.Background()
+	bound, err := f.stores.Agents.HostAgent(ctx, base.WorkspaceID, string(host.Metadata.ID))
+	if err != nil || bound.ID != agent.ID || bound.BindingEpoch == 0 {
+		t.Fatalf("binding = %+v, %v", bound, err)
+	}
+	command := base
+	command.HostID, command.AgentID, command.BindingEpoch = host.Metadata.ID, agent.ID, bound.BindingEpoch
+	current := func(c resource.AgentCommand, want bool) {
+		t.Helper()
+		if got, err := capabilities.BindingCurrent(ctx, c); err != nil || got != want {
+			t.Fatalf("BindingCurrent = %v, %v; want %v", got, err, want)
+		}
+	}
+	current(command, true)
+	other := command
+	other.BindingEpoch++
+	current(other, false)
+	other.BindingEpoch = 0
+	current(other, true)
+
+	// A new Operation per attempt: dispatch under the current binding, then
+	// race a re-enrolment against the result.
+	op, err := f.stores.Operations.GetOperation(ctx, base.WorkspaceID, base.OperationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 5 {
+		bound, err := f.stores.Agents.HostAgent(ctx, base.WorkspaceID, string(host.Metadata.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, err := resource.NewCapabilityOperation(base.WorkspaceID, op.CreatedBy, resource.OperationSpec{
+			Targets: []resource.OperationTargetSpec{op.Spec.Targets[1]}, Capability: op.Spec.Capability}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.stores.Operations.CreateOperation(ctx, next); err != nil {
+			t.Fatal(err)
+		}
+		revision := next.Revision
+		if err := next.Start(time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.stores.Operations.UpdateOperation(ctx, next, revision); err != nil {
+			t.Fatal(err)
+		}
+		c := command
+		c.OperationID, c.AgentID, c.BindingEpoch = next.ID, bound.ID, bound.BindingEpoch
+		c.CommandID, c.AgentOperationID = fmt.Sprintf("cmd-epoch-%d", i), fmt.Sprintf("op-epoch-%d", i)
+		if err := capabilities.DispatchCapabilityTarget(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+		if stored, err := capabilities.GetAgentRequest(ctx, c.AgentOperationID); err != nil || stored.BindingEpoch != c.BindingEpoch {
+			t.Fatalf("stored epoch = %+v, %v", stored, err)
+		}
+		done := make(chan struct{})
+		go func() { defer close(done); enrol(host, 4, fmt.Sprintf("req-race-%d", i)) }()
+		stale, err := capabilities.StoreAgentResult(ctx, c, resource.TargetSucceeded, &resource.TargetResult{Output: "out"}, nil)
+		<-done
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := f.stores.Operations.GetOperation(ctx, base.WorkspaceID, next.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := got.Status.Targets[0]
+		if stale && (target.State != resource.TargetInterrupted || target.Result == nil || target.Result.Output != "" ||
+			target.Result.ErrorClass != resource.ErrorClassStaleAssignment) {
+			t.Fatalf("stale target = %+v", target)
+		}
+		if !stale && target.State != resource.TargetSucceeded {
+			t.Fatalf("current target = %+v", target)
+		}
+		current(c, false) // the re-enrolment is committed now
+		if _, err := capabilities.StoreAgentResult(ctx, c, resource.TargetFailed, nil, nil); !errors.Is(err, resource.ErrOperationFinished) {
+			t.Fatalf("second result = %v", err)
+		}
 	}
 }

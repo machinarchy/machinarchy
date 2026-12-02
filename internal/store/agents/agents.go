@@ -46,14 +46,14 @@ func New(db *sql.DB, dialect sqlx.Dialect, audit AuditAppender, logger *slog.Log
 }
 
 const agentColumns = `id, public_key, hostname, agent_version, os, architecture, capabilities,
-	lease_id, lease_expires_at, registered_at, last_seen_at, revoked_at`
+	lease_id, lease_expires_at, registered_at, last_seen_at, revoked_at, client_cert`
 
 func scanAgent(row interface{ Scan(...any) error }) (*agentgateway.Agent, error) {
 	var agent agentgateway.Agent
 	var key, capabilities, leaseExpires, registered, lastSeen string
 	var revoked sql.NullString
 	if err := row.Scan(&agent.ID, &key, &agent.Hostname, &agent.AgentVersion, &agent.OS, &agent.Architecture,
-		&capabilities, &agent.LeaseID, &leaseExpires, &registered, &lastSeen, &revoked); err != nil {
+		&capabilities, &agent.LeaseID, &leaseExpires, &registered, &lastSeen, &revoked, &agent.ClientCert); err != nil {
 		return nil, err
 	}
 	raw, err := base64.StdEncoding.DecodeString(key)
@@ -128,11 +128,11 @@ func (s *Store) RegisterAgent(ctx context.Context, agent agentgateway.Agent, req
 		return agentgateway.Agent{}, err
 	}
 	_, err = tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO agents (id, workspace_id, request_id, public_key, hostname,
-		agent_version, os, architecture, capabilities, lease_id, lease_expires_at, registered_at, last_seen_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		agent_version, os, architecture, capabilities, lease_id, lease_expires_at, registered_at, last_seen_at, client_cert)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		agent.ID, domain.DefaultWorkspaceID, requestID, publicKey, agent.Hostname,
 		agent.AgentVersion, agent.OS, agent.Architecture, string(capabilities), agent.LeaseID, sqlx.Time(agent.LeaseExpiresAt),
-		sqlx.Time(agent.RegisteredAt), sqlx.Time(agent.LastSeenAt))
+		sqlx.Time(agent.RegisteredAt), sqlx.Time(agent.LastSeenAt), agent.ClientCert)
 	if err != nil {
 		return agentgateway.Agent{}, fmt.Errorf("insert agent: %w", err)
 	}
@@ -160,9 +160,9 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*agentgateway.Agent, e
 }
 
 // RenewAgentLease extends a live agent's lease.
-func (s *Store) RenewAgentLease(ctx context.Context, id, leaseID string, expiresAt, now time.Time) error {
-	result, err := s.db.ExecContext(ctx, s.dialect.Bind(`UPDATE agents SET lease_id = ?, lease_expires_at = ?, last_seen_at = ?
-		WHERE id = ? AND revoked_at IS NULL`), leaseID, sqlx.Time(expiresAt), sqlx.Time(now), id)
+func (s *Store) RenewAgentLease(ctx context.Context, id, leaseID string, expiresAt, now time.Time, clientCert bool) error {
+	result, err := s.db.ExecContext(ctx, s.dialect.Bind(`UPDATE agents SET lease_id = ?, lease_expires_at = ?, last_seen_at = ?, client_cert = ?
+		WHERE id = ? AND revoked_at IS NULL`), leaseID, sqlx.Time(expiresAt), sqlx.Time(now), clientCert, id)
 	if err != nil {
 		return fmt.Errorf("renew agent lease: %w", err)
 	}
@@ -320,16 +320,24 @@ func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrol
 
 // HostAgent implements agentgateway.Store.
 func (s *Store) HostAgent(ctx context.Context, workspaceID int, hostID string) (*agentgateway.Agent, error) {
-	agent, err := scanAgent(s.db.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+prefixedAgentColumns+` FROM agent_host_bindings b
-		JOIN agents a ON a.id = b.agent_id WHERE b.workspace_id = ? AND b.host_id = ? AND a.revoked_at IS NULL`), workspaceID, hostID))
+	var epoch int64
+	row := s.db.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+prefixedAgentColumns+`, b.bound_at_ns FROM agent_host_bindings b
+		JOIN agents a ON a.id = b.agent_id WHERE b.workspace_id = ? AND b.host_id = ? AND a.revoked_at IS NULL`), workspaceID, hostID)
+	agent, err := scanAgent(scanFunc(func(dest ...any) error { return row.Scan(append(dest, &epoch)...) }))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, agentgateway.ErrHostNotBound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read host binding: %w", err)
 	}
+	agent.BindingEpoch = epoch
 	return agent, nil
 }
+
+// scanFunc adapts a function to the row scanners.
+type scanFunc func(...any) error
+
+func (f scanFunc) Scan(dest ...any) error { return f(dest...) }
 
 var prefixedAgentColumns = func() string {
 	fields := strings.Split(agentColumns, ",")
