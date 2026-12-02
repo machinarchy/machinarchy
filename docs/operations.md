@@ -477,6 +477,29 @@ Not covered: notifications of waiting runs (list them with `machinarchy run
 --state PendingApproval`), approval by more than one person, and changing the
 rules without a restart.
 
+## Host fact refresh
+
+`system.facts` results are stored on their host. The Control Manager can ask
+agent hosts for them again so they do not go stale:
+
+- `MACHINARCHY_FACTS_REFRESH_INTERVAL` (suggested `24h`; minimum `1h`; empty or
+  `0` = off, the default). It needs the agent gateway in the Control Manager
+  process; without it a warning is logged and nothing is refreshed.
+- Once a minute, managed hosts bound to an unrevoked agent, on an enabled
+  agent Access Profile, whose facts are missing or collected longer ago than
+  the interval, are put into one `system.facts` run per workspace of at most
+  200 hosts. Further hosts follow in the next minutes.
+- A host is asked at most once per interval, and not while an earlier refresh
+  of it is unfinished, so offline or failing hosts are not retried sooner.
+- The refreshes are ordinary runs with no creator: they appear in the run list
+  and are kept like any run (output retention applies to their output). Their
+  `operation.created` audit event has no actor and the source `facts-refresh`.
+- Collecting facts only reads from the host, so it happens whether or not
+  command execution is enabled, and includes protected environments.
+- Metrics: `machinarchy_facts_refresh_operations_total`,
+  `machinarchy_facts_refresh_targets_total`,
+  `machinarchy_facts_refresh_failures_total`.
+
 ## Run output retention
 
 Finished runs keep their captured output (stdout/stderr, encrypted) forever by
@@ -851,15 +874,18 @@ No label carries a host, user, account, workspace, token, command, address or er
 
 ## Upgrades and schema
 
-The schema is one baseline per dialect (`internal/store/migrations`). The
-baseline was squashed again on 2026-12-02 (the former migrations 2-8 were
-folded in; the project is still in development), so a database created by
-an earlier build records versions this build
-does not ship: the process refuses it (`ErrIncompatibleSchema`) and it must be
-recreated (delete the SQLite file, or drop and recreate the PostgreSQL
-database). Once the project leaves development, schema changes become additive
-migrations and the baseline is no longer squashed. Take a backup before any
-upgrade.
+The schema is one baseline per dialect (`internal/store/migrations`) followed
+by additive migrations, applied at startup. The baseline was last squashed on
+2026-12-02 (the former migrations 2-8 were folded in), so a database created by
+an earlier build records versions this build does not ship: the process refuses
+it (`ErrIncompatibleSchema`) and it must be recreated (delete the SQLite file,
+or drop and recreate the PostgreSQL database). A database at the baseline is
+upgraded in place.
+
+Migration 2 adds the `managed_host_facts` table. There is no downgrade: a build
+without that migration refuses the upgraded database, and replicas of the older
+build cannot restart against it, so upgrade all replicas together. Take a
+backup before any upgrade.
 
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
 (10 minutes by default), separately from `MACHINARCHY_DATABASE_CONNECT_TIMEOUT`.

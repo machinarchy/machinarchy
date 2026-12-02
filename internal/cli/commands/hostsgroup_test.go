@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 )
@@ -34,10 +35,13 @@ func hostsGroupServer(t *testing.T) *apiServer {
 		hostJSON("h7", "lab-01", 2, "prof-2", "Active", "False", "TargetNotAllowed", `{}`),
 	}, ",")
 	routes := map[string]string{
-		"GET /api/v1/environments":                   `[{"id":1,"name":"production","description":""},{"id":2,"name":"staging","description":""}]`,
-		"POST /api/v1/environments":                  `{"id":3,"name":"x","description":""}`,
-		"GET /api/v1/managed/hosts":                  `{"items":[` + hosts + `]}`,
-		"GET /api/v1/managed/hosts/h1":               hostJSON("h1", "web-01", 1, "prof-2", "Active", "True", "Ready", `{"tier":"web"}`),
+		"GET /api/v1/environments":     `[{"id":1,"name":"production","description":""},{"id":2,"name":"staging","description":""}]`,
+		"POST /api/v1/environments":    `{"id":3,"name":"x","description":""}`,
+		"GET /api/v1/managed/hosts":    `{"items":[` + hosts + `]}`,
+		"GET /api/v1/managed/hosts/h1": withFacts(hostJSON("h1", "web-01", 1, "prof-2", "Active", "True", "Ready", `{"tier":"web"}`)),
+		"GET /api/v1/managed/hosts/h2": hostJSON("h2", "web-02", 1, "prof-2", "Active", "False", "HostKeyPendingApproval", `{}`),
+		"GET /api/v1/managed/hosts/h3": strings.TrimSuffix(hostJSON("h3", "db-01", 2, "prof-1", "Active", "False", "ConnectionFailed", `{}`), "}") +
+			`,"facts":{"collectedAt":"2026-11-26T10:00:00Z","osPlatform":"linux","architecture":"arm64","logicalCpus":1}}`,
 		"PATCH /api/v1/managed/hosts/h1/labels":      hostJSON("h1", "web-01", 1, "prof-2", "Active", "True", "Ready", `{"tier":"web","zone":"a"}`),
 		"DELETE /api/v1/managed/hosts/h1":            ``,
 		"GET /api/v1/managed/operations":             `{"items":[{"id":"op-1","state":"Succeeded","createdAt":"2026-11-26T10:00:00Z","targets":{}}]}`,
@@ -60,6 +64,51 @@ func hostsGroupServer(t *testing.T) *apiServer {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(body))
 	})
+}
+
+// withFacts adds the facts a single host read returns. The kernel carries a
+// terminal escape: facts are host-reported text.
+func withFacts(host string) string {
+	return strings.TrimSuffix(host, "}") + `,"facts":{"collectedAt":"2026-11-26T10:00:00Z","osPlatform":"linux","osName":"Ubuntu",` +
+		`"osVersion":"24.04","kernel":"6.8.0\u001b[31m","architecture":"amd64","logicalCpus":4,` +
+		`"memory":{"totalBytes":8589934592,"availableBytes":3221225472},"rootFs":{"totalBytes":1000,"availableBytes":512}}}`
+}
+
+func TestHostsShowFacts(t *testing.T) {
+	server := hostsGroupServer(t)
+	config := writeConfig(t, server.URL, "tok")
+
+	got := execute(t, nil, "", "--config", config, "hosts", "show", "web-01")
+	if got.code != 0 {
+		t.Fatalf("show = %+v", got)
+	}
+	collected := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
+	for _, want := range []string{"collected " + collected, "Ubuntu 24.04 (linux)", "amd64", "3.0 GiB free of 8.0 GiB", "512 B free of 1000 B"} {
+		if !strings.Contains(got.stdout, want) {
+			t.Errorf("missing %q in:\n%s", want, got.stdout)
+		}
+	}
+	if strings.ContainsRune(got.stdout, '\x1b') {
+		t.Errorf("a fact reached the terminal unsanitised: %q", got.stdout)
+	}
+}
+
+func TestHostsShowAbsentFacts(t *testing.T) {
+	server := hostsGroupServer(t)
+	config := writeConfig(t, server.URL, "tok")
+
+	none := execute(t, nil, "", "--config", config, "hosts", "show", "web-02")
+	if none.code != 0 || !strings.Contains(none.stdout, "none reported") || strings.Contains(none.stdout, "Kernel") {
+		t.Fatalf("show without facts = %+v", none)
+	}
+	asJSON := execute(t, nil, "", "--config", config, "hosts", "show", "web-02", "-o", "json")
+	if asJSON.code != 0 || !strings.Contains(asJSON.stdout, `"facts": null`) {
+		t.Fatalf("-o json without facts = %+v", asJSON)
+	}
+	bare := execute(t, nil, "", "--config", config, "hosts", "show", "db-01")
+	if bare.code != 0 || !strings.Contains(bare.stdout, "not reported") {
+		t.Fatalf("show without capacities = %+v", bare)
+	}
 }
 
 func TestHostsListMapsReadiness(t *testing.T) {

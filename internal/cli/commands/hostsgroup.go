@@ -241,7 +241,7 @@ func listHosts(command *cobra.Command, f *cli.Factory, status, selector string) 
 func newHostsShowCommand(f *cli.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:     "show NAME",
-		Short:   "Show a host: status, address, access, env, tags, keys and recent runs",
+		Short:   "Show a host: status, address, access, env, tags, keys, facts and recent runs",
 		Example: "  machinarchy hosts show web-01\n  machinarchy hosts show web-01 -o json",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -262,7 +262,7 @@ func newHostsShowCommand(f *cli.Factory) *cobra.Command {
 				return fmt.Errorf("read host: %w", err)
 			}
 			if printer.Format() != output.FormatTable {
-				return printer.Document(host)
+				return printer.Document(hostDetail{Metadata: host.Metadata, Spec: host.Spec, Status: host.Status, Facts: host.Facts})
 			}
 			facts, err := loadHostFacts(command.Context(), client, []api.Host{*host})
 			if err != nil {
@@ -275,6 +275,59 @@ func newHostsShowCommand(f *cli.Factory) *cobra.Command {
 			return err
 		},
 	}
+}
+
+// hostDetail is the -o document of `hosts show`. Unlike a listed host it
+// always has facts, null when none are stored.
+type hostDetail struct {
+	Metadata api.HostMetadata `json:"metadata" yaml:"metadata"`
+	Spec     api.HostSpec     `json:"spec" yaml:"spec"`
+	Status   api.HostStatus   `json:"status" yaml:"status"`
+	Facts    *api.HostFacts   `json:"facts" yaml:"facts"`
+}
+
+// renderFacts writes the facts a host reported, which are untrusted text.
+func renderFacts(line func(label, value string), facts *api.HostFacts) {
+	if facts == nil {
+		line("Facts", "none reported")
+		return
+	}
+	line("Facts", "collected "+facts.CollectedAt.Local().Format("2006-01-02 15:04"))
+	system := strings.TrimSpace(facts.OSName + " " + facts.OSVersion)
+	if system == "" {
+		system = facts.OSPlatform
+	} else {
+		system += " (" + facts.OSPlatform + ")"
+	}
+	line("OS", sanitize.Line(system))
+	line("Kernel", valueOrDash(sanitize.Line(facts.Kernel)))
+	line("Architecture", sanitize.Line(facts.Architecture))
+	line("CPUs", fmt.Sprintf("%d", facts.LogicalCPUs))
+	line("Memory", formatCapacity(facts.Memory))
+	line("Root disk", formatCapacity(facts.RootFS))
+}
+
+func formatCapacity(c *api.HostCapacity) string {
+	if c == nil {
+		return "not reported"
+	}
+
+	return formatBytes(c.AvailableBytes) + " free of " + formatBytes(c.TotalBytes)
+}
+
+// formatBytes writes a size with a binary unit, one decimal above 1 KiB.
+func formatBytes(n uint64) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	units := []string{"KiB", "MiB", "GiB", "TiB", "PiB", "EiB"}
+	value, unit := float64(n)/1024, 0
+	for value >= 1024 && unit < len(units)-1 {
+		value /= 1024
+		unit++
+	}
+
+	return fmt.Sprintf("%.1f %s", value, units[unit])
 }
 
 // renderHost shows the separate things a person needs to tell apart.
@@ -321,6 +374,7 @@ func renderHost(host api.Host, facts *hostFacts, runs []api.OperationSummary, ru
 		}
 		line("Host key", fmt.Sprintf("%s %s (%s)", sanitize.Line(key.Algorithm), sanitize.Line(key.Fingerprint), mark))
 	}
+	renderFacts(line, host.Facts)
 	switch {
 	case runsErr != nil:
 		line("Recent runs", "could not be read")

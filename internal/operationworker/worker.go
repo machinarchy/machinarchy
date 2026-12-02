@@ -107,6 +107,9 @@ type Worker struct {
 	// implement it. relayWake nudges the command relay.
 	capabilities resource.CapabilityRepository
 	relayWake    chan struct{}
+	// facts stores what hosts report about themselves; nil when Operations
+	// does not implement it.
+	facts resource.HostFactsRepository
 }
 
 func New(deps Dependencies, workers int) (*Worker, error) {
@@ -127,6 +130,7 @@ func New(deps Dependencies, workers int) (*Worker, error) {
 		settled: map[resource.OperationKey]bool{}}
 	w.detached, _ = deps.Operations.(resource.DetachedTargetRepository)
 	w.capabilities, _ = deps.Operations.(resource.CapabilityRepository)
+	w.facts, _ = deps.Operations.(resource.HostFactsRepository)
 	w.relayWake = make(chan struct{}, 1)
 	return w, nil
 }

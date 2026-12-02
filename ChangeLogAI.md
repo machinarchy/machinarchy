@@ -1,5 +1,29 @@
 # ChangeLogAI
 
+## 2026-12-02 — Refresh agent-host facts automatically (Phase 25.4)
+
+- **Behavior added:** with `MACHINARCHY_FACTS_REFRESH_INTERVAL` set (minimum `1h`; unset or `0` = off, the default), the Control Manager submits `system.facts` runs for managed agent hosts whose facts are missing or older than the interval: at most one run of 200 hosts per workspace per minute, at most one attempt per host per interval, none while an earlier refresh is unfinished.
+- **Visible effects:** the runs appear in the run list with no creator; their audit event has no actor and the source `facts-refresh`. They are not gated by the execution-enabled setting or protected-environment confirmation, because they only read. Metrics `machinarchy_facts_refresh_*`.
+- **Limits:** needs the agent gateway in the Control Manager process. Refresh runs are never deleted, so the run history grows with the fleet. SSH hosts, disks and interfaces are not covered.
+- **No schema change:** stale hosts and earlier attempts come from existing tables.
+- **Affected:** `internal/controlmanager`, `internal/config`, `internal/bootstrap`, `internal/domain/resource`, `internal/store/resources`, `.env.example`, `docs/operations.md`, `docs/architecture.md`.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `make smoke`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...` (includes `./test/e2e`; the added `internal/bootstrap` test ran separately afterwards), `go test ./test/e2e/`, `scripts/db/test-postgres.sh` with `postgres:15-alpine`: pass. With `postgres:16-alpine` only `TestRestoreExercise/postgres` failed (local `pg_dump` is 15.1). Not run: `make test-ha`, CI, a run against a real agent, a process started with both the interval and the agent gateway.
+
+## 2026-12-02 — Show host facts in the API and CLI (Phase 25.2)
+
+- **Behavior changed:** `GET /api/v1/managed/hosts/{id}` now returns `facts` with the collection time, `null` when none are stored, with the same permission and workspace scope as before. `hosts show` prints them (or `none reported`), and its `-o json|yaml` has the `facts` key. The host list is unchanged.
+- **Not done:** nothing refreshes facts (25.3-25.4); disks and interfaces are not reported (25.5-25.6).
+- **Affected:** `internal/service`, `internal/transport/http/v1/managedresource`, `internal/cli` (`api`, `commands`, `hosts-show` schema golden), `docs/api` (regenerated, which also reordered the `resource.TargetState` enum), `docs/cli/commands.md`.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `make smoke`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `go test ./test/e2e/`: pass. Not run: PostgreSQL contract suite (no store change), `make test-ha`, CI, a run against a real agent.
+
+## 2026-12-02 — Store facts reported by agent hosts (Phase 25.1)
+
+- **Behavior changed:** a successful `system.facts` result is now stored on its host as the latest observed facts (OS platform, name and version, kernel, architecture, logical CPUs, memory, root filesystem, collection time). Older or repeated results are ignored. Output that is invalid, over 16 KiB, or dated more than 5 minutes ahead is logged and dropped; the result is still recorded. Facts change no Host spec, generation or revision, are not audited, and are deleted with the host.
+- **Schema:** migration 2 adds `managed_host_facts` (SQLite and PostgreSQL), the first after the baseline. A baseline database upgrades in place; an older build refuses the upgraded database.
+- **Not done:** no API or CLI shows the facts (25.2), nothing refreshes them automatically (25.3-25.4), and disks and interfaces are not reported by protocol v0.1.0 (25.5-25.6).
+- **Affected:** `internal/domain/resource` (`facts.go`), `internal/store` (migrations, `resources/facts.go`), `internal/operationworker`, `docs/architecture.md`, `docs/operations.md`.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `go test ./test/e2e/`, `scripts/db/test-postgres.sh` with `postgres:15-alpine`: pass. With `postgres:16-alpine` `TestRestoreExercise/postgres` failed because the local `pg_dump` is 15.1. Not run: `make smoke`, `make test-ha`, CI, a run against a real agent.
+
 ## 2026-12-02 — Fix a timing race in a control-manager test
 
 - **Changed:** test only. `TestEngineUsesLatestStateForDuplicateAndOutOfOrderEventsAndResyncsMisses` counted outbox acknowledgments as soon as two reconciliations ran, which the startup scan alone can provide; it failed in CI run 46852860699 with 0 acknowledgments. It now waits for both. The engine is unchanged.
