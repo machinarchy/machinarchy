@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-02 — Record `test/ha` CI evidence (Phase 23.3)
+
+- **Changed:** documentation only. The `ha` job ("HA scenarios (PostgreSQL, NATS, two replicas)") ran green in CI run 46778385059 (PR #35, `ai/p23-ci-fix`), alongside build/race/e2e, govulncheck/fuzz and container-image jobs. This closes the A1 exit gap: `test/ha` is confirmed in CI. It runs on PostgreSQL only by design; SQLite has no HA topology. The job is still not in `orchestrate-release` `needs`.
+- **Checks run:** `gh run view 46778385059` job conclusions. Not run: code tests (docs-only).
+
 ## 2026-12-02 — Fix invalid `secrets:` key in CI workflow
 
 - **Changed:** removed the empty `secrets:` mapping left on `docker-production-delivery` in `.github/workflows/ci.yml` when `AGENT_REPO_TOKEN` was dropped (Phase 22.1). GitHub rejected the workflow file, so the `main` push run 46776738774 failed in 0 s with no jobs.
