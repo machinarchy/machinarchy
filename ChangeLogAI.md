@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-02 — Fix a flaky Control Manager fan-out test
+
+- **Fixed (test only):** `TestEngineFansOutAccessProfileNotificationToHosts` read the acknowledgement count as soon as the Host reconciled, but the dispatcher acknowledges after it queues, so it could see `0` and fail CI. The test now waits up to 2s for the acknowledgement. No product code changed.
+- **Affected:** `internal/controlmanager/engine_test.go`.
+- **Checks run:** `go test -race -count=500 -run TestEngineFansOutAccessProfileNotificationToHosts ./internal/controlmanager/`, `go test -race -count=20 ./internal/controlmanager/`, `go vet` and `gofmt -l` on the package: pass. Not run: `make coverage`, lint, other packages, CI.
+
 ## 2026-12-02 — Refresh agent-host facts automatically (Phase 25.4)
 
 - **Behavior added:** with `MACHINARCHY_FACTS_REFRESH_INTERVAL` set (minimum `1h`; unset or `0` = off, the default), the Control Manager submits `system.facts` runs for managed agent hosts whose facts are missing or older than the interval: at most one run of 200 hosts per workspace per minute, at most one attempt per host per interval, none while an earlier refresh is unfinished.
