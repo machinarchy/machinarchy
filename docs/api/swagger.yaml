@@ -776,6 +776,13 @@ definitions:
         description: TimeoutSeconds bounds the call on each agent.
         type: integer
     type: object
+  resource.Capacity:
+    properties:
+      availableBytes:
+        type: integer
+      totalBytes:
+        type: integer
+    type: object
   resource.Condition:
     properties:
       lastTransitionTime:
@@ -872,6 +879,29 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  resource.HostFacts:
+    properties:
+      architecture:
+        type: string
+      collectedAt:
+        type: string
+      kernel:
+        type: string
+      logicalCpus:
+        type: integer
+      memory:
+        allOf:
+        - $ref: '#/definitions/resource.Capacity'
+        description: Memory and RootFS are nil when the host cannot report them.
+      osName:
+        type: string
+      osPlatform:
+        type: string
+      osVersion:
+        type: string
+      rootFs:
+        $ref: '#/definitions/resource.Capacity'
     type: object
   resource.HostKeyPolicy:
     enum:
@@ -1334,7 +1364,6 @@ definitions:
     type: object
   resource.TargetState:
     enum:
-    - Lost
     - Pending
     - Running
     - Succeeded
@@ -1342,9 +1371,9 @@ definitions:
     - TimedOut
     - Cancelled
     - Interrupted
+    - Lost
     type: string
     x-enum-varnames:
-    - TargetLost
     - TargetPending
     - TargetRunning
     - TargetSucceeded
@@ -1352,6 +1381,7 @@ definitions:
     - TargetTimedOut
     - TargetCancelled
     - TargetInterrupted
+    - TargetLost
   secret.RewrapCounts:
     properties:
       remaining:
@@ -1444,6 +1474,17 @@ definitions:
         type: boolean
       reason:
         type: string
+    type: object
+  service.HostDetail:
+    properties:
+      facts:
+        $ref: '#/definitions/resource.HostFacts'
+      metadata:
+        $ref: '#/definitions/resource.HostMetadata'
+      spec:
+        $ref: '#/definitions/resource.HostSpec'
+      status:
+        $ref: '#/definitions/resource.HostStatus'
     type: object
   tokens.CreateRequest:
     properties:
@@ -2537,6 +2578,8 @@ paths:
       tags:
       - Managed
     get:
+      description: Includes the latest facts the host reported (system.facts), with
+        their collection time; facts is null when none are stored.
       parameters:
       - description: Host ID
         in: path
@@ -2549,7 +2592,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/resource.Host'
+            $ref: '#/definitions/service.HostDetail'
         "400":
           description: Bad Request
           schema:

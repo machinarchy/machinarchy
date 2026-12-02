@@ -31,6 +31,7 @@ type ManagedResourceService struct {
 	checking     sync.Map // resource.ID of Hosts with a check in flight
 	approval     domain.RunApprovalPolicy
 	targetPolicy func() netpolicy.Policy
+	facts        resource.HostFactsRepository // nil when the store keeps none
 }
 
 type SecretReferenceReader interface {
@@ -44,6 +45,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 		return nil, errors.New("managed resource service requires repositories and execution policy")
 	}
 	service := &ManagedResourceService{hosts: hosts, profiles: profiles, operations: operations, policy: policy}
+	service.facts, _ = hosts.(resource.HostFactsRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}
@@ -550,6 +552,34 @@ func (s *ManagedResourceService) GetHost(ctx context.Context, principal domain.P
 		return nil, err
 	}
 	return s.hosts.GetHost(ctx, principal.WorkspaceID, id)
+}
+
+// HostDetail is a Host with the latest facts it reported. Facts is null when
+// none are stored; it is an observation, not part of the Host's spec or status.
+type HostDetail struct {
+	resource.Host
+	Facts *resource.HostFacts `json:"facts"`
+}
+
+// GetHostDetail reads a Host and its facts with the authority of a Host read.
+func (s *ManagedResourceService) GetHostDetail(ctx context.Context, principal domain.Principal, id resource.ID) (*HostDetail, error) {
+	host, err := s.GetHost(ctx, principal, id)
+	if err != nil {
+		return nil, err
+	}
+	detail := &HostDetail{Host: *host}
+	if s.facts == nil {
+		return detail, nil
+	}
+	facts, err := s.facts.GetHostFacts(ctx, principal.WorkspaceID, id)
+	if errors.Is(err, resource.ErrHostFactsNotFound) {
+		return detail, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	detail.Facts = facts
+	return detail, nil
 }
 
 func (s *ManagedResourceService) CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {

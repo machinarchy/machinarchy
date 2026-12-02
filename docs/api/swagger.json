@@ -1643,6 +1643,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Includes the latest facts the host reported (system.facts), with their collection time; facts is null when none are stored.",
                 "produces": [
                     "application/json"
                 ],
@@ -1663,7 +1664,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/resource.Host"
+                            "$ref": "#/definitions/service.HostDetail"
                         }
                     },
                     "400": {
@@ -5603,6 +5604,17 @@
                 }
             }
         },
+        "resource.Capacity": {
+            "type": "object",
+            "properties": {
+                "availableBytes": {
+                    "type": "integer"
+                },
+                "totalBytes": {
+                    "type": "integer"
+                }
+            }
+        },
         "resource.Condition": {
             "type": "object",
             "properties": {
@@ -5731,6 +5743,43 @@
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "resource.HostFacts": {
+            "type": "object",
+            "properties": {
+                "architecture": {
+                    "type": "string"
+                },
+                "collectedAt": {
+                    "type": "string"
+                },
+                "kernel": {
+                    "type": "string"
+                },
+                "logicalCpus": {
+                    "type": "integer"
+                },
+                "memory": {
+                    "description": "Memory and RootFS are nil when the host cannot report them.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.Capacity"
+                        }
+                    ]
+                },
+                "osName": {
+                    "type": "string"
+                },
+                "osPlatform": {
+                    "type": "string"
+                },
+                "osVersion": {
+                    "type": "string"
+                },
+                "rootFs": {
+                    "$ref": "#/definitions/resource.Capacity"
                 }
             }
         },
@@ -6363,24 +6412,24 @@
         "resource.TargetState": {
             "type": "string",
             "enum": [
-                "Lost",
                 "Pending",
                 "Running",
                 "Succeeded",
                 "Failed",
                 "TimedOut",
                 "Cancelled",
-                "Interrupted"
+                "Interrupted",
+                "Lost"
             ],
             "x-enum-varnames": [
-                "TargetLost",
                 "TargetPending",
                 "TargetRunning",
                 "TargetSucceeded",
                 "TargetFailed",
                 "TargetTimedOut",
                 "TargetCancelled",
-                "TargetInterrupted"
+                "TargetInterrupted",
+                "TargetLost"
             ]
         },
         "secret.RewrapCounts": {
@@ -6517,6 +6566,23 @@
                 },
                 "reason": {
                     "type": "string"
+                }
+            }
+        },
+        "service.HostDetail": {
+            "type": "object",
+            "properties": {
+                "facts": {
+                    "$ref": "#/definitions/resource.HostFacts"
+                },
+                "metadata": {
+                    "$ref": "#/definitions/resource.HostMetadata"
+                },
+                "spec": {
+                    "$ref": "#/definitions/resource.HostSpec"
+                },
+                "status": {
+                    "$ref": "#/definitions/resource.HostStatus"
                 }
             }
         },

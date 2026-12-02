@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -326,4 +328,44 @@ func TestProtectedEnvironmentOverHTTP(t *testing.T) {
 	f.expect(f.do(domain.RoleOperator, http.MethodPost, "/managed/operations", run(map[string]any{"confirmEnvironment": []string{"default"}})), http.StatusAccepted, "run confirmed by a list")
 	update["confirmEnvironment"] = "default"
 	f.expect(f.do(domain.RoleOperator, http.MethodPut, "/managed/hosts/"+id, update), http.StatusNoContent, "confirmed update")
+}
+
+func TestHostDetailFacts(t *testing.T) {
+	f := newAPI(t)
+	id := f.hosts[0].Metadata.ID
+	path := "/managed/hosts/" + string(id)
+
+	// Absent facts are explicit, not a missing key.
+	got := f.expect(f.do(domain.RoleReader, http.MethodGet, path, nil), http.StatusOK, "no facts")
+	if value, present := got.body["facts"]; !present || value != nil || got.body["metadata"] == nil {
+		t.Fatalf("detail without facts = %s", got.raw)
+	}
+
+	collected := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	facts, ok := f.stores.ResourceHosts.(resource.HostFactsRepository)
+	if !ok {
+		t.Fatal("the store keeps no facts")
+	}
+	if err := facts.SaveHostFacts(context.Background(), resource.HostFacts{WorkspaceID: 1, HostID: id, CollectedAt: collected,
+		OSPlatform: "linux", Architecture: "amd64", LogicalCPUs: 2}); err != nil {
+		t.Fatal(err)
+	}
+	got = f.expect(f.do(domain.RoleReader, http.MethodGet, path, nil), http.StatusOK, "facts")
+	stored, _ := got.body["facts"].(map[string]any)
+	if stored["collectedAt"] != collected.Format(time.RFC3339) || stored["osPlatform"] != "linux" || stored["logicalCpus"] != float64(2) {
+		t.Fatalf("detail = %s", got.raw)
+	}
+
+	// Reading facts takes exactly what reading the Host takes.
+	f.expect(f.do("", http.MethodGet, path, nil), http.StatusUnauthorized, "anonymous detail")
+	f.expect(f.do(domain.Role("nobody"), http.MethodGet, path, nil), http.StatusForbidden, "unknown role detail")
+	if _, err := f.app.GetHostDetail(context.Background(), domain.Principal{UserID: 1, WorkspaceID: 2, Role: domain.RoleOwner}, id); !errors.Is(err, resource.ErrHostNotFound) {
+		t.Fatalf("another workspace: %v", err)
+	}
+
+	// The list does not carry facts.
+	list := f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts", nil), http.StatusOK, "list")
+	if strings.Contains(list.raw, `"facts"`) {
+		t.Fatalf("list = %s", list.raw)
+	}
 }

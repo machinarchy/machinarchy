@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-02 — Show host facts in the API and CLI (Phase 25.2)
+
+- **Behavior changed:** `GET /api/v1/managed/hosts/{id}` now returns `facts` with the collection time, `null` when none are stored, with the same permission and workspace scope as before. `hosts show` prints them (or `none reported`), and its `-o json|yaml` has the `facts` key. The host list is unchanged.
+- **Not done:** nothing refreshes facts (25.3-25.4); disks and interfaces are not reported (25.5-25.6).
+- **Affected:** `internal/service`, `internal/transport/http/v1/managedresource`, `internal/cli` (`api`, `commands`, `hosts-show` schema golden), `docs/api` (regenerated, which also reordered the `resource.TargetState` enum), `docs/cli/commands.md`.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `make smoke`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `go test ./test/e2e/`: pass. Not run: PostgreSQL contract suite (no store change), `make test-ha`, CI, a run against a real agent.
+
 ## 2026-12-02 — Store facts reported by agent hosts (Phase 25.1)
 
 - **Behavior changed:** a successful `system.facts` result is now stored on its host as the latest observed facts (OS platform, name and version, kernel, architecture, logical CPUs, memory, root filesystem, collection time). Older or repeated results are ignored. Output that is invalid, over 16 KiB, or dated more than 5 minutes ahead is logged and dropped; the result is still recorded. Facts change no Host spec, generation or revision, are not audited, and are deleted with the host.

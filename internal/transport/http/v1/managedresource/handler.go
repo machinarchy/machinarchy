@@ -238,11 +238,12 @@ func (h *Handler) CreateHostsBatch(c echo.Context) error {
 }
 
 // @Summary Get a managed host
+// @Description Includes the latest facts the host reported (system.facts), with their collection time; facts is null when none are stored.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Host ID"
-// @Success 200 {object} resource.Host
+// @Success 200 {object} service.HostDetail
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
@@ -250,8 +251,8 @@ func (h *Handler) CreateHostsBatch(c echo.Context) error {
 // @Router /api/v1/managed/hosts/{id} [get]
 func (h *Handler) GetHost(c echo.Context) error {
 	var id resource.ID
-	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Host, error) {
-		return h.service.GetHost(ctx, p, id)
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.HostDetail, error) {
+		return h.service.GetHostDetail(ctx, p, id)
 	})
 }
 

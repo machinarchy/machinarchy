@@ -18,6 +18,27 @@ type Host struct {
 	Metadata HostMetadata `json:"metadata" yaml:"metadata"`
 	Spec     HostSpec     `json:"spec" yaml:"spec"`
 	Status   HostStatus   `json:"status" yaml:"status"`
+	// Facts comes only with a single host read; nil means none are stored.
+	Facts *HostFacts `json:"facts,omitempty" yaml:"facts,omitempty"`
+}
+
+// HostFacts is what a host last reported about itself.
+type HostFacts struct {
+	CollectedAt  time.Time     `json:"collectedAt" yaml:"collectedAt"`
+	OSPlatform   string        `json:"osPlatform" yaml:"osPlatform"`
+	OSName       string        `json:"osName,omitempty" yaml:"osName,omitempty"`
+	OSVersion    string        `json:"osVersion,omitempty" yaml:"osVersion,omitempty"`
+	Kernel       string        `json:"kernel,omitempty" yaml:"kernel,omitempty"`
+	Architecture string        `json:"architecture" yaml:"architecture"`
+	LogicalCPUs  int           `json:"logicalCpus" yaml:"logicalCpus"`
+	Memory       *HostCapacity `json:"memory,omitempty" yaml:"memory,omitempty"`
+	RootFS       *HostCapacity `json:"rootFs,omitempty" yaml:"rootFs,omitempty"`
+}
+
+// HostCapacity is a total and available number of bytes.
+type HostCapacity struct {
+	TotalBytes     uint64 `json:"totalBytes" yaml:"totalBytes"`
+	AvailableBytes uint64 `json:"availableBytes" yaml:"availableBytes"`
 }
 
 type HostMetadata struct {
