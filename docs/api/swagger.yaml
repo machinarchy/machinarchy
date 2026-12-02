@@ -824,6 +824,19 @@ definitions:
     x-enum-varnames:
     - PresenceManaged
     - PresenceAbsent
+  resource.Disk:
+    properties:
+      availableBytes:
+        type: integer
+      device:
+        type: string
+      filesystem:
+        type: string
+      mount:
+        type: string
+      totalBytes:
+        type: integer
+    type: object
   resource.ExecutionSettings:
     properties:
       maxOutputFileBytes:
@@ -886,6 +899,17 @@ definitions:
         type: string
       collectedAt:
         type: string
+      disks:
+        description: |-
+          Disks and Interfaces are empty when the host does not report them (an
+          older agent, a container or a system other than Linux).
+        items:
+          $ref: '#/definitions/resource.Disk'
+        type: array
+      interfaces:
+        items:
+          $ref: '#/definitions/resource.NetworkInterface'
+        type: array
       kernel:
         type: string
       logicalCpus:
@@ -1043,6 +1067,19 @@ definitions:
         type: string
       unit:
         type: string
+    type: object
+  resource.NetworkInterface:
+    properties:
+      addresses:
+        items:
+          type: string
+        type: array
+      mac:
+        type: string
+      name:
+        type: string
+      up:
+        type: boolean
     type: object
   resource.ObservedHostKey:
     properties:
@@ -1364,6 +1401,7 @@ definitions:
     type: object
   resource.TargetState:
     enum:
+    - Lost
     - Pending
     - Running
     - Succeeded
@@ -1371,9 +1409,9 @@ definitions:
     - TimedOut
     - Cancelled
     - Interrupted
-    - Lost
     type: string
     x-enum-varnames:
+    - TargetLost
     - TargetPending
     - TargetRunning
     - TargetSucceeded
@@ -1381,7 +1419,6 @@ definitions:
     - TargetTimedOut
     - TargetCancelled
     - TargetInterrupted
-    - TargetLost
   secret.RewrapCounts:
     properties:
       remaining:

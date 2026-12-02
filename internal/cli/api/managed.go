@@ -33,6 +33,25 @@ type HostFacts struct {
 	LogicalCPUs  int           `json:"logicalCpus" yaml:"logicalCpus"`
 	Memory       *HostCapacity `json:"memory,omitempty" yaml:"memory,omitempty"`
 	RootFS       *HostCapacity `json:"rootFs,omitempty" yaml:"rootFs,omitempty"`
+	Disks        []HostDisk    `json:"disks,omitempty" yaml:"disks,omitempty"`
+	Interfaces   []HostNIC     `json:"interfaces,omitempty" yaml:"interfaces,omitempty"`
+}
+
+// HostDisk is one mounted filesystem.
+type HostDisk struct {
+	Mount          string `json:"mount" yaml:"mount"`
+	Device         string `json:"device,omitempty" yaml:"device,omitempty"`
+	Filesystem     string `json:"filesystem,omitempty" yaml:"filesystem,omitempty"`
+	TotalBytes     uint64 `json:"totalBytes" yaml:"totalBytes"`
+	AvailableBytes uint64 `json:"availableBytes" yaml:"availableBytes"`
+}
+
+// HostNIC is one network interface.
+type HostNIC struct {
+	Name      string   `json:"name" yaml:"name"`
+	MAC       string   `json:"mac,omitempty" yaml:"mac,omitempty"`
+	Up        bool     `json:"up" yaml:"up"`
+	Addresses []string `json:"addresses,omitempty" yaml:"addresses,omitempty"`
 }
 
 // HostCapacity is a total and available number of bytes.

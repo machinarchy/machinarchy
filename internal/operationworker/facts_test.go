@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -36,7 +37,9 @@ func (e *capabilityEnv) submitNamed(capability string, hosts ...*resource.Host) 
 
 func factsOutput(at time.Time, kernel string) string {
 	return fmt.Sprintf(`{"collected_at":%q,"hostname":"web","os":{"platform":"linux","name":"Debian","version":"13","kernel":%q},`+
-		`"architecture":"amd64","logical_cpus":4,"memory":{"total_bytes":100,"available_bytes":40},"agent":{"version":"1"}}`,
+		`"architecture":"amd64","logical_cpus":4,"memory":{"total_bytes":100,"available_bytes":40},"agent":{"version":"1"},`+
+		`"disks":[{"mount":"/data","device":"/dev/sdb1","filesystem":"xfs","total_bytes":50,"available_bytes":20}],`+
+		`"interfaces":[{"name":"eth0","mac":"02:00:00:00:00:01","up":true,"addresses":["10.0.0.5/24"]}]}`,
 		at.Format(time.RFC3339Nano), kernel)
 }
 
@@ -101,6 +104,11 @@ func TestSystemFactsResultIsStoredOnItsHost(t *testing.T) {
 	if err != nil || facts.Kernel != "6.12" || facts.OSName != "Debian" || facts.LogicalCPUs != 4 || !facts.CollectedAt.Equal(now) ||
 		facts.Memory == nil || facts.Memory.AvailableBytes != 40 || facts.RootFS != nil {
 		t.Fatalf("stored facts = %+v, %v", facts, err)
+	}
+
+	if !reflect.DeepEqual(facts.Disks, []resource.Disk{{Mount: "/data", Device: "/dev/sdb1", Filesystem: "xfs", TotalBytes: 50, AvailableBytes: 20}}) ||
+		!reflect.DeepEqual(facts.Interfaces, []resource.NetworkInterface{{Name: "eth0", MAC: "02:00:00:00:00:01", Up: true, Addresses: []string{"10.0.0.5/24"}}}) {
+		t.Fatalf("stored disks and interfaces = %+v, %+v", facts.Disks, facts.Interfaces)
 	}
 
 	for name, output := range map[string]string{

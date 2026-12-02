@@ -5673,6 +5673,26 @@
                 "PresenceAbsent"
             ]
         },
+        "resource.Disk": {
+            "type": "object",
+            "properties": {
+                "availableBytes": {
+                    "type": "integer"
+                },
+                "device": {
+                    "type": "string"
+                },
+                "filesystem": {
+                    "type": "string"
+                },
+                "mount": {
+                    "type": "string"
+                },
+                "totalBytes": {
+                    "type": "integer"
+                }
+            }
+        },
         "resource.ExecutionSettings": {
             "type": "object",
             "properties": {
@@ -5754,6 +5774,19 @@
                 },
                 "collectedAt": {
                     "type": "string"
+                },
+                "disks": {
+                    "description": "Disks and Interfaces are empty when the host does not report them (an\nolder agent, a container or a system other than Linux).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.Disk"
+                    }
+                },
+                "interfaces": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.NetworkInterface"
+                    }
                 },
                 "kernel": {
                     "type": "string"
@@ -5964,6 +5997,26 @@
                 },
                 "unit": {
                     "type": "string"
+                }
+            }
+        },
+        "resource.NetworkInterface": {
+            "type": "object",
+            "properties": {
+                "addresses": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "mac": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "up": {
+                    "type": "boolean"
                 }
             }
         },
@@ -6412,24 +6465,24 @@
         "resource.TargetState": {
             "type": "string",
             "enum": [
+                "Lost",
                 "Pending",
                 "Running",
                 "Succeeded",
                 "Failed",
                 "TimedOut",
                 "Cancelled",
-                "Interrupted",
-                "Lost"
+                "Interrupted"
             ],
             "x-enum-varnames": [
+                "TargetLost",
                 "TargetPending",
                 "TargetRunning",
                 "TargetSucceeded",
                 "TargetFailed",
                 "TargetTimedOut",
                 "TargetCancelled",
-                "TargetInterrupted",
-                "TargetLost"
+                "TargetInterrupted"
             ]
         },
         "secret.RewrapCounts": {
