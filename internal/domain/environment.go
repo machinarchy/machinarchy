@@ -29,7 +29,7 @@ var (
 
 // DefaultEnvironmentName names the environment every workspace has and every
 // host without an explicit environment joins (like the Kubernetes "default"
-// namespace). Migration 000002 creates it.
+// namespace). The baseline creates it.
 const DefaultEnvironmentName = "default"
 
 // Environment represents a deployment environment within a workspace.

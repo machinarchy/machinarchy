@@ -1,5 +1,43 @@
 # ChangeLogAI
 
+## 2026-12-02 — Squash migrations 2-8 into the baseline; single branch for the PR
+
+- **Changed:** `internal/store/migrations/{sqlite,postgres}/000001_baseline.up.sql` now contain the default environment row, `environments.protected`, `member_onboarding`, `audit_checkpoints` (with the checkpoint-aware delete guard), `audit_anchors`, `PendingApproval`, `operation_approvals` and `operation_targets.output_expired`; migrations 000002-000008 are deleted. The project is still in development, so no upgrade path is kept: a database that recorded versions 2-8 is refused with `ErrIncompatibleSchema` and must be recreated (existing behavior). `contract_test.go` now expects one applied migration. `docs/operations.md` states the new squash date. Stale "migration 000002" comments fixed.
+- **Branch:** `ai/p23-ha-ci` work (23.3) cherry-picked onto `ai/p23-pg-baseline`, so one branch carries 21.1, 21.2, 22.1, 23.1, 23.3 and this change for one PR.
+- **Checks run:** `go build`, `go vet` (touched packages), `go test -race -count=1 ./...` (incl. e2e and `test/ha` default run): pass; `scripts/db/test-postgres.sh` with `postgres:15-alpine`: pass. A later non-race `go test ./...` showed `TestLoginTimingDoesNotRevealAccounts` fail once under load (timing test); it passes when rerun alone.
+- **Not run:** CI, `make test-ha` against the squashed schema, upgrade of an existing database (not supported by design).
+
+## 2026-12-02 — Run `test/ha` in CI (Phase 23.3)
+
+- **Changed:** `mk/checks.mk` adds `make test-ha` (`MACHINARCHY_HA=1 go test -v -timeout 40m ./test/ha/`); `.github/workflows/ci.yml` adds an `ha` job (both repos checked out, Docker PostgreSQL started by the harness). The job is not in `orchestrate-release` `needs`, so it does not gate releases yet. `test/ha` runs on PostgreSQL only by design (multi-replica); SQLite has no HA topology.
+- **Checks run:** `make test-ha` locally (Docker, `../machinarchy-agent`): `TestHighAvailability` pass in 563 s, all 8 scenarios. CI YAML parses. The new job has not run in CI (branch not pushed), so the A1 exit check is not yet met.
+
+## 2026-12-02 — 100-host benchmark on PostgreSQL (Phase 23.1)
+
+- **Changed:** `test/bench/fleet_test.go` runs on PostgreSQL when `MACHINARCHY_TEST_POSTGRES_URL` is set (own schema per fleet, dropped afterwards); default stays SQLite. `docs/operations.md` records the numbers and environment in "100-host baseline on PostgreSQL" and updates the references that said SQLite only.
+- **Result (PostgreSQL 16.16, Docker, local laptop, `-benchtime 30x`, two runs):** import p50 455-472 ms, list p50 3.6-3.8 ms, check p50 0.9-1.0 ms, operation on 100 targets p50 504-912 ms; no errors. SQLite 5-run comparison on the same machine in the doc.
+- **Checks run:** `gofmt`, `go vet ./test/bench/`, benchmarks on both engines. Not run: full test suite, remote or managed PostgreSQL, fleets above 100 hosts. Benchmark only; no product behavior changed.
+
+## 2026-12-02 — Protocol module as a tagged version (Phase 22.1)
+
+- **Changed:** `go.mod` requires `machinarchy-agent/protocol v0.1.0` (existing tag, identical to the local `protocol/` tree) and drops the `../machinarchy-agent/protocol` `replace`; `go.sum` updated. `Dockerfile`, `mk/containers.mk` and `docker-compose.yml` no longer use the `agent-protocol` build context or `AGENT_SOURCE`. `ci.yml` drops the agent checkout from the `security` job and the unused `AGENT_REPO_TOKEN` pass-through; `release.yml` and `template-docker.yml` drop the agent checkout and token. `verify` (end-to-end test) and `images` (agent image) still check out the agent. New ADR-068 (accepted); docs updated (`README.md`, `.github/WORKFLOWS.md`, `docs/operations.md`, ADR index).
+- **Local dev:** untracked `go work init . ../machinarchy-agent/protocol` (`go.work` is gitignored); `go build ./...` checked with it.
+- **Checks run:** `GOWORK=off go build ./...`, `make tidy-check`, `go vet ./...`, `go test -race -count=1 ./...` (includes e2e against the sibling agent): pass; `make image-cli` built with no agent context; workflow YAML parses.
+- **Not run:** CI on a pull request (workflow changes unverified remotely), `test/ha`, `make image-monolith`. Owner step 22.2 (tag): `protocol/v0.1.0` already exists in `machinarchy-agent`.
+
+## 2026-12-02 — Record Phase 19.2 check evidence (Phase 21.2; docs only)
+
+- **Changed:** brings the 19.2 entry from `ai/p19-config-leftovers` (3144477) to `main`, with CI evidence.
+- **Checks run (19.2, local):** `go test -count=1 ./test/e2e/... ./test/ha/...`: pass. `scripts/db/test-postgres.sh` with `POSTGRES_IMAGE=postgres:15-alpine`: pass (store, management, resources, sqlite, sqlx). With the default `postgres:16-alpine`, only `TestRestoreExercise/postgres` failed locally because host `pg_dump` 15.1 refuses a 16.16 server (environment, not a regression).
+- **CI evidence:** `main` run 46745316535 (#30) was green (race tests and e2e; PostgreSQL 16 required via `MACHINARCHY_REQUIRE_POSTGRES_TESTS`). Run 46748070775 (release #31) failed on a grpcserver flake, fixed by #32; runs 46756284570 and 46759286629 were green. `test/ha` in CI is not confirmed; it passed locally only.
+- **Not run for this entry:** no tests (docs only).
+
+## 2026-12-02 — Docs match the code (Phase 21.1)
+
+- **Changed:** `docs/architecture.md` (agent is reached through the gRPC agent gateway, ADR-059/057), `docs/ROADMAP.md` (signup joins the shared workspace as reader; ADR-040 risk row says partially implemented via ADR-063; Phase 7 wording and the "placeholder agent" line), `docs/adr/README.md` (ADR-046 now Partially implemented: restore exercise and RPO/RTO exist, not measured at production size).
+- **Not changed:** the stack-level `../README.md` (outside this repository; it names a separate `machinarchy-protocol` module, but the protocol lives in `machinarchy-agent/protocol`). Owner action.
+- **Checks run:** none applicable (docs only); claims checked against `internal/store/accounts/accounts.go`, `docs/operations.md` and the ADRs.
+
 ## 2026-12-01 — Fix reconnect redelivery order in the agent gRPC stream (Phase 20.4)
 
 - **Changed:** `internal/transport/grpcserver/server.go`: `admit` now returns the replaced stream's done channel and the new stream waits (bounded by `AckTimeout`) until the old handler has Nacked its unacknowledged command. Before, a fast reconnect could be handed the next command before the old one was requeued, so commands arrived out of order. This was the intermittent CI failure of `TestOfflineQueueIsDeliveredOnReconnectAndUnackedIsRedelivered` on the 0.1.0 release commit.

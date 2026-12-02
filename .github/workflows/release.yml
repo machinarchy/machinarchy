@@ -24,9 +24,6 @@ on:
       MY_GITHUB_TOKEN:
         description: "PAT or GitHub App token used by Release Please"
         required: true
-      AGENT_REPO_TOKEN:
-        description: "Read token for a private machinarchy-agent repository (protocol module)"
-        required: false
 
 permissions:
   contents: read
@@ -131,16 +128,6 @@ jobs:
           ref: ${{ needs.release.outputs.release_sha }}
           fetch-depth: 1
           path: machinarchy
-          persist-credentials: false
-
-      # go.mod replaces the agent protocol with ../machinarchy-agent/protocol.
-      - name: Checkout machinarchy-agent
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ github.repository_owner }}/machinarchy-agent
-          ref: ${{ vars.MACHINARCHY_AGENT_REF || 'main' }}
-          path: machinarchy-agent
-          token: ${{ secrets.AGENT_REPO_TOKEN || github.token }}
           persist-credentials: false
 
       - name: Set up Go

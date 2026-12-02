@@ -633,7 +633,7 @@ Prefer `systemd`: cancel and timeout then also kill processes that left the comm
 ## Containers
 
 ```sh
-make images AGENT_SOURCE=../machinarchy-agent   # api, controlmanager, monolith, cli
+make images   # api, controlmanager, monolith, cli
 ```
 
 - Multi-stage BuildKit builds from digest-pinned bases; distroless, non-root
@@ -648,8 +648,8 @@ make images AGENT_SOURCE=../machinarchy-agent   # api, controlmanager, monolith,
   with only the environment variable nothing changes.
 - `/data` is created `0700` and owned by the runtime user; the SQLite store
   refuses looser permissions. Mount a volume there for SQLite.
-- The build needs the agent protocol as a named context:
-  `--build-context agent-protocol=../machinarchy-agent/protocol`.
+- The agent protocol is a tagged module version in `go.mod` (ADR-068), so the
+  build needs no sibling checkout, only network access to the Go module proxy.
 
 `docker compose up` (`docker-compose.yml`) sets `stop_grace_period: 30s`.
 
@@ -780,23 +780,37 @@ Alert on backup age and on the age of the last restore exercise; the application
 |---|---|---|---|---|---|
 | Single node | SQLite on a local volume | `machinarchy-monolith`, one instance | `memory` (development) or none for SSH-only | One team, tens of hosts, a single host you can back up and restart | One writer; no failover; restart means short downtime. Never run two controllers on one file. |
 | Single node, agents | SQLite | Monolith or API + one Control Manager | `nats` or `rabbitmq` with TLS for agent hosts | Same, plus `machinarchy-agent` hosts | The gateway and broker are single points of failure. |
-| High availability | PostgreSQL (managed, with PITR) | 2 or more API replicas behind a load balancer; 2 or more Control Managers | `nats` or `rabbitmq` with TLS and per-agent credentials | Hundreds of hosts, an uptime goal | Recovery times in "High availability"; the 100-host measurements in `ChangeLogAI.md` (2026-12-01) are control-plane only and SQLite only. |
+| High availability | PostgreSQL (managed, with PITR) | 2 or more API replicas behind a load balancer; 2 or more Control Managers | `nats` or `rabbitmq` with TLS and per-agent credentials | Hundreds of hosts, an uptime goal | Recovery times in "High availability"; the 100-host measurements (below and in `ChangeLogAI.md`) are control-plane only. |
 
 Production refuses the `memory` broker (ADR-062). Kubernetes is optional (ADR-051); the probes are in "Kubernetes probes".
 
 ## Service objectives
 
-Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency.
+Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite and PostgreSQL, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency. See "100-host baseline on PostgreSQL".
 
 | Objective | Target | Signal |
 |---|---|---|
 | API available | 99.5% of 1-minute windows ready | `/healthz/ready`; `machinarchy_http_requests_total{status=~"5.."}` against all requests |
-| API read latency | p95 under 250 ms for list and show | `machinarchy_http_request_duration_seconds` by `route` (a 100-host list took 1.4 ms in the benchmark) |
+| API read latency | p95 under 250 ms for list and show | `machinarchy_http_request_duration_seconds` by `route` (a 100-host list took 1.4 ms on SQLite and 3.7 ms on PostgreSQL in the benchmark) |
 | Control Manager keeps up | `queue_depth` under 1000 for 10 minutes | `machinarchy_controlmanager_queue_depth` |
 | Operations start | A queued run starts within 5 seconds | The worker scans every 500 ms; the benchmark's 100-target run was dominated by that tick |
 | Host drift repaired | Within 1.5 x `controlManager.resyncSeconds` | See "High availability" |
 | Audit anchored | Anchor lag under twice the interval | `machinarchy_audit_anchor_lag_seconds` |
 | Backups | Newest backup younger than the RPO; newest restore exercise under 90 days | Your backup system |
+
+
+### 100-host baseline on PostgreSQL
+
+`MACHINARCHY_TEST_POSTGRES_URL=postgres://… go test -run '^$' -bench Fleet100 -benchtime 30x ./test/bench/` runs the 100-host benchmark on a disposable PostgreSQL server (each fleet in its own schema; without the variable it runs on SQLite). Measured 2026-12-02 on an Intel i7-9750H laptop (12 threads), macOS, Go 1.27.4, PostgreSQL 16.16 in a local Docker container (default settings, loopback, pool of 8), fake connector with no network time, one run on one machine. The two runs below are the full set of PostgreSQL runs; 0 errors in either (the benchmark fails on any error). Latencies are milliseconds, p50 / p95.
+
+| Scenario (100 hosts) | PostgreSQL run 1 | PostgreSQL run 2 | SQLite (5 runs, 2026-12-02) |
+|---|---|---|---|
+| Bulk import | 455 / 841 | 472 / 597 | 83 / 100 |
+| List by selector | 3.8 / 4.4 | 3.6 / 4.1 | 1.5 / 1.8 |
+| Host check, 10 at a time (per check) | 0.9 / 1.6 | 1.0 / 1.6 | 0.5 / 1.9 |
+| Operation on 100 targets, end to end | 912 / 1143 | 504 / 1006 | 510 / 602 |
+
+The import and operation numbers vary between runs (the operation includes the 500 ms worker tick). Import is about five times slower on PostgreSQL because each statement is a network round trip, still under one second for 100 hosts. Not measured: a remote or managed PostgreSQL (network latency adds to every statement), replicas, or fleets above 100 hosts.
 
 ## Metrics cardinality
 
@@ -817,12 +831,13 @@ No label carries a host, user, account, workspace, token, command, address or er
 ## Upgrades and schema
 
 The schema is one baseline per dialect (`internal/store/migrations`). The
-baseline was squashed again on 2026-11-25, before the first release, so a
-database created by an earlier development build records versions this build
+baseline was squashed again on 2026-12-02 (the former migrations 2-8 were
+folded in; the project is still in development), so a database created by
+an earlier build records versions this build
 does not ship: the process refuses it (`ErrIncompatibleSchema`) and it must be
 recreated (delete the SQLite file, or drop and recreate the PostgreSQL
-database). From the first release (0.0.1) on, schema changes are additive
-migrations and the baseline is not squashed again. Take a backup before any
+database). Once the project leaves development, schema changes become additive
+migrations and the baseline is no longer squashed. Take a backup before any
 upgrade.
 
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`

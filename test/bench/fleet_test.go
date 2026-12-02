@@ -2,6 +2,10 @@
 //
 //	go test -run '^$' -bench Fleet100 -benchtime 5x ./test/bench/
 //
+// They run on SQLite. Set MACHINARCHY_TEST_POSTGRES_URL (postgres:// URL of a
+// disposable server) to run on PostgreSQL instead; each fleet gets its own
+// schema, dropped afterwards.
+//
 // They measure control-plane cost only: real stores, services and operation
 // worker, but a fake SSH connector and host checker with zero network time.
 // Remote latency is added on top of these numbers, never included in them.
@@ -10,9 +14,13 @@ package bench
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,6 +29,7 @@ import (
 	"testing"
 	"time"
 
+	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
@@ -57,6 +66,38 @@ func (fakeConnector) Execute(context.Context, *resource.Host, *resource.AccessPr
 	return hostaccess.Result{Stdout: "ok\n"}, nil
 }
 
+// postgresConfig creates a throwaway schema on the server at base and returns
+// a store config bound to it.
+func postgresConfig(b *testing.B, base, secret string) store.Config {
+	b.Helper()
+	parsed, err := url.Parse(base)
+	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") {
+		b.Fatal("MACHINARCHY_TEST_POSTGRES_URL must be a postgres:// URL")
+	}
+	suffix := make([]byte, 6)
+	if _, err := rand.Read(suffix); err != nil {
+		b.Fatal(err)
+	}
+	schema := "bench_" + hex.EncodeToString(suffix)
+	admin, err := sql.Open("pgx", base)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := admin.Exec(`CREATE SCHEMA ` + schema); err != nil {
+		_ = admin.Close()
+		b.Fatalf("create bench schema: %v", err)
+	}
+	b.Cleanup(func() {
+		_, _ = admin.Exec(`DROP SCHEMA ` + schema + ` CASCADE`)
+		_ = admin.Close()
+	})
+	query := parsed.Query()
+	query.Set("search_path", schema)
+	parsed.RawQuery = query.Encode()
+	return store.Config{Engine: store.EnginePostgres, PostgresURL: parsed.String(), EncryptionSecret: secret,
+		MaxOpenConns: 8, MaxIdleConns: 8, ConnectTimeout: 15 * time.Second}
+}
+
 type fleet struct {
 	stores  *store.Stores
 	app     *service.ManagedResourceService
@@ -71,8 +112,12 @@ func newFleet(b *testing.B) *fleet {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		b.Fatal(err)
 	}
-	stores, err := store.Open(ctx, store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "fleet.db"),
-		EncryptionSecret: "fleet-benchmark-secret-long-enough-for-keys"})
+	cfg := store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "fleet.db"),
+		EncryptionSecret: "fleet-benchmark-secret-long-enough-for-keys"}
+	if base := os.Getenv("MACHINARCHY_TEST_POSTGRES_URL"); base != "" {
+		cfg = postgresConfig(b, base, cfg.EncryptionSecret)
+	}
+	stores, err := store.Open(ctx, cfg)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -152,7 +197,11 @@ func resources(b *testing.B) {
 }
 
 func BenchmarkFleet100(b *testing.B) {
-	b.Logf("environment: %s/%s, %d CPU, %s, SQLite, fake connector (no network)", runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runtime.Version())
+	engine := "SQLite"
+	if os.Getenv("MACHINARCHY_TEST_POSTGRES_URL") != "" {
+		engine = "PostgreSQL"
+	}
+	b.Logf("environment: %s/%s, %d CPU, %s, %s, fake connector (no network)", runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runtime.Version(), engine)
 	ctx := context.Background()
 
 	b.Run("import", func(b *testing.B) {

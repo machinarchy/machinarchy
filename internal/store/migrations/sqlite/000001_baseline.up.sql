@@ -1,5 +1,5 @@
 -- Machinarchy baseline schema (squashed during development; last squash
--- 2026-11-25, before the first release).
+-- 2026-12-02, folding in the former migrations 2-8).
 --
 -- It contains the whole current schema: accounts and sessions, the managed
 -- resource model (hosts, labels, Operations and their targets, agent commands),
@@ -56,9 +56,14 @@ CREATE TABLE environments (
     workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
     name TEXT NOT NULL COLLATE NOCASE,
     description TEXT NOT NULL DEFAULT '',
+    -- Protected environments (C-02): guarded calls on their hosts need the environment name confirmed.
+    protected INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     UNIQUE (workspace_id, name)
 );
+
+-- Every host belongs to an environment; each workspace has a "default" one.
+INSERT INTO environments (workspace_id, name, description, created_at) VALUES (1, 'default', 'Default environment', '2026-01-01T00:00:00Z');
 
 CREATE TABLE audit_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -84,9 +89,68 @@ BEGIN
     SELECT RAISE(ABORT, 'audit events are append-only');
 END;
 CREATE TRIGGER audit_events_no_delete BEFORE DELETE ON audit_events
+WHEN NOT EXISTS (
+    SELECT 1 FROM audit_checkpoints c
+    WHERE c.workspace_id = OLD.workspace_id AND OLD.id <= c.last_event_id
+)
 BEGIN
     SELECT RAISE(ABORT, 'audit events are append-only');
 END;
+
+-- Audit retention (ADR-061). A checkpoint records the hash of the newest event
+-- removed by an owner's prune, so verification of the retained chain starts
+-- from it. Checkpoints are append-only. Events may be deleted only at or below
+-- a checkpoint of their workspace, which the prune writes in the same
+-- transaction before it deletes.
+CREATE TABLE audit_checkpoints (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL,
+    last_event_id INTEGER NOT NULL,
+    last_hash TEXT NOT NULL,
+    events_removed INTEGER NOT NULL,
+    actor_user_id INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    UNIQUE (workspace_id, last_event_id)
+);
+CREATE TRIGGER audit_checkpoints_no_update BEFORE UPDATE ON audit_checkpoints
+BEGIN
+    SELECT RAISE(ABORT, 'audit checkpoints are append-only');
+END;
+CREATE TRIGGER audit_checkpoints_no_delete BEFORE DELETE ON audit_checkpoints
+BEGIN
+    SELECT RAISE(ABORT, 'audit checkpoints are append-only');
+END;
+
+-- Member onboarding tokens (ADR-060). Only the SHA-256 hash of a token is
+-- stored. kind 'invite' is an emailed invitation; 'add' is reserved for the
+-- owner-added user flow (step 2.4).
+CREATE TABLE member_onboarding (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('invite', 'add')),
+    token_hash TEXT NOT NULL UNIQUE,
+    email TEXT COLLATE NOCASE,
+    username TEXT,
+    role TEXT NOT NULL CHECK (role IN ('operator', 'reader')),
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX idx_member_onboarding_invite_email
+    ON member_onboarding(workspace_id, email) WHERE kind = 'invite';
+
+-- Audit anchors (ADR-063). The newest anchor sent to the external sink, per
+-- workspace, so a restart neither repeats nor skips and anchors chain to each other.
+CREATE TABLE audit_anchors (
+    workspace_id INTEGER PRIMARY KEY,
+    event_id INTEGER NOT NULL,
+    hash TEXT NOT NULL,
+    events INTEGER NOT NULL,
+    checkpoint_hash TEXT NOT NULL DEFAULT '',
+    anchor_hash TEXT NOT NULL,
+    anchored_at TEXT NOT NULL
+);
 
 -- Managed resources: hosts, operations and their targets.
 CREATE UNIQUE INDEX idx_environments_workspace_id_id ON environments(workspace_id, id);
@@ -125,7 +189,7 @@ CREATE TABLE operations (
     id TEXT PRIMARY KEY,
     workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
     kind TEXT NOT NULL CHECK (kind IN ('Run', 'Capability')),
-    state TEXT NOT NULL CHECK (state IN ('Queued', 'Running', 'CancelRequested', 'Succeeded', 'PartiallySucceeded', 'Failed', 'Cancelled', 'TimedOut', 'Interrupted')),
+    state TEXT NOT NULL CHECK (state IN ('PendingApproval', 'Queued', 'Running', 'CancelRequested', 'Succeeded', 'PartiallySucceeded', 'Failed', 'Cancelled', 'TimedOut', 'Interrupted')),
     revision INTEGER NOT NULL CHECK (revision > 0),
     actor_user_id INTEGER NOT NULL DEFAULT 0,
     actor_token_id INTEGER NOT NULL DEFAULT 0,
@@ -138,6 +202,16 @@ CREATE TABLE operations (
 );
 CREATE INDEX idx_operations_workspace_created ON operations(workspace_id, created_at DESC, id DESC);
 CREATE INDEX idx_operations_state_created ON operations(state, created_at, id);
+
+-- Approval step for broad or destructive runs (ADR-066): a run that needs a second
+-- person's approval is stored in state PendingApproval; the worker only looks at Queued.
+CREATE TABLE operation_approvals (
+    operation_id TEXT PRIMARY KEY REFERENCES operations(id) ON DELETE CASCADE,
+    expires_at TEXT NOT NULL,
+    decision TEXT NOT NULL DEFAULT '' CHECK (decision IN ('', 'approved', 'rejected', 'expired')),
+    decided_by_user_id INTEGER NOT NULL DEFAULT 0,
+    decided_at TEXT
+);
 
 CREATE TABLE operation_targets (
     operation_id TEXT NOT NULL REFERENCES operations(id) ON DELETE CASCADE,
@@ -155,6 +229,7 @@ CREATE TABLE operation_targets (
     -- like target output).
     launch TEXT NOT NULL DEFAULT '',
     live TEXT NOT NULL DEFAULT '',
+    output_expired INTEGER NOT NULL DEFAULT 0 CHECK (output_expired IN (0, 1)),
     PRIMARY KEY (operation_id, host_id)
 );
 CREATE INDEX idx_operation_targets_host ON operation_targets(host_id, operation_id);

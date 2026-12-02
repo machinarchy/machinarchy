@@ -3,7 +3,7 @@
 # ============================================================================
 
 .PHONY: fmt fmt-check tidy-check vet lint shellcheck
-.PHONY: test test-short test-race test-postgres coverage coverage-html bench smoke fuzz
+.PHONY: test test-short test-race test-postgres test-ha coverage coverage-html bench smoke fuzz
 .PHONY: gosec vuln security
 .PHONY: verify verify-full ci
 
@@ -44,6 +44,9 @@ test-race: ## Run Go tests with the race detector (requires CGO)
 
 test-postgres: ## Run PostgreSQL integration tests (needs MACHINARCHY_TEST_POSTGRES_URL or DATABASE_URL)
 	bash scripts/db/test-postgres.sh
+
+test-ha: ## Run the multi-replica HA scenarios (needs Docker and ../machinarchy-agent; takes several minutes)
+	MACHINARCHY_HA=1 $(GO) test -v -count=1 -timeout 40m ./test/ha/
 
 coverage: ## Run race tests and write COVERAGE_FILE (coverage.out); prints the total
 	$(GO) test -race -count=1 -covermode=atomic -coverprofile="$(COVERAGE_FILE)" ./...

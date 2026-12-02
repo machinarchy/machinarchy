@@ -35,7 +35,7 @@ Planned direction (owner, 2026-12-01): the default workspace stays, and the abil
 
 ### Verified capabilities
 
-- Separate API, control-manager, monolith, CLI, and placeholder agent entry points exist.
+- Separate API, control-manager, monolith, and CLI entry points exist; the agent is a separate repository reached through the agent gateway.
 - Echo HTTP API, JWT authentication, SQLite and PostgreSQL adapters, versioned SQL migrations, NATS JetStream event plumbing, a selectable message broker (`MACHINARCHY_BROKER_ENGINE`: `nats`, `rabbitmq`, `memory`; ADR-062; RabbitMQ is tested against a live server in CI: contract, `amqps` and agent end-to-end, ADR-065), health endpoints, Prometheus metrics, and OpenTelemetry HTTP/NATS instrumentation exist.
 - Host registration validates SSH authentication against a caller-supplied SHA-256 host-key fingerprint before persistence. The SSH client uses the Go SSH library, applies timeouts/cancellation, and caps captured command output.
 - SSH operations have a process-local concurrency limit. Host credentials are encrypted by the storage adapters and omitted from ordinary host JSON responses.
@@ -46,7 +46,7 @@ Planned direction (owner, 2026-12-01): the default workspace stays, and the abil
 ### Verified gaps and risks
 
 - The installation uses one shared workspace. Owners can list members and change roles through `/api/v1/members` (never leaving the workspace without an owner); owners can also remove a member (`DELETE /api/v1/members/{id}`, which deletes the member's API tokens); owners can invite people by email (`POST /api/v1/members/invitations`, ADR-060: single-use hashed token, 8 hours, reader or operator); the invitee accepts with `machinarchy login SERVER --invite`; owners can also add a person without email (`POST /api/v1/members`, a one-time activation token for a locked account, 24 hours, reissued with `POST /api/v1/members/{id}/link` only while the account has no password); there is still no workspace switching. Role changes and removals are recorded in the audit trail. API tokens provide the automation identities.
-- Public account signup defaults off in production and on in development. When deliberately enabled, each new account receives an isolated workspace.
+- Public account signup defaults off in production and on in development. When enabled, each new account joins the one shared workspace with the reader role; owners come from the bootstrap flow or a role change (`internal/store/accounts/accounts.go`).
 - Workspace authorization is covered by SQLite integration tests, but PostgreSQL migration/repository integration and exhaustive HTTP denial-path coverage are still outstanding.
 - Managed hosts, Access Profiles and Operations are listed with keyset pagination. Bulk import exists: `POST` batch registration (max 100, `validate_only`, per-host outcomes) and `machinarchy hosts import FILE` (YAML/CSV, preview before apply). Host names are unique per workspace.
 - Commands run as managed Operations (`POST /api/v1/managed/operations`, CLI `run`) when execution is enabled. The agent lives in a separate repository; the controller side is the agent gateway (gRPC, ADR-059) and agent capabilities run as Operations (ADR-057).
@@ -167,8 +167,8 @@ These are functional references only. Machinarchy remains SSH-first and should a
 
 ### Phase 7 — Advanced orchestration and optional agents
 
-- **Objective:** Add desired-state workflows or alternative transports only for demonstrated product needs.
-- **Scope:** Reusable declarative workflows, idempotent modules, schedule/approval, optional agent transport, additional backends, and scale-out partitioning.
+- **Objective:** Add desired-state workflows or alternative transports only for demonstrated product needs. (The agent gateway, ADR-059, and agent capability runs already exist; the open work is workflows, scheduling, agent hardening and release.)
+- **Scope:** Reusable declarative workflows, idempotent modules, schedule/approval, additional agent transports, additional backends, and scale-out partitioning.
 - **Prerequisites:** Reliable authorization, execution/audit/recovery model, support and threat model, measured evidence that SSH-only central execution is insufficient.
 - **Deliverables:** Versioned workflow model, execution engine extensions, signed agent identity and upgrade lifecycle if agents are justified.
 - **Acceptance criteria:** Reconciliation is idempotent and observable; workflows are versioned and reviewable; agent support has authenticated enrollment, revocation, secure updates, and bounded resource use; scale claims are benchmarked.
@@ -181,7 +181,7 @@ These are functional references only. Machinarchy remains SSH-first and should a
 | Risk | Mitigation / dependency |
 | --- | --- |
 | Legacy rows become owned by the earliest account during migration | Superseded: the single baseline schema refuses pre-baseline databases at startup, so this migration path no longer exists. If workspace ownership ever needs correction, use a reviewed, auditable forward migration with explicit source/target selection; do not edit production rows ad hoc. |
-| Without an anchor sink the audit trail is not administrator-proof; it records only authorization denials, not 401s or unknown-user logins | Keep signup disabled in production; bootstrap a trusted owner, invite or add members deliberately, use reader/operator tokens for automation, and record the audit head hash externally (`audit export`) until ADR-040 is implemented. |
+| Without an anchor sink the audit trail is not administrator-proof; it records only authorization denials, not 401s or unknown-user logins | Keep signup disabled in production; bootstrap a trusted owner, invite or add members deliberately, use reader/operator tokens for automation, and record the audit head hash externally (`audit export`) until anchoring is configured (ADR-040 is partially implemented: chain heads go to a `file`/`http` sink, ADR-063; richer event export is not built). |
 | SSH target inputs can reach unintended networks | Design explicit egress/address policy and DNS-safe dialing before discovery/import or broad execution. |
 | Per-process SSH limits multiply across replicas | Use fleet-level admission control only if measurements show the local bound is inadequate; until then, document aggregate capacity as replicas × process limit. |
 | Event publication can be lost after host persistence | Mitigated: the transactional outbox exists (ADR-017) with at-least-once delivery; consumers must tolerate duplicates. |

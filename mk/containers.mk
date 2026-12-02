@@ -22,15 +22,13 @@ SSH_COMPOSE          = $(COMPOSE) --project-name "$(SSH_COMPOSE_PROJECT)" -f "$(
 .PHONY: ssh-servers-ps ssh-servers-logs ssh-servers-restart ssh-servers-pull
 
 ##@ Container images
-# Images build with BuildKit; the agent wire contract comes from the sibling
-# checkout AGENT_SOURCE. BUILD_TIME is the commit time, so rebuilding a commit
+# Images build with BuildKit; the agent wire contract is a tagged module
+# version (ADR-068). BUILD_TIME is the commit time, so rebuilding a commit
 # yields the same binary.
-AGENT_SOURCE ?= ../machinarchy-agent
 IMAGE_PREFIX ?= machinarchy
 IMAGE_TAG    ?= $(VERSION)
 COMMIT_TIME  := $(shell git log -1 --format=%cI 2>/dev/null || echo unknown)
 IMAGE_BUILD   = docker buildx build --load \
-	--build-context agent-protocol=$(AGENT_SOURCE)/protocol \
 	--build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg BUILD_TIME=$(COMMIT_TIME)
 
 images: image-api image-controlmanager image-monolith image-cli ## Build all container images
