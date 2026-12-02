@@ -67,7 +67,7 @@ keyring file, and the agent gateway key and enrollment token.
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
 | `MACHINARCHY_SSH_*` | Egress policy: private ranges, loopback and all ports are denied unless allowed. |
 | `MACHINARCHY_SSH_HOST_KEY_POLICY` | Host-key trust for profiles without their own policy: `tofu` (development default), `approve` (production default) or `pinned`. See [SSH host keys](#ssh-host-keys). |
-| `MACHINARCHY_AGENT_GATEWAY_*` | See [agent gateway](#agent-gateway). Off unless `_NATS_URL` is set. |
+| `MACHINARCHY_AGENT_GATEWAY_*` | See [agent gateway](#agent-gateway). Off unless `MACHINARCHY_BROKER_ENGINE` is set. |
 
 ### Execution policy
 
@@ -220,7 +220,7 @@ it carry no session ID. Log in again.
 
 ### Agent gateway
 
-The gateway is on when `MACHINARCHY_BROKER_ENGINE` is set (`nats`, `rabbitmq` or `memory`; `memory` is development only and refused in production). The pre-broker names `MACHINARCHY_BROKER_NATS_*` are rejected at startup with the new name. Its
+The gateway is on when `MACHINARCHY_BROKER_ENGINE` is set (`nats`, `rabbitmq` or `memory`; `memory` is development only and refused in production). The pre-broker names `MACHINARCHY_AGENT_GATEWAY_NATS_*` are rejected at startup with the new name. Its
 signing key is generated at the first start and kept in the Secret Store;
 see [rotating the controller signing key](#rotating-the-controller-signing-key).
 
@@ -241,7 +241,7 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 
 #### Agent gRPC service
 
-Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the internal broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open streams at 10000). Commands queued while an agent is away are delivered when it reconnects. The agent client and CLI changes follow in steps 8.4 and 8.5; until then agents still use the NATS path.
+Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the internal broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open streams at 10000). Commands queued while an agent is away are delivered when it reconnects. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
 
 #### Rotating the controller signing key
 
@@ -271,7 +271,10 @@ up.
 #### NATS in operator mode
 
 Production runs NATS in operator (JWT) mode, so each party can reach only its
-own subjects. Generate a setup once:
+own subjects. Released agents no longer connect to NATS (ADR-059), so
+`bootstrap.creds`, `agent.env` and the per-agent permissions below are not used
+by them; the controller still requires the account settings in production.
+Generate a setup once:
 
 ```sh
 go run ./deployments/nats/generate -out ./nats-auth
@@ -286,7 +289,7 @@ It writes, all `0600`:
 | `nats-server.conf` | Operator, system account and the `MACHINARCHY` account (JetStream on), preloaded in a memory resolver. Enable the `tls` block for production. |
 | `controller.creds` | The agent gateway (`MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`). |
 | `keys/account-signing.nk` | The gateway signs per-agent JWTs with it (`MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE`). |
-| `bootstrap.creds` | Every agent host (`MACHINARCHY_AGENT_NATS_CREDENTIALS_FILE`), used to enrol and to recover an expired JWT. |
+| `bootstrap.creds` | Legacy, for agents that connected over NATS. Current agents refuse `MACHINARCHY_AGENT_NATS_CREDENTIALS_FILE`. |
 | `machinarchy.env`, `agent.env` | The settings above, ready to copy. |
 | `keys/operator.nk`, `keys/sys.nk`, `keys/machinarchy.nk` | Keep offline; needed only to change accounts. |
 
@@ -842,8 +845,8 @@ Alert on backup age and on the age of the last restore exercise; the application
 | Profile | Database | Processes | Broker | Use when | Limits |
 |---|---|---|---|---|---|
 | Single node | SQLite on a local volume | `machinarchy-monolith`, one instance | `memory` (development) or none for SSH-only | One team, tens of hosts, a single host you can back up and restart | One writer; no failover; restart means short downtime. Never run two controllers on one file: a second one on the same machine fails at startup (it cannot lock `<database>.manager.lock`; leave that file in place). |
-| Single node, agents | SQLite | Monolith or API + one Control Manager | `nats` or `rabbitmq` with TLS for agent hosts | Same, plus `machinarchy-agent` hosts | The gateway and broker are single points of failure. |
-| High availability | PostgreSQL (managed, with PITR) | 2 or more API replicas behind a load balancer; 2 or more Control Managers | `nats` or `rabbitmq` with TLS and per-agent credentials | Hundreds of hosts, an uptime goal | Recovery times in "High availability"; the 100-host measurements (below and in `ChangeLogAI.md`) are control-plane only. |
+| Single node, agents | SQLite | Monolith or API + one Control Manager | `nats` or `rabbitmq` with TLS (agents connect only to the gRPC listener) | Same, plus `machinarchy-agent` hosts | The gateway and broker are single points of failure. |
+| High availability | PostgreSQL (managed, with PITR) | 2 or more API replicas behind a load balancer; 2 or more Control Managers | `nats` or `rabbitmq` with TLS; with `nats`, the account settings of "Agent gateway" | Hundreds of hosts, an uptime goal | Recovery times in "High availability"; the 100-host measurements (below and in `ChangeLogAI.md`) are control-plane only. |
 
 Production refuses the `memory` broker (ADR-062). Kubernetes is optional (ADR-051); the probes are in "Kubernetes probes".
 

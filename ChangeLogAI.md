@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-02 — Fix stale security, roadmap and operations docs (Phase 21.3)
+
+- **Docs only.** Each changed claim was checked against code or the agent repository (read only).
+- **`docs/SECURITY.md`:** invitations, member removal, audit trail/export and the outbox exist; runs execute in the Control Manager or monolith (the API still dials SSH for host checks); output is encrypted at rest with opt-in retention; approval is opt-in; PostgreSQL contract tests run in CI; legacy job and metrics wording removed.
+- **`docs/ROADMAP.md`:** SSH capacity limit scope, PostgreSQL and denial-path status, benchmark status, host-key and Operation wording, sync date.
+- **`docs/operations.md`:** agents use only the gRPC service (the agent removed NATS, agent 4fdbc7e); gateway on-switch and rejected legacy variable names corrected; deployment profiles updated.
+- **Known limitation (code, unchanged):** the controller still serves the NATS agent subjects, can issue per-agent NATS JWTs and requires the NATS account settings in production, although released agents do not use NATS.
+- **Not reviewed:** other documents, and the `docs/operations.md` sections these items did not touch.
+
 ## 2026-12-02 — Collect facts from SSH hosts (Phase 26.2)
 
 - **Behavior added:** `system.facts` runs now target SSH hosts too. The Operation worker sends a fixed read-only POSIX sh script and stores OS, name, version, kernel, architecture (named as agents name it) and CPU count, so `facts.` selectors match SSH and agent hosts together. Other capabilities still need an agent host.
