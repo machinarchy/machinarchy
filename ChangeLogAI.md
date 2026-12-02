@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-02 — One-command agent install (Phase 28.1)
+
+- **Changed:** `hosts add --agent` and `hosts enroll` print one command that downloads the agent release's `install.sh` and enrols the host; new `--agent-url` sets the gateway address in the install blob (default: the CLI's server URL, which is wrong when the gRPC gateway listens elsewhere).
+- **Fixed:** the blob set `MACHINARCHY_AGENT_NAME`, which the agent refuses to start with. The test that required it now forbids it.
+- **Docs:** operations (supported hosts: systemd Linux amd64/arm64, no distribution tested), CLI commands.
+- **Agent repository (branch `ai/p28-install-sh`, not pushed):** `install.sh` landed; it drops the name from older blobs, and a deleted enrolment token file no longer stops the agent from starting.
+- **Limitations:** no agent release publishes `install.sh` yet, so the printed command fails until one does; release this change after that. The command runs the script as root trusting HTTPS and the agent repository.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test ./...` (SQLite), `go test -race ./internal/cli/...`, `make lint`, `test/e2e` against the agent branch; container run of the printed command through to a `ready` host (Ubuntu 24.04; `systemctl`, `sudo` and download stubbed; plaintext gateway). Not run: PostgreSQL, full race suite, `test/ha`, `make vuln`, a real systemd host, CI.
+
 ## 2026-12-02 — Host binding epochs for agent commands (Phase 27.5)
 
 - **Behavior changed (security, ADR-069 section 2):** each capability command records the host binding it was issued under. A result after a rebind, same-key re-enrolment or revocation is acknowledged but refused: target `Interrupted`/`stale_assignment`, no output or facts. The check, the facts and the target are written in one transaction. An unpublished request for a superseded binding is not sent (`assignment_superseded`).

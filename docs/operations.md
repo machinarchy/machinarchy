@@ -364,23 +364,39 @@ state (never the secret), and `DELETE /api/v1/agents/enrollment-tokens/{id}`
 revokes an unused one. Issuing and revoking are audited, and an agent's
 `agent.registered` event names the token it used.
 
-**Getting the agent binary.** The controller does not serve or point at agent
-downloads (no install endpoint, gap C-07: not built). Agent releases are published by the agent repository:
-`machinarchy-agent_<tag>_linux_{amd64,arm64}.tar.gz` and one `checksums.txt`, with a GitHub
-build attestation, at <https://github.com/machinarchy/machinarchy-agent/releases>. Download
-the archive for the host's architecture and the `checksums.txt` of the **same tag**, then verify
-before installing:
+**Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
+distribution is tested or certified. `machinarchy hosts add NAME --agent` and `hosts enroll NAME`
+print the install blob (server URL, controller public key, one-time token) and one command to run
+on the machine:
+
+```sh
+curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start
+```
+
+The blob's agent address is the CLI's server URL unless `--agent-url https://HOST[:PORT]` is
+given. Give it when agents reach `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` at another address, that
+is, unless a proxy serves the API and the gRPC service on the same URL.
+
+Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file FILE`. After the agent
+registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
+
+The command needs an agent release that publishes `install.sh`; **no release does yet** (v0.1.0
+does not). It runs the script as root trusting HTTPS and the agent repository; the agent
+repository's `docs/deployment/systemd.md` shows how to verify the script first.
+
+The controller does not serve agent downloads. For a release without `install.sh`, download
+`machinarchy-agent_<tag>_linux_{amd64,arm64}.tar.gz` and the `checksums.txt` of the **same tag**
+from <https://github.com/machinarchy/machinarchy-agent/releases>, then verify before installing:
 
 ```sh
 grep -F "  machinarchy-agent_<tag>_linux_amd64.tar.gz" checksums.txt | sha256sum --check -
 gh attestation verify machinarchy-agent_<tag>_linux_amd64.tar.gz --repo machinarchy/machinarchy-agent
 ```
 
-The full install steps (systemd unit, environment file, rollback) are in the agent repository's
-`docs/deployment/systemd.md`, which ships inside the archive as `INSTALL.md`. The values to put in the agent's
-environment come from `machinarchy hosts add NAME --agent` or `hosts enroll NAME` (the install blob: server URL,
-controller public key, one-time token). Use an agent release whose protocol the controller supports; a version
-mismatch shows up when the agent registers.
+Then follow `INSTALL.md` in the archive, adding the decoded blob (`base64 -d`) to the agent's
+environment file. Controllers up to v0.2.0 also put `MACHINARCHY_AGENT_NAME` in the blob: remove
+that line, or the agent refuses to start. Use an agent release whose protocol the controller
+supports; a version mismatch shows up when the agent registers.
 
 The gateway provisions the `MACHINARCHY_AGENT_COMMANDS` JetStream stream (file
 storage, 24h max age, 15 min duplicate window) and one durable consumer per

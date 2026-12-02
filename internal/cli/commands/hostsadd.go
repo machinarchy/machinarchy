@@ -38,7 +38,7 @@ var dnsNamePattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9]
 
 type hostsAddOptions struct {
 	access, accessName, user, keyFile, hostKeyPolicy, trustFingerprint string
-	tokenOut                                                           string
+	tokenOut, agentURL                                                 string
 	passwordStdin, agent                                               bool
 	tags                                                               []string
 	wait, ttl                                                          time.Duration
@@ -81,6 +81,7 @@ func newHostsAddCommand(f *cli.Factory) *cobra.Command {
 	flags.DurationVar(&o.ttl, "ttl", time.Hour, "With --agent: how long the one-time token stays valid (1m to 24h)")
 	addRetiredBrokerFlags(command, &o.retired)
 	flags.StringVar(&o.tokenOut, "token-out", "", "With --agent: write the install blob to this new file (mode 0600)")
+	flags.StringVar(&o.agentURL, "agent-url", "", "With --agent: "+agentURLUsage)
 
 	return command
 }

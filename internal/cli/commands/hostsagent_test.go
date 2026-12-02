@@ -84,6 +84,9 @@ func decodeBlob(t *testing.T, stdout string) string {
 	return string(raw)
 }
 
+const wantInstallCommand = "curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 " +
+	"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh "
+
 func TestHostsEnrollPrintsBlobOnStdoutOnly(t *testing.T) {
 	server := agentServer(t, false, true)
 	got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input")
@@ -91,10 +94,17 @@ func TestHostsEnrollPrintsBlobOnStdoutOnly(t *testing.T) {
 		t.Fatalf("enroll = %+v", got)
 	}
 	blob := decodeBlob(t, got.stdout)
-	for _, want := range []string{"MACHINARCHY_AGENT_NAME=web-01", "MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=KEY1,KEY2", "MACHINARCHY_AGENT_ENROLLMENT_TOKEN=SECRET-TOKEN"} {
+	// The agent refuses to start when the removed name setting is present.
+	if strings.Contains(blob, "MACHINARCHY_AGENT_NAME") {
+		t.Errorf("blob sets a setting the agent refuses:\n%s", blob)
+	}
+	for _, want := range []string{"MACHINARCHY_AGENT_SERVER_URL=", "MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=KEY1,KEY2", "MACHINARCHY_AGENT_ENROLLMENT_TOKEN=SECRET-TOKEN"} {
 		if !strings.Contains(blob, want) {
 			t.Errorf("blob lacks %q:\n%s", want, blob)
 		}
+	}
+	if !strings.Contains(got.stderr, wantInstallCommand+"--blob-stdin --start\n") {
+		t.Errorf("stderr lacks the one install command: %s", got.stderr)
 	}
 	if strings.Contains(got.stderr, "SECRET-TOKEN") || strings.Contains(got.stderr, got.stdout) {
 		t.Errorf("the token or blob leaked to stderr: %s", got.stderr)
@@ -114,6 +124,9 @@ func TestHostsEnrollTokenOutIsPrivateAndNeverOverwrites(t *testing.T) {
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("file mode = %v, %v", info, err)
+	}
+	if !strings.Contains(got.stderr, wantInstallCommand+"--blob-file agent.blob --start\n") {
+		t.Errorf("stderr lacks the one install command: %s", got.stderr)
 	}
 	data, _ := os.ReadFile(path)
 	if !strings.Contains(decodeBlob(t, string(data)), "SECRET-TOKEN") {
@@ -314,5 +327,23 @@ func TestHostsRevokeAgentRefusesWhenAmbiguousOrUnknown(t *testing.T) {
 				t.Errorf("%s: revoked %s without being sure", name, id)
 			}
 		}
+	}
+}
+
+func TestHostsEnrollAgentURL(t *testing.T) {
+	server := agentServer(t, false, true)
+	got := agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input", "--agent-url", "https://agents.example.com:9443")
+	if got.code != 0 || !strings.Contains(decodeBlob(t, got.stdout), "MACHINARCHY_AGENT_SERVER_URL=https://agents.example.com:9443\n") {
+		t.Fatalf("enroll --agent-url = %+v", got)
+	}
+	issued := server.countOf("POST", "/api/v1/agents/enrollment-tokens")
+	for _, bad := range []string{"agents.example.com", "grpc://a.example", "https://user:pw@a.example", "https://a.example/path", "https://a.example\nLD_PRELOAD=/x"} {
+		got = agentRun(t, server, false, "", "hosts", "enroll", "web-01", "--no-input", "--agent-url", bad)
+		if got.code != 2 {
+			t.Errorf("--agent-url %q = %+v", bad, got)
+		}
+	}
+	if server.countOf("POST", "/api/v1/agents/enrollment-tokens") != issued {
+		t.Error("a token was issued for a refused agent URL")
 	}
 }

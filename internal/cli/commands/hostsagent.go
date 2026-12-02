@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -35,8 +36,6 @@ const (
 	sharedAgentEntry = "agents"
 )
 
-var agentNameSafe = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
-
 // agentIssue is what `hosts enroll` and `hosts add --agent` print with -o json|yaml.
 // The token is shown once and is left out when it went to a file.
 type agentIssue struct {
@@ -57,6 +56,24 @@ func validateEnrollTTL(ttl time.Duration) error {
 
 	return nil
 }
+
+const agentURLUsage = "Address agents use to reach the gateway, if it differs from the server URL (https://HOST[:PORT])"
+
+// validateAgentURL refuses what the agent or its installer would refuse, before
+// a token is issued. Empty means the server URL.
+func validateAgentURL(raw string) error {
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || !agentURLShape.MatchString(raw) || u.Host == "" || u.User != nil {
+		return clierr.Usagef("--agent-url must be https://HOST[:PORT] (http only for development), got %q", sanitize.Line(raw))
+	}
+
+	return nil
+}
+
+var agentURLShape = regexp.MustCompile(`^https?://(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]{1,5})?$`)
 
 // agentGatewayKeys reads the controller's public keys; a server without an agent gateway says so.
 func agentGatewayKeys(command *cobra.Command, inventory api.InventoryClient) ([]string, error) {
@@ -81,14 +98,19 @@ func agentGatewayKeys(command *cobra.Command, inventory api.InventoryClient) ([]
 	return keys, nil
 }
 
+// installCommand fetches the agent release's installer and runs it as root. The
+// script is saved first, so a partial download never runs, and the blob comes
+// from a file or standard input, never from the command line.
+const installCommand = "curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 " +
+	"--remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh "
+
 // installBlob is the agent's environment settings, base64 so it stays one short line.
 // It holds the one-time token: it is shown once, never put in a command line.
-func installBlob(hostName, serverURL, token string, keys []string) string {
+// It must hold only settings the agent accepts: the agent refuses to start on a
+// removed one, such as the old agent name.
+func installBlob(serverURL, token string, keys []string) string {
 	var b strings.Builder
 	b.WriteString("# Machinarchy agent settings; the token is single use.\n")
-	if agentNameSafe.MatchString(hostName) {
-		fmt.Fprintf(&b, "MACHINARCHY_AGENT_NAME=%s\n", hostName)
-	}
 	fmt.Fprintf(&b, "MACHINARCHY_AGENT_SERVER_URL=%s\n", serverURL)
 	fmt.Fprintf(&b, "MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=%s\n", strings.Join(keys, ","))
 	fmt.Fprintf(&b, "MACHINARCHY_AGENT_ENROLLMENT_TOKEN=%s\n", token)
@@ -100,6 +122,7 @@ func installBlob(hostName, serverURL, token string, keys []string) string {
 type enrollOptions struct {
 	ttl       time.Duration
 	tokenOut  string
+	agentURL  string
 	revokeOld bool
 	// retired holds the removed broker flags; any of them being set is refused.
 	retired retiredBrokerFlags
@@ -160,8 +183,12 @@ func issueAgentEnrolment(command *cobra.Command, f *cli.Factory, access api.Acce
 	if err != nil {
 		return fmt.Errorf("issue the enrolment token: %w", err)
 	}
-	blob := installBlob(name, target.Server, issued.Token, keys)
-	document := agentIssue{Host: name, ServerURL: target.Server, HostID: host.Metadata.ID, TokenID: issued.ID, ExpiresAt: issued.ExpiresAt, ControllerPublicKeys: keys}
+	agentURL := o.agentURL
+	if agentURL == "" {
+		agentURL = target.Server
+	}
+	blob := installBlob(agentURL, issued.Token, keys)
+	document := agentIssue{Host: name, ServerURL: agentURL, HostID: host.Metadata.ID, TokenID: issued.ID, ExpiresAt: issued.ExpiresAt, ControllerPublicKeys: keys}
 	if o.tokenOut != "" {
 		if err := writeNewPrivateFile(o.tokenOut, blob+"\n"); err != nil {
 			revokeErr := access.RevokeEnrollmentToken(command.Context(), issued.ID)
@@ -235,17 +262,22 @@ func printInstallSteps(command *cobra.Command, f *cli.Factory, rawName string, e
 		return nil
 	}
 	where := "The install blob is printed below. It holds a one-time token that is shown only now."
+	blobSource, paste := "--blob-stdin", "paste the blob, press Enter, then Ctrl-D"
 	if tokenFile != "" {
 		where = fmt.Sprintf("The install blob was saved to %s (mode 0600). It holds a one-time token.", sanitize.Line(tokenFile))
+		blobSource, paste = "--blob-file agent.blob", "after copying the blob file there as agent.blob"
+	}
+	cleanup := ""
+	if tokenFile != "" {
+		cleanup = " and agent.blob"
 	}
 	_, err := fmt.Fprintf(command.ErrOrStderr(), "Agent enrolment for %s (token valid until %s).\n%s\n\n"+
-		"On the machine, as root:\n"+
-		"  1. Install machinarchy-agent from its release (scripts/install-systemd.sh in the package).\n"+
-		"  2. Append the settings to /etc/machinarchy-agent/agent.env:  echo BLOB | base64 -d >> /etc/machinarchy-agent/agent.env\n"+
-		"     Pass the blob on standard input or from the file, not typed into a shared shell history.\n"+
-		"  3. Start the service, then delete the token line from agent.env once the agent has registered.\n"+
+		"On the machine (systemd Linux, amd64 or arm64), run this one command; %s:\n\n"+
+		"  %s%s --start\n\n"+
+		"Then delete /etc/machinarchy-agent/enrollment.token%s once the agent has registered.\n"+
+		"An agent release without install.sh is installed as its docs/deployment/systemd.md describes.\n"+
 		"Then: machinarchy hosts show %s\n\n",
-		sanitize.Line(rawName), expires.Format(time.RFC3339), where, shellWord(rawName))
+		sanitize.Line(rawName), expires.Format(time.RFC3339), where, paste, installCommand, blobSource, cleanup, shellWord(rawName))
 
 	return err
 }
@@ -256,8 +288,8 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "enroll NAME",
 		Short: "Issue a one-time install blob for an agent host (owner)",
-		Long: "Issues a new one-time enrolment token for an existing host and prints the install blob: the agent's name, the controller's\n" +
-			"public key, the server URL and the token, as base64 settings. The token is shown once. Nothing else is needed on the machine.",
+		Long: "Issues a new one-time enrolment token for an existing host and prints the install blob: the controller's\n" +
+			"public key, the server URL and the token, as base64 settings. The token is shown once. One command on the machine installs and enrols it.",
 		Example: "  machinarchy hosts enroll web-01\n  machinarchy hosts enroll web-01 --ttl 30m --token-out web-01.blob\n  machinarchy hosts enroll web-01 --revoke-old",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
@@ -265,6 +297,9 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 				return err
 			}
 			if err := validateEnrollTTL(o.ttl); err != nil {
+				return err
+			}
+			if err := validateAgentURL(o.agentURL); err != nil {
 				return err
 			}
 			client, access, inventory, err := accessClients(command.Context(), f)
@@ -290,6 +325,7 @@ func newHostsEnrollCommand(f *cli.Factory) *cobra.Command {
 	}
 	command.Flags().DurationVar(&o.ttl, "ttl", time.Hour, "How long the token stays valid (1m to 24h)")
 	command.Flags().StringVar(&o.tokenOut, "token-out", "", "Write the install blob to this new file (mode 0600, never overwrites)")
+	command.Flags().StringVar(&o.agentURL, "agent-url", "", agentURLUsage)
 	command.Flags().BoolVar(&o.revokeOld, "revoke-old", false, "Also revoke this host's earlier unused tokens")
 	addRetiredBrokerFlags(command, &o.retired)
 	command.Flags().BoolVar(&showKey, "show-controller-key", false, "Also print the controller public key")
@@ -418,6 +454,9 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 	if err := validateEnrollTTL(o.ttl); err != nil {
 		return err
 	}
+	if err := validateAgentURL(o.agentURL); err != nil {
+		return err
+	}
 	labels, removals, err := parseLabels(o.tags)
 	if err != nil {
 		return err
@@ -475,7 +514,7 @@ func runHostsAddAgent(command *cobra.Command, f *cli.Factory, args []string, o h
 		return err
 	}
 
-	return issueAgentEnrolment(command, f, access, *host, keys, enrollOptions{ttl: o.ttl, tokenOut: o.tokenOut})
+	return issueAgentEnrolment(command, f, access, *host, keys, enrollOptions{ttl: o.ttl, tokenOut: o.tokenOut, agentURL: o.agentURL})
 }
 
 // agentEntry returns the id of the agent access entry: the one named, else the shared entry "agents" (created if missing).
