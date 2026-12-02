@@ -135,10 +135,12 @@ func TestAgentGatewayConfigValidate(t *testing.T) {
 			c.Heartbeat = 3 * time.Minute
 			c.LeaseTTL = 10 * time.Minute
 		}).Validate(Development), "AGENT_JWT_TTL"},
-		"grpc without tls prod":  {natsProd(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443" }).Validate(Production), "TLS on the agent gRPC"},
-		"grpc half pair":         {with(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443"; c.GRPCCertFile = "c" }).Validate(Development), "set together"},
-		"grpc cert without addr": {with(func(c *AgentGatewayConfig) { c.GRPCCertFile = "c"; c.GRPCKeyFile = "k" }).Validate(Development), "needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR"},
-		"grpc bad addr":          {with(func(c *AgentGatewayConfig) { c.GRPCAddr = "nope" }).Validate(Development), "host:port"},
+		"grpc without tls prod":            {natsProd(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443" }).Validate(Production), "TLS on the agent gRPC"},
+		"grpc half pair":                   {with(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443"; c.GRPCCertFile = "c" }).Validate(Development), "set together"},
+		"client cert required without TLS": {with(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443"; c.GRPCClientCert = ClientCertRequired }).Validate(Development), "_CLIENT_CERT=required needs"},
+		"unknown client cert mode":         {with(func(c *AgentGatewayConfig) { c.GRPCClientCert = "never" }).Validate(Development), "optional or required"},
+		"grpc cert without addr":           {with(func(c *AgentGatewayConfig) { c.GRPCCertFile = "c"; c.GRPCKeyFile = "k" }).Validate(Development), "needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR"},
+		"grpc bad addr":                    {with(func(c *AgentGatewayConfig) { c.GRPCAddr = "nope" }).Validate(Development), "host:port"},
 	})
 }
 

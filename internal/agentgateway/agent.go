@@ -27,6 +27,9 @@ type Agent struct {
 	RegisteredAt   time.Time         `json:"registeredAt"`
 	LastSeenAt     time.Time         `json:"lastSeenAt"`
 	RevokedAt      *time.Time        `json:"revokedAt,omitempty"`
+	// ClientCert is true when the agent's last registration or lease renewal
+	// presented its client certificate (ADR-069).
+	ClientCert bool `json:"clientCertificate"`
 }
 
 // Connected reports whether the agent holds an unexpired, unrevoked lease.
@@ -50,7 +53,7 @@ var (
 type Store interface {
 	RegisterAgent(ctx context.Context, agent Agent, requestID string, enrollment Enrollment) (Agent, error)
 	GetAgent(ctx context.Context, id string) (*Agent, error)
-	RenewAgentLease(ctx context.Context, id, leaseID string, expiresAt, now time.Time) error
+	RenewAgentLease(ctx context.Context, id, leaseID string, expiresAt, now time.Time, clientCert bool) error
 	ListAgents(ctx context.Context) ([]Agent, error)
 	RevokeAgent(ctx context.Context, id string, now time.Time) error
 	// HostAgent returns the live (not revoked) agent bound to a managed host;

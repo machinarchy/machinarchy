@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -18,8 +17,7 @@ import (
 // agent streams are long-lived and must not share the API's write timeout.
 type agentGRPC struct {
 	addr     string
-	certFile string
-	keyFile  string
+	tls      bool
 	server   *grpcserver.Server
 	shutdown time.Duration
 }
@@ -29,11 +27,19 @@ func newAgentGRPC(cfg config.AgentGatewayConfig, gateway *agentgateway.Gateway, 
 	if gateway == nil || cfg.GRPCAddr == "" {
 		return nil, nil
 	}
-	srv, err := grpcserver.New(grpcserver.Config{Gateway: gateway, Logger: slog.Default()})
+	service := grpcserver.Config{Gateway: gateway, Logger: slog.Default(), RequireClientCert: cfg.GRPCClientCert == config.ClientCertRequired}
+	if cfg.GRPCCertFile != "" {
+		certificate, err := tls.LoadX509KeyPair(cfg.GRPCCertFile, cfg.GRPCKeyFile)
+		if err != nil {
+			return nil, fmt.Errorf("load the agent gRPC TLS certificate: %w", err)
+		}
+		service.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS13}
+	}
+	srv, err := grpcserver.New(service)
 	if err != nil {
 		return nil, fmt.Errorf("configure agent gRPC service: %w", err)
 	}
-	return &agentGRPC{addr: cfg.GRPCAddr, certFile: cfg.GRPCCertFile, keyFile: cfg.GRPCKeyFile, server: srv, shutdown: shutdown}, nil
+	return &agentGRPC{addr: cfg.GRPCAddr, tls: service.TLS != nil, server: srv, shutdown: shutdown}, nil
 }
 
 // Start listens and serves until ctx ends, then stops gracefully within the
@@ -43,18 +49,10 @@ func (a *agentGRPC) Start(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listen for agents on %s: %w", a.addr, err)
 	}
-	if a.certFile != "" {
-		certificate, err := tls.LoadX509KeyPair(a.certFile, a.keyFile)
-		if err != nil {
-			_ = listener.Close()
-			return errors.New("load the agent gRPC TLS certificate: " + err.Error())
-		}
-		listener = tls.NewListener(listener, &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS13,
-			NextProtos: []string{"h2"}})
-	} else {
+	if !a.tls {
 		slog.Warn("agent gRPC listener has no TLS (development only)", "addr", a.addr)
 	}
-	slog.Info("agent gRPC service listening", "addr", a.addr, "tls", a.certFile != "")
+	slog.Info("agent gRPC service listening", "addr", a.addr, "tls", a.tls)
 	done := make(chan error, 1)
 	go func() { done <- a.server.Serve(listener) }()
 	select {

@@ -11,6 +11,10 @@ Agents may be useful for Hosts behind NAT or where inbound SSH is prohibited. A 
 
 Future Agents initiate outbound mutually authenticated TLS connections with unique short-lived identities bound to one Host/workspace and explicit capabilities. Use one-time enrollment, rotation/revocation, server-side heartbeat leases, replay-safe assignment epochs, durable Operation assignment/results, and bounded reconnect/backpressure. A proposed starting heartbeat is 30 seconds with a 90-second lease; load and failure-detection requirements must validate these values.
 
+## Implementation notes
+
+ADR-069 replaces "short-lived identities" and the CA with a client certificate for the agent's long-lived identity key; the controller side is implemented, enforced only with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`. Assignment epochs and durable assignment recovery are not implemented.
+
 ## Consequences
 
 Agent infrastructure requires CA lifecycle, protocol versioning, signed upgrades, and connection gateway operations. Agent liveness does not alter Host desired state or prove an Operation outcome. No Agent traffic is enabled before these controls are implemented.

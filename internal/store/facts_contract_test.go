@@ -123,7 +123,7 @@ func testBaselineUpgrade(t *testing.T, f *fixture) {
 	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
 		t.Fatal(err)
 	}
-	for _, statement := range []string{`DROP TABLE managed_host_facts`, `DELETE FROM schema_migrations WHERE version > 1`} {
+	for _, statement := range []string{`DROP TABLE managed_host_facts`, `ALTER TABLE agents DROP COLUMN client_cert`, `DELETE FROM schema_migrations WHERE version > 1`} {
 		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
@@ -140,7 +140,7 @@ func testBaselineUpgrade(t *testing.T, f *fixture) {
 		OSPlatform: "linux", Architecture: "arm64", LogicalCPUs: 1}); err != nil {
 		t.Fatalf("save facts after upgrade: %v", err)
 	}
-	if count := countMigrations(t, f); count != 2 {
-		t.Fatalf("applied migrations = %d, want 2", count)
+	if count := countMigrations(t, f); count != 3 {
+		t.Fatalf("applied migrations = %d, want 3", count)
 	}
 }

@@ -238,10 +238,34 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 | `MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL` | Agent JWT lifetime, default `1h` (5m–24h, at least twice the heartbeat). Renewals refresh it. After a revocation, the agent keeps NATS access only until its current JWT expires. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` | Listen address (`host:port`) of the agent-facing gRPC service (ADR-059). Off when empty. The service speaks HTTP/2; behind a proxy it must pass gRPC through. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` / `_KEY_FILE` | TLS certificate and key for that listener, set together. **Required in production**; without them the listener is plaintext (development only, logged as a warning). |
+| `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | `optional` (default) or `required` (needs the TLS files above). See [agent client certificates](#agent-client-certificates). |
 
 #### Agent gRPC service
 
 Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the internal broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open streams at 10000). Commands queued while an agent is away are delivered when it reconnects. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
+
+#### Agent client certificates
+
+An agent can authenticate the TLS connection with a self-signed certificate for
+its identity key (ADR-069). There is no CA, and the certificate's names and
+dates are ignored: its key must be the key of the agent that signed the call. A
+certificate with any other key is always refused.
+
+With `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=optional` a call without a
+certificate is accepted, so mutual TLS is **not enforced**. With `required` it
+is refused. **Released agents do not present a certificate yet**: `required`
+locks them out. Once an agent release does:
+
+1. Upgrade the controller, then every agent.
+2. Check `GET /api/v1/agents`: every agent that is not revoked must show
+   `"clientCertificate": true` (the state of its last registration or lease
+   renewal). `machinarchy_agent_gateway_client_certificates_total` counts calls
+   by method and outcome (`presented`, `missing`, `mismatch`).
+3. Set `required`. To roll back, set `optional`.
+
+A proxy in front of the listener must pass TLS through: one that terminates TLS
+hides the certificate and only works with `optional`. The setting covers the
+gRPC listener only, not the NATS agent subjects the controller still serves.
 
 #### Rotating the controller signing key
 

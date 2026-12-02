@@ -75,6 +75,7 @@ type gatewayMetrics struct {
 	renewals      *prometheus.CounterVec
 	results       *prometheus.CounterVec
 	commands      *prometheus.CounterVec
+	clientCerts   *prometheus.CounterVec
 }
 
 // snapshotSigner is a Signer whose key can change (agentkeys.Manager):
@@ -140,9 +141,11 @@ func newMetrics(registerer prometheus.Registerer) *gatewayMetrics {
 			Name: "results_total", Help: "Verified agent results by status."}, []string{"status"}),
 		commands: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
 			Name: "commands_total", Help: "Commands published to agents by type and outcome."}, []string{"type", "outcome"}),
+		clientCerts: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
+			Name: "client_certificates_total", Help: "Verified agent calls by method and client certificate outcome."}, []string{"method", "outcome"}),
 	}
 	if registerer != nil {
-		for _, c := range []prometheus.Collector{m.registrations, m.renewals, m.results, m.commands} {
+		for _, c := range []prometheus.Collector{m.registrations, m.renewals, m.results, m.commands, m.clientCerts} {
 			if err := registerer.Register(c); err != nil {
 				var already prometheus.AlreadyRegisteredError
 				if !errors.As(err, &already) {
@@ -157,7 +160,17 @@ func newMetrics(registerer prometheus.Registerer) *gatewayMetrics {
 // Start serves registration, renewal and results over the broker until ctx
 // ends.
 func (g *Gateway) Start(ctx context.Context) error {
-	return g.broker.Serve(ctx, broker.Handlers{Register: g.handleRegister, Renew: g.handleRenew, Result: g.handleResult})
+	// Broker calls carry no TLS client certificate; the client certificate
+	// setting applies to the gRPC listener only.
+	// The only error is a refused certificate, which cannot happen here.
+	answer := func(out []byte, _ error) []byte { return out }
+	return g.broker.Serve(ctx, broker.Handlers{
+		Register: func(ctx context.Context, data []byte) []byte {
+			return answer(g.handleRegister(ctx, data, ClientCert{}))
+		},
+		Renew:  func(ctx context.Context, data []byte) []byte { return answer(g.handleRenew(ctx, data, ClientCert{})) },
+		Result: g.handleResult,
+	})
 }
 
 // ReadinessName names the gateway's readiness check.
@@ -197,11 +210,17 @@ func randomID(prefix string) (string, error) {
 	return prefix + hex.EncodeToString(raw), nil
 }
 
-func (g *Gateway) handleRegister(_ context.Context, data []byte) []byte {
+// handleRegister returns nil data to send no answer, and ErrNotAuthorized
+// when the client certificate is refused (before the token is looked at).
+func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert) ([]byte, error) {
 	request, err := agentv1.OpenRegisterRequest(data)
 	if err != nil {
 		g.metrics.registrations.WithLabelValues("invalid").Inc()
-		return nil // an unauthenticated message gets no answer
+		return nil, nil // an unauthenticated message gets no answer
+	}
+	if err := g.checkClientCert("register", cert, ed25519.PublicKey(request.AgentPublicKey)); err != nil {
+		g.metrics.registrations.WithLabelValues("invalid").Inc()
+		return nil, err
 	}
 	response := &agentv1.RegisterResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID}
 	// Per-host tokens are checked and consumed by the store, atomically with
@@ -219,10 +238,11 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte) []byte {
 			agent, err = g.store.RegisterAgent(context.Background(), Agent{ID: id, Hostname: request.Hostname,
 				AgentVersion: request.AgentVersion, OS: request.OS, Architecture: request.Architecture,
 				Capabilities: request.Capabilities, PublicKey: ed25519.PublicKey(request.AgentPublicKey),
-				LeaseID: lease.LeaseID, LeaseExpiresAt: lease.ExpiresAt, RegisteredAt: now, LastSeenAt: now}, request.RequestID, enrollment)
+				LeaseID: lease.LeaseID, LeaseExpiresAt: lease.ExpiresAt, RegisteredAt: now, LastSeenAt: now,
+				ClientCert: cert.Presented}, request.RequestID, enrollment)
 			if err == nil && agent.ID != id {
 				// A known key re-enrolled: record the lease it is about to get.
-				err = g.store.RenewAgentLease(context.Background(), agent.ID, lease.LeaseID, lease.ExpiresAt, now)
+				err = g.store.RenewAgentLease(context.Background(), agent.ID, lease.LeaseID, lease.ExpiresAt, now, cert.Presented)
 			}
 			if err == nil {
 				err = g.provision(agent.ID)
@@ -243,22 +263,22 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte) []byte {
 		return g.seal(agentv1.KindRegisterResponse, response)
 	}
 	if errors.Is(err, ErrEnrollmentRejected) {
-		return refuse("rejected", "agent enrollment rejected")
+		return refuse("rejected", "agent enrollment rejected"), nil
 	}
 	if errors.Is(err, ErrAgentRevoked) {
-		return refuse("revoked", "revoked agent tried to enrol again")
+		return refuse("revoked", "revoked agent tried to enrol again"), nil
 	}
 	if err != nil {
 		g.metrics.registrations.WithLabelValues("error").Inc()
 		g.logger.Error("agent registration failed", "hostname", request.Hostname, "error", err)
 		response.AgentID, response.HostID, response.NATSUserJWT = "", "", ""
 		response.Error = &agentv1.Error{Code: agentv1.ErrorUnavailable, Retryable: true}
-		return g.seal(agentv1.KindRegisterResponse, response)
+		return g.seal(agentv1.KindRegisterResponse, response), nil
 	}
 	response.Lease = lease
 	g.metrics.registrations.WithLabelValues("registered").Inc()
 	g.logger.Info("agent registered", "agent_id", response.AgentID, "hostname", request.Hostname, "version", request.AgentVersion)
-	return g.seal(agentv1.KindRegisterResponse, response)
+	return g.seal(agentv1.KindRegisterResponse, response), nil
 }
 
 // brokerCredential returns the agent's broker credential (carried in the
@@ -287,7 +307,7 @@ func (g *Gateway) keyFor(agentID string) (ed25519.PublicKey, bool) {
 	return agent.PublicKey, true
 }
 
-func (g *Gateway) handleRenew(_ context.Context, data []byte) []byte {
+func (g *Gateway) handleRenew(_ context.Context, data []byte, cert ClientCert) ([]byte, error) {
 	var request agentv1.RenewRequest
 	var agentKey ed25519.PublicKey
 	keyFor := func(agentID string) (ed25519.PublicKey, bool) {
@@ -297,13 +317,19 @@ func (g *Gateway) handleRenew(_ context.Context, data []byte) []byte {
 	}
 	if err := agentv1.OpenFromAgent(agentv1.KindRenewRequest, data, agentv1.MaxControlMessageBytes, keyFor, &request); err != nil {
 		g.metrics.renewals.WithLabelValues("invalid").Inc()
-		return nil
+		return nil, nil
+	}
+	// A revoked agent with its own certificate passes, so it still learns that
+	// it is revoked.
+	if err := g.checkClientCert("renew", cert, agentKey); err != nil {
+		g.metrics.renewals.WithLabelValues("invalid").Inc()
+		return nil, err
 	}
 	response := &agentv1.RenewResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID, AgentID: request.AgentID}
 	now := time.Now().UTC()
 	lease, err := g.newLease(now)
 	if err == nil {
-		err = g.store.RenewAgentLease(context.Background(), request.AgentID, lease.LeaseID, lease.ExpiresAt, now)
+		err = g.store.RenewAgentLease(context.Background(), request.AgentID, lease.LeaseID, lease.ExpiresAt, now, cert.Presented)
 	}
 	if err == nil {
 		// A fresh credential on every renewal: revocation stops renewals, so a
@@ -326,7 +352,7 @@ func (g *Gateway) handleRenew(_ context.Context, data []byte) []byte {
 		response.Error = &agentv1.Error{Code: agentv1.ErrorUnavailable, Retryable: true}
 		g.metrics.renewals.WithLabelValues("error").Inc()
 	}
-	return g.seal(agentv1.KindRenewResponse, response)
+	return g.seal(agentv1.KindRenewResponse, response), nil
 }
 
 // keyForRenewal also accepts revoked agents, so they learn they are revoked

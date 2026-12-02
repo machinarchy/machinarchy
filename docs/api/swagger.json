@@ -4502,6 +4502,10 @@
                         "type": "string"
                     }
                 },
+                "clientCertificate": {
+                    "description": "ClientCertificate is true when the last registration or lease renewal\npresented the agent's TLS client certificate.",
+                    "type": "boolean"
+                },
                 "connected": {
                     "description": "Connected is true while the agent holds an unexpired, unrevoked lease.",
                     "type": "boolean"

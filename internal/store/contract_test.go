@@ -528,8 +528,8 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	f.member(t, "alice", domain.RoleOwner)
 	before := countMigrations(t, f)
-	if before != 2 {
-		t.Fatalf("applied migrations = %d, want the baseline and host facts", before)
+	if before != 3 {
+		t.Fatalf("applied migrations = %d, want 3", before)
 	}
 	if err := f.stores.Close(); err != nil {
 		t.Fatal(err)
@@ -929,16 +929,19 @@ func testAgents(t *testing.T, f *fixture) {
 		t.Fatalf("GetAgent = %+v, %v", got, err)
 	}
 	later := now.Add(30 * time.Second)
-	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-2", later.Add(time.Minute), later); err != nil {
+	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-2", later.Add(time.Minute), later, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Agents.RenewAgentLease(ctx, "ghost", "lease-x", later, later); !errors.Is(err, agentgateway.ErrAgentNotFound) {
+	if renewed, err := f.stores.Agents.GetAgent(ctx, "agent-1"); err != nil || got.ClientCert || !renewed.ClientCert {
+		t.Fatalf("client certificate use = %v then %+v, %v", got.ClientCert, renewed, err)
+	}
+	if err := f.stores.Agents.RenewAgentLease(ctx, "ghost", "lease-x", later, later, false); !errors.Is(err, agentgateway.ErrAgentNotFound) {
 		t.Fatalf("renew unknown agent = %v", err)
 	}
 	if err := f.stores.Agents.RevokeAgent(ctx, "agent-1", later); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-3", later, later); !errors.Is(err, agentgateway.ErrAgentRevoked) {
+	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-3", later, later, false); !errors.Is(err, agentgateway.ErrAgentRevoked) {
 		t.Fatalf("renew revoked agent = %v", err)
 	}
 	fresh, _ := issue("", time.Hour)

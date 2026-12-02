@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-02 — Agent client certificates on the gRPC listener (Phase 27.4, controller side)
+
+- **Behavior added (security, ADR-069 section 1):** the listener requests a TLS client certificate. A presented certificate must hold the key of the agent the signed message names, on `Register`, `Renew`, `SendResult` and `Commands`. New `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` = `optional` (default) or `required`; `required` needs the listener's TLS certificate. TLS now terminates in the gRPC server.
+- **Visibility:** `clientCertificate` in `GET /api/v1/agents`; metric `machinarchy_agent_gateway_client_certificates_total`. Migration 000003 (older builds refuse an upgraded database).
+- **Not enforced by default; not implemented:** no released agent presents a certificate yet (agent repository, 27.2), so `required` would lock agents out. The setting does not cover the NATS agent subjects the controller still serves. Binding epochs: 27.5. The CLI has no agent list, so no CLI field was added.
+- **Docs:** operations, SECURITY (also the stale "capability runs are not held" from 27.3), ADR-050/059/069, `.env.example`, swagger.
+- **Checks run:** `go build ./...`, `go vet ./internal/... ./test/...`, `go test -race ./internal/... ./docs/...`, `golangci-lint run ./internal/...`, store tests on PostgreSQL 15, `test/e2e` and `TestRealAgentBinaryAgainstGateway` with the sibling agent at add38ad (no client certificate, optional mode): all pass. A real agent under `required` was **not** tested: no agent presents a certificate yet. PostgreSQL 16 and HA not run.
+
 ## 2026-12-02 — Hold capability runs for approval (Phase 27.3)
 
 - **Behavior changed (security, ADR-069 section 3):** user-submitted capability runs now follow the approval policy. `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` covers every capability except `runtime.info`, `system.facts` and `service.status`; an exact name in `MACHINARCHY_RUN_APPROVAL_PROGRAMS` holds any capability. Permissions, self-approval, expiry and audit are unchanged. The fact refresh is never held; with the policy unset nothing changes.
