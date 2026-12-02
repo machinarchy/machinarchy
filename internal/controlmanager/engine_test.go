@@ -417,11 +417,22 @@ func TestEngineFansOutAccessProfileNotificationToHosts(t *testing.T) {
 		cancel()
 		t.Fatal("Access Profile event did not schedule Host reconciliation")
 	}
-	outbox.mu.Lock()
-	acknowledged := len(outbox.acks)
-	outbox.mu.Unlock()
-	if acknowledged != 1 {
-		t.Fatalf("Access Profile event acknowledgements=%d", acknowledged)
+	// The dispatcher acknowledges after it queues, so a worker can reconcile
+	// before the acknowledgment is recorded.
+	deadline := time.After(2 * time.Second)
+	for {
+		outbox.mu.Lock()
+		acknowledged := len(outbox.acks)
+		outbox.mu.Unlock()
+		if acknowledged == 1 {
+			break
+		}
+		select {
+		case <-deadline:
+			cancel()
+			t.Fatalf("Access Profile event acknowledgements=%d", acknowledged)
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
 	cancel()
 	if err := <-finished; err != nil {
