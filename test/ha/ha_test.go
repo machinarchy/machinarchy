@@ -114,7 +114,8 @@ func killControlManager(t *testing.T, topo *topology) {
 			"timeoutSeconds": 300, "concurrency": 6, "detach": true}})
 		waitFor(t, time.Minute, "every target launched", func() bool { return allRunning(topo.operation(id)) })
 		var holders map[int][]int64
-		waitFor(t, 30*time.Second, "pollers holding host leases", func() bool {
+		// A poller holds its lease only for one status session, so sample often.
+		waitEvery(t, 5*time.Millisecond, 30*time.Second, "pollers holding host leases", func() bool {
 			holders = topo.leaseHolders("detached-host", topo.sshHosts)
 			return len(holders) > 0
 		})

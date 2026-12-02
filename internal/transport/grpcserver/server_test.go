@@ -573,6 +573,13 @@ func TestLimits(t *testing.T) {
 		e := newEnv(t, func(c *grpcserver.Config) { c.MaxStreams = 1 })
 		a, b := e.mustRegister(2, "web-01"), e.mustRegister(3, "web-02")
 		first, _ := e.mustOpen(a)
+		// Opening does not wait for the server: receive a command first, so
+		// that this stream, not the next one, holds the only slot.
+		id := e.publish(a.id, "op-0000000000")
+		if cmd, err := recv(t, first, 3*time.Second); err != nil || cmd.AgentID != a.id {
+			t.Fatalf("first stream got %+v, %v", cmd, err)
+		}
+		ack(t, first, id)
 		sb, _, err := e.open(b, b.leaseID, time.Now())
 		if err != nil {
 			t.Fatal(err)
