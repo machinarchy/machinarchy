@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/machinarchy/machinarchy/compare/v0.1.4...v0.2.0) (2026-12-02)
+
+
+### Features
+
+* **hosts:** target agent and SSH hosts by facts ([#44](https://github.com/machinarchy/machinarchy/issues/44)) ([6db81af](https://github.com/machinarchy/machinarchy/commit/6db81af43329ddd229582b8b30a7a68f2ebd2178))
+
 ## [0.1.4](https://github.com/machinarchy/machinarchy/compare/v0.1.3...v0.1.4) (2026-12-02)
 
 
