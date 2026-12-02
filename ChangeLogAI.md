@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-02 — Document login/token audit events and target and manager guards (Phase 24.4)
+
+- **Changed:** documentation only, for behavior from 24.1-24.3: residual risks in `docs/SECURITY.md` (plus a new SQLite control-manager section), status and risk rows in `docs/ROADMAP.md`, ADR-047 implementation note, ADR-015 and ADR-047 index rows, the single-node row in `docs/operations.md`, and two stale rows in `docs/product-vision.md`.
+- **Not done:** other statements in `docs/SECURITY.md` that predate this phase were not re-audited.
+- **Checks run:** `git diff --check` and a relative-link check of the changed files. Not run: code tests (docs-only), CI.
+
 ## 2026-12-02 — One control manager per SQLite file (Phase 24.3)
 
 - **Behavior changed:** on SQLite, the control manager (standalone or in the monolith) now takes an exclusive advisory lock on `<database>.manager.lock` (mode 0600) and fails at startup if another process holds it (AUDIT A-11, ADR-047). A separate API process on the same file is not affected. The lock ends with the process; the lock file stays and needs no cleanup. PostgreSQL is unchanged (fenced leases).

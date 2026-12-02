@@ -15,6 +15,10 @@ Support SQLite for one-node, one active application composition on local durable
 
 Users may need a controlled migration to PostgreSQL when they need independent process scaling or HA. SQLite performance at 100 or 1,000 Hosts remains workload-dependent and must be measured. PostgreSQL does not itself provide application-level worker correctness; leases/fencing are required.
 
+## Implementation notes
+
+2026-12-02: the one-manager rule is enforced at startup. The control manager (standalone or in the monolith) takes an exclusive, non-blocking `flock` on `<database>.manager.lock` (mode 0600) and fails if another process holds it; the lock ends with the process (`internal/store/sqlite/managerlock.go`). A separate API process is not restricted. The guard covers one machine; it does not detect hard links or make a network filesystem safe, and non-Unix builds refuse to run a manager on SQLite.
+
 ## Alternatives considered
 
 - Use SQLite on shared storage for multiple nodes: rejected due to WAL/filesystem and concurrency constraints.
