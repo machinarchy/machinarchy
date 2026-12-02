@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-03 — Report SSH cancellation as cancellation
+
+- **Fixed (`pkg/sshclient`):** cancelling a call closes the connection from another goroutine. If that happened before the handshake deadline was set or cleared, or before the session was opened, the caller got "use of closed network connection" or EOF instead of the context error. This failed `main` CI after the 0.2.1 release (`cancellation interrupts a handshake in progress`).
+- **Tests:** `cancel_test.go` forces each of the three interleavings for `TestConnection` and `ExecuteRemoteCommandDetailed`; all six cases failed before the fix.
+- **Checks run (macOS, Go 1.27.4):** `go vet` and `golangci-lint` on the package; `go test -race -count=50 -cpu=1,2 ./pkg/sshclient`; the cancellation tests at `-count=1000 -cpu=1,2`; `go test -race -count=1 ./...`. All pass. An earlier `-count=100 -cpu=1,2,4` run hit its own 9-minute timeout. Not run: Linux, PostgreSQL, RabbitMQ, e2e, HA, `make vuln`, CI.
+
 ## 2026-12-02 — Host binding epochs for agent commands (Phase 27.5)
 
 - **Behavior changed (security, ADR-069 section 2):** each capability command records the host binding it was issued under. A result after a rebind, same-key re-enrolment or revocation is acknowledged but refused: target `Interrupted`/`stale_assignment`, no output or facts. The check, the facts and the target are written in one transaction. An unpublished request for a superseded binding is not sent (`assignment_superseded`).
