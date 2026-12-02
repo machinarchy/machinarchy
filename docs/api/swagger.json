@@ -2040,6 +2040,64 @@
                 }
             }
         },
+        "/api/v1/managed/hosts/{id}/packages": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The latest packages an agent host reported (system.packages), with their collection time and package manager. truncated says that at least one installed package was left out. inventory is null when none is stored.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get a managed host's package inventory",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.HostPackages"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/hosts/{id}/trust": {
             "post": {
                 "security": [
@@ -5943,6 +6001,42 @@
                 }
             }
         },
+        "resource.HostPackage": {
+            "type": "object",
+            "properties": {
+                "architecture": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.HostPackages": {
+            "type": "object",
+            "properties": {
+                "collectedAt": {
+                    "type": "string"
+                },
+                "manager": {
+                    "description": "Manager is the package manager read: dpkg or rpm.",
+                    "type": "string"
+                },
+                "packages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.HostPackage"
+                    }
+                },
+                "truncated": {
+                    "description": "Truncated reports that at least one installed package was left out.",
+                    "type": "boolean"
+                }
+            }
+        },
         "resource.HostPhase": {
             "type": "string",
             "enum": [
@@ -6719,6 +6813,14 @@
                     "items": {
                         "$ref": "#/definitions/resource.HostFacts"
                     }
+                }
+            }
+        },
+        "service.HostPackages": {
+            "type": "object",
+            "properties": {
+                "inventory": {
+                    "$ref": "#/definitions/resource.HostPackages"
                 }
             }
         },

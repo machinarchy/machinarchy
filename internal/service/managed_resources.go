@@ -33,7 +33,8 @@ type ManagedResourceService struct {
 	checking     sync.Map // resource.ID of Hosts with a check in flight
 	approval     domain.RunApprovalPolicy
 	targetPolicy func() netpolicy.Policy
-	facts        resource.HostFactsRepository // nil when the store keeps none
+	facts        resource.HostFactsRepository    // nil when the store keeps none
+	packages     resource.HostPackagesRepository // nil when the store keeps none
 }
 
 type SecretReferenceReader interface {
@@ -48,6 +49,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	}
 	service := &ManagedResourceService{hosts: hosts, profiles: profiles, operations: operations, policy: policy}
 	service.facts, _ = hosts.(resource.HostFactsRepository)
+	service.packages, _ = hosts.(resource.HostPackagesRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}
@@ -618,6 +620,32 @@ func (s *ManagedResourceService) GetHostFactsHistory(ctx context.Context, princi
 		return nil, err
 	}
 	result.Items = items
+	return result, nil
+}
+
+// HostPackages is the latest package inventory of a Host. Inventory is null
+// when none is stored, which says nothing about what is installed.
+type HostPackages struct {
+	Inventory *resource.HostPackages `json:"inventory"`
+}
+
+// GetHostPackages reads a Host's inventory with the authority of a Host read.
+func (s *ManagedResourceService) GetHostPackages(ctx context.Context, principal domain.Principal, id resource.ID) (*HostPackages, error) {
+	if _, err := s.GetHost(ctx, principal, id); err != nil {
+		return nil, err
+	}
+	result := &HostPackages{}
+	if s.packages == nil {
+		return result, nil
+	}
+	inventory, err := s.packages.GetHostPackages(ctx, principal.WorkspaceID, id)
+	if errors.Is(err, resource.ErrHostPackagesNotFound) {
+		return result, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	result.Inventory = inventory
 	return result, nil
 }
 

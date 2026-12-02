@@ -11,6 +11,7 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.POST("/hosts/batch", h.CreateHostsBatch)
 	g.GET("/hosts/:id", h.GetHost)
 	g.GET("/hosts/:id/facts/history", h.GetHostFactsHistory)
+	g.GET("/hosts/:id/packages", h.GetHostPackages)
 	g.PUT("/hosts/:id", h.UpdateHost)
 	g.DELETE("/hosts/:id", h.DeleteHost)
 	g.PATCH("/hosts/:id/labels", h.SetHostLabels)

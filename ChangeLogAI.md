@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-02 — Agent host package inventory (Phase 29.5)
+
+- **Behavior added (ADR-070):** a successful `system.packages` result is validated and stored as the host's latest inventory (replaced whole, no history, removed with the host). New `GET /api/v1/managed/hosts/{id}/packages` (host-read permission) and `hosts packages NAME`. `system.packages` is exempt from the run approval target count.
+- **Refresh:** new `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` (min `6h`; unset = off), agent hosts that offer the capability only, audit source `packages-refresh`.
+- **Release note needed:** migration 000006 (two tables and `operations.capability`); older builds refuse an upgraded database.
+- **Limits found:** run output keeps only the first 64 KiB of a larger inventory (the stored inventory is whole). The agent's default output limit is 64 KiB, so hosts with more than about 750 packages report a truncated list unless it is raised.
+- **Not implemented:** package selectors (29.6); SSH hosts. `rpm` was not tried, nor the agent's systemd sandbox.
+- **Docs:** operations, CLI, security, architecture, product-vision status, OpenAPI, `.env.example`, ADR-069 and ADR-070 notes.
+- **Checks run:** `go vet ./...`, `go test -race ./...` (SQLite; existing expectations (migration count, route and command lists, OpenAPI) failed first, were updated, and passed on rerun), PostgreSQL 16 for bootstrap, transport, operationworker, service, controlmanager, hostaccess and store packages (`TestRestoreExercise` fails there: local `pg_dump` is 15), store packages on PostgreSQL 15 (pass), `test/e2e` as required on macOS (inventory collection fails there, nothing stored) and in a Linux container with 4205 packages and the agent limit at 200 KiB (2412 stored, truncated), with the sibling agent checkout; `make lint`, `make vuln`, `make fmt`, `make tidy-check`. All with `GOWORK=off`. Not run: `test/ha`, RabbitMQ end-to-end, benchmarks, CI.
+
 ## 2026-12-02 — Custom facts (Phase 29.4)
 
 - **Behavior added (ADR-070):** custom facts from `/etc/machinarchy/facts.d` are validated, stored, shown (API, `hosts show`) and selectable as `facts.custom.<key>`, from agent hosts (protocol `v0.1.2`) and SSH hosts. `customTruncated` reports input that was left out. The controller rejects a whole facts report that breaks a bound.

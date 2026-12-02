@@ -510,7 +510,8 @@ make some runs wait for a second person (ADR-066). Both rules are off unless set
 
 - `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (`0` = off, otherwise 1-200): a run on
   more hosts than this waits. For agent capabilities, this rule skips the
-  read-only ones (`runtime.info`, `system.facts`, `service.status`) and covers
+  read-only ones (`runtime.info`, `system.facts`, `service.status`,
+  `system.packages`) and covers
   every other name, such as `service.control`.
 - `MACHINARCHY_RUN_APPROVAL_PROGRAMS`: comma-separated program names or paths;
   a run whose first argument is one of them (or has that base name) waits.
@@ -620,6 +621,48 @@ Besides the latest facts, the controller keeps what changed, for each host:
   the permission that reads the host). There is no CLI command yet.
 - History is removed with the host. It starts empty on upgrade: the first facts
   stored afterwards are the first entry.
+
+## Package inventory
+
+Agent hosts report their installed packages through the read-only
+`system.packages` capability (ADR-070), read from `dpkg` or `rpm`. SSH hosts
+and agents running in a container do not offer it.
+
+```bash
+machinarchy run --on web-01 --do system.packages
+```
+
+```bash
+machinarchy hosts packages web-01
+```
+
+- The controller keeps the latest inventory of each host and replaces it as a
+  whole. There is no package history, and it is removed with the host. A
+  failed or unusable collection leaves the stored one; an empty list is never
+  stored.
+- At most 5000 packages and 200 KiB, **or the agent's own output limit**,
+  which is 64 KiB by default: about 750 packages. Raise
+  `MACHINARCHY_AGENT_OPERATION_MAX_OUTPUT_BYTES` on the agent (to `204800`
+  for the full bound) on hosts with more. An inventory that left a package out
+  says so (`truncated`); even at the full bound a large server can exceed it.
+- The run itself keeps only the first 64 KiB of the output, as every run does,
+  so a larger one is cut and no longer valid JSON. Read the inventory with
+  `hosts packages` or `GET /api/v1/managed/hosts/{id}/packages` (the
+  permission that reads the host), not from the run.
+- Selectors cannot use packages yet.
+- `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` (suggested `24h`; minimum `6h`;
+  empty or `0` = off, the default) makes the Control Manager collect again,
+  like the fact refresh above: once a minute, one run per workspace of at most
+  200 hosts with an inventory missing or older than the interval, at most one
+  try per host per interval. Only hosts bound to an unrevoked agent that
+  offers `system.packages` are asked, and the Control Manager process needs
+  the agent gateway. The runs have no creator; their audit source is
+  `packages-refresh`. Metrics:
+  `machinarchy_packages_refresh_operations_total`,
+  `machinarchy_packages_refresh_targets_total`,
+  `machinarchy_packages_refresh_failures_total`.
+- Storage grows with hosts times packages (100 hosts with 1000 packages is
+  100,000 rows).
 
 ## Run output retention
 

@@ -131,6 +131,10 @@ func (f *fakeClient) ListHosts(_ context.Context, query api.HostQuery) (api.Page
 	return api.Page[api.Host]{Items: matched[start : start+f.pageSize], NextCursor: fmt.Sprint(start + f.pageSize)}, nil
 }
 
+func (f *fakeClient) GetHostPackages(context.Context, string) (*api.HostPackages, error) {
+	return nil, f.err
+}
+
 func (f *fakeClient) GetHost(_ context.Context, id string) (*api.Host, error) {
 	for _, host := range f.hosts {
 		if host.Metadata.ID == id {
@@ -379,7 +383,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"version":        nil,
 		"login":          nil,
 		"access":         {"add", "remove", "rotate", "show"},
-		"hosts":          {"add", "agent-tokens", "check", "enroll", "import", "move", "remove", "revoke-agent", "show", "tag", "trust"},
+		"hosts":          {"add", "agent-tokens", "check", "enroll", "import", "move", "packages", "remove", "revoke-agent", "show", "tag", "trust"},
 	}
 
 	var top []string

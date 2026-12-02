@@ -49,6 +49,7 @@ func TestCapabilityApprovalRule(t *testing.T) {
 		{byCount, "future.thing", 3, true},
 		{byCount, "runtime.info", 100, false},
 		{byCount, "system.facts", 100, false},
+		{byCount, "system.packages", 100, false},
 		{byCount, "service.status", 100, false},
 		{byName, "service.status", 1, true},
 		{byName, "service.control", 100, false}, // exact name only

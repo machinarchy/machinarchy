@@ -315,6 +315,32 @@ func (c *HTTPClient) GetHost(ctx context.Context, id string) (*Host, error) {
 	return &host, nil
 }
 
+// HostPackages is the package inventory a host last reported.
+type HostPackages struct {
+	CollectedAt time.Time `json:"collectedAt" yaml:"collectedAt"`
+	Manager     string    `json:"manager" yaml:"manager"`
+	// Truncated reports that at least one installed package was left out.
+	Truncated bool          `json:"truncated" yaml:"truncated"`
+	Packages  []HostPackage `json:"packages" yaml:"packages"`
+}
+
+// HostPackage is one installed package.
+type HostPackage struct {
+	Name         string `json:"name" yaml:"name"`
+	Version      string `json:"version" yaml:"version"`
+	Architecture string `json:"architecture,omitempty" yaml:"architecture,omitempty"`
+}
+
+func (c *HTTPClient) GetHostPackages(ctx context.Context, id string) (*HostPackages, error) {
+	var response struct {
+		Inventory *HostPackages `json:"inventory"`
+	}
+	if err := c.get(ctx, managedPath("hosts", id, "packages"), &response); err != nil {
+		return nil, err
+	}
+	return response.Inventory, nil
+}
+
 // HostInput creates a managed host.
 type HostInput struct {
 	// EnvironmentID places the host; 0 lets the server use its default env.

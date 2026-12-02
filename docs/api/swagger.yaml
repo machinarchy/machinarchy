@@ -980,6 +980,31 @@ definitions:
       workspaceId:
         type: integer
     type: object
+  resource.HostPackage:
+    properties:
+      architecture:
+        type: string
+      name:
+        type: string
+      version:
+        type: string
+    type: object
+  resource.HostPackages:
+    properties:
+      collectedAt:
+        type: string
+      manager:
+        description: 'Manager is the package manager read: dpkg or rpm.'
+        type: string
+      packages:
+        items:
+          $ref: '#/definitions/resource.HostPackage'
+        type: array
+      truncated:
+        description: Truncated reports that at least one installed package was left
+          out.
+        type: boolean
+    type: object
   resource.HostPhase:
     enum:
     - Pending
@@ -1543,6 +1568,11 @@ definitions:
         items:
           $ref: '#/definitions/resource.HostFacts'
         type: array
+    type: object
+  service.HostPackages:
+    properties:
+      inventory:
+        $ref: '#/definitions/resource.HostPackages'
     type: object
   tokens.CreateRequest:
     properties:
@@ -2856,6 +2886,45 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace a host's labels
+      tags:
+      - Managed
+  /api/v1/managed/hosts/{id}/packages:
+    get:
+      description: The latest packages an agent host reported (system.packages), with
+        their collection time and package manager. truncated says that at least one
+        installed package was left out. inventory is null when none is stored.
+      parameters:
+      - description: Host ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.HostPackages'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a managed host's package inventory
       tags:
       - Managed
   /api/v1/managed/hosts/{id}/trust:

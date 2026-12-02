@@ -91,10 +91,10 @@ type CapabilityRepository interface {
 	// epoch is always current.
 	BindingCurrent(ctx context.Context, command AgentCommand) (bool, error)
 	// StoreAgentResult stores an agent's result for the command's target,
-	// with the host facts it reported if any, in one transaction with the
-	// binding check. When the binding is no longer current, no output or
-	// facts are stored, the target becomes Interrupted with
+	// with the host facts or package inventory it reported if any, in one
+	// transaction with the binding check. When the binding is no longer current, no output or
+	// facts or inventory are stored, the target becomes Interrupted with
 	// ErrorClassStaleAssignment and stale is true. ErrOperationFinished
 	// means the target was already final.
-	StoreAgentResult(ctx context.Context, command AgentCommand, state TargetState, result *TargetResult, facts *HostFacts) (stale bool, err error)
+	StoreAgentResult(ctx context.Context, command AgentCommand, state TargetState, result *TargetResult, facts *HostFacts, packages *HostPackages) (stale bool, err error)
 }

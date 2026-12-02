@@ -605,11 +605,11 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 	}
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operations (
 		id, workspace_id, kind, state, revision, actor_user_id, actor_token_id, spec_encrypted,
-		cancel_asked, conditions, created_at, started_at, finished_at
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
+		cancel_asked, conditions, created_at, started_at, finished_at, capability
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
 		string(operation.Kind), string(operation.Status.State), operation.Revision, operation.CreatedBy.UserID,
 		operation.CreatedBy.APITokenID, encrypted, s.dialect.Bool(operation.Status.CancelAsked),
-		conditionsJSON, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt))
+		conditionsJSON, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt), capabilityName(operation))
 	if err != nil {
 		if sqlx.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", resource.ErrConflict, err)
@@ -1094,6 +1094,14 @@ func labelConditions(workspaceID int, constraints []domain.LabelConstraint) (str
 		args = append(args, subArgs...)
 	}
 	return sql.String(), args
+}
+
+// capabilityName is the operations.capability column of an Operation.
+func capabilityName(operation *resource.Operation) string {
+	if operation.Spec.Capability == nil {
+		return ""
+	}
+	return operation.Spec.Capability.Name
 }
 
 func placeholders(n int) string {

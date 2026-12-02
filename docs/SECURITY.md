@@ -6,7 +6,7 @@ This assessment describes the repository state on 2026-12-02. It is an engineeri
 
 - **SSH credentials and host trust data:** passwords, private keys, passphrases, and pinned host-key fingerprints stored by the database adapter.
 - **Managed hosts:** remote systems that Machinarchy reaches over SSH (from the Control Manager or monolith, and from the API for on-demand host checks).
-- **Inventory and operational records:** hosts, environments, host facts, and Operations with their arguments and output.
+- **Inventory and operational records:** hosts, environments, host facts and package inventories, and Operations with their arguments and output.
 - **Account and signing material:** user password hashes, JWT signing secret, and API-token secrets. API tokens are stored only as SHA-256 hashes.
 - **Control-plane infrastructure:** SQLite/PostgreSQL, the message broker (NATS or RabbitMQ), HTTP listeners, telemetry, and deployment secrets.
 
@@ -134,6 +134,10 @@ Runs execute a command on a pinned set of SSH hosts in the background of the Con
 10. **Audit.** `run.created` (program, argument count, a digest prefix of the arguments, host count, targets hash, limits), `run.cancel_requested`, `run.finished` (status and per-status host counts), and `run.interrupted` are written transactionally. The arguments and output are never in the audit trail. They are stored with the run: the arguments encrypted with the installation key, the output as sanitized text.
 
 Residual risks: arguments may contain secrets and are visible to every operator and owner who can read the run (and to the remote host's process list); output may contain secrets; it is encrypted at rest and kept forever unless `MACHINARCHY_RUN_OUTPUT_RETENTION` is set (ADR-066); the program allow list cannot judge what an allowed program does with its arguments; a run's capacity and availability are those of the Control Managers; cancellation and shutdown cannot stop a command already running remotely; second-person approval is opt-in and off by default (ADR-066), and read-only capability runs are held only when listed by name (ADR-069); finished runs can be exported (audited).
+
+## Package inventory
+
+`system.packages` (ADR-070) is read-only, so the run approval target count does not hold it. The inventory is the host's claim: at most 200 KiB and 5000 packages are accepted, names and versions are bounded, control characters refused, and a rejected report is neither stored nor logged. It is a detailed picture of a host (it shows which versions are installed, so what may be vulnerable) and is read with the permission that reads the host. The same list, cut to the run output bound, is also part of the run's output.
 
 ## SSH fact collection
 

@@ -70,6 +70,8 @@ type Runtime struct {
 	factsHistorySweeper *factshistory.Sweeper
 	// factsRefresher asks Hosts for their facts again; nil when off.
 	factsRefresher *controlmanager.FactsRefresher
+	// packagesRefresher does the same for package inventories; nil when off.
+	packagesRefresher *controlmanager.FactsRefresher
 }
 
 // Open initializes the shared persistence infrastructure for the API and the
@@ -251,6 +253,14 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 			return nil, errors.Join(err, wrapCloseError("close datastore after fact refresh failure", stores.Close()))
 		}
 	}
+	if cfg.PackagesRefreshInterval > 0 {
+		if gateway == nil {
+			slog.Warn("package inventory refresh is off: it needs the agent gateway in this process")
+		} else if runtime.packagesRefresher, err = newPackagesRefresher(stores, cfg.PackagesRefreshInterval, metrics); err != nil {
+			cancel()
+			return nil, errors.Join(err, wrapCloseError("close datastore after packages refresh failure", stores.Close()))
+		}
+	}
 	runtime.configWG.Add(1)
 	go func() {
 		defer runtime.configWG.Done()
@@ -282,6 +292,29 @@ func newFactsRefresher(stores *store.Stores, interval time.Duration, agents, ssh
 	}
 	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: due, Hosts: stores.ResourceHosts,
 		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Leases: leases, Agents: agents, SSH: ssh, Registerer: registerer, Logger: slog.Default()}, interval)
+}
+
+// packagesDue adapts the inventory's due query to the refresher.
+type packagesDue struct {
+	resource.HostPackagesRepository
+}
+
+func (d packagesDue) ListHostsDueForFacts(ctx context.Context, cutoff time.Time, _ bool, after resource.HostKey, limit int) ([]resource.FactsDueHost, error) {
+	return d.ListHostsDueForPackages(ctx, cutoff, after, limit)
+}
+
+func newPackagesRefresher(stores *store.Stores, interval time.Duration, registerer prometheus.Registerer) (*controlmanager.FactsRefresher, error) {
+	packages, ok := stores.Operations.(resource.HostPackagesRepository)
+	if !ok {
+		return nil, errors.New("operation store does not support package inventories")
+	}
+	leases := stores.ResourceLeases
+	if stores.Engine() == store.EngineSQLite {
+		leases = nil
+	}
+	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: packagesDue{packages}, Hosts: stores.ResourceHosts,
+		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Leases: leases, Agents: true, Packages: true,
+		Registerer: registerer, Logger: slog.Default()}, interval)
 }
 
 type runtimeProfileBindings struct {

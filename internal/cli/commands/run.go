@@ -19,7 +19,7 @@ import (
 // knownCapabilities are the capabilities agents implement today. The server
 // decides what it accepts; there is no catalogue endpoint (C-08), so any name
 // is passed through.
-var knownCapabilities = []string{"runtime.info", "system.facts", "service.status", "service.control"}
+var knownCapabilities = []string{"runtime.info", "system.facts", "service.status", "service.control", "system.packages"}
 
 // runOptions are the flags of `machinarchy run`.
 type runOptions struct {

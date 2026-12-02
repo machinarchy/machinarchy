@@ -275,6 +275,25 @@ func (h *Handler) GetHostFactsHistory(c echo.Context) error {
 	})
 }
 
+// @Summary Get a managed host's package inventory
+// @Description The latest packages an agent host reported (system.packages), with their collection time and package manager. truncated says that at least one installed package was left out. inventory is null when none is stored.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Host ID"
+// @Success 200 {object} service.HostPackages
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/hosts/{id}/packages [get]
+func (h *Handler) GetHostPackages(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.HostPackages, error) {
+		return h.service.GetHostPackages(ctx, p, id)
+	})
+}
+
 // @Summary Replace a managed host spec
 // @Description Changing the profile, endpoint or trust of a bound host needs the owner.
 // @Tags Managed

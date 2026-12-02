@@ -376,6 +376,30 @@ func TestHostDetailFacts(t *testing.T) {
 	}
 	f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts/00000000-0000-4000-8000-00000000dead/facts/history", nil), http.StatusNotFound, "history of an unknown host")
 
+	// The inventory is a separate read with the same authority.
+	none := f.expect(f.do(domain.RoleReader, http.MethodGet, path+"/packages", nil), http.StatusOK, "no inventory")
+	if value, present := none.body["inventory"]; !present || value != nil {
+		t.Fatalf("without an inventory = %s", none.raw)
+	}
+	if err := f.stores.ResourceHosts.(resource.HostPackagesRepository).SaveHostPackages(context.Background(), resource.HostPackages{WorkspaceID: 1,
+		HostID: id, CollectedAt: collected, Manager: "dpkg", Truncated: true, Packages: []resource.HostPackage{{Name: "bash", Version: "5.2"}}}); err != nil {
+		t.Fatal(err)
+	}
+	some := f.expect(f.do(domain.RoleReader, http.MethodGet, path+"/packages", nil), http.StatusOK, "inventory")
+	inventory, _ := some.body["inventory"].(map[string]any)
+	if packages, _ := inventory["packages"].([]any); len(packages) != 1 || inventory["truncated"] != true || inventory["manager"] != "dpkg" {
+		t.Fatalf("inventory = %s", some.raw)
+	}
+	if detail := f.expect(f.do(domain.RoleReader, http.MethodGet, path, nil), http.StatusOK, "detail"); strings.Contains(detail.raw, "bash") {
+		t.Fatalf("the detail carries packages: %s", detail.raw)
+	}
+	f.expect(f.do("", http.MethodGet, path+"/packages", nil), http.StatusUnauthorized, "anonymous inventory")
+	f.expect(f.do(domain.Role("nobody"), http.MethodGet, path+"/packages", nil), http.StatusForbidden, "unknown role inventory")
+	if _, err := f.app.GetHostPackages(context.Background(), domain.Principal{UserID: 1, WorkspaceID: 2, Role: domain.RoleOwner}, id); !errors.Is(err, resource.ErrHostNotFound) {
+		t.Fatalf("inventory from another workspace: %v", err)
+	}
+	f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts/00000000-0000-4000-8000-00000000dead/packages", nil), http.StatusNotFound, "inventory of an unknown host")
+
 	// The list does not carry facts.
 	list := f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts", nil), http.StatusOK, "list")
 	if strings.Contains(list.raw, `"facts"`) {

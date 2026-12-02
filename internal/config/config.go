@@ -73,6 +73,9 @@ type Config struct {
 	// FactsHistoryRetention prunes fact history entries older than this; zero
 	// keeps them up to the bound per Host.
 	FactsHistoryRetention time.Duration
+	// PackagesRefreshInterval keeps the package inventory of agent Hosts no
+	// older than this; 0 turns the refresh off.
+	PackagesRefreshInterval time.Duration
 	// RunApproval says which runs wait for a second owner's approval (ADR-066).
 	RunApproval     domain.RunApprovalPolicy
 	SSHTargetPolicy netpolicy.Policy
@@ -301,6 +304,10 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	}
 
 	if cfg.FactsHistoryRetention, err = loadFactsHistoryRetention(get); err != nil {
+		return Config{}, err
+	}
+
+	if cfg.PackagesRefreshInterval, err = loadPackagesRefreshInterval(get); err != nil {
 		return Config{}, err
 	}
 
