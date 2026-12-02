@@ -202,6 +202,7 @@ var contractTests = []struct {
 	{"audit detects a removed event", testAuditDetectsRemoval},
 	{"concurrent audit appends keep one chain", testAuditConcurrentAppends},
 	{"authz denial is audited and keeps the chain valid", testAuthzDenialAudit},
+	{"rejected tokens are identified and audited", testTokenRejectionAudit},
 	{"audit anchors report heads and persist the newest anchor", testAuditAnchors},
 	{"audit prune leaves a verifiable checkpoint", testAuditPrune},
 	{"audit prune is scoped to its workspace", testAuditPruneIsScopedToItsWorkspace},

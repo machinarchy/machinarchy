@@ -19,7 +19,9 @@ import (
 // bearer) or an API token (bearer "mch_pat_…"). A session token must verify
 // against the keyring (by kid) and name a session that is still active
 // (AUDIT S-08): one query that also returns the user's current role.
-func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, access domain.AccessStore, sessions domain.SessionStore) echo.MiddlewareFunc {
+// A refused credential is reported to rejections, which may be nil; the
+// response never depends on it.
+func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, access domain.AccessStore, sessions domain.SessionStore, rejections *TokenAuditor) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if keys == nil || access == nil || sessions == nil {
@@ -31,18 +33,21 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, access domain.
 			}
 			if strings.HasPrefix(tokenString, "mch_pat_") {
 				if bearerTokenFromRequest(c) == "" {
+					rejections.invalid(c, domain.TokenRejectedAPICookie)
 					return unauthorized(c)
 				}
-				return authenticateAPIToken(c, next, access, tokenString)
+				return authenticateAPIToken(c, next, access, rejections, tokenString)
 			}
 
 			now := time.Now()
 			claims, err := keys.Parse(tokenString, maxLifetime, now)
 			if err != nil {
+				rejections.invalid(c, domain.TokenRejectedInvalid)
 				return unauthorized(c)
 			}
 			role, err := sessions.GetSessionRole(c.Request().Context(), claims.SessionID, claims.UserID, claims.WorkspaceID, now)
 			if errors.Is(err, domain.ErrSessionNotFound) {
+				rejections.sessionEnded(c, claims)
 				return unauthorized(c)
 			}
 			if err != nil {
@@ -61,16 +66,18 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, access domain.
 	}
 }
 
-func authenticateAPIToken(c echo.Context, next echo.HandlerFunc, access domain.AccessStore, token string) error {
+func authenticateAPIToken(c echo.Context, next echo.HandlerFunc, access domain.AccessStore, rejections *TokenAuditor, token string) error {
 	hash := sha256.Sum256([]byte(token))
 	principal, err := access.ResolveAPIToken(c.Request().Context(), hex.EncodeToString(hash[:]))
 	if errors.Is(err, domain.ErrAPITokenNotFound) {
+		rejections.apiToken(c, token)
 		return unauthorized(c)
 	}
 	if err != nil {
 		return httperr.Status(c, http.StatusInternalServerError, "unable to validate authorization")
 	}
 	if principal == nil || principal.UserID <= 0 || principal.WorkspaceID <= 0 || !domain.ValidRole(principal.Role) {
+		rejections.apiToken(c, token)
 		return unauthorized(c)
 	}
 	c.Set("user_id", principal.UserID)

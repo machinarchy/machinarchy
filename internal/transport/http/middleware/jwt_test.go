@@ -122,7 +122,7 @@ func TestJWTValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := echo.New()
 			var principal domain.Principal
-			handler := middleware.JWTAuth(keyring(t), 24*time.Hour, &accessStoreStub{}, tc.store)(func(c echo.Context) error {
+			handler := middleware.JWTAuth(keyring(t), 24*time.Hour, &accessStoreStub{}, tc.store, nil)(func(c echo.Context) error {
 				principal, _ = middleware.Principal(c)
 				return c.NoContent(http.StatusOK)
 			})

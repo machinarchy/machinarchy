@@ -54,6 +54,10 @@ const (
 	// reason only, never the submitted identifier or password. Unknown
 	// accounts have no workspace and are logged and counted instead.
 	AuditLoginFailed = "auth.login_failed"
+	// AuditTokenRejected records a credential refused with 401 that belongs to
+	// a workspace (24.1): an ended session or a stored API token. Deduplicated
+	// per API token, or per user for sessions; see RejectedToken.
+	AuditTokenRejected = "auth.token_rejected" //nolint:gosec // an action name, not a credential
 	// AuditResourceHostKeyChanged records a host that started presenting
 	// an untrusted key (Ready reason HostKeyChanged), once per transition.
 	AuditResourceHostKeyChanged = "resource_host.host_key_changed"

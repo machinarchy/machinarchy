@@ -40,6 +40,8 @@ type Repositories struct {
 	Audit       domain.AuditStore
 	// DenialAudit records authz.denied events; nil disables them.
 	DenialAudit *middleware.DenialAuditor
+	// TokenAudit records credentials refused with 401; nil disables it.
+	TokenAudit *middleware.TokenAuditor
 	// AnchorGuard refuses an audit prune while the external anchor is stale;
 	// nil when anchoring is not required (ADR-063).
 	AnchorGuard   domain.AnchorGuard
@@ -86,7 +88,7 @@ func RegisterRoutes(
 
 	// Everything else needs a valid session or API token.
 	chain := []echo.MiddlewareFunc{
-		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, repos.Access, repos.Sessions), middleware.AuditActor()}
+		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, repos.Access, repos.Sessions, repos.TokenAudit), middleware.AuditActor()}
 	if repos.DenialAudit != nil {
 		chain = append(chain, repos.DenialAudit.Middleware())
 	}

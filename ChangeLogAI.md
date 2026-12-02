@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-02 — Audit token 401s (Phase 24.1, complete)
+
+- **Implemented:** tokens refused with 401 are counted (`machinarchy_auth_token_rejected_total{reason}`). Ones tied to a workspace (validly signed but ended session; stored API token that is revoked, expired or refused) add an `auth.token_rejected` audit event with outcome `denied`, no actor, and no token or hash, at most one per API token (or per user for sessions) and reason per 15 minutes. Others are logged once per reason and client network per window, in a table that stops logging when full. Responses are unchanged. A refused API token now costs one extra lookup by hash, behind the API rate limiter.
+- **Affected:** `internal/transport/http/middleware` (`auth.go`, `token_audit.go`; the window dedupe moved from `denial_audit.go` to `dedupe.go`), `internal/domain`, `internal/store/accounts`, wiring in `router.go` / `bootstrap/runtime.go`, `docs/operations.md`.
+- **Known limitations:** session tokens past their signed expiry or signed with a dropped key are unattributable (reason `invalid`); a removed member's API tokens are deleted and report `api_token_unknown`; dedupe tables are per process. `docs/SECURITY.md` residual-risk updates remain step 24.4.
+- **Checks run:** `go build ./...`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `scripts/db/test-postgres.sh` with `postgres:15-alpine` (also covers the login-failure contract not run for the previous entry): pass. The default `postgres:16-alpine` run failed only `TestRestoreExercise/postgres` because the local `pg_dump` is 15.1. Not run: `make test-ha`, CI, an independent security review (self-review of the diff only).
+
 ## 2026-12-02 — Audit failed logins (Phase 24.1, partial)
 
 - **Implemented:** `auth.login_failed` audit event (outcome `denied`; details `network`, `reason`) for the first failed login of an existing account per throttle window, so a guessing loop adds one event per account per window. Unknown accounts have no workspace chain: the first failure per name per window logs one `Warn` line with the client network only (no name, no password). Responses and timing are unchanged. Documented in `docs/operations.md`. Files: `internal/domain/audit.go`, `internal/store/accounts/login_throttle.go`, `internal/service/auth_service.go`, tests.
