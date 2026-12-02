@@ -138,8 +138,16 @@ func (f HostFacts) Validate(now time.Time) error {
 // should ask for again.
 type FactsRefreshRepository interface {
 	// ListHostsDueForFacts returns, in (workspace, ID) order after the given
-	// key, managed Hosts bound to an unrevoked agent whose facts are missing
-	// or collected at or before cutoff. A Host with a refresh that is
-	// unfinished or was created after cutoff is left out.
-	ListHostsDueForFacts(ctx context.Context, cutoff time.Time, after HostKey, limit int) ([]HostKey, error)
+	// key, managed Hosts with an Access Profile whose facts are missing or
+	// collected at or before cutoff. Hosts bound to no unrevoked agent are
+	// included only with unbound (the SSH Hosts are among them). A Host with
+	// a refresh that is unfinished or was created after cutoff is left out.
+	ListHostsDueForFacts(ctx context.Context, cutoff time.Time, unbound bool, after HostKey, limit int) ([]FactsDueHost, error)
+}
+
+// FactsDueHost is a Host whose facts are due.
+type FactsDueHost struct {
+	HostKey
+	// AgentBound says an unrevoked agent is bound to the Host.
+	AgentBound bool
 }

@@ -483,14 +483,29 @@ rules without a restart.
 CPUs, memory, root filesystem and, from agents with protocol v0.1.1 on Linux
 outside a container, up to 16 mounted local disks and 16 network interfaces
 (8 addresses each). Interface addresses and MACs are visible to everyone who
-can read the host. The Control Manager can ask
-agent hosts for them again so they do not go stale:
+can read the host.
+
+SSH hosts answer `system.facts` too (`machinarchy run --on TARGET --do
+system.facts`). The controller sends a fixed, read-only POSIX sh script
+(`uname`, `os-release`, `getconf`/`nproc`) and stores the OS, name, version,
+kernel, architecture (named as agents name it) and CPU count; no memory, disks
+or interfaces. Nothing you type reaches the host, so it works while command
+execution is disabled. It needs a POSIX shell on the host, and its collection
+time is the controller's clock.
+
+The Control Manager can ask hosts for their facts again so they do not go
+stale:
 
 - `MACHINARCHY_FACTS_REFRESH_INTERVAL` (suggested `24h`; minimum `1h`; empty or
-  `0` = off, the default). It needs the agent gateway in the Control Manager
-  process; without it a warning is logged and nothing is refreshed.
-- Once a minute, managed hosts bound to an unrevoked agent, on an enabled
-  agent Access Profile, whose facts are missing or collected longer ago than
+  `0` = off, the default). Agent hosts need the agent gateway in the Control
+  Manager process.
+- `MACHINARCHY_FACTS_REFRESH_SSH` (default `false`) also refreshes SSH hosts at
+  that interval: the controller then logs in to each of them. It has no effect
+  without the interval, and needs no agent gateway. With neither a gateway nor
+  this, a warning is logged and nothing is refreshed.
+- Once a minute, managed hosts bound to an unrevoked agent on an enabled agent
+  Access Profile (and, with the SSH setting, hosts on an enabled SSH profile)
+  whose facts are missing or collected longer ago than
   the interval, are put into one `system.facts` run per workspace of at most
   200 hosts. Further hosts follow in the next minutes.
 - A host is asked at most once per interval, and not while an earlier refresh

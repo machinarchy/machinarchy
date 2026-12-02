@@ -44,3 +44,7 @@ Enrolled agents were a separate list with no link to managed hosts.
 - `Run` and `Capability` share the target state machine; only the transport differs.
 - Agents without a bound host cannot be targeted. Existing enrolments must be bound with a per-host token.
 - The agent protocol and the agent are unchanged: the controller only uses `operation.request`, `operation.cancel` and `result.ack` as the agent already implements them.
+
+## Amendment (2026-12-02): `system.facts` on SSH hosts
+
+`system.facts` is the one capability that also targets hosts on an `ssh` profile (§2). Instead of an agent command, the Operation worker runs a collector built into the controller: a constant POSIX sh script that takes no argument or input and only reads (`uname`, `os-release`, `getconf`/`nproc`). It does not depend on the execution setting (owner decision); host-key verification, the credential authorizer, the network policy and the target snapshot apply as for `run`, and `runs:execute` is needed to submit it. The reply is untrusted: bounded, strictly parsed and validated before storage. The target stays `Pending` while it is collected, so a restarted worker collects again. Every other capability still needs an agent host.

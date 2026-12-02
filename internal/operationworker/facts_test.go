@@ -134,9 +134,9 @@ func TestSystemFactsResultIsStoredOnItsHost(t *testing.T) {
 }
 
 // dueHosts stands in for the store's list of Hosts whose facts are stale.
-type dueHosts []resource.HostKey
+type dueHosts []resource.FactsDueHost
 
-func (d dueHosts) ListHostsDueForFacts(context.Context, time.Time, resource.HostKey, int) ([]resource.HostKey, error) {
+func (d dueHosts) ListHostsDueForFacts(context.Context, time.Time, bool, resource.HostKey, int) ([]resource.FactsDueHost, error) {
 	return d, nil
 }
 
@@ -148,8 +148,8 @@ func TestFactsRefreshOperationRunsAndStoresFacts(t *testing.T) {
 	e := newCapabilityEnv(t)
 	host := e.host("web", "agent-web")
 	refresher, err := controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{
-		Due: dueHosts{{WorkspaceID: 1, ID: host.Metadata.ID}}, Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles,
-		Operations: e.stores.Operations, Logger: testLogger()}, time.Hour)
+		Due: dueHosts{{HostKey: resource.HostKey{WorkspaceID: 1, ID: host.Metadata.ID}, AgentBound: true}}, Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles,
+		Operations: e.stores.Operations, Logger: testLogger(), Agents: true}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
@@ -356,7 +358,12 @@ func (s *ManagedResourceService) SubmitCapability(ctx context.Context, principal
 	if capability.TimeoutSeconds == 0 {
 		capability.TimeoutSeconds = resource.DefaultCapabilityTimeoutSecs
 	}
-	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, resource.ConnectorAgent)
+	connectors := []resource.ConnectorKind{resource.ConnectorAgent}
+	// system.facts also runs on SSH hosts, through the built-in collector.
+	if capability.Name == agentv1.CapabilitySystemFacts {
+		connectors = append(connectors, resource.ConnectorSSH)
+	}
+	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, connectors...)
 	if err != nil {
 		return nil, err
 	}
@@ -372,8 +379,9 @@ func (s *ManagedResourceService) SubmitCapability(ctx context.Context, principal
 }
 
 // operationTargets snapshots the hosts and their current Access Profile
-// revisions; every host must use the given connector.
-func (s *ManagedResourceService) operationTargets(ctx context.Context, workspaceID int, hostIDs []resource.ID, connector resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
+// revisions; every host must use one of the given connectors, the first of
+// which decides what a refusal says.
+func (s *ManagedResourceService) operationTargets(ctx context.Context, workspaceID int, hostIDs []resource.ID, connectors ...resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
 	targets := make([]resource.OperationTargetSpec, 0, len(hostIDs))
 	environmentIDs := make([]int, 0, len(hostIDs))
 	for _, id := range hostIDs {
@@ -393,8 +401,8 @@ func (s *ManagedResourceService) operationTargets(ctx context.Context, workspace
 		if err != nil || !revision.Spec.Enabled {
 			return nil, resource.ErrInvalidResource
 		}
-		if revision.Spec.Connector != connector {
-			if connector == resource.ConnectorAgent {
+		if !slices.Contains(connectors, revision.Spec.Connector) {
+			if connectors[0] == resource.ConnectorAgent {
 				return nil, fmt.Errorf("%w: host %s uses the %s connector; capabilities need an agent host", domain.ErrInvalidInput, host.Metadata.Name, revision.Spec.Connector)
 			}
 			return nil, fmt.Errorf("%w: host %s uses the %s connector; run a capability on it instead", domain.ErrInvalidInput, host.Metadata.Name, revision.Spec.Connector)

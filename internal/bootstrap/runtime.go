@@ -65,7 +65,7 @@ type Runtime struct {
 	anchorGuard domain.AnchorGuard
 	// outputSweeper clears old run output (ADR-066); nil when retention is off.
 	outputSweeper *outputretention.Sweeper
-	// factsRefresher asks agent Hosts for their facts again; nil when off.
+	// factsRefresher asks Hosts for their facts again; nil when off.
 	factsRefresher *controlmanager.FactsRefresher
 }
 
@@ -230,9 +230,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 		}
 	}
 	if cfg.FactsRefreshInterval > 0 {
-		if gateway == nil {
-			slog.Warn("fact refresh is off: it needs the agent gateway in this process")
-		} else if runtime.factsRefresher, err = newFactsRefresher(stores, cfg.FactsRefreshInterval, metrics); err != nil {
+		if gateway == nil && !cfg.FactsRefreshSSH {
+			slog.Warn("fact refresh is off: agent hosts need the agent gateway in this process")
+		} else if runtime.factsRefresher, err = newFactsRefresher(stores, cfg.FactsRefreshInterval, gateway != nil, cfg.FactsRefreshSSH, metrics); err != nil {
 			cancel()
 			return nil, errors.Join(err, wrapCloseError("close datastore after fact refresh failure", stores.Close()))
 		}
@@ -257,7 +257,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 
 // newFactsRefresher builds the fact refresh. SQLite has no leases and needs
 // none: only one Control Manager can run on it.
-func newFactsRefresher(stores *store.Stores, interval time.Duration, registerer prometheus.Registerer) (*controlmanager.FactsRefresher, error) {
+func newFactsRefresher(stores *store.Stores, interval time.Duration, agents, ssh bool, registerer prometheus.Registerer) (*controlmanager.FactsRefresher, error) {
 	due, ok := stores.Operations.(resource.FactsRefreshRepository)
 	if !ok {
 		return nil, errors.New("operation store does not support fact refresh")
@@ -267,7 +267,7 @@ func newFactsRefresher(stores *store.Stores, interval time.Duration, registerer 
 		leases = nil
 	}
 	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: due, Hosts: stores.ResourceHosts,
-		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Leases: leases, Registerer: registerer, Logger: slog.Default()}, interval)
+		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Leases: leases, Agents: agents, SSH: ssh, Registerer: registerer, Logger: slog.Default()}, interval)
 }
 
 type runtimeProfileBindings struct {

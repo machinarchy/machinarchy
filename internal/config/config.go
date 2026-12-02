@@ -68,6 +68,8 @@ type Config struct {
 	// FactsRefreshInterval keeps the facts of agent Hosts no older than this;
 	// 0 turns the refresh off.
 	FactsRefreshInterval time.Duration
+	// FactsRefreshSSH also refreshes SSH Hosts at that interval.
+	FactsRefreshSSH bool
 	// RunApproval says which runs wait for a second owner's approval (ADR-066).
 	RunApproval     domain.RunApprovalPolicy
 	SSHTargetPolicy netpolicy.Policy
@@ -291,6 +293,9 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, err
 	}
 	cfg.FactsRefreshInterval = factsRefresh
+	if cfg.FactsRefreshSSH, err = loadFactsRefreshSSH(get); err != nil {
+		return Config{}, err
+	}
 
 	approval, err := loadRunApproval(get)
 	if err != nil {

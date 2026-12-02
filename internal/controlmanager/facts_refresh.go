@@ -17,7 +17,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/telemetry"
 )
 
-// Fact refresh: the Control Manager asks agent Hosts for their facts again by
+// Fact refresh: the Control Manager asks agent Hosts, and with the SSH opt-in
+// SSH Hosts, for their facts again by
 // creating ordinary system.facts capability Operations with no creator. The
 // Operation worker runs them and stores the results; this sweep only submits.
 // It reads from hosts and changes nothing on them, so it needs neither the
@@ -47,12 +48,15 @@ type FactsRefresherDependencies struct {
 	}
 	// Leases lets one replica sweep at a time; nil where only one Control
 	// Manager can run (SQLite).
-	Leases     resource.LeaseStore
-	Registerer prometheus.Registerer
-	Logger     *slog.Logger
+	Leases resource.LeaseStore
+	// Agents refreshes agent Hosts (needs the agent gateway); SSH refreshes
+	// SSH Hosts, which the Operation worker then logs in to.
+	Agents, SSH bool
+	Registerer  prometheus.Registerer
+	Logger      *slog.Logger
 }
 
-// FactsRefresher keeps the facts of agent Hosts no older than its interval.
+// FactsRefresher keeps the facts of Hosts no older than its interval.
 type FactsRefresher struct {
 	deps     FactsRefresherDependencies
 	interval time.Duration
@@ -66,8 +70,8 @@ type FactsRefresher struct {
 // NewFactsRefresher builds a FactsRefresher. interval must be positive;
 // Leases, Registerer and Logger may be nil.
 func NewFactsRefresher(deps FactsRefresherDependencies, interval time.Duration) (*FactsRefresher, error) {
-	if deps.Due == nil || deps.Hosts == nil || deps.Profiles == nil || deps.Operations == nil || interval <= 0 {
-		return nil, errors.New("fact refresh needs its stores and a positive interval")
+	if deps.Due == nil || deps.Hosts == nil || deps.Profiles == nil || deps.Operations == nil || interval <= 0 || !deps.Agents && !deps.SSH {
+		return nil, errors.New("fact refresh needs its stores, a positive interval and a kind of Host to refresh")
 	}
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
@@ -155,11 +159,12 @@ func (r *FactsRefresher) Once(ctx context.Context) (retErr error) {
 		targets = nil
 	}
 	for {
-		due, err := r.deps.Due.ListHostsDueForFacts(ctx, cutoff, after, factsPageSize)
+		due, err := r.deps.Due.ListHostsDueForFacts(ctx, cutoff, r.deps.SSH, after, factsPageSize)
 		if err != nil {
 			return errors.Join(append(failed, err)...)
 		}
-		for _, key := range due {
+		for _, host := range due {
+			key := host.HostKey
 			if key.WorkspaceID != workspaceID {
 				submit()
 				workspaceID = key.WorkspaceID
@@ -167,7 +172,7 @@ func (r *FactsRefresher) Once(ctx context.Context) (retErr error) {
 			if len(targets) == resource.MaxOperationTargets {
 				continue
 			}
-			target, ok, err := r.target(ctx, key)
+			target, ok, err := r.target(ctx, host)
 			if err != nil {
 				return errors.Join(append(failed, err)...)
 			}
@@ -178,16 +183,17 @@ func (r *FactsRefresher) Once(ctx context.Context) (retErr error) {
 		if len(due) < factsPageSize {
 			break
 		}
-		after = due[len(due)-1]
+		after = due[len(due)-1].HostKey
 	}
 	submit()
 	return errors.Join(failed...)
 }
 
 // target snapshots a due Host. ok is false for one that cannot run a
-// capability now: gone, or its Access Profile is deleted, disabled or not the
-// agent connector.
-func (r *FactsRefresher) target(ctx context.Context, key resource.HostKey) (resource.OperationTargetSpec, bool, error) {
+// refresh now: gone, or its Access Profile is deleted or disabled, or its
+// connector is not one this refresher covers.
+func (r *FactsRefresher) target(ctx context.Context, due resource.FactsDueHost) (resource.OperationTargetSpec, bool, error) {
+	key := due.HostKey
 	var none resource.OperationTargetSpec
 	host, err := r.deps.Hosts.GetHost(ctx, key.WorkspaceID, key.ID)
 	if errors.Is(err, resource.ErrHostNotFound) {
@@ -213,7 +219,10 @@ func (r *FactsRefresher) target(ctx context.Context, key resource.HostKey) (reso
 	if err != nil {
 		return none, false, fmt.Errorf("read the Access Profile revision of Host %s: %w", key.ID, err)
 	}
-	if !revision.Spec.Enabled || revision.Spec.Connector != resource.ConnectorAgent {
+	// An agent Host without an agent could only fail.
+	agent := r.deps.Agents && due.AgentBound && revision.Spec.Connector == resource.ConnectorAgent
+	ssh := r.deps.SSH && revision.Spec.Connector == resource.ConnectorSSH
+	if !revision.Spec.Enabled || !agent && !ssh {
 		return none, false, nil
 	}
 	return resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation, DisplayName: host.Metadata.Name,

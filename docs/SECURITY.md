@@ -131,6 +131,10 @@ Runs execute a command on a pinned set of SSH hosts in the background of the API
 
 Residual risks: arguments may contain secrets and are visible to every operator and owner who can read the run (and to the remote host's process list); output may contain secrets and is stored unencrypted for a bounded time with no retention policy yet; the program allow list cannot judge what an allowed program does with its arguments; a run executes in the API process, so its capacity and availability are those of the API; cancellation and shutdown cannot stop a command already running remotely; there is no approval step requiring a second person; and there is no per-run command history export.
 
+## SSH fact collection
+
+`system.facts` on an SSH host runs a script built into the controller and works with execution disabled (ADR-057, amendment). It takes no argument or input, so a caller chooses only the hosts, never what runs; it only reads. Submitting it needs `runs:execute`; with `MACHINARCHY_FACTS_REFRESH_SSH` the Control Manager also submits it for every SSH host. Network policy, host keys and the credential authorizer apply as above. The reply is the host's claim: at most 8 KiB is parsed, values are bounded and control characters refused, and rejected replies are neither stored nor logged. Residual risk: a host can misreport its facts and so join or leave a `facts.` selection, and whoever controls the login shell or `PATH` of the SSH account controls what the script's commands answer.
+
 ## Dependency vulnerabilities
 
 `make vuln` (and CI) runs `scripts/security/govulncheck.sh`. It fails when

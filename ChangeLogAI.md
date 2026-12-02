@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-02 — Collect facts from SSH hosts (Phase 26.2)
+
+- **Behavior added:** `system.facts` runs now target SSH hosts too. The Operation worker sends a fixed read-only POSIX sh script and stores OS, name, version, kernel, architecture (named as agents name it) and CPU count, so `facts.` selectors match SSH and agent hosts together. Other capabilities still need an agent host.
+- **Security (owner decisions):** works with command execution disabled; the script takes no input (a non-empty input is refused); host-key, credential-authorizer, network-policy and snapshot checks are those of `run`; the reply is bounded, strictly parsed, validated and never logged. ADR-057 amended; spec in the local plan.
+- **Refresh:** new `MACHINARCHY_FACTS_REFRESH_SSH` (default `false`) adds SSH hosts to the fact refresh, with or without the agent gateway. Without it nothing changes for existing installs.
+- **Limits:** no memory, disks or interfaces from SSH hosts; hosts need a POSIX shell; collection keeps the target `Pending` until done; not benchmarked, and no fleet-wide SSH admission limit (16 hosts at once per run).
+- **Compatibility:** no schema, API shape or protocol change. A mixed-version deployment fails SSH `system.facts` targets on old workers as `not_an_agent_host`.
+- **Affected:** `internal/hostaccess` (new `collector`), `internal/operationworker`, `internal/controlmanager`, `internal/service`, `internal/store`, `internal/config`, `internal/bootstrap`, `.env.example`, `docs`.
+- **Checks run:** `make fmt`, `tidy-check`, `fmt-check`, `vet`, `build`, `lint`, `vuln`, `coverage`, `smoke`, `fuzz FUZZTIME=15s` and `test-ha`; `go test -race ./...`; store tests on PostgreSQL 15; `test/e2e` with the sibling agent checkout: pass. `TestRestoreExercise` failed on the PostgreSQL 16 image only because the local `pg_dump` is 15. Not run: store tests on PostgreSQL 16, CI, benchmarks, real SSH hosts.
+
 ## 2026-12-02 — Run fewer duplicate CI jobs
 
 - **CI changed:** the `ha` job now runs only on pushes (`main`, `beta`, `alpha`). It took about 10 minutes on every pull request.
