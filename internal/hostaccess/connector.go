@@ -15,6 +15,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/collector"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 	"github.com/machinarchy/machinarchy/pkg/sshclient"
@@ -241,6 +242,14 @@ func endpointOf(host *resource.Host) (string, int, error) {
 		return "", 0, ErrUnavailable
 	}
 	return address, port, nil
+}
+
+// CollectFacts runs the built-in fact collector on a Host and returns its
+// reply, for collector.Parse. The command is a constant, so this is not
+// command execution on a caller's behalf and takes no argument. Host-key,
+// credential and network checks are Execute's.
+func (c *SSHConnector) CollectFacts(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (string, error) {
+	return c.RunRunner(ctx, host, profile, operationID, collector.Command())
 }
 
 // HostKeyScanner reads a host's SSH host keys without authenticating.

@@ -74,6 +74,9 @@ func (w *Worker) dispatchCapability(ctx context.Context, key resource.OperationK
 	fail := func(hostID resource.ID, class string) {
 		w.completeTarget(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 	}
+	// SSH Hosts are collected after the agent commands are out, so a slow
+	// Host delays none of them.
+	var overSSH []sshFactsTarget
 	for _, target := range op.Status.Targets {
 		if target.State != resource.TargetPending {
 			continue
@@ -93,10 +96,6 @@ func (w *Worker) dispatchCapability(ctx context.Context, key resource.OperationK
 		if current != resource.OperationRunning {
 			return
 		}
-		if !w.capabilityReady() {
-			fail(hostID, "agent_gateway_unavailable")
-			continue
-		}
 		host, err := w.deps.Hosts.GetHost(ctx, key.WorkspaceID, hostID)
 		if err != nil || host.Metadata.Generation != target.Spec.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
 			fail(hostID, "host_snapshot_stale")
@@ -107,8 +106,16 @@ func (w *Worker) dispatchCapability(ctx context.Context, key resource.OperationK
 			fail(hostID, "access_profile_unavailable")
 			continue
 		}
+		if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Capability.Name == agentv1.CapabilitySystemFacts {
+			overSSH = append(overSSH, sshFactsTarget{host: host, revision: revision})
+			continue
+		}
 		if revision.Spec.Connector != resource.ConnectorAgent {
 			fail(hostID, "not_an_agent_host")
+			continue
+		}
+		if !w.capabilityReady() {
+			fail(hostID, "agent_gateway_unavailable")
 			continue
 		}
 		agent, err := w.deps.AgentBindings.HostAgent(ctx, key.WorkspaceID, string(hostID))
@@ -145,6 +152,7 @@ func (w *Worker) dispatchCapability(ctx context.Context, key resource.OperationK
 		}
 		w.nudgeRelay()
 	}
+	w.collectSSHFacts(ctx, key, op, overSSH)
 }
 
 // nudgeRelay wakes the relay so a new command goes out at once.

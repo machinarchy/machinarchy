@@ -16,15 +16,20 @@ var _ resource.FactsRefreshRepository = (*Store)(nil)
 // A refresh is recognised as a capability Operation with no creator: only the
 // Control Manager's fact refresh creates one. Another system-created
 // capability Operation would need its own mark first.
-func (s *Store) ListHostsDueForFacts(ctx context.Context, cutoff time.Time, after resource.HostKey, limit int) ([]resource.HostKey, error) {
+func (s *Store) ListHostsDueForFacts(ctx context.Context, cutoff time.Time, unbound bool, after resource.HostKey, limit int) ([]resource.FactsDueHost, error) {
 	if cutoff.IsZero() || limit < 1 || limit > 1000 {
 		return nil, fmt.Errorf("%w: a cutoff and a limit of 1..1000 are required", resource.ErrInvalidResource)
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT h.workspace_id, h.id FROM managed_hosts h
-		JOIN agent_host_bindings b ON b.host_id = h.id AND b.workspace_id = h.workspace_id
-		JOIN agents a ON a.id = b.agent_id AND a.revoked_at IS NULL
+	const bound = `EXISTS (SELECT 1 FROM agent_host_bindings b JOIN agents a ON a.id = b.agent_id AND a.revoked_at IS NULL
+		WHERE b.host_id = h.id AND b.workspace_id = h.workspace_id)`
+	onlyBound := ` AND ` + bound
+	if unbound {
+		onlyBound = ""
+	}
+	// The concatenated parts are constants.
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT h.workspace_id, h.id, CASE WHEN `+bound+` THEN 1 ELSE 0 END FROM managed_hosts h
 		LEFT JOIN managed_host_facts f ON f.host_id = h.id
-		WHERE h.desired_presence = ? AND h.deletion_timestamp IS NULL AND h.access_profile_id <> ''
+		WHERE h.desired_presence = ? AND h.deletion_timestamp IS NULL AND h.access_profile_id <> ''`+onlyBound+`
 		AND (f.host_id IS NULL OR f.collected_at_ns <= ?)
 		AND NOT EXISTS (SELECT 1 FROM operation_targets t JOIN operations o ON o.id = t.operation_id
 			WHERE t.host_id = h.id AND o.workspace_id = h.workspace_id AND o.kind = ?
@@ -40,15 +45,16 @@ func (s *Store) ListHostsDueForFacts(ctx context.Context, cutoff time.Time, afte
 		return nil, fmt.Errorf("list Hosts due for facts: %w", err)
 	}
 	defer sqlx.CloseRows(rows, s.logger, "list Hosts due for facts")
-	var keys []resource.HostKey
+	var due []resource.FactsDueHost
 	for rows.Next() {
-		var key resource.HostKey
+		var host resource.FactsDueHost
 		var id string
-		if err := rows.Scan(&key.WorkspaceID, &id); err != nil {
+		var isBound int
+		if err := rows.Scan(&host.WorkspaceID, &id, &isBound); err != nil {
 			return nil, fmt.Errorf("scan Host due for facts: %w", err)
 		}
-		key.ID = resource.ID(id)
-		keys = append(keys, key)
+		host.ID, host.AgentBound = resource.ID(id), isBound == 1
+		due = append(due, host)
 	}
-	return keys, rows.Err()
+	return due, rows.Err()
 }

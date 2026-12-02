@@ -54,6 +54,9 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkHostSelector(selector); err != nil {
+		return nil, err
+	}
 	environments, err := s.environmentNames(ctx, principal.WorkspaceID)
 	if err != nil {
 		return nil, err
@@ -70,9 +73,13 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 		if err != nil {
 			return nil, err
 		}
+		facts, err := s.selectorFacts(ctx, principal.WorkspaceID, selector, batch)
+		if err != nil {
+			return nil, err
+		}
 		for i := range batch {
 			filter.After = batch[i].Metadata.ID
-			if selector.MatchesFields(batch[i].SelectorField(environments[batch[i].Metadata.EnvironmentID])) {
+			if selector.MatchesFields(batch[i].SelectorField(environments[batch[i].Metadata.EnvironmentID], facts[batch[i].Metadata.ID])) {
 				page.Items = append(page.Items, batch[i])
 				if len(page.Items) == limit {
 					page.NextCursor = string(filter.After)
@@ -200,6 +207,9 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkHostSelector(selector); err != nil {
+		return nil, err
+	}
 	// Load only the candidates: every Host for an explicit "all", Hosts that
 	// pass the selector's label constraints (A-12), and the Hosts named in
 	// include and exclude. ResolveHostTargets then applies the rule exactly.
@@ -209,6 +219,7 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 	}
 	seen := map[resource.ID]bool{}
 	hosts := make([]resource.Host, 0)
+	facts := map[resource.ID]*resource.HostFacts{}
 	// collect adds the Hosts of filter for which keep is true (nil: all).
 	collect := func(filter resource.HostListFilter, keep func(*resource.Host) bool) error {
 		filter.WorkspaceID, filter.Limit = workspaceID, resource.MaxPageSize
@@ -217,8 +228,17 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 			if err != nil {
 				return err
 			}
+			batchFacts, err := s.selectorFacts(ctx, workspaceID, selector, batch)
+			if err != nil {
+				return err
+			}
 			for i := range batch {
+				// Every kept Host carries its facts into ResolveHostTargets.
+				if f := batchFacts[batch[i].Metadata.ID]; f != nil {
+					facts[batch[i].Metadata.ID] = f
+				}
 				if keep != nil && !keep(&batch[i]) {
+					delete(facts, batch[i].Metadata.ID)
 					continue
 				}
 				if !seen[batch[i].Metadata.ID] {
@@ -240,7 +260,7 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 		err = collect(resource.HostListFilter{}, nil)
 	case selector != nil:
 		err = collect(resource.HostListFilter{Labels: selector.LabelConstraints(resource.IsHostBuiltinField)}, func(host *resource.Host) bool {
-			return selector.MatchesFields(host.SelectorField(environments[host.Metadata.EnvironmentID]))
+			return selector.MatchesFields(host.SelectorField(environments[host.Metadata.EnvironmentID], facts[host.Metadata.ID]))
 		})
 	}
 	if err != nil {
@@ -251,7 +271,31 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 			return nil, err
 		}
 	}
-	return resource.ResolveHostTargets(rule, hosts, environments)
+	return resource.ResolveHostTargets(rule, hosts, environments, facts)
+}
+
+// checkHostSelector refuses a selector this server cannot evaluate: without a
+// facts store every Host would look as if it had reported nothing.
+func (s *ManagedResourceService) checkHostSelector(selector *domain.Selector) error {
+	if err := resource.ValidateHostSelector(selector); err != nil {
+		return err
+	}
+	if s.facts == nil && resource.SelectorUsesFacts(selector) {
+		return fmt.Errorf("%w: this server stores no host facts", domain.ErrInvalidInput)
+	}
+	return nil
+}
+
+// selectorFacts reads the facts of a page of Hosts when selector tests any.
+func (s *ManagedResourceService) selectorFacts(ctx context.Context, workspaceID int, selector *domain.Selector, hosts []resource.Host) (map[resource.ID]*resource.HostFacts, error) {
+	if !resource.SelectorUsesFacts(selector) {
+		return nil, nil
+	}
+	ids := make([]resource.ID, len(hosts))
+	for i := range hosts {
+		ids[i] = hosts[i].Metadata.ID
+	}
+	return s.facts.ListHostFacts(ctx, workspaceID, ids)
 }
 
 func (s *ManagedResourceService) environmentNames(ctx context.Context, workspaceID int) (map[int]string, error) {

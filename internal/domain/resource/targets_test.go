@@ -61,7 +61,7 @@ func TestResolveHostTargets(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			set, err := ResolveHostTargets(tc.rule, hosts, environments)
+			set, err := ResolveHostTargets(tc.rule, hosts, environments, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -76,7 +76,7 @@ func TestResolveHostTargets(t *testing.T) {
 }
 
 func TestResolveHostTargetsReportsUnknownEntriesAndRejectsEmptyRules(t *testing.T) {
-	set, err := ResolveHostTargets(domain.TargetRule{Selector: "role=web", Include: []string{"ghost"}, Exclude: []string{"ghost-2"}}, inventory(t), nil)
+	set, err := ResolveHostTargets(domain.TargetRule{Selector: "role=web", Include: []string{"ghost"}, Exclude: []string{"ghost-2"}}, inventory(t), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestResolveHostTargetsReportsUnknownEntriesAndRejectsEmptyRules(t *testing.
 		t.Fatalf("unknown = %v / %v", set.UnknownIncludes, set.UnknownExcludes)
 	}
 	for _, rule := range []domain.TargetRule{{}, {Exclude: []string{"web-01"}}, {All: true, Selector: "a"}} {
-		if _, err := ResolveHostTargets(rule, inventory(t), nil); !errors.Is(err, domain.ErrInvalidInput) {
+		if _, err := ResolveHostTargets(rule, inventory(t), nil, nil); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Errorf("rule %+v: err = %v, want ErrInvalidInput", rule, err)
 		}
 	}
@@ -100,5 +100,74 @@ func TestHostTargetsHashTracksIDsAndGenerations(t *testing.T) {
 	bumped[0].Metadata.Generation++
 	if HostTargetsHash(hosts) == HostTargetsHash(bumped) {
 		t.Fatal("hash must change when a host's generation changes")
+	}
+}
+
+func TestResolveHostTargetsByFacts(t *testing.T) {
+	hosts := inventory(t)
+	environments := map[int]string{1: "production"}
+	byName := map[string]ID{}
+	for _, host := range hosts {
+		byName[host.Metadata.Name] = host.Metadata.ID
+	}
+	// DB-01 and cache-01 reported nothing; web-02 reported no kernel.
+	facts := map[ID]*HostFacts{
+		byName["web-01"]: {OSPlatform: "linux", OSName: "Debian GNU/Linux", OSVersion: "13", Kernel: "6.12", Architecture: "amd64", LogicalCPUs: 8},
+		byName["web-02"]: {OSPlatform: "darwin", Architecture: "arm64", LogicalCPUs: 4},
+	}
+	for selector, want := range map[string]string{
+		"facts.os=LINUX":                "web-01",
+		"facts.os_name=debian*":         "web-01",
+		"facts.os_version=13":           "web-01",
+		"facts.arch in (arm64,riscv64)": "web-02",
+		"facts.cpus=4":                  "web-02",
+		"facts.kernel":                  "web-01",
+		"facts.os,role=web":             "web-01,web-02",
+		// Unknown values never satisfy a negative comparison.
+		"facts.os!=linux":                   "web-02",
+		"facts.os notin (windows)":          "web-01,web-02",
+		"facts.kernel!=5.*":                 "web-01",
+		"facts.os_name!=x,facts.os=darwin":  "",
+		"!facts.os":                         "cache-01,DB-01",
+		"!facts.kernel,role in (web,cache)": "cache-01,web-02",
+	} {
+		set, err := ResolveHostTargets(domain.TargetRule{Selector: selector}, hosts, environments, facts)
+		if err != nil {
+			t.Fatalf("%s: %v", selector, err)
+		}
+		if got := names(set.Matched); got != want {
+			t.Errorf("%s: matched = %q, want %q", selector, got, want)
+		}
+	}
+	for _, selector := range []string{"facts.oss=linux", "!facts.", "facts.Os"} {
+		if _, err := ResolveHostTargets(domain.TargetRule{Selector: selector}, hosts, environments, facts); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("%s: err = %v, want ErrInvalidInput", selector, err)
+		}
+	}
+}
+
+// Labels that selectors would read as facts cannot be added, while a Host that
+// already has one stays writable.
+func TestFactLabelKeysAreReserved(t *testing.T) {
+	now := time.Now()
+	if _, err := NewHost(1, 0, "a", map[string]string{"facts.os": "linux"}, HostSpec{}, now); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("new Host = %v", err)
+	}
+	host, err := NewHost(1, 0, "a", map[string]string{"factsheet": "x"}, HostSpec{}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := host.UpdateMetadata(host.Metadata.Revision, "a", 0, map[string]string{"facts.x": "y"}, now); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("add = %v", err)
+	}
+	host.Metadata.Labels = map[string]string{"facts.old": "y"}
+	if err := host.Validate(); err != nil {
+		t.Fatalf("existing label: %v", err)
+	}
+	if err := host.UpdateMetadata(host.Metadata.Revision, "b", 0, map[string]string{"facts.old": "y"}, now); err != nil {
+		t.Fatalf("keep: %v", err)
+	}
+	if err := host.UpdateMetadata(host.Metadata.Revision, "b", 0, nil, now); err != nil {
+		t.Fatalf("remove: %v", err)
 	}
 }

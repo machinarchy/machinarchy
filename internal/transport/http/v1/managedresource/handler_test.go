@@ -369,3 +369,59 @@ func TestHostDetailFacts(t *testing.T) {
 		t.Fatalf("list = %s", list.raw)
 	}
 }
+
+// List, preview and run resolve Hosts by their stored facts; a Host without
+// facts is not selected by a comparison.
+func TestTargetsByFacts(t *testing.T) {
+	f := newAPI(t)
+	facts := f.stores.ResourceHosts.(resource.HostFactsRepository)
+	for i, platform := range []string{"linux", "darwin"} { // host-2 reports none
+		if err := facts.SaveHostFacts(context.Background(), resource.HostFacts{WorkspaceID: 1, HostID: f.hosts[i].Metadata.ID,
+			CollectedAt: time.Now().UTC(), OSPlatform: platform, Architecture: "amd64", LogicalCPUs: 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(got response, key string, want ...int) {
+		t.Helper()
+		list, _ := got.body[key].([]any)
+		if len(list) != len(want) {
+			t.Fatalf("matched = %s, want hosts %v", got.raw, want)
+		}
+		for _, i := range want {
+			if !strings.Contains(got.raw, string(f.hosts[i].Metadata.ID)) {
+				t.Fatalf("matched = %s, want hosts %v", got.raw, want)
+			}
+		}
+	}
+	for query, want := range map[string][]int{
+		"facts.os%3Dlinux":              {0},
+		"facts.os!%3Dlinux":             {1},
+		"!facts.os":                     {2},
+		"facts.arch%3Damd64,tier%3Dweb": {0, 1},
+	} {
+		check(f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts?selector="+query, nil), http.StatusOK, query), "items", want...)
+	}
+	f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts?selector=facts.oss%3Dx", nil), http.StatusBadRequest, "unknown fact")
+
+	preview := func(rule map[string]any) response {
+		return f.do(domain.RoleReader, http.MethodPost, "/managed/operations/preview", map[string]any{"targets": rule})
+	}
+	rule := map[string]any{"selector": "facts.os=linux"}
+	got := f.expect(preview(rule), http.StatusOK, "preview")
+	check(got, "hosts", 0)
+	f.expect(preview(map[string]any{"selector": "facts.oss=linux"}), http.StatusBadRequest, "preview unknown fact")
+	// A Host named in exclude is evaluated with its facts too: host-0 has
+	// them, so "!facts.os" never lists it as excluded.
+	excluded := f.expect(preview(map[string]any{"selector": "!facts.os", "exclude": []string{"host-0"}}), http.StatusOK, "exclude")
+	check(excluded, "hosts", 2)
+	if list, _ := excluded.body["excluded"].([]any); len(list) != 0 {
+		t.Fatalf("excluded = %s", excluded.raw)
+	}
+
+	run := f.expect(f.do(domain.RoleOperator, http.MethodPost, "/managed/operations",
+		map[string]any{"targets": rule, "expectTargetsHash": got.body["targetsHash"],
+			"run": map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1}}), http.StatusAccepted, "run")
+	if !strings.Contains(run.raw, string(f.hosts[0].Metadata.ID)) || strings.Contains(run.raw, string(f.hosts[1].Metadata.ID)) {
+		t.Fatalf("run targets = %s", run.raw)
+	}
+}

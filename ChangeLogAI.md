@@ -1,5 +1,23 @@
 # ChangeLogAI
 
+## 2026-12-02 — Collect facts from SSH hosts (Phase 26.2)
+
+- **Behavior added:** `system.facts` runs now target SSH hosts too. The Operation worker sends a fixed read-only POSIX sh script and stores OS, name, version, kernel, architecture (named as agents name it) and CPU count, so `facts.` selectors match SSH and agent hosts together. Other capabilities still need an agent host.
+- **Security (owner decisions):** works with command execution disabled; the script takes no input (a non-empty input is refused); host-key, credential-authorizer, network-policy and snapshot checks are those of `run`; the reply is bounded, strictly parsed, validated and never logged. ADR-057 amended; spec in the local plan.
+- **Refresh:** new `MACHINARCHY_FACTS_REFRESH_SSH` (default `false`) adds SSH hosts to the fact refresh, with or without the agent gateway. Without it nothing changes for existing installs.
+- **Limits:** no memory, disks or interfaces from SSH hosts; hosts need a POSIX shell; collection keeps the target `Pending` until done; not benchmarked, and no fleet-wide SSH admission limit (16 hosts at once per run).
+- **Compatibility:** no schema, API shape or protocol change. A mixed-version deployment fails SSH `system.facts` targets on old workers as `not_an_agent_host`.
+- **Affected:** `internal/hostaccess` (new `collector`), `internal/operationworker`, `internal/controlmanager`, `internal/service`, `internal/store`, `internal/config`, `internal/bootstrap`, `.env.example`, `docs`.
+- **Checks run:** `make fmt`, `tidy-check`, `fmt-check`, `vet`, `build`, `lint`, `vuln`, `coverage`, `smoke`, `fuzz FUZZTIME=15s` and `test-ha`; `go test -race ./...`; store tests on PostgreSQL 15; `test/e2e` with the sibling agent checkout: pass. `TestRestoreExercise` failed on the PostgreSQL 16 image only because the local `pg_dump` is 15. Not run: store tests on PostgreSQL 16, CI, benchmarks, real SSH hosts.
+
+## 2026-12-02 — Run fewer duplicate CI jobs
+
+- **CI changed:** the `ha` job now runs only on pushes (`main`, `beta`, `alpha`). It took about 10 minutes on every pull request.
+- **Release runs:** `verify`, `security` and `images` (which needs `verify`) now skip Release Please pull requests from this repository, and `ha` also skips the release commit. Full checks still run on the merge and gate publishing.
+- **Trade-off:** a failover regression is now found after merge, and `ha` does not gate releases. Run `make test-ha` before merging risky changes.
+- **Affected:** `.github/workflows/ci.yml`, `.github/WORKFLOWS.md`, `CONTRIBUTING.md`.
+- **Checks run:** the workflow parses as YAML and no job `needs` `ha`: pass. Not run: `actionlint` (not installed), CI.
+
 ## 2026-12-02 — Fix a flaky gRPC stream-limit test
 
 - **Fixed (test only):** `TestLimits/concurrent streams are bounded...` failed in CI with `second agent's stream = timeout`. Opening a stream does not wait for the server to admit it, so by the code the second agent could take the only slot first. The test now has the first stream receive and acknowledge a command before opening the second. No product code changed.
@@ -11,6 +29,14 @@
 - **Fixed (test only):** `TestHighAvailability/kill a Control Manager mid-Operation/detached SSH run` timed out in CI waiting to see a `detached-host` lease. A poller holds that lease only while one status session runs, and the test sampled every 250ms. It now samples every 5ms. No product code changed.
 - **Affected:** `test/ha`.
 - **Checks run:** `gofmt -l test`, `go vet ./test/ha/`: pass. The detached scenario passed 3 consecutive local runs; a 4th was cut off by the 9m test timeout. Not finished when committed: full `make test-ha`. Not run: other suites, lint.
+
+## 2026-12-02 — Target hosts by facts (Phase 26.1)
+
+- **Behavior added:** host list, target preview and run selectors accept `facts.os`, `facts.os_name`, `facts.os_version`, `facts.kernel`, `facts.arch` and `facts.cpus` (case-insensitive). A host without the value matches neither equality nor `!=`/`notin`; only `!facts.<name>` selects it. Unknown `facts.` keys are rejected.
+- **Compatibility:** new label keys starting with `facts.` are refused. Existing ones are kept and stay writable, but selectors now read such a key as a fact, so they can no longer be selected by that label. No schema or API shape change.
+- **Limits:** agent hosts only (SSH collector is step 26.2); disks, interfaces and memory are not selectable; no maximum fact age; facts are host-reported (see `docs/SECURITY.md`); not benchmarked.
+- **Affected:** `internal/domain`, `internal/service`, `internal/store`, HTTP handler tests, `docs`.
+- **Checks run:** `make fmt`, `fmt-check`, `vet`, `lint`, `build`, `smoke`, `test-race`, `coverage` (65.0%; both test runs include `./test/e2e`), `FuzzParseSelector` for 20s, `scripts/db/test-postgres.sh` with `postgres:15-alpine`: pass. Not run: PostgreSQL 16, `make test-ha`, `govulncheck` (no dependency change), benchmarks, CI.
 
 ## 2026-12-02 — Store and show disks and network interfaces (Phase 25.6)
 

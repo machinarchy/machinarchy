@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -32,15 +33,18 @@ func (f *factsFleet) add(workspace int, profile resource.ID, n int) {
 	}
 }
 
-func (f *factsFleet) ListHostsDueForFacts(ctx context.Context, cutoff time.Time, after resource.HostKey, limit int) ([]resource.HostKey, error) {
+func (f *factsFleet) ListHostsDueForFacts(ctx context.Context, cutoff time.Time, unbound bool, after resource.HostKey, limit int) ([]resource.FactsDueHost, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	f.cutoff = cutoff
-	var out []resource.HostKey
+	var out []resource.FactsDueHost
 	for _, key := range f.due {
 		if len(out) < limit && (key.WorkspaceID > after.WorkspaceID || key.WorkspaceID == after.WorkspaceID && key.ID > after.ID) {
-			out = append(out, key)
+			bound := f.profile[key.ID] == agentProfile
+			if bound || unbound {
+				out = append(out, resource.FactsDueHost{HostKey: key, AgentBound: bound})
+			}
 		}
 	}
 	return out, nil
@@ -102,7 +106,7 @@ const (
 func newFactsFleet(t *testing.T) (*factsFleet, *FactsRefresher) {
 	t.Helper()
 	f := &factsFleet{profile: map[resource.ID]resource.ID{}, disabled: map[resource.ID]bool{disabledProfile: true}, fail: map[int]error{}}
-	r, err := NewFactsRefresher(FactsRefresherDependencies{Due: f, Hosts: f, Profiles: f, Operations: f, Leases: f}, 24*time.Hour)
+	r, err := NewFactsRefresher(FactsRefresherDependencies{Due: f, Hosts: f, Profiles: f, Operations: f, Leases: f, Agents: true}, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,6 +163,35 @@ func TestFactsRefreshWithNothingToDoCreatesNothing(t *testing.T) {
 	}
 }
 
+// SSH Hosts are refreshed only with their own opt-in, which also works
+// without the agent gateway.
+func TestFactsRefreshSSHNeedsItsOptIn(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ agents, ssh bool }{"both": {true, true}, "ssh only": {false, true}, "agents only": {true, false}} {
+		f, r := newFactsFleet(t)
+		r.deps.Agents, r.deps.SSH = tc.agents, tc.ssh
+		f.add(1, sshProfile, 2)
+		f.add(1, agentProfile, 3)
+		if err := r.Once(context.Background()); err != nil || len(f.created) != 1 {
+			t.Fatalf("%s: Once() = %v with %d Operations", name, err, len(f.created))
+		}
+		got := map[resource.ID]int{}
+		for _, target := range f.created[0].Spec.Targets {
+			got[f.profile[target.HostID]]++
+		}
+		want := map[resource.ID]int{}
+		if tc.agents {
+			want[agentProfile] = 3
+		}
+		if tc.ssh {
+			want[sshProfile] = 2
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("%s: targets = %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestFactsRefreshWaitsForTheLease(t *testing.T) {
 	t.Parallel()
 	f, r := newFactsFleet(t)
@@ -211,7 +244,7 @@ func TestFactsRefreshStartStopsWithItsContext(t *testing.T) {
 func TestNewFactsRefresherNeedsAnInterval(t *testing.T) {
 	t.Parallel()
 	f := &factsFleet{}
-	if _, err := NewFactsRefresher(FactsRefresherDependencies{Due: f, Hosts: f, Profiles: f, Operations: f}, 0); err == nil {
+	if _, err := NewFactsRefresher(FactsRefresherDependencies{Due: f, Hosts: f, Profiles: f, Operations: f, Agents: true}, 0); err == nil {
 		t.Fatal("a zero interval was accepted")
 	}
 }

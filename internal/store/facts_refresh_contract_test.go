@@ -104,32 +104,43 @@ func testHostsDueForFacts(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 
-	var got []string
-	var after resource.HostKey
-	var previous resource.ID
-	for {
-		page, err := due.ListHostsDueForFacts(ctx, cutoff, after, 2)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, key := range page {
-			if key.WorkspaceID != ws || key.ID <= previous {
-				t.Fatalf("key %+v out of order after %s", key, previous)
+	list := func(unbound bool) []string {
+		t.Helper()
+		var got []string
+		var after resource.HostKey
+		var previous resource.ID
+		for {
+			page, err := due.ListHostsDueForFacts(ctx, cutoff, unbound, after, 2)
+			if err != nil {
+				t.Fatal(err)
 			}
-			previous = key.ID
-			got = append(got, names[key.ID])
+			for _, host := range page {
+				if host.WorkspaceID != ws || host.ID <= previous {
+					t.Fatalf("key %+v out of order after %s", host, previous)
+				}
+				previous = host.ID
+				name := names[host.ID]
+				if host.AgentBound != (name != "unbound" && name != "revoked") {
+					t.Fatalf("%s: AgentBound = %v", name, host.AgentBound)
+				}
+				got = append(got, name)
+			}
+			if len(page) < 2 {
+				break
+			}
+			after = page[len(page)-1].HostKey
 		}
-		if len(page) < 2 {
-			break
-		}
-		after = page[len(page)-1]
+		slices.Sort(got)
+		return got
 	}
-	slices.Sort(got)
-	if want := []string{"manual", "missing", "old", "stale"}; !slices.Equal(got, want) {
+	if got, want := list(false), []string{"manual", "missing", "old", "stale"}; !slices.Equal(got, want) {
 		t.Fatalf("Hosts due = %v, want %v", got, want)
 	}
+	if got, want := list(true), []string{"manual", "missing", "old", "revoked", "stale", "unbound"}; !slices.Equal(got, want) {
+		t.Fatalf("Hosts due with unbound = %v, want %v", got, want)
+	}
 	for _, bad := range []int{0, 1001} {
-		if _, err := due.ListHostsDueForFacts(ctx, cutoff, resource.HostKey{}, bad); !errors.Is(err, resource.ErrInvalidResource) {
+		if _, err := due.ListHostsDueForFacts(ctx, cutoff, false, resource.HostKey{}, bad); !errors.Is(err, resource.ErrInvalidResource) {
 			t.Fatal(fmt.Errorf("limit %d: %w", bad, err))
 		}
 	}

@@ -49,6 +49,10 @@ beside `machinarchy/`.
     golangci-lint (`make lint`, same rules), so there is no separate gosec
     step; `make gosec` stays for local use with a gosec built by the current
     Go.
+  - `ha`: `make test-ha`, on pushes only, not on pull requests or the release
+    commit. It does not gate releases, so check it after merging.
+  - Release Please pull requests skip every job; the jobs above except `ha`
+    run on the merge, before publishing. Tags trigger nothing.
   - `images`: builds the api, controlmanager, monolith, CLI and agent images;
     the monolith must turn healthy and exit 0 on `docker stop`.
   - On `main`, `beta` and `alpha`, after all three: Release Please for that

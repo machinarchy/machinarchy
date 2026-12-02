@@ -78,6 +78,22 @@ func testHostFacts(t *testing.T, f *fixture) {
 		t.Fatalf("read from another workspace = %v", err)
 	}
 
+	listed, err := repository.ListHostFacts(ctx, 1, []resource.ID{id, "absent"})
+	if err != nil || len(listed) != 1 || !reflect.DeepEqual(*listed[id], newer) {
+		t.Fatalf("listed facts = %+v, %v", listed, err)
+	}
+	for name, ids := range map[string][]resource.ID{"no IDs": nil, "unknown ID": {"absent"}} {
+		if got, err := repository.ListHostFacts(ctx, 1, ids); err != nil || len(got) != 0 {
+			t.Fatalf("%s: %+v, %v", name, got, err)
+		}
+	}
+	if got, err := repository.ListHostFacts(ctx, foreign.WorkspaceID, []resource.ID{id}); err != nil || len(got) != 0 {
+		t.Fatalf("list from another workspace = %+v, %v", got, err)
+	}
+	if _, err := repository.ListHostFacts(ctx, 1, make([]resource.ID, resource.MaxPageSize+1)); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Fatalf("unbounded list = %v", err)
+	}
+
 	stored, err := f.stores.ResourceHosts.GetHost(ctx, 1, id)
 	if err != nil || stored.Metadata.Generation != host.Metadata.Generation || stored.Metadata.Revision != host.Metadata.Revision ||
 		!reflect.DeepEqual(stored.Spec, host.Spec) {

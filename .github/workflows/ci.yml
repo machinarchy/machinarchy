@@ -29,8 +29,15 @@ env:
   AGENT_REF: ${{ vars.MACHINARCHY_AGENT_REF || 'main' }}
 
 jobs:
+  # A Release Please pull request changes only the version and changelog, so
+  # verify, security and images skip it; they run when it is merged, before
+  # the release is published. A fork cannot skip them by copying the name.
   verify:
     name: Build, vet, lint, race tests, coverage, e2e
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -133,6 +140,10 @@ jobs:
 
   security:
     name: govulncheck, fuzz smoke
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !startsWith(github.head_ref, 'release-please--')
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -164,6 +175,12 @@ jobs:
 
   ha:
     name: HA scenarios (PostgreSQL, NATS, two replicas)
+    # About 10 minutes, so not on pull requests: they run once the change is on
+    # main, beta or alpha. Run `make test-ha` locally to check before merging.
+    # The release commit is skipped too: its code was tested on the push before.
+    if: >-
+      github.event_name == 'push' &&
+      !startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     defaults:

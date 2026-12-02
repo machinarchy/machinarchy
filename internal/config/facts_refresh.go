@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -25,4 +26,14 @@ func loadFactsRefreshInterval(get func(string, ...string) string) (time.Duration
 		return 0, fmt.Errorf("MACHINARCHY_FACTS_REFRESH_INTERVAL must be at least %s (0 turns the refresh off)", MinFactsRefreshInterval)
 	}
 	return interval, nil
+}
+
+// loadFactsRefreshSSH reads MACHINARCHY_FACTS_REFRESH_SSH. SSH Hosts need
+// their own opt-in: refreshing one logs in to it.
+func loadFactsRefreshSSH(get func(string, ...string) string) (bool, error) {
+	enabled, err := strconv.ParseBool(get("MACHINARCHY_FACTS_REFRESH_SSH", "false"))
+	if err != nil {
+		return false, fmt.Errorf("MACHINARCHY_FACTS_REFRESH_SSH must be true or false")
+	}
+	return enabled, nil
 }

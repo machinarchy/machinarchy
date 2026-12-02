@@ -24,3 +24,23 @@ func TestLoadFactsRefreshInterval(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadFactsRefreshSSH(t *testing.T) {
+	t.Parallel()
+	load := func(raw string) (bool, error) {
+		return loadFactsRefreshSSH(func(_ string, fallback ...string) string {
+			if raw == "" {
+				return fallback[0]
+			}
+			return raw
+		})
+	}
+	for raw, want := range map[string]bool{"": false, "false": false, "true": true} {
+		if got, err := load(raw); err != nil || got != want {
+			t.Errorf("%q = %v, %v; want %v", raw, got, err, want)
+		}
+	}
+	if _, err := load("yes please"); err == nil {
+		t.Error("an invalid value was accepted")
+	}
+}

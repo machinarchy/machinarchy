@@ -50,6 +50,19 @@ func ValidateLabelValue(key, value string) error {
 	return nil
 }
 
+// ValidateAddedLabelKeys refuses a label in labels, but not already in
+// current, whose key selectors read as an observed fact. It is not part of
+// ValidateLabelKey so that a host labeled before the prefix was reserved stays
+// writable.
+func ValidateAddedLabelKeys(current, labels map[string]string) error {
+	for _, key := range sortedKeys(labels) {
+		if _, kept := current[key]; !kept && IsFactSelectorKey(key) {
+			return fmt.Errorf("%w: label keys starting with %q are reserved for host facts", ErrInvalidInput, FactSelectorPrefix)
+		}
+	}
+	return nil
+}
+
 // ValidateLabels checks a complete label set.
 func ValidateLabels(labels map[string]string) error {
 	if len(labels) > MaxLabels {

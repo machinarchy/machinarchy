@@ -82,6 +82,8 @@ Targeting decides which hosts an operation may touch, so it is deliberately cons
 
 Residual risks: a selector is evaluated against the inventory at the moment of the request, so hosts added or relabeled between a preview and a later execution can change the target set, and execution must therefore re-resolve and compare or pin the previewed host IDs; anyone with inventory write permission can relabel hosts and thereby change what a label-based rule selects, so execution permissions must be separate from labeling; and label changes are recorded in the audit trail but cannot yet be attributed to a reviewed change request.
 
+`facts.` selectors rely on what the host's agent reported, so a compromised host can move itself into or out of a fact-based selection, and facts may be stale. Do not use facts as a security boundary: scope risky runs by environment or by operator-set labels as well, and review the preview. Absent facts satisfy no `!=` or `notin` requirement; only `!facts.<name>` selects hosts without a value.
+
 ## Member administration
 
 `GET /api/v1/members` and `PUT /api/v1/members/{id}/role` require a human owner session: the routes use the `members:manage` permission (owner only) plus the same human-session guard as token management, and the service repeats both checks, so API tokens can never list or change roles. Roles are `owner`, `operator`, and `reader`. The target must already be a member of the caller's workspace, and the workspace comes from the authenticated principal, never from the request. A workspace cannot be left without an owner: the store enforces this atomically with the update (a single guarded statement in SQLite, a transaction that locks the owner rows in PostgreSQL), so two owners demoting each other concurrently cannot both succeed. Role changes apply on the member's next request, and API tokens never exceed the current membership role. Each change is logged as a structured `audit` event with actor, target, previous role, and new role.
@@ -128,6 +130,10 @@ Runs execute a command on a pinned set of SSH hosts in the background of the API
 10. **Audit.** `run.created` (program, argument count, a digest prefix of the arguments, host count, targets hash, limits), `run.cancel_requested`, `run.finished` (status and per-status host counts), and `run.interrupted` are written transactionally. The arguments and output are never in the audit trail. They are stored with the run: the arguments encrypted with the installation key, the output as sanitized text.
 
 Residual risks: arguments may contain secrets and are visible to every operator and owner who can read the run (and to the remote host's process list); output may contain secrets and is stored unencrypted for a bounded time with no retention policy yet; the program allow list cannot judge what an allowed program does with its arguments; a run executes in the API process, so its capacity and availability are those of the API; cancellation and shutdown cannot stop a command already running remotely; there is no approval step requiring a second person; and there is no per-run command history export.
+
+## SSH fact collection
+
+`system.facts` on an SSH host runs a script built into the controller and works with execution disabled (ADR-057, amendment). It takes no argument or input, so a caller chooses only the hosts, never what runs; it only reads. Submitting it needs `runs:execute`; with `MACHINARCHY_FACTS_REFRESH_SSH` the Control Manager also submits it for every SSH host. Network policy, host keys and the credential authorizer apply as above. The reply is the host's claim: at most 8 KiB is parsed, values are bounded and control characters refused, and rejected replies are neither stored nor logged. Residual risk: a host can misreport its facts and so join or leave a `facts.` selection, and whoever controls the login shell or `PATH` of the SSH account controls what the script's commands answer.
 
 ## Dependency vulnerabilities
 
