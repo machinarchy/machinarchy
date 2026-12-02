@@ -73,9 +73,9 @@ func TestConnection(ctx context.Context, params DialParams) error {
 
 	session, err := client.NewSession()
 	if err != nil {
-		return fmt.Errorf("create SSH session: %w", err)
+		return preferContextError(ctx, fmt.Errorf("create SSH session: %w", err))
 	}
-	return session.Close()
+	return preferContextError(ctx, session.Close())
 }
 
 // ExecuteRemoteCommand executes a command after validating the pinned SSH host
@@ -111,7 +111,7 @@ func ExecuteRemoteCommandDetailed(ctx context.Context, params DialParams, comman
 
 	session, err := client.NewSession()
 	if err != nil {
-		return ExecutionResult{}, fmt.Errorf("create SSH session: %w", err)
+		return ExecutionResult{}, preferContextError(ctx, fmt.Errorf("create SSH session: %w", err))
 	}
 	defer func() {
 		// After Run the server has normally closed the channel already, and
@@ -183,7 +183,7 @@ func dial(ctx context.Context, params DialParams) (*ssh.Client, func(), error) {
 
 	if err := netConn.SetDeadline(deadline); err != nil {
 		cleanupConn()
-		return nil, nil, fmt.Errorf("set SSH handshake deadline: %w", err)
+		return nil, nil, preferContextError(ctx, fmt.Errorf("set SSH handshake deadline: %w", err))
 	}
 
 	clientConfig := &ssh.ClientConfig{
@@ -221,7 +221,7 @@ func dial(ctx context.Context, params DialParams) (*ssh.Client, func(), error) {
 	if err := netConn.SetDeadline(time.Time{}); err != nil {
 		_ = sshConn.Close()
 		cleanupConn()
-		return nil, nil, fmt.Errorf("clear SSH handshake deadline: %w", err)
+		return nil, nil, preferContextError(ctx, fmt.Errorf("clear SSH handshake deadline: %w", err))
 	}
 
 	client := ssh.NewClient(sshConn, channels, requests)
@@ -230,6 +230,17 @@ func dial(ctx context.Context, params DialParams) (*ssh.Client, func(), error) {
 		cleanupConn()
 	}
 	return client, cleanup, nil
+}
+
+// preferContextError reports the context's error in place of err when the
+// context has ended. Cancellation closes the connection from another goroutine,
+// so whichever step is using it fails with a "closed connection" or EOF error
+// that hides why. A nil err stays nil.
+func preferContextError(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); err != nil && ctxErr != nil {
+		return ctxErr
+	}
+	return err
 }
 
 func authMethods(params DialParams) ([]ssh.AuthMethod, error) {

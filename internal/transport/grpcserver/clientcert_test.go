@@ -72,8 +72,12 @@ func renewRequest(t *testing.T, a *agent) []byte {
 // still open after a short wait.
 func (e *env) openCode(a *agent) codes.Code {
 	e.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	// Not a context deadline: gRPC would send it to the server, whose timer can
+	// end the stream with DeadlineExceeded before ctx.Err() is set here.
+	// Cancellation starts on this side, so ctx.Err() is always set first.
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	defer time.AfterFunc(500*time.Millisecond, cancel).Stop()
 	stream, err := e.conn.NewStream(ctx, &grpc.StreamDesc{ServerStreams: true, ClientStreams: true}, "/"+grpcserver.ServiceName+"/Commands")
 	if err != nil {
 		e.t.Fatal(err)
