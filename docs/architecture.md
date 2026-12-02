@@ -37,7 +37,8 @@ SQLite (single node)  or  PostgreSQL (shared)
 
 ## Persistence
 
-- One schema baseline per dialect (`store/migrations/*/000001_baseline.up.sql`). During development the baseline may be squashed again; an older database is refused and must be recreated.
+- One schema baseline per dialect (`store/migrations/*/000001_baseline.up.sql`), followed by additive migrations. A database that records a version the build does not ship (built before the baseline, or by a newer release) is refused.
+- `managed_host_facts` keeps the latest facts each agent host reported through a `system.facts` run. They are observations apart from the Host resource: never desired state, and removed with the Host.
 - `store/accounts` (users, memberships, API tokens, environments, audit chain), `store/resources` (managed resources, outbox, leases) and `store/management` (runtime configuration, Secret Store) each have one implementation for both dialects; `store/sqlx` holds the dialect, placeholder and error helpers. Timestamps are RFC 3339 text in both dialects.
 - The audit trail is append-only (triggers) and hash-chained per workspace. Every sensitive change writes its event in the same transaction.
 - PostgreSQL uses the pgx driver, delivery claims with `SKIP LOCKED`, fenced per-resource leases and advisory locks for the audit chain and owner changes. SQLite is a single-manager profile with one connection.

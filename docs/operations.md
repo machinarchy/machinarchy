@@ -851,15 +851,18 @@ No label carries a host, user, account, workspace, token, command, address or er
 
 ## Upgrades and schema
 
-The schema is one baseline per dialect (`internal/store/migrations`). The
-baseline was squashed again on 2026-12-02 (the former migrations 2-8 were
-folded in; the project is still in development), so a database created by
-an earlier build records versions this build
-does not ship: the process refuses it (`ErrIncompatibleSchema`) and it must be
-recreated (delete the SQLite file, or drop and recreate the PostgreSQL
-database). Once the project leaves development, schema changes become additive
-migrations and the baseline is no longer squashed. Take a backup before any
-upgrade.
+The schema is one baseline per dialect (`internal/store/migrations`) followed
+by additive migrations, applied at startup. The baseline was last squashed on
+2026-12-02 (the former migrations 2-8 were folded in), so a database created by
+an earlier build records versions this build does not ship: the process refuses
+it (`ErrIncompatibleSchema`) and it must be recreated (delete the SQLite file,
+or drop and recreate the PostgreSQL database). A database at the baseline is
+upgraded in place.
+
+Migration 2 adds the `managed_host_facts` table. There is no downgrade: a build
+without that migration refuses the upgraded database, and replicas of the older
+build cannot restart against it, so upgrade all replicas together. Take a
+backup before any upgrade.
 
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
 (10 minutes by default), separately from `MACHINARCHY_DATABASE_CONNECT_TIMEOUT`.

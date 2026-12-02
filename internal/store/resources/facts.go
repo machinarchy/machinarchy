@@ -1,0 +1,56 @@
+package resources
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+var _ resource.HostFactsRepository = (*Store)(nil)
+
+// SaveHostFacts implements resource.HostFactsRepository. It writes only the
+// facts table: the Host row, its generation and its revision do not change.
+// Like other system-driven progress it is not audited.
+func (s *Store) SaveHostFacts(ctx context.Context, facts resource.HostFacts) error {
+	if err := facts.Validate(time.Now()); err != nil {
+		return err
+	}
+	encoded, err := encodeJSON(facts)
+	if err != nil {
+		return err
+	}
+	// Selecting from managed_hosts drops facts of a Host that is gone or in
+	// another workspace. The casts give PostgreSQL the parameter types.
+	_, err = s.db.ExecContext(ctx, s.bind(`INSERT INTO managed_host_facts (host_id, workspace_id, collected_at_ns, facts)
+		SELECT id, workspace_id, CAST(? AS BIGINT), CAST(? AS TEXT) FROM managed_hosts WHERE workspace_id = ? AND id = ?
+		ON CONFLICT (host_id) DO UPDATE SET collected_at_ns = excluded.collected_at_ns, facts = excluded.facts
+		WHERE excluded.collected_at_ns > managed_host_facts.collected_at_ns`),
+		facts.CollectedAt.UnixNano(), encoded, facts.WorkspaceID, string(facts.HostID))
+	if err != nil {
+		return fmt.Errorf("save Host facts: %w", err)
+	}
+	return nil
+}
+
+// GetHostFacts implements resource.HostFactsRepository.
+func (s *Store) GetHostFacts(ctx context.Context, workspaceID int, hostID resource.ID) (*resource.HostFacts, error) {
+	var encoded string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT facts FROM managed_host_facts WHERE workspace_id = ? AND host_id = ?`),
+		workspaceID, string(hostID)).Scan(&encoded)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, resource.ErrHostFactsNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get Host facts: %w", err)
+	}
+	facts := &resource.HostFacts{}
+	if err := decodeJSON(encoded, facts); err != nil {
+		return nil, err
+	}
+	facts.WorkspaceID, facts.HostID = workspaceID, hostID
+	return facts, nil
+}

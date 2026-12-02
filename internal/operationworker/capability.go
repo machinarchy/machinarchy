@@ -275,6 +275,11 @@ func (w *Worker) HandleAgentResult(ctx context.Context, result agentv1.Result) e
 	if !terminal {
 		return nil // accepted: the target is already Running
 	}
+	// Before the target: a redelivery after a failure here tries again, and
+	// storing the same facts twice changes nothing.
+	if err := w.storeHostFacts(ctx, c, result); err != nil {
+		return err
+	}
 	key := resource.OperationKey{WorkspaceID: c.WorkspaceID, ID: c.OperationID}
 	err = w.deps.Operations.UpdateOperationTarget(ctx, c.WorkspaceID, c.OperationID, c.HostID, state, stored)
 	if err != nil && !errors.Is(err, resource.ErrOperationFinished) {

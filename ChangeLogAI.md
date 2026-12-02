@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-02 — Store facts reported by agent hosts (Phase 25.1)
+
+- **Behavior changed:** a successful `system.facts` result is now stored on its host as the latest observed facts (OS platform, name and version, kernel, architecture, logical CPUs, memory, root filesystem, collection time). Older or repeated results are ignored. Output that is invalid, over 16 KiB, or dated more than 5 minutes ahead is logged and dropped; the result is still recorded. Facts change no Host spec, generation or revision, are not audited, and are deleted with the host.
+- **Schema:** migration 2 adds `managed_host_facts` (SQLite and PostgreSQL), the first after the baseline. A baseline database upgrades in place; an older build refuses the upgraded database.
+- **Not done:** no API or CLI shows the facts (25.2), nothing refreshes them automatically (25.3-25.4), and disks and interfaces are not reported by protocol v0.1.0 (25.5-25.6).
+- **Affected:** `internal/domain/resource` (`facts.go`), `internal/store` (migrations, `resources/facts.go`), `internal/operationworker`, `docs/architecture.md`, `docs/operations.md`.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `go test ./test/e2e/`, `scripts/db/test-postgres.sh` with `postgres:15-alpine`: pass. With `postgres:16-alpine` `TestRestoreExercise/postgres` failed because the local `pg_dump` is 15.1. Not run: `make smoke`, `make test-ha`, CI, a run against a real agent.
+
 ## 2026-12-02 — Fix a timing race in a control-manager test
 
 - **Changed:** test only. `TestEngineUsesLatestStateForDuplicateAndOutOfOrderEventsAndResyncsMisses` counted outbox acknowledgments as soon as two reconciliations ran, which the startup scan alone can provide; it failed in CI run 46852860699 with 0 acknowledgments. It now waits for both. The engine is unchanged.
