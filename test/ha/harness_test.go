@@ -420,12 +420,18 @@ func (c *client) must(t *testing.T, method, path string, body, out any, want int
 
 func waitFor(t *testing.T, timeout time.Duration, what string, ok func() bool) {
 	t.Helper()
+	waitEvery(t, 250*time.Millisecond, timeout, what, ok)
+}
+
+// waitEvery is waitFor with its own sampling interval, for short-lived states.
+func waitEvery(t *testing.T, interval, timeout time.Duration, what string, ok func() bool) {
+	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for !ok() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out after %s waiting for %s", timeout, what)
 		}
-		time.Sleep(250 * time.Millisecond)
+		time.Sleep(interval)
 	}
 }
 
