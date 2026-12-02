@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-02 — Verify a certificate-presenting agent (Phase 27.4)
+
+- **Tests:** `TestRealAgentBinaryAgainstGateway` now also runs over TLS with client certificates `optional` and `required`.
+- **Checks run:** agent built from branch `ai/p27-agent-client-cert` (unreleased, unmerged): plaintext, `optional`, `required` pass, and `test/e2e` passes. Agent built from its `main` (add38ad): plaintext and `optional` pass; `required` fails to enrol, as expected. `go test -race ./internal/...`, `go vet` and `golangci-lint` on the changed package pass. PostgreSQL not rerun (test-only change).
+- **Unchanged limitation:** no released agent presents a certificate, so keep the default `optional`.
+
 ## 2026-12-02 — Agent client certificates on the gRPC listener (Phase 27.4, controller side)
 
 - **Behavior added (security, ADR-069 section 1):** the listener requests a TLS client certificate. A presented certificate must hold the key of the agent the signed message names, on `Register`, `Renew`, `SendResult` and `Commands`. New `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` = `optional` (default) or `required`; `required` needs the listener's TLS certificate. TLS now terminates in the gRPC server.
