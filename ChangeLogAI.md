@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-02 — Fix a timing race in a control-manager test
+
+- **Changed:** test only. `TestEngineUsesLatestStateForDuplicateAndOutOfOrderEventsAndResyncsMisses` counted outbox acknowledgments as soon as two reconciliations ran, which the startup scan alone can provide; it failed in CI run 46852860699 with 0 acknowledgments. It now waits for both. The engine is unchanged.
+- **Checks run:** the failure reproduced with a temporary 200 ms delay in the fake outbox claim; `go test -race` of the test with that delay (after the fix), 200 repeats without it, `make coverage`, `golangci-lint run ./internal/controlmanager/...`. Not run: CI.
+
 ## 2026-12-02 — Document login/token audit events and target and manager guards (Phase 24.4)
 
 - **Changed:** documentation only, for behavior from 24.1-24.3: residual risks in `docs/SECURITY.md` (plus a new SQLite control-manager section), status and risk rows in `docs/ROADMAP.md`, ADR-047 implementation note, ADR-015 and ADR-047 index rows, the single-node row in `docs/operations.md`, and two stale rows in `docs/product-vision.md`.
