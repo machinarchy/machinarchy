@@ -411,6 +411,7 @@ targets, whose final state then comes from the agent.
 | `timed_out` / `cancelled` | `TimedOut` / `Cancelled` |
 | `unknown` | `Interrupted` (`outcome_unknown`): the agent cannot tell whether it ran; never retried |
 | no result by lifetime + timeout + 2 min | `Lost` (`no_result`) |
+| any result after the host was rebound or the agent revoked | `Interrupted` (`stale_assignment`): no output or facts are stored |
 
 All targets of a capability Operation are dispatched at once, since each agent runs on its own host. The number of targets per Operation bounds the load.
 
@@ -421,6 +422,15 @@ Targets that cannot be dispatched fail with these error classes:
 - `host_snapshot_stale`: the host changed after submission.
 - `agent_gateway_unavailable`: this process does not run the gateway.
 - `agent_command_undelivered`: the command could not be published before it expired.
+- `assignment_superseded`: the host was rebound or the agent revoked before the command was published.
+
+A command is tied to the host binding it was issued under (ADR-069). Enrolling
+again for the host, even with the same agent key, starts a new binding, so the
+outcome of outstanding work is reported as unknown. A command that was already
+published can still **run** on a replaced machine until it expires; only its
+result is refused. Revoke a replaced agent. Commands written before the upgrade
+that added this are not checked. The upgrade adds a database migration, so
+older builds refuse the upgraded database.
 
 An agent host's `Ready` condition reports `AgentConnected`,
 `AgentDisconnected`, `AgentNotEnrolled` or `AgentGatewayDisabled`.

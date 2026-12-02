@@ -17,14 +17,14 @@ import (
 var _ resource.CapabilityRepository = (*Store)(nil)
 
 const agentCommandColumns = `command_id, operation_id, host_id, workspace_id, agent_id, agent_operation_id, type, state,
-	attempts, next_attempt_at_ns, created_at_ns, expires_at_ns, result_due_at_ns, published_at_ns`
+	attempts, next_attempt_at_ns, created_at_ns, expires_at_ns, result_due_at_ns, published_at_ns, binding_ns`
 
 func scanAgentCommand(row interface{ Scan(...any) error }) (resource.AgentCommand, error) {
 	var c resource.AgentCommand
 	var operationID, hostID, kind, state string
 	var next, created, expires, due, published int64
 	if err := row.Scan(&c.CommandID, &operationID, &hostID, &c.WorkspaceID, &c.AgentID, &c.AgentOperationID, &kind, &state,
-		&c.Attempts, &next, &created, &expires, &due, &published); err != nil {
+		&c.Attempts, &next, &created, &expires, &due, &published, &c.BindingEpoch); err != nil {
 		return c, err
 	}
 	c.OperationID, c.HostID = resource.ID(operationID), resource.ID(hostID)
@@ -45,9 +45,9 @@ func (s *Store) insertAgentCommand(ctx context.Context, tx *sql.Tx, c resource.A
 		due = c.ResultDueAt.UnixNano()
 	}
 	_, err := tx.ExecContext(ctx, s.bind(`INSERT INTO operation_agent_commands (`+agentCommandColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0)`),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?)`),
 		c.CommandID, string(c.OperationID), string(c.HostID), c.WorkspaceID, c.AgentID, c.AgentOperationID, string(c.Type),
-		string(resource.AgentCommandPending), c.CreatedAt.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano(), due)
+		string(resource.AgentCommandPending), c.CreatedAt.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano(), due, c.BindingEpoch)
 	if err != nil {
 		return fmt.Errorf("record agent command: %w", err)
 	}
@@ -131,7 +131,7 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID int, operatio
 			return 0, err
 		}
 		if err := s.insertAgentCommand(ctx, tx, resource.AgentCommand{CommandID: id, OperationID: request.OperationID, HostID: request.HostID,
-			WorkspaceID: request.WorkspaceID, AgentID: request.AgentID, AgentOperationID: request.AgentOperationID,
+			WorkspaceID: request.WorkspaceID, AgentID: request.AgentID, BindingEpoch: request.BindingEpoch, AgentOperationID: request.AgentOperationID,
 			Type: resource.AgentCommandCancel, CreatedAt: now, ExpiresAt: now.Add(lifetime)}); err != nil {
 			return 0, err
 		}
@@ -220,6 +220,104 @@ func (s *Store) GetAgentRequest(ctx context.Context, agentOperationID string) (r
 		return c, fmt.Errorf("read agent request: %w", err)
 	}
 	return c, nil
+}
+
+// BindingCurrent implements resource.CapabilityRepository.
+func (s *Store) BindingCurrent(ctx context.Context, c resource.AgentCommand) (bool, error) {
+	if c.BindingEpoch == 0 {
+		return true, nil
+	}
+	var one int
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT 1 FROM agent_host_bindings b JOIN agents a ON a.id = b.agent_id
+		WHERE b.workspace_id = ? AND b.host_id = ? AND b.agent_id = ? AND b.bound_at_ns = ? AND a.revoked_at IS NULL`),
+		c.WorkspaceID, string(c.HostID), c.AgentID, c.BindingEpoch).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check host binding: %w", err)
+	}
+	return true, nil
+}
+
+// lockBinding is BindingCurrent inside a result's transaction. The updates
+// change nothing: they lock the agent and binding rows, so a rebind or
+// revocation either committed before and is seen here, or waits for this
+// transaction. The agent row is taken first, as revocation takes it.
+func (s *Store) lockBinding(ctx context.Context, tx *sql.Tx, c resource.AgentCommand) (bool, error) {
+	if c.BindingEpoch == 0 {
+		return true, nil
+	}
+	for _, statement := range []struct {
+		query string
+		args  []any
+	}{
+		{`UPDATE agents SET revoked_at = revoked_at WHERE id = ? AND revoked_at IS NULL`, []any{c.AgentID}},
+		{`UPDATE agent_host_bindings SET bound_at_ns = bound_at_ns
+			WHERE workspace_id = ? AND host_id = ? AND agent_id = ? AND bound_at_ns = ?`,
+			[]any{c.WorkspaceID, string(c.HostID), c.AgentID, c.BindingEpoch}},
+	} {
+		updated, err := tx.ExecContext(ctx, s.bind(statement.query), statement.args...)
+		if err != nil {
+			return false, fmt.Errorf("check host binding: %w", err)
+		}
+		if n, err := updated.RowsAffected(); err != nil {
+			return false, fmt.Errorf("check host binding: %w", err)
+		} else if n == 0 {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// StoreAgentResult implements resource.CapabilityRepository.
+func (s *Store) StoreAgentResult(ctx context.Context, c resource.AgentCommand, state resource.TargetState,
+	result *resource.TargetResult, facts *resource.HostFacts) (bool, error) {
+	if err := validateTargetUpdate(c.WorkspaceID, c.OperationID, c.HostID, state); err != nil {
+		return false, err
+	}
+	var encodedFacts string
+	if facts != nil {
+		if facts.WorkspaceID != c.WorkspaceID || facts.HostID != c.HostID {
+			return false, fmt.Errorf("%w: facts must be for the command's Host", resource.ErrInvalidResource)
+		}
+		var err error
+		if encodedFacts, err = encodeFacts(*facts); err != nil {
+			return false, err
+		}
+	}
+	// Sealing may read the database, so it happens before the transaction.
+	result = resource.NormalizeTargetResult(result)
+	output, err := s.encryptTargetOutput(ctx, c.WorkspaceID, c.OperationID, c.HostID, result)
+	if err != nil {
+		return false, fmt.Errorf("encrypt Operation target output: %w", err)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin agent result: %w", err)
+	}
+	defer sqlx.Rollback(tx, s.logger, "agent result")
+	current, err := s.lockBinding(ctx, tx, c)
+	if err != nil {
+		return false, err
+	}
+	if !current {
+		state, output = resource.TargetInterrupted, ""
+		result = &resource.TargetResult{ErrorClass: resource.ErrorClassStaleAssignment}
+	} else if facts != nil {
+		if err := s.saveFacts(ctx, tx, *facts, encodedFacts); err != nil {
+			return false, err
+		}
+	}
+	targetErr := s.updateTargetTx(ctx, tx, c.WorkspaceID, c.OperationID, c.HostID, state, result, output)
+	if targetErr != nil && !errors.Is(targetErr, resource.ErrOperationFinished) {
+		return false, targetErr
+	}
+	// Facts are kept even when the target was already final.
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit agent result: %w", err)
+	}
+	return !current, targetErr
 }
 
 // NewAgentCommandID returns a command ID for the agent protocol.

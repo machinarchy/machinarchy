@@ -320,16 +320,24 @@ func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrol
 
 // HostAgent implements agentgateway.Store.
 func (s *Store) HostAgent(ctx context.Context, workspaceID int, hostID string) (*agentgateway.Agent, error) {
-	agent, err := scanAgent(s.db.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+prefixedAgentColumns+` FROM agent_host_bindings b
-		JOIN agents a ON a.id = b.agent_id WHERE b.workspace_id = ? AND b.host_id = ? AND a.revoked_at IS NULL`), workspaceID, hostID))
+	var epoch int64
+	row := s.db.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+prefixedAgentColumns+`, b.bound_at_ns FROM agent_host_bindings b
+		JOIN agents a ON a.id = b.agent_id WHERE b.workspace_id = ? AND b.host_id = ? AND a.revoked_at IS NULL`), workspaceID, hostID)
+	agent, err := scanAgent(scanFunc(func(dest ...any) error { return row.Scan(append(dest, &epoch)...) }))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, agentgateway.ErrHostNotBound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read host binding: %w", err)
 	}
+	agent.BindingEpoch = epoch
 	return agent, nil
 }
+
+// scanFunc adapts a function to the row scanners.
+type scanFunc func(...any) error
+
+func (f scanFunc) Scan(dest ...any) error { return f(dest...) }
 
 var prefixedAgentColumns = func() string {
 	fields := strings.Split(agentColumns, ",")

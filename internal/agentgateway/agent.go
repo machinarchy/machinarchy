@@ -30,6 +30,9 @@ type Agent struct {
 	// ClientCert is true when the agent's last registration or lease renewal
 	// presented its client certificate (ADR-069).
 	ClientCert bool `json:"clientCertificate"`
+	// BindingEpoch is the creation time of the host binding, set only by
+	// HostAgent (ADR-069 section 2).
+	BindingEpoch int64 `json:"-"`
 }
 
 // Connected reports whether the agent holds an unexpired, unrevoked lease.

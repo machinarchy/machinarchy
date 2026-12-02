@@ -16,16 +16,28 @@ var _ resource.HostFactsRepository = (*Store)(nil)
 // facts table: the Host row, its generation and its revision do not change.
 // Like other system-driven progress it is not audited.
 func (s *Store) SaveHostFacts(ctx context.Context, facts resource.HostFacts) error {
-	if err := facts.Validate(time.Now()); err != nil {
-		return err
-	}
-	encoded, err := encodeJSON(facts)
+	encoded, err := encodeFacts(facts)
 	if err != nil {
 		return err
 	}
+	return s.saveFacts(ctx, s.db, facts, encoded)
+}
+
+func encodeFacts(facts resource.HostFacts) (string, error) {
+	if err := facts.Validate(time.Now()); err != nil {
+		return "", err
+	}
+	return encodeJSON(facts)
+}
+
+// saveFacts writes validated, encoded facts on the database or in a
+// transaction.
+func (s *Store) saveFacts(ctx context.Context, db interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, facts resource.HostFacts, encoded string) error {
 	// Selecting from managed_hosts drops facts of a Host that is gone or in
 	// another workspace. The casts give PostgreSQL the parameter types.
-	_, err = s.db.ExecContext(ctx, s.bind(`INSERT INTO managed_host_facts (host_id, workspace_id, collected_at_ns, facts)
+	_, err := db.ExecContext(ctx, s.bind(`INSERT INTO managed_host_facts (host_id, workspace_id, collected_at_ns, facts)
 		SELECT id, workspace_id, CAST(? AS BIGINT), CAST(? AS TEXT) FROM managed_hosts WHERE workspace_id = ? AND id = ?
 		ON CONFLICT (host_id) DO UPDATE SET collected_at_ns = excluded.collected_at_ns, facts = excluded.facts
 		WHERE excluded.collected_at_ns > managed_host_facts.collected_at_ns`),

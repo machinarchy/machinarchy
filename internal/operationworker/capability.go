@@ -139,7 +139,7 @@ func (w *Worker) dispatchCapability(ctx context.Context, key resource.OperationK
 		lifetime := w.deps.Agents.CommandLifetime()
 		timeout := time.Duration(op.Spec.Capability.TimeoutSeconds) * time.Second
 		err = w.capabilities.DispatchCapabilityTarget(ctx, resource.AgentCommand{
-			CommandID: commandID, OperationID: key.ID, HostID: hostID, WorkspaceID: key.WorkspaceID, AgentID: agent.ID,
+			CommandID: commandID, OperationID: key.ID, HostID: hostID, WorkspaceID: key.WorkspaceID, AgentID: agent.ID, BindingEpoch: agent.BindingEpoch,
 			AgentOperationID: agentOperationID, Type: resource.AgentCommandRequest, CreatedAt: now,
 			ExpiresAt: now.Add(lifetime), ResultDueAt: now.Add(lifetime + timeout + w.deps.CapabilityResultGrace),
 		})
@@ -214,6 +214,24 @@ func (w *Worker) relayOnce(ctx context.Context) {
 			}
 			continue
 		}
+		// A request for a replaced or revoked binding is not sent. Cancel
+		// commands still go to the agent that may be running the call.
+		if c.Type == resource.AgentCommandRequest {
+			current, err := w.capabilities.BindingCurrent(ctx, c)
+			if err != nil {
+				if ctx.Err() == nil {
+					w.deps.Logger.Warn("check agent command binding failed", "command_id", c.CommandID, "error", err)
+				}
+				continue // retried on the next tick
+			}
+			if !current {
+				if err := w.capabilities.ExpireAgentCommand(ctx, c.CommandID); err == nil {
+					w.completeTarget(ctx, key, c.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "assignment_superseded"})
+					w.finishDetachedIfDone(ctx, key)
+				}
+				continue
+			}
+		}
 		cmd := agentv1.Command{Type: agentv1.CommandType(c.Type), CommandID: c.CommandID, AgentID: c.AgentID,
 			OperationID: c.AgentOperationID, IssuedAt: c.CreatedAt, ExpiresAt: c.ExpiresAt}
 		if c.Type == resource.AgentCommandRequest {
@@ -283,15 +301,18 @@ func (w *Worker) HandleAgentResult(ctx context.Context, result agentv1.Result) e
 	if !terminal {
 		return nil // accepted: the target is already Running
 	}
-	// Before the target: a redelivery after a failure here tries again, and
-	// storing the same facts twice changes nothing.
-	if err := w.storeHostFacts(ctx, c, result); err != nil {
+	facts, err := w.resultFacts(ctx, c, result)
+	if err != nil {
 		return err
 	}
 	key := resource.OperationKey{WorkspaceID: c.WorkspaceID, ID: c.OperationID}
-	err = w.deps.Operations.UpdateOperationTarget(ctx, c.WorkspaceID, c.OperationID, c.HostID, state, stored)
+	stale, err := w.capabilities.StoreAgentResult(ctx, c, state, stored, facts)
 	if err != nil && !errors.Is(err, resource.ErrOperationFinished) {
 		return err // not stored: no ack, the agent republishes
+	}
+	if stale {
+		w.deps.Logger.Warn("agent result refused: the host binding was replaced or the agent revoked",
+			"agent_id", result.AgentID, "operation_id", c.OperationID, "host_id", c.HostID)
 	}
 	w.finishDetachedIfDone(ctx, key)
 	return nil

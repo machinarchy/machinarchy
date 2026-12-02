@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-02 — Host binding epochs for agent commands (Phase 27.5)
+
+- **Behavior changed (security, ADR-069 section 2):** each capability command records the host binding it was issued under. A result after a rebind, same-key re-enrolment or revocation is acknowledged but refused: target `Interrupted`/`stale_assignment`, no output or facts. The check, the facts and the target are written in one transaction. An unpublished request for a superseded binding is not sent (`assignment_superseded`).
+- **Release note needed:** migration 000004; older builds refuse an upgraded database.
+- **Limitations:** an already published command can still run on a replaced machine until it expires. Commands written before the upgrade are not checked. A publish that succeeded but was never recorded can be reported `assignment_superseded` if the host is rebound before the retry. No protocol or agent change.
+- **Tests:** stale-result, superseded-request and restart cases in `internal/operationworker`; binding check and rebind race in the store contract.
+- **Docs:** operations, SECURITY, ADR-050/057/069, ADR index.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test -race ./...`, `golangci-lint run ./...` (includes gosec), `make vuln`, store tests on PostgreSQL 15, `test/e2e` with `MACHINARCHY_E2E_REQUIRED=1` and `make test-ha` (sibling agent d6cbab3) pass. The first full race run failed `TestSupersededRequestIsNotPublished` (a race in the test, fixed; `internal/operationworker` then passed again). On PostgreSQL 16 `TestRestoreExercise` fails because local `pg_dump` is 15. No benchmarks; no CI.
+
 ## 2026-12-02 — Verify a certificate-presenting agent (Phase 27.4)
 
 - **Tests:** `TestRealAgentBinaryAgainstGateway` now also runs over TLS with client certificates `optional` and `required`.

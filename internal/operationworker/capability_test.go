@@ -47,6 +47,12 @@ func (f *fakeAgents) PublishCommand(_ context.Context, cmd agentv1.Command) erro
 	return nil
 }
 
+func (f *fakeAgents) setDown(down bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.down = down
+}
+
 func (f *fakeAgents) CommandLifetime() time.Duration { return f.lifetime }
 
 func (f *fakeAgents) published(kind agentv1.CommandType) []agentv1.Command {
@@ -95,6 +101,9 @@ type capabilityEnv struct {
 	stop     func()
 	// connector runs SSH commands; nil fails any use (capability tests).
 	connector hostaccess.HostConnector
+	// storeBound reads bindings from the agent store instead of bindings.
+	storeBound bool
+	enrolments int
 }
 
 func newCapabilityEnv(t *testing.T) *capabilityEnv {
@@ -164,11 +173,15 @@ func (e *capabilityEnv) submitOn(profile resource.ID, revision uint64, timeoutSe
 
 func (e *capabilityEnv) start() {
 	e.t.Helper()
+	var bindings operationworker.AgentBindings = e.bindings
+	if e.storeBound {
+		bindings = storeBindings{e}
+	}
 	worker, err := operationworker.New(operationworker.Dependencies{Operations: e.stores.Operations,
 		Queue: e.stores.Operations.(resource.OperationQueueRepository), Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles,
 		Outbox: e.stores.Outbox, Connector: e.sshConnector(), Recovery: e.stores.Operations.(resource.OperationRecoveryRepository),
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
-		Logger:          testLogger(), Agents: e.agents, AgentBindings: e.bindings, CapabilityResultGrace: e.grace}, 2)
+		Logger:          testLogger(), Agents: e.agents, AgentBindings: bindings, CapabilityResultGrace: e.grace}, 2)
 	if err != nil {
 		e.t.Fatal(err)
 	}
