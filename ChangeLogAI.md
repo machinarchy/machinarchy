@@ -1,5 +1,17 @@
 # ChangeLogAI
 
+## 2026-12-02 — Fix a flaky gRPC stream-limit test
+
+- **Fixed (test only):** `TestLimits/concurrent streams are bounded...` failed in CI with `second agent's stream = timeout`. Opening a stream does not wait for the server to admit it, so by the code the second agent could take the only slot first. The test now has the first stream receive and acknowledge a command before opening the second. No product code changed.
+- **Affected:** `internal/transport/grpcserver/server_test.go`.
+- **Checks run:** `go test -race -count=1000 -run TestLimits/concurrent` and `go test -race -count=5` on the package: pass. The failure did not reproduce locally in 1000 runs before the change either, so the cause is inferred from the code.
+
+## 2026-12-02 — Fix a flaky HA detached-run scenario
+
+- **Fixed (test only):** `TestHighAvailability/kill a Control Manager mid-Operation/detached SSH run` timed out in CI waiting to see a `detached-host` lease. A poller holds that lease only while one status session runs, and the test sampled every 250ms. It now samples every 5ms. No product code changed.
+- **Affected:** `test/ha`.
+- **Checks run:** `gofmt -l test`, `go vet ./test/ha/`: pass. The detached scenario passed 3 consecutive local runs; a 4th was cut off by the 9m test timeout. Not finished when committed: full `make test-ha`. Not run: other suites, lint.
+
 ## 2026-12-02 — Store and show disks and network interfaces (Phase 25.6)
 
 - **Dependency:** agent protocol module `v0.1.0` → `v0.1.1` (adds `disks` and `interfaces` to `SystemFacts`; `ProtocolVersion` unchanged).
