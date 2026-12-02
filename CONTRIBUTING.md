@@ -13,6 +13,29 @@ Read [the architecture notes](docs/architecture.md) and inspect the existing int
 5. Document configuration changes in `.env.example` and the README or operations guide.
 6. Update [`ChangeLogAI.md`](ChangeLogAI.md) in the same change for every modification, feature, fix, or documentation/configuration update. Record only checks that were actually run and distinguish implemented work from planned work.
 
+## Signed commits
+
+Every commit must be signed, and GitHub must show it as **Verified**. Set it up
+once, with an SSH or GPG key that is also added to your GitHub account as a
+signing key:
+
+```sh
+git config --global gpg.format ssh   # omit for GPG
+git config --global user.signingkey ~/.ssh/id_ed25519.pub
+git config --global commit.gpgsign true
+```
+
+Release Please pull requests arrive unsigned, because the workflow's token does
+not sign. Re-sign the release commit just before merging; a later push to the
+target branch rewrites it unsigned again:
+
+```sh
+git fetch origin
+git switch -C release-please--branches--main origin/release-please--branches--main
+git commit --amend --no-edit -S
+git push --force-with-lease
+```
+
 ## Local checks
 
 ```sh

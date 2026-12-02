@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-02 — Document signed commits
+
+- **Docs only:** `CONTRIBUTING.md` says every commit must be signed, how to set that up, and how to re-sign a Release Please pull request. No workflow change; release commits are still created unsigned.
+- **Checks run:** none apply.
+
 ## 2026-12-02 — Accept ADR-070 (Phase 29.3, acceptance only)
 
 - **Docs only:** the owner accepted ADR-070 as proposed.
