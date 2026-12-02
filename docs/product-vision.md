@@ -50,7 +50,7 @@ Legend: **Done** = shipped and described in `ROADMAP.md`/ADRs. **Partial** = exi
 | Host inventory, labels, environments | Done | Managed Host (ADR-009, ADR-055), keyset pagination |
 | Bulk import (API batch, YAML/CSV, preview) | Done | `hosts import`; resumable async import not built |
 | Targeting by selector | Done | `domain.Selector` over built-in fields and labels; no facts |
-| Host facts (OS, CPU, packages…) | **Missing** | Agent `system.facts` exists but results are not stored on the Host; selectors cannot use facts |
+| Host facts (OS, CPU, packages…) | **Partly** | Agent hosts: `system.facts` results are stored, shown and refreshed; no packages, no SSH hosts, selectors cannot use facts |
 | SSH connectivity and trust | Done | Host-key policies, `hosts trust`, `hosts check`, egress policy, DNS-safe dial |
 | Agent connectivity | Partial | Gateway over gRPC (ADR-059), enrolment and per-host binding (ADR-057). Open in ADR-050: mTLS, assignment epochs. The agent is at 0.0.1 with 4 capabilities |
 | SSH/agent parity | **Missing** | `run` (argv) is SSH-only and capabilities are agent-only (ADR-057 §2). Switching a host's transport changes what you can do with it |

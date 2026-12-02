@@ -305,6 +305,31 @@ func renderFacts(line func(label, value string), facts *api.HostFacts) {
 	line("CPUs", fmt.Sprintf("%d", facts.LogicalCPUs))
 	line("Memory", formatCapacity(facts.Memory))
 	line("Root disk", formatCapacity(facts.RootFS))
+	if len(facts.Disks) == 0 {
+		line("Disks", "not reported")
+	}
+	for _, d := range facts.Disks {
+		kind := strings.TrimSpace(d.Filesystem + " " + d.Device)
+		line("Disk", sanitize.Line(d.Mount)+": "+formatCapacity(&api.HostCapacity{TotalBytes: d.TotalBytes, AvailableBytes: d.AvailableBytes})+
+			" ("+valueOrDash(sanitize.Line(kind))+")")
+	}
+	if len(facts.Interfaces) == 0 {
+		line("Interfaces", "not reported")
+	}
+	for _, i := range facts.Interfaces {
+		state := "down"
+		if i.Up {
+			state = "up"
+		}
+		text := sanitize.Line(i.Name) + ": " + state
+		if i.MAC != "" {
+			text += ", " + sanitize.Line(i.MAC)
+		}
+		if len(i.Addresses) > 0 {
+			text += ", " + sanitize.Line(strings.Join(i.Addresses, " "))
+		}
+		line("Interface", text)
+	}
 }
 
 func formatCapacity(c *api.HostCapacity) string {

@@ -30,7 +30,10 @@ func testHostFacts(t *testing.T, f *fixture) {
 	first := resource.HostFacts{WorkspaceID: 1, HostID: id, CollectedAt: at, OSPlatform: "linux", OSName: "Debian",
 		OSVersion: "13", Kernel: "6.12", Architecture: "amd64", LogicalCPUs: 8,
 		Memory: &resource.Capacity{TotalBytes: 1 << 34, AvailableBytes: 1 << 33},
-		RootFS: &resource.Capacity{TotalBytes: 1 << 40, AvailableBytes: 1 << 39}}
+		RootFS: &resource.Capacity{TotalBytes: 1 << 40, AvailableBytes: 1 << 39},
+		Disks:  []resource.Disk{{Mount: "/data", Device: "/dev/sdb1", Filesystem: "xfs", TotalBytes: 1 << 40, AvailableBytes: 1}},
+		Interfaces: []resource.NetworkInterface{{Name: "eth0", MAC: "02:00:00:00:00:01", Up: true,
+			Addresses: []string{"10.0.0.5/24", "2001:db8::5/64"}}, {Name: "eth1"}}}
 	save := func(facts resource.HostFacts) {
 		t.Helper()
 		if err := repository.SaveHostFacts(ctx, facts); err != nil {

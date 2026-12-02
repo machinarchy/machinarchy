@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-02 — Store and show disks and network interfaces (Phase 25.6)
+
+- **Dependency:** agent protocol module `v0.1.0` → `v0.1.1` (adds `disks` and `interfaces` to `SystemFacts`; `ProtocolVersion` unchanged).
+- **Behavior changed:** facts of agent hosts now include mounted local disks and network interfaces, in `GET /api/v1/managed/hosts/{id}` and `hosts show` (`not reported` when absent). Output with more than 16 disks, 16 interfaces or 8 addresses per interface, an unnamed entry, control characters or an impossible capacity is rejected as a whole, like other bad facts.
+- **Compatibility:** no migration (facts are stored as JSON). Older agents report neither list; an older controller ignores both.
+- **Docs:** API spec regenerated (the generator also reordered the `resource.TargetState` enum), CLI, operations, architecture, product-vision status row, and the stale PostgreSQL statements in `docs/ROADMAP.md`.
+- **Affected:** `go.mod`, `internal/domain/resource`, `internal/operationworker`, `internal/cli`, `internal/store` (contract test), `docs`.
+- **Checks run:** `make fmt`, `fmt-check`, `vet`, `lint`, `build`, `smoke`, `test-race` (includes `./test/e2e`), `govulncheck ./...`, `scripts/db/test-postgres.sh` with `postgres:15-alpine`: pass. With `postgres:16-alpine` only `TestRestoreExercise/postgres` failed (local `pg_dump` is 15.1). Compatibility: disk and interface output of the agent's Linux collectors (source matching `protocol/v0.1.1`, run in a container with the container check bypassed) passed controller ingest validation. Not run: `make test-ha`, CI, a registered real agent end to end for `system.facts`.
+
 ## 2026-12-02 — Fix a flaky Control Manager fan-out test
 
 - **Fixed (test only):** `TestEngineFansOutAccessProfileNotificationToHosts` read the acknowledgement count as soon as the Host reconciled, but the dispatcher acknowledges after it queues, so it could see `0` and fail CI. The test now waits up to 2s for the acknowledgement. No product code changed.

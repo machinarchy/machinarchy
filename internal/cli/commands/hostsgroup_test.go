@@ -71,7 +71,9 @@ func hostsGroupServer(t *testing.T) *apiServer {
 func withFacts(host string) string {
 	return strings.TrimSuffix(host, "}") + `,"facts":{"collectedAt":"2026-11-26T10:00:00Z","osPlatform":"linux","osName":"Ubuntu",` +
 		`"osVersion":"24.04","kernel":"6.8.0\u001b[31m","architecture":"amd64","logicalCpus":4,` +
-		`"memory":{"totalBytes":8589934592,"availableBytes":3221225472},"rootFs":{"totalBytes":1000,"availableBytes":512}}}`
+		`"memory":{"totalBytes":8589934592,"availableBytes":3221225472},"rootFs":{"totalBytes":1000,"availableBytes":512},` +
+		`"disks":[{"mount":"/data\u001b[31m","device":"/dev/sdb1","filesystem":"xfs","totalBytes":2048,"availableBytes":1024}],` +
+		`"interfaces":[{"name":"eth0","mac":"02:00:00:00:00:01","up":true,"addresses":["10.0.0.5/24","2001:db8::5/64"]},{"name":"eth1\u001b[31m","up":false}]}}`
 }
 
 func TestHostsShowFacts(t *testing.T) {
@@ -83,7 +85,8 @@ func TestHostsShowFacts(t *testing.T) {
 		t.Fatalf("show = %+v", got)
 	}
 	collected := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
-	for _, want := range []string{"collected " + collected, "Ubuntu 24.04 (linux)", "amd64", "3.0 GiB free of 8.0 GiB", "512 B free of 1000 B"} {
+	for _, want := range []string{"collected " + collected, "Ubuntu 24.04 (linux)", "amd64", "3.0 GiB free of 8.0 GiB", "512 B free of 1000 B",
+		"1.0 KiB free of 2.0 KiB (xfs /dev/sdb1)", "eth0: up, 02:00:00:00:00:01, 10.0.0.5/24 2001:db8::5/64", ": down"} {
 		if !strings.Contains(got.stdout, want) {
 			t.Errorf("missing %q in:\n%s", want, got.stdout)
 		}
@@ -106,7 +109,8 @@ func TestHostsShowAbsentFacts(t *testing.T) {
 		t.Fatalf("-o json without facts = %+v", asJSON)
 	}
 	bare := execute(t, nil, "", "--config", config, "hosts", "show", "db-01")
-	if bare.code != 0 || !strings.Contains(bare.stdout, "not reported") {
+	if bare.code != 0 || !strings.Contains(bare.stdout, "Disks:         not reported") ||
+		!strings.Contains(bare.stdout, "Interfaces:    not reported") {
 		t.Fatalf("show without capacities = %+v", bare)
 	}
 }

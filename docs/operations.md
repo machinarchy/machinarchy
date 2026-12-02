@@ -479,7 +479,11 @@ rules without a restart.
 
 ## Host fact refresh
 
-`system.facts` results are stored on their host. The Control Manager can ask
+`system.facts` results are stored on their host: OS, kernel, architecture,
+CPUs, memory, root filesystem and, from agents with protocol v0.1.1 on Linux
+outside a container, up to 16 mounted local disks and 16 network interfaces
+(8 addresses each). Interface addresses and MACs are visible to everyone who
+can read the host. The Control Manager can ask
 agent hosts for them again so they do not go stale:
 
 - `MACHINARCHY_FACTS_REFRESH_INTERVAL` (suggested `24h`; minimum `1h`; empty or

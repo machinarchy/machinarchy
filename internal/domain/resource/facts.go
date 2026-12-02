@@ -19,6 +19,10 @@ import (
 const (
 	maxFactLength = 256
 	maxFactCPUs   = 1 << 20
+	// The list bounds are those of protocol v0.1.1.
+	maxFactDisks      = 16
+	maxFactInterfaces = 16
+	maxFactAddresses  = 8 // per interface
 	// MaxFactClockSkew is how far ahead of this process a collection time may
 	// be. A later one is refused: it would hide every newer observation.
 	MaxFactClockSkew = 5 * time.Minute
@@ -41,6 +45,27 @@ type HostFacts struct {
 	// Memory and RootFS are nil when the host cannot report them.
 	Memory *Capacity `json:"memory,omitempty"`
 	RootFS *Capacity `json:"rootFs,omitempty"`
+	// Disks and Interfaces are empty when the host does not report them (an
+	// older agent, a container or a system other than Linux).
+	Disks      []Disk             `json:"disks,omitempty"`
+	Interfaces []NetworkInterface `json:"interfaces,omitempty"`
+}
+
+// Disk is one mounted filesystem.
+type Disk struct {
+	Mount          string `json:"mount"`
+	Device         string `json:"device,omitempty"`
+	Filesystem     string `json:"filesystem,omitempty"`
+	TotalBytes     uint64 `json:"totalBytes"`
+	AvailableBytes uint64 `json:"availableBytes"`
+}
+
+// NetworkInterface is one network interface. Addresses are in CIDR form.
+type NetworkInterface struct {
+	Name      string   `json:"name"`
+	MAC       string   `json:"mac,omitempty"`
+	Up        bool     `json:"up"`
+	Addresses []string `json:"addresses,omitempty"`
 }
 
 // Capacity is a total and available number of bytes.
@@ -71,7 +96,26 @@ func (f HostFacts) Validate(now time.Time) error {
 	if f.OSPlatform == "" || f.Architecture == "" {
 		return fmt.Errorf("%w: facts need an OS platform and an architecture", ErrInvalidResource)
 	}
-	for _, value := range []string{f.OSPlatform, f.OSName, f.OSVersion, f.Kernel, f.Architecture} {
+	if len(f.Disks) > maxFactDisks || len(f.Interfaces) > maxFactInterfaces {
+		return fmt.Errorf("%w: facts list too many disks or interfaces", ErrInvalidResource)
+	}
+	values := []string{f.OSPlatform, f.OSName, f.OSVersion, f.Kernel, f.Architecture}
+	capacities := []*Capacity{f.Memory, f.RootFS}
+	for _, d := range f.Disks {
+		if d.Mount == "" {
+			return fmt.Errorf("%w: a facts disk needs a mount point", ErrInvalidResource)
+		}
+		values = append(values, d.Mount, d.Device, d.Filesystem)
+		capacities = append(capacities, &Capacity{TotalBytes: d.TotalBytes, AvailableBytes: d.AvailableBytes})
+	}
+	for _, i := range f.Interfaces {
+		if i.Name == "" || len(i.Addresses) > maxFactAddresses {
+			return fmt.Errorf("%w: a facts interface needs a name and a bounded address list", ErrInvalidResource)
+		}
+		values = append(values, i.Name, i.MAC)
+		values = append(values, i.Addresses...)
+	}
+	for _, value := range values {
 		if len(value) > maxFactLength || !utf8.ValidString(value) || strings.ContainsFunc(value, unicode.IsControl) {
 			return fmt.Errorf("%w: a fact is too long or has control characters", ErrInvalidResource)
 		}
@@ -79,7 +123,7 @@ func (f HostFacts) Validate(now time.Time) error {
 	if f.LogicalCPUs < 1 || f.LogicalCPUs > maxFactCPUs {
 		return fmt.Errorf("%w: facts CPU count is out of range", ErrInvalidResource)
 	}
-	for _, c := range []*Capacity{f.Memory, f.RootFS} {
+	for _, c := range capacities {
 		if c != nil && (c.TotalBytes > math.MaxInt64 || c.AvailableBytes > c.TotalBytes) {
 			return fmt.Errorf("%w: a facts capacity is out of range", ErrInvalidResource)
 		}

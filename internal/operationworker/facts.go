@@ -63,7 +63,24 @@ func decodeHostFacts(c resource.AgentCommand, output []byte) (resource.HostFacts
 		OSPlatform: reported.OS.Platform, OSName: reported.OS.Name, OSVersion: reported.OS.Version, Kernel: reported.OS.Kernel,
 		Architecture: reported.Architecture, LogicalCPUs: reported.LogicalCPUs,
 		Memory: capacity(reported.Memory), RootFS: capacity(reported.RootFS),
+		Disks: disks(reported.Disks), Interfaces: interfaces(reported.Interfaces),
 	}, nil
+}
+
+func disks(reported []agentv1.DiskFacts) []resource.Disk {
+	var out []resource.Disk
+	for _, d := range reported {
+		out = append(out, resource.Disk(d))
+	}
+	return out
+}
+
+func interfaces(reported []agentv1.InterfaceFacts) []resource.NetworkInterface {
+	var out []resource.NetworkInterface
+	for _, i := range reported {
+		out = append(out, resource.NetworkInterface(i))
+	}
+	return out
 }
 
 func capacity(reported *agentv1.CapacityFacts) *resource.Capacity {
