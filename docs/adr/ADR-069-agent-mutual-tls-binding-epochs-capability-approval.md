@@ -1,6 +1,6 @@
 # ADR-069: Agent mutual TLS with the identity key, host binding epochs, and approval for capability runs
 
-**Status:** Proposed (roadmap 27.1; awaiting the owner). Nothing in this ADR is implemented.
+**Status:** Accepted 2026-12-02 (owner, as proposed; roadmap 27.2). Not yet implemented (roadmap 27.3 to 27.5).
 **Date:** 2026-12-02
 **Extends:** ADR-050, ADR-039 (agent identity), ADR-059 (gateway), ADR-057 (capability Operations), ADR-066 (run approval)
 
@@ -13,7 +13,7 @@
 - `SubmitCapability` never asks for approval.
 - Both ends decode messages strictly (unknown fields are rejected), so any new protocol field has a compatibility cost.
 
-## Decision (proposed)
+## Decision
 
 ### 1. Mutual TLS with the identity key, no CA
 
@@ -36,7 +36,7 @@ What this adds, stated plainly: the connection itself is authenticated, so a sig
 
 Constraint: a proxy in front of the agent listener must pass TLS through. A TLS-terminating proxy hides the client certificate and only works with `optional`.
 
-**This departs from ADR-050 and ADR-039**, which say "short-lived" identities. The identity stays long-lived; the lease (about one minute) and immediate revocation are what is short-lived.
+**Accepted departure from ADR-050 and ADR-039**: both say "short-lived" identities. The identity stays long-lived; the lease (about one minute) and immediate revocation are what is short-lived.
 
 ### 2. Host binding epochs (no protocol change)
 
@@ -78,8 +78,10 @@ Compatibility: an installation that already sets `MIN_TARGETS` starts holding la
 - **A numeric epoch sent in commands:** needs a protocol change and agent support to give the same refusal of stale results. Rejected for now.
 - **Hold every capability run, or none by count:** holding reads blocks routine diagnostics; holding none leaves `service.control` on a whole fleet ungated.
 
-## Questions for the owner
+## Owner decisions (2026-12-02)
 
-1. Identity-key mutual TLS (proposed), or the CA design?
-2. Should `required` become the production default in a later release?
-3. Is the read-only list in section 3 right?
+The ADR was accepted as proposed: identity-key mutual TLS (not the CA design), and the read-only list in section 3.
+
+## Open question
+
+Should `required` become the production default in a later release? Until decided, the default stays `optional`.

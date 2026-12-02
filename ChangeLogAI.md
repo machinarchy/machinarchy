@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-02 — Accept ADR-069 (Phase 27.2)
+
+- **Decision (owner):** ADR-069 accepted as proposed; status updated in the ADR and `docs/adr/README.md`. This closes the design question left open in the 27.1 entry.
+- **Not implemented:** controller work (27.3 to 27.5) and the agent's client certificate (agent repository).
+- **Open:** whether `required` later becomes the production default.
+- **Checks run:** `go test ./docs/... ./internal/cli/...`.
+
 ## 2026-12-02 — Propose agent hardening design (Phase 27.1)
 
 - **Design only, nothing implemented:** new `docs/adr/ADR-069-*.md` (status Proposed) and its row in `docs/adr/README.md`.
