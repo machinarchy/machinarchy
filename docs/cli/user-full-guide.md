@@ -30,7 +30,7 @@ creates the owner account (`admin`). The server listens on
 
 The lab servers listen on loopback ports 2221-2223, which the controller
 refuses by default. Add these to `.env` before the first start, or `hosts add`
-ends with "cannot connect" and the reason `TargetNotAllowed`:
+is rejected because the target is not permitted by the network policy:
 
 ```sh
 MACHINARCHY_SSH_ALLOW_LOOPBACK=true

@@ -115,6 +115,10 @@ func (s *ManagedResourceService) batchOne(ctx context.Context, principal domain.
 		out.Status, out.Error = BatchInvalid, shortError(err)
 		return
 	}
+	if err := s.checkTarget(ctx, principal.WorkspaceID, host.Spec); err != nil {
+		out.Status, out.Error = BatchInvalid, shortError(err)
+		return
+	}
 	key := fmt.Sprintf("%d/%s", environmentID, strings.ToLower(host.Metadata.Name))
 	if seen[key] {
 		out.Status, out.Error = BatchConflict, "duplicate in request"

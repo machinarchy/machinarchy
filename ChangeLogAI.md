@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-02 — Reject denied targets at host registration and update (Phase 24.2)
+
+- **Behavior changed:** create, batch import (including validate-only) and update of a managed host now refuse an endpoint the SSH target policy denies (400 `invalid_request`; per-item `invalid` in a batch). A refused update writes nothing, including an environment move. With the default policy every TCP port is denied, so `MACHINARCHY_SSH_ALLOWED_PORTS` must be set before a host with an endpoint can be registered. A stored host whose endpoint became denied must have it changed to be updated.
+- **Scope:** IP literals and numeric ports only; hostnames are not resolved at save time and are still enforced at dial. Hosts on an agent Access Profile are exempt (never dialed).
+- **Affected:** `pkg/netpolicy` (`CheckEndpoint`), `internal/service` (`managed_resources.go`, `managed_hosts_batch.go`), `internal/bootstrap/runtime.go`, `scripts/smoke.sh` (allows its loopback ports), `docs/cli/user-full-guide.md`.
+- **Not done:** `docs/SECURITY.md`, `docs/ROADMAP.md` and ADR-047 still describe the old behavior until step 24.4.
+- **Checks run:** `make fmt`, `make vet`, `make build`, `make smoke`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...`, `go test ./test/e2e/` (RabbitMQ case skipped): pass. Not run: PostgreSQL contract suite (no store change), `make test-ha`, CI, independent security review.
+
 ## 2026-12-02 — Audit token 401s (Phase 24.1, complete)
 
 - **Implemented:** tokens refused with 401 are counted (`machinarchy_auth_token_rejected_total{reason}`). Ones tied to a workspace (validly signed but ended session; stored API token that is revoked, expired or refused) add an `auth.token_rejected` audit event with outcome `denied`, no actor, and no token or hash, at most one per API token (or per user for sessions) and reason per 15 minutes. Others are logged once per reason and client network per window, in a table that stops logging when full. Responses are unchanged. A refused API token now costs one extra lookup by hash, behind the API rate limiter.

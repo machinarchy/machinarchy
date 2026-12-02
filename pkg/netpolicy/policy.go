@@ -164,6 +164,26 @@ func (p Policy) CheckHost(host string) error {
 	return nil
 }
 
+// CheckEndpoint checks a "host:port" endpoint as far as it can without any DNS
+// lookup: an IP literal against the address rules and a numeric port against
+// AllowedPorts. An empty endpoint, a hostname and a port that cannot be parsed
+// pass here; dialing enforces the full policy.
+func (p Policy) CheckEndpoint(endpoint string) error {
+	endpoint = strings.TrimSpace(endpoint)
+	host, port, err := net.SplitHostPort(endpoint)
+	if err != nil {
+		return p.CheckHost(endpoint)
+	}
+	if err := p.CheckHost(host); err != nil {
+		return err
+	}
+	number, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return nil
+	}
+	return p.CheckPort(uint16(number))
+}
+
 // Resolve returns the addresses host may be dialed at. An IP literal is checked
 // directly; a hostname is resolved once and every answer must be permitted.
 func (p Policy) Resolve(ctx context.Context, host string) ([]netip.Addr, error) {

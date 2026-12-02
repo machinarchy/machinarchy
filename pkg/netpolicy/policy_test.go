@@ -308,3 +308,30 @@ func sentinelAccepted(t *testing.T, port string, accepted *atomic.Int32) int32 {
 	}
 	return accepted.Load()
 }
+
+func TestCheckEndpoint(t *testing.T) {
+	policy := Policy{AllowedPorts: []uint16{22}}
+	for endpoint, denied := range map[string]bool{
+		"":                        false,
+		"192.0.2.10:22":           false,
+		" 192.0.2.10:22 ":         false,
+		"host.example:22":         false,
+		"[2001:db8::1]:22":        false,
+		"host.example:notaport":   false,
+		"192.0.2.10:2222":         true,
+		"host.example:0":          true,
+		"127.0.0.1:22":            true,
+		"10.0.0.5:22":             true,
+		"169.254.169.254:22":      true,
+		"[::1]:22":                true,
+		"[::ffff:127.0.0.1]:22":   true,
+		"169.254.169.254":         true,
+		"[64:ff9b::a9fe:a9fe]:22": true,
+		"127.0.0.1:notaport":      true,
+	} {
+		err := policy.CheckEndpoint(endpoint)
+		if denied != errors.Is(err, domain.ErrTargetNotAllowed) || (!denied && err != nil) {
+			t.Errorf("CheckEndpoint(%q) = %v, want denied %v", endpoint, err, denied)
+		}
+	}
+}
