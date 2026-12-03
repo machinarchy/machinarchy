@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-03 — `make bench-real-hosts` (Phase 33.2 follow-up)
+
+- **Added:** one target (`mk/containers.mk`) that builds, starts the SSH fixtures, waits until they are healthy and runs `scripts/dev/bench-real-hosts.sh`, at the owner's request. It still needs the `machinarchy-agent` checkout and leaves the fixtures running.
+- **Docs:** `deployments/testing/README.md`, `docs/operations.md` and the script header name the target. Published results unchanged.
+- **Checks run:** `make fmt`; `make help`; `shellcheck scripts/dev/bench-real-hosts.sh`; `make bench-real-hosts BENCH_TIME=1x` passed with the fixtures already running (parallel scenario: 20 of 240 targets failed, the `MaxStartups` limit already recorded). Not run: a first start of the fixtures, Go tests (no Go change), CI.
+
 ## 2026-12-03 — Backup and restore times at 500 hosts (Phase 33.3)
 
 - **Added:** `TestRestoreExercise` takes `MACHINARCHY_RESTORE_HOSTS` to seed a large dataset and logs backup, restore, open and audit-verify times; it now also compares row counts after the restore.

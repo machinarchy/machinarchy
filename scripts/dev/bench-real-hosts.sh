@@ -6,7 +6,7 @@
 # fixtures and the agent, runs BenchmarkRealHosts and removes the monolith and
 # the agent. The SSH fixtures are left running. Development only.
 #
-#   make build && ./scripts/dev/bench-real-hosts.sh
+#   make bench-real-hosts
 #
 # Environment: BENCH_COPIES host records per SSH server (10), BENCH_TIME (20x),
 # BENCH_PARALLEL Operations at once (8), BENCH_PORT (18090),

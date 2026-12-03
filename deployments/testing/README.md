@@ -68,8 +68,8 @@ version tag or immutable digest.
 
 ## Benchmark with an agent
 
-With the SSH fixtures running, `make build && ./scripts/dev/bench-real-hosts.sh`
-starts a throwaway monolith, adds one agent container
+`make bench-real-hosts` builds the binaries, starts the SSH fixtures and runs
+`scripts/dev/bench-real-hosts.sh`, which starts a throwaway monolith, adds one agent container
 (`agent.docker-compose.yml`, built from the sibling `../machinarchy-agent`
 checkout or `MACHINARCHY_AGENT_SOURCE`) and runs `BenchmarkRealHosts`. The
 monolith and agent are removed afterwards; the SSH servers keep running. Tried

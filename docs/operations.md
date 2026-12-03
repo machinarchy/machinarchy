@@ -1049,7 +1049,7 @@ The import and operation numbers vary between runs (the operation includes the 5
 
 ### SSH and agent baseline on local containers
 
-`make ssh-servers-up && make build && ./scripts/dev/bench-real-hosts.sh` starts a throwaway monolith, registers the three SSH fixtures (`deployments/testing/`) and one agent container, and runs `BenchmarkRealHosts` (`test/bench`) through the public API, so SSH, agent delivery and the command are included. The benchmark alone works against any control plane; its variables are listed in `test/bench/real_test.go`.
+`make bench-real-hosts` starts the SSH fixtures and a throwaway monolith, registers the three SSH fixtures (`deployments/testing/`) and one agent container, and runs `BenchmarkRealHosts` (`test/bench`) through the public API, so SSH, agent delivery and the command are included. The benchmark alone works against any control plane; its variables are listed in `test/bench/real_test.go`.
 
 Measured 2026-12-03 on an Intel i7-9750H laptop (12 threads, 16 GiB), macOS 26.7.3, Go 1.27.4, monolith with the memory broker and a plaintext agent gateway (development settings), Docker 29.9.3 (3 CPU VM), OpenSSH 10.3p1 with default `MaxStartups 10:30:100`, `ssh.maxConcurrent` 32, 4 workers, run concurrency 10, 20 iterations, one run each. **These are containers on one machine, not real hosts**: no network distance, shared CPU, and each "30 host" fleet is 3 servers registered 10 times. Latencies are milliseconds, p50 / p95.
 

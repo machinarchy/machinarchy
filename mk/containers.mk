@@ -20,6 +20,7 @@ SSH_COMPOSE          = $(COMPOSE) --project-name "$(SSH_COMPOSE_PROJECT)" -f "$(
 .PHONY: dev-up dev-down dev-ps dev-logs
 .PHONY: ssh-servers-prepare ssh-servers-config ssh-servers-up ssh-servers-down
 .PHONY: ssh-servers-ps ssh-servers-logs ssh-servers-restart ssh-servers-pull
+.PHONY: bench-real-hosts
 
 ##@ Container images
 # Images build with BuildKit; the agent wire contract is a tagged module
@@ -117,3 +118,8 @@ ssh-servers-restart: ## Restart the SSH test servers
 
 ssh-servers-pull: ## Pull the SSH test server images
 	$(SSH_COMPOSE) pull
+
+# --wait: on a first start the fixtures create their host keys after "up" returns.
+bench-real-hosts: build ssh-servers-up ## Benchmark the SSH fixtures and one agent container
+	@PUID="$$(id -u)" PGID="$$(id -g)" $(SSH_COMPOSE) up -d --wait
+	./scripts/dev/bench-real-hosts.sh
