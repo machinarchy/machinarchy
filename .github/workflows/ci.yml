@@ -29,15 +29,61 @@ env:
   AGENT_REF: ${{ vars.MACHINARCHY_AGENT_REF || 'main' }}
 
 jobs:
+  # Pull requests that change only documents nothing builds or tests read skip
+  # verify, security and images. Keep the list narrow: tests read README.md,
+  # docs/cli/*.md and docs/runbook.md, and the build embeds docs/api. A skipped
+  # job still reports its check. Pushes always run everything.
+  changes:
+    name: Detect documentation-only changes
+    runs-on: ubuntu-24.04
+    outputs:
+      docs_only: ${{ steps.detect.outputs.docs_only }}
+    steps:
+      - name: Checkout the merge commit and its base
+        if: github.event_name == 'pull_request'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Compare changed files with the documentation list
+        id: detect
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # HEAD is the pull request merge commit; HEAD^1 is the base branch.
+          # --no-renames lists a moved file's old path too.
+          files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          docs_only=true
+          [ -n "$files" ] || docs_only=false
+          while IFS= read -r file; do
+            case "$file" in
+              ChangeLogAI.md | CONTRIBUTING.md | AGENTS.md) ;;
+              .github/*.md | .github/ISSUE_TEMPLATE/*) ;;
+              docs/adr/*.md | docs/architecture*.md | docs/archive/*.md) ;;
+              docs/development/*.md | docs/examples/*.md) ;;
+              docs/operations.md | docs/product-vision.md) ;;
+              docs/ROADMAP.md | docs/SECURITY.md) ;;
+              *) docs_only=false ;;
+            esac
+          done <<<"$files"
+          printf '%s\n' "$files"
+          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
   # A Release Please pull request changes only the version and changelog, so
   # verify, security and images skip it; they run when it is merged, before
   # the release is published. A fork cannot skip them by copying the name.
   verify:
     name: Build, vet, lint, race tests, coverage, e2e
+    needs: changes
+    # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
-      github.event_name != 'pull_request' ||
+      !cancelled() &&
+      needs.changes.outputs.docs_only != 'true' &&
+      (github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name != github.repository ||
-      !startsWith(github.head_ref, 'release-please--')
+      !startsWith(github.head_ref, 'release-please--'))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -140,10 +186,14 @@ jobs:
 
   security:
     name: govulncheck, fuzz smoke
+    needs: changes
+    # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
-      github.event_name != 'pull_request' ||
+      !cancelled() &&
+      needs.changes.outputs.docs_only != 'true' &&
+      (github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name != github.repository ||
-      !startsWith(github.head_ref, 'release-please--')
+      !startsWith(github.head_ref, 'release-please--'))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -219,6 +269,7 @@ jobs:
   images:
     name: Container images (build and health-check)
     needs: verify
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout machinarchy

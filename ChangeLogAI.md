@@ -1,5 +1,60 @@
 # ChangeLogAI
 
+## 2026-12-03 — CI: wider documentation list for the pull request skip
+
+- **Changed:** the `changes` job in `.github/workflows/ci.yml` also treats `CONTRIBUTING.md`, `AGENTS.md`, `.github` Markdown and issue templates, `docs/archive/`, `docs/development/`, `docs/examples/`, `docs/operations.md`, `docs/product-vision.md`, `docs/ROADMAP.md` and `docs/SECURITY.md` as documentation. `mk/`, `scripts/`, workflow files and release settings still run CI. `.github/WORKFLOWS.md` lists the paths.
+- **Checks run:** detection script over every tracked file; YAML parse; `go test ./...` passed with the listed files removed (PostgreSQL, RabbitMQ and e2e requirements not set locally); `make fmt`. Not yet run on GitHub Actions.
+
+## 2026-12-03 — CI: skip heavy jobs on documentation-only pull requests
+
+- **Changed:** `.github/workflows/ci.yml` gains a `changes` job. A pull request touching only `docs/adr/**/*.md`, `docs/architecture*.md` or `ChangeLogAI.md` skips `verify`, `security` and `images`; a failed detection runs them. Pushes to `main`, `beta` and `alpha` are unchanged. `.github/WORKFLOWS.md` describes the rule.
+- **Why:** an ADR-only pull request ran race tests, e2e, fuzzing and image builds. The list is narrow because tests and the build read other documents.
+- **Checks run:** detection script against sample commits; YAML parse; `go test ./...` passed with the listed documents removed (PostgreSQL, RabbitMQ and e2e requirements not set locally); `make fmt`. Not yet run on GitHub Actions; `actionlint` not available.
+
+## 2026-12-03 — ADR-074 and ADR-075 accepted (Phase 36.3)
+
+- **Decided:** the owner accepted [ADR-074](docs/adr/ADR-074-one-reconcile-engine-and-dispatchers.md) (D1: the controller reconciles; one engine, Operation controller, dispatchers) and [ADR-075](docs/adr/ADR-075-one-host-executor-resident-and-ephemeral.md) (D2: one host executor; root through a shared root executor service) as amended. This meets the vision C1 exit check.
+- **Changed (docs only):** status lines, ADR index rows, review §8 note.
+- **Not implemented:** stage R and Phase 46 carry the work.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
+## 2026-12-03 — ADR-075: decide privileged execution (Phase 36)
+
+- **Changed (docs only), ADR-075 still proposed:** §4 replaces the "separate ADR later" gate with a decision. Root goes through one root-owned executor started by a systemd socket unit; the agent (`machagent`, keeps `NoNewPrivileges=true`) and the SSH login user reach it through group `machinarchy-exec`. The service verifies tasks with its own trusted-keys file, replay ledger and host allow list, so the agent or login account cannot forge tasks and the host can veto any task. Install via `install.sh --privileged`, operator tooling, or an optional owner-only, always-approved `hosts prepare` over a separate `sudo` profile (the agentless path); upgrades by a signed `executor.upgrade` task.
+- **Also:** upload and image-size consequences now give numbers (about 2.5 GB per executor version for 500 hosts; about 10 MB compressed added to the controller image) and the release order (agent first, then controller). New alternatives recorded (sudoers rule, agent as root, operator-install only). Review §8 note updated.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
+## 2026-12-03 — ADR-074: concrete fixes for four review risks (Phase 36)
+
+- **Changed (docs only), ADR-074 still proposed:**
+  - §3 dispatch at most once now reuses today's rule (commit `Running` with an attempt number before any remote call; `Interrupted`/`dispatch_lost` only after the dispatcher's target lease expires; detached targets re-adopted, not re-run) and names three crash tests.
+  - §4 adds probe rules so `Ready`/`Reachable` stay honest when checks become asynchronous: per-generation coalesced probes, reserved probe slots, `ProbePending` and `ProbeOverdue` reasons (add-only per ADR-064), CLI waits on `observedGeneration`.
+  - §5 says how the schedule sweep and facts refresh become controllers.
+  - §2 requires defaults, ranges, per-controller and per-class wait metrics and alerts before settings are exposed.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
+## 2026-12-03 — Amend proposed ADR-074 and ADR-075 after review (Phase 36)
+
+- **ADR-074:** a target is marked `dispatching` in a fenced write before any remote call and is never dispatched again without an opt-in retry; R4 must test a crash on both sides of the call. Names where the schedule sweep and facts refresh (controllers), fact-history prune (stays a sweeper) and detached polling (SSH dispatcher) go. Wait-time metrics per controller and work class are required.
+- **ADR-075:** fixed an error: SSH tasks are addressed by host, Operation, target and attempt, since binding epochs exist only for agent bindings. Executor builds are verified through the signed controller image. Adds ADR-030 to the amended list. New gate: no root-needing item until a separate ADR decides privileged execution on both transports.
+- **Status:** both still proposed, awaiting owner acceptance (roadmap 36.3). Docs only.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
+## 2026-12-03 — Proposed ADR-075: one host executor (Phase 36.2)
+
+- **Added (docs only):** [ADR-075](docs/adr/ADR-075-one-host-executor-resident-and-ephemeral.md), proposed answer to product-vision D2: the agent binary runs resident or once over SSH, with verified upload, signed host-addressed tasks and Linux amd64/arm64. Amends ADR-028 and 031.
+- **Owner attention:** unlike review §9, the controller never uploads a privileged executor; `sudo` needs an operator-installed root-owned binary and key file. Privileged execution by the resident agent is left undecided.
+- **Changed:** ADR index row; review §8 note.
+- **Status:** awaits owner acceptance (roadmap 36.3). Nothing is implemented.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests, security checks or CI run.
+
+## 2026-12-03 — Proposed ADR-074: who reconciles (Phase 36.1)
+
+- **Added (docs only):** [ADR-074](docs/adr/ADR-074-one-reconcile-engine-and-dispatchers.md), proposed answer to product-vision D1: the controller owns desired state and authorization; one reconcile engine with a queue per controller, an Operation controller and dispatchers. Amends ADR-006, 013, 014 and 030.
+- **Changed:** ADR index row; a note in `docs/architecture-review-cm.md` §8 that its proposed ADR numbers are taken.
+- **Status:** awaits owner acceptance (roadmap 36.3). Nothing is implemented.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests, security checks or CI run.
+
 ## 2026-12-03 — `make bench-real-hosts` (Phase 33.2 follow-up)
 
 - **Added:** one target (`mk/containers.mk`) that builds, starts the SSH fixtures, waits until they are healthy and runs `scripts/dev/bench-real-hosts.sh`, at the owner's request. It still needs the `machinarchy-agent` checkout and leaves the fixtures running.

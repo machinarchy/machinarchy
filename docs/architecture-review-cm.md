@@ -394,6 +394,8 @@ Order notes:
 
 ## 8. ADRs to write or supersede
 
+The numbers 068–072 below were proposals and have since been used for other decisions. Written ADRs take the next free number: "Operation lifecycle is a controller" is [ADR-074](adr/ADR-074-one-reconcile-engine-and-dispatchers.md) (accepted 2026-12-03). "Host executor with resident and ephemeral modes" is [ADR-075](adr/ADR-075-one-host-executor-resident-and-ephemeral.md) (accepted 2026-12-03); it differs from §9 on privilege: root goes through one socket-activated, root-owned executor service that both transports use, with its own key file and allow list, instead of a sudoers rule.
+
 | ADR | Content | Effect on existing ADRs |
 |---|---|---|
 | ADR-068 Host executor with resident and ephemeral modes | One binary, signed tasks, SSH upload and verification, supported platforms | Amends ADR-028/031; replaces the runner protocol (AUDIT/10b) |
