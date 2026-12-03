@@ -65,3 +65,12 @@ local development and should not be exposed to a LAN or the public internet.
 The Compose file currently defaults to the image's `latest` tag for convenient
 local experimentation. For reproducible CI, pin `SSH_SERVER_IMAGE` to a tested
 version tag or immutable digest.
+
+## Benchmark with an agent
+
+With the SSH fixtures running, `make build && ./scripts/dev/bench-real-hosts.sh`
+starts a throwaway monolith, adds one agent container
+(`agent.docker-compose.yml`, built from the sibling `../machinarchy-agent`
+checkout or `MACHINARCHY_AGENT_SOURCE`) and runs `BenchmarkRealHosts`. The
+monolith and agent are removed afterwards; the SSH servers keep running. Tried
+on Docker Desktop for macOS only. Results are in `docs/operations.md`.

@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-03 — Benchmarks against containers over SSH and an agent (Phase 33.2)
+
+- **Added:** `BenchmarkRealHosts` (`test/bench/real_test.go`, skipped without its variables) measures a running control plane through its API; `scripts/dev/bench-real-hosts.sh` runs it against the SSH fixtures and one agent container (`deployments/testing/agent.docker-compose.yml`).
+- **Results:** `docs/operations.md`, "SSH and agent baseline on local containers". Containers on one laptop, not real hosts; the owner accepted them for this step.
+- **Finding:** 8 Operations at once over 3 servers registered 10 times each failed 14–18% of targets; `sshd` dropped connections under its default `MaxStartups`. One record per server: no failures.
+- **Decision:** no fleet-wide SSH admission added (`ssh.maxConcurrent` bounds a process; the limit hit is per server). **Known limit:** no per-host limit across Operations.
+- **No production code changed.**
+- **Checks run:** `make fmt vet lint`; `shellcheck scripts/dev/bench-real-hosts.sh`; `go test ./...` (SQLite, no PostgreSQL or RabbitMQ settings); the benchmark script on SQLite (30 and 3 records) and PostgreSQL 16 (30 records). `make shellcheck` fails on the unrelated `scripts/dev/setup-local.sh` (SC1128). Not run: CI, race detector, `make test-ha`, fuzzing.
+
 ## 2026-12-03 — `machinarchy schedules` in the CLI (Phase 32.5)
 
 - **Added (ADR-073 §8):** `schedules` list, show, create, update, enable, disable and delete, with the target and run flags of `run`, the same preview, `--max-targets` for rules, environment confirmation (stored as the standing one) and the active env scope. Show reports the next run, suspension reason and last outcome; server text is sanitised; an older server (404) is named.

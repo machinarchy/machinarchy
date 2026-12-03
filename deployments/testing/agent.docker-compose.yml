@@ -1,0 +1,28 @@
+# Local-only agent fixture for scripts/dev/bench-real-hosts.sh: one agent,
+# built from the sibling machinarchy-agent checkout, that enrols with a control
+# plane running on this machine. Plaintext gRPC (development environment);
+# never use it as a production profile.
+
+services:
+  agent:
+    build:
+      context: ${MACHINARCHY_AGENT_SOURCE:-../../../machinarchy-agent}
+    environment:
+      MACHINARCHY_ENVIRONMENT: development
+      MACHINARCHY_AGENT_SERVER_URL: ${BENCH_AGENT_SERVER_URL:?set by the bench script}
+      MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY: ${BENCH_AGENT_CONTROLLER_KEY:?set by the bench script}
+      # Single use and short lived; the container is removed after the run.
+      MACHINARCHY_AGENT_ENROLLMENT_TOKEN: ${BENCH_AGENT_TOKEN:?set by the bench script}
+    # Enrolment tokens are bound to a host name.
+    hostname: machinarchy-bench-agent
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+      - /var/lib/machinarchy-agent:rw,noexec,nosuid,nodev,size=16m,uid=10001,gid=10001,mode=0700
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"

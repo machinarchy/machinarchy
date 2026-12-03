@@ -999,7 +999,7 @@ Production refuses the `memory` broker (ADR-062). Kubernetes is optional (ADR-05
 
 ## Service objectives
 
-Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite and PostgreSQL, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency. See "100-host baseline on PostgreSQL".
+Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite and PostgreSQL, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency. See "100-host baseline on PostgreSQL"; for figures that include SSH and an agent (local containers), see "SSH and agent baseline on local containers".
 
 | Objective | Target | Signal |
 |---|---|---|
@@ -1024,6 +1024,28 @@ Starting points for a runbook; adjust to your fleet. Measurements are from one l
 | Operation on 100 targets, end to end | 912 / 1143 | 504 / 1006 | 510 / 602 |
 
 The import and operation numbers vary between runs (the operation includes the 500 ms worker tick). Import is about five times slower on PostgreSQL because each statement is a network round trip, still under one second for 100 hosts. Not measured: a remote or managed PostgreSQL (network latency adds to every statement), replicas, or fleets above 100 hosts.
+
+### SSH and agent baseline on local containers
+
+`make ssh-servers-up && make build && ./scripts/dev/bench-real-hosts.sh` starts a throwaway monolith, registers the three SSH fixtures (`deployments/testing/`) and one agent container, and runs `BenchmarkRealHosts` (`test/bench`) through the public API, so SSH, agent delivery and the command are included. The benchmark alone works against any control plane; its variables are listed in `test/bench/real_test.go`.
+
+Measured 2026-12-03 on an Intel i7-9750H laptop (12 threads, 16 GiB), macOS 26.7.3, Go 1.27.4, monolith with the memory broker and a plaintext agent gateway (development settings), Docker 29.9.3 (3 CPU VM), OpenSSH 10.3p1 with default `MaxStartups 10:30:100`, `ssh.maxConcurrent` 32, 4 workers, run concurrency 10, 20 iterations, one run each. **These are containers on one machine, not real hosts**: no network distance, shared CPU, and each "30 host" fleet is 3 servers registered 10 times. Latencies are milliseconds, p50 / p95.
+
+| Scenario | SQLite, 30 SSH records | PostgreSQL 16, 30 SSH records | SQLite, 3 SSH records |
+|---|---|---|---|
+| Host check, 10 at a time (per check) | 126 / 1106 | 130 / 1127 | 45 / 1044 |
+| `uptime` on all SSH hosts, end to end | 900 / 1081 | 1013 / 1141 | 519 / 1534 |
+| 8 such Operations at once, per Operation | 3436 / 5304 | 5462 / 7567 | 1114 / 2165 |
+| Failed targets in those | 879 of 4800 | 684 of 4800 | 0 of 480 |
+| `system.facts` on 1 agent, end to end | 518 / 1468 | 497 / 550 | 518 / 1471 |
+
+With 3 records, 16 Operations at once also failed 0 of 960 targets (p50 / p95 2072 / 3120). Operation times include the 500 ms worker tick. The p95 values near 1 s and 1.5 s were not investigated.
+
+The failed targets (`remote_execution_failed`) go with `sshd` refusing connections: its log shows `drop connection ... Maxstartups`. With 10 records per server, one Control Manager opens up to 32 sessions across 3 servers, above the 10 unauthenticated connections each accepts before it starts dropping.
+
+**Fleet-wide SSH admission: not added.** `ssh.maxConcurrent` already bounds one process, and nothing here showed the control plane or a distinct server running out. The limit that was hit belongs to a single server. There is no per-host limit across Operations: if several records or many replicas reach one server, expect drops unless its `MaxStartups` is raised or `ssh.maxConcurrent` lowered. Runs are not retried unless submitted with `--retry`.
+
+Not measured: real hosts or networks, more than 3 servers or 1 agent, several replicas, an external broker, TLS on the agent connection.
 
 ## Metrics cardinality
 
