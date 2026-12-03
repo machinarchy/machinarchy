@@ -13,7 +13,6 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
@@ -70,12 +69,12 @@ func (f *fakeAgents) published(kind agentv1.CommandType) []agentv1.Command {
 // fakeBindings maps host IDs to the agents enrolled for them.
 type fakeBindings map[string]string
 
-func (b fakeBindings) HostAgent(_ context.Context, _ int, hostID string) (*agentgateway.Agent, error) {
+func (b fakeBindings) HostAgent(_ context.Context, _ int, hostID string) (*resource.Agent, error) {
 	id, ok := b[hostID]
 	if !ok {
-		return nil, agentgateway.ErrHostNotBound
+		return nil, resource.ErrHostNotBound
 	}
-	return &agentgateway.Agent{ID: id}, nil
+	return &resource.Agent{ID: id}, nil
 }
 
 // noSSH fails any SSH use: capability Operations must never reach it.

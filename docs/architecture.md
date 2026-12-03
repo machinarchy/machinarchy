@@ -22,6 +22,8 @@ store: accounts · resources · management   ← dialect-neutral (store/sqlx)
 SQLite (single node)  or  PostgreSQL (shared)
 ```
 
+Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each broker engine) do not import each other: shared types live in `domain` and `domain/resource` (agents, enrolment tokens, signing keys and their store ports). The one exception is `transport/grpcserver`, the gRPC front of `agentgateway`. `internal/architecture_test.go` enforces this.
+
 - **API** (`machinarchy-api`) serves `/api/v1` and health/metrics. It does no SSH work: commands are executed by the operation worker.
 - **Control Manager** (`machinarchy-controlmanager`) runs the Host reconcilers from the transactional outbox and the operation worker that executes Operations over SSH.
 - **Monolith** (`machinarchy-monolith`) runs both in one process.
@@ -61,7 +63,7 @@ SQLite (single node)  or  PostgreSQL (shared)
 
 ## Known limitations
 
-- Agents reach the controller only through the agent gateway over gRPC, with the broker as an internal swappable `Broker` (`internal/broker`: `nats`, `memory`, `rabbitmq`) ([ADR-059](adr/ADR-059-agent-gateway-transport.md)). The gateway lives in `internal/agentgateway` (gRPC adapter in `internal/transport/grpcserver`, enrolment, signing keys) and is served from `internal/bootstrap/agentgrpc.go` on its own listener when configured. The engine is chosen by `MACHINARCHY_BROKER_ENGINE` (`nats`, `rabbitmq`, `memory`; bootstrap builds it in `internal/bootstrap/broker.go`); Kafka is not built. The agent itself lives in a separate repository; see `AUDIT/04-agent.md` for open items.
+- Agents reach the controller only through the agent gateway over gRPC, with the broker as an internal swappable `Broker` (`internal/broker`: `nats`, `memory`, `rabbitmq`) ([ADR-059](adr/ADR-059-agent-gateway-transport.md)). The gateway lives in `internal/agentgateway` (gRPC adapter in `internal/transport/grpcserver`, enrolment, leases; the Agent, enrolment token and signing key types are in `internal/domain/resource`) and is served from `internal/bootstrap/agentgrpc.go` on its own listener when configured. The engine is chosen by `MACHINARCHY_BROKER_ENGINE` (`nats`, `rabbitmq`, `memory`; bootstrap builds it in `internal/bootstrap/broker.go`); Kafka is not built. The agent itself lives in a separate repository; see `AUDIT/04-agent.md` for open items.
 - `RunSpec.Concurrency` bounds parallel targets per Operation (`internal/operationworker/worker.go`, `detached.go`); targets are not otherwise scheduled across workers or replicas.
 - Metrics cover HTTP, the database pool, the control manager (`internal/controlmanager/metrics.go`: reconciles, duration, outbox deliveries, queue depth) and the operation worker (`internal/operationworker/metrics.go`: operations in progress, targets, durations, detached launches/polls).
 - One shared workspace; owners can list, re-role and remove members, but email invitations (`members invite`) and owner-added users (`members add`) are the ways in (ADR-060, one-time tokens, no temporary passwords).

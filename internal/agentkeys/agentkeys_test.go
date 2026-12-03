@@ -14,36 +14,36 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 )
 
 // memStore is an in-memory SigningKeyStore with the database's constraints.
 type memStore struct {
 	mu   sync.Mutex
-	keys []agentgateway.SigningKey
+	keys []resource.SigningKey
 }
 
-func (s *memStore) ListSigningKeys(context.Context) ([]agentgateway.SigningKey, error) {
+func (s *memStore) ListSigningKeys(context.Context) ([]resource.SigningKey, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := make([]agentgateway.SigningKey, len(s.keys))
+	out := make([]resource.SigningKey, len(s.keys))
 	for i := range s.keys {
 		out[len(s.keys)-1-i] = s.keys[i]
 	}
 	return out, nil
 }
 
-func (s *memStore) CreateSigningKey(_ context.Context, key agentgateway.SigningKey, actor domain.Principal) error {
+func (s *memStore) CreateSigningKey(_ context.Context, key resource.SigningKey, actor domain.Principal) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, k := range s.keys {
 		if k.State == key.State {
-			if key.State == agentgateway.SigningKeyNext {
-				return agentgateway.ErrSigningKeyStaged
+			if key.State == resource.SigningKeyNext {
+				return resource.ErrSigningKeyStaged
 			}
-			return agentgateway.ErrActiveSigningKeyExists
+			return resource.ErrActiveSigningKeyExists
 		}
 	}
 	key.CreatedBy = actor.UserID
@@ -51,36 +51,36 @@ func (s *memStore) CreateSigningKey(_ context.Context, key agentgateway.SigningK
 	return nil
 }
 
-func (s *memStore) move(now time.Time, activate bool) (agentgateway.SigningKey, error) {
+func (s *memStore) move(now time.Time, activate bool) (resource.SigningKey, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next := -1
 	for i, k := range s.keys {
-		if k.State == agentgateway.SigningKeyNext {
+		if k.State == resource.SigningKeyNext {
 			next = i
 		}
 	}
 	if next < 0 {
-		return agentgateway.SigningKey{}, agentgateway.ErrNoStagedSigningKey
+		return resource.SigningKey{}, resource.ErrNoStagedSigningKey
 	}
 	if !activate {
-		s.keys[next].State, s.keys[next].RetiredAt = agentgateway.SigningKeyRetired, &now
+		s.keys[next].State, s.keys[next].RetiredAt = resource.SigningKeyRetired, &now
 		return s.keys[next], nil
 	}
 	for i := range s.keys {
-		if s.keys[i].State == agentgateway.SigningKeyActive {
-			s.keys[i].State, s.keys[i].RetiredAt = agentgateway.SigningKeyRetired, &now
+		if s.keys[i].State == resource.SigningKeyActive {
+			s.keys[i].State, s.keys[i].RetiredAt = resource.SigningKeyRetired, &now
 		}
 	}
-	s.keys[next].State, s.keys[next].ActivatedAt = agentgateway.SigningKeyActive, &now
+	s.keys[next].State, s.keys[next].ActivatedAt = resource.SigningKeyActive, &now
 	return s.keys[next], nil
 }
 
-func (s *memStore) ActivateSigningKey(_ context.Context, _ domain.Principal, now time.Time) (agentgateway.SigningKey, error) {
+func (s *memStore) ActivateSigningKey(_ context.Context, _ domain.Principal, now time.Time) (resource.SigningKey, error) {
 	return s.move(now, true)
 }
 
-func (s *memStore) DiscardSigningKey(_ context.Context, _ domain.Principal, now time.Time) (agentgateway.SigningKey, error) {
+func (s *memStore) DiscardSigningKey(_ context.Context, _ domain.Principal, now time.Time) (resource.SigningKey, error) {
 	return s.move(now, false)
 }
 
@@ -152,7 +152,7 @@ func TestEnsureImportsOnceThenKeepsTheStoredKey(t *testing.T) {
 	if pins := first.PublicKeys(); len(pins) != 1 || pins[0] != publicOf(seed) || signerPublic(first.Signer()) != publicOf(seed) {
 		t.Fatalf("imported key: pins %v", pins)
 	}
-	if store.keys[0].Origin != agentgateway.SigningKeyImported {
+	if store.keys[0].Origin != resource.SigningKeyImported {
 		t.Fatalf("origin = %s", store.keys[0].Origin)
 	}
 	// The seed is stored base64, as a system secret.
@@ -212,7 +212,7 @@ func TestConcurrentReplicasAgreeOnOneKey(t *testing.T) {
 // failingStore refuses to record a key, as after a lost connection.
 type failingStore struct{ *memStore }
 
-func (failingStore) CreateSigningKey(context.Context, agentgateway.SigningKey, domain.Principal) error {
+func (failingStore) CreateSigningKey(context.Context, resource.SigningKey, domain.Principal) error {
 	return errors.New("database unavailable")
 }
 
@@ -249,10 +249,10 @@ func TestRotationAcrossReplicas(t *testing.T) {
 
 	owner := domain.Principal{UserID: 7, Role: domain.RoleOwner}
 	next, err := a.Stage(ctx, owner)
-	if err != nil || next.State != agentgateway.SigningKeyNext || next.CreatedBy != 7 {
+	if err != nil || next.State != resource.SigningKeyNext || next.CreatedBy != 7 {
 		t.Fatalf("stage = %+v, %v", next, err)
 	}
-	if _, err := a.Stage(ctx, owner); !errors.Is(err, agentgateway.ErrSigningKeyStaged) {
+	if _, err := a.Stage(ctx, owner); !errors.Is(err, resource.ErrSigningKeyStaged) {
 		t.Fatalf("second stage = %v", err)
 	}
 	if pins := a.PublicKeys(); len(pins) != 2 || pins[0] != old || signerPublic(a.Signer()) != old {
@@ -274,7 +274,7 @@ func TestRotationAcrossReplicas(t *testing.T) {
 	if err := b.Refresh(ctx); err != nil || signerPublic(b.Signer()) != newKey {
 		t.Fatalf("replica b after refresh: %v", err)
 	}
-	if _, err := a.Discard(ctx, owner); !errors.Is(err, agentgateway.ErrNoStagedSigningKey) {
+	if _, err := a.Discard(ctx, owner); !errors.Is(err, resource.ErrNoStagedSigningKey) {
 		t.Fatalf("discard with nothing staged = %v", err)
 	}
 }

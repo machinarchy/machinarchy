@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
@@ -24,7 +23,7 @@ import (
 // AuditAppender writes an audit event inside a transaction.
 type AuditAppender func(context.Context, *sql.Tx, domain.AuditEvent) error
 
-// Store implements agentgateway.Store.
+// Store implements resource.AgentStore.
 type Store struct {
 	db      *sql.DB
 	dialect sqlx.Dialect
@@ -32,7 +31,7 @@ type Store struct {
 	logger  *slog.Logger
 }
 
-var _ agentgateway.Store = (*Store)(nil)
+var _ resource.AgentStore = (*Store)(nil)
 
 // New creates a Store.
 func New(db *sql.DB, dialect sqlx.Dialect, audit AuditAppender, logger *slog.Logger) (*Store, error) {
@@ -48,8 +47,8 @@ func New(db *sql.DB, dialect sqlx.Dialect, audit AuditAppender, logger *slog.Log
 const agentColumns = `id, public_key, hostname, agent_version, os, architecture, capabilities,
 	lease_id, lease_expires_at, registered_at, last_seen_at, revoked_at, client_cert`
 
-func scanAgent(row interface{ Scan(...any) error }) (*agentgateway.Agent, error) {
-	var agent agentgateway.Agent
+func scanAgent(row interface{ Scan(...any) error }) (*resource.Agent, error) {
+	var agent resource.Agent
 	var key, capabilities, leaseExpires, registered, lastSeen string
 	var revoked sql.NullString
 	if err := row.Scan(&agent.ID, &key, &agent.Hostname, &agent.AgentVersion, &agent.OS, &agent.Architecture,
@@ -75,17 +74,17 @@ func scanAgent(row interface{ Scan(...any) error }) (*agentgateway.Agent, error)
 	return &agent, nil
 }
 
-// RegisterAgent implements agentgateway.Store: agents are found by public key,
+// RegisterAgent implements resource.AgentStore: agents are found by public key,
 // a retry of the same request needs no new enrolment, and anything else
 // consumes the enrolment in the same transaction as the registration.
-func (s *Store) RegisterAgent(ctx context.Context, agent agentgateway.Agent, requestID string, enrollment agentgateway.Enrollment) (agentgateway.Agent, error) {
+func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, requestID string, enrollment resource.Enrollment) (resource.Agent, error) {
 	capabilities, err := json.Marshal(agent.Capabilities)
 	if err != nil {
-		return agentgateway.Agent{}, err
+		return resource.Agent{}, err
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return agentgateway.Agent{}, fmt.Errorf("begin agent registration: %w", err)
+		return resource.Agent{}, fmt.Errorf("begin agent registration: %w", err)
 	}
 	defer sqlx.Rollback(tx, s.logger, "agent registration")
 	publicKey := base64.StdEncoding.EncodeToString(agent.PublicKey)
@@ -95,11 +94,11 @@ func (s *Store) RegisterAgent(ctx context.Context, agent agentgateway.Agent, req
 		Scan(&existingID, &existingRequest, &revoked)
 	switch {
 	case err == nil && revoked.Valid:
-		return agentgateway.Agent{}, agentgateway.ErrAgentRevoked // a revoked key is never re-admitted
+		return resource.Agent{}, resource.ErrAgentRevoked // a revoked key is never re-admitted
 	case err == nil && existingRequest == requestID:
 		existing, err := scanAgent(tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+agentColumns+` FROM agents WHERE id = ?`), existingID))
 		if err != nil {
-			return agentgateway.Agent{}, fmt.Errorf("read agent registration: %w", err)
+			return resource.Agent{}, fmt.Errorf("read agent registration: %w", err)
 		}
 		return *existing, nil // a retried request
 	case err == nil:
@@ -107,25 +106,25 @@ func (s *Store) RegisterAgent(ctx context.Context, agent agentgateway.Agent, req
 		// present a valid enrolment like a new one.
 		consumed, err := s.consumeEnrollment(ctx, tx, enrollment, requestID, existingID, agent.RegisteredAt)
 		if err != nil {
-			return agentgateway.Agent{}, err
+			return resource.Agent{}, err
 		}
 		if err := s.bindHost(ctx, tx, consumed, existingID, agent.RegisteredAt); err != nil {
-			return agentgateway.Agent{}, err
+			return resource.Agent{}, err
 		}
 		existing, err := scanAgent(tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+agentColumns+` FROM agents WHERE id = ?`), existingID))
 		if err != nil {
-			return agentgateway.Agent{}, fmt.Errorf("read agent registration: %w", err)
+			return resource.Agent{}, fmt.Errorf("read agent registration: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
-			return agentgateway.Agent{}, fmt.Errorf("commit agent re-enrolment: %w", err)
+			return resource.Agent{}, fmt.Errorf("commit agent re-enrolment: %w", err)
 		}
 		return *existing, nil
 	case !errors.Is(err, sql.ErrNoRows):
-		return agentgateway.Agent{}, fmt.Errorf("read agent registration: %w", err)
+		return resource.Agent{}, fmt.Errorf("read agent registration: %w", err)
 	}
 	consumed, err := s.consumeEnrollment(ctx, tx, enrollment, requestID, agent.ID, agent.RegisteredAt)
 	if err != nil {
-		return agentgateway.Agent{}, err
+		return resource.Agent{}, err
 	}
 	_, err = tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO agents (id, workspace_id, request_id, public_key, hostname,
 		agent_version, os, architecture, capabilities, lease_id, lease_expires_at, registered_at, last_seen_at, client_cert)
@@ -134,27 +133,27 @@ func (s *Store) RegisterAgent(ctx context.Context, agent agentgateway.Agent, req
 		agent.AgentVersion, agent.OS, agent.Architecture, string(capabilities), agent.LeaseID, sqlx.Time(agent.LeaseExpiresAt),
 		sqlx.Time(agent.RegisteredAt), sqlx.Time(agent.LastSeenAt), agent.ClientCert)
 	if err != nil {
-		return agentgateway.Agent{}, fmt.Errorf("insert agent: %w", err)
+		return resource.Agent{}, fmt.Errorf("insert agent: %w", err)
 	}
 	if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, Action: domain.AuditAgentRegistered,
 		TargetType: domain.AuditTargetAgent, TargetID: agent.ID,
 		Details: mergeDetails(map[string]string{"hostname": agent.Hostname, "agent_version": agent.AgentVersion}, consumed.details)}); err != nil {
-		return agentgateway.Agent{}, err
+		return resource.Agent{}, err
 	}
 	if err := s.bindHost(ctx, tx, consumed, agent.ID, agent.RegisteredAt); err != nil {
-		return agentgateway.Agent{}, err
+		return resource.Agent{}, err
 	}
 	if err := tx.Commit(); err != nil {
-		return agentgateway.Agent{}, fmt.Errorf("commit agent registration: %w", err)
+		return resource.Agent{}, fmt.Errorf("commit agent registration: %w", err)
 	}
 	return agent, nil
 }
 
 // GetAgent returns one agent.
-func (s *Store) GetAgent(ctx context.Context, id string) (*agentgateway.Agent, error) {
+func (s *Store) GetAgent(ctx context.Context, id string) (*resource.Agent, error) {
 	agent, err := scanAgent(s.db.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+agentColumns+` FROM agents WHERE id = ?`), id))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, agentgateway.ErrAgentNotFound
+		return nil, resource.ErrAgentNotFound
 	}
 	return agent, err
 }
@@ -166,7 +165,7 @@ func (s *Store) RenewAgentLease(ctx context.Context, id, leaseID string, expires
 	if err != nil {
 		return fmt.Errorf("renew agent lease: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, agentgateway.ErrAgentNotFound); err == nil {
+	if err := sqlx.RowsAffected(result, resource.ErrAgentNotFound); err == nil {
 		return nil
 	}
 	agent, err := s.GetAgent(ctx, id)
@@ -174,13 +173,13 @@ func (s *Store) RenewAgentLease(ctx context.Context, id, leaseID string, expires
 		return err
 	}
 	if agent.RevokedAt != nil {
-		return agentgateway.ErrAgentRevoked
+		return resource.ErrAgentRevoked
 	}
-	return agentgateway.ErrAgentNotFound
+	return resource.ErrAgentNotFound
 }
 
 // ListAgents returns every agent, oldest first.
-func (s *Store) ListAgents(ctx context.Context) ([]agentgateway.Agent, error) {
+func (s *Store) ListAgents(ctx context.Context) ([]resource.Agent, error) {
 	rows, err := s.db.QueryContext(ctx, s.dialect.Bind(`SELECT `+agentColumns+` FROM agents WHERE workspace_id = ? ORDER BY registered_at, id`),
 		domain.DefaultWorkspaceID)
 	if err != nil {
@@ -214,7 +213,7 @@ func (s *Store) RevokeAgent(ctx context.Context, id string, now time.Time) error
 	if err != nil {
 		return fmt.Errorf("revoke agent: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, agentgateway.ErrAgentNotFound); err != nil {
+	if err := sqlx.RowsAffected(result, resource.ErrAgentNotFound); err != nil {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, s.dialect.Bind(`SELECT host_id FROM agent_host_bindings WHERE agent_id = ?`), id)
@@ -256,30 +255,30 @@ type consumedEnrollment struct {
 	hostID  string // bind the agent to this managed host ("" for none)
 }
 
-func (s *Store) consumeEnrollment(ctx context.Context, tx *sql.Tx, enrollment agentgateway.Enrollment, requestID, agentID string, now time.Time) (consumedEnrollment, error) {
+func (s *Store) consumeEnrollment(ctx context.Context, tx *sql.Tx, enrollment resource.Enrollment, requestID, agentID string, now time.Time) (consumedEnrollment, error) {
 	if enrollment.Shared {
 		return consumedEnrollment{details: map[string]string{"enrollment": "shared_token"}}, nil
 	}
 	if enrollment.TokenHash == "" {
-		return consumedEnrollment{}, agentgateway.ErrEnrollmentRejected
+		return consumedEnrollment{}, resource.ErrEnrollmentRejected
 	}
 	token, err := scanToken(tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+enrollmentColumns+` FROM agent_enrollment_tokens
 		WHERE token_hash = ? AND workspace_id = ?`), enrollment.TokenHash, domain.DefaultWorkspaceID))
 	if errors.Is(err, sql.ErrNoRows) {
-		return consumedEnrollment{}, agentgateway.ErrEnrollmentRejected
+		return consumedEnrollment{}, resource.ErrEnrollmentRejected
 	}
 	if err != nil {
 		return consumedEnrollment{}, fmt.Errorf("read enrollment token: %w", err)
 	}
 	if !token.Usable(now) || !token.Matches(enrollment.Hostname) {
-		return consumedEnrollment{}, agentgateway.ErrEnrollmentRejected
+		return consumedEnrollment{}, resource.ErrEnrollmentRejected
 	}
 	result, err := tx.ExecContext(ctx, s.dialect.Bind(`UPDATE agent_enrollment_tokens SET used_at = ?, used_request_id = ?, used_by_agent = ?
 		WHERE id = ? AND used_at IS NULL AND revoked_at IS NULL`), sqlx.Time(now), requestID, agentID, token.ID)
 	if err != nil {
 		return consumedEnrollment{}, fmt.Errorf("consume enrollment token: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, agentgateway.ErrEnrollmentRejected); err != nil {
+	if err := sqlx.RowsAffected(result, resource.ErrEnrollmentRejected); err != nil {
 		return consumedEnrollment{}, err
 	}
 	details := map[string]string{"enrollment": "token", "token_id": token.ID}
@@ -298,7 +297,7 @@ func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrol
 	var workspaceID int
 	err := tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT workspace_id FROM managed_hosts WHERE id = ?`), consumed.hostID).Scan(&workspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return agentgateway.ErrEnrollmentRejected // the host was deleted after the token was issued
+		return resource.ErrEnrollmentRejected // the host was deleted after the token was issued
 	}
 	if err != nil {
 		return fmt.Errorf("read host to bind: %w", err)
@@ -318,14 +317,14 @@ func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrol
 		Details: map[string]string{"host_id": consumed.hostID, "token_id": consumed.tokenID}})
 }
 
-// HostAgent implements agentgateway.Store.
-func (s *Store) HostAgent(ctx context.Context, workspaceID int, hostID string) (*agentgateway.Agent, error) {
+// HostAgent implements resource.AgentStore.
+func (s *Store) HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error) {
 	var epoch int64
 	row := s.db.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+prefixedAgentColumns+`, b.bound_at_ns FROM agent_host_bindings b
 		JOIN agents a ON a.id = b.agent_id WHERE b.workspace_id = ? AND b.host_id = ? AND a.revoked_at IS NULL`), workspaceID, hostID)
 	agent, err := scanAgent(scanFunc(func(dest ...any) error { return row.Scan(append(dest, &epoch)...) }))
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, agentgateway.ErrHostNotBound
+		return nil, resource.ErrHostNotBound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read host binding: %w", err)
@@ -356,8 +355,8 @@ func mergeDetails(base, extra map[string]string) map[string]string {
 
 const enrollmentColumns = `id, hostname, host_id, created_by, created_at, expires_at, used_at, used_by_agent, revoked_at`
 
-func scanToken(row interface{ Scan(...any) error }) (*agentgateway.EnrollmentToken, error) {
-	var token agentgateway.EnrollmentToken
+func scanToken(row interface{ Scan(...any) error }) (*resource.EnrollmentToken, error) {
+	var token resource.EnrollmentToken
 	var hostname, usedAt, usedBy, revokedAt sql.NullString
 	var created, expires string
 	if err := row.Scan(&token.ID, &hostname, &token.HostID, &token.CreatedBy, &created, &expires, &usedAt, &usedBy, &revokedAt); err != nil {
@@ -380,10 +379,10 @@ func scanToken(row interface{ Scan(...any) error }) (*agentgateway.EnrollmentTok
 	return &token, nil
 }
 
-var _ agentgateway.TokenStore = (*Store)(nil)
+var _ resource.EnrollmentTokenStore = (*Store)(nil)
 
 // CreateEnrollmentToken stores a new token (its hash only) and audits it.
-func (s *Store) CreateEnrollmentToken(ctx context.Context, token agentgateway.EnrollmentToken) error {
+func (s *Store) CreateEnrollmentToken(ctx context.Context, token resource.EnrollmentToken) error {
 	if token.ID == "" || len(token.Hash) != 64 || token.CreatedBy <= 0 {
 		return fmt.Errorf("%w: incomplete enrollment token", domain.ErrInvalidInput)
 	}
@@ -427,7 +426,7 @@ func (s *Store) CreateEnrollmentToken(ctx context.Context, token agentgateway.En
 }
 
 // ListEnrollmentTokens returns the workspace's tokens, newest first.
-func (s *Store) ListEnrollmentTokens(ctx context.Context) ([]agentgateway.EnrollmentToken, error) {
+func (s *Store) ListEnrollmentTokens(ctx context.Context) ([]resource.EnrollmentToken, error) {
 	rows, err := s.db.QueryContext(ctx, s.dialect.Bind(`SELECT `+enrollmentColumns+` FROM agent_enrollment_tokens
 		WHERE workspace_id = ? ORDER BY created_at DESC, id`), domain.DefaultWorkspaceID)
 	if err != nil {
@@ -449,7 +448,7 @@ func (s *Store) RevokeEnrollmentToken(ctx context.Context, id string, actorID in
 	if err != nil {
 		return fmt.Errorf("revoke enrollment token: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, agentgateway.ErrEnrollmentTokenNotFound); err != nil {
+	if err := sqlx.RowsAffected(result, resource.ErrEnrollmentTokenNotFound); err != nil {
 		return err
 	}
 	if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, ActorUserID: actorID,

@@ -19,22 +19,23 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/broker/memory"
 	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // memStore is an in-memory Store and TokenStore with the same rules as the
 // SQL store (internal/store/agents).
 type memStore struct {
 	mu       sync.Mutex
-	agents   map[string]*Agent
+	agents   map[string]*resource.Agent
 	requests map[string]string // agent ID -> registration request ID
-	tokens   map[string]*EnrollmentToken
+	tokens   map[string]*resource.EnrollmentToken
 }
 
 func newMemStore() *memStore {
-	return &memStore{agents: map[string]*Agent{}, requests: map[string]string{}, tokens: map[string]*EnrollmentToken{}}
+	return &memStore{agents: map[string]*resource.Agent{}, requests: map[string]string{}, tokens: map[string]*resource.EnrollmentToken{}}
 }
 
-func (s *memStore) RegisterAgent(_ context.Context, agent Agent, requestID string, enrollment Enrollment) (Agent, error) {
+func (s *memStore) RegisterAgent(_ context.Context, agent resource.Agent, requestID string, enrollment resource.Enrollment) (resource.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, existing := range s.agents {
@@ -43,17 +44,17 @@ func (s *memStore) RegisterAgent(_ context.Context, agent Agent, requestID strin
 		}
 		switch {
 		case existing.RevokedAt != nil:
-			return Agent{}, ErrAgentRevoked
+			return resource.Agent{}, resource.ErrAgentRevoked
 		case s.requests[existing.ID] == requestID:
 			return *existing, nil
 		}
 		if err := s.consume(enrollment, existing.ID, agent.RegisteredAt); err != nil {
-			return Agent{}, err
+			return resource.Agent{}, err
 		}
 		return *existing, nil
 	}
 	if err := s.consume(enrollment, agent.ID, agent.RegisteredAt); err != nil {
-		return Agent{}, err
+		return resource.Agent{}, err
 	}
 	s.requests[agent.ID] = requestID
 	copied := agent
@@ -61,7 +62,7 @@ func (s *memStore) RegisterAgent(_ context.Context, agent Agent, requestID strin
 	return agent, nil
 }
 
-func (s *memStore) consume(enrollment Enrollment, agentID string, now time.Time) error {
+func (s *memStore) consume(enrollment resource.Enrollment, agentID string, now time.Time) error {
 	if enrollment.Shared {
 		return nil
 	}
@@ -72,10 +73,10 @@ func (s *memStore) consume(enrollment Enrollment, agentID string, now time.Time)
 			return nil
 		}
 	}
-	return ErrEnrollmentRejected
+	return resource.ErrEnrollmentRejected
 }
 
-func (s *memStore) CreateEnrollmentToken(_ context.Context, token EnrollmentToken) error {
+func (s *memStore) CreateEnrollmentToken(_ context.Context, token resource.EnrollmentToken) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	copied := token
@@ -83,10 +84,10 @@ func (s *memStore) CreateEnrollmentToken(_ context.Context, token EnrollmentToke
 	return nil
 }
 
-func (s *memStore) ListEnrollmentTokens(context.Context) ([]EnrollmentToken, error) {
+func (s *memStore) ListEnrollmentTokens(context.Context) ([]resource.EnrollmentToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var list []EnrollmentToken
+	var list []resource.EnrollmentToken
 	for _, token := range s.tokens {
 		list = append(list, *token)
 	}
@@ -98,18 +99,18 @@ func (s *memStore) RevokeEnrollmentToken(_ context.Context, id string, _ int, no
 	defer s.mu.Unlock()
 	token, ok := s.tokens[id]
 	if !ok || token.UsedAt != nil || token.RevokedAt != nil {
-		return ErrEnrollmentTokenNotFound
+		return resource.ErrEnrollmentTokenNotFound
 	}
 	token.RevokedAt = &now
 	return nil
 }
 
-func (s *memStore) GetAgent(_ context.Context, id string) (*Agent, error) {
+func (s *memStore) GetAgent(_ context.Context, id string) (*resource.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	agent, ok := s.agents[id]
 	if !ok {
-		return nil, ErrAgentNotFound
+		return nil, resource.ErrAgentNotFound
 	}
 	copied := *agent
 	return &copied, nil
@@ -121,26 +122,26 @@ func (s *memStore) RenewAgentLease(_ context.Context, id, leaseID string, expire
 	agent, ok := s.agents[id]
 	switch {
 	case !ok:
-		return ErrAgentNotFound
+		return resource.ErrAgentNotFound
 	case agent.RevokedAt != nil:
-		return ErrAgentRevoked
+		return resource.ErrAgentRevoked
 	}
 	agent.LeaseID, agent.LeaseExpiresAt, agent.LastSeenAt = leaseID, expiresAt, now
 	return nil
 }
 
-func (s *memStore) ListAgents(context.Context) ([]Agent, error) {
+func (s *memStore) ListAgents(context.Context) ([]resource.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var list []Agent
+	var list []resource.Agent
 	for _, agent := range s.agents {
 		list = append(list, *agent)
 	}
 	return list, nil
 }
 
-func (s *memStore) HostAgent(context.Context, int, string) (*Agent, error) {
-	return nil, ErrHostNotBound
+func (s *memStore) HostAgent(context.Context, int, string) (*resource.Agent, error) {
+	return nil, resource.ErrHostNotBound
 }
 
 func (s *memStore) RevokeAgent(_ context.Context, id string, now time.Time) error {
@@ -148,7 +149,7 @@ func (s *memStore) RevokeAgent(_ context.Context, id string, now time.Time) erro
 	defer s.mu.Unlock()
 	agent, ok := s.agents[id]
 	if !ok {
-		return ErrAgentNotFound
+		return resource.ErrAgentNotFound
 	}
 	agent.RevokedAt = &now
 	return nil

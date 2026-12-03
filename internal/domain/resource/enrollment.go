@@ -1,4 +1,4 @@
-package agentgateway
+package resource
 
 import (
 	"context"
@@ -53,9 +53,9 @@ func (t EnrollmentToken) Usable(now time.Time) bool {
 // Errors returned by TokenStore implementations.
 var ErrEnrollmentTokenNotFound = errors.New("enrollment token not found")
 
-// TokenStore persists enrolment tokens. Tokens are consumed by
-// Store.RegisterAgent, in the same transaction as the registration.
-type TokenStore interface {
+// EnrollmentTokenStore persists enrolment tokens. Tokens are consumed by
+// AgentStore.RegisterAgent, in the same transaction as the registration.
+type EnrollmentTokenStore interface {
 	CreateEnrollmentToken(ctx context.Context, token EnrollmentToken) error
 	ListEnrollmentTokens(ctx context.Context) ([]EnrollmentToken, error)
 	// RevokeEnrollmentToken revokes an unused token; a used or unknown one
@@ -95,12 +95,12 @@ func NewEnrollmentToken(hostname string, ttl time.Duration, createdBy int, now t
 	if len(secret) < agentv1.MinEnrollmentToken || len(secret) > agentv1.MaxEnrollmentToken {
 		return "", EnrollmentToken{}, errors.New("generated token does not fit the protocol bounds")
 	}
-	id, err := randomID("enr-")
-	if err != nil {
+	idBytes := make([]byte, 12)
+	if _, err := rand.Read(idBytes); err != nil {
 		return "", EnrollmentToken{}, err
 	}
 	now = now.UTC()
-	return secret, EnrollmentToken{ID: id, Hostname: hostname, CreatedBy: createdBy, CreatedAt: now,
+	return secret, EnrollmentToken{ID: "enr-" + hex.EncodeToString(idBytes), Hostname: hostname, CreatedBy: createdBy, CreatedAt: now,
 		ExpiresAt: now.Add(ttl), Hash: HashEnrollmentToken(secret)}, nil
 }
 

@@ -15,30 +15,30 @@ import (
 
 	"github.com/labstack/echo/v4"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 type fakeStore struct {
 	mu        sync.Mutex
-	tokens    []agentgateway.EnrollmentToken
-	agents    []agentgateway.Agent
+	tokens    []resource.EnrollmentToken
+	agents    []resource.Agent
 	revokedBy int
 }
 
-func (s *fakeStore) ListAgents(context.Context) ([]agentgateway.Agent, error) { return s.agents, nil }
+func (s *fakeStore) ListAgents(context.Context) ([]resource.Agent, error) { return s.agents, nil }
 
-func (s *fakeStore) CreateEnrollmentToken(_ context.Context, token agentgateway.EnrollmentToken) error {
+func (s *fakeStore) CreateEnrollmentToken(_ context.Context, token resource.EnrollmentToken) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.tokens = append(s.tokens, token)
 	return nil
 }
 
-func (s *fakeStore) ListEnrollmentTokens(context.Context) ([]agentgateway.EnrollmentToken, error) {
+func (s *fakeStore) ListEnrollmentTokens(context.Context) ([]resource.EnrollmentToken, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]agentgateway.EnrollmentToken(nil), s.tokens...), nil
+	return append([]resource.EnrollmentToken(nil), s.tokens...), nil
 }
 
 func (s *fakeStore) RevokeEnrollmentToken(_ context.Context, id string, actorID int, _ time.Time) error {
@@ -50,7 +50,7 @@ func (s *fakeStore) RevokeEnrollmentToken(_ context.Context, id string, actorID 
 			return nil
 		}
 	}
-	return agentgateway.ErrEnrollmentTokenNotFound
+	return resource.ErrEnrollmentTokenNotFound
 }
 
 // router mounts the routes with the principal injected; the real router adds
@@ -82,7 +82,7 @@ func call(e *echo.Echo, method, path, body string) *httptest.ResponseRecorder {
 func TestListAgentsShapeHasNoKeyMaterial(t *testing.T) {
 	now := time.Now()
 	revoked := now.Add(-time.Hour)
-	store := &fakeStore{agents: []agentgateway.Agent{
+	store := &fakeStore{agents: []resource.Agent{
 		{ID: "agent-1", Hostname: "web-01", AgentVersion: "1.2.3", OS: "linux", Architecture: "amd64", Capabilities: []string{"shell.run"},
 			PublicKey: ed25519.PublicKey("PUBLICKEYBYTES"), LeaseID: "LEASEID-SECRET", LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: now, LastSeenAt: now},
 		{ID: "agent-2", Hostname: "web-02", LeaseExpiresAt: now.Add(time.Minute), RevokedAt: &revoked},
@@ -133,7 +133,7 @@ func TestEnrollmentTokenEndpoints(t *testing.T) {
 	switch {
 	case !strings.HasPrefix(response.Token, "mae_") || response.ID != stored.ID:
 		t.Fatalf("response = %+v", response)
-	case stored.Hash != agentgateway.HashEnrollmentToken(response.Token):
+	case stored.Hash != resource.HashEnrollmentToken(response.Token):
 		t.Fatal("the stored hash does not match the returned secret")
 	case response.Hostname != "web-01.example" || response.CreatedBy != 42:
 		t.Fatalf("hostname %q createdBy %d", response.Hostname, response.CreatedBy)
@@ -178,32 +178,32 @@ type fakeKeys struct {
 }
 
 func (f *fakeKeys) PublicKeys() []string { return f.pins }
-func (f *fakeKeys) List(context.Context) ([]agentgateway.SigningKey, error) {
-	return []agentgateway.SigningKey{{ID: "k1", State: agentgateway.SigningKeyActive, PublicKey: make(ed25519.PublicKey, 32), SecretID: "secret-must-not-leak"}}, nil
+func (f *fakeKeys) List(context.Context) ([]resource.SigningKey, error) {
+	return []resource.SigningKey{{ID: "k1", State: resource.SigningKeyActive, PublicKey: make(ed25519.PublicKey, 32), SecretID: "secret-must-not-leak"}}, nil
 }
-func (f *fakeKeys) Stage(_ context.Context, p domain.Principal) (agentgateway.SigningKey, error) {
+func (f *fakeKeys) Stage(_ context.Context, p domain.Principal) (resource.SigningKey, error) {
 	f.calls = append(f.calls, fmt.Sprintf("stage by %d", p.UserID))
 	if f.staged {
-		return agentgateway.SigningKey{}, agentgateway.ErrSigningKeyStaged
+		return resource.SigningKey{}, resource.ErrSigningKeyStaged
 	}
 	f.staged = true
-	return agentgateway.SigningKey{ID: "k2", State: agentgateway.SigningKeyNext, PublicKey: make(ed25519.PublicKey, 32)}, nil
+	return resource.SigningKey{ID: "k2", State: resource.SigningKeyNext, PublicKey: make(ed25519.PublicKey, 32)}, nil
 }
-func (f *fakeKeys) Activate(context.Context, domain.Principal) (agentgateway.SigningKey, error) {
+func (f *fakeKeys) Activate(context.Context, domain.Principal) (resource.SigningKey, error) {
 	f.calls = append(f.calls, "activate")
 	if !f.staged {
-		return agentgateway.SigningKey{}, agentgateway.ErrNoStagedSigningKey
+		return resource.SigningKey{}, resource.ErrNoStagedSigningKey
 	}
 	f.staged = false
-	return agentgateway.SigningKey{ID: "k2", State: agentgateway.SigningKeyActive, PublicKey: make(ed25519.PublicKey, 32)}, nil
+	return resource.SigningKey{ID: "k2", State: resource.SigningKeyActive, PublicKey: make(ed25519.PublicKey, 32)}, nil
 }
-func (f *fakeKeys) Discard(context.Context, domain.Principal) (agentgateway.SigningKey, error) {
+func (f *fakeKeys) Discard(context.Context, domain.Principal) (resource.SigningKey, error) {
 	f.calls = append(f.calls, "discard")
 	if !f.staged {
-		return agentgateway.SigningKey{}, agentgateway.ErrNoStagedSigningKey
+		return resource.SigningKey{}, resource.ErrNoStagedSigningKey
 	}
 	f.staged = false
-	return agentgateway.SigningKey{ID: "k2", State: agentgateway.SigningKeyRetired, PublicKey: make(ed25519.PublicKey, 32)}, nil
+	return resource.SigningKey{ID: "k2", State: resource.SigningKeyRetired, PublicKey: make(ed25519.PublicKey, 32)}, nil
 }
 
 // AUDIT M-3: during a rotation the endpoint announces the next key, and

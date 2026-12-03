@@ -7,11 +7,12 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-func (f *fixture) issue(hostname string, mutate func(*EnrollmentToken)) string {
+func (f *fixture) issue(hostname string, mutate func(*resource.EnrollmentToken)) string {
 	f.t.Helper()
-	secret, token, err := NewEnrollmentToken(hostname, time.Hour, 1, time.Now())
+	secret, token, err := resource.NewEnrollmentToken(hostname, time.Hour, 1, time.Now())
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -50,11 +51,11 @@ func TestPerHostEnrollmentTokens(t *testing.T) {
 	if bound := f.register(key(4), f.issue("WEB-01.", nil), "req-4"); bound.Error != nil {
 		t.Fatalf("a token bound to this host (case and trailing dot ignored) was refused: %+v", bound)
 	}
-	expired := f.issue("", func(token *EnrollmentToken) { token.ExpiresAt = time.Now().Add(-time.Second) })
+	expired := f.issue("", func(token *resource.EnrollmentToken) { token.ExpiresAt = time.Now().Add(-time.Second) })
 	if late := f.register(key(5), expired, "req-5"); !rejected(late) {
 		t.Fatalf("an expired token was accepted: %+v", late)
 	}
-	revokedSecret, revoked, err := NewEnrollmentToken("", time.Hour, 1, time.Now())
+	revokedSecret, revoked, err := resource.NewEnrollmentToken("", time.Hour, 1, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,41 +82,5 @@ func TestNoSharedTokenAcceptsOnlyIssuedTokens(t *testing.T) {
 	}
 	if issued := f.register(key(2), f.issue("", nil), "req-2"); issued.Error != nil {
 		t.Fatalf("an issued token was refused: %+v", issued)
-	}
-}
-
-func TestNewEnrollmentToken(t *testing.T) {
-	now := time.Now()
-	secret, token, err := NewEnrollmentToken(" Web-01.Example. ", 0, 7, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	switch {
-	case !strings.HasPrefix(secret, "mae_") || len(secret) < agentv1.MinEnrollmentToken:
-		t.Fatalf("secret %q", secret)
-	case token.Hash != HashEnrollmentToken(secret) || strings.Contains(token.Hash, secret):
-		t.Fatal("only the hash may be stored")
-	case token.Hostname != "web-01.example" || token.CreatedBy != 7:
-		t.Fatalf("token = %+v", token)
-	case !token.ExpiresAt.Equal(now.UTC().Add(DefaultEnrollmentTokenTTL)):
-		t.Fatalf("expiry %v, want the 1h default", token.ExpiresAt)
-	}
-	other, _, _ := NewEnrollmentToken("", time.Hour, 7, now)
-	if other == secret {
-		t.Fatal("two tokens are equal")
-	}
-	for name, call := range map[string]func() error{
-		"too short":    func() error { _, _, err := NewEnrollmentToken("", 10*time.Second, 7, now); return err },
-		"too long":     func() error { _, _, err := NewEnrollmentToken("", 48*time.Hour, 7, now); return err },
-		"bad hostname": func() error { _, _, err := NewEnrollmentToken("web_01", time.Hour, 7, now); return err },
-		"label too long": func() error {
-			_, _, err := NewEnrollmentToken(strings.Repeat("a", 64)+".example", time.Hour, 7, now)
-			return err
-		},
-		"no issuer": func() error { _, _, err := NewEnrollmentToken("", time.Hour, 0, now); return err },
-	} {
-		if call() == nil {
-			t.Errorf("%s: accepted", name)
-		}
 	}
 }

@@ -9,14 +9,13 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // enrol registers the agent with the given key seed for the host through the
 // real agent store, which binds it (ADR-069 section 2). The bindings the
 // worker reads then come from the store.
-func (e *capabilityEnv) enrol(host *resource.Host, seed byte) agentgateway.Agent {
+func (e *capabilityEnv) enrol(host *resource.Host, seed byte) resource.Agent {
 	e.t.Helper()
 	now := time.Now().UTC()
 	e.enrolments++
@@ -26,7 +25,7 @@ func (e *capabilityEnv) enrol(host *resource.Host, seed byte) agentgateway.Agent
 			e.t.Fatal(err)
 		}
 	}
-	secret, token, err := agentgateway.NewEnrollmentToken("", 0, 1, now)
+	secret, token, err := resource.NewEnrollmentToken("", 0, 1, now)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -35,9 +34,9 @@ func (e *capabilityEnv) enrol(host *resource.Host, seed byte) agentgateway.Agent
 		e.t.Fatal(err)
 	}
 	pub := ed25519.NewKeyFromSeed(append(make([]byte, ed25519.SeedSize-1), seed)).Public().(ed25519.PublicKey)
-	agent, err := e.stores.Agents.RegisterAgent(e.ctx, agentgateway.Agent{ID: fmt.Sprintf("agent-%d", seed), Hostname: "h", PublicKey: pub,
+	agent, err := e.stores.Agents.RegisterAgent(e.ctx, resource.Agent{ID: fmt.Sprintf("agent-%d", seed), Hostname: "h", PublicKey: pub,
 		LeaseID: "lease", LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: now, LastSeenAt: now}, fmt.Sprintf("req-%d", e.enrolments),
-		agentgateway.Enrollment{TokenHash: agentgateway.HashEnrollmentToken(secret), Hostname: "h"})
+		resource.Enrollment{TokenHash: resource.HashEnrollmentToken(secret), Hostname: "h"})
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -47,16 +46,16 @@ func (e *capabilityEnv) enrol(host *resource.Host, seed byte) agentgateway.Agent
 // storeBindings reads bindings from the agent store.
 type storeBindings struct{ e *capabilityEnv }
 
-func (b storeBindings) HostAgent(ctx context.Context, workspaceID int, hostID string) (*agentgateway.Agent, error) {
+func (b storeBindings) HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error) {
 	return b.e.stores.Agents.HostAgent(ctx, workspaceID, hostID)
 }
 
 func TestResultAfterTheBindingChangedIsRefused(t *testing.T) {
 	t.Parallel()
-	for name, change := range map[string]func(*capabilityEnv, *resource.Host, agentgateway.Agent){
-		"rebound":           func(e *capabilityEnv, h *resource.Host, _ agentgateway.Agent) { e.enrol(h, 2) },
-		"same key enrolled": func(e *capabilityEnv, h *resource.Host, _ agentgateway.Agent) { e.enrol(h, 1) },
-		"revoked": func(e *capabilityEnv, _ *resource.Host, a agentgateway.Agent) {
+	for name, change := range map[string]func(*capabilityEnv, *resource.Host, resource.Agent){
+		"rebound":           func(e *capabilityEnv, h *resource.Host, _ resource.Agent) { e.enrol(h, 2) },
+		"same key enrolled": func(e *capabilityEnv, h *resource.Host, _ resource.Agent) { e.enrol(h, 1) },
+		"revoked": func(e *capabilityEnv, _ *resource.Host, a resource.Agent) {
 			if err := e.stores.Agents.RevokeAgent(e.ctx, a.ID, time.Now()); err != nil {
 				e.t.Fatal(err)
 			}

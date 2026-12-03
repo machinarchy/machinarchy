@@ -19,13 +19,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
-
 	_ "github.com/jackc/pgx/v5/stdlib"
+	_ "modernc.org/sqlite"
+
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store"
-	_ "modernc.org/sqlite"
 )
 
 // The contract suite runs every behavior the application relies on against each
@@ -856,14 +855,14 @@ func testAgents(t *testing.T, f *fixture) {
 	agentKey := func(seed byte) ed25519.PublicKey {
 		return ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32)).Public().(ed25519.PublicKey)
 	}
-	newAgent := func(id string, seed byte) agentgateway.Agent {
-		return agentgateway.Agent{ID: id, Hostname: "web-01", AgentVersion: "1.0.0", OS: "linux", Architecture: "amd64",
+	newAgent := func(id string, seed byte) resource.Agent {
+		return resource.Agent{ID: id, Hostname: "web-01", AgentVersion: "1.0.0", OS: "linux", Architecture: "amd64",
 			Capabilities: []string{"runtime.info"}, PublicKey: agentKey(seed), LeaseID: "lease-1", LeaseExpiresAt: now.Add(time.Minute),
 			RegisteredAt: now, LastSeenAt: now}
 	}
-	issue := func(hostname string, ttl time.Duration) (string, agentgateway.EnrollmentToken) {
+	issue := func(hostname string, ttl time.Duration) (string, resource.EnrollmentToken) {
 		t.Helper()
-		secret, token, err := agentgateway.NewEnrollmentToken(hostname, ttl, owner.ID, now)
+		secret, token, err := resource.NewEnrollmentToken(hostname, ttl, owner.ID, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -872,8 +871,8 @@ func testAgents(t *testing.T, f *fixture) {
 		}
 		return secret, token
 	}
-	withToken := func(secret, hostname string) agentgateway.Enrollment {
-		return agentgateway.Enrollment{TokenHash: agentgateway.HashEnrollmentToken(secret), Hostname: hostname}
+	withToken := func(secret, hostname string) resource.Enrollment {
+		return resource.Enrollment{TokenHash: resource.HashEnrollmentToken(secret), Hostname: hostname}
 	}
 
 	// A per-host token enrols one agent; a retry needs no new token.
@@ -885,11 +884,11 @@ func testAgents(t *testing.T, f *fixture) {
 	}
 	retry := agent
 	retry.ID = "agent-2"
-	again, err := f.stores.Agents.RegisterAgent(ctx, retry, "req-1", agentgateway.Enrollment{})
+	again, err := f.stores.Agents.RegisterAgent(ctx, retry, "req-1", resource.Enrollment{})
 	if err != nil || again.ID != first.ID {
 		t.Fatalf("retried registration = %+v, %v; want the first agent", again, err)
 	}
-	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-x", 8), "req-x", withToken(secret, "web-01")); !errors.Is(err, agentgateway.ErrEnrollmentRejected) {
+	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-x", 8), "req-x", withToken(secret, "web-01")); !errors.Is(err, resource.ErrEnrollmentRejected) {
 		t.Fatalf("a used token enrolled another agent: %v", err)
 	}
 	tokens, err := f.stores.Agents.ListEnrollmentTokens(ctx)
@@ -900,7 +899,7 @@ func testAgents(t *testing.T, f *fixture) {
 	// Hostname binding, expiry and revocation; a refused registration
 	// leaves the token unused.
 	bound, _ := issue("db-01.example", time.Hour)
-	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-x", 8), "req-x", withToken(bound, "web-01")); !errors.Is(err, agentgateway.ErrEnrollmentRejected) {
+	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-x", 8), "req-x", withToken(bound, "web-01")); !errors.Is(err, resource.ErrEnrollmentRejected) {
 		t.Fatalf("a token bound to another host was accepted: %v", err)
 	}
 	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-db", 8), "req-db", withToken(bound, "DB-01.example.")); err != nil {
@@ -909,26 +908,26 @@ func testAgents(t *testing.T, f *fixture) {
 	expired, _ := issue("", time.Minute)
 	lateAgent := newAgent("agent-late", 9)
 	lateAgent.RegisteredAt = now.Add(2 * time.Minute)
-	if _, err := f.stores.Agents.RegisterAgent(ctx, lateAgent, "req-late", withToken(expired, "web-01")); !errors.Is(err, agentgateway.ErrEnrollmentRejected) {
+	if _, err := f.stores.Agents.RegisterAgent(ctx, lateAgent, "req-late", withToken(expired, "web-01")); !errors.Is(err, resource.ErrEnrollmentRejected) {
 		t.Fatalf("an expired token was accepted: %v", err)
 	}
 	revokedSecret, revoked := issue("", time.Hour)
 	if err := f.stores.Agents.RevokeEnrollmentToken(ctx, revoked.ID, owner.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Agents.RevokeEnrollmentToken(ctx, revoked.ID, owner.ID, now); !errors.Is(err, agentgateway.ErrEnrollmentTokenNotFound) {
+	if err := f.stores.Agents.RevokeEnrollmentToken(ctx, revoked.ID, owner.ID, now); !errors.Is(err, resource.ErrEnrollmentTokenNotFound) {
 		t.Fatalf("revoking twice = %v", err)
 	}
-	if err := f.stores.Agents.RevokeEnrollmentToken(ctx, token.ID, owner.ID, now); !errors.Is(err, agentgateway.ErrEnrollmentTokenNotFound) {
+	if err := f.stores.Agents.RevokeEnrollmentToken(ctx, token.ID, owner.ID, now); !errors.Is(err, resource.ErrEnrollmentTokenNotFound) {
 		t.Fatalf("revoking a used token = %v", err)
 	}
-	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-x", 10), "req-r", withToken(revokedSecret, "web-01")); !errors.Is(err, agentgateway.ErrEnrollmentRejected) {
+	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-x", 10), "req-r", withToken(revokedSecret, "web-01")); !errors.Is(err, resource.ErrEnrollmentRejected) {
 		t.Fatalf("a revoked token was accepted: %v", err)
 	}
-	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-x", 10), "req-n", agentgateway.Enrollment{}); !errors.Is(err, agentgateway.ErrEnrollmentRejected) {
+	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-x", 10), "req-n", resource.Enrollment{}); !errors.Is(err, resource.ErrEnrollmentRejected) {
 		t.Fatalf("a registration without an enrolment was accepted: %v", err)
 	}
-	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-shared", 11), "req-s", agentgateway.Enrollment{Shared: true}); err != nil {
+	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-shared", 11), "req-s", resource.Enrollment{Shared: true}); err != nil {
 		t.Fatalf("the shared development token was refused: %v", err)
 	}
 
@@ -943,17 +942,17 @@ func testAgents(t *testing.T, f *fixture) {
 	if renewed, err := f.stores.Agents.GetAgent(ctx, "agent-1"); err != nil || got.ClientCert || !renewed.ClientCert {
 		t.Fatalf("client certificate use = %v then %+v, %v", got.ClientCert, renewed, err)
 	}
-	if err := f.stores.Agents.RenewAgentLease(ctx, "ghost", "lease-x", later, later, false); !errors.Is(err, agentgateway.ErrAgentNotFound) {
+	if err := f.stores.Agents.RenewAgentLease(ctx, "ghost", "lease-x", later, later, false); !errors.Is(err, resource.ErrAgentNotFound) {
 		t.Fatalf("renew unknown agent = %v", err)
 	}
 	if err := f.stores.Agents.RevokeAgent(ctx, "agent-1", later); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-3", later, later, false); !errors.Is(err, agentgateway.ErrAgentRevoked) {
+	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-3", later, later, false); !errors.Is(err, resource.ErrAgentRevoked) {
 		t.Fatalf("renew revoked agent = %v", err)
 	}
 	fresh, _ := issue("", time.Hour)
-	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-3", 7), "req-2", withToken(fresh, "web-01")); !errors.Is(err, agentgateway.ErrAgentRevoked) {
+	if _, err := f.stores.Agents.RegisterAgent(ctx, newAgent("agent-3", 7), "req-2", withToken(fresh, "web-01")); !errors.Is(err, resource.ErrAgentRevoked) {
 		t.Fatalf("re-registering a revoked key = %v, want ErrAgentRevoked", err)
 	}
 	list, err := f.stores.Agents.ListAgents(ctx)

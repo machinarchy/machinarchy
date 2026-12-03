@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
@@ -33,7 +32,7 @@ type HostReconciler struct {
 
 // AgentBindings finds the agent bound to a managed host (ADR-057).
 type AgentBindings interface {
-	HostAgent(ctx context.Context, workspaceID int, hostID string) (*agentgateway.Agent, error)
+	HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error)
 }
 
 // WithAgentBindings lets agent-connector Hosts report whether their agent
@@ -169,7 +168,7 @@ func (r *HostReconciler) reconcileAgentHost(ctx context.Context, host *resource.
 	}
 	agent, err := r.agents.HostAgent(ctx, host.Metadata.WorkspaceID, string(host.Metadata.ID))
 	switch {
-	case errors.Is(err, agentgateway.ErrHostNotBound):
+	case errors.Is(err, resource.ErrHostNotBound):
 		conditions[0].Reason = "AgentNotEnrolled"
 		conditions[0].Message = "no agent is bound to this host; issue an enrolment token with hostId " + string(host.Metadata.ID)
 		conditions[1].Status, conditions[1].Reason = resource.ConditionUnknown, "AgentNotEnrolled"

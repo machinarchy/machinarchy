@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
@@ -42,7 +41,7 @@ const DefaultRefreshInterval = 5 * time.Second
 
 // Manager owns the signing keys of one controller process.
 type Manager struct {
-	store   agentgateway.SigningKeyStore
+	store   resource.SigningKeyStore
 	secrets SecretStore
 	logger  *slog.Logger
 	now     func() time.Time
@@ -57,7 +56,7 @@ type Manager struct {
 }
 
 // New creates a Manager. Call Ensure before using Signer.
-func New(store agentgateway.SigningKeyStore, secretStore SecretStore, logger *slog.Logger) (*Manager, error) {
+func New(store resource.SigningKeyStore, secretStore SecretStore, logger *slog.Logger) (*Manager, error) {
 	if store == nil || secretStore == nil {
 		return nil, errors.New("agent key manager requires a signing key store and the Secret Store")
 	}
@@ -71,7 +70,7 @@ func New(store agentgateway.SigningKeyStore, secretStore SecretStore, logger *sl
 // replica, AUDIT/20 F20-02): it serves the public keys agents pin and stages,
 // activates and discards keys, but never loads a private key. Its Signer
 // must not be used.
-func NewPublicOnly(store agentgateway.SigningKeyStore, secretStore SecretStore, logger *slog.Logger) (*Manager, error) {
+func NewPublicOnly(store resource.SigningKeyStore, secretStore SecretStore, logger *slog.Logger) (*Manager, error) {
 	m, err := New(store, secretStore, logger)
 	if err != nil {
 		return nil, err
@@ -89,22 +88,22 @@ func (m *Manager) Ensure(ctx context.Context, importSeed []byte) error {
 	if err != nil {
 		return err
 	}
-	active := find(keys, agentgateway.SigningKeyActive)
+	active := find(keys, resource.SigningKeyActive)
 	switch {
 	case active != nil && importSeed != nil:
 		if !active.PublicKey.Equal(ed25519.NewKeyFromSeed(importSeed).Public()) {
 			m.logger.Warn("MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE differs from the active signing key in the Secret Store and is ignored; remove the setting")
 		}
 	case active == nil:
-		origin, seed := agentgateway.SigningKeyImported, importSeed
+		origin, seed := resource.SigningKeyImported, importSeed
 		if seed == nil {
-			origin = agentgateway.SigningKeyGenerated
+			origin = resource.SigningKeyGenerated
 			if seed, err = newSeed(); err != nil {
 				return err
 			}
 		}
-		err := m.create(ctx, seed, agentgateway.SigningKeyActive, origin, domain.Principal{})
-		if err != nil && !errors.Is(err, agentgateway.ErrActiveSigningKeyExists) { // another replica won the race
+		err := m.create(ctx, seed, resource.SigningKeyActive, origin, domain.Principal{})
+		if err != nil && !errors.Is(err, resource.ErrActiveSigningKeyExists) { // another replica won the race
 			return err
 		}
 		if err == nil {
@@ -122,9 +121,9 @@ func (m *Manager) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	active := find(keys, agentgateway.SigningKeyActive)
+	active := find(keys, resource.SigningKeyActive)
 	if active == nil {
-		return agentgateway.ErrNoActiveSigningKey
+		return resource.ErrNoActiveSigningKey
 	}
 	if active.ID != m.activeID && !m.publicOnly {
 		seed, err := m.secrets.ResolveSystem(ctx, secrets.Ref{ID: active.SecretID, Version: active.SecretVersion}, secrets.PurposeAgentSigning)
@@ -147,7 +146,7 @@ func (m *Manager) Refresh(ctx context.Context) error {
 		m.activeID = active.ID
 	}
 	pins := []string{agentv1.EncodePublicKey(active.PublicKey)}
-	if next := find(keys, agentgateway.SigningKeyNext); next != nil {
+	if next := find(keys, resource.SigningKeyNext); next != nil {
 		pins = append(pins, agentv1.EncodePublicKey(next.PublicKey))
 	}
 	m.pins.Store(&pins)
@@ -168,7 +167,7 @@ func (m *Manager) Run(ctx context.Context, interval time.Duration) {
 			return
 		case <-ticker.C:
 			err := m.Refresh(ctx)
-			if m.publicOnly && errors.Is(err, agentgateway.ErrNoActiveSigningKey) {
+			if m.publicOnly && errors.Is(err, resource.ErrNoActiveSigningKey) {
 				continue // no gateway has created a key yet: agents are not in use
 			}
 			if err != nil && ctx.Err() == nil {
@@ -211,7 +210,7 @@ func (s signer) Public() crypto.PublicKey {
 func (s signer) Sign(r io.Reader, message []byte, opts crypto.SignerOpts) ([]byte, error) {
 	key := s.key()
 	if key == nil {
-		return nil, agentgateway.ErrNoActiveSigningKey
+		return nil, resource.ErrNoActiveSigningKey
 	}
 	return key.Sign(r, message, opts)
 }
@@ -225,38 +224,38 @@ func (s signer) Snapshot() crypto.Signer {
 }
 
 // List returns the keys for the owner API.
-func (m *Manager) List(ctx context.Context) ([]agentgateway.SigningKey, error) {
+func (m *Manager) List(ctx context.Context) ([]resource.SigningKey, error) {
 	return m.store.ListSigningKeys(ctx)
 }
 
 // Stage generates a next key and announces it.
-func (m *Manager) Stage(ctx context.Context, actor domain.Principal) (agentgateway.SigningKey, error) {
+func (m *Manager) Stage(ctx context.Context, actor domain.Principal) (resource.SigningKey, error) {
 	keys, err := m.store.ListSigningKeys(ctx)
 	if err != nil {
-		return agentgateway.SigningKey{}, err
+		return resource.SigningKey{}, err
 	}
-	if find(keys, agentgateway.SigningKeyNext) != nil {
-		return agentgateway.SigningKey{}, agentgateway.ErrSigningKeyStaged
+	if find(keys, resource.SigningKeyNext) != nil {
+		return resource.SigningKey{}, resource.ErrSigningKeyStaged
 	}
 	seed, err := newSeed()
 	if err != nil {
-		return agentgateway.SigningKey{}, err
+		return resource.SigningKey{}, err
 	}
-	if err := m.create(ctx, seed, agentgateway.SigningKeyNext, agentgateway.SigningKeyGenerated, actor); err != nil {
-		return agentgateway.SigningKey{}, err
+	if err := m.create(ctx, seed, resource.SigningKeyNext, resource.SigningKeyGenerated, actor); err != nil {
+		return resource.SigningKey{}, err
 	}
 	if err := m.Refresh(ctx); err != nil {
-		return agentgateway.SigningKey{}, err
+		return resource.SigningKey{}, err
 	}
 	keys, err = m.store.ListSigningKeys(ctx)
 	if err != nil {
-		return agentgateway.SigningKey{}, err
+		return resource.SigningKey{}, err
 	}
-	return *find(keys, agentgateway.SigningKeyNext), nil
+	return *find(keys, resource.SigningKeyNext), nil
 }
 
 // Activate makes the next key the signing key; the active key retires.
-func (m *Manager) Activate(ctx context.Context, actor domain.Principal) (agentgateway.SigningKey, error) {
+func (m *Manager) Activate(ctx context.Context, actor domain.Principal) (resource.SigningKey, error) {
 	key, err := m.store.ActivateSigningKey(ctx, actor, m.now())
 	if err != nil {
 		return key, err
@@ -265,7 +264,7 @@ func (m *Manager) Activate(ctx context.Context, actor domain.Principal) (agentga
 }
 
 // Discard drops the next key without using it.
-func (m *Manager) Discard(ctx context.Context, actor domain.Principal) (agentgateway.SigningKey, error) {
+func (m *Manager) Discard(ctx context.Context, actor domain.Principal) (resource.SigningKey, error) {
 	key, err := m.store.DiscardSigningKey(ctx, actor, m.now())
 	if err != nil {
 		return key, err
@@ -274,7 +273,7 @@ func (m *Manager) Discard(ctx context.Context, actor domain.Principal) (agentgat
 }
 
 // create stores the seed as a system secret, then records the key.
-func (m *Manager) create(ctx context.Context, seed []byte, state agentgateway.SigningKeyState, origin agentgateway.SigningKeyOrigin, actor domain.Principal) error {
+func (m *Manager) create(ctx context.Context, seed []byte, state resource.SigningKeyState, origin resource.SigningKeyOrigin, actor domain.Principal) error {
 	id, err := resource.NewResourceID()
 	if err != nil {
 		return err
@@ -284,7 +283,7 @@ func (m *Manager) create(ctx context.Context, seed []byte, state agentgateway.Si
 	if err != nil {
 		return fmt.Errorf("store agent signing key: %w", err)
 	}
-	err = m.store.CreateSigningKey(ctx, agentgateway.SigningKey{
+	err = m.store.CreateSigningKey(ctx, resource.SigningKey{
 		ID: string(id), State: state, PublicKey: ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey),
 		SecretID: ref.ID, SecretVersion: ref.Version, Origin: origin, CreatedBy: actor.UserID, CreatedAt: m.now().UTC(),
 	}, actor)
@@ -310,7 +309,7 @@ func newSeed() ([]byte, error) {
 	return seed, nil
 }
 
-func find(keys []agentgateway.SigningKey, state agentgateway.SigningKeyState) *agentgateway.SigningKey {
+func find(keys []resource.SigningKey, state resource.SigningKeyState) *resource.SigningKey {
 	for i := range keys {
 		if keys[i].State == state {
 			return &keys[i]

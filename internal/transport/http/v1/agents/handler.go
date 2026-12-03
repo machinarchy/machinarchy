@@ -9,9 +9,10 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
+	"github.com/machinarchy/machinarchy/internal/broker"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
@@ -21,8 +22,8 @@ import (
 // Lister reads enrolled agents and manages enrolment tokens (the store,
 // available in every process).
 type Lister interface {
-	ListAgents(ctx context.Context) ([]agentgateway.Agent, error)
-	agentgateway.TokenStore
+	ListAgents(ctx context.Context) ([]resource.Agent, error)
+	resource.EnrollmentTokenStore
 }
 
 // Gateway revokes agents; it is nil in processes that
@@ -36,10 +37,10 @@ type Gateway interface {
 type SigningKeys interface {
 	// PublicKeys are the keys agents must pin: active, then next.
 	PublicKeys() []string
-	List(ctx context.Context) ([]agentgateway.SigningKey, error)
-	Stage(ctx context.Context, actor domain.Principal) (agentgateway.SigningKey, error)
-	Activate(ctx context.Context, actor domain.Principal) (agentgateway.SigningKey, error)
-	Discard(ctx context.Context, actor domain.Principal) (agentgateway.SigningKey, error)
+	List(ctx context.Context) ([]resource.SigningKey, error)
+	Stage(ctx context.Context, actor domain.Principal) (resource.SigningKey, error)
+	Activate(ctx context.Context, actor domain.Principal) (resource.SigningKey, error)
+	Discard(ctx context.Context, actor domain.Principal) (resource.SigningKey, error)
 }
 
 type Handler struct {
@@ -79,7 +80,7 @@ type tokenView struct {
 	RevokedAt   *time.Time `json:"revokedAt,omitempty"`
 }
 
-func viewToken(token agentgateway.EnrollmentToken) tokenView {
+func viewToken(token resource.EnrollmentToken) tokenView {
 	return tokenView{ID: token.ID, Hostname: token.Hostname, HostID: token.HostID, CreatedBy: token.CreatedBy, CreatedAt: token.CreatedAt,
 		ExpiresAt: token.ExpiresAt, UsedAt: token.UsedAt, UsedByAgent: token.UsedByAgent, RevokedAt: token.RevokedAt}
 }
@@ -123,7 +124,7 @@ func (h *Handler) CreateToken(c echo.Context) error {
 	if request.TTLSeconds < 0 {
 		return httperr.BadRequest(c, "ttlSeconds must be positive")
 	}
-	secret, token, err := agentgateway.NewEnrollmentToken(request.Hostname, time.Duration(request.TTLSeconds)*time.Second, principal.UserID, time.Now())
+	secret, token, err := resource.NewEnrollmentToken(request.Hostname, time.Duration(request.TTLSeconds)*time.Second, principal.UserID, time.Now())
 	if err != nil {
 		return httperr.BadRequest(c, err.Error())
 	}
@@ -177,7 +178,7 @@ func (h *Handler) RevokeToken(c echo.Context) error {
 		return httperr.Unauthorized(c)
 	}
 	if err := h.lister.RevokeEnrollmentToken(c.Request().Context(), c.Param("id"), principal.UserID, time.Now().UTC()); err != nil {
-		if errors.Is(err, agentgateway.ErrEnrollmentTokenNotFound) {
+		if errors.Is(err, resource.ErrEnrollmentTokenNotFound) {
 			return httperr.Status(c, http.StatusNotFound, "no unused enrolment token with this ID")
 		}
 		return respondError(c, err)
@@ -293,8 +294,8 @@ func (h *Handler) Revoke(c echo.Context) error {
 }
 
 var errorMappings = []httperr.Mapping{
-	httperr.Map(agentgateway.ErrAgentNotFound, http.StatusNotFound, "agent not found"),
-	httperr.Map(agentgateway.ErrUnavailable, http.StatusServiceUnavailable, ""),
+	httperr.Map(resource.ErrAgentNotFound, http.StatusNotFound, "agent not found"),
+	httperr.Map(broker.ErrUnavailable, http.StatusServiceUnavailable, ""),
 	httperr.Map(context.DeadlineExceeded, http.StatusGatewayTimeout, "the agent did not answer in time"),
 }
 
@@ -316,7 +317,7 @@ type signingKeyView struct {
 	RetiredAt   *time.Time `json:"retiredAt,omitempty"`
 }
 
-func viewSigningKey(key agentgateway.SigningKey) signingKeyView {
+func viewSigningKey(key resource.SigningKey) signingKeyView {
 	return signingKeyView{ID: key.ID, State: string(key.State), PublicKey: agentv1.EncodePublicKey(key.PublicKey),
 		Origin: string(key.Origin), CreatedBy: key.CreatedBy, CreatedAt: key.CreatedAt, ActivatedAt: key.ActivatedAt, RetiredAt: key.RetiredAt}
 }
@@ -326,7 +327,7 @@ type SigningKeysResponse struct {
 	Items []signingKeyView `json:"items"`
 }
 
-func (h *Handler) signingKeyAction(c echo.Context, act func(context.Context, domain.Principal) (agentgateway.SigningKey, error), status int) error {
+func (h *Handler) signingKeyAction(c echo.Context, act func(context.Context, domain.Principal) (resource.SigningKey, error), status int) error {
 	if h.keys == nil {
 		return httperr.Status(c, http.StatusServiceUnavailable, "the agent gateway is not configured")
 	}
@@ -336,9 +337,9 @@ func (h *Handler) signingKeyAction(c echo.Context, act func(context.Context, dom
 	}
 	key, err := act(c.Request().Context(), principal)
 	switch {
-	case errors.Is(err, agentgateway.ErrSigningKeyStaged):
+	case errors.Is(err, resource.ErrSigningKeyStaged):
 		return httperr.Status(c, http.StatusConflict, "a next signing key is already staged; activate or discard it first")
-	case errors.Is(err, agentgateway.ErrNoStagedSigningKey):
+	case errors.Is(err, resource.ErrNoStagedSigningKey):
 		return httperr.Status(c, http.StatusConflict, "no next signing key is staged")
 	case err != nil:
 		return respondError(c, err)
@@ -385,7 +386,7 @@ func (h *Handler) ListSigningKeys(c echo.Context) error {
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/agents/signing-keys/next [post]
 func (h *Handler) StageSigningKey(c echo.Context) error {
-	return h.signingKeyAction(c, func(ctx context.Context, p domain.Principal) (agentgateway.SigningKey, error) {
+	return h.signingKeyAction(c, func(ctx context.Context, p domain.Principal) (resource.SigningKey, error) {
 		return h.keys.Stage(ctx, p)
 	}, http.StatusCreated)
 }
@@ -403,7 +404,7 @@ func (h *Handler) StageSigningKey(c echo.Context) error {
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/agents/signing-keys/next/activate [post]
 func (h *Handler) ActivateSigningKey(c echo.Context) error {
-	return h.signingKeyAction(c, func(ctx context.Context, p domain.Principal) (agentgateway.SigningKey, error) {
+	return h.signingKeyAction(c, func(ctx context.Context, p domain.Principal) (resource.SigningKey, error) {
 		return h.keys.Activate(ctx, p)
 	}, http.StatusOK)
 }
@@ -420,7 +421,7 @@ func (h *Handler) ActivateSigningKey(c echo.Context) error {
 // @Failure 503 {object} httperr.Body
 // @Router /api/v1/agents/signing-keys/next [delete]
 func (h *Handler) DiscardSigningKey(c echo.Context) error {
-	return h.signingKeyAction(c, func(ctx context.Context, p domain.Principal) (agentgateway.SigningKey, error) {
+	return h.signingKeyAction(c, func(ctx context.Context, p domain.Principal) (resource.SigningKey, error) {
 		return h.keys.Discard(ctx, p)
 	}, http.StatusOK)
 }

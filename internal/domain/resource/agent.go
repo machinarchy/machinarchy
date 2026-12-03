@@ -1,10 +1,4 @@
-// Package agentgateway is the controller side of protocol/agentv1: it enrols
-// host agents, renews their leases, sends signed capability commands over
-// JetStream and verifies their results (AUDIT/04 M-1 to M-8).
-//
-// It is deliberately minimal: one shared enrollment token, synchronous
-// capability calls, and no Operation integration yet (M-9).
-package agentgateway
+package resource
 
 import (
 	"context"
@@ -46,14 +40,14 @@ var (
 	ErrAgentRevoked  = errors.New("agent has been revoked")
 )
 
-// Store persists agents. RegisterAgent looks agents up by public key:
+// AgentStore persists agents. RegisterAgent looks agents up by public key:
 //   - a retry (same key and requestID) returns the existing agent and needs
 //     no new enrolment;
 //   - anything else must consume a valid enrollment (ErrEnrollmentRejected
 //     otherwise) in the same transaction: a known key enrolling again gets
 //     the existing agent, a new key a new one;
 //   - a revoked key gets ErrAgentRevoked.
-type Store interface {
+type AgentStore interface {
 	RegisterAgent(ctx context.Context, agent Agent, requestID string, enrollment Enrollment) (Agent, error)
 	GetAgent(ctx context.Context, id string) (*Agent, error)
 	RenewAgentLease(ctx context.Context, id, leaseID string, expiresAt, now time.Time, clientCert bool) error

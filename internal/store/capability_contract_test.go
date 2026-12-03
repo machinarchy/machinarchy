@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
@@ -47,9 +46,9 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 	}
 
 	// Enrolment with a per-host token binds the agent to that host.
-	enrol := func(host *resource.Host, seed byte, request string) agentgateway.Agent {
+	enrol := func(host *resource.Host, seed byte, request string) resource.Agent {
 		t.Helper()
-		secret, token, err := agentgateway.NewEnrollmentToken("", 0, owner.ID, now)
+		secret, token, err := resource.NewEnrollmentToken("", 0, owner.ID, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -58,15 +57,15 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 			t.Fatal(err)
 		}
 		pub := ed25519.NewKeyFromSeed(append(make([]byte, ed25519.SeedSize-1), seed)).Public().(ed25519.PublicKey)
-		agent, err := f.stores.Agents.RegisterAgent(ctx, agentgateway.Agent{ID: fmt.Sprintf("agent-%d", seed), Hostname: "h", PublicKey: pub,
+		agent, err := f.stores.Agents.RegisterAgent(ctx, resource.Agent{ID: fmt.Sprintf("agent-%d", seed), Hostname: "h", PublicKey: pub,
 			LeaseID: "lease", LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: time.Now().UTC(), LastSeenAt: now}, request,
-			agentgateway.Enrollment{TokenHash: agentgateway.HashEnrollmentToken(secret), Hostname: "h"})
+			resource.Enrollment{TokenHash: resource.HashEnrollmentToken(secret), Hostname: "h"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return agent
 	}
-	if _, err := f.stores.Agents.HostAgent(ctx, ws, string(hosts[0].Metadata.ID)); !errors.Is(err, agentgateway.ErrHostNotBound) {
+	if _, err := f.stores.Agents.HostAgent(ctx, ws, string(hosts[0].Metadata.ID)); !errors.Is(err, resource.ErrHostNotBound) {
 		t.Fatalf("unbound host = %v", err)
 	}
 	// Binding and revocation queue the host for reconciliation, so its Ready
@@ -103,11 +102,11 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 	if got := hostEvents(hosts[1]); got != beforeRevoke+1 {
 		t.Fatalf("revoking the agent queued %d reconcile events for its host, want 1", got-beforeRevoke)
 	}
-	if _, err := f.stores.Agents.HostAgent(ctx, ws, string(hosts[1].Metadata.ID)); !errors.Is(err, agentgateway.ErrHostNotBound) {
+	if _, err := f.stores.Agents.HostAgent(ctx, ws, string(hosts[1].Metadata.ID)); !errors.Is(err, resource.ErrHostNotBound) {
 		t.Fatalf("host of a revoked agent = %v", err)
 	}
 	// A token for a host that does not exist is refused.
-	_, ghost, _ := agentgateway.NewEnrollmentToken("", 0, owner.ID, now)
+	_, ghost, _ := resource.NewEnrollmentToken("", 0, owner.ID, now)
 	ghost.HostID = "00000000-0000-4000-8000-000000000000"
 	if err := f.stores.Agents.CreateEnrollmentToken(ctx, ghost); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("token for an unknown host = %v", err)
@@ -274,7 +273,7 @@ func testHostRecheck(t *testing.T, f *fixture) {
 // ADR-069 section 2: a result is stored only under the binding its command was
 // issued under; a rebind racing the result never lets stale output through.
 func testBindingEpoch(t *testing.T, f *fixture, capabilities resource.CapabilityRepository, base resource.AgentCommand,
-	agent agentgateway.Agent, host *resource.Host, enrol func(*resource.Host, byte, string) agentgateway.Agent) {
+	agent resource.Agent, host *resource.Host, enrol func(*resource.Host, byte, string) resource.Agent) {
 	t.Helper()
 	ctx := context.Background()
 	bound, err := f.stores.Agents.HostAgent(ctx, base.WorkspaceID, string(host.Metadata.ID))

@@ -8,6 +8,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/broker"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // This file is the surface the agent-facing transport (internal/agentgateway/
@@ -34,7 +35,7 @@ func (g *Gateway) Renew(ctx context.Context, data []byte, cert ClientCert) ([]by
 
 // liveAgent returns the agent when it is enrolled, not revoked and holds an
 // unexpired lease.
-func (g *Gateway) liveAgent(ctx context.Context, agentID string) (*Agent, error) {
+func (g *Gateway) liveAgent(ctx context.Context, agentID string) (*resource.Agent, error) {
 	agent, err := g.store.GetAgent(ctx, agentID)
 	if err != nil || agent.RevokedAt != nil || !time.Now().Before(agent.LeaseExpiresAt) {
 		return nil, ErrNotAuthorized

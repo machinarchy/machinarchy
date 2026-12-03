@@ -13,9 +13,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
+
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/agentkeys"
-	"github.com/prometheus/client_golang/prometheus"
+
+	"golang.org/x/time/rate"
 
 	"github.com/machinarchy/machinarchy/internal/auditanchor/job"
 	"github.com/machinarchy/machinarchy/internal/config"
@@ -37,7 +40,6 @@ import (
 	httpv1 "github.com/machinarchy/machinarchy/internal/transport/http/v1"
 	secretapi "github.com/machinarchy/machinarchy/internal/transport/http/v1/secret"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
-	"golang.org/x/time/rate"
 )
 
 // Runtime owns the process-local database connections.
@@ -208,7 +210,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 		if agentKeys, err = agentkeys.NewPublicOnly(stores.Agents, secretService, slog.Default()); err != nil {
 			return nil, errors.Join(err, wrapCloseError("close datastore after agent key failure", stores.Close()))
 		}
-		if err := agentKeys.Refresh(ctx); err != nil && !errors.Is(err, agentgateway.ErrNoActiveSigningKey) {
+		if err := agentKeys.Refresh(ctx); err != nil && !errors.Is(err, resource.ErrNoActiveSigningKey) {
 			slog.Warn("agent signing keys not loaded yet", "error", err)
 		}
 	}
