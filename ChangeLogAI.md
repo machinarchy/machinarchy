@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-03 — Propose named host groups design (Phase 30.1)
+
+- **Proposed, not implemented:** `docs/adr/ADR-071-named-host-groups.md` and its index row: saved selectors with included groups, union membership, a `groups` field on target rules, `run --group`, cycle, delete and size rules, and a guard against older servers ignoring `groups`.
+- **Checks:** `go test ./docs/...` (no test files) and `make fmt`. Docs only; no other tests, security checks or CI.
+
 ## 2026-12-03 — Merge `origin/main` into `ai/p29-more-facts` (Phase 29.7, local part)
 
 - **Merged:** `origin/main` 65b7c7f (#47–#50, release 0.2.2). It brings the SSH cancellation fix, the client-certificate stream test fix and the release files; the branch already had the rest of #47.
