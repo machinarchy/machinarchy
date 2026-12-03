@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
@@ -24,11 +23,11 @@ func (p agentProfiles) GetAccessProfileRevision(context.Context, int, resource.I
 }
 
 type agentBinding struct {
-	agent *agentgateway.Agent
+	agent *resource.Agent
 	err   error
 }
 
-func (b agentBinding) HostAgent(context.Context, int, string) (*agentgateway.Agent, error) {
+func (b agentBinding) HostAgent(context.Context, int, string) (*resource.Agent, error) {
 	return b.agent, b.err
 }
 
@@ -63,11 +62,11 @@ func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 		reachable resource.ConditionStatus
 	}{
 		{"gateway disabled", nil, resource.ConditionFalse, "AgentGatewayDisabled", resource.ConditionUnknown},
-		{"not enrolled", &agentBinding{err: agentgateway.ErrHostNotBound}, resource.ConditionFalse, "AgentNotEnrolled", resource.ConditionUnknown},
+		{"not enrolled", &agentBinding{err: resource.ErrHostNotBound}, resource.ConditionFalse, "AgentNotEnrolled", resource.ConditionUnknown},
 		{"store error", &agentBinding{err: errors.New("database is locked")}, resource.ConditionFalse, "AgentBindingUnavailable", resource.ConditionFalse},
-		{"lease expired", &agentBinding{agent: &agentgateway.Agent{ID: "a1", LeaseExpiresAt: now.Add(-time.Second)}}, resource.ConditionFalse, "AgentDisconnected", resource.ConditionFalse},
-		{"revoked", &agentBinding{agent: &agentgateway.Agent{ID: "a1", LeaseExpiresAt: now.Add(time.Hour), RevokedAt: &revoked}}, resource.ConditionFalse, "AgentDisconnected", resource.ConditionFalse},
-		{"connected", &agentBinding{agent: &agentgateway.Agent{ID: "a1", LeaseExpiresAt: now.Add(time.Hour)}}, resource.ConditionTrue, "AgentConnected", resource.ConditionTrue},
+		{"lease expired", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(-time.Second)}}, resource.ConditionFalse, "AgentDisconnected", resource.ConditionFalse},
+		{"revoked", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(time.Hour), RevokedAt: &revoked}}, resource.ConditionFalse, "AgentDisconnected", resource.ConditionFalse},
+		{"connected", &agentBinding{agent: &resource.Agent{ID: "a1", LeaseExpiresAt: now.Add(time.Hour)}}, resource.ConditionTrue, "AgentConnected", resource.ConditionTrue},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

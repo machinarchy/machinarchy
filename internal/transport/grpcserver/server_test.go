@@ -22,6 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/broker/memory"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/transport/grpcserver"
 )
 
@@ -31,22 +32,22 @@ func seedKey(seed byte) ed25519.PrivateKey {
 	return ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32))
 }
 
-// store is an in-memory agentgateway.Store with the SQL store's token rules.
+// store is an in-memory resource.AgentStore with the SQL store's token rules.
 type store struct {
 	mu     sync.Mutex
-	agents map[string]*agentgateway.Agent
-	tokens map[string]*agentgateway.EnrollmentToken
+	agents map[string]*resource.Agent
+	tokens map[string]*resource.EnrollmentToken
 }
 
 func newStore() *store {
-	return &store{agents: map[string]*agentgateway.Agent{}, tokens: map[string]*agentgateway.EnrollmentToken{}}
+	return &store{agents: map[string]*resource.Agent{}, tokens: map[string]*resource.EnrollmentToken{}}
 }
 
 func (s *store) addToken(secret, hostname string, ttl time.Duration) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	hash := agentgateway.HashEnrollmentToken(secret)
-	s.tokens[hash] = &agentgateway.EnrollmentToken{ID: "enr-" + hash[:8], Hostname: hostname, Hash: hash,
+	hash := resource.HashEnrollmentToken(secret)
+	s.tokens[hash] = &resource.EnrollmentToken{ID: "enr-" + hash[:8], Hostname: hostname, Hash: hash,
 		ExpiresAt: time.Now().Add(ttl)}
 }
 
@@ -54,16 +55,16 @@ func (s *store) revokeToken(secret string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	s.tokens[agentgateway.HashEnrollmentToken(secret)].RevokedAt = &now
+	s.tokens[resource.HashEnrollmentToken(secret)].RevokedAt = &now
 }
 
-func (s *store) RegisterAgent(_ context.Context, agent agentgateway.Agent, _ string, e agentgateway.Enrollment) (agentgateway.Agent, error) {
+func (s *store) RegisterAgent(_ context.Context, agent resource.Agent, _ string, e resource.Enrollment) (resource.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, existing := range s.agents {
 		if existing.PublicKey.Equal(agent.PublicKey) {
 			if existing.RevokedAt != nil {
-				return agentgateway.Agent{}, agentgateway.ErrAgentRevoked
+				return resource.Agent{}, resource.ErrAgentRevoked
 			}
 			return *existing, nil
 		}
@@ -72,7 +73,7 @@ func (s *store) RegisterAgent(_ context.Context, agent agentgateway.Agent, _ str
 		token, ok := s.tokens[e.TokenHash]
 		now := time.Now()
 		if !ok || !token.Usable(now) || !token.Matches(e.Hostname) {
-			return agentgateway.Agent{}, agentgateway.ErrEnrollmentRejected
+			return resource.Agent{}, resource.ErrEnrollmentRejected
 		}
 		token.UsedAt, token.UsedByAgent = &now, agent.ID
 	}
@@ -81,12 +82,12 @@ func (s *store) RegisterAgent(_ context.Context, agent agentgateway.Agent, _ str
 	return agent, nil
 }
 
-func (s *store) GetAgent(_ context.Context, id string) (*agentgateway.Agent, error) {
+func (s *store) GetAgent(_ context.Context, id string) (*resource.Agent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	agent, ok := s.agents[id]
 	if !ok {
-		return nil, agentgateway.ErrAgentNotFound
+		return nil, resource.ErrAgentNotFound
 	}
 	copied := *agent
 	return &copied, nil
@@ -98,15 +99,15 @@ func (s *store) RenewAgentLease(_ context.Context, id, leaseID string, expiresAt
 	agent, ok := s.agents[id]
 	switch {
 	case !ok:
-		return agentgateway.ErrAgentNotFound
+		return resource.ErrAgentNotFound
 	case agent.RevokedAt != nil:
-		return agentgateway.ErrAgentRevoked
+		return resource.ErrAgentRevoked
 	}
 	agent.LeaseID, agent.LeaseExpiresAt, agent.LastSeenAt, agent.ClientCert = leaseID, expiresAt, now, clientCert
 	return nil
 }
 
-func (s *store) ListAgents(context.Context) ([]agentgateway.Agent, error) { return nil, nil }
+func (s *store) ListAgents(context.Context) ([]resource.Agent, error) { return nil, nil }
 
 func (s *store) RevokeAgent(_ context.Context, id string, now time.Time) error {
 	s.mu.Lock()
@@ -115,8 +116,8 @@ func (s *store) RevokeAgent(_ context.Context, id string, now time.Time) error {
 	return nil
 }
 
-func (s *store) HostAgent(context.Context, int, string) (*agentgateway.Agent, error) {
-	return nil, agentgateway.ErrHostNotBound
+func (s *store) HostAgent(context.Context, int, string) (*resource.Agent, error) {
+	return nil, resource.ErrHostNotBound
 }
 
 func (s *store) expireLease(id string) {

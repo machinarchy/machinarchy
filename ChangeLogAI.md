@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-04 — Agent types moved into the domain (Phase 39.1)
+
+- **Changed (no behavior change):** `Agent`, host-binding error, enrolment (token) types, signing key types and their store ports moved from `internal/agentgateway` to `internal/domain/resource`; `Store` is now `AgentStore` and `TokenStore` is `EnrollmentTokenStore`. Lease state stays on `Agent`; lease timing config stays in the gateway.
+- **Why:** `hostaccess`, `store/agents` and the HTTP handler imported the gateway only for these types.
+- **Added:** `internal/architecture_test.go` forbids adapter → adapter imports (one exception: `transport/grpcserver` → `agentgateway`); `docs/architecture.md` states the rule.
+- **Checks run:** `make fmt`; `go build ./...`; `go vet ./...`; `golangci-lint run ./...`; `go test -race -count=1 ./...` (includes `test/e2e`, `test/ha`); `go test -race ./internal/store/...` against PostgreSQL 16 (only `TestRestoreExercise/postgres` fails: `pg_dump` exit 1, the known local `pg_dump` 15 mismatch). CI, `gosec`, `govulncheck` not run.
+
 ## 2026-12-03 — Fix non-idempotent time masking in grouped output
 
 - **Fixed:** `Normalise` (`internal/cli/group`) masked `00:00:00,0X0000` differently on a second pass; found by the `FuzzNormalise` run on `main`. ISO offsets and syslog fractions had the same flaw.

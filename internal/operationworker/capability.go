@@ -9,7 +9,6 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/resources"
 )
@@ -29,7 +28,7 @@ type AgentTransport interface {
 
 // AgentBindings finds the agent bound to a managed host.
 type AgentBindings interface {
-	HostAgent(ctx context.Context, workspaceID int, hostID string) (*agentgateway.Agent, error)
+	HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error)
 }
 
 const (
@@ -119,7 +118,7 @@ func (w *Worker) dispatchCapability(ctx context.Context, key resource.OperationK
 			continue
 		}
 		agent, err := w.deps.AgentBindings.HostAgent(ctx, key.WorkspaceID, string(hostID))
-		if errors.Is(err, agentgateway.ErrHostNotBound) {
+		if errors.Is(err, resource.ErrHostNotBound) {
 			fail(hostID, "agent_not_bound")
 			continue
 		}

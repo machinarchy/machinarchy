@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
@@ -51,7 +50,7 @@ func testHostsDueForFacts(t *testing.T, f *fixture) {
 		if !bind {
 			return
 		}
-		secret, token, err := agentgateway.NewEnrollmentToken("", 0, owner.ID, now)
+		secret, token, err := resource.NewEnrollmentToken("", 0, owner.ID, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,10 +59,10 @@ func testHostsDueForFacts(t *testing.T, f *fixture) {
 			t.Fatal(err)
 		}
 		seed := append(make([]byte, ed25519.SeedSize-1), byte(len(hosts)))
-		agent, err := f.stores.Agents.RegisterAgent(ctx, agentgateway.Agent{ID: "agent-" + name, Hostname: "h",
+		agent, err := f.stores.Agents.RegisterAgent(ctx, resource.Agent{ID: "agent-" + name, Hostname: "h",
 			PublicKey: ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey), LeaseID: "lease", Capabilities: offered(name),
 			LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: now, LastSeenAt: now}, "req-"+name,
-			agentgateway.Enrollment{TokenHash: agentgateway.HashEnrollmentToken(secret), Hostname: "h"})
+			resource.Enrollment{TokenHash: resource.HashEnrollmentToken(secret), Hostname: "h"})
 		if err != nil {
 			t.Fatal(err)
 		}

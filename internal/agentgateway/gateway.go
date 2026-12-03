@@ -17,6 +17,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/broker"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // Config configures the gateway.
@@ -52,7 +53,7 @@ var ErrUnavailable = broker.ErrUnavailable
 // Gateway serves registration, lease renewal and results, and sends commands.
 type Gateway struct {
 	cfg     Config
-	store   Store
+	store   resource.AgentStore
 	logger  *slog.Logger
 	metrics *gatewayMetrics
 
@@ -93,7 +94,7 @@ func (g *Gateway) signer() crypto.Signer {
 }
 
 // New validates cfg and creates a Gateway; Start connects it.
-func New(store Store, cfg Config) (*Gateway, error) {
+func New(store resource.AgentStore, cfg Config) (*Gateway, error) {
 	if store == nil || cfg.Broker == nil || cfg.Signer == nil {
 		return nil, errors.New("agent gateway requires a store, a broker and an Ed25519 signer")
 	}
@@ -225,17 +226,17 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert
 	response := &agentv1.RegisterResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID}
 	// Per-host tokens are checked and consumed by the store, atomically with
 	// the registration; the shared development token is checked here.
-	enrollment := Enrollment{Hostname: request.Hostname, TokenHash: HashEnrollmentToken(request.EnrollmentToken)}
+	enrollment := resource.Enrollment{Hostname: request.Hostname, TokenHash: resource.HashEnrollmentToken(request.EnrollmentToken)}
 	if g.cfg.EnrollmentToken != "" && subtle.ConstantTimeCompare([]byte(request.EnrollmentToken), []byte(g.cfg.EnrollmentToken)) == 1 {
-		enrollment = Enrollment{Shared: true, Hostname: request.Hostname}
+		enrollment = resource.Enrollment{Shared: true, Hostname: request.Hostname}
 	}
 	now := time.Now().UTC()
 	lease, err := g.newLease(now)
 	if err == nil {
 		var id string
 		if id, err = randomID("agent-"); err == nil {
-			var agent Agent
-			agent, err = g.store.RegisterAgent(context.Background(), Agent{ID: id, Hostname: request.Hostname,
+			var agent resource.Agent
+			agent, err = g.store.RegisterAgent(context.Background(), resource.Agent{ID: id, Hostname: request.Hostname,
 				AgentVersion: request.AgentVersion, OS: request.OS, Architecture: request.Architecture,
 				Capabilities: request.Capabilities, PublicKey: ed25519.PublicKey(request.AgentPublicKey),
 				LeaseID: lease.LeaseID, LeaseExpiresAt: lease.ExpiresAt, RegisteredAt: now, LastSeenAt: now,
@@ -262,10 +263,10 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert
 		response.Error = &agentv1.Error{Code: agentv1.ErrorEnrollmentRejected}
 		return g.seal(agentv1.KindRegisterResponse, response)
 	}
-	if errors.Is(err, ErrEnrollmentRejected) {
+	if errors.Is(err, resource.ErrEnrollmentRejected) {
 		return refuse("rejected", "agent enrollment rejected"), nil
 	}
-	if errors.Is(err, ErrAgentRevoked) {
+	if errors.Is(err, resource.ErrAgentRevoked) {
 		return refuse("revoked", "revoked agent tried to enrol again"), nil
 	}
 	if err != nil {
@@ -340,10 +341,10 @@ func (g *Gateway) handleRenew(_ context.Context, data []byte, cert ClientCert) (
 	case err == nil:
 		response.Lease = lease
 		g.metrics.renewals.WithLabelValues("renewed").Inc()
-	case errors.Is(err, ErrAgentRevoked):
+	case errors.Is(err, resource.ErrAgentRevoked):
 		response.Error = &agentv1.Error{Code: agentv1.ErrorLeaseRevoked}
 		g.metrics.renewals.WithLabelValues("revoked").Inc()
-	case errors.Is(err, ErrAgentNotFound):
+	case errors.Is(err, resource.ErrAgentNotFound):
 		response.Error = &agentv1.Error{Code: agentv1.ErrorUnknownAgent}
 		g.metrics.renewals.WithLabelValues("unknown").Inc()
 	default:
@@ -441,7 +442,9 @@ func (g *Gateway) PublishCommand(ctx context.Context, cmd agentv1.Command) error
 }
 
 // Agents lists enrolled agents.
-func (g *Gateway) Agents(ctx context.Context) ([]Agent, error) { return g.store.ListAgents(ctx) }
+func (g *Gateway) Agents(ctx context.Context) ([]resource.Agent, error) {
+	return g.store.ListAgents(ctx)
+}
 
 // Revoke revokes an agent; its next renewal is refused.
 func (g *Gateway) Revoke(ctx context.Context, agentID string) error {
