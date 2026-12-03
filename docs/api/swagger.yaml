@@ -3975,10 +3975,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: 'A timetable for a run or capability (ADR-073), stored enabled;
-        it runs as the caller. Nothing fires yet: firing is not implemented. A rule
-        needs maxTargets, and confirmEnvironment must name every protected environment
-        the targets are in.'
+      description: A timetable for a run or capability (ADR-073), stored enabled;
+        it runs as the caller. A rule needs maxTargets, and confirmEnvironment must
+        name every protected environment the targets are in.
       parameters:
       - description: Request
         in: body

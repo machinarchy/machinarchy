@@ -103,6 +103,14 @@ You see the hosts first and confirm; hosts that print the same are one line in
 the result. The exit code is 0 (all succeeded), 8 (some failed) or 9 (all
 failed). A program is an argument list, not a shell string.
 
+The same flags can run on a timetable, with the same preview
+([schedules](commands.md#schedules)):
+
+```sh
+machinarchy schedules create uptime --cron '0 6 * * *' --on tier=web --max-targets 10 -- uptime
+machinarchy schedules show uptime
+```
+
 ## 7. Long runs, cancel, retry
 
 ```sh

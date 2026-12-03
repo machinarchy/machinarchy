@@ -70,7 +70,7 @@ func (h *Handler) ListSchedules(c echo.Context) error {
 }
 
 // @Summary Create a schedule
-// @Description A timetable for a run or capability (ADR-073), stored enabled; it runs as the caller. Nothing fires yet: firing is not implemented. A rule needs maxTargets, and confirmEnvironment must name every protected environment the targets are in.
+// @Description A timetable for a run or capability (ADR-073), stored enabled; it runs as the caller. A rule needs maxTargets, and confirmEnvironment must name every protected environment the targets are in.
 // @Tags Managed
 // @Produce json
 // @Accept json

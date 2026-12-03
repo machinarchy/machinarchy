@@ -1122,7 +1122,8 @@ labels.
 
 The Control Manager (or the monolith) looks for due schedules every 30 seconds,
 under a lease on PostgreSQL, and creates at most one Operation per scheduled
-time (ADR-073).
+time (ADR-073). Manage them with `machinarchy schedules`
+([CLI](cli/commands.md#schedules)).
 
 - **Give the Control Manager the same `MACHINARCHY_RUN_APPROVAL_*` settings as
   the API.** A split deployment that sets them only on the API fires without

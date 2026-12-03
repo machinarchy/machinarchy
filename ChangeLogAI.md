@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-03 — `machinarchy schedules` in the CLI (Phase 32.5)
+
+- **Added (ADR-073 §8):** `schedules` list, show, create, update, enable, disable and delete, with the target and run flags of `run`, the same preview, `--max-targets` for rules, environment confirmation (stored as the standing one) and the active env scope. Show reports the next run, suspension reason and last outcome; server text is sanitised; an older server (404) is named.
+- **Choices not fixed by the ADR:** host names and patterns are kept as `hostIds`; tags, groups and `all` stay a rule (`--pin` keeps today's hosts). A new program on `update` drops retry. The schedule runs with the saved credential, so an API token's expiry suspends it (the CLI says so).
+- **Docs:** `docs/cli/commands.md`, `docs/operations.md`, ADR-073 status; removed the stale "Nothing fires yet" API description (OpenAPI files regenerated). Output schema goldens for `schedules` and `schedules show`.
+- **Smoke:** `scripts/smoke.sh` now creates, shows, updates, disables, enables and deletes schedules against a real monolith, with a larger rate-limit burst for the extra requests.
+- **Checks run:** `make fmt tidy-check vet build lint vuln smoke`; `shellcheck scripts/smoke.sh`; `go test -race ./...` with PostgreSQL 16 and RabbitMQ 4 (all but `TestRestoreExercise`: local `pg_dump` is 15); `go test -race ./internal/store/...` with PostgreSQL 15. `make test-ha`. No CI run.
+
 ## 2026-12-03 — The Control Manager fires schedules (Phase 32.4)
 
 - **Added (ADR-073 §3–§8):** a 30 s sweep under a lease creates one Operation per scheduled time; the principal is rebuilt at each firing and lost access suspends the schedule; submission checks and run approval apply; missed, skipped and refused times are recorded in `status.lastFiring` and audited; the Operation and the schedule advance in one transaction conditional on revision and next firing. Operations show `scheduleId` and `scheduledFor`. Metrics `machinarchy_schedule_firings_total` and `machinarchy_schedule_failures_total`.

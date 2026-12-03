@@ -285,6 +285,29 @@ The old `run -l|--host|--all|--exclude|--wait|--capability|--input`, `get operat
 
 Errors and verbose structured logs go to stderr. Resource output goes to stdout, so it can be piped without log lines mixed into the data.
 
+## Schedules
+
+A schedule starts a run on a timetable with nobody watching ([ADR-073](../adr/ADR-073-scheduled-runs.md); what happens at each time is in [operations](../operations.md#scheduled-runs)).
+
+```sh
+machinarchy schedules                                      # NAME CRON ZONE STATE NEXT LAST (-q: names)
+machinarchy schedules create backup --cron '0 3 * * *' --on db-01 -- /opt/backup/run.sh
+machinarchy schedules create check --cron '*/15 * * * *' --on tier=web --max-targets 10 -- systemctl is-active nginx
+machinarchy schedules show check                           # next run, last outcome, suspension reason
+machinarchy schedules update check --max-targets 20        # what you do not name stays
+machinarchy schedules disable check
+machinarchy schedules enable check                         # shows the hosts and asks again
+machinarchy schedules delete check                         # past runs stay
+```
+
+**What and where.** The flags of `run`: `--on`, `--except`, `--group`, `--do`, `--input-json`, `--timeout`, `--concurrency` (not capped by today's number of hosts), `--detach`, `--retry`, `--retry-backoff` (`update` also has `--no-retry`). Timetable: `--cron` (five fields: numbers, `*`, lists, ranges, `/step`; weekday 0 is Sunday; at most every 5 minutes), `--time-zone` (IANA, default UTC), `--starting-deadline` (1m to 24h, default 5m).
+
+**Rule or kept hosts.** Tags, groups and `all` are stored as a rule that is worked out every time, and need `--max-targets` (1 to 200): a time that reaches more is refused, never cut short. The active env stays part of the rule. Anyone who can change tags or groups changes what the rule reaches. Host names and patterns are matched once and those hosts are kept; `--pin` does the same for tags, groups and `all`. Kept hosts are not narrowed by an env later.
+
+**Preview and confirmation.** `create`, `update` and `enable` show the hosts, the command and the timetable and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`). The confirmation of a protected env is stored and used at every time. On `create` and `update` a rule is bound to the hosts shown: if they changed meanwhile, nothing is saved. `enable` cannot bind it; the rule is worked out at each time anyway. `--env` applies to `create` and to `update` with `--on` or `--group`.
+
+**Whom it runs as.** Whoever last created, changed or enabled it. With an API token (for example the device token that `login` saves to stay signed in) the schedule is suspended when the token expires or is revoked; `enable` lifts a suspension. Readers can list and show, without the arguments. A server older than schedules answers "this server has no scheduled runs" (exit 6).
+
 ## `version`
 
 ```sh
@@ -311,7 +334,7 @@ machinarchy config show -o json
 
 ## Output compatibility (`-o json`, `-o yaml`)
 
-Scripts may rely on the data output. The promise is: **keys are added, never renamed, removed or retyped** within a major version, and key names are the API's own names. The same command on the same data prints the same bytes (stable key and list order). `-o yaml` has the same names and types as `-o json`, but may leave out an empty optional value (for example a zero `lastSeenAt` that JSON prints). The key paths and types of these outputs are pinned by golden files in `internal/cli/commands/testdata/schema/`: `hosts`, `hosts show`, `envs`, `access`, `access show`, `tokens`, `whoami`, `run`, `run ID`, the home screen and `version`. A change that removes or retypes a pinned key fails `TestOutputSchemas`; adding keys does not. To record added keys, run `go test ./internal/cli/commands -run TestOutputSchemas -update` and review the diff. Outputs not pinned yet: `config show`, `hosts add`, `hosts enroll`, `tokens create`, `secret` and `runtime-config` commands.
+Scripts may rely on the data output. The promise is: **keys are added, never renamed, removed or retyped** within a major version, and key names are the API's own names. The same command on the same data prints the same bytes (stable key and list order). `-o yaml` has the same names and types as `-o json`, but may leave out an empty optional value (for example a zero `lastSeenAt` that JSON prints). The key paths and types of these outputs are pinned by golden files in `internal/cli/commands/testdata/schema/`: `hosts`, `hosts show`, `hosts groups`, `hosts groups show`, `schedules`, `schedules show`, `envs`, `access`, `access show`, `tokens`, `whoami`, `run`, `run ID`, the home screen and `version`. A change that removes or retypes a pinned key fails `TestOutputSchemas`; adding keys does not. To record added keys, run `go test ./internal/cli/commands -run TestOutputSchemas -update` and review the diff. Outputs not pinned yet: `config show`, `hosts add`, `hosts enroll`, `tokens create`, `secret` and `runtime-config` commands.
 
 ## Command groups
 
