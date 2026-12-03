@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.6](https://github.com/machinarchy/machinarchy/compare/v0.2.5...v0.2.6) (2026-12-03)
+
+
+### Bug Fixes
+
+* **schedules:** add scheduled runs (32) ([#57](https://github.com/machinarchy/machinarchy/issues/57)) ([dab566e](https://github.com/machinarchy/machinarchy/commit/dab566e69d92734a0be907e72a04556c5c20cfac))
+
 ## [0.2.5](https://github.com/machinarchy/machinarchy/compare/v0.2.4...v0.2.5) (2026-12-03)
 
 
