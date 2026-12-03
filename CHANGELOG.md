@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.3](https://github.com/machinarchy/machinarchy/compare/v0.2.2...v0.2.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* **facts:** custom facts, package inventory, fact history and one-command agent install ([#51](https://github.com/machinarchy/machinarchy/issues/51)) ([93605b2](https://github.com/machinarchy/machinarchy/commit/93605b27bcd17cb996d8fa2ae57061ebbc31b212))
+
 ## [0.2.2](https://github.com/machinarchy/machinarchy/compare/v0.2.1...v0.2.2) (2026-12-02)
 
 
