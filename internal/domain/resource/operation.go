@@ -86,6 +86,36 @@ type RunSpec struct {
 	// then be up to MaxDetachedTimeoutSeconds; attached runs keep
 	// MaxAttachedTimeoutSeconds.
 	Detach bool `json:"detach,omitempty"`
+	// Retry marks the program as safe to run again, also after an attempt that
+	// may have started or finished (ADR-072 §3). Without it a run is never
+	// retried. Attached runs only.
+	Retry *RetrySpec `json:"retry,omitempty"`
+}
+
+// Bounds of RetrySpec.
+const (
+	MinRetryAttempts    = 2
+	MaxRetryAttempts    = 5
+	MaxRetryBackoffSecs = 300
+	minRetryBackoffSecs = 1
+)
+
+// RetrySpec bounds the attempts on each target of a run.
+type RetrySpec struct {
+	// MaxAttempts counts every attempt, the first included.
+	MaxAttempts int `json:"maxAttempts"`
+	// BackoffSeconds is the wait before the second attempt; it doubles for each
+	// later one, up to MaxRetryBackoffSecs.
+	BackoffSeconds int `json:"backoffSeconds"`
+}
+
+// Delay is the wait after the given attempt (1 is the first).
+func (r RetrySpec) Delay(attempt int) time.Duration {
+	seconds := r.BackoffSeconds
+	for i := 1; i < attempt && seconds < MaxRetryBackoffSecs; i++ {
+		seconds *= 2
+	}
+	return time.Duration(min(seconds, MaxRetryBackoffSecs)) * time.Second
 }
 
 type OperationTargetSpec struct {
@@ -134,6 +164,9 @@ type OperationTarget struct {
 	// OutputExpired says the output was cleared by retention (ADR-066); the
 	// state, exit code and error class are kept.
 	OutputExpired bool `json:"outputExpired,omitempty"`
+	// Attempts counts the attempts started on a run marked with retry; zero for
+	// other runs. The result is the last attempt's.
+	Attempts int `json:"attempts,omitempty"`
 }
 
 // Approval decisions.
@@ -326,6 +359,15 @@ func (s OperationSpec) validateRun() error {
 	}
 	if s.Run.TimeoutSeconds < 1 || s.Run.TimeoutSeconds > maxTimeout || s.Run.Concurrency < 1 || s.Run.Concurrency > 20 {
 		return fmt.Errorf("%w: Run timeout or concurrency is outside supported bounds", ErrInvalidResource)
+	}
+	if r := s.Run.Retry; r != nil {
+		if s.Run.Detach {
+			return fmt.Errorf("%w: retry applies to attached runs only, not detached ones", ErrInvalidResource)
+		}
+		if r.MaxAttempts < MinRetryAttempts || r.MaxAttempts > MaxRetryAttempts || r.BackoffSeconds < minRetryBackoffSecs || r.BackoffSeconds > MaxRetryBackoffSecs {
+			return fmt.Errorf("%w: retry needs maxAttempts %d..%d and backoffSeconds %d..%d", ErrInvalidResource,
+				MinRetryAttempts, MaxRetryAttempts, minRetryBackoffSecs, MaxRetryBackoffSecs)
+		}
 	}
 	return nil
 }

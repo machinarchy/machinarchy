@@ -340,6 +340,10 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *run
 			writeLine(f.Streams.ErrOut, "Warning: the server ignored --idempotency-key. The run was created; sending it again would run it again.")
 		}
 
+		if r.run != nil && r.run.Retry != nil && (op.Spec.Run == nil || op.Spec.Run.Retry == nil) {
+			writeLine(f.Streams.ErrOut, "Warning: the server ignored --retry. The run was created and runs once.")
+		}
+
 		return op, nil
 	}
 

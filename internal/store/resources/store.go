@@ -885,7 +885,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, s.bind(`SELECT host_id, host_generation, display_name,
-		access_profile_id, access_profile_revision, state, exit_code, output, error_class, launch, live, output_expired
+		access_profile_id, access_profile_revision, state, exit_code, output, error_class, launch, live, output_expired, attempts
 		FROM operation_targets WHERE operation_id = ? ORDER BY host_id`), string(id))
 	if err != nil {
 		return nil, fmt.Errorf("read Operation targets: %w", err)
@@ -901,7 +901,8 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 		var generation, profileRevision uint64
 		var exitCode sql.NullInt64
 		var expired bool
-		if err := rows.Scan(&hostID, &generation, &displayName, &profileID, &profileRevision, &targetState, &exitCode, &output, &errorClass, &launchText, &liveText, &expired); err != nil {
+		var attempts int
+		if err := rows.Scan(&hostID, &generation, &displayName, &profileID, &profileRevision, &targetState, &exitCode, &output, &errorClass, &launchText, &liveText, &expired, &attempts); err != nil {
 			return nil, fmt.Errorf("scan Operation target: %w", err)
 		}
 		launch, live, err := s.decodeDetached(ctx, workspaceID, string(id), hostID, launchText, liveText)
@@ -919,7 +920,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 		if !ok || spec.HostGeneration != generation || spec.DisplayName != displayName || spec.AccessProfileID != resource.ID(profileID) || spec.AccessProfileRevision != profileRevision {
 			return nil, fmt.Errorf("stored Operation target does not match immutable spec")
 		}
-		target := resource.OperationTarget{Spec: spec, State: resource.TargetState(targetState), Launch: launch, Live: live, OutputExpired: expired}
+		target := resource.OperationTarget{Spec: spec, State: resource.TargetState(targetState), Launch: launch, Live: live, OutputExpired: expired, Attempts: attempts}
 		if live != nil {
 			target.Progress = live.Summary()
 		}

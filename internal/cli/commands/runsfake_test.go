@@ -51,9 +51,10 @@ type runFake struct {
 	onSubmit  func()
 	changed   bool
 	// ignoreKey acts like a server that predates Idempotency-Key.
-	ignoreKey bool
-	keyReused bool
-	created   []string
+	ignoreKey   bool
+	ignoreRetry bool
+	keyReused   bool
+	created     []string
 
 	cancels []string
 	// needsApproval makes the server hold new runs for approval; decisions lists approve/reject calls.
@@ -273,6 +274,11 @@ func (r *runFake) SubmitOperation(ctx context.Context, input api.OperationInput)
 	for i := range script {
 		script[i].ID = id
 		script[i].Spec = api.OperationSpec{Run: input.Run, Capability: input.Capability}
+		if r.ignoreRetry && input.Run != nil {
+			older := *input.Run
+			older.Retry = nil
+			script[i].Spec.Run = &older
+		}
 	}
 	r.scripts[id] = script
 	first := script[0]

@@ -50,6 +50,15 @@ type OperationTargetRepository interface {
 	GetOperationState(ctx context.Context, workspaceID int, operationID ID) (OperationState, error)
 }
 
+// TargetAttemptRepository records the attempts of a run marked with retry
+// (ADR-072 §3). SetTargetAttempts writes only while the target and the
+// Operation are Running, honouring the lease fence, and returns
+// ErrOperationFinished otherwise, so a cancelled or taken-over run cannot
+// start another attempt.
+type TargetAttemptRepository interface {
+	SetTargetAttempts(ctx context.Context, workspaceID int, operationID, hostID ID, attempts int) error
+}
+
 // OperationStore is the full Operation persistence port used by the worker.
 type OperationStore interface {
 	OperationRepository

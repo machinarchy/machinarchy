@@ -1,6 +1,6 @@
 # ADR-072: Idempotency keys, output masking and opt-in retry for runs
 
-**Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 31.2). Implemented so far: the idempotency key (§1, roadmap 31.3) and output masking (§2, roadmap 31.4). Retry (§3) is not implemented. One limit was added in 31.4: if a form is longer than 12 KiB, no output of that target is stored.
+**Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 31.2). Implemented so far: the idempotency key (§1, roadmap 31.3) and output masking (§2, roadmap 31.4). Retry (§3) is implemented (roadmap 31.5). Details settled there: the execution policy and the current profile revision are also checked before each further attempt; a refusal at that point keeps the last attempt's result; an unavailable credential is not retried; `--retry N` is the total number of attempts and the CLI's default backoff is 5 s. One limit was added in 31.4: if a form is longer than 12 KiB, no output of that target is stored.
 **Date:** 2026-12-03
 **Extends:** ADR-004 (command execution), ADR-011 (Operations), ADR-066 (output retention, export, approval)
 

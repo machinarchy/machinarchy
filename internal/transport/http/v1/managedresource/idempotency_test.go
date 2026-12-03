@@ -108,3 +108,19 @@ func TestSubmitIdempotencyKey(t *testing.T) {
 		t.Fatalf("operations after the burst = %d, want %d", f.operationCount(), before+1)
 	}
 }
+
+// ADR-072 §3: retry is bounded, attached only and echoed.
+func TestSubmitRetry(t *testing.T) {
+	f := newAPI(t)
+	submit := func(retry map[string]any, detach bool) response {
+		return f.submitWithKey(domain.RoleOperator, map[string]any{"targets": map[string]any{"selector": "tier=web"},
+			"run": map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1, "detach": detach, "retry": retry}})
+	}
+	got := f.expect(submit(map[string]any{"maxAttempts": 3, "backoffSeconds": 10}, false), http.StatusAccepted, "retry")
+	if echo, _ := got.body["spec"].(map[string]any)["run"].(map[string]any)["retry"].(map[string]any); echo["maxAttempts"] != float64(3) {
+		t.Fatalf("no echo: %s", got.raw)
+	}
+	f.expect(submit(map[string]any{"maxAttempts": 6, "backoffSeconds": 10}, false), http.StatusBadRequest, "too many attempts")
+	f.expect(submit(map[string]any{"maxAttempts": 2}, false), http.StatusBadRequest, "no backoff")
+	f.expect(submit(map[string]any{"maxAttempts": 2, "backoffSeconds": 10}, true), http.StatusBadRequest, "detached")
+}

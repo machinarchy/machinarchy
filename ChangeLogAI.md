@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-03 — Opt-in bounded retry for attached runs (Phase 31.5)
+
+- **Added (ADR-072 §3):** `run.retry` (`maxAttempts` 2..5, `backoffSeconds` 1..300, doubling, capped at 300 s), refused with `detach`. Retried: refused or failed connection, connector capacity, timeout, non-zero exit. Cancellation, Host snapshot, Access Profile (pinned and current), execution policy and the Operation deadline stop further attempts. Targets record `attempts` (migration 000009). CLI `run --retry N [--retry-backoff DURATION]`, a warning when the server does not echo `retry`, and the approver sees it. Unmarked runs still execute once.
+- **Choices not fixed by the ADR:** `--retry N` counts all attempts; default backoff 5 s; `--retry-failed` drops `retry`; a refusal before a further attempt keeps the last attempt's result.
+- **Docs:** OpenAPI files, `docs/api/README.md`, `docs/cli/`, `docs/operations.md` (upgrade every replica; slots stay busy while waiting), `docs/SECURITY.md`, ADR-072.
+- **Not included:** retry for detached and capability runs; per-attempt output.
+- **Checks run (macOS):** `make fmt tidy-check vet build lint vuln smoke` and `make test-ha` pass; `go test -race -count=1 ./...` with PostgreSQL 16 required, one failure: `TestRestoreExercise` (local `pg_dump` is 15); `./internal/store/...` passes with `-race` against PostgreSQL 15. Not run: CI, e2e, fuzz, benchmarks, a retry against a real SSH host (the smoke script does not use `--retry`).
+
 ## 2026-12-03 — Mask the target's credential in run output (Phase 31.4)
 
 - **Added (ADR-072 §2, AUDIT S-04):** the target's SSH password or private key (exact, base64 and key lines) is replaced with `*` before storage, in attached results, detached progress and results, and the SSH fact reply. Detached polls re-read and hold back the length of the longest form; bytes next to a capture cap or a skipped part are dropped; an unresolved credential stores nothing.

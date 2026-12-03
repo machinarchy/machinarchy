@@ -144,6 +144,14 @@ type RunSpec struct {
 	// Detach runs the command under a supervisor on each host; the SSH
 	// session ends after the launch (timeouts up to 24 h).
 	Detach bool `json:"detach,omitempty" yaml:"detach,omitempty"`
+	// Retry says the program is safe to run again (ADR-072).
+	Retry *RetrySpec `json:"retry,omitempty" yaml:"retry,omitempty"`
+}
+
+// RetrySpec bounds the attempts on each host of an attached run.
+type RetrySpec struct {
+	MaxAttempts    int `json:"maxAttempts" yaml:"maxAttempts"`
+	BackoffSeconds int `json:"backoffSeconds" yaml:"backoffSeconds"`
 }
 
 // OperationInput submits a run on a rule, bound to a previewed target set.
@@ -203,6 +211,8 @@ type OperationTarget struct {
 	State    string              `json:"state" yaml:"state"`
 	Result   *TargetResult       `json:"result,omitempty" yaml:"result,omitempty"`
 	Progress *TargetProgress     `json:"progress,omitempty" yaml:"progress,omitempty"`
+	// Attempts counts the tries of a run sent with retry.
+	Attempts int `json:"attempts,omitempty" yaml:"attempts,omitempty"`
 }
 
 // TargetProgress is a running detached target's progress (no output).

@@ -1,0 +1,286 @@
+package operationworker_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/operationworker"
+)
+
+// countingConnector fails by host name and counts the executions per host.
+// The part of the name before "-" picks the failure; "flaky" succeeds from the
+// second execution.
+type countingConnector struct {
+	scriptedConnector
+	mu    sync.Mutex
+	calls map[string]int
+	// after runs after each execution, outside the lock.
+	after func(host *resource.Host)
+}
+
+func (c *countingConnector) count(name string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.calls[name]
+}
+
+func (c *countingConnector) Execute(ctx context.Context, host *resource.Host, _ *resource.AccessProfileRevision, _ string, _ []string) (hostaccess.Result, error) {
+	c.mu.Lock()
+	if c.calls == nil {
+		c.calls = map[string]int{}
+	}
+	c.calls[host.Metadata.Name]++
+	call := c.calls[host.Metadata.Name]
+	c.mu.Unlock()
+	if c.after != nil {
+		defer c.after(host)
+	}
+	kind, _, _ := strings.Cut(host.Metadata.Name, "-")
+	failures := map[string]error{
+		"refused": hostaccess.ErrRefused, "capacity": hostaccess.ErrCapacity, "connection": hostaccess.ErrConnection,
+		"sshtimeout": hostaccess.ErrTimeout, "hostkey": hostaccess.ErrHostKey, "auth": hostaccess.ErrAuth,
+		"denied": domain.ErrTargetNotAllowed, "unavailable": hostaccess.ErrUnavailable, "unknown": errors.New("something else"),
+	}
+	if err := failures[kind]; err != nil {
+		return hostaccess.Result{}, fmt.Errorf("execute: %w", err)
+	}
+	switch kind {
+	case "ok":
+		return hostaccess.Result{Stdout: "ok"}, nil
+	case "flaky":
+		if call > 1 {
+			return hostaccess.Result{Stdout: "second"}, nil
+		}
+		return hostaccess.Result{Stdout: "first", ExitCode: 1}, nil
+	case "hang":
+		<-ctx.Done()
+		return hostaccess.Result{}, ctx.Err()
+	default:
+		return hostaccess.Result{Stdout: fmt.Sprintf("attempt %d", call), ExitCode: 2}, nil
+	}
+}
+
+func (e *env) submitRetry(retry *resource.RetrySpec, timeout int, deadline *time.Time, names ...string) *resource.Operation {
+	e.t.Helper()
+	var targets []resource.OperationTargetSpec
+	for _, name := range names {
+		host, err := resource.NewHost(1, 0, name, nil, resource.HostSpec{AccessProfileID: e.profile.ID,
+			AccessTarget: resource.HostAccessTarget{Endpoint: name + ":22"}}, time.Now())
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		if err := e.stores.ResourceHosts.CreateHost(context.Background(), host); err != nil {
+			e.t.Fatal(err)
+		}
+		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
+			DisplayName: name, AccessProfileID: e.profile.ID, AccessProfileRevision: e.rev.Revision})
+	}
+	op, err := resource.NewRunOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets, Deadline: deadline,
+		Run: &resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: timeout, Concurrency: 20, Retry: retry}}, time.Now())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.stores.Operations.CreateOperation(context.Background(), op); err != nil {
+		e.t.Fatal(err)
+	}
+	return op
+}
+
+func (e *env) start(connector hostaccess.HostConnector) (*operationworker.Worker, func()) {
+	e.t.Helper()
+	worker, err := operationworker.New(operationworker.Dependencies{Operations: e.stores.Operations,
+		Queue: e.stores.Operations.(resource.OperationQueueRepository), Hosts: e.stores.ResourceHosts,
+		Profiles: e.stores.ResourceProfiles, Outbox: e.stores.Outbox, Connector: connector,
+		ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy },
+		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil))}, 2)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- worker.Start(ctx) }()
+	var once sync.Once
+	return worker, func() {
+		once.Do(func() {
+			cancel()
+			if err := <-done; err != nil {
+				e.t.Errorf("worker stopped with %v", err)
+			}
+		})
+	}
+}
+
+func byName(op *resource.Operation) map[string]resource.OperationTarget {
+	targets := map[string]resource.OperationTarget{}
+	for _, target := range op.Status.Targets {
+		targets[target.Spec.DisplayName] = target
+	}
+	return targets
+}
+
+var everyFailure = []string{"refused-1", "capacity-1", "connection-1", "sshtimeout-1", "exit-1", "hang-1",
+	"hostkey-1", "auth-1", "denied-1", "unavailable-1", "unknown-1", "ok-1"}
+
+func TestUnmarkedRunsExecuteOnce(t *testing.T) {
+	e := newEnv(t)
+	op := e.submitRetry(nil, 1, nil, everyFailure...)
+	connector := &countingConnector{}
+	_, stop := e.start(connector)
+	defer stop()
+	done := e.await(op.ID, resource.OperationPartiallySucceeded)
+	for name, target := range byName(done) {
+		if got := connector.count(name); got != 1 || target.Attempts != 0 {
+			t.Errorf("%s ran %d times, attempts %d", name, got, target.Attempts)
+		}
+	}
+}
+
+func TestMarkedRunsRetryOnlyTransientFailures(t *testing.T) {
+	e := newEnv(t)
+	op := e.submitRetry(&resource.RetrySpec{MaxAttempts: 2, BackoffSeconds: 1}, 1, nil, append([]string{"flaky-1"}, everyFailure...)...)
+	connector := &countingConnector{}
+	_, stop := e.start(connector)
+	defer stop()
+	done := e.await(op.ID, resource.OperationPartiallySucceeded)
+	targets := byName(done)
+	want := map[string]int{"refused-1": 2, "capacity-1": 2, "connection-1": 2, "sshtimeout-1": 2, "exit-1": 2, "hang-1": 2, "flaky-1": 2,
+		"hostkey-1": 1, "auth-1": 1, "denied-1": 1, "unavailable-1": 1, "unknown-1": 1, "ok-1": 1}
+	for name, n := range want {
+		if got := connector.count(name); got != n || targets[name].Attempts != n {
+			t.Errorf("%s ran %d times, attempts %d, want %d", name, got, targets[name].Attempts, n)
+		}
+	}
+	if flaky := targets["flaky-1"]; flaky.State != resource.TargetSucceeded || flaky.Result.Stdout != "second" {
+		t.Errorf("flaky = %s %+v", flaky.State, flaky.Result)
+	}
+	if exit := targets["exit-1"]; exit.State != resource.TargetFailed || exit.Result.Stdout != "attempt 2" {
+		t.Errorf("exit = %s %+v, want the last attempt's output", exit.State, exit.Result)
+	}
+	if hung := targets["hang-1"]; hung.State != resource.TargetTimedOut {
+		t.Errorf("hung = %s", hung.State)
+	}
+}
+
+// awaitFirstAttempt blocks until the host ran once, so the worker is waiting.
+func awaitFirstAttempt(t *testing.T, c *countingConnector, name string) {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); c.count(name) == 0; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the program never ran")
+		}
+	}
+	time.Sleep(300 * time.Millisecond)
+}
+
+func TestCancelDuringARetryWait(t *testing.T) {
+	for _, fromAnotherProcess := range []bool{false, true} {
+		e := newEnv(t)
+		op := e.submitRetry(&resource.RetrySpec{MaxAttempts: 3, BackoffSeconds: 300}, 30, nil, "exit-1")
+		connector := &countingConnector{}
+		worker, stop := e.start(connector)
+		awaitFirstAttempt(t, connector, "exit-1")
+		if fromAnotherProcess {
+			// Another process only writes the request; the worker polls for it.
+			current, err := e.stores.Operations.GetOperation(context.Background(), 1, op.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			revision := current.Revision
+			if err := current.RequestCancel(time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.stores.Operations.UpdateOperation(context.Background(), current, revision); err != nil {
+				t.Fatal(err)
+			}
+		} else if _, err := worker.Cancel(context.Background(), 1, op.ID); err != nil {
+			t.Fatal(err)
+		}
+		done := e.await(op.ID, resource.OperationCancelled)
+		stop()
+		if got := connector.count("exit-1"); got != 1 || done.Status.Targets[0].State != resource.TargetCancelled {
+			t.Fatalf("ran %d times, target %s", got, done.Status.Targets[0].State)
+		}
+	}
+}
+
+func TestNoAttemptStartsAfterTheDeadline(t *testing.T) {
+	e := newEnv(t)
+	deadline := time.Now().Add(30 * time.Second)
+	op := e.submitRetry(&resource.RetrySpec{MaxAttempts: 5, BackoffSeconds: 60}, 30, &deadline, "exit-1")
+	connector := &countingConnector{}
+	_, stop := e.start(connector)
+	defer stop()
+	e.await(op.ID, resource.OperationFailed)
+	if got := connector.count("exit-1"); got != 1 {
+		t.Fatalf("ran %d times", got)
+	}
+}
+
+func TestChangedHostOrDisabledProfileStopRetries(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, e *env, host *resource.Host){
+		"host changed": func(t *testing.T, e *env, host *resource.Host) {
+			spec := host.Spec
+			spec.AccessTarget.Endpoint = "elsewhere:22"
+			if err := e.stores.ResourceHosts.UpdateHostSpec(context.Background(), 1, host.Metadata.ID,
+				host.Metadata.Revision, host.Metadata.Generation, spec, time.Now()); err != nil {
+				t.Error(err)
+			}
+		},
+		"profile disabled": func(t *testing.T, e *env, _ *resource.Host) {
+			spec := e.rev.Spec
+			spec.Enabled = false
+			if _, err := e.stores.ResourceProfiles.UpdateAccessProfile(context.Background(), 1, e.profile.ID,
+				e.profile.CurrentRevision, spec, 1, time.Now()); err != nil {
+				t.Error(err)
+			}
+		},
+		"execution disabled": func(_ *testing.T, e *env, _ *resource.Host) { e.policy = domain.ExecutionPolicy{} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newEnv(t)
+			op := e.submitRetry(&resource.RetrySpec{MaxAttempts: 3, BackoffSeconds: 1}, 30, nil, "exit-1")
+			var once sync.Once
+			connector := &countingConnector{}
+			connector.after = func(host *resource.Host) { once.Do(func() { change(t, e, host) }) }
+			_, stop := e.start(connector)
+			defer stop()
+			done := e.await(op.ID, resource.OperationFailed)
+			if got := connector.count("exit-1"); got != 1 || done.Status.Targets[0].Attempts != 1 {
+				t.Fatalf("ran %d times, attempts %d", got, done.Status.Targets[0].Attempts)
+			}
+			if result := done.Status.Targets[0].Result; result == nil || result.Stdout != "attempt 1" {
+				t.Fatalf("result = %+v, want the attempt that ran", result)
+			}
+		})
+	}
+}
+
+func TestStoppedWorkerStartsNoFurtherAttempt(t *testing.T) {
+	e := newEnv(t)
+	op := e.submitRetry(&resource.RetrySpec{MaxAttempts: 3, BackoffSeconds: 300}, 30, nil, "exit-1")
+	connector := &countingConnector{}
+	_, stop := e.start(connector)
+	awaitFirstAttempt(t, connector, "exit-1")
+	stop()
+	done := e.await(op.ID, resource.OperationInterrupted)
+	if got := connector.count("exit-1"); got != 1 || done.Status.Targets[0].State != resource.TargetInterrupted || done.Status.Targets[0].Attempts != 1 {
+		t.Fatalf("ran %d times, target %+v", got, done.Status.Targets[0])
+	}
+	// A new worker does not resume it.
+	_, stopAgain := e.start(connector)
+	time.Sleep(time.Second)
+	stopAgain()
+	if got := connector.count("exit-1"); got != 1 {
+		t.Fatalf("ran %d times after a restart", got)
+	}
+}

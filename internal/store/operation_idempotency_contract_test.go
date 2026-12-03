@@ -108,4 +108,52 @@ func testOperationIdempotencyKeys(t *testing.T, f *fixture) {
 			t.Fatalf("create: %v", err)
 		}
 	}
+	testOperationAttempts(t, f, operation(7, ""))
+}
+
+// ADR-072 §3: attempts are stored per target, and only while the target and
+// its Operation are Running.
+func testOperationAttempts(t *testing.T, f *fixture, op *resource.Operation) {
+	t.Helper()
+	ctx := context.Background()
+	op.Spec.Run.Retry = &resource.RetrySpec{MaxAttempts: 3, BackoffSeconds: 1}
+	if err := f.stores.Operations.CreateOperation(ctx, op); err != nil {
+		t.Fatal(err)
+	}
+	attempts := f.stores.Operations.(resource.TargetAttemptRepository)
+	host := op.Spec.Targets[0].HostID
+	set := func(n int) error { return attempts.SetTargetAttempts(ctx, op.WorkspaceID, op.ID, host, n) }
+	if err := set(1); !errors.Is(err, resource.ErrOperationFinished) {
+		t.Fatalf("attempt on a queued Operation = %v", err)
+	}
+	revision := op.Revision
+	if err := op.Start(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.Operations.UpdateOperation(ctx, op, revision); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.Operations.UpdateOperationTarget(ctx, op.WorkspaceID, op.ID, host, resource.TargetRunning, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := set(2); err != nil {
+		t.Fatal(err)
+	}
+	if err := set(resource.MaxRetryAttempts + 1); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Fatalf("unbounded attempts = %v", err)
+	}
+	loaded, err := f.stores.Operations.GetOperation(ctx, op.WorkspaceID, op.ID)
+	if err != nil || loaded.Status.Targets[0].Attempts != 2 || loaded.Spec.Run.Retry == nil || *loaded.Spec.Run.Retry != *op.Spec.Run.Retry {
+		t.Fatalf("loaded = %+v, %v", loaded, err)
+	}
+	revision = loaded.Revision
+	if err := loaded.RequestCancel(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.Operations.UpdateOperation(ctx, loaded, revision); err != nil {
+		t.Fatal(err)
+	}
+	if err := set(3); !errors.Is(err, resource.ErrOperationFinished) {
+		t.Fatalf("attempt after a cancel request = %v", err)
+	}
 }

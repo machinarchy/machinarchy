@@ -350,6 +350,9 @@ func hostStatusLine(target api.OperationTarget) string {
 	if target.Result != nil && target.Result.ErrorClass != "" {
 		text += " (" + sanitize.Line(target.Result.ErrorClass) + ")"
 	}
+	if target.Attempts > 1 {
+		text += fmt.Sprintf(", %d attempts", target.Attempts)
+	}
 
 	return sanitize.Line(target.Spec.DisplayName) + ": " + text
 }

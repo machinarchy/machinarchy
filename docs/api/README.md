@@ -42,6 +42,26 @@ the host by up to the length of the longest masked form, and a target that is
 lost or unreachable never gets those last bytes (shown as not read). Limits:
 [SECURITY](../SECURITY.md#output-masking).
 
+## Opt-in retry
+
+`run.retry` is `{"maxAttempts": 2..5, "backoffSeconds": 1..300}`
+([ADR-072](../adr/ADR-072-run-idempotency-masking-and-retry.md)). Sending it says
+the program is safe to run again, **also after an attempt that may have started
+or finished**. Without it nothing is ever retried. It applies to attached SSH
+runs; with `detach` it is a 400, and capability runs have none.
+
+- Retried: connection refused, connector at capacity, connection failure,
+  timeout, non-zero exit.
+- Never retried: host key or authentication failure, target not allowed,
+  unavailable credential, changed Host, disabled or missing Access Profile,
+  execution disabled by policy, cancellation, a stopped or restarted worker.
+- The wait starts at `backoffSeconds`, doubles and is capped at 300 s.
+  `timeoutSeconds` applies to each attempt, and no attempt starts after the
+  Operation deadline. One approval covers all attempts.
+- Each target returns `attempts`; its result is the last attempt's.
+- A server or worker without this feature runs the program once: require
+  `spec.run.retry` in the reply.
+
 ## Idempotent submits
 
 `POST /api/v1/managed/operations` takes an optional `Idempotency-Key` header, 1

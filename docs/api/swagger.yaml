@@ -1335,6 +1335,11 @@ definitions:
     type: object
   resource.OperationTarget:
     properties:
+      attempts:
+        description: |-
+          Attempts counts the attempts started on a run marked with retry; zero for
+          other runs. The result is the last attempt's.
+        type: integer
       launch:
         allOf:
         - $ref: '#/definitions/resource.LaunchHandle'
@@ -1418,6 +1423,17 @@ definitions:
       nextCursor:
         type: string
     type: object
+  resource.RetrySpec:
+    properties:
+      backoffSeconds:
+        description: |-
+          BackoffSeconds is the wait before the second attempt; it doubles for each
+          later one, up to MaxRetryBackoffSecs.
+        type: integer
+      maxAttempts:
+        description: MaxAttempts counts every attempt, the first included.
+        type: integer
+    type: object
   resource.RunSpec:
     properties:
       argv:
@@ -1433,6 +1449,13 @@ definitions:
           then be up to MaxDetachedTimeoutSeconds; attached runs keep
           MaxAttachedTimeoutSeconds.
         type: boolean
+      retry:
+        allOf:
+        - $ref: '#/definitions/resource.RetrySpec'
+        description: |-
+          Retry marks the program as safe to run again, also after an attempt that
+          may have started or finished (ADR-072 §3). Without it a run is never
+          retried. Attached runs only.
       timeoutSeconds:
         type: integer
     type: object
