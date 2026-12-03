@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-03 — Proposed run safety design (Phase 31.1)
+
+- **Added:** `docs/adr/ADR-072-run-idempotency-masking-and-retry.md` (Proposed) and its index row: idempotency keys on submit, masking of the target's own credential in output, and opt-in bounded retry for attached runs.
+- **Planned only:** no code or behavior changes; the owner accepts or amends the design first (31.2).
+- **Checks run:** `go test ./docs/...` (the packages have no test files). Not run: code tests, lint, security checks, benchmarks.
+
 ## 2026-12-03 — CLI host groups and `run --group` (Phase 30.5)
 
 - **Added (ADR-071 §3, §4):** `hosts groups` (list, show, create, update, delete; `--tagged`, `--include`), `hosts --group`, `run --group` (repeatable, optionally narrowed by tags in `--on`), completion of group names. The CLI refuses a preview that does not echo the groups or has no `targetsHash`, reads a group before filtering the Host list, and refuses empty values and `--group` with Host names or `all`. The active env stays in the rule's selector.
