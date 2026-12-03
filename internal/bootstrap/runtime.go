@@ -435,7 +435,7 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 		engineConfig.RateLimitPerSecond = rate.Limit(c.WorkQueue.RatePerSecond)
 	}
 	engine, err := controlmanager.NewEngine(controlmanager.Dependencies{
-		Hosts: r.stores.ResourceHosts, Profiles: r.stores.ResourceProfiles, Outbox: r.stores.Outbox, Leases: leases,
+		Profiles: r.stores.ResourceProfiles, Outbox: r.stores.Outbox, Leases: leases,
 		Registerer: r.metrics,
 	}, engineConfig)
 	if err != nil {

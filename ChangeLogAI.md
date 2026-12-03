@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-04 — Per-kind lister and resync lease in the engine (Phase 40.1)
+
+- **Changed:** `controlmanager.Controller` gains `List`, the resync lister; the engine scans each registered kind through it, on its own timer, under its own resync lease. `HostController` lists Hosts; `Dependencies.Hosts` is removed. The lease row uses `domain.DefaultWorkspaceID` instead of a literal `1` (a lease must name an existing workspace); the scan itself covers every workspace.
+- **Upgrade note:** the Host resync lease ID changes from `managed-hosts` to `host`, so during a rolling upgrade old and new replicas may each scan once per interval. Per-Host leases still serialize reconciles.
+- **Unchanged:** one shared queue, workers and rate limit (40.2); the schedule and facts-refresh loops (40.3).
+- **Tests added:** a second kind resyncs across pages and workspaces without engine edits; a lease held elsewhere stops only its kind; a failing lister aborts startup and releases leases.
+- **Checks run:** `make fmt`; `go vet ./...`; `golangci-lint run ./...`; `go test -race -count=3 ./internal/controlmanager`; `go test -race -count=1 ./...`; `MACHINARCHY_HA=1 go test ./test/ha/` (PostgreSQL leases, all scenarios pass). CI, `gosec`, `govulncheck` not run; `make test-postgres` not run (no store change).
+
 ## 2026-12-04 — Agent types moved into the domain (Phase 39.1)
 
 - **Changed (no behavior change):** `Agent`, host-binding error, enrolment (token) types, signing key types and their store ports moved from `internal/agentgateway` to `internal/domain/resource`; `Store` is now `AgentStore` and `TokenStore` is `EnrollmentTokenStore`. Lease state stays on `Agent`; lease timing config stays in the gateway.

@@ -15,6 +15,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
 	"golang.org/x/time/rate"
@@ -31,6 +32,10 @@ type Controller interface {
 	Name() string
 	Kind() ResourceKind
 	Reconcile(context.Context, ResourceKey) (ReconcileResult, error)
+	// List is the resync lister: up to limit keys of this kind in
+	// (WorkspaceID, ID) order, after the given key. The zero WorkspaceID and
+	// ID start the scan, and a page shorter than limit ends it.
+	List(ctx context.Context, after ResourceKey, limit int) ([]ResourceKey, error)
 }
 
 type Config struct {
@@ -57,7 +62,6 @@ func DefaultConfig() Config {
 }
 
 type Dependencies struct {
-	Hosts    resource.HostRepository
 	Profiles interface {
 		ListHostsByAccessProfile(context.Context, int, resource.ID) ([]resource.HostKey, error)
 	}
@@ -69,24 +73,23 @@ type Dependencies struct {
 }
 
 type Engine struct {
-	metrics        *engineMetrics
-	deps           Dependencies
-	cfg            Config
-	queue          *ResourceQueue
-	limiter        *rate.Limiter
-	controllers    map[ResourceKind]Controller
-	ownerID        string
-	mu             sync.Mutex
-	resyncLease    resource.Lease
-	hasResyncLease bool
-	started        bool
-	ready          atomic.Bool
-	initialScan    atomic.Bool
+	metrics      *engineMetrics
+	deps         Dependencies
+	cfg          Config
+	queue        *ResourceQueue
+	limiter      *rate.Limiter
+	controllers  map[ResourceKind]Controller
+	ownerID      string
+	mu           sync.Mutex
+	resyncLeases map[ResourceKind]resource.Lease // scan leases held now
+	started      bool
+	ready        atomic.Bool
+	initialScan  atomic.Bool
 }
 
 func NewEngine(deps Dependencies, cfg Config) (*Engine, error) {
-	if deps.Hosts == nil || deps.Outbox == nil {
-		return nil, errors.New("control manager requires Host and outbox repositories")
+	if deps.Outbox == nil {
+		return nil, errors.New("control manager requires an outbox repository")
 	}
 	defaults := DefaultConfig()
 	if cfg.Workers <= 0 {
@@ -136,7 +139,7 @@ func NewEngine(deps Dependencies, cfg Config) (*Engine, error) {
 		return nil, fmt.Errorf("generate Control Manager instance ID: %w", err)
 	}
 	engine := &Engine{deps: deps, cfg: cfg, limiter: rate.NewLimiter(cfg.RateLimitPerSecond, cfg.RateBurst),
-		controllers: make(map[ResourceKind]Controller), ownerID: string(id)}
+		controllers: make(map[ResourceKind]Controller), resyncLeases: make(map[ResourceKind]resource.Lease), ownerID: string(id)}
 	engine.metrics = newEngineMetrics(deps.Registerer, engine.queueDepth)
 	return engine, nil
 }
@@ -217,24 +220,31 @@ func (e *Engine) Start(ctx context.Context) error {
 	background.Add(1)
 	go func() { defer background.Done(); e.dispatchLoop(admissionCtx) }()
 
-	startupErr := e.resync(admissionCtx)
-	if err := startupErr; err != nil && !errors.Is(err, errResyncLeaseHeld) {
-		e.deps.Logger.Error("Control Manager startup resync failed", "error_class", errorClass(err), "error", err)
-		stopAdmission()
-		e.queue.Shutdown()
-		cancelWork()
-		workers.Wait()
-		background.Wait()
-		e.releaseResyncLease()
-		return fmt.Errorf("startup resync: %w", err)
+	// Registration is closed, so the map is read without the lock from here.
+	leaseHeld := make(map[ResourceKind]bool, len(e.controllers))
+	for kind, controller := range e.controllers {
+		err := e.resync(admissionCtx, controller)
+		if err != nil && !errors.Is(err, errResyncLeaseHeld) {
+			e.deps.Logger.Error("Control Manager startup resync failed", "kind", kind, "error_class", errorClass(err), "error", err)
+			stopAdmission()
+			e.queue.Shutdown()
+			cancelWork()
+			workers.Wait()
+			background.Wait()
+			e.releaseResyncLeases()
+			return fmt.Errorf("startup resync of %s: %w", kind, err)
+		}
+		leaseHeld[kind] = errors.Is(err, errResyncLeaseHeld)
 	}
 	e.initialScan.Store(true)
 	e.ready.Store(true)
-	background.Add(1)
-	go func() {
-		defer background.Done()
-		e.periodicResync(admissionCtx, errors.Is(startupErr, errResyncLeaseHeld))
-	}()
+	for kind, controller := range e.controllers {
+		background.Add(1)
+		go func() {
+			defer background.Done()
+			e.periodicResync(admissionCtx, controller, leaseHeld[kind])
+		}()
+	}
 	<-ctx.Done()
 	e.ready.Store(false)
 	stopAdmission()
@@ -263,7 +273,7 @@ func (e *Engine) Start(ctx context.Context) error {
 		}
 	}
 	cancelWork()
-	e.releaseResyncLease()
+	e.releaseResyncLeases()
 	return nil
 }
 
@@ -386,10 +396,11 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 	return nil
 }
 
-// periodicResync scans every interval. While another replica holds the
-// scan lease it retries every quarter interval, so it takes over soon after
-// a crashed holder's lease expires (AUDIT/20 F20-08).
-func (e *Engine) periodicResync(ctx context.Context, leaseHeld bool) {
+// periodicResync scans one controller's kind every interval. While another
+// replica holds that kind's scan lease it retries every quarter interval, so
+// it takes over soon after a crashed holder's lease expires (AUDIT/20
+// F20-08).
+func (e *Engine) periodicResync(ctx context.Context, controller Controller, leaseHeld bool) {
 	delay := jitterInterval(e.cfg.ResyncInterval)
 	if leaseHeld {
 		delay = jitterInterval(e.cfg.ResyncInterval / 4)
@@ -402,9 +413,9 @@ func (e *Engine) periodicResync(ctx context.Context, leaseHeld bool) {
 			return
 		case <-timer.C:
 		}
-		err := e.resync(ctx)
+		err := e.resync(ctx, controller)
 		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, errResyncLeaseHeld) {
-			e.deps.Logger.Warn("periodic Control Manager resync failed", "error_class", errorClass(err), "error", err)
+			e.deps.Logger.Warn("periodic Control Manager resync failed", "kind", controller.Kind(), "error_class", errorClass(err), "error", err)
 		}
 		delay = jitterInterval(e.cfg.ResyncInterval)
 		if errors.Is(err, errResyncLeaseHeld) {
@@ -416,13 +427,17 @@ func (e *Engine) periodicResync(ctx context.Context, leaseHeld bool) {
 // errResyncLeaseHeld: another replica holds the scan lease.
 var errResyncLeaseHeld = errors.New("another Control Manager holds the resync lease")
 
-func (e *Engine) resync(ctx context.Context) error {
+// resync queues every key the controller lists, under that kind's scan lease.
+func (e *Engine) resync(ctx context.Context, controller Controller) error {
+	kind := controller.Kind()
 	var scanLease resource.Lease
 	if e.deps.Leases != nil {
 		var acquired bool
 		var err error
+		// The scan covers every workspace; a lease row must name an existing
+		// one.
 		scanLease, acquired, err = e.deps.Leases.AcquireResourceLease(ctx, resource.Lease{
-			Kind: "resync", WorkspaceID: 1, ID: "managed-hosts", Owner: e.ownerID,
+			Kind: "resync", WorkspaceID: domain.DefaultWorkspaceID, ID: string(kind), Owner: e.ownerID,
 		}, time.Now(), e.resyncLeaseTTL())
 		if err != nil {
 			return err
@@ -430,11 +445,9 @@ func (e *Engine) resync(ctx context.Context) error {
 		if !acquired {
 			return errResyncLeaseHeld // another PostgreSQL manager owns the full scan
 		}
-		e.mu.Lock()
-		e.resyncLease, e.hasResyncLease = scanLease, true
-		e.mu.Unlock()
+		e.holdResyncLease(kind, scanLease)
 	}
-	cursor := resource.HostKeyCursor{Limit: e.cfg.PageSize}
+	cursor := ResourceKey{Kind: kind}
 	for {
 		if e.deps.Leases != nil {
 			renewed, ok, err := e.deps.Leases.RenewResourceLease(ctx, scanLease, time.Now(), e.resyncLeaseTTL())
@@ -445,20 +458,15 @@ func (e *Engine) resync(ctx context.Context) error {
 				return errors.New("resync leadership lease lost")
 			}
 			scanLease = renewed
-			e.mu.Lock()
-			e.resyncLease = renewed
-			e.mu.Unlock()
+			e.holdResyncLease(kind, renewed)
 		}
-		page, err := e.deps.Hosts.ListHostKeys(ctx, cursor)
+		page, err := controller.List(ctx, cursor, e.cfg.PageSize)
 		if err != nil {
 			return err
 		}
-		for _, host := range page {
-			key := ResourceKey{Kind: HostResourceKind, WorkspaceID: host.WorkspaceID, ID: string(host.ID)}
-			cursor.AfterWorkspaceID, cursor.AfterID = host.WorkspaceID, string(host.ID)
-			if _, ok := e.controllers[key.Kind]; !ok {
-				continue
-			}
+		for _, key := range page {
+			key.Kind = kind // a lister queues only its own kind
+			cursor = key
 			for {
 				admission := e.queue.Add(key)
 				if admission == QueueAccepted || admission == QueueCoalesced {
@@ -474,10 +482,16 @@ func (e *Engine) resync(ctx context.Context) error {
 				}
 			}
 		}
-		if len(page) < cursor.Limit {
+		if len(page) < e.cfg.PageSize {
 			return nil
 		}
 	}
+}
+
+func (e *Engine) holdResyncLease(kind ResourceKind, lease resource.Lease) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.resyncLeases[kind] = lease
 }
 
 // resyncLeaseTTL keeps the scan lease until just after the holder's next
@@ -496,21 +510,20 @@ func (e *Engine) resyncLeaseTTL() time.Duration {
 	return ttl
 }
 
-func (e *Engine) releaseResyncLease() {
+func (e *Engine) releaseResyncLeases() {
 	if e.deps.Leases == nil {
 		return
 	}
 	e.mu.Lock()
-	lease, ok := e.resyncLease, e.hasResyncLease
-	e.hasResyncLease = false
+	leases := e.resyncLeases
+	e.resyncLeases = make(map[ResourceKind]resource.Lease)
 	e.mu.Unlock()
-	if !ok {
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if err := e.deps.Leases.ReleaseResourceLease(ctx, lease); err != nil {
-		e.deps.Logger.Warn("resync lease release failed", "error_class", errorClass(err), "error", err)
+	for kind, lease := range leases {
+		if err := e.deps.Leases.ReleaseResourceLease(ctx, lease); err != nil {
+			e.deps.Logger.Warn("resync lease release failed", "kind", kind, "error_class", errorClass(err), "error", err)
+		}
 	}
 }
 

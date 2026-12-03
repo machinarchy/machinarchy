@@ -85,12 +85,30 @@ type controllerFunc struct {
 	name string
 	kind ResourceKind
 	run  func(context.Context, ResourceKey) (ReconcileResult, error)
+	list func(context.Context, ResourceKey, int) ([]ResourceKey, error)
 }
 
 func (c controllerFunc) Name() string       { return c.name }
 func (c controllerFunc) Kind() ResourceKind { return c.kind }
 func (c controllerFunc) Reconcile(ctx context.Context, key ResourceKey) (ReconcileResult, error) {
 	return c.run(ctx, key)
+}
+func (c controllerFunc) List(ctx context.Context, after ResourceKey, limit int) ([]ResourceKey, error) {
+	if c.list == nil {
+		return nil, nil
+	}
+	return c.list(ctx, after, limit)
+}
+
+// hostLister lists the fake Hosts the way HostController does.
+func hostLister(hosts *fakeHostKeys) func(context.Context, ResourceKey, int) ([]ResourceKey, error) {
+	return (&HostController{hosts: hosts}).List
+}
+
+// replaceHostController swaps the registered controller, keeping its lister.
+func replaceHostController(engine *Engine, replacement controllerFunc) {
+	replacement.list = engine.controllers[HostResourceKind].(controllerFunc).list
+	engine.controllers[HostResourceKind] = replacement
 }
 
 func newTestEngine(t *testing.T, hosts *fakeHostKeys, outbox *fakeOutbox, workerCount int) *Engine {
@@ -99,11 +117,11 @@ func newTestEngine(t *testing.T, hosts *fakeHostKeys, outbox *fakeOutbox, worker
 	cfg.Workers, cfg.QueueCapacity = workerCount, 8
 	cfg.OutboxPollInterval, cfg.ResyncInterval = 10*time.Millisecond, time.Hour
 	cfg.ReconcileTimeout, cfg.ShutdownTimeout = time.Second, 2*time.Second
-	engine, err := NewEngine(Dependencies{Hosts: hosts, Outbox: outbox}, cfg)
+	engine, err := NewEngine(Dependencies{Outbox: outbox}, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := engine.Register(controllerFunc{name: "host-test", kind: HostResourceKind, run: func(context.Context, ResourceKey) (ReconcileResult, error) { return ReconcileResult{}, nil }}); err != nil {
+	if err := engine.Register(controllerFunc{name: "host-test", kind: HostResourceKind, run: func(context.Context, ResourceKey) (ReconcileResult, error) { return ReconcileResult{}, nil }, list: hostLister(hosts)}); err != nil {
 		t.Fatal(err)
 	}
 	return engine
@@ -119,14 +137,14 @@ func TestEngineUsesLatestStateForDuplicateAndOutOfOrderEventsAndResyncsMisses(t 
 	var calls atomic.Int32
 	var observed sync.Map
 	engine := newTestEngine(t, keys, outbox, 2)
-	engine.controllers[HostResourceKind] = controllerFunc{name: "latest-state", kind: HostResourceKind, run: func(ctx context.Context, key ResourceKey) (ReconcileResult, error) {
+	replaceHostController(engine, controllerFunc{name: "latest-state", kind: HostResourceKind, run: func(ctx context.Context, key ResourceKey) (ReconcileResult, error) {
 		_ = ctx
 		calls.Add(1)
 		// This represents the current-state database read; event generations are
 		// deliberately not part of the key passed to the controller.
 		observed.Store(key.ID, uint64(7))
 		return ReconcileResult{}, nil
-	}}
+	}})
 	ctx, cancel := context.WithCancel(context.Background())
 	started := make(chan error, 1)
 	go func() { started <- engine.Start(ctx) }()
@@ -175,13 +193,13 @@ func TestEngineRecoversWorkerPanicAndDrainsOnShutdown(t *testing.T) {
 	engine := newTestEngine(t, keys, &fakeOutbox{}, 1)
 	var calls atomic.Int32
 	recovered := make(chan struct{}, 1)
-	engine.controllers[HostResourceKind] = controllerFunc{name: "panic-once", kind: HostResourceKind, run: func(context.Context, ResourceKey) (ReconcileResult, error) {
+	replaceHostController(engine, controllerFunc{name: "panic-once", kind: HostResourceKind, run: func(context.Context, ResourceKey) (ReconcileResult, error) {
 		if calls.Add(1) == 1 {
 			panic("transient worker fault")
 		}
 		recovered <- struct{}{}
 		return ReconcileResult{}, nil
-	}}
+	}})
 	ctx, cancel := context.WithCancel(context.Background())
 	started := make(chan error, 1)
 	go func() { started <- engine.Start(ctx) }()
@@ -212,7 +230,7 @@ func TestEngineSerializesConcurrentReconcileForSameKey(t *testing.T) {
 	engine := newTestEngine(t, &fakeHostKeys{keys: []resource.HostKey{{WorkspaceID: 1, ID: id}}}, &fakeOutbox{}, 2)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var calls, active, maxActive atomic.Int32
-	engine.controllers[HostResourceKind] = controllerFunc{name: "serial", kind: HostResourceKind, run: func(ctx context.Context, _ ResourceKey) (ReconcileResult, error) {
+	replaceHostController(engine, controllerFunc{name: "serial", kind: HostResourceKind, run: func(ctx context.Context, _ ResourceKey) (ReconcileResult, error) {
 		call := calls.Add(1)
 		count := active.Add(1)
 		for {
@@ -231,7 +249,7 @@ func TestEngineSerializesConcurrentReconcileForSameKey(t *testing.T) {
 			}
 		}
 		return ReconcileResult{}, nil
-	}}
+	}})
 	ctx, cancel := context.WithCancel(context.Background())
 	started := make(chan error, 1)
 	go func() { started <- engine.Start(ctx) }()
@@ -287,7 +305,7 @@ func TestEngineShutdownWaitsForActiveReconcile(t *testing.T) {
 	id, _ := resource.NewResourceID()
 	engine := newTestEngine(t, &fakeHostKeys{keys: []resource.HostKey{{WorkspaceID: 1, ID: id}}}, &fakeOutbox{}, 1)
 	entered, release := make(chan struct{}), make(chan struct{})
-	engine.controllers[HostResourceKind] = controllerFunc{name: "drain", kind: HostResourceKind, run: func(ctx context.Context, _ ResourceKey) (ReconcileResult, error) {
+	replaceHostController(engine, controllerFunc{name: "drain", kind: HostResourceKind, run: func(ctx context.Context, _ ResourceKey) (ReconcileResult, error) {
 		close(entered)
 		select {
 		case <-release:
@@ -295,7 +313,7 @@ func TestEngineShutdownWaitsForActiveReconcile(t *testing.T) {
 		case <-ctx.Done():
 			return ReconcileResult{}, ctx.Err()
 		}
-	}}
+	}})
 	ctx, cancel := context.WithCancel(context.Background())
 	started := make(chan error, 1)
 	go func() { started <- engine.Start(ctx) }()
@@ -323,10 +341,9 @@ func TestEngineShutdownWaitsForActiveReconcile(t *testing.T) {
 }
 
 func TestEngineRejectsDuplicateRegistrationAndBadStartup(t *testing.T) {
-	keys := &fakeHostKeys{}
 	outbox := &fakeOutbox{}
 	cfg := DefaultConfig()
-	engine, err := NewEngine(Dependencies{Hosts: keys, Outbox: outbox}, cfg)
+	engine, err := NewEngine(Dependencies{Outbox: outbox}, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -337,7 +354,7 @@ func TestEngineRejectsDuplicateRegistrationAndBadStartup(t *testing.T) {
 	if err := engine.Register(ctrl); !errors.Is(err, ErrDuplicateController) {
 		t.Fatalf("duplicate registration error = %v", err)
 	}
-	noControllers, err := NewEngine(Dependencies{Hosts: keys, Outbox: outbox}, cfg)
+	noControllers, err := NewEngine(Dependencies{Outbox: outbox}, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -401,10 +418,10 @@ func TestEngineFansOutAccessProfileNotificationToHosts(t *testing.T) {
 	engine := newTestEngine(t, &fakeHostKeys{}, outbox, 1)
 	engine.deps.Profiles = fakeProfileHosts{hosts: []resource.HostKey{{WorkspaceID: 8, ID: hostID}}}
 	reconciled := make(chan ResourceKey, 1)
-	engine.controllers[HostResourceKind] = controllerFunc{name: "capture", kind: HostResourceKind, run: func(_ context.Context, key ResourceKey) (ReconcileResult, error) {
+	replaceHostController(engine, controllerFunc{name: "capture", kind: HostResourceKind, run: func(_ context.Context, key ResourceKey) (ReconcileResult, error) {
 		reconciled <- key
 		return ReconcileResult{}, nil
-	}}
+	}})
 	ctx, cancel := context.WithCancel(context.Background())
 	finished := make(chan error, 1)
 	go func() { finished <- engine.Start(ctx) }()
@@ -487,10 +504,10 @@ func TestControllerPanicIsLoggedWithItsCause(t *testing.T) {
 	logs := &lockedBuffer{}
 	engine.deps.Logger = slog.New(slog.NewTextHandler(logs, nil))
 	var calls atomic.Int32
-	engine.controllers[HostResourceKind] = controllerFunc{name: "panicky", kind: HostResourceKind, run: func(context.Context, ResourceKey) (ReconcileResult, error) {
+	replaceHostController(engine, controllerFunc{name: "panicky", kind: HostResourceKind, run: func(context.Context, ResourceKey) (ReconcileResult, error) {
 		calls.Add(1)
 		panic("the unique panic value")
-	}}
+	}})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- engine.Start(ctx) }()
