@@ -34,6 +34,14 @@ you asked for. A client that sends them must:
 - read the group (`GET /api/v1/managed/groups/{id}`, 404 on an older server)
   before filtering the Host list by it.
 
+## Masked output
+
+Bytes of the target's own SSH credential appear as `*` in results, live output
+and exports; offsets and sizes are unchanged. Live output of a detached run lags
+the host by up to the length of the longest masked form, and a target that is
+lost or unreachable never gets those last bytes (shown as not read). Limits:
+[SECURITY](../SECURITY.md#output-masking).
+
 ## Idempotent submits
 
 `POST /api/v1/managed/operations` takes an optional `Idempotency-Key` header, 1

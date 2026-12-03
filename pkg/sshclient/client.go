@@ -92,7 +92,14 @@ type ExecutionResult struct {
 	Stdout    string
 	Stderr    string
 	Truncated bool
+	// StdoutTruncated and StderrTruncated name the stream that was cut; its
+	// text then ends with TruncationMarker.
+	StdoutTruncated bool
+	StderrTruncated bool
 }
+
+// TruncationMarker ends the text of a stream that exceeded the cap.
+const TruncationMarker = "\n[output truncated]"
 
 // ExecuteRemoteCommandDetailed executes a command with strict pinned host-key
 // validation, bounded output, and cancellation that closes an active session.
@@ -127,7 +134,8 @@ func ExecuteRemoteCommandDetailed(ctx context.Context, params DialParams, comman
 	session.Stdout = stdout
 	session.Stderr = stderr
 	err = session.Run(command)
-	result := ExecutionResult{Stdout: stdout.String(), Stderr: stderr.String(), Truncated: stdout.Truncated() || stderr.Truncated()}
+	result := ExecutionResult{Stdout: stdout.String(), Stderr: stderr.String(), Truncated: stdout.Truncated() || stderr.Truncated(),
+		StdoutTruncated: stdout.Truncated(), StderrTruncated: stderr.Truncated()}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return result, ctxErr
 	}
@@ -317,7 +325,7 @@ func (b *limitedBuffer) String() string {
 	defer b.mu.Unlock()
 	result := b.buffer.String()
 	if b.truncated {
-		result += "\n[output truncated]"
+		result += TruncationMarker
 	}
 	return result
 }

@@ -103,6 +103,8 @@ func (c *SSHConnector) Execute(ctx context.Context, host *resource.Host, profile
 		return Result{}, err
 	}
 	defer cleanup()
+	masker := newOutputMasker([]byte(params.SecretData))
+	defer masker.Wipe()
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 	if err := c.acquire(callCtx); err != nil {
@@ -110,27 +112,65 @@ func (c *SSHConnector) Execute(ctx context.Context, host *resource.Host, profile
 	}
 	defer c.release()
 	raw, runErr := sshclient.ExecuteRemoteCommandDetailed(callCtx, params, domain.QuoteArgv(argv))
-	result := Result{Stdout: raw.Stdout, Stderr: raw.Stderr, Truncated: raw.Truncated}
-	if runErr != nil {
-		if code, ok := sshclient.ExitStatus(runErr); ok {
-			result.ExitCode = code
-			return result, nil
-		}
-		return result, classify(runErr)
+	code, exited := sshclient.ExitStatus(runErr)
+	if runErr != nil && !exited {
+		// The stream may have been cut anywhere: none of it is returned.
+		return Result{}, classify(runErr)
 	}
-	return result, nil
+	return Result{Stdout: maskStream(masker, raw.Stdout, raw.StdoutTruncated), Stderr: maskStream(masker, raw.Stderr, raw.StderrTruncated),
+		Truncated: raw.Truncated || masker.Withholds(), ExitCode: code}, nil
+}
+
+// withheldNotice replaces output that cannot be masked.
+const withheldNotice = "[output not stored: the credential is too long to mask]"
+
+// maskStream masks one captured stream. A cut stream also loses the bytes
+// before the cut that could be the start of a match (ADR-072 §2).
+func maskStream(m *resource.OutputMasker, text string, cut bool) string {
+	if text == "" {
+		return ""
+	}
+	if m.Withholds() {
+		return withheldNotice
+	}
+	if cut {
+		text = strings.TrimSuffix(text, sshclient.TruncationMarker)
+	}
+	data := []byte(text)
+	m.Mask(data)
+	if cut {
+		return string(data[:max(len(data)-m.Edge(), 0)]) + sshclient.TruncationMarker
+	}
+	return string(data)
+}
+
+// OutputMasker resolves the credential of the pinned profile revision and
+// returns the masker for output read from this host. Wipe it after use.
+func (c *SSHConnector) OutputMasker(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (*resource.OutputMasker, error) {
+	params, cleanup, err := c.params(ctx, host, profile, operationID)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	return newOutputMasker([]byte(params.SecretData)), nil
 }
 
 // RunRunner runs a command built by the runner package and returns its
 // standard output. A non-zero exit is not an error here: the runner reports
 // refusals in its output, and the runner parsers turn them into errors.
 // Only connection-level failures are returned, classified like Execute's.
+// The reply is not masked: the runner's output chunks are encoded, and the
+// caller masks them with OutputMasker.
 func (c *SSHConnector) RunRunner(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string) (string, error) {
 	params, cleanup, err := c.params(ctx, host, profile, operationID)
 	if err != nil {
 		return "", err
 	}
 	defer cleanup()
+	return c.runCommand(ctx, params, command)
+}
+
+func (c *SSHConnector) runCommand(ctx context.Context, params sshclient.DialParams, command string) (string, error) {
 	if err := c.acquire(ctx); err != nil {
 		return "", err
 	}
@@ -247,9 +287,20 @@ func endpointOf(host *resource.Host) (string, int, error) {
 // CollectFacts runs the built-in fact collector on a Host and returns its
 // reply, for collector.Parse. The command is a constant, so this is not
 // command execution on a caller's behalf and takes no argument. Host-key,
-// credential and network checks are Execute's.
+// credential and network checks are Execute's, and the reply is masked.
 func (c *SSHConnector) CollectFacts(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (string, error) {
-	return c.RunRunner(ctx, host, profile, operationID, collector.Command())
+	params, cleanup, err := c.params(ctx, host, profile, operationID)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+	masker := newOutputMasker([]byte(params.SecretData))
+	defer masker.Wipe()
+	reply, err := c.runCommand(ctx, params, collector.Command())
+	if err != nil {
+		return "", err
+	}
+	return maskStream(masker, reply, false), nil
 }
 
 // HostKeyScanner reads a host's SSH host keys without authenticating.

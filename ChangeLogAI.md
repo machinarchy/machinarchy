@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-03 — Mask the target's credential in run output (Phase 31.4)
+
+- **Added (ADR-072 §2, AUDIT S-04):** the target's SSH password or private key (exact, base64 and key lines) is replaced with `*` before storage, in attached results, detached progress and results, and the SSH fact reply. Detached polls re-read and hold back the length of the longest form; bytes next to a capture cap or a skipped part are dropped; an unresolved credential stores nothing.
+- **Behavior changes:** live detached output lags by those bytes; a lost or unreachable target never gets them. An attached run that fails mid-stream returns no partial output from the connector (none was stored before either).
+- **Added limit (not in the ADR as accepted):** a form longer than 12 KiB means no output of that target is stored.
+- **Docs:** `docs/SECURITY.md` (what is and is not masked), `docs/api/README.md`, ADR-072 status.
+- **Not yet:** retry (31.5). Output stored before the upgrade is not rewritten.
+- **Checks run (macOS):** `make lint fmt-check vet build tidy-check` pass; `go test -race -count=1 ./internal/... ./pkg/... ./docs/...` with PostgreSQL 16 required, one failure: `TestRestoreExercise/postgres` (local `pg_dump` 15 cannot dump a 16 server; not re-run on 15; store code unchanged). Not run: CI, `make vuln smoke`, e2e, HA, RabbitMQ, fuzz, benchmarks.
+
 ## 2026-12-03 — Idempotency key on submissions (Phase 31.3)
 
 - **Added (ADR-072 §1):** `Idempotency-Key` header on operation submit; a repeat returns the first Operation, a different request is 409 `idempotency_key_reused`. Keys are scoped to workspace and user; the request is stored sealed (covered by key rewrap). Migration 000008. CLI `run --idempotency-key`, which warns when the server does not echo the key.

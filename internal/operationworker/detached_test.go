@@ -83,6 +83,10 @@ func newDetachedEnv(t *testing.T) *detachedEnv { return newDetachedEnvOn(t, stor
 var envSlots = make(chan struct{}, 4)
 
 func newDetachedEnvOn(t *testing.T, engine string) *detachedEnv {
+	return newDetachedEnvWith(t, engine, "pw")
+}
+
+func newDetachedEnvWith(t *testing.T, engine, password string) *detachedEnv {
 	t.Helper()
 	envSlots <- struct{}{}
 	t.Cleanup(func() { <-envSlots })
@@ -100,7 +104,7 @@ func newDetachedEnvOn(t *testing.T, engine string) *detachedEnv {
 	// Detached commands outlive the test unless stopped; kill them before
 	// their home goes.
 	t.Cleanup(func() { _ = exec.Command("pkill", "-KILL", "-f", home).Run() })
-	server := sshtest.Start(t, sshtest.Options{Password: "pw", ExecStreams: sshtest.ShellExec("", home)})
+	server := sshtest.Start(t, sshtest.Options{Password: password, ExecStreams: sshtest.ShellExec("", home)})
 	config := store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "d.db"), EncryptionSecret: "detached-test-key-material-long-enough"}
 	if engine == store.EnginePostgres {
 		config = store.Config{Engine: store.EnginePostgres, PostgresURL: pgtest.URL(t), EncryptionSecret: config.EncryptionSecret,
@@ -126,7 +130,7 @@ func newDetachedEnvOn(t *testing.T, engine string) *detachedEnv {
 	}
 	e := &detachedEnv{t: t, ctx: ctx, stores: stores, app: app, secrets: secretService, server: server, home: home, poll: fastPolls,
 		owner: domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}}
-	secret, err := secretService.Create(ctx, e.owner, secrets.Input{Name: "pw", Purpose: secrets.PurposeSSHCredential, Value: "pw"})
+	secret, err := secretService.Create(ctx, e.owner, secrets.Input{Name: "pw", Purpose: secrets.PurposeSSHCredential, Value: password})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -327,6 +331,44 @@ func TestDetachedRunReportsOutputAndCleansUp(t *testing.T) {
 	}
 	if dirs := e.stateDirs(); len(dirs) != 0 {
 		t.Fatalf("state directories left on the host: %v", dirs)
+	}
+}
+
+// ADR-072 §2: the target's credential never reaches stored progress or
+// results, also when it is written across two polls.
+func TestDetachedOutputMasksTheCredential(t *testing.T) {
+	t.Parallel()
+	e := newDetachedEnvWith(t, store.EngineSQLite, "detached-secret-value")
+	e.start(nil)
+	// The argv holds the value only in pieces; padding pushes the first part
+	// past the held-back bytes.
+	id := e.submit(e.hosts(1), 600, 1, "sh", "-c",
+		"printf '%040d detached-' 0; printf 'detached-%s-value' secret >&2; sleep 3; printf '%s-value end' secret")
+	leaked := func(op *resource.Operation) bool {
+		for _, target := range op.Status.Targets {
+			if target.Live != nil && (strings.Contains(string(target.Live.Stdout.Tail), "secret") || strings.Contains(string(target.Live.Stderr.Tail), "secret")) {
+				return true
+			}
+		}
+		return false
+	}
+	e.waitFor("live output", 90*time.Second, func(op *resource.Operation) bool {
+		if leaked(op) {
+			t.Fatal("the value reached stored progress")
+		}
+		for _, target := range op.Status.Targets {
+			if target.Live != nil && target.Live.Stdout.Next > 0 {
+				return true
+			}
+		}
+		return op.IsTerminal()
+	}, id)
+	op := e.waitTerminal(id, 90*time.Second)
+	want := strings.Repeat("0", 40) + " " + strings.Repeat("*", 21) + " end"
+	stderr := strings.Repeat("*", 21)
+	if result := op.Status.Targets[0].Result; result == nil || result.Stdout != want || result.Stderr != stderr ||
+		result.StdoutBytes != int64(len(want)) || result.Truncated || leaked(op) {
+		t.Fatalf("result = %+v", result)
 	}
 }
 
