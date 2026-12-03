@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-03 — Accept ADR-073 (Phase 32.2)
+
+- The owner accepted the scheduled runs design as proposed, including the standing confirmation for protected environments; status updated in the ADR and its index. No code or behavior changes: implementation is planned in 32.3–32.5.
+- **Checks run:** `go test ./docs/...` (the packages have no test files). Not run: code tests, lint, security checks, benchmarks.
+
 ## 2026-12-03 — Propose scheduled runs design (Phase 32.1)
 
 - Added ADR-073 (proposed, for owner decision in 32.2) and its index row: cron timetable with time zone, missed and overlap policy, rule or fixed targets, per-firing authorization and approval, standing protected environment confirmation, one firing per scheduled time. No code or behavior changes.

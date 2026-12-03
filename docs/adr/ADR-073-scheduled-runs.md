@@ -1,6 +1,6 @@
 # ADR-073: Scheduled runs
 
-**Status:** Proposed (roadmap 32.1). Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 32.2). Nothing here is implemented yet.
 **Date:** 2026-12-03
 **Extends:** ADR-004 (command execution), ADR-011 (Operations), ADR-048 (leases), ADR-066 (approval), ADR-071 (groups), ADR-072 (retry)
 
