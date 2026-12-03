@@ -145,8 +145,10 @@ func matchNumberish(s string, i int) (int, string) {
 	if end := matchISO(s, i); end > i {
 		return end, "<time>"
 	}
-	if end := matchClock(s, i); end > i && boundaryAfter(s, end) {
-		return end, "<time>"
+	if end := matchClock(s, i); end > i {
+		if end = boundedEnd(s, i, i+clockLen, end); end > i {
+			return end, "<time>"
+		}
 	}
 	if end := matchAddress(s, i); end > i {
 		return end, "<addr>"
@@ -179,6 +181,25 @@ func matchUUID(s string, i int) int {
 	return i + 36
 }
 
+// boundedEnd picks where a time that starts at i ends: after its fraction and
+// zone (long), or else after its seconds (short), whichever is first followed
+// by a word boundary. It returns i if neither is. Falling back to the seconds
+// keeps Normalise idempotent: whatever follows them may itself be replaced,
+// and a second pass would then see a boundary there.
+func boundedEnd(s string, i, short, long int) int {
+	switch {
+	case boundaryAfter(s, long):
+		return long
+	case boundaryAfter(s, short):
+		return short
+	}
+
+	return i
+}
+
+// clockLen is the length of dd:dd:dd.
+const clockLen = 8
+
 // matchClock matches dd:dd:dd with an optional fraction, without checking the
 // boundary after it.
 func matchClock(s string, i int) int {
@@ -186,7 +207,7 @@ func matchClock(s string, i int) int {
 		!isDigit(s[i+3]) || !isDigit(s[i+4]) || s[i+5] != ':' || !isDigit(s[i+6]) || !isDigit(s[i+7]) {
 		return i
 	}
-	end := i + 8
+	end := i + clockLen
 	if end+1 < len(s) && (s[end] == '.' || s[end] == ',') && isDigit(s[end+1]) {
 		end++
 		for end < len(s) && isDigit(s[end]) {
@@ -233,11 +254,8 @@ func matchISO(s string, i int) int {
 			end++
 		}
 	}
-	if !boundaryAfter(s, end) {
-		return i
-	}
 
-	return end
+	return boundedEnd(s, i, i+11+clockLen, end)
 }
 
 // matchAddress matches 0x followed by four or more hex digits.
@@ -332,9 +350,9 @@ func matchSyslog(s string, i int) int {
 		return i
 	}
 	end := matchClock(s, j)
-	if end == j || !boundaryAfter(s, end) {
+	if end == j {
 		return i
 	}
 
-	return end
+	return boundedEnd(s, i, j+clockLen, end)
 }
