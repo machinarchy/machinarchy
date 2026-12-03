@@ -139,9 +139,39 @@ func (c *StreamCapture) Apply(from, size int64, data []byte) {
 	c.Next = end
 }
 
-// NextFrom is the offset to ask for next. The runner itself skips ahead
-// when a poll past the head has fallen far behind.
-func (c *StreamCapture) NextFrom() int64 { return c.Next }
+// NextFrom is the offset to ask for next: edge bytes before Next are read
+// again, so that a match reaching past Next is seen whole. The runner itself
+// skips ahead when a poll past the head has fallen far behind.
+func (c *StreamCapture) NextFrom(edge int) int64 { return max(c.Next-int64(edge), 0) }
+
+// ApplyMasked masks a chunk read from NextFrom and adds what is safe to keep
+// (ADR-072 §2). Until final, the last Edge bytes are held back, except where
+// a match that starts before them ends. Where bytes were skipped, the first
+// Edge bytes after the cut are dropped. Neither depends on what the bytes are.
+func (c *StreamCapture) ApplyMasked(m *OutputMasker, from, size int64, data []byte, final bool) {
+	c.Size = max(c.Size, size)
+	if m.Withholds() {
+		c.Tail, c.Next = nil, c.Size // everything shows as omitted
+		return
+	}
+	edge := int64(m.Edge())
+	end := from + int64(len(data))
+	start := c.Next
+	if from > 0 && from > c.Next-edge {
+		start = max(start, from+edge) // too little context before Next
+	}
+	commit := end
+	if !final || end < c.Size {
+		commit = end - edge
+	}
+	masked := append([]byte(nil), data...)
+	commit = from + int64(m.mask(masked, int(max(commit-from, 0))))
+	commit = min(commit, end)
+	if commit <= start {
+		return
+	}
+	c.Apply(start, c.Size, masked[start-from:commit-from])
+}
 
 // CaughtUp reports whether every byte up to the last known size was read.
 func (c *StreamCapture) CaughtUp() bool { return c.Next >= c.Size }
@@ -285,6 +315,9 @@ func (target OperationTarget) OutputOf(operationID ID, stream OutputStream, from
 		}
 		text, omitted := capture.Slice(out.From)
 		_, totalOmitted := capture.Render()
+		if out.Live {
+			totalOmitted -= max(capture.Size-capture.Next, 0) // not read yet, not gone
+		}
 		out.Text, out.Next, out.Bytes, out.Truncated = sanitizeOutput(text, MaxTargetOutputBytes), capture.Next, capture.Size, omitted > 0 || totalOmitted > 0
 		if out.From > capture.Next {
 			out.From = capture.Next

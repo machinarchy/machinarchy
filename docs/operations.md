@@ -1083,6 +1083,17 @@ one facts read per page of 500 hosts. A selector with only `facts.` or built-in
 requirements therefore reads the whole inventory; add a label requirement to
 narrow it. This path has not been benchmarked.
 
+**Upgrade every replica before relying on idempotency keys.** Migration 000008
+adds them. A replica from before it ignores `Idempotency-Key` and creates a
+second Operation; the CLI warns when a reply does not echo the key (ADR-072).
+
+**Upgrade every replica before relying on retry.** Migration 000009 records the
+attempts. A server or worker from before it runs a marked program once. A host
+that waits for its next attempt keeps its `concurrency` slot and one of the
+operation workers stays on that run, up to 4 waits of at most 5
+minutes plus 5 timeouts of at most 15 minutes. A restart ends the run as
+`Interrupted`; it is never resumed (ADR-072 §3).
+
 **Upgrade every replica before using host groups.** Migration 000007 adds them,
 and a replica from before it ignores `groups` in requests. The CLI refuses a
 preview that does not echo the groups, and a submission that reaches an older

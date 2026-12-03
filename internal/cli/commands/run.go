@@ -2,6 +2,7 @@ package commands
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +22,9 @@ import (
 // is passed through.
 var knownCapabilities = []string{"runtime.info", "system.facts", "service.status", "service.control", "system.packages"}
 
+// idempotencyKeyPattern is what the server accepts as an Idempotency-Key.
+var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
+
 // runOptions are the flags of `machinarchy run`.
 type runOptions struct {
 	on, except, do, inputJSON        string
@@ -29,9 +33,13 @@ type runOptions struct {
 	host, stream, state              string
 	hostGroups                       []string
 	exportPath                       string
+	idempotencyKey                   string
 	force                            bool
 	limit                            int
 	detach, noWait, noGroups         bool
+	retry                            int
+	retryBackoff                     string
+	retryBackoffSeconds              int
 	failOnDrift, follow, retryFailed bool
 	cancel, raw                      bool
 	approve, reject                  bool
@@ -71,6 +79,8 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 			"--group (repeatable) runs on the hosts of any of the groups; --on may then hold only tags, which narrow them.\n\n" +
 			"A run is detached from your terminal with --detach, or when --timeout is above 15 minutes. Ctrl+C while\n" +
 			"watching only stops the watching; the run keeps going. IDs are r- and the first characters, shown as r-xxxxxxxx.\n\n" +
+			"The CLI never sends a run twice by itself. With --idempotency-key KEY you can: the same command with the same\n" +
+			"key returns the run already created, if the server says it honored the key.\n\n" +
 			"Capabilities known today: " + strings.Join(knownCapabilities, ", ") + ". The server decides what it accepts; the\n" +
 			"names and values are sent as you type them.\n\n" +
 			"Exit codes: 0 every host succeeded, 8 some failed, 9 all failed, 5 --wait-timeout elapsed, 130 interrupted.",
@@ -96,6 +106,9 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 	flags.StringVar(&o.inputJSON, "input-json", "", "With --do: the input as a JSON object, for values that are not text")
 	flags.StringVar(&o.timeout, "timeout", "", "Time limit per host, like 90s, 15m or 2h (default 60s, at most 24h)")
 	flags.StringVar(&o.concurrency, "concurrency", "", fmt.Sprintf("Hosts to work on at once, 1 to %d (default %d, or %d when detached)", maxConcurrency, defaultAttachedConcurrency, maxConcurrency))
+	flags.StringVar(&o.idempotencyKey, "idempotency-key", "", "Name this submit so that sending it again returns the same run")
+	flags.IntVar(&o.retry, "retry", 0, "The program is safe to run again: try each host up to N times in all, 2 to 5")
+	flags.StringVar(&o.retryBackoff, "retry-backoff", "", "With --retry: wait before the second try, doubling after, like 30s (default 5s, at most 5m)")
 	flags.BoolVar(&o.detach, "detach", false, "Return as soon as the run is accepted; it keeps going on the hosts")
 	flags.StringVar(&o.waitTimeoutText, "wait-timeout", "", "Stop watching after this long and exit 5; the run keeps going")
 	flags.BoolVar(&o.noGroups, "no-groups", false, "Show one block per host instead of grouping hosts that printed the same")
@@ -139,7 +152,7 @@ const (
 // allowedFlags are the flags each mode accepts; any other flag the person set
 // is refused rather than ignored.
 var allowedFlags = map[string][]string{
-	modeExecute: {"on", "group", "except", "do", "input-json", "timeout", "concurrency", "detach", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
+	modeExecute: {"on", "group", "except", "do", "input-json", "timeout", "concurrency", "detach", "idempotency-key", "retry", "retry-backoff", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
 	modeList:    {"state", "host", "limit"},
 	modeShow:    {"no-groups", "groups", "fail-on-drift"},
 	modeHost:    {"host", "stream", "raw", "follow"},
@@ -285,6 +298,12 @@ func (o *runOptions) parse(command *cobra.Command, mode string) error {
 			return clierr.Usagef("--concurrency must be 1 to %d", maxConcurrency)
 		}
 		o.concurrencyValue = n
+	}
+	if flags.Changed("idempotency-key") && !idempotencyKeyPattern.MatchString(o.idempotencyKey) {
+		return clierr.Usagef("--idempotency-key must be 1 to 128 characters of A-Z a-z 0-9 . _ : -")
+	}
+	if err := o.parseRetry(command); err != nil {
+		return err
 	}
 	if flags.Changed("wait-timeout") {
 		seconds, err := parseSeconds("--wait-timeout", o.waitTimeoutText, 1, 30*24*60*60)
@@ -439,7 +458,7 @@ func executeRun(command *cobra.Command, f *cli.Factory, o *runOptions, pos, prog
 		return err
 	}
 
-	request := &runRequest{rule: rule, title: "Run on", envName: renv.scope.env, envTotal: envTotal}
+	request := &runRequest{rule: rule, title: "Run on", envName: renv.scope.env, envTotal: envTotal, idempotencyKey: o.idempotencyKey}
 	if capability != nil {
 		capability.TimeoutSeconds = seconds
 		request.do = capability
@@ -447,9 +466,49 @@ func executeRun(command *cobra.Command, f *cli.Factory, o *runOptions, pos, prog
 		detached := o.detach || seconds > maxAttachedTimeout
 		request.run = &api.RunSpec{Argv: program, TimeoutSeconds: seconds, Detach: detached,
 			Concurrency: o.concurrencyFor(detached, len(set.Hosts), 0)}
+		if o.retry > 0 {
+			request.run.Retry = &api.RetrySpec{MaxAttempts: o.retry, BackoffSeconds: o.retryBackoffSeconds}
+		}
 	}
 
 	return runPrepared(command, f, client, renv, request, set, *o)
+}
+
+// Bounds and default of --retry-backoff, in seconds.
+const (
+	maxRetryBackoff     = 300
+	defaultRetryBackoff = 5
+)
+
+// parseRetry reads --retry and --retry-backoff. Retry is for programs the
+// person watches: not capabilities and not detached runs.
+func (o *runOptions) parseRetry(command *cobra.Command) error {
+	flags := command.Flags()
+	if !flags.Changed("retry") {
+		if flags.Changed("retry-backoff") {
+			return clierr.Usagef("--retry-backoff needs --retry")
+		}
+
+		return nil
+	}
+	if o.retry < 2 || o.retry > 5 {
+		return clierr.Usagef("--retry must be 2 to 5: the number of tries in all, the first included")
+	}
+	if o.do != "" {
+		return clierr.Usagef("--retry is for programs, not --do")
+	}
+	if o.detach || o.timeoutSeconds > maxAttachedTimeout {
+		return clierr.Usagef("--retry does not apply to detached runs (--detach, or --timeout over %s)", humanSeconds(maxAttachedTimeout))
+	}
+	o.retryBackoffSeconds = defaultRetryBackoff
+	if flags.Changed("retry-backoff") {
+		var err error
+		if o.retryBackoffSeconds, err = parseSeconds("--retry-backoff", o.retryBackoff, 1, maxRetryBackoff); err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 // capabilityInput is the JSON object a capability gets: KEY=VALUE words (all

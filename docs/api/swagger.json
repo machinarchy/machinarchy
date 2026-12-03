@@ -2600,6 +2600,12 @@
                         "schema": {
                             "$ref": "#/definitions/managedresource.operationRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "1-128 of A-Z a-z 0-9 . _ : -. Repeating it returns the first Operation (409 idempotency_key_reused for a different request). Require idempotencyKey in the reply: older servers ignore the header.",
+                        "name": "Idempotency-Key",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -6631,6 +6637,10 @@
                 "id": {
                     "type": "string"
                 },
+                "idempotencyKey": {
+                    "description": "IdempotencyKey is the submitter's Idempotency-Key (ADR-072), empty\nwhen none was sent.",
+                    "type": "string"
+                },
                 "kind": {
                     "$ref": "#/definitions/resource.OperationKind"
                 },
@@ -6813,6 +6823,10 @@
         "resource.OperationTarget": {
             "type": "object",
             "properties": {
+                "attempts": {
+                    "description": "Attempts counts the attempts started on a run marked with retry; zero for\nother runs. The result is the last attempt's.",
+                    "type": "integer"
+                },
                 "launch": {
                     "description": "Launch and Live are set for detached runs: how to reach the command,\nand its captured output (kept after it ends, so output can be read by\nbyte offset). Live is stored encrypted on its own and never serialized\nwith the target; the output endpoint serves it to callers allowed to\nsee output.",
                     "allOf": [
@@ -6931,6 +6945,19 @@
                 }
             }
         },
+        "resource.RetrySpec": {
+            "type": "object",
+            "properties": {
+                "backoffSeconds": {
+                    "description": "BackoffSeconds is the wait before the second attempt; it doubles for each\nlater one, up to MaxRetryBackoffSecs.",
+                    "type": "integer"
+                },
+                "maxAttempts": {
+                    "description": "MaxAttempts counts every attempt, the first included.",
+                    "type": "integer"
+                }
+            }
+        },
         "resource.RunSpec": {
             "type": "object",
             "properties": {
@@ -6946,6 +6973,14 @@
                 "detach": {
                     "description": "Detach runs the command under a supervisor on each host and ends the\nSSH session right after the launch (AUDIT/10b §1). The timeout may\nthen be up to MaxDetachedTimeoutSeconds; attached runs keep\nMaxAttachedTimeoutSeconds.",
                     "type": "boolean"
+                },
+                "retry": {
+                    "description": "Retry marks the program as safe to run again, also after an attempt that\nmay have started or finished (ADR-072 §3). Without it a run is never\nretried. Attached runs only.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.RetrySpec"
+                        }
+                    ]
                 },
                 "timeoutSeconds": {
                     "type": "integer"
@@ -7057,24 +7092,24 @@
         "resource.TargetState": {
             "type": "string",
             "enum": [
-                "Lost",
                 "Pending",
                 "Running",
                 "Succeeded",
                 "Failed",
                 "TimedOut",
                 "Cancelled",
-                "Interrupted"
+                "Interrupted",
+                "Lost"
             ],
             "x-enum-varnames": [
-                "TargetLost",
                 "TargetPending",
                 "TargetRunning",
                 "TargetSucceeded",
                 "TargetFailed",
                 "TargetTimedOut",
                 "TargetCancelled",
-                "TargetInterrupted"
+                "TargetInterrupted",
+                "TargetLost"
             ]
         },
         "secret.RewrapCounts": {

@@ -33,3 +33,48 @@ you asked for. A client that sends them must:
   `groups` fails with `targets_changed`;
 - read the group (`GET /api/v1/managed/groups/{id}`, 404 on an older server)
   before filtering the Host list by it.
+
+## Masked output
+
+Bytes of the target's own SSH credential appear as `*` in results, live output
+and exports; offsets and sizes are unchanged. Live output of a detached run lags
+the host by up to the length of the longest masked form, and a target that is
+lost or unreachable never gets those last bytes (shown as not read). Limits:
+[SECURITY](../SECURITY.md#output-masking).
+
+## Opt-in retry
+
+`run.retry` is `{"maxAttempts": 2..5, "backoffSeconds": 1..300}`
+([ADR-072](../adr/ADR-072-run-idempotency-masking-and-retry.md)). Sending it says
+the program is safe to run again, **also after an attempt that may have started
+or finished**. Without it nothing is ever retried. It applies to attached SSH
+runs; with `detach` it is a 400, and capability runs have none.
+
+- Retried: connection refused, connector at capacity, connection failure,
+  timeout, non-zero exit.
+- Never retried: host key or authentication failure, target not allowed,
+  unavailable credential, changed Host, disabled or missing Access Profile,
+  execution disabled by policy, cancellation, a stopped or restarted worker.
+- The wait starts at `backoffSeconds`, doubles and is capped at 300 s.
+  `timeoutSeconds` applies to each attempt, and no attempt starts after the
+  Operation deadline. One approval covers all attempts.
+- Each target returns `attempts`; its result is the last attempt's.
+- A server or worker without this feature runs the program once: require
+  `spec.run.retry` in the reply.
+
+## Idempotent submits
+
+`POST /api/v1/managed/operations` takes an optional `Idempotency-Key` header, 1
+to 128 characters of `A-Z a-z 0-9 . _ : -`
+([ADR-072](../adr/ADR-072-run-idempotency-masking-and-retry.md)). The key belongs
+to one user in the workspace and lasts as long as the Operation.
+
+- Repeating the key with the same `run` or `capability`, `hostIds` (any order)
+  and `targets` returns the first Operation, in its current state, with 202.
+  Nothing is resolved, checked against policy or run again.
+- The same key with a different request is 409 `idempotency_key_reused`.
+- A refused submit does not use the key up. `expectTargetsHash` and
+  `confirmEnvironment` are not part of the request.
+- The Operation returns `idempotencyKey`. A server or replica without this
+  feature ignores the header and runs the program again: require the echo, and
+  without it do not repeat the submit.

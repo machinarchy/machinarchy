@@ -110,6 +110,8 @@ type Worker struct {
 	// facts stores what hosts report about themselves; nil when Operations
 	// does not implement it.
 	facts resource.HostFactsRepository
+	// attempts records the attempts of retried runs; nil disables retry.
+	attempts resource.TargetAttemptRepository
 }
 
 func New(deps Dependencies, workers int) (*Worker, error) {
@@ -131,6 +133,7 @@ func New(deps Dependencies, workers int) (*Worker, error) {
 	w.detached, _ = deps.Operations.(resource.DetachedTargetRepository)
 	w.capabilities, _ = deps.Operations.(resource.CapabilityRepository)
 	w.facts, _ = deps.Operations.(resource.HostFactsRepository)
+	w.attempts, _ = deps.Operations.(resource.TargetAttemptRepository)
 	w.relayWake = make(chan struct{}, 1)
 	return w, nil
 }
@@ -588,23 +591,14 @@ func (w *Worker) attachedStopReason(ctx context.Context, key resource.OperationK
 	}
 }
 
-// runAttachedTarget runs the command on one host and records the outcome.
-// When the worker stops mid-command, the target is left for runAttached to
-// finish as Interrupted.
+// runAttachedTarget runs the command on one host and records the outcome. A
+// run marked with retry (ADR-072 §3) may try again, up to its bounds; any other
+// run executes once. When the worker stops mid-command or between attempts,
+// the target is left for runAttached to finish as Interrupted.
 func (w *Worker) runAttachedTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec) {
-	host, hostErr := w.deps.Hosts.GetHost(ctx, key.WorkspaceID, targetSpec.HostID)
-	if hostErr != nil || host.Metadata.Generation != targetSpec.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
-		w.completeTarget(ctx, key, targetSpec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "host_snapshot_stale"})
-		return
-	}
-	profile, profileErr := w.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, targetSpec.AccessProfileID)
-	if profileErr != nil || profile.DeletedAt != nil {
-		w.completeTarget(ctx, key, targetSpec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "access_profile_unavailable"})
-		return
-	}
-	revision, revisionErr := w.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, targetSpec.AccessProfileID, targetSpec.AccessProfileRevision)
-	if revisionErr != nil || !revision.Spec.Enabled {
-		w.completeTarget(ctx, key, targetSpec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "access_profile_unavailable"})
+	host, revision, errorClass := w.targetAccess(ctx, key, targetSpec)
+	if errorClass != "" {
+		w.completeTarget(ctx, key, targetSpec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: errorClass})
 		return
 	}
 	if err := w.deps.Operations.UpdateOperationTarget(ctx, key.WorkspaceID, key.ID, targetSpec.HostID, resource.TargetRunning, nil); err != nil {
@@ -613,39 +607,188 @@ func (w *Worker) runAttachedTarget(ctx context.Context, key resource.OperationKe
 		}
 		return
 	}
+	retry := op.Spec.Run.Retry
+	if retry != nil && (w.attempts == nil || !w.recordAttempt(ctx, key, targetSpec.HostID, 1)) {
+		retry = nil // An attempt that cannot be counted is the only one.
+	}
+	for attempt := 1; ; attempt++ {
+		state, stored, retryable := w.runAttempt(ctx, key, op, targetSpec, host, revision)
+		if ctx.Err() != nil {
+			return
+		}
+		if current, err := w.deps.Operations.GetOperationState(context.WithoutCancel(ctx), key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
+			w.completeCancelled(ctx, key, targetSpec.HostID)
+			return
+		}
+		if retry != nil && retryable && attempt < retry.MaxAttempts {
+			switch w.waitForAttempt(ctx, key, op, retry.Delay(attempt)) {
+			case nextAttempt:
+				var again bool
+				if host, revision, again = w.mayRetry(ctx, key, op, targetSpec, attempt+1); again {
+					continue
+				}
+				if ctx.Err() != nil {
+					return
+				}
+				if current, err := w.deps.Operations.GetOperationState(context.WithoutCancel(ctx), key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
+					w.completeCancelled(ctx, key, targetSpec.HostID)
+					return
+				}
+			case cancelledWhileWaiting:
+				w.completeCancelled(ctx, key, targetSpec.HostID)
+				return
+			case workerStopped:
+				return
+			case deadlineReached:
+			}
+		}
+		w.completeTarget(context.WithoutCancel(ctx), key, targetSpec.HostID, state, stored)
+		return
+	}
+}
+
+func (w *Worker) completeCancelled(ctx context.Context, key resource.OperationKey, hostID resource.ID) {
+	w.completeTarget(context.WithoutCancel(ctx), key, hostID, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+}
+
+// targetAccess loads what a target needs to connect, as pinned at submit. A
+// non-empty errorClass says why it must not connect.
+func (w *Worker) targetAccess(ctx context.Context, key resource.OperationKey, targetSpec resource.OperationTargetSpec) (*resource.Host, *resource.AccessProfileRevision, string) {
+	host, hostErr := w.deps.Hosts.GetHost(ctx, key.WorkspaceID, targetSpec.HostID)
+	if hostErr != nil || host.Metadata.Generation != targetSpec.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
+		return nil, nil, "host_snapshot_stale"
+	}
+	profile, profileErr := w.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, targetSpec.AccessProfileID)
+	if profileErr != nil || profile.DeletedAt != nil {
+		return nil, nil, "access_profile_unavailable"
+	}
+	revision, revisionErr := w.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, targetSpec.AccessProfileID, targetSpec.AccessProfileRevision)
+	if revisionErr != nil || !revision.Spec.Enabled {
+		return nil, nil, "access_profile_unavailable"
+	}
+	return host, revision, ""
+}
+
+// runAttempt executes the program once. retryable says the failure is one a
+// marked run may try again.
+func (w *Worker) runAttempt(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
+	host *resource.Host, revision *resource.AccessProfileRevision) (resource.TargetState, *resource.TargetResult, bool) {
 	commandCtx, commandCancel := context.WithTimeout(ctx, time.Duration(op.Spec.Run.TimeoutSeconds)*time.Second)
+	defer commandCancel()
+	// The Operation deadline bounds all attempts of a retried run.
+	if op.Spec.Run.Retry != nil && op.Spec.Deadline != nil {
+		var deadlineCancel context.CancelFunc
+		commandCtx, deadlineCancel = context.WithDeadline(commandCtx, *op.Spec.Deadline)
+		defer deadlineCancel()
+	}
 	watchCtx, stopWatching := context.WithCancel(context.Background())
+	defer stopWatching()
 	go w.watchCancellation(watchCtx, key, commandCancel)
 	started := time.Now()
 	result, runErr := w.deps.Connector.Execute(commandCtx, host, revision, string(op.ID), op.Spec.Run.Argv)
 	w.metrics.duration.Observe(time.Since(started).Seconds())
 	timedOut := errors.Is(commandCtx.Err(), context.DeadlineExceeded)
-	commandCancel()
-	stopWatching()
 	if ctx.Err() != nil {
-		return
+		return "", nil, false
 	}
-	state := resource.TargetSucceeded
-	stored := &resource.TargetResult{Stdout: result.Stdout, Stderr: result.Stderr}
-	code := result.ExitCode
-	stored.ExitCode = &code
 	switch {
 	case runErr != nil && timedOut:
-		state = resource.TargetTimedOut
-		stored = &resource.TargetResult{ErrorClass: "timeout"}
+		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"}, !neverRetried(runErr)
 	case runErr != nil:
-		state = resource.TargetFailed
-		stored = &resource.TargetResult{ErrorClass: "remote_execution_failed"}
 		w.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, targetSpec.HostID, runErr)
+		return resource.TargetFailed, &resource.TargetResult{ErrorClass: "remote_execution_failed"}, transientFailure(runErr)
 	}
-	if runErr == nil && result.ExitCode != 0 {
-		state = resource.TargetFailed
+	code := result.ExitCode
+	stored := &resource.TargetResult{Stdout: result.Stdout, Stderr: result.Stderr, ExitCode: &code}
+	if code != 0 {
+		return resource.TargetFailed, stored, true
 	}
-	if current, err := w.deps.Operations.GetOperationState(context.WithoutCancel(ctx), key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
-		state = resource.TargetCancelled
-		stored = &resource.TargetResult{ErrorClass: "cancelled"}
+	return resource.TargetSucceeded, stored, false
+}
+
+// transientFailure reports a failure to reach or finish on the host that
+// another attempt may not meet. Anything unknown is not retried.
+func transientFailure(err error) bool {
+	if neverRetried(err) {
+		return false
 	}
-	w.completeTarget(context.WithoutCancel(ctx), key, targetSpec.HostID, state, stored)
+	return errors.Is(err, hostaccess.ErrRefused) || errors.Is(err, hostaccess.ErrCapacity) ||
+		errors.Is(err, hostaccess.ErrConnection) || errors.Is(err, hostaccess.ErrTimeout)
+}
+
+// neverRetried reports a refusal that repeating cannot change, or must not.
+func neverRetried(err error) bool {
+	return errors.Is(err, hostaccess.ErrHostKey) || errors.Is(err, hostaccess.ErrAuth) ||
+		errors.Is(err, hostaccess.ErrUnavailable) || errors.Is(err, domain.ErrTargetNotAllowed) ||
+		errors.Is(err, context.Canceled)
+}
+
+type waitOutcome int
+
+const (
+	nextAttempt waitOutcome = iota
+	cancelledWhileWaiting
+	deadlineReached
+	workerStopped
+)
+
+// waitForAttempt waits before another attempt. The target keeps its slot.
+func (w *Worker) waitForAttempt(ctx context.Context, key resource.OperationKey, op *resource.Operation, delay time.Duration) waitOutcome {
+	if op.Spec.Deadline != nil && !time.Now().Add(delay).Before(*op.Spec.Deadline) {
+		return deadlineReached
+	}
+	waitCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cancelled := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		w.watchCancellation(waitCtx, key, func() { close(cancelled) })
+	}()
+	defer func() { cancel(); <-done }()
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nextAttempt
+	case <-cancelled:
+		return cancelledWhileWaiting
+	case <-ctx.Done():
+		return workerStopped
+	}
+}
+
+// mayRetry checks again, right before an attempt, everything that could have
+// changed during the wait, and counts the attempt.
+func (w *Worker) mayRetry(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
+	attempt int) (*resource.Host, *resource.AccessProfileRevision, bool) {
+	if w.attachedStopReason(ctx, key, op) != nil || w.deps.ExecutionPolicy().Check(op.Spec.Run.Argv) != nil {
+		return nil, nil, false
+	}
+	host, revision, errorClass := w.targetAccess(ctx, key, targetSpec)
+	if errorClass == "" {
+		// A profile disabled since the submit has a new current revision; the
+		// pinned one still says enabled.
+		profile, err := w.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, targetSpec.AccessProfileID)
+		if err != nil {
+			errorClass = "access_profile_unavailable"
+		} else if current, err := w.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, profile.ID, profile.CurrentRevision); err != nil || !current.Spec.Enabled {
+			errorClass = "access_profile_unavailable"
+		}
+	}
+	if errorClass != "" {
+		w.deps.Logger.Info("run not retried", "operation_id", key.ID, "host_id", targetSpec.HostID, "reason", errorClass)
+		return nil, nil, false
+	}
+	return host, revision, w.recordAttempt(ctx, key, targetSpec.HostID, attempt)
+}
+
+func (w *Worker) recordAttempt(ctx context.Context, key resource.OperationKey, hostID resource.ID, attempt int) bool {
+	err := w.attempts.SetTargetAttempts(ctx, key.WorkspaceID, key.ID, hostID, attempt)
+	if err != nil && !errors.Is(err, resource.ErrOperationFinished) {
+		w.deps.Logger.Warn("record Operation target attempt failed", "operation_id", key.ID, "host_id", hostID, "error", err)
+	}
+	return err == nil
 }
 
 // expireIfPastDeadline finishes a queued Operation as TimedOut when its

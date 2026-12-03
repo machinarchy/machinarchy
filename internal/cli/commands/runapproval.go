@@ -114,6 +114,9 @@ func showPending(f *cli.Factory, op *api.Operation) {
 	default:
 		writeLine(out, fmt.Sprintf("Run %s waits for approval.", short))
 	}
+	if op.Spec.Run != nil && op.Spec.Run.Retry != nil {
+		writeLine(out, fmt.Sprintf("Retry: a failed host is tried up to %d times in all.", op.Spec.Run.Retry.MaxAttempts))
+	}
 	names := make([]string, len(op.Status.Targets))
 	for i, target := range op.Status.Targets {
 		names[i] = target.Spec.DisplayName

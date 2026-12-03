@@ -144,6 +144,14 @@ type RunSpec struct {
 	// Detach runs the command under a supervisor on each host; the SSH
 	// session ends after the launch (timeouts up to 24 h).
 	Detach bool `json:"detach,omitempty" yaml:"detach,omitempty"`
+	// Retry says the program is safe to run again (ADR-072).
+	Retry *RetrySpec `json:"retry,omitempty" yaml:"retry,omitempty"`
+}
+
+// RetrySpec bounds the attempts on each host of an attached run.
+type RetrySpec struct {
+	MaxAttempts    int `json:"maxAttempts" yaml:"maxAttempts"`
+	BackoffSeconds int `json:"backoffSeconds" yaml:"backoffSeconds"`
 }
 
 // OperationInput submits a run on a rule, bound to a previewed target set.
@@ -157,6 +165,8 @@ type OperationInput struct {
 	// ConfirmEnvironment lists the protected environments the user confirmed
 	// (set by the client); the server refuses a run that misses one.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
+	// IdempotencyKey is sent as a header (ADR-072); empty sends none.
+	IdempotencyKey string `json:"-"`
 }
 
 // CapabilitySpec is an agent capability call (ADR-057).
@@ -171,6 +181,8 @@ type Operation struct {
 	CreatedAt time.Time       `json:"createdAt" yaml:"createdAt"`
 	Spec      OperationSpec   `json:"spec" yaml:"spec"`
 	Status    OperationStatus `json:"status" yaml:"status"`
+	// IdempotencyKey echoes the key the Operation was submitted with.
+	IdempotencyKey string `json:"idempotencyKey,omitempty" yaml:"idempotencyKey,omitempty"`
 }
 
 type OperationSpec struct {
@@ -199,6 +211,8 @@ type OperationTarget struct {
 	State    string              `json:"state" yaml:"state"`
 	Result   *TargetResult       `json:"result,omitempty" yaml:"result,omitempty"`
 	Progress *TargetProgress     `json:"progress,omitempty" yaml:"progress,omitempty"`
+	// Attempts counts the tries of a run sent with retry.
+	Attempts int `json:"attempts,omitempty" yaml:"attempts,omitempty"`
 }
 
 // TargetProgress is a running detached target's progress (no output).
@@ -488,7 +502,11 @@ func (c *HTTPClient) PreviewTargets(ctx context.Context, rule TargetRule) (*Targ
 func (c *HTTPClient) SubmitOperation(ctx context.Context, input OperationInput) (*Operation, error) {
 	var op Operation
 	input.ConfirmEnvironment = c.confirmedEnvs()
-	if err := c.request(ctx, http.MethodPost, managedPath("operations"), input, &op); err != nil {
+	var headers http.Header
+	if input.IdempotencyKey != "" {
+		headers = http.Header{"Idempotency-Key": {input.IdempotencyKey}}
+	}
+	if err := c.requestWithHeaders(ctx, http.MethodPost, managedPath("operations"), headers, input, &op); err != nil {
 		return nil, err
 	}
 	return &op, nil

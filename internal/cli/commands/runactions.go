@@ -182,6 +182,7 @@ func (o runOptions) applyTo(request *runRequest, original api.OperationSpec, hos
 	case original.Run != nil && len(original.Run.Argv) > 0:
 		spec := *original.Run
 		spec.Argv = slices.Clone(original.Run.Argv)
+		spec.Retry = nil // --retry-failed never marks a run safe to repeat by itself.
 		if o.timeoutSet {
 			spec.TimeoutSeconds = o.timeoutSeconds
 		}

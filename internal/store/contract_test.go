@@ -533,8 +533,8 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	f.member(t, "alice", domain.RoleOwner)
 	before := countMigrations(t, f)
-	if before != 7 {
-		t.Fatalf("applied migrations = %d, want 7", before)
+	if before != 9 {
+		t.Fatalf("applied migrations = %d, want 9", before)
 	}
 	if err := f.stores.Close(); err != nil {
 		t.Fatal(err)

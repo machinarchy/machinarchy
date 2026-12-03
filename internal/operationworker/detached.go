@@ -21,6 +21,8 @@ import (
 // implements it.
 type RunnerConnector interface {
 	RunRunner(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string) (string, error)
+	// OutputMasker masks the output chunks of status replies (ADR-072 §2).
+	OutputMasker(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (*resource.OutputMasker, error)
 }
 
 const launchCallTimeout = 60 * time.Second

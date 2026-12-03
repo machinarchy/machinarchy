@@ -50,6 +50,9 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if name == "first" {
+			op.IdempotencyKey, op.RequestFingerprint = "data-keys-1", []byte("secret-request")
+		}
 		if err := f.stores.Operations.CreateOperation(ctx, op); err != nil {
 			t.Fatal(err)
 		}
@@ -102,15 +105,17 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 		return values
 	}
 	stored := func() []string {
-		return append(column(`SELECT spec_encrypted FROM operations WHERE workspace_id = ?`, workspaceID),
+		sealed := append(column(`SELECT spec_encrypted FROM operations WHERE workspace_id = ?`, workspaceID),
+			column(`SELECT request_sealed FROM operations WHERE workspace_id = ? AND request_sealed <> ''`, workspaceID)...)
+		return append(sealed,
 			column(`SELECT t.output FROM operation_targets t JOIN operations o ON o.id = t.operation_id WHERE o.workspace_id = ? AND t.output <> ''`, workspaceID)...)
 	}
 	storedLive := func() []string {
 		return column(`SELECT t.live FROM operation_targets t JOIN operations o ON o.id = t.operation_id WHERE o.workspace_id = ? AND t.live <> ''`, workspaceID)
 	}
 	all := append(stored(), storedLive()...)
-	if len(all) != 3 {
-		t.Fatalf("expected spec, output and progress, got %d values", len(all))
+	if len(all) != 4 {
+		t.Fatalf("expected spec, request, output and progress, got %d values", len(all))
 	}
 	for _, value := range all {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:bootstrap-v1",`) || strings.Contains(value, "secret-") {
@@ -196,9 +201,9 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 			t.Fatalf("rewrap does not converge: %d remaining", remaining)
 		}
 	}
-	// 3 Operations' specs, 2 outputs (one legacy) and one progress value.
-	if total != 6 {
-		t.Fatalf("rewrapped %d values, want 6", total)
+	// 3 Operations' specs, one request, 2 outputs (one legacy) and one progress value.
+	if total != 7 {
+		t.Fatalf("rewrapped %d values, want 7", total)
 	}
 	for _, value := range append(stored(), storedLive()...) {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:v2",`) {
@@ -212,6 +217,9 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	final := reopen(onlyNew, nil)
+	if _, request, err := final.Operations.(resource.IdempotencyRepository).FindOperationByKey(ctx, workspaceID, 7, "data-keys-1"); err != nil || string(request) != "secret-request" {
+		t.Fatalf("request unreadable after the old key was removed: %q, %v", request, err)
+	}
 	if got := read(final, first.ID); got.Status.Targets[0].Result.Stdout != "secret-output" {
 		t.Fatal("output unreadable after the old key was removed")
 	}

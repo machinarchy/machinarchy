@@ -1,5 +1,40 @@
 # ChangeLogAI
 
+## 2026-12-03 — Opt-in bounded retry for attached runs (Phase 31.5)
+
+- **Added (ADR-072 §3):** `run.retry` (`maxAttempts` 2..5, `backoffSeconds` 1..300, doubling, capped at 300 s), refused with `detach`. Retried: refused or failed connection, connector capacity, timeout, non-zero exit. Cancellation, Host snapshot, Access Profile (pinned and current), execution policy and the Operation deadline stop further attempts. Targets record `attempts` (migration 000009). CLI `run --retry N [--retry-backoff DURATION]`, a warning when the server does not echo `retry`, and the approver sees it. Unmarked runs still execute once.
+- **Choices not fixed by the ADR:** `--retry N` counts all attempts; default backoff 5 s; `--retry-failed` drops `retry`; a refusal before a further attempt keeps the last attempt's result.
+- **Docs:** OpenAPI files, `docs/api/README.md`, `docs/cli/`, `docs/operations.md` (upgrade every replica; slots stay busy while waiting), `docs/SECURITY.md`, ADR-072.
+- **Not included:** retry for detached and capability runs; per-attempt output.
+- **Checks run (macOS):** `make fmt tidy-check vet build lint vuln smoke` and `make test-ha` pass; `go test -race -count=1 ./...` with PostgreSQL 16 required, one failure: `TestRestoreExercise` (local `pg_dump` is 15); `./internal/store/...` passes with `-race` against PostgreSQL 15. Not run: CI, e2e, fuzz, benchmarks, a retry against a real SSH host (the smoke script does not use `--retry`).
+
+## 2026-12-03 — Mask the target's credential in run output (Phase 31.4)
+
+- **Added (ADR-072 §2, AUDIT S-04):** the target's SSH password or private key (exact, base64 and key lines) is replaced with `*` before storage, in attached results, detached progress and results, and the SSH fact reply. Detached polls re-read and hold back the length of the longest form; bytes next to a capture cap or a skipped part are dropped; an unresolved credential stores nothing.
+- **Behavior changes:** live detached output lags by those bytes; a lost or unreachable target never gets them. An attached run that fails mid-stream returns no partial output from the connector (none was stored before either).
+- **Added limit (not in the ADR as accepted):** a form longer than 12 KiB means no output of that target is stored.
+- **Docs:** `docs/SECURITY.md` (what is and is not masked), `docs/api/README.md`, ADR-072 status.
+- **Not yet:** retry (31.5). Output stored before the upgrade is not rewritten.
+- **Checks run (macOS):** `make lint fmt-check vet build tidy-check` pass; `go test -race -count=1 ./internal/... ./pkg/... ./docs/...` with PostgreSQL 16 required, one failure: `TestRestoreExercise/postgres` (local `pg_dump` 15 cannot dump a 16 server; not re-run on 15; store code unchanged). Not run: CI, `make vuln smoke`, e2e, HA, RabbitMQ, fuzz, benchmarks.
+
+## 2026-12-03 — Idempotency key on submissions (Phase 31.3)
+
+- **Added (ADR-072 §1):** `Idempotency-Key` header on operation submit; a repeat returns the first Operation, a different request is 409 `idempotency_key_reused`. Keys are scoped to workspace and user; the request is stored sealed (covered by key rewrap). Migration 000008. CLI `run --idempotency-key`, which warns when the server does not echo the key.
+- **Docs:** regenerated OpenAPI files, `docs/api/README.md`, `docs/cli/`, `docs/SECURITY.md`, `docs/operations.md` (upgrade every replica first), ADR-072 status.
+- **Not yet:** masking and retry (31.4, 31.5). `--retry-failed` sends no key.
+- **Checks run (macOS):** `make fmt-check tidy-check vet build lint api-docs` pass; `go test -race -count=1 ./internal/... ./pkg/... ./docs/...` with PostgreSQL 16 required, one failure: `TestRestoreExercise/postgres` (local `pg_dump` is 15; `go test -race ./internal/store/...` passes against PostgreSQL 15). Not run: CI, `make vuln smoke`, e2e, HA, RabbitMQ, fuzz, benchmarks.
+
+## 2026-12-03 — Accept ADR-072 (Phase 31.2)
+
+- The owner accepted the run safety design as proposed; status updated in the ADR and its index. No code or behavior changes: implementation is planned in 31.3–31.5.
+- **Checks run:** `go test ./docs/...` (the packages have no test files). Not run: code tests, lint, security checks, benchmarks.
+
+## 2026-12-03 — Proposed run safety design (Phase 31.1)
+
+- **Added:** `docs/adr/ADR-072-run-idempotency-masking-and-retry.md` (Proposed) and its index row: idempotency keys on submit, masking of the target's own credential in output, and opt-in bounded retry for attached runs.
+- **Planned only:** no code or behavior changes; the owner accepts or amends the design first (31.2).
+- **Checks run:** `go test ./docs/...` (the packages have no test files). Not run: code tests, lint, security checks, benchmarks.
+
 ## 2026-12-03 — CLI host groups and `run --group` (Phase 30.5)
 
 - **Added (ADR-071 §3, §4):** `hosts groups` (list, show, create, update, delete; `--tagged`, `--include`), `hosts --group`, `run --group` (repeatable, optionally narrowed by tags in `--on`), completion of group names. The CLI refuses a preview that does not echo the groups or has no `targetsHash`, reads a group before filtering the Host list, and refuses empty values and `--group` with Host names or `all`. The active env stays in the rule's selector.

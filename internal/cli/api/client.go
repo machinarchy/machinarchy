@@ -244,6 +244,11 @@ func (c *HTTPClient) get(ctx context.Context, endpoint string, destination any) 
 // authentication, honours ctx cancellation and the request timeout, always
 // closes the response body, and returns classified errors.
 func (c *HTTPClient) request(ctx context.Context, method, endpoint string, payload, destination any) error {
+	return c.requestWithHeaders(ctx, method, endpoint, nil, payload, destination)
+}
+
+// requestWithHeaders is request with headers added to the standard ones.
+func (c *HTTPClient) requestWithHeaders(ctx context.Context, method, endpoint string, headers http.Header, payload, destination any) error {
 	if c == nil || c.baseURL == nil || c.http == nil {
 		return errors.New("API client is not initialized")
 	}
@@ -275,6 +280,9 @@ func (c *HTTPClient) request(ctx context.Context, method, endpoint string, paylo
 		return fmt.Errorf("create API request: %w", err)
 	}
 	c.decorate(request, payload != nil)
+	for name, values := range headers {
+		request.Header[name] = values
+	}
 
 	response, err := c.http.Do(request)
 	if err != nil {

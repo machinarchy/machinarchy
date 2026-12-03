@@ -250,6 +250,7 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 	host, hostErr := p.w.deps.Hosts.GetHost(ctx, hk.workspace, hk.host)
 	revision, revisionErr := p.w.deps.Profiles.GetAccessProfileRevision(ctx, hk.workspace, profileID, revisionNumber)
 	var statuses map[runner.Ref]runner.Status
+	var masker *resource.OutputMasker
 	var pollErr error
 	switch {
 	case hostErr != nil || revisionErr != nil:
@@ -257,7 +258,12 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 	case host.Spec.AccessTarget.Endpoint != batch[0].Launch.Endpoint:
 		pollErr = errors.New("the Host's endpoint changed since the launch")
 	default:
-		statuses, pollErr = p.status(ctx, host, revision, root, batch)
+		// Without the credential no output can be masked, so none is read.
+		masker, pollErr = p.connector.OutputMasker(ctx, host, revision, string(batch[0].OperationID))
+		if pollErr == nil {
+			defer masker.Wipe()
+			statuses, pollErr = p.status(ctx, host, revision, root, batch, masker.Edge())
+		}
 	}
 	if ctx.Err() != nil {
 		return nil
@@ -281,7 +287,7 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 			outcomes = append(outcomes, p.unreachable(target, now))
 			continue
 		}
-		outcomes = append(outcomes, p.observe(persist, target, status, now))
+		outcomes = append(outcomes, p.observe(persist, target, status, masker, now))
 	}
 	// Cancels first (one session), then results, cleanups, and finally the
 	// Operations: the credential authorizer needs the Operation active.
@@ -360,11 +366,11 @@ func (p *poller) call(ctx context.Context, host *resource.Host, revision *resour
 	return p.connector.RunRunner(callCtx, host, revision, string(operationID), command)
 }
 
-func (p *poller) status(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, root string, batch []resource.DetachedTarget) (map[runner.Ref]runner.Status, error) {
+func (p *poller) status(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, root string, batch []resource.DetachedTarget, edge int) (map[runner.Ref]runner.Status, error) {
 	queries := make([]runner.Query, 0, len(batch))
 	for _, target := range batch {
 		queries = append(queries, runner.Query{Ref: runner.Ref{OperationID: string(target.OperationID), TargetID: string(target.HostID)},
-			StdoutFrom: target.Live.Stdout.NextFrom(), StderrFrom: target.Live.Stderr.NextFrom()})
+			StdoutFrom: target.Live.Stdout.NextFrom(edge), StderrFrom: target.Live.Stderr.NextFrom(edge)})
 	}
 	command, err := runner.StatusCommand(root, queries)
 	if err != nil {
@@ -386,13 +392,16 @@ func (p *poller) status(ctx context.Context, host *resource.Host, revision *reso
 }
 
 // observe decides what a status reply means for one target.
-func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, status runner.Status, now time.Time) outcome {
+func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, status runner.Status, masker *resource.OutputMasker, now time.Time) outcome {
 	o := outcome{target: target}
 	live := &o.target.Live
 	contact := now
 	live.LastContactAt, live.Polls = &contact, live.Polls+1
-	live.Stdout.Apply(status.Stdout.From, status.Stdout.Size, status.Stdout.Data)
-	live.Stderr.Apply(status.Stderr.From, status.Stderr.Size, status.Stderr.Data)
+	// Only an exited command's output is complete: a lost one may still be
+	// writing, so its last bytes stay held back.
+	final := status.State == runner.StateExited
+	live.Stdout.ApplyMasked(masker, status.Stdout.From, status.Stdout.Size, status.Stdout.Data, final)
+	live.Stderr.ApplyMasked(masker, status.Stderr.From, status.Stderr.Size, status.Stderr.Data, final)
 	finish := func(state resource.TargetState, code *int, class string, clean bool) outcome {
 		o.state, o.result, o.clean = state, live.Result(code, class), clean
 		return o

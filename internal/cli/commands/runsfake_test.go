@@ -50,7 +50,11 @@ type runFake struct {
 	submitErr error
 	onSubmit  func()
 	changed   bool
-	created   []string
+	// ignoreKey acts like a server that predates Idempotency-Key.
+	ignoreKey   bool
+	ignoreRetry bool
+	keyReused   bool
+	created     []string
 
 	cancels []string
 	// needsApproval makes the server hold new runs for approval; decisions lists approve/reject calls.
@@ -228,10 +232,18 @@ func (r *runFake) SubmitOperation(ctx context.Context, input api.OperationInput)
 		return nil, &api.Error{Status: 409, Message: "the hosts changed", Fields: map[string]string{"code": "targets_changed"}}
 	}
 
+	if r.keyReused {
+		return nil, &api.Error{Status: 409, Message: "key used", Fields: map[string]string{"code": "idempotency_key_reused"}}
+	}
+
 	set, _ := r.PreviewTargets(ctx, input.Targets)
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	id := runID("9a8b7c6d", len(r.submits))
+	echo := input.IdempotencyKey
+	if r.ignoreKey {
+		echo = ""
+	}
 	r.created = append(r.created, id)
 	if r.needsApproval {
 		var pending []api.OperationTarget
@@ -243,6 +255,8 @@ func (r *runFake) SubmitOperation(ctx context.Context, input api.OperationInput)
 		op.Status.Approval = &api.OperationApproval{ExpiresAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 		r.store[id] = &op
 		r.order = append([]string{id}, r.order...)
+
+		op.IdempotencyKey = echo
 
 		return &op, nil
 	}
@@ -260,10 +274,16 @@ func (r *runFake) SubmitOperation(ctx context.Context, input api.OperationInput)
 	for i := range script {
 		script[i].ID = id
 		script[i].Spec = api.OperationSpec{Run: input.Run, Capability: input.Capability}
+		if r.ignoreRetry && input.Run != nil {
+			older := *input.Run
+			older.Retry = nil
+			script[i].Spec.Run = &older
+		}
 	}
 	r.scripts[id] = script
 	first := script[0]
 	first.Status.State = "Queued"
+	first.IdempotencyKey = echo
 
 	return &first, nil
 }
