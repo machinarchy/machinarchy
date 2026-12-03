@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-03 — Backup and restore times at 500 hosts (Phase 33.3)
+
+- **Added:** `TestRestoreExercise` takes `MACHINARCHY_RESTORE_HOSTS` to seed a large dataset and logs backup, restore, open and audit-verify times; it now also compares row counts after the restore.
+- **Changed (test only):** the PostgreSQL half follows the documented procedure (`pg_dump --format=custom`, `pg_restore` into an empty database). It needs `pg_restore` instead of `psql`, and a user that may create a database. SQLite restores by copying the backup file.
+- **Results:** `docs/operations.md`, "Measured backup and restore times". At 500 hosts: SQLite (1.8 GiB) backup 28 s, restore 3.4 s; PostgreSQL 16 (2.2 GiB) backup 77 s, restore 39 s.
+- **Limits:** 500 hosts is the unconfirmed D6 proposal and the history is assumed; one laptop, one run each; PITR and backup transfer not measured.
+- **No production code changed.**
+- **Checks run:** `make fmt vet lint`; the 500-host run on SQLite and PostgreSQL 16; `go test -race ./internal/store/...` with PostgreSQL 16 required; `go test ./...` (SQLite). The first `go test ./...` run failed once in `internal/bootstrap` `TestCredentialDenialPaths` (not touched here; cause not found); it passed alone, in five package runs and in a second full run. Not run: CI, RabbitMQ, `make test-ha`, fuzzing.
+
 ## 2026-12-03 — Benchmarks against containers over SSH and an agent (Phase 33.2)
 
 - **Added:** `BenchmarkRealHosts` (`test/bench/real_test.go`, skipped without its variables) measures a running control plane through its API; `scripts/dev/bench-real-hosts.sh` runs it against the SSH fixtures and one agent container (`deployments/testing/agent.docker-compose.yml`).
