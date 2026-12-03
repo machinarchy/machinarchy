@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-03 — Propose scheduled runs design (Phase 32.1)
+
+- Added ADR-073 (proposed, for owner decision in 32.2) and its index row: cron timetable with time zone, missed and overlap policy, rule or fixed targets, per-firing authorization and approval, standing protected environment confirmation, one firing per scheduled time. No code or behavior changes.
+- **Checks run:** `go test ./docs/...` (the packages have no test files) and `make fmt` (no changes). Not run: code tests, lint, security checks, benchmarks.
+
 ## 2026-12-03 — Opt-in bounded retry for attached runs (Phase 31.5)
 
 - **Added (ADR-072 §3):** `run.retry` (`maxAttempts` 2..5, `backoffSeconds` 1..300, doubling, capped at 300 s), refused with `detach`. Retried: refused or failed connection, connector capacity, timeout, non-zero exit. Cancellation, Host snapshot, Access Profile (pinned and current), execution policy and the Operation deadline stop further attempts. Targets record `attempts` (migration 000009). CLI `run --retry N [--retry-backoff DURATION]`, a warning when the server does not echo `retry`, and the approver sees it. Unmarked runs still execute once.
