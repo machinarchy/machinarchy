@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.7](https://github.com/machinarchy/machinarchy/compare/v0.2.6...v0.2.7) (2026-12-03)
+
+
+### Bug Fixes
+
+* **cli:** keep time masking in grouped output idempotent ([#62](https://github.com/machinarchy/machinarchy/issues/62)) ([beefed0](https://github.com/machinarchy/machinarchy/commit/beefed098238455ae1e54ccda70c27b3def857b9))
+
 ## [0.2.6](https://github.com/machinarchy/machinarchy/compare/v0.2.5...v0.2.6) (2026-12-03)
 
 
