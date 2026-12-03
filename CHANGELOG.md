@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.2](https://github.com/machinarchy/machinarchy/compare/v0.2.1...v0.2.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **sshclient:** report cancellation as the context error ([#49](https://github.com/machinarchy/machinarchy/issues/49)) ([4691e0c](https://github.com/machinarchy/machinarchy/commit/4691e0cb2db3c8c649e19c798e9a7d53bedaac28))
+
+## [0.2.1](https://github.com/machinarchy/machinarchy/compare/v0.2.0...v0.2.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **agent:** client certificates, binding epochs and capability approval ([#47](https://github.com/machinarchy/machinarchy/issues/47)) ([e2b6390](https://github.com/machinarchy/machinarchy/commit/e2b6390ff2d514cc71737217efebbaa1a65f5fd3))
+
 ## [0.2.0](https://github.com/machinarchy/machinarchy/compare/v0.1.4...v0.2.0) (2026-12-02)
 
 

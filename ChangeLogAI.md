@@ -1,5 +1,24 @@
 # ChangeLogAI
 
+## 2026-12-03 — Merge `origin/main` into `ai/p29-more-facts` (Phase 29.7, local part)
+
+- **Merged:** `origin/main` 65b7c7f (#47–#50, release 0.2.2). It brings the SSH cancellation fix, the client-certificate stream test fix and the release files; the branch already had the rest of #47.
+- **Conflicts:** caused by the #47 squash; resolved with the Phase 27 tip (5e334cc) as the merge base. Only this file needed a manual resolution.
+- **Checks run (macOS, Go 1.27.4):** `make fmt tidy-check vet build lint vuln smoke test-ha` pass; `go test -race ./...` with PostgreSQL 16, RabbitMQ and e2e required (only `TestRestoreExercise` failed: local `pg_dump` is 15; it passes against PostgreSQL 15). Not run: CI, fuzz, container images.
+- **Not done:** push, PR and merge to `main`.
+
+## 2026-12-03 — Report SSH cancellation as cancellation
+
+- **Fixed (`pkg/sshclient`):** cancelling a call closes the connection from another goroutine. If that happened before the handshake deadline was set or cleared, or before the session was opened, the caller got "use of closed network connection" or EOF instead of the context error. This failed `main` CI after the 0.2.1 release (`cancellation interrupts a handshake in progress`).
+- **Tests:** `cancel_test.go` forces each of the three interleavings for `TestConnection` and `ExecuteRemoteCommandDetailed`; all six cases failed before the fix.
+- **Checks run (macOS, Go 1.27.4):** `go vet` and `golangci-lint` on the package; `go test -race -count=50 -cpu=1,2 ./pkg/sshclient`; the cancellation tests at `-count=1000 -cpu=1,2`; `go test -race -count=1 ./...`. All pass. An earlier `-count=100 -cpu=1,2,4` run hit its own 9-minute timeout. Not run: Linux, PostgreSQL, RabbitMQ, e2e, HA, `make vuln`, CI.
+
+## 2026-12-03 — Fix flaky agent client-certificate stream test
+
+- **Fixed (test only):** `TestClientCertificate` failed the same CI run (`Commands = DeadlineExceeded, want OK`). Its helper bounded the stream with a context deadline, which gRPC also sends to the server. The server could end the stream before the client's `ctx.Err()` was set, so an open stream looked failed. The helper now cancels locally. Assertions and server behaviour are unchanged.
+- **Evidence:** a temporary probe whose local deadline timer never fires got `DeadlineExceeded` from the server with `ctx.Err() == nil` in 3 of 3 runs. The CI failure itself was not reproduced with the real test.
+- **Checks run (macOS, Go 1.27.4):** `go vet` and `golangci-lint` on `internal/transport/...`; the package at `-race -count=20 -cpu=1,2`; `TestClientCertificate` at `-race -count=100 -cpu=1,2`; `go test -race -count=1 ./...`. All pass. An earlier `-count=200 -cpu=1,2,4` run hit the 10-minute default timeout. Not run: Linux, PostgreSQL, RabbitMQ, e2e, HA, `make vuln`, CI.
+
 ## 2026-12-03 — Package selectors (Phase 29.6)
 
 - **Behavior added (ADR-070 §3):** `facts.package.<name>`, `=`/`in`, `!=`/`notin` and `!` select agent hosts in list, preview and run. Negations need a complete inventory; a missing or truncated one never matches them. Only the named packages are read.
