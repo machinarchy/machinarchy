@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-03 — CI: skip heavy jobs on documentation-only pull requests
+
+- **Changed:** `.github/workflows/ci.yml` gains a `changes` job. A pull request touching only `docs/adr/**/*.md`, `docs/architecture*.md` or `ChangeLogAI.md` skips `verify`, `security` and `images`; a failed detection runs them. Pushes to `main`, `beta` and `alpha` are unchanged. `.github/WORKFLOWS.md` describes the rule.
+- **Why:** an ADR-only pull request ran race tests, e2e, fuzzing and image builds. The list is narrow because tests and the build read other documents.
+- **Checks run:** detection script against sample commits; YAML parse; `go test ./...` passed with the listed documents removed (PostgreSQL, RabbitMQ and e2e requirements not set locally); `make fmt`. Not yet run on GitHub Actions; `actionlint` not available.
+
 ## 2026-12-03 — ADR-074 and ADR-075 accepted (Phase 36.3)
 
 - **Decided:** the owner accepted [ADR-074](docs/adr/ADR-074-one-reconcile-engine-and-dispatchers.md) (D1: the controller reconciles; one engine, Operation controller, dispatchers) and [ADR-075](docs/adr/ADR-075-one-host-executor-resident-and-ephemeral.md) (D2: one host executor; root through a shared root executor service) as amended. This meets the vision C1 exit check.
