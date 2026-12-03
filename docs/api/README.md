@@ -15,6 +15,30 @@ make api-docs   # regenerate both files (needs swag, see ../development/prerequi
 - For a guided tour of the API through the CLI, see
   [the CLI user guide](../cli/user-full-guide.md).
 
+## Schedules
+
+`/api/v1/managed/schedules` stores a run or capability with a timetable
+([ADR-073](../adr/ADR-073-scheduled-runs.md)). The Control Manager creates an
+Operation for each due time; see
+[Scheduled runs](../operations.md#scheduled-runs). A schedule's
+`status.lastFiring` says what came of the last one (`fired`, `skipped`,
+`refused`, `missed` or `suspended`, with a `reason` code), and Operations a
+schedule created carry `scheduleId` and `scheduledFor`.
+
+- A definition has `timetable` (`cron` with five fields, `timeZone`, default
+  `UTC`, `startingDeadlineSeconds`, default 300), exactly one of `run` and
+  `capability`, and exactly one of `hostIds` and `targets`. A rule needs
+  `maxTargets` (1 to 200).
+- Create, update and enable check the definition as a submission would, against
+  the Hosts it selects now, and make the caller the principal (`runsAs`).
+  `confirmEnvironment` must name every protected environment those Hosts are
+  in, and is stored. Enable replaces it with the names in its request.
+- Writing needs `runs:execute`; reading needs `operations:read` and hides
+  arguments and capability input without `runs:execute`.
+- Update, enable and disable take `expectedRevision`, delete takes `revision`.
+  Disable checks permission and revision only.
+- Run `run.timeoutSeconds` and `run.concurrency` must be given, as on submit.
+
 ## Targeting host groups
 
 `targets.groups` on `/api/v1/managed/operations/preview` and

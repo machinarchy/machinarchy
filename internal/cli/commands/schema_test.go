@@ -131,7 +131,11 @@ func schemaCases(t *testing.T) []schemaCase {
 	checkSrv := checkServer(t, `{"hostId":"h1","ready":true,"reachable":true,"reason":"SSHVerified","checkedAt":"2026-11-27T10:00:00Z"}`, 200)
 	checkConfig := writeConfig(t, checkSrv.URL, "tok")
 
+	schedulesConfig := writeConfig(t, schedulesServer(t).URL, "tok")
+
 	return []schemaCase{
+		{"schedules", api(schedulesConfig, "schedules"), true},
+		{"schedules-show", api(schedulesConfig, "schedules", "show", "nightly"), true},
 		{"members", func(t *testing.T, format string) string {
 			return runAuth(t, authRun{config: membersPath}, "members", "-o", format).stdout
 		}, false},

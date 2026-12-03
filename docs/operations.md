@@ -1094,6 +1094,10 @@ operation workers stays on that run, up to 4 waits of at most 5
 minutes plus 5 timeouts of at most 15 minutes. A restart ends the run as
 `Interrupted`; it is never resumed (ADR-072 §3).
 
+**Schedules (migration 000010).** The migration adds the schedules table and two
+Operation columns; older builds refuse the upgraded database. Upgrade every
+replica before creating schedules (see [Scheduled runs](#scheduled-runs)).
+
 **Upgrade every replica before using host groups.** Migration 000007 adds them,
 and a replica from before it ignores `groups` in requests. The CLI refuses a
 preview that does not echo the groups, and a submission that reaches an older
@@ -1113,3 +1117,28 @@ wildcards (2,000 matched) (2026-12-03, i7-9750H, local Docker,
 benchmarked. A Host list filtered by a group with several selectors reads pages
 of the inventory until the requested page is full, like a selector without
 labels.
+
+## Scheduled runs
+
+The Control Manager (or the monolith) looks for due schedules every 30 seconds,
+under a lease on PostgreSQL, and creates at most one Operation per scheduled
+time (ADR-073). Manage them with `machinarchy schedules`
+([CLI](cli/commands.md#schedules)).
+
+- **Give the Control Manager the same `MACHINARCHY_RUN_APPROVAL_*` settings as
+  the API.** A split deployment that sets them only on the API fires without
+  approval. The Control Manager logs the policy it applies at start.
+- Only the latest due time inside `startingDeadlineSeconds` runs; earlier ones
+  are counted as missed. A time is skipped while the previous Operation of the
+  schedule is unfinished, including one waiting for approval.
+- A schedule whose principal is no longer a member, was demoted to reader, or
+  used a token that is revoked, expired or deleted is **suspended**: disabled,
+  with `status.suspendedReason`, until someone enables it.
+- A time refused by a check is recorded with a reason (`execution_not_allowed`,
+  `protected_environment`, `host_unavailable`, `access_profile_unavailable`,
+  `group_not_found`, `no_targets`, `too_many_targets`, `invalid_definition`)
+  and the timetable moves on. A storage failure is retried while the starting
+  deadline allows.
+- Nothing sends a notification. Watch `machinarchy_schedule_firings_total`
+  (by `outcome`), `machinarchy_schedule_failures_total`, the `schedule.*` audit
+  events and `status.lastFiring`.

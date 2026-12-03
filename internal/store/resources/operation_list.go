@@ -18,7 +18,7 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 	if filter.WorkspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", resource.ErrInvalidResource)
 	}
-	query := `SELECT o.id, o.kind, o.state, o.actor_user_id, o.actor_token_id, o.cancel_asked, o.created_at, o.started_at, o.finished_at
+	query := `SELECT o.id, o.kind, o.state, o.actor_user_id, o.actor_token_id, o.cancel_asked, o.created_at, o.started_at, o.finished_at, o.schedule_id, o.scheduled_for
 		FROM operations o WHERE o.workspace_id = ?`
 	args := []any{filter.WorkspaceID}
 	if filter.State != "" {
@@ -57,11 +57,14 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 	index := map[resource.ID]int{}
 	for rows.Next() {
 		var summary resource.OperationSummary
-		var kind, state, created string
+		var kind, state, created, scheduledFor string
 		var started, finished sql.NullString
 		if err := rows.Scan(&summary.ID, &kind, &state, &summary.CreatedBy.UserID, &summary.CreatedBy.APITokenID,
-			&summary.CancelAsked, &created, &started, &finished); err != nil {
+			&summary.CancelAsked, &created, &started, &finished, &summary.ScheduleID, &scheduledFor); err != nil {
 			return nil, fmt.Errorf("read Operation summary: %w", err)
+		}
+		if summary.ScheduledFor, err = parseScheduledFor(scheduledFor); err != nil {
+			return nil, err
 		}
 		summary.Kind, summary.State = resource.OperationKind(kind), resource.OperationState(state)
 		if summary.CreatedAt, err = time.Parse(time.RFC3339Nano, created); err != nil {

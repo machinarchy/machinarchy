@@ -3,7 +3,7 @@
 #
 # Starts bin/machinarchy-monolith on a throwaway SQLite database, signs in as
 # the bootstrap owner, and drives the CLI: secret, Access Profile, host
-# add/tag/remove, host groups, a bound run (expected to fail: the endpoint is closed),
+# add/tag/remove, host groups, schedules, a bound run (expected to fail: the endpoint is closed),
 # operation listing, and the legacy-route 404. Build first with `make build`.
 set -euo pipefail
 
@@ -29,6 +29,7 @@ MACHINARCHY_ENVIRONMENT=development MACHINARCHY_LISTEN_ADDR="127.0.0.1:${port}" 
 	MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=smoke-admin-password \
 	MACHINARCHY_SSH_ALLOW_LOOPBACK=true MACHINARCHY_SSH_ALLOWED_PORTS=1,2,3 \
 	MACHINARCHY_EXECUTION_ENABLED=true MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS=uptime \
+	MACHINARCHY_RATE_LIMIT_BURST=200 \
 	"$root/bin/machinarchy-monolith" >"$work/server.log" 2>&1 &
 server_pid=$!
 for _ in $(seq 1 60); do curl -sf "$api/healthz/ready" >/dev/null && break; sleep 0.5; done
@@ -75,6 +76,19 @@ if cli run --group front --yes --timeout 5s -- uptime >"$work/group.txt" 2>&1; t
 grep -q 'web-01' "$work/group.txt" || fail "group run output: $(cat "$work/group.txt")"
 if cli hosts groups delete web --yes >/dev/null 2>&1; then fail "deleted an included group"; fi
 cli hosts groups delete front --yes >/dev/null || fail "delete group"
+
+step "schedules"
+# A yearly timetable, so nothing fires while the smoke test runs.
+cli schedules create yearly --cron '0 3 1 1 *' --on tier=web --max-targets 2 --yes -- uptime >/dev/null 2>&1 || fail "create rule schedule"
+cli schedules create kept --cron '0 3 1 1 *' --on db-01 --yes -- uptime >/dev/null 2>&1 || fail "create host schedule"
+cli schedules show yearly | grep -q 'worked out every time, at most 2' || fail "show rule schedule"
+cli schedules show kept | grep -q 'db-01' || fail "show host schedule"
+cli schedules update yearly --max-targets 3 --yes >/dev/null 2>&1 || fail "update schedule"
+cli schedules disable kept >/dev/null || fail "disable schedule"
+cli schedules enable kept --yes >/dev/null 2>&1 || fail "enable schedule"
+[[ $(cli schedules -q | tr '\n' ' ') == "kept yearly " ]] || fail "schedule list"
+cli schedules delete kept --yes >/dev/null || fail "delete host schedule"
+cli schedules delete yearly --yes >/dev/null || fail "delete rule schedule"
 
 step "remove and legacy routes"
 cli hosts remove db-01 --confirm db-01 >/dev/null || fail "remove host"

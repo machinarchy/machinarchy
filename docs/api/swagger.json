@@ -3095,6 +3095,474 @@
                 }
             }
         },
+        "/api/v1/managed/schedules": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Arguments and capability input are hidden without runs:execute.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List schedules",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_Schedule"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "A timetable for a run or capability (ADR-073), stored enabled; it runs as the caller. A rule needs maxTargets, and confirmEnvironment must name every protected environment the targets are in.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Create a schedule",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.scheduleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Schedule"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/schedules/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get a schedule",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Schedule ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Schedule"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The name is immutable and the caller becomes the principal. A disabled schedule stays disabled. A stale expectedRevision is refused with 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Replace a schedule definition",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Schedule ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.scheduleUpdateRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Schedule"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Delete a schedule",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Schedule ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Expected revision",
+                        "name": "revision",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/schedules/{id}/disable": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Disable a schedule",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Schedule ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.scheduleDisableRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Schedule"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/schedules/{id}/enable": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The caller becomes the principal, the definition is checked again and confirmEnvironment replaces the standing confirmation. The next firing is the first after now.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Enable a schedule",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Schedule ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.scheduleEnableRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Schedule"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me": {
             "get": {
                 "security": [
@@ -5802,6 +6270,112 @@
                 }
             }
         },
+        "managedresource.scheduleDisableRequest": {
+            "type": "object",
+            "properties": {
+                "expectedRevision": {
+                    "type": "integer"
+                }
+            }
+        },
+        "managedresource.scheduleEnableRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectedRevision": {
+                    "type": "integer"
+                }
+            }
+        },
+        "managedresource.scheduleRequest": {
+            "type": "object",
+            "properties": {
+                "capability": {
+                    "$ref": "#/definitions/resource.CapabilitySpec"
+                },
+                "confirmEnvironment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "expectTargetsHash": {
+                    "description": "ExpectTargetsHash, from a preview, binds a rule to the reviewed Hosts.",
+                    "type": "string"
+                },
+                "hostIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "maxTargets": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "run": {
+                    "$ref": "#/definitions/resource.RunSpec"
+                },
+                "targets": {
+                    "$ref": "#/definitions/domain.TargetRule"
+                },
+                "timetable": {
+                    "$ref": "#/definitions/resource.ScheduleTimetable"
+                }
+            }
+        },
+        "managedresource.scheduleUpdateRequest": {
+            "type": "object",
+            "properties": {
+                "capability": {
+                    "$ref": "#/definitions/resource.CapabilitySpec"
+                },
+                "confirmEnvironment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "expectTargetsHash": {
+                    "description": "ExpectTargetsHash, from a preview, binds a rule to the reviewed Hosts.",
+                    "type": "string"
+                },
+                "expectedRevision": {
+                    "type": "integer"
+                },
+                "hostIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "maxTargets": {
+                    "type": "integer"
+                },
+                "run": {
+                    "$ref": "#/definitions/resource.RunSpec"
+                },
+                "targets": {
+                    "$ref": "#/definitions/domain.TargetRule"
+                },
+                "timetable": {
+                    "$ref": "#/definitions/resource.ScheduleTimetable"
+                }
+            }
+        },
         "managedresource.trustRequest": {
             "type": "object",
             "properties": {
@@ -6231,6 +6805,23 @@
                 "SupervisorAttached"
             ]
         },
+        "resource.FiringOutcome": {
+            "type": "string",
+            "enum": [
+                "fired",
+                "skipped",
+                "refused",
+                "missed",
+                "suspended"
+            ],
+            "x-enum-varnames": [
+                "FiringFired",
+                "FiringSkipped",
+                "FiringRefused",
+                "FiringMissed",
+                "FiringSuspended"
+            ]
+        },
         "resource.Host": {
             "type": "object",
             "properties": {
@@ -6647,6 +7238,13 @@
                 "revision": {
                     "type": "integer"
                 },
+                "scheduleId": {
+                    "description": "ScheduleID and ScheduledFor are set on an Operation a schedule created\n(ADR-073 §7): there is one Operation per scheduled time.",
+                    "type": "string"
+                },
+                "scheduledFor": {
+                    "type": "string"
+                },
                 "spec": {
                     "$ref": "#/definitions/resource.OperationSpec"
                 },
@@ -6806,6 +7404,13 @@
                 "kind": {
                     "$ref": "#/definitions/resource.OperationKind"
                 },
+                "scheduleId": {
+                    "description": "ScheduleID and ScheduledFor are set on an Operation a schedule created.",
+                    "type": "string"
+                },
+                "scheduledFor": {
+                    "type": "string"
+                },
                 "startedAt": {
                     "type": "string"
                 },
@@ -6945,6 +7550,20 @@
                 }
             }
         },
+        "resource.Page-resource_Schedule": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.Schedule"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.RetrySpec": {
             "type": "object",
             "properties": {
@@ -6984,6 +7603,150 @@
                 },
                 "timeoutSeconds": {
                     "type": "integer"
+                }
+            }
+        },
+        "resource.Schedule": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "runsAs": {
+                    "description": "RunsAs is who last created, changed or enabled the schedule.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ActorRef"
+                        }
+                    ]
+                },
+                "spec": {
+                    "$ref": "#/definitions/resource.ScheduleSpec"
+                },
+                "status": {
+                    "$ref": "#/definitions/resource.ScheduleStatus"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "workspaceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.ScheduleFiring": {
+            "type": "object",
+            "properties": {
+                "operationId": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "enum": [
+                        "fired",
+                        "skipped",
+                        "refused",
+                        "missed",
+                        "suspended"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.FiringOutcome"
+                        }
+                    ]
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "scheduledFor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.ScheduleSpec": {
+            "type": "object",
+            "properties": {
+                "capability": {
+                    "$ref": "#/definitions/resource.CapabilitySpec"
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment is the standing confirmation of protected\nenvironments (ADR-073 §6).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "description": {
+                    "type": "string"
+                },
+                "hostIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "maxTargets": {
+                    "description": "MaxTargets bounds a rule: a firing that matches more Hosts is refused.",
+                    "type": "integer"
+                },
+                "run": {
+                    "$ref": "#/definitions/resource.RunSpec"
+                },
+                "targets": {
+                    "$ref": "#/definitions/domain.TargetRule"
+                },
+                "timetable": {
+                    "$ref": "#/definitions/resource.ScheduleTimetable"
+                }
+            }
+        },
+        "resource.ScheduleStatus": {
+            "type": "object",
+            "properties": {
+                "lastFiring": {
+                    "description": "LastFiring is the last time the schedule was due and what came of it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ScheduleFiring"
+                        }
+                    ]
+                },
+                "nextFireAt": {
+                    "description": "NextFireAt is absent while the schedule is disabled.",
+                    "type": "string"
+                },
+                "suspendedReason": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.ScheduleTimetable": {
+            "type": "object",
+            "properties": {
+                "cron": {
+                    "type": "string"
+                },
+                "startingDeadlineSeconds": {
+                    "description": "StartingDeadlineSeconds is how late a firing may still start: 60 to\n86400, 300 when omitted.",
+                    "type": "integer"
+                },
+                "timeZone": {
+                    "description": "TimeZone is an IANA name; empty means UTC.",
+                    "type": "string"
                 }
             }
         },
@@ -7092,24 +7855,24 @@
         "resource.TargetState": {
             "type": "string",
             "enum": [
+                "Lost",
                 "Pending",
                 "Running",
                 "Succeeded",
                 "Failed",
                 "TimedOut",
                 "Cancelled",
-                "Interrupted",
-                "Lost"
+                "Interrupted"
             ],
             "x-enum-varnames": [
+                "TargetLost",
                 "TargetPending",
                 "TargetRunning",
                 "TargetSucceeded",
                 "TargetFailed",
                 "TargetTimedOut",
                 "TargetCancelled",
-                "TargetInterrupted",
-                "TargetLost"
+                "TargetInterrupted"
             ]
         },
         "secret.RewrapCounts": {

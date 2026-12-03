@@ -83,7 +83,14 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/access-profiles":   readers, "GET /api/v1/managed/access-profiles/{id}": readers,
 	"POST /api/v1/managed/access-profiles": ownerOnly, "PUT /api/v1/managed/access-profiles/{id}": ownerOnly,
 	"DELETE /api/v1/managed/access-profiles/{id}": ownerOnly, "POST /api/v1/managed/access-profiles/{id}/rotate-credential": ownerOnly,
-	"GET /api/v1/managed/groups": readers, "GET /api/v1/managed/groups/{id}": readers,
+	"GET /api/v1/managed/schedules":               readers,
+	"GET /api/v1/managed/schedules/{id}":          readers,
+	"POST /api/v1/managed/schedules":              writers,
+	"PUT /api/v1/managed/schedules/{id}":          writers,
+	"DELETE /api/v1/managed/schedules/{id}":       writers,
+	"POST /api/v1/managed/schedules/{id}/enable":  writers,
+	"POST /api/v1/managed/schedules/{id}/disable": writers,
+	"GET /api/v1/managed/groups":                  readers, "GET /api/v1/managed/groups/{id}": readers,
 	"POST /api/v1/managed/groups": writers, "PUT /api/v1/managed/groups/{id}": writers,
 	"DELETE /api/v1/managed/groups/{id}": writers,
 	"GET /api/v1/managed/operations":     readers, "GET /api/v1/managed/operations/{id}": readers,
@@ -267,12 +274,14 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		t.Fatal(err)
 	}
 	ids := map[string]string{
-		"/api/v1/managed/operations/{id}":             string(missingOperation),
-		"/api/v1/environments/{id}":                   fmt.Sprint(env.ID),
-		"/api/v1/secrets/{id}":                        secret.ID,
-		"/api/v1/managed/access-profiles/{id}":        profileID,
-		"/api/v1/managed/hosts/{id}":                  host.Metadata.ID,
-		"/api/v1/managed/groups/{id}":                 group.ID,
+		"/api/v1/managed/operations/{id}":      string(missingOperation),
+		"/api/v1/environments/{id}":            fmt.Sprint(env.ID),
+		"/api/v1/secrets/{id}":                 secret.ID,
+		"/api/v1/managed/access-profiles/{id}": profileID,
+		"/api/v1/managed/hosts/{id}":           host.Metadata.ID,
+		"/api/v1/managed/groups/{id}":          group.ID,
+		// Likewise a schedule that does not exist.
+		"/api/v1/managed/schedules/{id}":              string(missingOperation),
 		"/api/v1/members/{id}":                        fmt.Sprint(operatorID),
 		"/api/v1/runtime-config/revisions/{revision}": "1",
 	}
@@ -295,12 +304,16 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"PATCH /api/v1/managed/hosts/{id}/labels": map[string]any{"labels": map[string]string{"tier": "web"}},
 		"POST /api/v1/managed/hosts/{id}/trust": map[string]any{"generation": 1,
 			"fingerprints": []string{"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}},
-		"POST /api/v1/managed/groups":             map[string]any{"name": "matrix-other", "selector": "tier=web"},
-		"PUT /api/v1/managed/groups/{id}":         map[string]any{"expectedRevision": 1, "selector": "tier=web"},
-		"POST /api/v1/managed/operations/preview": map[string]any{"selector": "tier=web"},
-		"POST /api/v1/managed/access-profiles":    map[string]any{"name": "matrix-other", "spec": profileSpec},
-		"POST /api/v1/agents/enrollment-tokens":   map[string]any{},
-		"PUT /api/v1/members/{id}/role":           map[string]string{"role": "operator"},
+		"POST /api/v1/managed/groups":                 map[string]any{"name": "matrix-other", "selector": "tier=web"},
+		"PUT /api/v1/managed/groups/{id}":             map[string]any{"expectedRevision": 1, "selector": "tier=web"},
+		"POST /api/v1/managed/schedules":              map[string]any{"name": "matrix-schedule"},
+		"PUT /api/v1/managed/schedules/{id}":          map[string]any{"expectedRevision": 1},
+		"POST /api/v1/managed/schedules/{id}/enable":  map[string]any{"expectedRevision": 1},
+		"POST /api/v1/managed/schedules/{id}/disable": map[string]any{"expectedRevision": 1},
+		"POST /api/v1/managed/operations/preview":     map[string]any{"selector": "tier=web"},
+		"POST /api/v1/managed/access-profiles":        map[string]any{"name": "matrix-other", "spec": profileSpec},
+		"POST /api/v1/agents/enrollment-tokens":       map[string]any{},
+		"PUT /api/v1/members/{id}/role":               map[string]string{"role": "operator"},
 		// Authorized callers reach validation (400): no password changes.
 		"POST /api/v1/me/password": map[string]string{"currentPassword": "x", "newPassword": "short"},
 	}
@@ -356,7 +369,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		method, path := strings.Fields(route)[0], strings.Fields(route)[1]
 		for _, p := range principals {
 			target := resolve(path)
-			if route == "DELETE /api/v1/managed/hosts/{id}" || route == "DELETE /api/v1/managed/groups/{id}" {
+			if route == "DELETE /api/v1/managed/hosts/{id}" || route == "DELETE /api/v1/managed/groups/{id}" || route == "DELETE /api/v1/managed/schedules/{id}" {
 				target += "?revision=1"
 			}
 			if route == "DELETE /api/v1/members/{id}" {

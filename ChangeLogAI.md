@@ -1,5 +1,40 @@
 # ChangeLogAI
 
+## 2026-12-03 — `machinarchy schedules` in the CLI (Phase 32.5)
+
+- **Added (ADR-073 §8):** `schedules` list, show, create, update, enable, disable and delete, with the target and run flags of `run`, the same preview, `--max-targets` for rules, environment confirmation (stored as the standing one) and the active env scope. Show reports the next run, suspension reason and last outcome; server text is sanitised; an older server (404) is named.
+- **Choices not fixed by the ADR:** host names and patterns are kept as `hostIds`; tags, groups and `all` stay a rule (`--pin` keeps today's hosts). A new program on `update` drops retry. The schedule runs with the saved credential, so an API token's expiry suspends it (the CLI says so).
+- **Docs:** `docs/cli/commands.md`, `docs/operations.md`, ADR-073 status; removed the stale "Nothing fires yet" API description (OpenAPI files regenerated). Output schema goldens for `schedules` and `schedules show`.
+- **Smoke:** `scripts/smoke.sh` now creates, shows, updates, disables, enables and deletes schedules against a real monolith, with a larger rate-limit burst for the extra requests.
+- **Checks run:** `make fmt tidy-check vet build lint vuln smoke`; `shellcheck scripts/smoke.sh`; `go test -race ./...` with PostgreSQL 16 and RabbitMQ 4 (all but `TestRestoreExercise`: local `pg_dump` is 15); `go test -race ./internal/store/...` with PostgreSQL 15. `make test-ha`. No CI run.
+
+## 2026-12-03 — The Control Manager fires schedules (Phase 32.4)
+
+- **Added (ADR-073 §3–§8):** a 30 s sweep under a lease creates one Operation per scheduled time; the principal is rebuilt at each firing and lost access suspends the schedule; submission checks and run approval apply; missed, skipped and refused times are recorded in `status.lastFiring` and audited; the Operation and the schedule advance in one transaction conditional on revision and next firing. Operations show `scheduleId` and `scheduledFor`. Metrics `machinarchy_schedule_firings_total` and `machinarchy_schedule_failures_total`.
+- **Fixed on the way:** submitting a run no longer reports a storage failure while reading an Access Profile as "not found" or "invalid"; a schedule update that keeps the timetable no longer overwrites the next firing with the value it read.
+- **Migration:** 000010 (unreleased) gained `schedules.last_firing`; a development database migrated by an earlier build of this branch must be recreated.
+- **Docs:** `docs/operations.md`, `docs/SECURITY.md`, `docs/api/README.md`, ADR-073 status, regenerated OpenAPI files. Split deployments must give the Control Manager the run approval settings.
+- **Not yet:** CLI (32.5).
+- **Checks run (macOS):** `make fmt tidy-check vet build lint vuln smoke api-docs` and `make test-ha` pass (the HA scenarios have no scheduled-run case); `go test -race ./internal/... ./docs/...` with PostgreSQL 16 required, one failure: `TestRestoreExercise/postgres` (local `pg_dump` is 15); `./internal/store/...` passes with `-race` against PostgreSQL 15; the remaining packages pass `go test -race` (including `test/e2e`, without opt-in settings). Not run: CI, RabbitMQ, benchmarks, fuzzing.
+
+## 2026-12-03 — Schedule resource and API; nothing fires yet (Phase 32.3)
+
+- **Added (ADR-073):** `/api/v1/managed/schedules` (create, read, list, replace, enable, disable, delete); own five-field cron parser with time zones and a 5-minute floor; sealed definitions, covered by key rewrap; `schedule.*` audit events; migration 000010 (schedules table, `operations.schedule_id` and `scheduled_for`, unused until firing).
+- **Choices not fixed by the ADR (noted in its status):** enable re-checks the definition and replaces the stored environment confirmation; the audit checksum excludes arguments and capability input; the built-in time zone data is only Go's fallback.
+- **Docs:** regenerated OpenAPI files, `docs/api/README.md`, `docs/SECURITY.md`, `docs/operations.md`; the new fuzz target is in `FUZZ_TARGETS`.
+- **Not yet:** firing, suspension and approval per firing (32.4); CLI (32.5).
+- **Checks run (macOS):** `make fmt tidy-check vet build lint vuln smoke api-docs` pass; `go test -race -count=1 ./...` with PostgreSQL 16 required, one failure: `TestRestoreExercise/postgres` (local `pg_dump` is 15); `./internal/store/...` passes with `-race` against PostgreSQL 15; 20 s fuzz of `FuzzParseTimetable`. One capability schedule test was added after the full run and run on its own. Not run: CI, `make test-ha`, e2e, RabbitMQ, benchmarks.
+
+## 2026-12-03 — Accept ADR-073 (Phase 32.2)
+
+- The owner accepted the scheduled runs design as proposed, including the standing confirmation for protected environments; status updated in the ADR and its index. No code or behavior changes: implementation is planned in 32.3–32.5.
+- **Checks run:** `go test ./docs/...` (the packages have no test files). Not run: code tests, lint, security checks, benchmarks.
+
+## 2026-12-03 — Propose scheduled runs design (Phase 32.1)
+
+- Added ADR-073 (proposed, for owner decision in 32.2) and its index row: cron timetable with time zone, missed and overlap policy, rule or fixed targets, per-firing authorization and approval, standing protected environment confirmation, one firing per scheduled time. No code or behavior changes.
+- **Checks run:** `go test ./docs/...` (the packages have no test files) and `make fmt` (no changes). Not run: code tests, lint, security checks, benchmarks.
+
 ## 2026-12-03 — Opt-in bounded retry for attached runs (Phase 31.5)
 
 - **Added (ADR-072 §3):** `run.retry` (`maxAttempts` 2..5, `backoffSeconds` 1..300, doubling, capped at 300 s), refused with `detach`. Retried: refused or failed connection, connector capacity, timeout, non-zero exit. Cancellation, Host snapshot, Access Profile (pinned and current), execution policy and the Operation deadline stop further attempts. Targets record `attempts` (migration 000009). CLI `run --retry N [--retry-backoff DURATION]`, a warning when the server does not echo `retry`, and the approver sees it. Unmarked runs still execute once.

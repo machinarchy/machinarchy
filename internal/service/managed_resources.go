@@ -36,6 +36,8 @@ type ManagedResourceService struct {
 	facts        resource.HostFactsRepository    // nil when the store keeps none
 	packages     resource.HostPackagesRepository // nil when the store keeps none
 	groups       resource.HostGroupRepository    // nil when the store keeps none
+	schedules    resource.ScheduleRepository     // nil when the store keeps none
+	identities   ScheduleIdentities              // set where schedules fire
 }
 
 type SecretReferenceReader interface {
@@ -52,6 +54,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.facts, _ = hosts.(resource.HostFactsRepository)
 	service.packages, _ = hosts.(resource.HostPackagesRepository)
 	service.groups, _ = hosts.(resource.HostGroupRepository)
+	service.schedules, _ = operations.(resource.ScheduleRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}
@@ -323,6 +326,19 @@ func (s *ManagedResourceService) SetRunApprovalPolicy(policy domain.RunApprovalP
 }
 
 func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, run resource.RunSpec) (*resource.Operation, error) {
+	operation, err := s.newRun(ctx, principal, hostIDs, run)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.createOperation(ctx, operation); err != nil {
+		return nil, err
+	}
+	return operation, nil
+}
+
+// newRun checks a run submission and builds the Operation, held for approval
+// when the policy asks for it, without storing it.
+func (s *ManagedResourceService) newRun(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, run resource.RunSpec) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
@@ -346,9 +362,6 @@ func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal 
 			return nil, err
 		}
 	}
-	if err = s.createOperation(ctx, operation); err != nil {
-		return nil, err
-	}
 	return operation, nil
 }
 
@@ -356,18 +369,25 @@ func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal 
 // Access Profile uses the agent connector (ADR-057). It needs the same
 // permission as running a program.
 func (s *ManagedResourceService) SubmitCapability(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, capability resource.CapabilitySpec) (*resource.Operation, error) {
+	operation, err := s.newCapability(ctx, principal, hostIDs, capability)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.createOperation(ctx, operation); err != nil {
+		return nil, err
+	}
+	return operation, nil
+}
+
+// newCapability is newRun for an agent capability.
+func (s *ManagedResourceService) newCapability(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, capability resource.CapabilitySpec) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	if capability.TimeoutSeconds == 0 {
 		capability.TimeoutSeconds = resource.DefaultCapabilityTimeoutSecs
 	}
-	connectors := []resource.ConnectorKind{resource.ConnectorAgent}
-	// system.facts also runs on SSH hosts, through the built-in collector.
-	if capability.Name == agentv1.CapabilitySystemFacts {
-		connectors = append(connectors, resource.ConnectorSSH)
-	}
-	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, connectors...)
+	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, capabilityConnectors(capability.Name)...)
 	if err != nil {
 		return nil, err
 	}
@@ -381,10 +401,17 @@ func (s *ManagedResourceService) SubmitCapability(ctx context.Context, principal
 			return nil, err
 		}
 	}
-	if err = s.createOperation(ctx, operation); err != nil {
-		return nil, err
-	}
 	return operation, nil
+}
+
+// capabilityConnectors are the connectors a capability runs on, the agent
+// first so that a refusal speaks of agents.
+func capabilityConnectors(name string) []resource.ConnectorKind {
+	// system.facts also runs on SSH hosts, through the built-in collector.
+	if name == agentv1.CapabilitySystemFacts {
+		return []resource.ConnectorKind{resource.ConnectorAgent, resource.ConnectorSSH}
+	}
+	return []resource.ConnectorKind{resource.ConnectorAgent}
 }
 
 // operationTargets snapshots the hosts and their current Access Profile
@@ -403,10 +430,17 @@ func (s *ManagedResourceService) operationTargets(ctx context.Context, workspace
 			return nil, resource.ErrInvalidResource
 		}
 		profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, host.Spec.AccessProfileID)
+		// A storage failure is not a refusal: a scheduled firing retries it.
+		if err != nil && !errors.Is(err, resource.ErrAccessProfileNotFound) {
+			return nil, err
+		}
 		if err != nil || profile.DeletedAt != nil {
 			return nil, resource.ErrAccessProfileNotFound
 		}
 		revision, err := s.profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision)
+		if err != nil && !errors.Is(err, resource.ErrAccessProfileNotFound) {
+			return nil, err
+		}
 		if err != nil || !revision.Spec.Enabled {
 			return nil, resource.ErrInvalidResource
 		}
