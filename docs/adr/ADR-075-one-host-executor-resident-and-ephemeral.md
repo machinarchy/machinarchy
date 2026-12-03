@@ -1,6 +1,6 @@
 # ADR-075: One host executor, run by the resident agent or once over SSH
 
-**Status:** Proposed (roadmap 36.2; amended 2026-12-03 after review: §2 signature, §3 SSH addressing, §4 privileged executor, ADR-030). Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner, as amended; roadmap 36.3). Proposed in roadmap 36.2, amended 2026-12-03 after review: §2 signature, §3 SSH addressing, §4 privileged executor, ADR-030). Nothing here is implemented.
 **Date:** 2026-12-03
 **Decides:** `docs/product-vision.md` D2 (how items run on SSH hosts without a shell)
 **Amends:** ADR-028 (connector capabilities), ADR-030 (bounded Operations: argv no longer quoted for a shell), ADR-031 (agent as a capability adapter)

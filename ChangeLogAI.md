@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-03 — ADR-074 and ADR-075 accepted (Phase 36.3)
+
+- **Decided:** the owner accepted [ADR-074](docs/adr/ADR-074-one-reconcile-engine-and-dispatchers.md) (D1: the controller reconciles; one engine, Operation controller, dispatchers) and [ADR-075](docs/adr/ADR-075-one-host-executor-resident-and-ephemeral.md) (D2: one host executor; root through a shared root executor service) as amended. This meets the vision C1 exit check.
+- **Changed (docs only):** status lines, ADR index rows, review §8 note.
+- **Not implemented:** stage R and Phase 46 carry the work.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
 ## 2026-12-03 — ADR-075: decide privileged execution (Phase 36)
 
 - **Changed (docs only), ADR-075 still proposed:** §4 replaces the "separate ADR later" gate with a decision. Root goes through one root-owned executor started by a systemd socket unit; the agent (`machagent`, keeps `NoNewPrivileges=true`) and the SSH login user reach it through group `machinarchy-exec`. The service verifies tasks with its own trusted-keys file, replay ledger and host allow list, so the agent or login account cannot forge tasks and the host can veto any task. Install via `install.sh --privileged`, operator tooling, or an optional owner-only, always-approved `hosts prepare` over a separate `sudo` profile (the agentless path); upgrades by a signed `executor.upgrade` task.
