@@ -1,5 +1,18 @@
 # ChangeLogAI
 
+## 2026-12-03 — Review of proposed ADR-076 to 080 and the provider contract (Phase 37)
+
+- **Checked:** claims against the code, the agent and earlier ADRs. Agent tasks keep running when the connection drops and their results are redelivered; late results write only to `Running` targets; protocol and output limits match.
+- **Fixed (docs only, still proposed):**
+  - Plans no longer reveal file content: fingerprints are HMACs with a key per plan, and content is reported only as different (contract §2, `file` example).
+  - Host scope: the root service's allow list also names item type and path prefix for configuration tasks (ADR-078 §2, amends ADR-075 §4.1).
+  - Secret values are bound to the signed task by salted digests, so the agent or login account cannot swap them (ADR-079 §3).
+  - ADR-078: access table; recorded principal for every assignment; standing confirmation of protected environments; exact Hosts in protected environments; departure from ADR-073 §6 stated.
+  - ADR-076: conflicts compared across types in shared key namespaces; publish permission; `maxTargets` range.
+  - ADR-077: RFC 8785 canonical JSON; the 16 KiB capability input limit does not apply.
+  - Contract: `config.apply` input holds only the items to change.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files); relative links in changed documents resolve. No code tests or CI run.
+
 ## 2026-12-03 — Provider contract and `file` example, proposed (Phase 37.3)
 
 - **Added (docs only), proposed:** `docs/architecture-provider-contract.md` (`validate`, `observe`, `diff`, `apply`; item statuses, error classes, task refusals, bounds) and a one-page `docs/examples/config-file-item.md` for outside review.

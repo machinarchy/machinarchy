@@ -40,13 +40,14 @@ contentFrom:
 - A value is resolved in memory for one Host, Operation and secret version, under ADR-038, and each resolution is audited without the value.
 - **SSH:** sent on stdin with the task over the pinned channel (ADR-029).
 - **Agent:** the agent asks the gateway for the values of a command it holds, over its connection. The gateway answers only for that agent, that unexpired command and the references the command names, and only when the agent presented its client certificate (ADR-069). With either delivery engine, values never enter the database or a broker.
+- **Values are bound to the signed task.** The task carries, for each reference, a random 32-byte salt and `SHA-256(salt || value)`. The executor and the root service refuse a value that does not match. Otherwise whoever controls the agent account or the SSH login could swap a value and have root write it to a path the controller chose.
 - The executor holds values in memory, passes them to the root service with the task when needed (ADR-075 §4), and writes them nowhere except the item's own target. They are not in its ledger, state directory or logs.
 - If a value cannot be resolved or delivered, the item is refused. There is no cached or default value.
 
 ### 4. Plans, results and masking
 
 - A secret-backed field shows only `changed` or `unchanged`: never the value, its length or a plain hash of it or of content that holds it.
-- Fingerprints for such items (ADR-078 §2) are keyed, so they cannot be used to guess the value.
+- Fingerprints are keyed for every item (provider contract §2), so they cannot be used to guess a value.
 - Results and errors are masked for the resolved values as in ADR-072 §2, and providers do not echo them.
 - A provider writes secret-backed content readable only by its owner by default and refuses a world-readable mode.
 
@@ -54,6 +55,7 @@ contentFrom:
 
 - Observing a secret-backed item needs the value, so `detect` resolves secrets at every interval and the audit grows accordingly.
 - Root on the target Host, the agent account and the SSH login account can read the values sent to that Host. Anyone allowed to run a program there that reads the file can too.
+- Someone who can read a stored command can test guesses against its salted digests. This matters only for low-entropy values; the documentation says to use generated secrets.
 - Agent hosts need client certificates for these items. No released agent presents one yet (ADR-069), so agent support waits for that release.
 - Fleet-wide secret rotation costs a revision and an owner acceptance.
 - A new secret purpose and a gateway message need a migration and a protocol release.

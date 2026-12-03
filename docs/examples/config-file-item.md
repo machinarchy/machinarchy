@@ -32,10 +32,10 @@ The assignment starts in `detect` mode: it reports drift and changes nothing.
 | Host | Item | Result |
 |---|---|---|
 | web-1 | `motd` | `compliant` |
-| web-2 | `motd` | `drifted`: content (SHA-256 and size, old and new), mode `0600` → `0644` |
+| web-2 | `motd` | `drifted`: content differs, mode `0600` → `0644` |
 | web-3 | `motd` | `failed`, `precondition_failed`: `/etc/motd` is a symbolic link |
 
-The plan shows digests, not the file's current text, which may hold things that should not leave the host.
+The plan says that the content differs, not how. The current text, its size and its digest never leave the host, because the file may hold things a plan reader should not see.
 
 ## You apply it
 
@@ -60,6 +60,7 @@ A reader of the file sees the old or the new content, never part of one.
 | The path is part of Machinarchy's executor (its binary, keys, allow list or state) | `not_allowed` |
 | Unknown user or group | `precondition_failed` |
 | The host has not allowed configuration tasks as root | The task is refused: `task_not_allowed_on_host` |
+| The path is outside what the host allows for `file` items (for example only `/etc/myapp/`) | `not_allowed` |
 
 ## Limits
 
@@ -68,6 +69,6 @@ Text content only, up to 32 KiB. ACLs, extended attributes and security labels a
 ## Questions for a reviewer
 
 1. Is anything here surprising for a tool that writes files as root?
-2. Is showing digests rather than a text difference enough to approve a change?
+2. Is "content differs", without a text difference, enough to approve a change?
 3. Is refusing directories that non-root users can write too strict for your hosts?
 4. Which missing field or behaviour would stop you from using this?
