@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-03 — Provider contract and `file` example, proposed (Phase 37.3)
+
+- **Added (docs only), proposed:** `docs/architecture-provider-contract.md` (`validate`, `observe`, `diff`, `apply`; item statuses, error classes, task refusals, bounds) and a one-page `docs/examples/config-file-item.md` for outside review.
+- **Changed:** the proposed ADR-077 document bounds drop to 100 items, 48 KiB canonical and 32 KiB inline content. The earlier numbers did not fit the 64 KiB task input of the agent protocol.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files); relative links in the new and changed documents resolve. No code tests or CI run.
+
 ## 2026-12-03 — Propose ADR-079, 080: secrets in configuration and offline agents (Phase 37.2)
 
 - **Added (docs only), both proposed:** ADR-079 (D9: pinned secret references of a new purpose, owner-only use, exact accepted Hosts, values resolved at dispatch and never stored or sent through a broker) and ADR-080 (D10: expired work never starts, no local desired state until vision F4, limits F4 must keep). ADR index updated.

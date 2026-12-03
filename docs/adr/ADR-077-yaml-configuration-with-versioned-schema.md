@@ -36,7 +36,7 @@ items:
 - Refused: unknown fields, duplicate keys, anchors, aliases, merge keys, custom tags and a second document.
 - Only JSON data types. A value whose type the schema declares as a string must be written as a string; for example `mode: 0644` is refused, not converted.
 - No templating, variables, loops, conditionals, includes or per-host values.
-- Bounds, checked before and after parsing: 256 KiB per document, 200 items, 64 KiB of inline `content` per item, nesting depth 10.
+- Bounds, checked before and after parsing: 256 KiB of submitted text, nesting depth 10, 100 items, 48 KiB of canonical document (§4) and 32 KiB of inline `content` per item. The last three keep one revision, with its fingerprints, inside the 64 KiB task input of the agent protocol.
 
 ### 3. Schema and versions
 
