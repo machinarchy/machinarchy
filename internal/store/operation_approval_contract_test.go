@@ -2,12 +2,14 @@ package store_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/eventing"
 )
 
 // testOperationApproval covers ADR-066 persistence: a pending run is stored
@@ -170,6 +172,65 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	}
 	if queued()[capability.ID] {
 		t.Fatal("a pending capability run is in the queue scan")
+	}
+
+	// An owned Operation keeps its owner, and finishing it names the owner.
+	owned, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
+		Targets: []resource.OperationTargetSpec{target}, Run: &resource.RunSpec{Argv: []string{"true"}, TimeoutSeconds: 30, Concurrency: 1}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owned.OwnerKind, owned.OwnerID = "schedule", "owner-1"
+	if err = f.stores.Operations.CreateOperation(ctx, owned); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err = f.stores.Operations.GetOperation(ctx, workspaceID, owned.ID)
+	if err != nil || loaded.OwnerKind != "schedule" || loaded.OwnerID != "owner-1" {
+		t.Fatalf("owner = %q %q, %v", loaded.OwnerKind, loaded.OwnerID, err)
+	}
+	if err = loaded.RequestCancel(now); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.stores.Operations.UpdateOperation(ctx, loaded, owned.Revision); err != nil {
+		t.Fatal(err)
+	}
+	// A later write of a finished Operation is not a new final transition.
+	rewritten := loaded.Revision
+	loaded.Revision++
+	if err = f.stores.Operations.UpdateOperation(ctx, loaded, rewritten); err != nil {
+		t.Fatal(err)
+	}
+
+	// One OperationFinished event per final transition, and none for an
+	// unfinished Operation or a lost decision.
+	claimed, err := f.stores.Outbox.Claim(ctx, eventing.ConsumerControlManager, "finished", time.Now().UTC().Add(time.Hour), time.Minute, 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := map[resource.ID][]eventing.OperationFinish{}
+	for _, delivery := range claimed {
+		if delivery.Envelope.Type != eventing.OperationFinished {
+			continue
+		}
+		if err = delivery.Envelope.Validate(); err != nil {
+			t.Fatal(err)
+		}
+		var payload eventing.OperationFinish
+		if err = json.Unmarshal(delivery.Envelope.Data, &payload); err != nil {
+			t.Fatal(err)
+		}
+		events[delivery.Envelope.Subject.ID] = append(events[delivery.Envelope.Subject.ID], payload)
+	}
+	for _, id := range []resource.ID{op.ID, third.ID, overdue.ID, owned.ID} {
+		if len(events[id]) != 1 || events[id][0].State != string(resource.OperationCancelled) {
+			t.Fatalf("finished events of %s = %+v, want one Cancelled", id, events[id])
+		}
+	}
+	if len(events) != 4 {
+		t.Fatalf("finished events for %d Operations, want 4: %+v", len(events), events)
+	}
+	if got := events[owned.ID][0]; got.OwnerKind != "schedule" || got.OwnerID != "owner-1" {
+		t.Fatalf("finished event owner = %+v", got)
 	}
 
 	// Each decision left one audit event; the chain still verifies.

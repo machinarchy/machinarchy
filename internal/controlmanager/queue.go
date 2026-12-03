@@ -39,6 +39,7 @@ type ResourceQueue struct {
 	dirty       map[ResourceKey]bool
 	processing  map[ResourceKey]bool
 	delayed     map[ResourceKey]time.Time
+	readyAt     map[ResourceKey]time.Time // since when a queued key waits for a worker
 	requeues    map[ResourceKey]int
 	wake        chan struct{}
 	shutdownCh  chan struct{}
@@ -63,7 +64,7 @@ func NewResourceQueue(capacity int, baseBackoff, maxBackoff time.Duration) *Reso
 		maxBackoff = 5 * time.Minute
 	}
 	q := &ResourceQueue{capacity: capacity, dirty: make(map[ResourceKey]bool), processing: make(map[ResourceKey]bool),
-		delayed: make(map[ResourceKey]time.Time), requeues: make(map[ResourceKey]int), wake: make(chan struct{}, 1), shutdownCh: make(chan struct{}),
+		delayed: make(map[ResourceKey]time.Time), readyAt: make(map[ResourceKey]time.Time), requeues: make(map[ResourceKey]int), wake: make(chan struct{}, 1), shutdownCh: make(chan struct{}),
 		stop: make(chan struct{}), stopped: make(chan struct{}), waitChange: make(chan struct{}, 1), baseBackoff: baseBackoff, maxBackoff: maxBackoff}
 	go q.scheduleDelayed()
 	return q
@@ -87,6 +88,7 @@ func (q *ResourceQueue) addLocked(key ResourceKey) Admission {
 		// (a spec change, an approval) must not wait for a retry delay.
 		if _, delayed := q.delayed[key]; delayed {
 			delete(q.delayed, key)
+			q.readyAt[key] = time.Now()
 			if !q.processing[key] {
 				q.queue = append(q.queue, key)
 				q.signal()
@@ -98,6 +100,7 @@ func (q *ResourceQueue) addLocked(key ResourceKey) Admission {
 		return QueueBackpressured
 	}
 	q.dirty[key] = true
+	q.readyAt[key] = time.Now()
 	if !q.processing[key] {
 		q.queue = append(q.queue, key)
 		q.signal()
@@ -163,8 +166,15 @@ func (q *ResourceQueue) AddRateLimited(key ResourceKey) Admission {
 }
 
 func (q *ResourceQueue) Get(ctx context.Context) (ResourceKey, bool) {
+	key, _, ok := q.get(ctx)
+	return key, ok
+}
+
+// get is Get that also reports since when the key waited for a worker: its
+// enqueue time, or the due time of a delayed retry.
+func (q *ResourceQueue) get(ctx context.Context) (ResourceKey, time.Time, bool) {
 	if ctx == nil {
-		return ResourceKey{}, false
+		return ResourceKey{}, time.Time{}, false
 	}
 	for {
 		q.mu.Lock()
@@ -174,12 +184,14 @@ func (q *ResourceQueue) Get(ctx context.Context) (ResourceKey, bool) {
 			q.queue = q.queue[1:]
 			delete(q.dirty, key)
 			q.processing[key] = true
+			since := q.readyAt[key]
+			delete(q.readyAt, key)
 			q.mu.Unlock()
-			return key, true
+			return key, since, true
 		}
 		if q.shutdown {
 			q.mu.Unlock()
-			return ResourceKey{}, false
+			return ResourceKey{}, time.Time{}, false
 		}
 		q.waiting++
 		select {
@@ -189,7 +201,7 @@ func (q *ResourceQueue) Get(ctx context.Context) (ResourceKey, bool) {
 		q.mu.Unlock()
 		select {
 		case <-ctx.Done():
-			return ResourceKey{}, false
+			return ResourceKey{}, time.Time{}, false
 		case <-q.shutdownCh:
 		case <-q.wake:
 		}
@@ -240,6 +252,7 @@ func (q *ResourceQueue) Shutdown() {
 		for key := range q.delayed {
 			delete(q.delayed, key)
 			delete(q.dirty, key)
+			delete(q.readyAt, key)
 		}
 		q.mu.Unlock()
 		close(q.shutdownCh)
@@ -267,6 +280,7 @@ func (q *ResourceQueue) scheduleDelayed() {
 					continue
 				}
 				delete(q.delayed, key)
+				q.readyAt[key] = due
 				q.queue = append(q.queue, key)
 			}
 			q.mu.Unlock()

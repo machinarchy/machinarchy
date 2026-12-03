@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-04 — Per-controller queues, wait metrics and `OperationFinished` (Phase 40.2)
+
+- **Changed:** each controller registered with the engine has its own bounded queue, workers, rate limit, step timeout and retry delays (`ControllerConfig`, range-checked at registration; at most 512 workers in total). Zero fields take the engine's settings, so the Host controller behaves as before. Startup resyncs run concurrently.
+- **Metrics:** `queue_depth` gains a `controller` label (sum over it for the old value); new `queue_wait_seconds` and `queue_dropped_total`. `reconcile_duration_seconds` now starts after the rate-limit wait. Alert and tuning guidance in `docs/operations.md`.
+- **Operations:** internal owner reference (`owner_kind`, `owner_id`); `machinarchy.operation.finished` is written to the outbox in the transaction that makes an Operation final and wakes the owner's controller. Nothing sets an owner yet (40.3 and later).
+- **Breaking:** schema baseline is now `000012_baseline.up.sql`; existing databases must be recreated.
+- **Settings:** none added; the Host controller keeps `controlManager.workers`, `workQueue.*` and `reconciliation.timeoutSeconds`.
+- **Checks run:** `make fmt`; `go vet ./...`; `golangci-lint run ./...`; `go test -race -count=1 ./...`; `go test -race -count=3 ./internal/controlmanager`; `go test -race ./internal/store/...` on PostgreSQL 15, and on 16 (only `TestRestoreExercise/postgres` fails there: local `pg_dump` 15); `MACHINARCHY_HA=1 go test ./test/ha/`; `govulncheck ./...`; `gosec` on the touched packages (one low-confidence G101 in unchanged `internal/domain/audit.go`). The RabbitMQ agent e2e test was skipped; CI not run.
+
 ## 2026-12-04 — Migrations folded into one baseline (owner decision)
 
 - **Changed:** migrations 000001–000010 are one file per dialect, `000011_baseline.up.sql`. Schema changes go into the baseline while in development, raising its version number (ADR-055 amendment).

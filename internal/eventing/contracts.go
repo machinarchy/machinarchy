@@ -19,6 +19,9 @@ const (
 	MaxEventPayloadBytes    = 64 << 10
 	AccessProfileChanged    = "machinarchy.access-profile.changed"
 	OperationCreated        = "machinarchy.operation.created"
+	// OperationFinished is published once, with the transition of an
+	// Operation to a final state.
+	OperationFinished = "machinarchy.operation.finished"
 )
 
 type Subject struct {
@@ -57,6 +60,15 @@ type AccessProfileChange struct {
 }
 type OperationChange struct {
 	Revision uint64 `json:"revision"`
+}
+
+// OperationFinish is the payload of OperationFinished. OwnerKind and OwnerID
+// are both empty for an Operation nothing owns.
+type OperationFinish struct {
+	Revision  uint64 `json:"revision"`
+	State     string `json:"state"`
+	OwnerKind string `json:"ownerKind,omitempty"`
+	OwnerID   string `json:"ownerId,omitempty"`
 }
 
 const (
@@ -114,6 +126,15 @@ func (e Envelope) Validate() error {
 	case OperationCreated:
 		if err := validateRevisionPayload(e, "operation", "operation"); err != nil {
 			return err
+		}
+	case OperationFinished:
+		if err := validateRevisionPayload(e, "operation", "operation"); err != nil {
+			return err
+		}
+		var payload OperationFinish
+		if err := json.Unmarshal(e.Data, &payload); err != nil || payload.State == "" || (payload.OwnerKind == "") != (payload.OwnerID == "") ||
+			len(payload.State) > 64 || len(payload.OwnerKind) > 64 || len(payload.OwnerID) > 64 {
+			return errors.New("finished Operation event payload is invalid")
 		}
 	default:
 		return fmt.Errorf("unsupported Host event type %q", e.Type)

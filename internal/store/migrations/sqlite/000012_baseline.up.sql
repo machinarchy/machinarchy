@@ -205,7 +205,10 @@ CREATE TABLE operations (
     request_sealed TEXT NOT NULL DEFAULT '',
     -- The schedule that created the Operation and the time it was due.
     schedule_id TEXT NOT NULL DEFAULT '',
-    scheduled_for TEXT NOT NULL DEFAULT ''
+    scheduled_for TEXT NOT NULL DEFAULT '',
+    -- The resource woken when the Operation finishes (ADR-074 §3).
+    owner_kind TEXT NOT NULL DEFAULT '',
+    owner_id TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_operations_workspace_created ON operations(workspace_id, created_at DESC, id DESC);
 CREATE INDEX idx_operations_state_created ON operations(state, created_at, id);

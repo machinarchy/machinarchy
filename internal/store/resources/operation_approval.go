@@ -88,6 +88,15 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 		approval.Decision, approval.DecidedByUserID, sqlx.Time(*approval.DecidedAt), string(op.ID)); err != nil {
 		return fmt.Errorf("record Operation approval: %w", err)
 	}
+	if op.IsTerminal() {
+		var ownerKind, ownerID string
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT owner_kind, owner_id FROM operations WHERE id = ?`), string(op.ID)).Scan(&ownerKind, &ownerID); err != nil {
+			return fmt.Errorf("read Operation owner: %w", err)
+		}
+		if err := s.appendOperationFinished(ctx, tx, op, ownerKind, resource.ID(ownerID)); err != nil {
+			return err
+		}
+	}
 	if err := s.audit(ctx, tx, op.WorkspaceID, action, domain.AuditTargetOperation, string(op.ID),
 		map[string]string{"targets": fmt.Sprint(len(op.Status.Targets))}); err != nil {
 		return err

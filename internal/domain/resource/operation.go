@@ -216,6 +216,11 @@ type Operation struct {
 	// (ADR-073 §7): there is one Operation per scheduled time.
 	ScheduleID   ID         `json:"scheduleId,omitempty"`
 	ScheduledFor *time.Time `json:"scheduledFor,omitempty"`
+	// OwnerKind and OwnerID name the resource whose controller is woken when
+	// the Operation finishes (ADR-074 §3). Both empty or both set; they are
+	// fixed at creation and internal to the control plane.
+	OwnerKind string `json:"-"`
+	OwnerID   ID     `json:"-"`
 }
 
 func NewRunOperation(workspaceID int, actor ActorRef, spec OperationSpec, now time.Time) (*Operation, error) {
@@ -267,6 +272,9 @@ func NewCapabilityOperation(workspaceID int, actor ActorRef, spec OperationSpec,
 func (o *Operation) Validate() error {
 	if o == nil || o.ID.Validate() != nil || o.WorkspaceID <= 0 || o.Revision == 0 {
 		return fmt.Errorf("%w: operation identity, workspace, revision, and supported kind are required", ErrInvalidResource)
+	}
+	if (o.OwnerKind == "") != (o.OwnerID == "") || len(o.OwnerKind) > 64 || len(o.OwnerID) > 64 {
+		return fmt.Errorf("%w: an Operation owner needs a bounded kind and ID", ErrInvalidResource)
 	}
 	if len(o.Spec.Targets) == 0 || len(o.Spec.Targets) > MaxOperationTargets {
 		return fmt.Errorf("%w: Operations require a bounded target set", ErrInvalidResource)

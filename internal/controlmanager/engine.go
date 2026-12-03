@@ -4,6 +4,7 @@ package controlmanager
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -38,6 +39,9 @@ type Controller interface {
 	List(ctx context.Context, after ResourceKey, limit int) ([]ResourceKey, error)
 }
 
+// Config holds the engine's settings. Workers, QueueCapacity, the retry
+// delays, ReconcileTimeout and the rate limit are the defaults of each
+// controller's own queue and workers (see ControllerConfig).
 type Config struct {
 	Workers             int
 	QueueCapacity       int
@@ -76,15 +80,22 @@ type Engine struct {
 	metrics      *engineMetrics
 	deps         Dependencies
 	cfg          Config
-	queue        *ResourceQueue
-	limiter      *rate.Limiter
-	controllers  map[ResourceKind]Controller
+	controllers  map[ResourceKind]*registration
 	ownerID      string
 	mu           sync.Mutex
 	resyncLeases map[ResourceKind]resource.Lease // scan leases held now
 	started      bool
 	ready        atomic.Bool
 	initialScan  atomic.Bool
+}
+
+// registration is one controller with its own queue and rate limit, so one
+// kind cannot take another's capacity or workers (ADR-074 §2).
+type registration struct {
+	controller Controller
+	cfg        ControllerConfig
+	limiter    *rate.Limiter
+	queue      *ResourceQueue // set by Start, under Engine.mu
 }
 
 func NewEngine(deps Dependencies, cfg Config) (*Engine, error) {
@@ -138,24 +149,30 @@ func NewEngine(deps Dependencies, cfg Config) (*Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("generate Control Manager instance ID: %w", err)
 	}
-	engine := &Engine{deps: deps, cfg: cfg, limiter: rate.NewLimiter(cfg.RateLimitPerSecond, cfg.RateBurst),
-		controllers: make(map[ResourceKind]Controller), resyncLeases: make(map[ResourceKind]resource.Lease), ownerID: string(id)}
-	engine.metrics = newEngineMetrics(deps.Registerer, engine.queueDepth)
+	engine := &Engine{deps: deps, cfg: cfg, controllers: make(map[ResourceKind]*registration), resyncLeases: make(map[ResourceKind]resource.Lease), ownerID: string(id)}
+	engine.metrics = newEngineMetrics(deps.Registerer, engine.queueDepths)
 	return engine, nil
 }
 
-func (e *Engine) queueDepth() float64 {
+func (e *Engine) queueDepths() map[string]int {
 	e.mu.Lock()
-	queue := e.queue
-	e.mu.Unlock()
-	if queue == nil {
-		return 0
+	defer e.mu.Unlock()
+	depths := make(map[string]int, len(e.controllers))
+	for _, r := range e.controllers {
+		depth := 0
+		if r.queue != nil {
+			depth = r.queue.Len()
+		}
+		depths[r.controller.Name()] = depth
 	}
-	return float64(queue.Len())
+	return depths
 }
 
-func (e *Engine) Register(controller Controller) error {
-	if e == nil || controller == nil || controller.Kind() == "" || controller.Name() == "" {
+// Register adds a controller with its own queue, workers, rate limit and step
+// timeout. Without settings, or for a zero field, the engine's Config applies.
+// A value outside its range is refused (ErrInvalidControllerConfig).
+func (e *Engine) Register(controller Controller, settings ...ControllerConfig) error {
+	if e == nil || controller == nil || controller.Kind() == "" || controller.Name() == "" || len(settings) > 1 {
 		return errors.New("valid controller is required")
 	}
 	e.mu.Lock()
@@ -166,7 +183,28 @@ func (e *Engine) Register(controller Controller) error {
 	if _, ok := e.controllers[controller.Kind()]; ok {
 		return ErrDuplicateController
 	}
-	e.controllers[controller.Kind()] = controller
+	var cfg ControllerConfig
+	if len(settings) == 1 {
+		cfg = settings[0]
+	}
+	cfg = cfg.withDefaults(e.cfg)
+	if err := cfg.validate(); err != nil {
+		return fmt.Errorf("controller %s: %w", controller.Name(), err)
+	}
+	workers := cfg.Workers
+	for _, other := range e.controllers {
+		if other.controller.Name() == controller.Name() {
+			return ErrDuplicateController // the name labels its metrics
+		}
+		workers += other.cfg.Workers
+	}
+	if workers > MaxTotalWorkers {
+		return fmt.Errorf("%w: all controllers together have %d workers, allowed %d", ErrInvalidControllerConfig, workers, MaxTotalWorkers)
+	}
+	e.controllers[controller.Kind()] = &registration{controller: controller, cfg: cfg,
+		limiter: rate.NewLimiter(cfg.RateLimitPerSecond, cfg.RateBurst)}
+	e.metrics.queueWait.WithLabelValues(controller.Name())
+	e.metrics.dropped.WithLabelValues(controller.Name())
 	return nil
 }
 
@@ -206,49 +244,60 @@ func (e *Engine) Start(ctx context.Context) error {
 		return ErrNoControllers
 	}
 	e.started = true
-	e.queue = NewResourceQueue(e.cfg.QueueCapacity, e.cfg.RetryBaseDelay, e.cfg.RetryMaxDelay)
+	for _, r := range e.controllers {
+		r.queue = NewResourceQueue(r.cfg.QueueCapacity, r.cfg.RetryBaseDelay, r.cfg.RetryMaxDelay)
+	}
 	e.mu.Unlock()
 
 	admissionCtx, stopAdmission := context.WithCancel(ctx)
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	var background sync.WaitGroup
 	var workers sync.WaitGroup
-	for i := 0; i < e.cfg.Workers; i++ {
-		workers.Add(1)
-		go func() { defer workers.Done(); e.worker(workCtx) }()
+	// Registration is closed, so the map is read without the lock from here.
+	for _, r := range e.controllers {
+		for i := 0; i < r.cfg.Workers; i++ {
+			workers.Add(1)
+			go func() { defer workers.Done(); e.worker(workCtx, r) }()
+		}
 	}
 	background.Add(1)
 	go func() { defer background.Done(); e.dispatchLoop(admissionCtx) }()
 
-	// Registration is closed, so the map is read without the lock from here.
-	leaseHeld := make(map[ResourceKind]bool, len(e.controllers))
-	for kind, controller := range e.controllers {
-		err := e.resync(admissionCtx, controller)
-		if err != nil && !errors.Is(err, errResyncLeaseHeld) {
-			e.deps.Logger.Error("Control Manager startup resync failed", "kind", kind, "error_class", errorClass(err), "error", err)
+	// Each controller is scanned on its own goroutine, so a long or blocked
+	// scan of one kind does not hold back another's.
+	scanned := make(chan error, len(e.controllers))
+	for _, r := range e.controllers {
+		background.Add(1)
+		go func() {
+			defer background.Done()
+			err := e.resync(admissionCtx, r)
+			held := errors.Is(err, errResyncLeaseHeld)
+			if err != nil && !held {
+				scanned <- fmt.Errorf("startup resync of %s: %w", r.controller.Kind(), err)
+				return
+			}
+			scanned <- nil
+			e.periodicResync(admissionCtx, r, held)
+		}()
+	}
+	for range e.controllers {
+		if err := <-scanned; err != nil {
+			e.deps.Logger.Error("Control Manager startup resync failed", "error_class", errorClass(err), "error", err)
 			stopAdmission()
-			e.queue.Shutdown()
+			e.shutdownQueues()
 			cancelWork()
 			workers.Wait()
 			background.Wait()
 			e.releaseResyncLeases()
-			return fmt.Errorf("startup resync of %s: %w", kind, err)
+			return err
 		}
-		leaseHeld[kind] = errors.Is(err, errResyncLeaseHeld)
 	}
 	e.initialScan.Store(true)
 	e.ready.Store(true)
-	for kind, controller := range e.controllers {
-		background.Add(1)
-		go func() {
-			defer background.Done()
-			e.periodicResync(admissionCtx, controller, leaseHeld[kind])
-		}()
-	}
 	<-ctx.Done()
 	e.ready.Store(false)
 	stopAdmission()
-	e.queue.Shutdown()
+	e.shutdownQueues()
 	background.Wait()
 
 	finished := make(chan struct{})
@@ -275,6 +324,26 @@ func (e *Engine) Start(ctx context.Context) error {
 	cancelWork()
 	e.releaseResyncLeases()
 	return nil
+}
+
+func (e *Engine) shutdownQueues() {
+	for _, r := range e.controllers {
+		r.queue.Shutdown()
+	}
+}
+
+// enqueue offers key to its controller's queue. A key of an unregistered kind
+// has nothing to run and counts as accepted.
+func (e *Engine) enqueue(key ResourceKey) Admission {
+	r := e.controllers[key.Kind]
+	if r == nil {
+		return QueueAccepted
+	}
+	admission := r.queue.Add(key)
+	if admission == QueueBackpressured {
+		e.metrics.dropped.WithLabelValues(r.controller.Name()).Inc()
+	}
+	return admission
 }
 
 func (e *Engine) dispatchLoop(ctx context.Context) {
@@ -353,7 +422,7 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 			}
 			backpressured := false
 			for _, host := range hosts {
-				admission := e.queue.Add(ResourceKey{Kind: HostResourceKind, WorkspaceID: host.WorkspaceID, ID: string(host.ID)})
+				admission := e.enqueue(ResourceKey{Kind: HostResourceKind, WorkspaceID: host.WorkspaceID, ID: string(host.ID)})
 				if admission == QueueBackpressured || admission == QueueShuttingDown {
 					backpressured = true
 					break
@@ -371,13 +440,28 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 			continue
 		}
 		key := ResourceKey{Kind: ResourceKind(envelope.Subject.Kind), WorkspaceID: envelope.WorkspaceID, ID: string(envelope.Subject.ID)}
+		if envelope.Type == eventing.OperationFinished {
+			// A finished Operation wakes its owner (ADR-074 §3). Without an
+			// owner, or a controller for it, there is nothing to wake.
+			var finished eventing.OperationFinish
+			if err := json.Unmarshal(envelope.Data, &finished); err != nil {
+				return fmt.Errorf("decode finished Operation event: %w", err)
+			}
+			key.Kind, key.ID = ResourceKind(finished.OwnerKind), finished.OwnerID
+			if _, ok := e.controllers[key.Kind]; !ok {
+				if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now()); err != nil {
+					return err
+				}
+				continue
+			}
+		}
 		if _, ok := e.controllers[key.Kind]; !ok {
 			if quarantineErr := e.deps.Outbox.Quarantine(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now(), "no_registered_controller"); quarantineErr != nil {
 				return quarantineErr
 			}
 			continue
 		}
-		admission := e.queue.Add(key)
+		admission := e.enqueue(key)
 		switch admission {
 		case QueueAccepted, QueueCoalesced:
 			if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now()); err != nil {
@@ -400,7 +484,7 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 // replica holds that kind's scan lease it retries every quarter interval, so
 // it takes over soon after a crashed holder's lease expires (AUDIT/20
 // F20-08).
-func (e *Engine) periodicResync(ctx context.Context, controller Controller, leaseHeld bool) {
+func (e *Engine) periodicResync(ctx context.Context, r *registration, leaseHeld bool) {
 	delay := jitterInterval(e.cfg.ResyncInterval)
 	if leaseHeld {
 		delay = jitterInterval(e.cfg.ResyncInterval / 4)
@@ -413,9 +497,9 @@ func (e *Engine) periodicResync(ctx context.Context, controller Controller, leas
 			return
 		case <-timer.C:
 		}
-		err := e.resync(ctx, controller)
+		err := e.resync(ctx, r)
 		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, errResyncLeaseHeld) {
-			e.deps.Logger.Warn("periodic Control Manager resync failed", "kind", controller.Kind(), "error_class", errorClass(err), "error", err)
+			e.deps.Logger.Warn("periodic Control Manager resync failed", "kind", r.controller.Kind(), "error_class", errorClass(err), "error", err)
 		}
 		delay = jitterInterval(e.cfg.ResyncInterval)
 		if errors.Is(err, errResyncLeaseHeld) {
@@ -428,7 +512,8 @@ func (e *Engine) periodicResync(ctx context.Context, controller Controller, leas
 var errResyncLeaseHeld = errors.New("another Control Manager holds the resync lease")
 
 // resync queues every key the controller lists, under that kind's scan lease.
-func (e *Engine) resync(ctx context.Context, controller Controller) error {
+func (e *Engine) resync(ctx context.Context, r *registration) error {
+	controller := r.controller
 	kind := controller.Kind()
 	var scanLease resource.Lease
 	if e.deps.Leases != nil {
@@ -467,13 +552,16 @@ func (e *Engine) resync(ctx context.Context, controller Controller) error {
 		for _, key := range page {
 			key.Kind = kind // a lister queues only its own kind
 			cursor = key
-			for {
-				admission := e.queue.Add(key)
+			for refused := false; ; refused = true {
+				admission := r.queue.Add(key)
 				if admission == QueueAccepted || admission == QueueCoalesced {
 					break
 				}
 				if admission == QueueShuttingDown {
 					return context.Canceled
+				}
+				if !refused {
+					e.metrics.dropped.WithLabelValues(controller.Name()).Inc()
 				}
 				select {
 				case <-ctx.Done():
@@ -527,47 +615,50 @@ func (e *Engine) releaseResyncLeases() {
 	}
 }
 
-func (e *Engine) worker(ctx context.Context) {
+func (e *Engine) worker(ctx context.Context, r *registration) {
+	controller, queue := r.controller, r.queue
 	for {
-		key, ok := e.queue.Get(ctx)
+		key, since, ok := queue.get(ctx)
 		if !ok {
 			return
 		}
-		controller := e.controllers[key.Kind]
-		if controller == nil {
-			e.queue.Forget(key)
-			e.queue.Done(key)
-			continue
+		var started time.Time
+		result, err := e.reconcile(ctx, r, key, func() {
+			started = time.Now()
+			e.metrics.queueWait.WithLabelValues(controller.Name()).Observe(started.Sub(since).Seconds())
+		})
+		if !started.IsZero() {
+			e.metrics.duration.WithLabelValues(controller.Name()).Observe(time.Since(started).Seconds())
 		}
-		started := time.Now()
-		result, err := e.reconcile(ctx, controller, key)
-		e.metrics.duration.WithLabelValues(controller.Name()).Observe(time.Since(started).Seconds())
 		if err != nil {
 			e.deps.Logger.Warn("resource reconciliation failed", "controller", controller.Name(), "error_class", errorClass(err), "error", err)
 			if !isPermanent(err) {
 				e.metrics.reconciles.WithLabelValues(controller.Name(), "retry").Inc()
-				_ = e.queue.AddRateLimited(key)
+				_ = queue.AddRateLimited(key)
 			} else {
 				e.metrics.reconciles.WithLabelValues(controller.Name(), "permanent_error").Inc()
-				e.queue.Forget(key)
+				queue.Forget(key)
 			}
 		} else {
 			e.metrics.reconciles.WithLabelValues(controller.Name(), "success").Inc()
-			e.queue.Forget(key)
+			queue.Forget(key)
 			if result.RequeueAfter > 0 {
-				_ = e.queue.AddAfter(key, result.RequeueAfter)
+				_ = queue.AddAfter(key, result.RequeueAfter)
 			}
 		}
-		e.queue.Done(key)
+		queue.Done(key)
 	}
 }
 
-func (e *Engine) reconcile(parent context.Context, controller Controller, key ResourceKey) (result ReconcileResult, retErr error) {
-	ctx, cancel := context.WithTimeout(parent, e.cfg.ReconcileTimeout)
+// reconcile runs one step. onStart is called once the rate limit admits it.
+func (e *Engine) reconcile(parent context.Context, r *registration, key ResourceKey, onStart func()) (result ReconcileResult, retErr error) {
+	controller := r.controller
+	ctx, cancel := context.WithTimeout(parent, r.cfg.StepTimeout)
 	defer cancel()
-	if err := e.limiter.Wait(ctx); err != nil {
+	if err := r.limiter.Wait(ctx); err != nil {
 		return result, err
 	}
+	onStart()
 	var lease resource.Lease
 	if e.deps.Leases != nil {
 		var acquired bool
@@ -578,7 +669,7 @@ func (e *Engine) reconcile(parent context.Context, controller Controller, key Re
 			return result, retErr
 		}
 		if !acquired {
-			_ = e.queue.AddAfter(key, time.Second)
+			_ = r.queue.AddAfter(key, time.Second)
 			return result, nil
 		}
 		ctx = resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: lease.Kind, WorkspaceID: lease.WorkspaceID, ID: lease.ID, Token: lease.Token})

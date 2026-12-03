@@ -908,7 +908,9 @@ Control Manager's operations listener is never public.
 | `machinarchy_db_connections_*`, `_db_connection_waits_total` | Database pool. Rising waits: pool too small or slow queries. |
 | `machinarchy_controlmanager_reconciles_total{controller,outcome}` | `success`, `retry` (re-queued with backoff), `permanent_error`. |
 | `machinarchy_controlmanager_reconcile_duration_seconds` | Per-controller latency. |
-| `machinarchy_controlmanager_queue_depth` | Keys waiting; sustained growth means reconciles are slower than changes. |
+| `machinarchy_controlmanager_queue_depth{controller}` | Keys waiting in a controller's queue; sustained growth means reconciles are slower than changes. |
+| `machinarchy_controlmanager_queue_wait_seconds{controller}` | Time from enqueue (or a retry falling due) to step start. |
+| `machinarchy_controlmanager_queue_dropped_total{controller}` | Keys refused by a full queue. They are not lost: the event is redelivered, or the resync waits for room. |
 | `machinarchy_controlmanager_outbox_deliveries_total{outcome}` | `claimed`, `quarantined` (invalid events). |
 | `machinarchy_controlmanager_host_key_events_total{event}` | Hosts entering `pending_approval` or `changed` (an untrusted key), and TOFU pins (`tofu_pinned`); once per transition, not per retry. |
 | `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution. |
@@ -917,11 +919,37 @@ Control Manager's operations listener is never public.
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}` | Agent traffic; `invalid` counts unauthenticated messages. |
 
 Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000
-for 10 minutes; any increase of `operationworker_panics_total`; a rate of
+for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total`; a rate of
 `agent_gateway_*_total{outcome="invalid"}` above zero (forged or misconfigured
 agents); `lease_renewals_total{outcome="error"}` above zero; any increase
 of `host_key_events_total{event="changed"}`; any increase of
 `lost_targets_total`; a sustained rate of `polls_total{outcome="unreachable"}`.
+
+### Controller queues
+
+Each controller has its own bounded queue, workers, rate limit and step
+timeout, so one kind cannot take another's capacity (ADR-074 §2). Alert when a
+controller's p95 queue wait stays above its bound for 10 minutes:
+
+| Controller | p95 queue wait bound |
+|---|---|
+| `host` | 60 s |
+
+```promql
+histogram_quantile(0.95, sum by (le) (rate(machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host"}[10m]))) > 60
+```
+
+What to change in the runtime configuration (all need a restart). The
+defaults need no change on a small fleet.
+
+| Symptom beside the long wait | Setting (default, range) |
+|---|---|
+| `reconcile_duration_seconds` normal, many keys queued | `workQueue.ratePerSecond` (20, 1-10000): steps started per second |
+| Steps are slow (slow hosts) | `controlManager.workers` (4, 1-128); or lower `reconciliation.timeoutSeconds` (30, 1-3600) |
+| `queue_dropped_total` rising | `workQueue.capacity` (1024, 1-100000) |
+
+A large fleet queues every Host at each startup and resync; at the default
+rate 1,000 Hosts take about 50 s, so a short spike is expected.
 
 Traces: HTTP spans through OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT`
 is set. Logs: JSON (`log/slog`) on stdout; every error log carries the cause
@@ -1025,7 +1053,7 @@ Starting points for a runbook; adjust to your fleet. Measurements are from one l
 |---|---|---|
 | API available | 99.5% of 1-minute windows ready | `/healthz/ready`; `machinarchy_http_requests_total{status=~"5.."}` against all requests |
 | API read latency | p95 under 250 ms for list and show | `machinarchy_http_request_duration_seconds` by `route` (a 100-host list took 1.4 ms on SQLite and 3.7 ms on PostgreSQL in the benchmark) |
-| Control Manager keeps up | `queue_depth` under 1000 for 10 minutes | `machinarchy_controlmanager_queue_depth` |
+| Control Manager keeps up | `queue_depth` under 1000 and p95 queue wait under its bound for 10 minutes | `machinarchy_controlmanager_queue_depth`, `_queue_wait_seconds` |
 | Operations start | A queued run starts within 5 seconds | The worker scans every 500 ms; the benchmark's 100-target run was dominated by that tick |
 | Host drift repaired | Within 1.5 x `controlManager.resyncSeconds` | See "High availability" |
 | Audit anchored | Anchor lag under twice the interval | `machinarchy_audit_anchor_lag_seconds` |
@@ -1074,6 +1102,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | Metric | Labels | Value set |
 |---|---|---|
 | `http_requests_total`, `_duration_seconds` | `method`, `route`, `status` | HTTP methods; the router's route template (never the URL, so IDs do not appear; unmatched paths collapse into `unmatched`); status codes. About routes x methods x a few statuses. |
+| `controlmanager_queue_depth`, `_queue_wait_seconds`, `_queue_dropped_total` | `controller` | Registered controllers (a handful). |
 | `controlmanager_reconciles_total`, `_duration_seconds` | `controller`, `outcome` | Registered controllers (a handful); 3 outcomes. |
 | `controlmanager_outbox_deliveries_total` | `outcome` | `claimed`, `quarantined`. |
 | `controlmanager_host_key_events_total` | `event` | 3 events. |
@@ -1091,8 +1120,9 @@ in-place upgrades across a schema change** (ADR-055): a change edits the
 baseline and raises the version number in its name, and the process refuses a
 database at any other version (`ErrIncompatibleSchema`). Such a database must
 be recreated (delete the SQLite file, or drop and recreate the PostgreSQL
-database). The current version is 11, which folded in the former migrations
-2-10, so every database from release 0.2.7 or earlier must be recreated. Back
+database). The current version is 12 (Operation owner columns). Version 11
+folded in the former migrations 2-10, so every database from release 0.2.7 or
+earlier, or at version 11, must be recreated. Back
 it up first if anything in it matters, and stop all old replicas before
 starting the new build.
 

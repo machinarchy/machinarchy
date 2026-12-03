@@ -107,8 +107,9 @@ func hostLister(hosts *fakeHostKeys) func(context.Context, ResourceKey, int) ([]
 
 // replaceHostController swaps the registered controller, keeping its lister.
 func replaceHostController(engine *Engine, replacement controllerFunc) {
-	replacement.list = engine.controllers[HostResourceKind].(controllerFunc).list
-	engine.controllers[HostResourceKind] = replacement
+	registered := engine.controllers[HostResourceKind]
+	replacement.list = registered.controller.(controllerFunc).list
+	registered.controller = replacement
 }
 
 func newTestEngine(t *testing.T, hosts *fakeHostKeys, outbox *fakeOutbox, workerCount int) *Engine {
@@ -259,7 +260,7 @@ func TestEngineSerializesConcurrentReconcileForSameKey(t *testing.T) {
 		cancel()
 		t.Fatal("first reconciliation did not start")
 	}
-	if got := engine.queue.Add(key); got != QueueAccepted {
+	if got := engine.controllers[HostResourceKind].queue.Add(key); got != QueueAccepted {
 		cancel()
 		close(release)
 		t.Fatalf("event while processing = %v", got)
@@ -267,7 +268,7 @@ func TestEngineSerializesConcurrentReconcileForSameKey(t *testing.T) {
 	// While the key is processing, Add only marks it dirty: nothing runnable
 	// is queued, so no worker can pick it up concurrently. This is the
 	// guarantee itself, checked directly instead of waiting and hoping.
-	if queued := engine.queue.Len(); queued != 0 {
+	if queued := engine.controllers[HostResourceKind].queue.Len(); queued != 0 {
 		cancel()
 		close(release)
 		t.Fatalf("a key that is processing was queued again (%d runnable)", queued)
@@ -477,8 +478,11 @@ func TestResyncAdvancesPastHostsWithoutAController(t *testing.T) {
 	keys := &fakeHostKeys{keys: []resource.HostKey{{WorkspaceID: 1, ID: first}, {WorkspaceID: 1, ID: second}}}
 	engine := newTestEngine(t, keys, &fakeOutbox{}, 1)
 	engine.cfg.PageSize = 1
-	engine.controllers = map[ResourceKind]Controller{"other": controllerFunc{name: "other", kind: "other",
-		run: func(context.Context, ResourceKey) (ReconcileResult, error) { return ReconcileResult{}, nil }}}
+	delete(engine.controllers, HostResourceKind)
+	if err := engine.Register(controllerFunc{name: "other", kind: "other",
+		run: func(context.Context, ResourceKey) (ReconcileResult, error) { return ReconcileResult{}, nil }}); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
