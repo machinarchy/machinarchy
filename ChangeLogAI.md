@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-03 — Proposed ADR-074: who reconciles (Phase 36.1)
+
+- **Added (docs only):** [ADR-074](docs/adr/ADR-074-one-reconcile-engine-and-dispatchers.md), proposed answer to product-vision D1: the controller owns desired state and authorization; one reconcile engine with a queue per controller, an Operation controller and dispatchers. Amends ADR-006, 013, 014 and 030.
+- **Changed:** ADR index row; a note in `docs/architecture-review-cm.md` §8 that its proposed ADR numbers are taken.
+- **Status:** awaits owner acceptance (roadmap 36.3). Nothing is implemented.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests, security checks or CI run.
+
 ## 2026-12-03 — `make bench-real-hosts` (Phase 33.2 follow-up)
 
 - **Added:** one target (`mk/containers.mk`) that builds, starts the SSH fixtures, waits until they are healthy and runs `scripts/dev/bench-real-hosts.sh`, at the owner's request. It still needs the `machinarchy-agent` checkout and leaves the fixtures running.
