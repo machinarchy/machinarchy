@@ -72,6 +72,10 @@ type Runtime struct {
 	factsRefresher *controlmanager.FactsRefresher
 	// packagesRefresher does the same for package inventories; nil when off.
 	packagesRefresher *controlmanager.FactsRefresher
+	// runApproval holds scheduled runs as it holds submitted ones (ADR-073 §6).
+	runApproval domain.RunApprovalPolicy
+	// scheduler fires due schedules; set with the Control Manager.
+	scheduler *controlmanager.Scheduler
 }
 
 // Open initializes the shared persistence infrastructure for the API and the
@@ -213,7 +217,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gRPC failure", stores.Close()))
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	runtime := &Runtime{hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
+	runtime := &Runtime{runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
 	if stores.Engine() == store.EngineSQLite {
@@ -451,7 +455,36 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if err := engine.Register(hostController); err != nil {
 		return nil, err
 	}
+	if r.scheduler, err = r.newScheduler(); err != nil {
+		return nil, fmt.Errorf("construct scheduler: %w", err)
+	}
 	return engine, nil
+}
+
+// newScheduler fires schedules through the same service, with the same
+// policies, as a submission to the API (ADR-073).
+func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
+	due, ok := r.stores.Operations.(resource.ScheduleFiringRepository)
+	if !ok {
+		return nil, errors.New("operation store does not support schedules")
+	}
+	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
+		r.executionPolicyProvider(domain.ExecutionPolicy{}))
+	if err != nil {
+		return nil, err
+	}
+	managed.UseEnvironments(r.stores.Environments)
+	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
+	managed.SetRunApprovalPolicy(r.runApproval)
+	managed.UseScheduleIdentities(r.stores.Access)
+	leases := r.stores.ResourceLeases
+	if r.stores.Engine() == store.EngineSQLite {
+		leases = nil
+	}
+	slog.Info("scheduled runs use this approval policy", "min_targets", r.runApproval.MinTargets,
+		"programs", r.runApproval.Programs, "ttl", r.runApproval.TTL)
+	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Due: due, Firer: managed, Leases: leases,
+		Registerer: r.metrics, Logger: slog.Default()})
 }
 
 // NewOperationWorker constructs the independently bounded imperative execution

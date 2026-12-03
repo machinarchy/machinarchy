@@ -18,7 +18,7 @@ import (
 // scheduleLockClass namespaces the advisory lock for creating schedules ("SC").
 const scheduleLockClass = 0x5343
 
-const scheduleColumns = `id,workspace_id,name,definition_sealed,enabled,runs_as_user_id,runs_as_token_id,next_fire_at,suspended_reason,revision,created_at,updated_at,created_by`
+const scheduleColumns = `id,workspace_id,name,definition_sealed,enabled,runs_as_user_id,runs_as_token_id,next_fire_at,suspended_reason,revision,created_at,updated_at,created_by,last_firing`
 
 func (s *Store) CreateSchedule(ctx context.Context, schedule *resource.Schedule) error {
 	if schedule == nil || schedule.ID.Validate() != nil || schedule.WorkspaceID <= 0 {
@@ -48,10 +48,10 @@ func (s *Store) CreateSchedule(ctx context.Context, schedule *resource.Schedule)
 		return fmt.Errorf("%w: a workspace holds at most %d schedules", domain.ErrInvalidInput, resource.MaxSchedules)
 	}
 	// #nosec G202 -- scheduleColumns is a constant.
-	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO schedules(`+scheduleColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`),
+	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO schedules(`+scheduleColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
 		string(schedule.ID), schedule.WorkspaceID, schedule.Name, sealed, s.dialect.Bool(schedule.Enabled), schedule.RunsAs.UserID,
 		schedule.RunsAs.APITokenID, nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision,
-		sqlx.Time(schedule.CreatedAt), sqlx.Time(schedule.UpdatedAt), schedule.CreatedBy); err != nil {
+		sqlx.Time(schedule.CreatedAt), sqlx.Time(schedule.UpdatedAt), schedule.CreatedBy, ""); err != nil {
 		if sqlx.IsUniqueViolation(err) {
 			return resource.ErrAlreadyExists
 		}
@@ -92,10 +92,10 @@ func (s *Store) querySchedules(ctx context.Context, where string, args ...any) (
 	schedules := []resource.Schedule{}
 	for rows.Next() {
 		var item resource.Schedule
-		var sealed, created, updated string
+		var sealed, created, updated, last string
 		var next sql.NullString
 		if err := rows.Scan(&item.ID, &item.WorkspaceID, &item.Name, &sealed, &item.Enabled, &item.RunsAs.UserID, &item.RunsAs.APITokenID,
-			&next, &item.Status.SuspendedReason, &item.Revision, &created, &updated, &item.CreatedBy); err != nil {
+			&next, &item.Status.SuspendedReason, &item.Revision, &created, &updated, &item.CreatedBy, &last); err != nil {
 			return nil, fmt.Errorf("read schedule: %w", err)
 		}
 		plain, err := s.cipher.Open(ctx, sealed, dataAAD(columnSchedule, item.WorkspaceID, string(item.ID), ""))
@@ -104,6 +104,11 @@ func (s *Store) querySchedules(ctx context.Context, where string, args ...any) (
 		}
 		if err := json.Unmarshal(plain, &item.Spec); err != nil {
 			return nil, fmt.Errorf("decode schedule: %w", err)
+		}
+		if last != "" {
+			if err := decodeJSON(last, &item.Status.LastFiring); err != nil {
+				return nil, err
+			}
 		}
 		if item.CreatedAt, err = sqlx.ParseTime(created); err != nil {
 			return nil, err
@@ -133,7 +138,7 @@ func (s *Store) UpdateSchedule(ctx context.Context, schedule *resource.Schedule,
 		return fmt.Errorf("%w: invalid schedule update", resource.ErrInvalidResource)
 	}
 	action, ok := map[resource.ScheduleChange]string{resource.ScheduleChanged: domain.AuditScheduleUpdated,
-		resource.ScheduleEnabled: domain.AuditScheduleEnabled, resource.ScheduleDisabled: domain.AuditScheduleDisabled}[change]
+		resource.ScheduleRedefined: domain.AuditScheduleUpdated, resource.ScheduleEnabled: domain.AuditScheduleEnabled, resource.ScheduleDisabled: domain.AuditScheduleDisabled}[change]
 	if !ok {
 		return fmt.Errorf("%w: unknown schedule change", resource.ErrInvalidResource)
 	}
@@ -146,10 +151,15 @@ func (s *Store) UpdateSchedule(ctx context.Context, schedule *resource.Schedule,
 		return fmt.Errorf("begin schedule update: %w", err)
 	}
 	defer sqlx.Rollback(tx, s.logger, "schedule update")
+	keepNext := 0
+	if change == resource.ScheduleRedefined {
+		keepNext = 1
+	}
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE schedules SET definition_sealed=?,enabled=?,runs_as_user_id=?,runs_as_token_id=?,
-		next_fire_at=?,suspended_reason=?,revision=?,updated_at=? WHERE workspace_id=? AND id=? AND revision=?`),
+		next_fire_at=CASE WHEN ?=1 THEN next_fire_at ELSE ? END,suspended_reason=?,revision=?,updated_at=?
+		WHERE workspace_id=? AND id=? AND revision=?`),
 		sealed, s.dialect.Bool(schedule.Enabled), schedule.RunsAs.UserID, schedule.RunsAs.APITokenID,
-		nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision, sqlx.Time(schedule.UpdatedAt),
+		keepNext, nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision, sqlx.Time(schedule.UpdatedAt),
 		schedule.WorkspaceID, string(schedule.ID), expected)
 	if err != nil {
 		return fmt.Errorf("update schedule: %w", err)

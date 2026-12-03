@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-03 — The Control Manager fires schedules (Phase 32.4)
+
+- **Added (ADR-073 §3–§8):** a 30 s sweep under a lease creates one Operation per scheduled time; the principal is rebuilt at each firing and lost access suspends the schedule; submission checks and run approval apply; missed, skipped and refused times are recorded in `status.lastFiring` and audited; the Operation and the schedule advance in one transaction conditional on revision and next firing. Operations show `scheduleId` and `scheduledFor`. Metrics `machinarchy_schedule_firings_total` and `machinarchy_schedule_failures_total`.
+- **Fixed on the way:** submitting a run no longer reports a storage failure while reading an Access Profile as "not found" or "invalid"; a schedule update that keeps the timetable no longer overwrites the next firing with the value it read.
+- **Migration:** 000010 (unreleased) gained `schedules.last_firing`; a development database migrated by an earlier build of this branch must be recreated.
+- **Docs:** `docs/operations.md`, `docs/SECURITY.md`, `docs/api/README.md`, ADR-073 status, regenerated OpenAPI files. Split deployments must give the Control Manager the run approval settings.
+- **Not yet:** CLI (32.5).
+- **Checks run (macOS):** `make fmt tidy-check vet build lint vuln smoke api-docs` and `make test-ha` pass (the HA scenarios have no scheduled-run case); `go test -race ./internal/... ./docs/...` with PostgreSQL 16 required, one failure: `TestRestoreExercise/postgres` (local `pg_dump` is 15); `./internal/store/...` passes with `-race` against PostgreSQL 15; the remaining packages pass `go test -race` (including `test/e2e`, without opt-in settings). Not run: CI, RabbitMQ, benchmarks, fuzzing.
+
 ## 2026-12-03 — Schedule resource and API; nothing fires yet (Phase 32.3)
 
 - **Added (ADR-073):** `/api/v1/managed/schedules` (create, read, list, replace, enable, disable, delete); own five-field cron parser with time zones and a 5-minute floor; sealed definitions, covered by key rewrap; `schedule.*` audit events; migration 000010 (schedules table, `operations.schedule_id` and `scheduled_for`, unused until firing).

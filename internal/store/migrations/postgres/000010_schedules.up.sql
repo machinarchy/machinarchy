@@ -11,6 +11,7 @@ CREATE TABLE schedules (
     runs_as_token_id BIGINT NOT NULL DEFAULT 0,
     next_fire_at TEXT,
     suspended_reason TEXT NOT NULL DEFAULT '',
+    last_firing TEXT NOT NULL DEFAULT '',
     revision BIGINT NOT NULL CHECK (revision > 0),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,

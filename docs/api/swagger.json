@@ -6805,6 +6805,23 @@
                 "SupervisorAttached"
             ]
         },
+        "resource.FiringOutcome": {
+            "type": "string",
+            "enum": [
+                "fired",
+                "skipped",
+                "refused",
+                "missed",
+                "suspended"
+            ],
+            "x-enum-varnames": [
+                "FiringFired",
+                "FiringSkipped",
+                "FiringRefused",
+                "FiringMissed",
+                "FiringSuspended"
+            ]
+        },
         "resource.Host": {
             "type": "object",
             "properties": {
@@ -7221,6 +7238,13 @@
                 "revision": {
                     "type": "integer"
                 },
+                "scheduleId": {
+                    "description": "ScheduleID and ScheduledFor are set on an Operation a schedule created\n(ADR-073 §7): there is one Operation per scheduled time.",
+                    "type": "string"
+                },
+                "scheduledFor": {
+                    "type": "string"
+                },
                 "spec": {
                     "$ref": "#/definitions/resource.OperationSpec"
                 },
@@ -7379,6 +7403,13 @@
                 },
                 "kind": {
                     "$ref": "#/definitions/resource.OperationKind"
+                },
+                "scheduleId": {
+                    "description": "ScheduleID and ScheduledFor are set on an Operation a schedule created.",
+                    "type": "string"
+                },
+                "scheduledFor": {
+                    "type": "string"
                 },
                 "startedAt": {
                     "type": "string"
@@ -7618,6 +7649,34 @@
                 }
             }
         },
+        "resource.ScheduleFiring": {
+            "type": "object",
+            "properties": {
+                "operationId": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "enum": [
+                        "fired",
+                        "skipped",
+                        "refused",
+                        "missed",
+                        "suspended"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.FiringOutcome"
+                        }
+                    ]
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "scheduledFor": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.ScheduleSpec": {
             "type": "object",
             "properties": {
@@ -7658,6 +7717,14 @@
         "resource.ScheduleStatus": {
             "type": "object",
             "properties": {
+                "lastFiring": {
+                    "description": "LastFiring is the last time the schedule was due and what came of it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ScheduleFiring"
+                        }
+                    ]
+                },
                 "nextFireAt": {
                     "description": "NextFireAt is absent while the schedule is disabled.",
                     "type": "string"

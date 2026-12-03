@@ -212,6 +212,10 @@ type Operation struct {
 	// RequestFingerprint is the canonical submit request the key stands for.
 	// It is written with the Operation, stored sealed and never serialized.
 	RequestFingerprint []byte `json:"-"`
+	// ScheduleID and ScheduledFor are set on an Operation a schedule created
+	// (ADR-073 §7): there is one Operation per scheduled time.
+	ScheduleID   ID         `json:"scheduleId,omitempty"`
+	ScheduledFor *time.Time `json:"scheduledFor,omitempty"`
 }
 
 func NewRunOperation(workspaceID int, actor ActorRef, spec OperationSpec, now time.Time) (*Operation, error) {

@@ -222,6 +222,7 @@ var contractTests = []struct {
 	{"concurrent host group writes form no cycle", testHostGroupCycleRace},
 	{"host groups in target rules", testHostGroupTargets},
 	{"schedules", testSchedules},
+	{"schedule firing is written once", testScheduleFiring},
 	{"concurrent schedule creation keeps the limit", testScheduleLimitRace},
 }
 

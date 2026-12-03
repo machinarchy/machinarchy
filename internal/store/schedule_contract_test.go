@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -134,5 +135,98 @@ func testScheduleLimitRace(t *testing.T, f *fixture) {
 	}
 	if created != 1 {
 		t.Fatalf("%d concurrent creations passed the limit, want 1", created)
+	}
+}
+
+func testScheduleFiring(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	repository := f.stores.Operations.(resource.ScheduleRepository)
+	firing := f.stores.Operations.(resource.ScheduleFiringRepository)
+	workspace := f.newWorkspace(t, "schedule-firing")
+	schedule := newSchedule(t, workspace, "nightly", "x")
+	due := time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)
+	next := due.Add(24 * time.Hour)
+	schedule.Status.NextFireAt = &due
+	if err := repository.CreateSchedule(ctx, schedule); err != nil {
+		t.Fatal(err)
+	}
+	for at, want := range map[time.Time]bool{due.Add(-time.Second): false, due: true} {
+		keys, err := firing.ListDueSchedules(ctx, at, "", 500)
+		if err != nil || slices.Contains(keys, resource.ScheduleKey{WorkspaceID: workspace, ID: schedule.ID}) != want {
+			t.Fatalf("due at %v = %v, %v", at, keys, err)
+		}
+	}
+	read, err := repository.GetSchedule(ctx, workspace, "nightly")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := resource.FiringCommit{Next: &next, At: due, Missed: 2,
+		Firing: resource.ScheduleFiring{ScheduledFor: due, Outcome: resource.FiringSkipped, Reason: "previous_unfinished"}}
+
+	// Replicas that read the same schedule: one writes.
+	results := make([]error, 4)
+	var wait sync.WaitGroup
+	for i := range results {
+		wait.Go(func() { results[i] = firing.CommitFiring(ctx, read, commit) })
+	}
+	wait.Wait()
+	written := 0
+	for _, err := range results {
+		switch {
+		case err == nil:
+			written++
+		case !errors.Is(err, resource.ErrConflict):
+			t.Errorf("concurrent commit = %v", err)
+		}
+	}
+	if written != 1 {
+		t.Fatalf("%d concurrent commits wrote, want 1", written)
+	}
+	after, err := repository.GetSchedule(ctx, workspace, "nightly")
+	if err != nil || after.Revision != 1 || !after.Status.NextFireAt.Equal(next) || after.Status.LastFiring == nil ||
+		after.Status.LastFiring.Outcome != resource.FiringSkipped {
+		t.Fatalf("after = %+v, %v", after, err)
+	}
+
+	// A change that keeps the timetable, made from the earlier read, must not
+	// bring back the time already handled.
+	change := *read
+	change.Revision = 2
+	if err := repository.UpdateSchedule(ctx, &change, 1, resource.ScheduleRedefined); err != nil {
+		t.Fatal(err)
+	}
+	current, err := repository.GetSchedule(ctx, workspace, "nightly")
+	if err != nil || !current.Status.NextFireAt.Equal(next) || current.Status.LastFiring == nil {
+		t.Fatalf("redefined = %+v, %v", current, err)
+	}
+	// The change wins over a firing read before it.
+	later := next.Add(24 * time.Hour)
+	commit.Next = &later
+	if err := firing.CommitFiring(ctx, after, commit); !errors.Is(err, resource.ErrConflict) {
+		t.Fatalf("commit over a change = %v", err)
+	}
+
+	suspend := resource.FiringCommit{At: next, Firing: resource.ScheduleFiring{ScheduledFor: next, Outcome: resource.FiringSuspended, Reason: "member_removed"}}
+	if err := firing.CommitFiring(ctx, current, suspend); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := repository.GetSchedule(ctx, workspace, "nightly")
+	if err != nil || stopped.Enabled || stopped.Revision != 3 || stopped.Status.NextFireAt != nil || stopped.Status.SuspendedReason != "member_removed" {
+		t.Fatalf("suspended = %+v, %v", stopped, err)
+	}
+	if busy, err := firing.ScheduleHasUnfinishedOperation(ctx, workspace, schedule.ID); busy || err != nil {
+		t.Fatalf("unfinished = %v, %v", busy, err)
+	}
+
+	events, err := f.stores.Audit.ListAuditEvents(ctx, workspace, domain.AuditFilter{Limit: domain.MaxAuditPageSize})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := map[string]int{}
+	for _, event := range events {
+		count[event.Action]++
+	}
+	if count[domain.AuditScheduleSkipped] != 1 || count[domain.AuditScheduleMissed] != 1 || count[domain.AuditScheduleSuspended] != 1 {
+		t.Fatalf("audit = %v", count)
 	}
 }

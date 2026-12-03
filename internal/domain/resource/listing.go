@@ -66,6 +66,9 @@ type OperationSummary struct {
 	StartedAt   *time.Time          `json:"startedAt,omitempty"`
 	FinishedAt  *time.Time          `json:"finishedAt,omitempty"`
 	Targets     map[TargetState]int `json:"targets"`
+	// ScheduleID and ScheduledFor are set on an Operation a schedule created.
+	ScheduleID   ID         `json:"scheduleId,omitempty"`
+	ScheduledFor *time.Time `json:"scheduledFor,omitempty"`
 	// Cursor resumes a listing after this Operation.
 	Cursor string `json:"-"`
 }

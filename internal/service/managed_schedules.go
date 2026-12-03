@@ -12,7 +12,7 @@ import (
 
 // Schedules (ADR-073 §5): reading needs operations:read, every write
 // runs:execute. A schedule runs as whoever last created, changed or enabled
-// it. Nothing here fires one.
+// it. Firing is in managed_schedule_fire.go.
 
 var errNoSchedules = fmt.Errorf("%w: this server stores no schedules", domain.ErrInvalidInput)
 
@@ -152,11 +152,15 @@ func (s *ManagedResourceService) UpdateSchedule(ctx context.Context, principal d
 		return nil, err
 	}
 	// An unchanged timetable keeps a firing that is already due.
-	if schedule.Enabled && (schedule.Spec.Timetable.Cron != spec.Timetable.Cron || schedule.Spec.Timetable.TimeZone != spec.Timetable.TimeZone) {
-		schedule.Status.NextFireAt = &next
+	change := resource.ScheduleRedefined
+	if schedule.Spec.Timetable.Cron != spec.Timetable.Cron || schedule.Spec.Timetable.TimeZone != spec.Timetable.TimeZone {
+		change = resource.ScheduleChanged
+		if schedule.Enabled {
+			schedule.Status.NextFireAt = &next
+		}
 	}
 	schedule.Spec, schedule.RunsAs, schedule.Revision, schedule.UpdatedAt = spec, actorOf(principal), expected+1, now
-	if err := s.schedules.UpdateSchedule(ctx, schedule, expected, resource.ScheduleChanged); err != nil {
+	if err := s.schedules.UpdateSchedule(ctx, schedule, expected, change); err != nil {
 		return nil, err
 	}
 	return schedule, nil

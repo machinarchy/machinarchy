@@ -77,6 +77,11 @@ const (
 	AuditScheduleEnabled  = "schedule.enabled"
 	AuditScheduleDisabled = "schedule.disabled"
 	AuditScheduleDeleted  = "schedule.deleted"
+	// Written by the scheduler: why nothing was created for a scheduled time.
+	AuditScheduleSuspended = "schedule.suspended"
+	AuditScheduleRefused   = "schedule.refused"
+	AuditScheduleSkipped   = "schedule.skipped"
+	AuditScheduleMissed    = "schedule.missed"
 	// AuditAccessCredentialRotated records an Access Profile repointed to
 	// another version of its secret (ADR-064); details carry ids and versions only.
 	AuditAccessCredentialRotated = "access.credential_rotated"

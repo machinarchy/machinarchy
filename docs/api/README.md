@@ -18,8 +18,12 @@ make api-docs   # regenerate both files (needs swag, see ../development/prerequi
 ## Schedules
 
 `/api/v1/managed/schedules` stores a run or capability with a timetable
-([ADR-073](../adr/ADR-073-scheduled-runs.md)). **Schedules do not fire yet**:
-they can be created, changed and read, but create no Operations.
+([ADR-073](../adr/ADR-073-scheduled-runs.md)). The Control Manager creates an
+Operation for each due time; see
+[Scheduled runs](../operations.md#scheduled-runs). A schedule's
+`status.lastFiring` says what came of the last one (`fired`, `skipped`,
+`refused`, `missed` or `suspended`, with a `reason` code), and Operations a
+schedule created carry `scheduleId` and `scheduledFor`.
 
 - A definition has `timetable` (`cron` with five fields, `timeZone`, default
   `UTC`, `startingDeadlineSeconds`, default 300), exactly one of `run` and

@@ -105,6 +105,9 @@ func (r *Runtime) backgroundWorkers(workers ...workerLifecycle) combinedWorkers 
 	if r.packagesRefresher != nil {
 		workers = append(workers, r.packagesRefresher)
 	}
+	if r.scheduler != nil {
+		workers = append(workers, r.scheduler)
+	}
 	if r.agentGateway != nil {
 		workers = append(workers, r.agentGateway)
 	}

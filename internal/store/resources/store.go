@@ -576,51 +576,78 @@ func InsertHostEvent(ctx context.Context, tx *sql.Tx, bind func(string) string, 
 	return nil
 }
 
+// sealedOperation holds what is encrypted before the transaction opens.
+type sealedOperation struct {
+	spec, conditions, request string
+}
+
 func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operation) error {
-	if operation == nil {
-		return fmt.Errorf("%w: Operation is required", resource.ErrInvalidResource)
-	}
-	if err := operation.Validate(); err != nil {
-		return err
-	}
-	specJSON, err := json.Marshal(operation.Spec)
-	if err != nil {
-		return fmt.Errorf("encode Operation spec: %w", err)
-	}
-	encrypted, err := s.cipher.Seal(ctx, specJSON, dataAAD(columnSpec, operation.WorkspaceID, string(operation.ID), ""))
-	if err != nil {
-		return fmt.Errorf("encrypt Operation spec: %w", err)
-	}
-	conditionsJSON, err := encodeJSON(operation.Status.Conditions)
+	sealed, err := s.sealOperation(ctx, operation)
 	if err != nil {
 		return err
-	}
-	var sealedRequest string
-	if operation.IdempotencyKey != "" {
-		if !resource.ValidIdempotencyKey(operation.IdempotencyKey) || len(operation.RequestFingerprint) == 0 {
-			return fmt.Errorf("%w: an idempotency key needs its request", resource.ErrInvalidResource)
-		}
-		sealedRequest, err = s.cipher.Seal(ctx, operation.RequestFingerprint, dataAAD(columnRequest, operation.WorkspaceID, string(operation.ID), ""))
-		if err != nil {
-			return fmt.Errorf("encrypt Operation request: %w", err)
-		}
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin Operation creation: %w", err)
 	}
 	defer sqlx.Rollback(tx, s.logger, "Operation creation")
+	if err := s.insertOperation(ctx, tx, operation, sealed); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit Operation creation: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) sealOperation(ctx context.Context, operation *resource.Operation) (sealedOperation, error) {
+	var none sealedOperation
+	if operation == nil {
+		return none, fmt.Errorf("%w: Operation is required", resource.ErrInvalidResource)
+	}
+	if err := operation.Validate(); err != nil {
+		return none, err
+	}
+	specJSON, err := json.Marshal(operation.Spec)
+	if err != nil {
+		return none, fmt.Errorf("encode Operation spec: %w", err)
+	}
+	encrypted, err := s.cipher.Seal(ctx, specJSON, dataAAD(columnSpec, operation.WorkspaceID, string(operation.ID), ""))
+	if err != nil {
+		return none, fmt.Errorf("encrypt Operation spec: %w", err)
+	}
+	conditionsJSON, err := encodeJSON(operation.Status.Conditions)
+	if err != nil {
+		return none, err
+	}
+	var sealedRequest string
+	if operation.IdempotencyKey != "" {
+		if !resource.ValidIdempotencyKey(operation.IdempotencyKey) || len(operation.RequestFingerprint) == 0 {
+			return none, fmt.Errorf("%w: an idempotency key needs its request", resource.ErrInvalidResource)
+		}
+		sealedRequest, err = s.cipher.Seal(ctx, operation.RequestFingerprint, dataAAD(columnRequest, operation.WorkspaceID, string(operation.ID), ""))
+		if err != nil {
+			return none, fmt.Errorf("encrypt Operation request: %w", err)
+		}
+	}
+	return sealedOperation{spec: encrypted, conditions: conditionsJSON, request: sealedRequest}, nil
+}
+
+// insertOperation writes a new Operation, its audit event and its worker
+// notification inside tx.
+func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *resource.Operation, sealed sealedOperation) error {
+	var err error
 	if err = s.validateOperationTargets(ctx, tx, operation); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operations (
 		id, workspace_id, kind, state, revision, actor_user_id, actor_token_id, spec_encrypted,
-		cancel_asked, conditions, created_at, started_at, finished_at, capability, idempotency_key, request_sealed
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
+		cancel_asked, conditions, created_at, started_at, finished_at, capability, idempotency_key, request_sealed, schedule_id, scheduled_for
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
 		string(operation.Kind), string(operation.Status.State), operation.Revision, operation.CreatedBy.UserID,
-		operation.CreatedBy.APITokenID, encrypted, s.dialect.Bool(operation.Status.CancelAsked),
-		conditionsJSON, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt), capabilityName(operation),
-		operation.IdempotencyKey, sealedRequest)
+		operation.CreatedBy.APITokenID, sealed.spec, s.dialect.Bool(operation.Status.CancelAsked),
+		sealed.conditions, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt), capabilityName(operation),
+		operation.IdempotencyKey, sealed.request, string(operation.ScheduleID), scheduledForText(operation.ScheduledFor))
 	if err != nil {
 		if sqlx.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", resource.ErrConflict, err)
@@ -651,6 +678,9 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 		}
 		details["approval"] = "required"
 	}
+	if operation.ScheduleID != "" {
+		details["schedule_id"], details["scheduled_for"] = string(operation.ScheduleID), scheduledForText(operation.ScheduledFor)
+	}
 	if err := s.audit(ctx, tx, operation.WorkspaceID, domain.AuditOperationCreated,
 		domain.AuditTargetOperation, string(operation.ID), details); err != nil {
 		return err
@@ -675,10 +705,25 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 		string(eventID), eventing.ConsumerOperationWorker, operation.CreatedAt.UTC().UnixNano()); err != nil {
 		return fmt.Errorf("schedule Operation worker notification: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit Operation creation: %w", err)
-	}
 	return nil
+}
+
+func scheduledForText(at *time.Time) string {
+	if at == nil {
+		return ""
+	}
+	return sqlx.Time(*at)
+}
+
+func parseScheduledFor(text string) (*time.Time, error) {
+	if text == "" {
+		return nil, nil
+	}
+	at, err := sqlx.ParseTime(text)
+	if err != nil {
+		return nil, err
+	}
+	return &at, nil
 }
 
 // FindOperationByKey implements resource.IdempotencyRepository.
@@ -847,19 +892,22 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	var operation resource.Operation
 	var kind, state, encrypted, conditionsText string
 	var cancelAsked bool
-	var created string
+	var created, scheduledFor string
 	var started, finished sql.NullString
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, kind, state, revision,
-		actor_user_id, actor_token_id, spec_encrypted, cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key
+		actor_user_id, actor_token_id, spec_encrypted, cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, schedule_id, scheduled_for
 		FROM operations WHERE workspace_id = ? AND id = ?`), workspaceID, string(id)).Scan(
 		&operation.ID, &operation.WorkspaceID, &kind, &state, &operation.Revision,
 		&operation.CreatedBy.UserID, &operation.CreatedBy.APITokenID, &encrypted, &cancelAsked, &conditionsText,
-		&created, &started, &finished, &operation.IdempotencyKey)
+		&created, &started, &finished, &operation.IdempotencyKey, &operation.ScheduleID, &scheduledFor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrOperationNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read Operation: %w", err)
+	}
+	if operation.ScheduledFor, err = parseScheduledFor(scheduledFor); err != nil {
+		return nil, err
 	}
 	plain, err := s.cipher.Open(ctx, encrypted, dataAAD(columnSpec, workspaceID, string(id), ""))
 	if err != nil {

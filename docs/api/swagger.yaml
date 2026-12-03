@@ -982,6 +982,20 @@ definitions:
     - SupervisorSystemd
     - SupervisorSetsid
     - SupervisorAttached
+  resource.FiringOutcome:
+    enum:
+    - fired
+    - skipped
+    - refused
+    - missed
+    - suspended
+    type: string
+    x-enum-varnames:
+    - FiringFired
+    - FiringSkipped
+    - FiringRefused
+    - FiringMissed
+    - FiringSuspended
   resource.Host:
     properties:
       metadata:
@@ -1287,6 +1301,13 @@ definitions:
         $ref: '#/definitions/resource.OperationKind'
       revision:
         type: integer
+      scheduleId:
+        description: |-
+          ScheduleID and ScheduledFor are set on an Operation a schedule created
+          (ADR-073 §7): there is one Operation per scheduled time.
+        type: string
+      scheduledFor:
+        type: string
       spec:
         $ref: '#/definitions/resource.OperationSpec'
       startedAt:
@@ -1396,6 +1417,12 @@ definitions:
         type: string
       kind:
         $ref: '#/definitions/resource.OperationKind'
+      scheduleId:
+        description: ScheduleID and ScheduledFor are set on an Operation a schedule
+          created.
+        type: string
+      scheduledFor:
+        type: string
       startedAt:
         type: string
       state:
@@ -1567,6 +1594,24 @@ definitions:
       workspaceId:
         type: integer
     type: object
+  resource.ScheduleFiring:
+    properties:
+      operationId:
+        type: string
+      outcome:
+        allOf:
+        - $ref: '#/definitions/resource.FiringOutcome'
+        enum:
+        - fired
+        - skipped
+        - refused
+        - missed
+        - suspended
+      reason:
+        type: string
+      scheduledFor:
+        type: string
+    type: object
   resource.ScheduleSpec:
     properties:
       capability:
@@ -1597,6 +1642,11 @@ definitions:
     type: object
   resource.ScheduleStatus:
     properties:
+      lastFiring:
+        allOf:
+        - $ref: '#/definitions/resource.ScheduleFiring'
+        description: LastFiring is the last time the schedule was due and what came
+          of it.
       nextFireAt:
         description: NextFireAt is absent while the schedule is disabled.
         type: string
