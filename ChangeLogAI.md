@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-03 — Package selectors (Phase 29.6)
+
+- **Behavior added (ADR-070 §3):** `facts.package.<name>`, `=`/`in`, `!=`/`notin` and `!` select agent hosts in list, preview and run. Negations need a complete inventory; a missing or truncated one never matches them. Only the named packages are read.
+- **Previously:** these keys were refused as unknown facts. No migration, API shape or dependency change.
+- **Limitations:** no version ordering; SSH hosts have no inventory; a misspelled name is not an error.
+- **Docs:** operations (with selector cost), CLI, security, product-vision status, ADR-070 status.
+- **Checks:** `make fmt tidy-check vet lint vuln`; `go test -race ./...` with PostgreSQL 16 required (only `TestRestoreExercise` failed: local `pg_dump` is 15); store packages on PostgreSQL 15 (pass); `BenchmarkPackageSelectors` on SQLite and PostgreSQL 16; `test/e2e` as required with the sibling agent checkout (RabbitMQ scenario skipped); `make test-ha` (pass). All with `GOWORK=off`, on macOS. Not run: RabbitMQ, other benchmarks, fuzz, CI.
+
 ## 2026-12-02 — Agent host package inventory (Phase 29.5)
 
 - **Behavior added (ADR-070):** a successful `system.packages` result is validated and stored as the host's latest inventory (replaced whole, no history, removed with the host). New `GET /api/v1/managed/hosts/{id}/packages` (host-read permission) and `hosts packages NAME`. `system.packages` is exempt from the run approval target count.

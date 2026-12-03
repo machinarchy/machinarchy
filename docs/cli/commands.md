@@ -42,7 +42,20 @@ The next step is the most urgent one: `hosts show NAME` for a changed host key, 
 
 `-l` / `--tagged` filters by tags, for example `-l tier=web`, `-l 'role in (web,db),!canary'` or `-l name=web-*`. Built-in fields are `id`, `name`, `environment`, `phase`, `presence` and `profile`; keys starting with `facts.` test host facts; any other key is a tag.
 
-Facts are what a host last reported (SSH hosts report them through `run --do system.facts`): `facts.os` (platform, for example `linux`), `facts.os_name`, `facts.os_version`, `facts.kernel`, `facts.arch`, `facts.cpus` and `facts.custom.<key>` for [custom facts](../operations.md#custom-facts). They work in `-l` and in `run --on` (`--on 'facts.os=linux,tier=web'`), ignore case and compare as text. A host whose value is unknown matches neither `=`/`in` nor `!=`/`notin`; only `!facts.os` selects it. An unknown `facts.` key is an error, but any well-formed custom key is accepted, so a misspelled one matches nothing (with `!`, every host): preview before a run. Custom keys are matched exactly, and a value with spaces needs `?` or `*`. New tags cannot start with `facts.`. Facts may be as old as the last collection (see [host fact refresh](../operations.md#host-fact-refresh)).
+Facts are what a host last reported (SSH hosts report them through `run --do system.facts`): `facts.os` (platform, for example `linux`), `facts.os_name`, `facts.os_version`, `facts.kernel`, `facts.arch`, `facts.cpus`, `facts.custom.<key>` for [custom facts](../operations.md#custom-facts) and `facts.package.<name>` ([below](#package-selectors)). They work in `-l` and in `run --on` (`--on 'facts.os=linux,tier=web'`), ignore case and compare as text. A host whose value is unknown matches neither `=`/`in` nor `!=`/`notin`; only `!facts.os` selects it. An unknown `facts.` key is an error, but any well-formed custom key is accepted, so a misspelled one matches nothing (with `!`, every host): preview before a run. Custom keys are matched exactly, and a value with spaces needs `?` or `*`. New tags cannot start with `facts.`. Facts may be as old as the last collection (see [host fact refresh](../operations.md#host-fact-refresh)).
+
+### Package selectors
+
+`facts.package.<name>` tests the [package inventory](../operations.md#package-inventory) of agent hosts, in `-l` and `run --on`:
+
+| Selector | Selects hosts where |
+|---|---|
+| `facts.package.nginx` | the package is installed |
+| `facts.package.nginx=1.24*` | some installed version matches (`in (…)` too) |
+| `facts.package.nginx!=1.24*` | it is installed and no installed version matches (`notin (…)` too) |
+| `!facts.package.nginx` | the inventory is complete and does not list it |
+
+Unknown stays unknown: a host without an inventory (every SSH host) matches none of these. A truncated inventory matches the packages it lists, but never `!`, `!=` or `notin`. Names are exact; versions ignore case and compare as text, with no ordering (`<`, `>`). A name with `+` or longer than 49 characters cannot be selected. A misspelled name is not an error: with `!` it selects every host with a complete inventory, so preview before a run. Quote selectors so the shell keeps `!` and `*`.
 
 `--env` / `-n` accepts a case-insensitive environment name or its numeric ID. The active server may also define a default environment.
 

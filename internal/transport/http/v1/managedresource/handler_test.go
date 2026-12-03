@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -459,6 +460,70 @@ func TestTargetsByFacts(t *testing.T) {
 		t.Fatalf("excluded = %s", excluded.raw)
 	}
 
+	run := f.expect(f.do(domain.RoleOperator, http.MethodPost, "/managed/operations",
+		map[string]any{"targets": rule, "expectTargetsHash": got.body["targetsHash"],
+			"run": map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1}}), http.StatusAccepted, "run")
+	if !strings.Contains(run.raw, string(f.hosts[0].Metadata.ID)) || strings.Contains(run.raw, string(f.hosts[1].Metadata.ID)) {
+		t.Fatalf("run targets = %s", run.raw)
+	}
+}
+
+// List, preview and run resolve Hosts by package; a Host whose inventory is
+// truncated or missing is never selected by a negation.
+func TestTargetsByPackages(t *testing.T) {
+	f := newAPI(t)
+	inventories := f.stores.ResourceHosts.(resource.HostPackagesRepository)
+	save := func(host int, truncated bool, packages ...resource.HostPackage) {
+		t.Helper()
+		if err := inventories.SaveHostPackages(context.Background(), resource.HostPackages{WorkspaceID: 1, HostID: f.hosts[host].Metadata.ID,
+			CollectedAt: time.Now().UTC().Add(-time.Minute), Manager: "dpkg", Truncated: truncated, Packages: packages}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(0, false, resource.HostPackage{Name: "nginx", Version: "1.24"}, resource.HostPackage{Name: "bash", Version: "5.2"})
+	save(1, true, resource.HostPackage{Name: "bash", Version: "5.1"}) // host-2 reports none
+	check := func(got response, key string, want ...int) {
+		t.Helper()
+		list, _ := got.body[key].([]any)
+		if len(list) != len(want) {
+			t.Fatalf("matched = %s, want hosts %v", got.raw, want)
+		}
+		for _, i := range want {
+			if !strings.Contains(got.raw, string(f.hosts[i].Metadata.ID)) {
+				t.Fatalf("matched = %s, want hosts %v", got.raw, want)
+			}
+		}
+	}
+	preview := func(rule map[string]any) response {
+		t.Helper()
+		return f.expect(f.do(domain.RoleReader, http.MethodPost, "/managed/operations/preview", map[string]any{"targets": rule}), http.StatusOK, "preview")
+	}
+	for _, tc := range []struct {
+		selector string
+		want     []int
+	}{
+		{"facts.package.bash", []int{0, 1}},
+		{"facts.package.bash=5.1", []int{1}},
+		{"facts.package.bash!=5.1", []int{0}},
+		{"facts.package.bash notin (9)", []int{0}},
+		{"facts.package.nginx", []int{0}},
+		{"!facts.package.nginx", nil},
+		{"!facts.package.curl", []int{0}},
+		{"facts.package.bash,tier=web", []int{0, 1}},
+	} {
+		listed := f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts?selector="+url.QueryEscape(tc.selector), nil), http.StatusOK, tc.selector)
+		check(listed, "items", tc.want...)
+		check(preview(map[string]any{"selector": tc.selector}), "hosts", tc.want...)
+	}
+	// A Host named in exclude is evaluated with its packages too.
+	excluded := preview(map[string]any{"selector": "facts.package.bash", "exclude": []string{"host-0"}})
+	check(excluded, "hosts", 1)
+	if list, _ := excluded.body["excluded"].([]any); len(list) != 1 {
+		t.Fatalf("excluded = %s", excluded.raw)
+	}
+
+	rule := map[string]any{"selector": "!facts.package.curl"}
+	got := preview(rule)
 	run := f.expect(f.do(domain.RoleOperator, http.MethodPost, "/managed/operations",
 		map[string]any{"targets": rule, "expectTargetsHash": got.body["targetsHash"],
 			"run": map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1}}), http.StatusAccepted, "run")

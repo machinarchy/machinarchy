@@ -649,7 +649,12 @@ machinarchy hosts packages web-01
   so a larger one is cut and no longer valid JSON. Read the inventory with
   `hosts packages` or `GET /api/v1/managed/hosts/{id}/packages` (the
   permission that reads the host), not from the run.
-- Selectors cannot use packages yet.
+- Select agent hosts by package with `facts.package.<name>` (see
+  [package selectors](cli/commands.md#package-selectors)). Only the named
+  packages are read. One preview over 100 hosts with 1000 packages each took
+  about 1.4 ms on SQLite and 4 ms on PostgreSQL 16 for one name, 6 ms and
+  14 ms for ten (2026-12-03, i7-9750H, local Docker,
+  `BenchmarkPackageSelectors`).
 - `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` (suggested `24h`; minimum `6h`;
   empty or `0` = off, the default) makes the Control Manager collect again,
   like the fact refresh above: once a minute, one run per workspace of at most

@@ -50,7 +50,7 @@ Legend: **Done** = shipped and described in `ROADMAP.md`/ADRs. **Partial** = exi
 | Host inventory, labels, environments | Done | Managed Host (ADR-009, ADR-055), keyset pagination |
 | Bulk import (API batch, YAML/CSV, preview) | Done | `hosts import`; resumable async import not built |
 | Targeting by selector | Done | `domain.Selector` over built-in fields, labels and `facts.` keys |
-| Host facts (OS, CPU, packages…) | **Partly** | `system.facts` results are stored, shown, refreshed and selectable (`facts.` keys) for agent hosts and, with fewer fields, SSH hosts, with a bounded history of changes; operator-defined custom facts included; agent hosts report a package inventory, stored and shown but not yet selectable |
+| Host facts (OS, CPU, packages…) | **Partly** | `system.facts` results are stored, shown, refreshed and selectable (`facts.` keys) for agent hosts and, with fewer fields, SSH hosts, with a bounded history of changes; operator-defined custom facts included; agent hosts report a package inventory, stored, shown and selectable by package |
 | SSH connectivity and trust | Done | Host-key policies, `hosts trust`, `hosts check`, egress policy, DNS-safe dial |
 | Agent connectivity | Partial | Gateway over gRPC (ADR-059), enrolment and per-host binding (ADR-057). Open in ADR-050: mTLS, assignment epochs. The agent is at 0.0.1 with 4 capabilities |
 | SSH/agent parity | **Missing** | `run` (argv) is SSH-only and capabilities are agent-only (ADR-057 §2). Switching a host's transport changes what you can do with it |

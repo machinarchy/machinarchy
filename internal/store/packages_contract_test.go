@@ -73,6 +73,30 @@ func testHostPackages(t *testing.T, f *fixture) {
 	}
 	expect("after refusals", later, false, []resource.HostPackage{a, a32})
 
+	// A selection holds the named packages only, matched exactly, and a Host
+	// that lists none of them is still known to have an inventory.
+	selections := func(workspace int, names ...string) map[resource.ID]*resource.PackageSelection {
+		t.Helper()
+		got, err := repository.ListPackageSelections(ctx, workspace, []resource.ID{id, "00000000-0000-4000-8000-00000000dead"}, names)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	got := selections(1, "a", "p0001")
+	if len(got) != 1 || got[id] == nil || got[id].Truncated || len(got[id].Installed) != 1 || len(got[id].Installed["a"]) != 2 {
+		t.Fatalf("selection = %+v", got[id])
+	}
+	if got := selections(1, "A"); len(got) != 1 || len(got[id].Installed) != 0 {
+		t.Fatalf("no listed name = %+v", got[id])
+	}
+	if got := selections(2, "a"); len(got) != 0 {
+		t.Fatalf("selection from another workspace = %d", len(got))
+	}
+	save(1, later.Add(time.Minute), true, []resource.HostPackage{a})
+	if got := selections(1, "a"); !got[id].Truncated {
+		t.Fatal("selection does not report truncation")
+	}
 	if err := f.stores.ResourceHosts.DeleteHost(ctx, 1, id, host.Metadata.Revision); err != nil {
 		t.Fatal(err)
 	}

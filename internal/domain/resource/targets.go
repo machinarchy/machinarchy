@@ -38,12 +38,29 @@ var hostFactFields = map[string]func(*HostFacts) string{
 // customFactPrefix starts the selector keys that test custom facts.
 const customFactPrefix = domain.FactSelectorPrefix + "custom."
 
+// SelectorPackageNames returns the package names selector tests, sorted and
+// without repeats.
+func SelectorPackageNames(selector *domain.Selector) []string {
+	var names []string
+	for _, key := range selector.Keys() {
+		if name, ok := strings.CutPrefix(key, domain.PackageSelectorPrefix); ok {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
+}
+
 // ValidateHostSelector refuses a facts key that no Host can have, so that a
 // typo is an error rather than an empty (or, with "!", a complete) selection.
-// Any well-formed custom key is accepted: what Hosts define is not known here.
+// Any well-formed custom key and any package name are accepted: what Hosts
+// define or install is not known here.
 func ValidateHostSelector(selector *domain.Selector) error {
 	for _, key := range selector.Keys() {
 		if name, custom := strings.CutPrefix(key, customFactPrefix); custom && ValidCustomFactKey(name) {
+			continue
+		}
+		if name, ok := strings.CutPrefix(key, domain.PackageSelectorPrefix); ok && name != "" {
 			continue
 		}
 		if _, known := hostFactFields[key]; !known && domain.IsFactSelectorKey(key) {
@@ -52,7 +69,7 @@ func ValidateHostSelector(selector *domain.Selector) error {
 				names = append(names, name)
 			}
 			sort.Strings(names)
-			names = append(names, customFactPrefix+"<key>")
+			names = append(names, customFactPrefix+"<key>", domain.PackageSelectorPrefix+"<name>")
 			return fmt.Errorf("%w: unknown fact in the selector; use one of %s", domain.ErrInvalidInput, strings.Join(names, ", "))
 		}
 	}
@@ -132,8 +149,10 @@ type HostTargetSet struct {
 // ResolveHostTargets applies rule to hosts. Include and Exclude entries are
 // Host IDs or names (names ignore case). environments maps IDs to names for
 // the "environment" field and may be nil. facts holds the facts of the Hosts
-// that have any and may be nil when the selector tests none.
-func ResolveHostTargets(rule domain.TargetRule, hosts []Host, environments map[int]string, facts map[ID]*HostFacts) (*HostTargetSet, error) {
+// that have any and may be nil when the selector tests none; packages likewise
+// holds the named packages of the Hosts that have an inventory.
+func ResolveHostTargets(rule domain.TargetRule, hosts []Host, environments map[int]string, facts map[ID]*HostFacts,
+	packages map[ID]*PackageSelection) (*HostTargetSet, error) {
 	selector, err := rule.ParsedSelector()
 	if err != nil {
 		return nil, err
@@ -158,7 +177,8 @@ func ResolveHostTargets(rule domain.TargetRule, hosts []Host, environments map[i
 
 	selected := map[int]bool{}
 	for i := range hosts {
-		if rule.All || selector.MatchesFields(hosts[i].SelectorField(environments[hosts[i].Metadata.EnvironmentID], facts[hosts[i].Metadata.ID])) {
+		if rule.All || selector.Matches(hosts[i].SelectorField(environments[hosts[i].Metadata.EnvironmentID], facts[hosts[i].Metadata.ID]),
+			packages[hosts[i].Metadata.ID].Versions) {
 			selected[i] = true
 		}
 	}

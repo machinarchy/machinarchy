@@ -9,6 +9,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqlx"
 )
@@ -113,6 +114,57 @@ func (s *Store) GetHostPackages(ctx context.Context, workspaceID int, hostID res
 	}
 	// The databases collate differently.
 	found.Normalize()
+	return found, nil
+}
+
+// ListPackageSelections implements resource.HostPackagesRepository.
+func (s *Store) ListPackageSelections(ctx context.Context, workspaceID int, hostIDs []resource.ID, names []string) (map[resource.ID]*resource.PackageSelection, error) {
+	if len(hostIDs) > resource.MaxPageSize || len(names) > domain.MaxSelectorRequirements {
+		return nil, fmt.Errorf("%w: packages are read for at most %d Hosts and %d names at once",
+			resource.ErrInvalidResource, resource.MaxPageSize, domain.MaxSelectorRequirements)
+	}
+	found := make(map[resource.ID]*resource.PackageSelection, len(hostIDs))
+	if len(hostIDs) == 0 || len(names) == 0 {
+		return found, nil
+	}
+	args := make([]any, 0, len(names)+1+len(hostIDs))
+	for _, name := range names {
+		args = append(args, name)
+	}
+	args = append(args, workspaceID)
+	for _, id := range hostIDs {
+		args = append(args, string(id))
+	}
+	// One statement, so the truncated flag and the rows are of one inventory.
+	// The left join keeps a Host that lists none of the names: its inventory
+	// is what makes "not installed" known. The concatenated parts are
+	// placeholders only.
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT i.host_id, i.truncated, p.name, p.version FROM managed_host_inventories i
+		LEFT JOIN managed_host_packages p ON p.host_id = i.host_id AND p.name IN (`+placeholders(len(names))+`)
+		WHERE i.workspace_id = ? AND i.host_id IN (`+placeholders(len(hostIDs))+`)`), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list Host package selections: %w", err)
+	}
+	defer sqlx.CloseRows(rows, s.logger, "list Host package selections")
+	for rows.Next() {
+		var id string
+		var truncated int
+		var name, version sql.NullString
+		if err := rows.Scan(&id, &truncated, &name, &version); err != nil {
+			return nil, fmt.Errorf("list Host package selections: %w", err)
+		}
+		selection := found[resource.ID(id)]
+		if selection == nil {
+			selection = &resource.PackageSelection{Truncated: truncated == 1, Installed: map[string][]string{}}
+			found[resource.ID(id)] = selection
+		}
+		if name.Valid {
+			selection.Installed[name.String] = append(selection.Installed[name.String], version.String)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list Host package selections: %w", err)
+	}
 	return found, nil
 }
 

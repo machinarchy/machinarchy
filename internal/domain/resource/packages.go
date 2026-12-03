@@ -40,6 +40,24 @@ type HostPackage struct {
 	Architecture string `json:"architecture,omitempty"`
 }
 
+// PackageSelection is the part of a Host's inventory a selector reads: the
+// versions of the packages it names, and whether the inventory is truncated.
+type PackageSelection struct {
+	Truncated bool
+	// Installed maps a requested name to its versions. A name that is not
+	// listed has no entry.
+	Installed map[string][]string
+}
+
+// Versions implements domain.PackageField. A nil selection is a Host without
+// an inventory: nothing is installed as far as known, and that is not complete.
+func (p *PackageSelection) Versions(name string) ([]string, bool) {
+	if p == nil {
+		return nil, false
+	}
+	return p.Installed[name], !p.Truncated
+}
+
 // HostPackagesRepository persists the latest inventory of each Host.
 type HostPackagesRepository interface {
 	// SaveHostPackages replaces the stored inventory as a whole with a newer
@@ -49,6 +67,10 @@ type HostPackagesRepository interface {
 	// GetHostPackages returns ErrHostPackagesNotFound when none is stored.
 	// The packages are ordered by name, version and architecture.
 	GetHostPackages(ctx context.Context, workspaceID int, hostID ID) (*HostPackages, error)
+	// ListPackageSelections reads only the named packages, matched exactly,
+	// of at most MaxPageSize Hosts. A Host without an inventory is not in the
+	// result; one that lists none of the names is.
+	ListPackageSelections(ctx context.Context, workspaceID int, hostIDs []ID, names []string) (map[ID]*PackageSelection, error)
 	// ListHostsDueForPackages is ListHostsDueForFacts for the inventory: only
 	// Hosts bound to an unrevoked agent that offers system.packages.
 	ListHostsDueForPackages(ctx context.Context, cutoff time.Time, after HostKey, limit int) ([]FactsDueHost, error)

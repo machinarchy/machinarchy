@@ -1,6 +1,6 @@
 # ADR-070: Custom facts in `system.facts`, and a separate package inventory capability
 
-**Status:** Accepted 2026-12-02 (owner, as proposed; roadmap 29.3). The controller side of custom facts (29.4) and of the package inventory (29.5) is implemented; package selectors are not.
+**Status:** Accepted 2026-12-02 (owner, as proposed; roadmap 29.3). The controller side of custom facts (29.4), of the package inventory (29.5) and of package selectors (29.6) is implemented.
 **Found in 29.5:** a 200 KiB result passes the gateway and is stored whole, but run output keeps only its first 64 KiB, and the agent's default output limit (64 KiB) truncates larger servers. `rpm` under the agent's systemd sandbox is still unverified.
 **Date:** 2026-12-02
 **Extends:** ADR-057 (capability Operations), ADR-068 (protocol module)

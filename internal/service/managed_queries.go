@@ -77,9 +77,14 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 		if err != nil {
 			return nil, err
 		}
+		packages, err := s.selectorPackages(ctx, principal.WorkspaceID, selector, batch)
+		if err != nil {
+			return nil, err
+		}
 		for i := range batch {
 			filter.After = batch[i].Metadata.ID
-			if selector.MatchesFields(batch[i].SelectorField(environments[batch[i].Metadata.EnvironmentID], facts[batch[i].Metadata.ID])) {
+			if selector.Matches(batch[i].SelectorField(environments[batch[i].Metadata.EnvironmentID], facts[batch[i].Metadata.ID]),
+				packages[batch[i].Metadata.ID].Versions) {
 				page.Items = append(page.Items, batch[i])
 				if len(page.Items) == limit {
 					page.NextCursor = string(filter.After)
@@ -220,6 +225,7 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 	seen := map[resource.ID]bool{}
 	hosts := make([]resource.Host, 0)
 	facts := map[resource.ID]*resource.HostFacts{}
+	packages := map[resource.ID]*resource.PackageSelection{}
 	// collect adds the Hosts of filter for which keep is true (nil: all).
 	collect := func(filter resource.HostListFilter, keep func(*resource.Host) bool) error {
 		filter.WorkspaceID, filter.Limit = workspaceID, resource.MaxPageSize
@@ -232,13 +238,22 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 			if err != nil {
 				return err
 			}
+			batchPackages, err := s.selectorPackages(ctx, workspaceID, selector, batch)
+			if err != nil {
+				return err
+			}
 			for i := range batch {
-				// Every kept Host carries its facts into ResolveHostTargets.
+				// Every kept Host carries its facts and packages into
+				// ResolveHostTargets.
 				if f := batchFacts[batch[i].Metadata.ID]; f != nil {
 					facts[batch[i].Metadata.ID] = f
 				}
+				if p := batchPackages[batch[i].Metadata.ID]; p != nil {
+					packages[batch[i].Metadata.ID] = p
+				}
 				if keep != nil && !keep(&batch[i]) {
 					delete(facts, batch[i].Metadata.ID)
+					delete(packages, batch[i].Metadata.ID)
 					continue
 				}
 				if !seen[batch[i].Metadata.ID] {
@@ -260,7 +275,8 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 		err = collect(resource.HostListFilter{}, nil)
 	case selector != nil:
 		err = collect(resource.HostListFilter{Labels: selector.LabelConstraints(resource.IsHostBuiltinField)}, func(host *resource.Host) bool {
-			return selector.MatchesFields(host.SelectorField(environments[host.Metadata.EnvironmentID], facts[host.Metadata.ID]))
+			return selector.Matches(host.SelectorField(environments[host.Metadata.EnvironmentID], facts[host.Metadata.ID]),
+				packages[host.Metadata.ID].Versions)
 		})
 	}
 	if err != nil {
@@ -271,7 +287,7 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 			return nil, err
 		}
 	}
-	return resource.ResolveHostTargets(rule, hosts, environments, facts)
+	return resource.ResolveHostTargets(rule, hosts, environments, facts, packages)
 }
 
 // checkHostSelector refuses a selector this server cannot evaluate: without a
@@ -282,6 +298,9 @@ func (s *ManagedResourceService) checkHostSelector(selector *domain.Selector) er
 	}
 	if s.facts == nil && resource.SelectorUsesFacts(selector) {
 		return fmt.Errorf("%w: this server stores no host facts", domain.ErrInvalidInput)
+	}
+	if s.packages == nil && len(resource.SelectorPackageNames(selector)) > 0 {
+		return fmt.Errorf("%w: this server stores no package inventories", domain.ErrInvalidInput)
 	}
 	return nil
 }
@@ -296,6 +315,19 @@ func (s *ManagedResourceService) selectorFacts(ctx context.Context, workspaceID 
 		ids[i] = hosts[i].Metadata.ID
 	}
 	return s.facts.ListHostFacts(ctx, workspaceID, ids)
+}
+
+// selectorPackages reads, for a page of Hosts, only the packages selector names.
+func (s *ManagedResourceService) selectorPackages(ctx context.Context, workspaceID int, selector *domain.Selector, hosts []resource.Host) (map[resource.ID]*resource.PackageSelection, error) {
+	names := resource.SelectorPackageNames(selector)
+	if len(names) == 0 {
+		return nil, nil
+	}
+	ids := make([]resource.ID, len(hosts))
+	for i := range hosts {
+		ids[i] = hosts[i].Metadata.ID
+	}
+	return s.packages.ListPackageSelections(ctx, workspaceID, ids, names)
 }
 
 func (s *ManagedResourceService) environmentNames(ctx context.Context, workspaceID int) (map[int]string, error) {
