@@ -972,7 +972,7 @@ It reads one snapshot, applies the WAL, and is safe with the server running. Res
 4. Undelivered outbox events are delivered again (they are claimable by the Control Manager), and delivered ones are not repeated. The next periodic host resync repairs anything else.
 5. Operations that were running at backup time have lost their leases: they end `Interrupted`, and detached targets are polled again once leases expire (2 minutes at most; see "High availability"). The commands may have run.
 
-**Restore exercise.** `go test -run TestRestoreExercise -v ./internal/store/` takes a backup with the procedure above (SQLite `VACUUM INTO`; PostgreSQL `pg_dump` and `psql` into a second schema), restores it, and checks items 1 to 4 on a database with audit events, a canary secret and a mix of delivered and pending outbox events. It also proves that opening the restored copy with a different key does not decrypt the canary. Run it against PostgreSQL with `MACHINARCHY_TEST_POSTGRES_URL` set and `pg_dump`/`psql` on `PATH` (or `MACHINARCHY_TEST_PG_BIN_DIR`); whether CI has `pg_dump` is not verified, so the PostgreSQL half skips there unless `MACHINARCHY_REQUIRE_POSTGRES_TESTS` makes the missing tool a failure. Repeat the exercise by hand on a copy of production data before relying on a backup, and after every major version upgrade; record the date, the backup age, the elapsed time and the audit head.
+**Restore exercise.** `go test -run TestRestoreExercise -v ./internal/store/` takes a backup with the procedure above (SQLite `VACUUM INTO`; PostgreSQL `pg_dump --format=custom` and `pg_restore` into an empty database), restores it, and checks items 1 to 4 on a database with audit events, a canary secret and a mix of delivered and pending outbox events. It also proves that opening the restored copy with a different key does not decrypt the canary. Run it against PostgreSQL with `MACHINARCHY_TEST_POSTGRES_URL` set and `pg_dump`/`pg_restore` on `PATH` (or `MACHINARCHY_TEST_PG_BIN_DIR`); whether CI has `pg_dump` is not verified, so the PostgreSQL half skips there unless `MACHINARCHY_REQUIRE_POSTGRES_TESTS` makes the missing tool a failure. Repeat the exercise by hand on a copy of production data before relying on a backup, and after every major version upgrade; record the date, the backup age, the elapsed time and the audit head.
 
 ### Recovery objectives
 
@@ -985,7 +985,29 @@ These are targets the design supports, not guarantees from the product: the back
 | PostgreSQL with PITR | Seconds to the last archived WAL segment (platform dependent). | Base-backup restore and WAL replay time, plus the lease wait. |
 | Key set | None may be lost: losing it makes stored credentials unrecoverable. | Immediate from the secret manager; re-enter SSH credentials (`access rotate`) if truly lost. |
 
-Alert on backup age and on the age of the last restore exercise; the application does not know when you take a backup. These objectives were not measured on production-size data. The restore exercise ran on SQLite and PostgreSQL 15 (matching `pg_dump`) with a small fixture; large-database restore times are not recorded.
+Alert on backup age and on the age of the last restore exercise; the application does not know when you take a backup. ### Measured backup and restore times
+
+`MACHINARCHY_RESTORE_HOSTS=500 go test -count=1 -timeout 90m -run TestRestoreExercise -v ./internal/store/` runs the restore exercise on a large dataset and logs the timings; set the PostgreSQL variables above for that half.
+
+The size is an assumption: 500 hosts is the proposed, unconfirmed scale profile (`docs/product-vision.md`, decision D6). The dataset is 7,300 Operations (20 a day for a year) of 50 targets with 4 KiB of random output each, 200,502 audit events and 375,000 package rows (750 per host). Not included: fact history, groups, schedules and approvals.
+
+Measured 2026-12-03, one run per engine, on an Intel i7-9750H laptop (12 threads, 16 GiB), macOS 26.7.3, Go 1.27.4. SQLite was on the local disk. PostgreSQL 16.16 ran in a Docker 29.9.3 container (3 CPUs, 6 GB, default settings), with `pg_dump` and `pg_restore` run inside it. All post-restore checks of the exercise passed.
+
+| Step | SQLite | PostgreSQL |
+|---|---|---|
+| Database size | 1,772 MiB | 2,240 MiB (tables with indexes) |
+| Backup size | 1,761 MiB | 1,109 MiB (custom format) |
+| Backup | 28 s (`VACUUM INTO`) | 77 s (`pg_dump`) |
+| Restore | 3.4 s (file copy, same disk) | 39 s (`pg_restore`, one job, empty database) |
+| Open the restored database | under 0.1 s | under 0.1 s |
+| `audit verify` (check 2) | 1.3 s | 1.7 s |
+
+What this means for the objectives above:
+
+- **RTO** at this size: the restore, process start and the checks, plus up to 2 minutes for leases to expire. The database part took seconds on SQLite and under a minute on PostgreSQL. Fetching the backup from where it is stored, deciding to restore and moving the key set are not included and are likely to dominate.
+- **RPO** with dumps or copies: the backup interval plus the time one backup takes, because a backup holds the data as of its start. An interval shorter than a few minutes is not worthwhile at this size; use PITR instead.
+
+Not measured: PITR and WAL replay, a managed or remote PostgreSQL, network or object-storage transfer, backups while the server is writing, cold file cache, parallel `pg_restore`, and more than 500 hosts.
 
 ## Deployment profiles
 
@@ -999,7 +1021,7 @@ Production refuses the `memory` broker (ADR-062). Kubernetes is optional (ADR-05
 
 ## Service objectives
 
-Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite and PostgreSQL, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency. See "100-host baseline on PostgreSQL".
+Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite and PostgreSQL, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency. See "100-host baseline on PostgreSQL"; for figures that include SSH and an agent (local containers), see "SSH and agent baseline on local containers".
 
 | Objective | Target | Signal |
 |---|---|---|
@@ -1024,6 +1046,28 @@ Starting points for a runbook; adjust to your fleet. Measurements are from one l
 | Operation on 100 targets, end to end | 912 / 1143 | 504 / 1006 | 510 / 602 |
 
 The import and operation numbers vary between runs (the operation includes the 500 ms worker tick). Import is about five times slower on PostgreSQL because each statement is a network round trip, still under one second for 100 hosts. Not measured: a remote or managed PostgreSQL (network latency adds to every statement), replicas, or fleets above 100 hosts.
+
+### SSH and agent baseline on local containers
+
+`make bench-real-hosts` starts the SSH fixtures and a throwaway monolith, registers the three SSH fixtures (`deployments/testing/`) and one agent container, and runs `BenchmarkRealHosts` (`test/bench`) through the public API, so SSH, agent delivery and the command are included. The benchmark alone works against any control plane; its variables are listed in `test/bench/real_test.go`.
+
+Measured 2026-12-03 on an Intel i7-9750H laptop (12 threads, 16 GiB), macOS 26.7.3, Go 1.27.4, monolith with the memory broker and a plaintext agent gateway (development settings), Docker 29.9.3 (3 CPU VM), OpenSSH 10.3p1 with default `MaxStartups 10:30:100`, `ssh.maxConcurrent` 32, 4 workers, run concurrency 10, 20 iterations, one run each. **These are containers on one machine, not real hosts**: no network distance, shared CPU, and each "30 host" fleet is 3 servers registered 10 times. Latencies are milliseconds, p50 / p95.
+
+| Scenario | SQLite, 30 SSH records | PostgreSQL 16, 30 SSH records | SQLite, 3 SSH records |
+|---|---|---|---|
+| Host check, 10 at a time (per check) | 126 / 1106 | 130 / 1127 | 45 / 1044 |
+| `uptime` on all SSH hosts, end to end | 900 / 1081 | 1013 / 1141 | 519 / 1534 |
+| 8 such Operations at once, per Operation | 3436 / 5304 | 5462 / 7567 | 1114 / 2165 |
+| Failed targets in those | 879 of 4800 | 684 of 4800 | 0 of 480 |
+| `system.facts` on 1 agent, end to end | 518 / 1468 | 497 / 550 | 518 / 1471 |
+
+With 3 records, 16 Operations at once also failed 0 of 960 targets (p50 / p95 2072 / 3120). Operation times include the 500 ms worker tick. The p95 values near 1 s and 1.5 s were not investigated.
+
+The failed targets (`remote_execution_failed`) go with `sshd` refusing connections: its log shows `drop connection ... Maxstartups`. With 10 records per server, one Control Manager opens up to 32 sessions across 3 servers, above the 10 unauthenticated connections each accepts before it starts dropping.
+
+**Fleet-wide SSH admission: not added.** `ssh.maxConcurrent` already bounds one process, and nothing here showed the control plane or a distinct server running out. The limit that was hit belongs to a single server. There is no per-host limit across Operations: if several records or many replicas reach one server, expect drops unless its `MaxStartups` is raised or `ssh.maxConcurrent` lowered. Runs are not retried unless submitted with `--retry`.
+
+Not measured: real hosts or networks, more than 3 servers or 1 agent, several replicas, an external broker, TLS on the agent connection.
 
 ## Metrics cardinality
 

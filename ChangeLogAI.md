@@ -1,5 +1,29 @@
 # ChangeLogAI
 
+## 2026-12-03 — `make bench-real-hosts` (Phase 33.2 follow-up)
+
+- **Added:** one target (`mk/containers.mk`) that builds, starts the SSH fixtures, waits until they are healthy and runs `scripts/dev/bench-real-hosts.sh`, at the owner's request. It still needs the `machinarchy-agent` checkout and leaves the fixtures running.
+- **Docs:** `deployments/testing/README.md`, `docs/operations.md` and the script header name the target. Published results unchanged.
+- **Checks run:** `make fmt`; `make help`; `shellcheck scripts/dev/bench-real-hosts.sh`; `make bench-real-hosts BENCH_TIME=1x` passed with the fixtures already running (parallel scenario: 20 of 240 targets failed, the `MaxStartups` limit already recorded). Not run: a first start of the fixtures, Go tests (no Go change), CI.
+
+## 2026-12-03 — Backup and restore times at 500 hosts (Phase 33.3)
+
+- **Added:** `TestRestoreExercise` takes `MACHINARCHY_RESTORE_HOSTS` to seed a large dataset and logs backup, restore, open and audit-verify times; it now also compares row counts after the restore.
+- **Changed (test only):** the PostgreSQL half follows the documented procedure (`pg_dump --format=custom`, `pg_restore` into an empty database). It needs `pg_restore` instead of `psql`, and a user that may create a database. SQLite restores by copying the backup file.
+- **Results:** `docs/operations.md`, "Measured backup and restore times". At 500 hosts: SQLite (1.8 GiB) backup 28 s, restore 3.4 s; PostgreSQL 16 (2.2 GiB) backup 77 s, restore 39 s.
+- **Limits:** 500 hosts is the unconfirmed D6 proposal and the history is assumed; one laptop, one run each; PITR and backup transfer not measured.
+- **No production code changed.**
+- **Checks run:** `make fmt vet lint`; the 500-host run on SQLite and PostgreSQL 16; `go test -race ./internal/store/...` with PostgreSQL 16 required; `go test ./...` (SQLite). The first `go test ./...` run failed once in `internal/bootstrap` `TestCredentialDenialPaths` (not touched here; cause not found); it passed alone, in five package runs and in a second full run. Not run: CI, RabbitMQ, `make test-ha`, fuzzing.
+
+## 2026-12-03 — Benchmarks against containers over SSH and an agent (Phase 33.2)
+
+- **Added:** `BenchmarkRealHosts` (`test/bench/real_test.go`, skipped without its variables) measures a running control plane through its API; `scripts/dev/bench-real-hosts.sh` runs it against the SSH fixtures and one agent container (`deployments/testing/agent.docker-compose.yml`).
+- **Results:** `docs/operations.md`, "SSH and agent baseline on local containers". Containers on one laptop, not real hosts; the owner accepted them for this step.
+- **Finding:** 8 Operations at once over 3 servers registered 10 times each failed 14–18% of targets; `sshd` dropped connections under its default `MaxStartups`. One record per server: no failures.
+- **Decision:** no fleet-wide SSH admission added (`ssh.maxConcurrent` bounds a process; the limit hit is per server). **Known limit:** no per-host limit across Operations.
+- **No production code changed.**
+- **Checks run:** `make fmt vet lint`; `shellcheck scripts/dev/bench-real-hosts.sh`; `go test ./...` (SQLite, no PostgreSQL or RabbitMQ settings); the benchmark script on SQLite (30 and 3 records) and PostgreSQL 16 (30 records). `make shellcheck` fails on the unrelated `scripts/dev/setup-local.sh` (SC1128). Not run: CI, race detector, `make test-ha`, fuzzing.
+
 ## 2026-12-03 — `machinarchy schedules` in the CLI (Phase 32.5)
 
 - **Added (ADR-073 §8):** `schedules` list, show, create, update, enable, disable and delete, with the target and run flags of `run`, the same preview, `--max-targets` for rules, environment confirmation (stored as the standing one) and the active env scope. Show reports the next run, suspension reason and last outcome; server text is sanitised; an older server (404) is named.
