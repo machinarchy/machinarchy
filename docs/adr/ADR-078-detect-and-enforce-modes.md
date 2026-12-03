@@ -1,6 +1,6 @@
 # ADR-078: Each Config Assignment is in `detect` or `enforce` mode; `detect` is the default
 
-**Status:** Proposed (roadmap 37.1). Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Nothing here is implemented.
 **Date:** 2026-12-03
 **Decides:** `docs/product-vision.md` D5 (enforcement modes)
 **Amends:** ADR-066 (one approval per change), ADR-075 §4.1 (host allow list by task name only)

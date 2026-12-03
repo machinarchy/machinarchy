@@ -1,6 +1,6 @@
 # Example: managing one file
 
-**Proposed design, not implemented** (roadmap 37.3). This page is meant to be read on its own. Details are in the [provider contract](../architecture-provider-contract.md).
+**Accepted design (2026-12-03), not implemented** (roadmap 37.3). This page is meant to be read on its own. Details are in the [provider contract](../architecture-provider-contract.md).
 
 Machinarchy would keep chosen files on Linux hosts as you declare them. You write a **configuration** (a list of items), **assign** one revision of it to hosts, read a **plan**, then **apply** it.
 

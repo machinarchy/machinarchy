@@ -1,6 +1,6 @@
 # ADR-079: Configurations hold secret references only; values are resolved per Host at dispatch and never stored
 
-**Status:** Proposed (roadmap 37.2). Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.2. Nothing here is implemented.
 **Date:** 2026-12-03
 **Decides:** `docs/product-vision.md` D9 (secrets in configuration)
 **Builds on:** ADR-038 (purpose-bound resolution), ADR-054 (owner-only binding), ADR-069 (agent client certificates), ADR-072 (masking), ADR-075 (executor), ADR-076 to ADR-078 (configuration model)

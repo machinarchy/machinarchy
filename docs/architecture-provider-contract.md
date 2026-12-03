@@ -1,6 +1,6 @@
 # Item provider contract
 
-**Status:** Proposed (roadmap 37.3), to be accepted with [ADR-076](adr/ADR-076-configurations-items-and-assignments.md) to [ADR-080](adr/ADR-080-offline-agents-do-not-act-on-expired-authority.md). Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.3 with [ADR-076](adr/ADR-076-configurations-items-and-assignments.md) to [ADR-080](adr/ADR-080-offline-agents-do-not-act-on-expired-authority.md). Nothing here is implemented.
 
 A **provider** handles one item type inside the host executor ([ADR-075](adr/ADR-075-one-host-executor-resident-and-ephemeral.md)). The same code runs in the resident agent, over SSH and behind the root executor service. A worked example is in [`examples/config-file-item.md`](examples/config-file-item.md).
 

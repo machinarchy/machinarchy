@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-03 — ADR-076 to 080 and the provider contract accepted (Phase 37.4)
+
+- **Decided:** the owner accepted ADR-076 (naming), 077 (format), 078 (enforcement modes), 079 (secrets), 080 (offline agent) and the [provider contract](docs/architecture-provider-contract.md).
+- **Changed (docs only):** status lines, ADR index rows, `file` example header.
+- **Still open:** the C2 exit check also needs the `file` example to be reviewable by someone outside the project; that review is not arranged.
+- **Not implemented:** stage D carries the work.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
 ## 2026-12-03 — Review of proposed ADR-076 to 080 and the provider contract (Phase 37)
 
 - **Checked:** claims against the code, the agent and earlier ADRs. Agent tasks keep running when the connection drops and their results are redelivered; late results write only to `Running` targets; protocol and output limits match.

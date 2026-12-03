@@ -1,6 +1,6 @@
 # ADR-076: Desired state is a Configuration of typed items, bound to Hosts by a Config Assignment
 
-**Status:** Proposed (roadmap 37.1). Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Nothing here is implemented.
 **Date:** 2026-12-03
 **Decides:** `docs/product-vision.md` D3 (naming)
 **Builds on:** ADR-067 (direction), ADR-071 (host groups), ADR-074 (one engine), ADR-075 (host executor)
