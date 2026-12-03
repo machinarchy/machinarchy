@@ -1,5 +1,49 @@
 # ChangeLogAI
 
+## 2026-12-03 — Outside review of the `file` example arranged (Phase 37.4)
+
+- **Reported by the owner:** an outside review of `docs/examples/config-file-item.md` is arranged. No review results are recorded yet.
+- **Checks run:** `make fmt`. Changelog only; no tests run.
+
+## 2026-12-03 — ADR-076 to 080 and the provider contract accepted (Phase 37.4)
+
+- **Decided:** the owner accepted ADR-076 (naming), 077 (format), 078 (enforcement modes), 079 (secrets), 080 (offline agent) and the [provider contract](docs/architecture-provider-contract.md).
+- **Changed (docs only):** status lines, ADR index rows, `file` example header.
+- **Still open:** the C2 exit check also needs the `file` example to be reviewable by someone outside the project; that review is not arranged.
+- **Not implemented:** stage D carries the work.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
+## 2026-12-03 — Review of proposed ADR-076 to 080 and the provider contract (Phase 37)
+
+- **Checked:** claims against the code, the agent and earlier ADRs. Agent tasks keep running when the connection drops and their results are redelivered; late results write only to `Running` targets; protocol and output limits match.
+- **Fixed (docs only, still proposed):**
+  - Plans no longer reveal file content: fingerprints are HMACs with a key per plan, and content is reported only as different (contract §2, `file` example).
+  - Host scope: the root service's allow list also names item type and path prefix for configuration tasks (ADR-078 §2, amends ADR-075 §4.1).
+  - Secret values are bound to the signed task by salted digests, so the agent or login account cannot swap them (ADR-079 §3).
+  - ADR-078: access table; recorded principal for every assignment; standing confirmation of protected environments; exact Hosts in protected environments; departure from ADR-073 §6 stated.
+  - ADR-076: conflicts compared across types in shared key namespaces; publish permission; `maxTargets` range.
+  - ADR-077: RFC 8785 canonical JSON; the 16 KiB capability input limit does not apply.
+  - Contract: `config.apply` input holds only the items to change.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files); relative links in changed documents resolve. No code tests or CI run.
+
+## 2026-12-03 — Provider contract and `file` example, proposed (Phase 37.3)
+
+- **Added (docs only), proposed:** `docs/architecture-provider-contract.md` (`validate`, `observe`, `diff`, `apply`; item statuses, error classes, task refusals, bounds) and a one-page `docs/examples/config-file-item.md` for outside review.
+- **Changed:** the proposed ADR-077 document bounds drop to 100 items, 48 KiB canonical and 32 KiB inline content. The earlier numbers did not fit the 64 KiB task input of the agent protocol.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files); relative links in the new and changed documents resolve. No code tests or CI run.
+
+## 2026-12-03 — Propose ADR-079, 080: secrets in configuration and offline agents (Phase 37.2)
+
+- **Added (docs only), both proposed:** ADR-079 (D9: pinned secret references of a new purpose, owner-only use, exact accepted Hosts, values resolved at dispatch and never stored or sent through a broker) and ADR-080 (D10: expired work never starts, no local desired state until vision F4, limits F4 must keep). ADR index updated.
+- **Known limitation:** ADR-079 needs agent client certificates, which no released agent presents yet.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files); relative links in the new ADRs and the index resolve. No code tests or CI run.
+
+## 2026-12-03 — Propose ADR-076, 077, 078: configuration naming, format and modes (Phase 37.1)
+
+- **Added (docs only), all proposed, nothing implemented:** ADR-076 (D3: Configuration, items, Config Assignment; pinned revisions), ADR-077 (D4: strict YAML/JSON with a versioned schema, no templating) and ADR-078 (D5: `detect` by default, `enforce` through plans and Operations with a standing approval). ADR index updated.
+- **For the owner to weigh:** the standing approval in ADR-078 relaxes ADR-066's approval per change; ADR-076 notes that `runtime-config` already uses the word "configuration".
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files); relative links in the new ADRs and the index resolve. No code tests or CI run.
+
 ## 2026-12-03 — CI: wider documentation list for the pull request skip
 
 - **Changed:** the `changes` job in `.github/workflows/ci.yml` also treats `CONTRIBUTING.md`, `AGENTS.md`, `.github` Markdown and issue templates, `docs/archive/`, `docs/development/`, `docs/examples/`, `docs/operations.md`, `docs/product-vision.md`, `docs/ROADMAP.md` and `docs/SECURITY.md` as documentation. `mk/`, `scripts/`, workflow files and release settings still run CI. `.github/WORKFLOWS.md` lists the paths.
