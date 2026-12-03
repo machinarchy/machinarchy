@@ -74,6 +74,8 @@ machinarchy run | run ID | run ID --host NAME [--follow] | run ID --retry-failed
 - `run ID --follow` watches it, `run ID --host NAME --follow` prints one host's output as it arrives;
 - a stream keeps its first and last 15 KiB, and a skipped middle part shows as one `[… N bytes omitted …]` line.
 
+`--idempotency-key KEY` makes it safe to send the same run again after a lost reply.
+
 Reading output needs the right to run commands: readers see states and exit codes, not output. The full description is in [commands.md](commands.md#running-programs).
 
 `hosts trust` (owner only) shows the SSH host keys the controller observed for a

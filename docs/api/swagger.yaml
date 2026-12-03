@@ -1206,6 +1206,11 @@ definitions:
         type: string
       id:
         type: string
+      idempotencyKey:
+        description: |-
+          IdempotencyKey is the submitter's Idempotency-Key (ADR-072), empty
+          when none was sent.
+        type: string
       kind:
         $ref: '#/definitions/resource.OperationKind'
       revision:
@@ -1511,7 +1516,6 @@ definitions:
     type: object
   resource.TargetState:
     enum:
-    - Lost
     - Pending
     - Running
     - Succeeded
@@ -1519,9 +1523,9 @@ definitions:
     - TimedOut
     - Cancelled
     - Interrupted
+    - Lost
     type: string
     x-enum-varnames:
-    - TargetLost
     - TargetPending
     - TargetRunning
     - TargetSucceeded
@@ -1529,6 +1533,7 @@ definitions:
     - TargetTimedOut
     - TargetCancelled
     - TargetInterrupted
+    - TargetLost
   secret.RewrapCounts:
     properties:
       remaining:
@@ -3365,6 +3370,12 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/managedresource.operationRequest'
+      - description: '1-128 of A-Z a-z 0-9 . _ : -. Repeating it returns the first
+          Operation (409 idempotency_key_reused for a different request). Require
+          idempotencyKey in the reply: older servers ignore the header.'
+        in: header
+        name: Idempotency-Key
+        type: string
       produces:
       - application/json
       responses:

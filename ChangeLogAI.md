@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-03 — Idempotency key on submissions (Phase 31.3)
+
+- **Added (ADR-072 §1):** `Idempotency-Key` header on operation submit; a repeat returns the first Operation, a different request is 409 `idempotency_key_reused`. Keys are scoped to workspace and user; the request is stored sealed (covered by key rewrap). Migration 000008. CLI `run --idempotency-key`, which warns when the server does not echo the key.
+- **Docs:** regenerated OpenAPI files, `docs/api/README.md`, `docs/cli/`, `docs/SECURITY.md`, `docs/operations.md` (upgrade every replica first), ADR-072 status.
+- **Not yet:** masking and retry (31.4, 31.5). `--retry-failed` sends no key.
+- **Checks run (macOS):** `make fmt-check tidy-check vet build lint api-docs` pass; `go test -race -count=1 ./internal/... ./pkg/... ./docs/...` with PostgreSQL 16 required, one failure: `TestRestoreExercise/postgres` (local `pg_dump` is 15; `go test -race ./internal/store/...` passes against PostgreSQL 15). Not run: CI, `make vuln smoke`, e2e, HA, RabbitMQ, fuzz, benchmarks.
+
 ## 2026-12-03 — Accept ADR-072 (Phase 31.2)
 
 - The owner accepted the run safety design as proposed; status updated in the ADR and its index. No code or behavior changes: implementation is planned in 31.3–31.5.

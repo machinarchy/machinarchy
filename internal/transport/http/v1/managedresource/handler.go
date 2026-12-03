@@ -81,6 +81,9 @@ type operationRequest struct {
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
 }
 
+// idempotencyHeader names a submit request so that repeating it is safe.
+const idempotencyHeader = "Idempotency-Key"
+
 // trustRequest approves SSH host keys for a Host.
 type trustRequest struct {
 	// Generation is the Host spec generation the caller reviewed.
@@ -574,6 +577,7 @@ func (h *Handler) ListOperations(c echo.Context) error {
 // @Accept json
 // @Security BearerAuth
 // @Param request body operationRequest true "Request"
+// @Param Idempotency-Key header string false "1-128 of A-Z a-z 0-9 . _ : -. Repeating it returns the first Operation (409 idempotency_key_reused for a different request). Require idempotencyKey in the reply: older servers ignore the header."
 // @Success 202 {object} resource.Operation
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
@@ -589,6 +593,19 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 		if !p.Role.Allows(domain.PermissionRunsExecute) {
 			return nil, domain.ErrPermissionDenied
 		}
+		keys := c.Request().Header.Values(idempotencyHeader)
+		submit := func(ctx context.Context) (*resource.Operation, error) {
+			switch {
+			case request.Capability != nil && request.Targets != nil:
+				return h.service.SubmitCapabilityForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, *request.Capability)
+			case request.Capability != nil:
+				return h.service.SubmitCapability(ctx, p, request.HostIDs, *request.Capability)
+			case request.Targets != nil:
+				return h.service.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, *request.Run)
+			default:
+				return h.service.SubmitOperation(ctx, p, request.HostIDs, *request.Run)
+			}
+		}
 		switch {
 		case (request.Run == nil) == (request.Capability == nil):
 			return nil, domainInput("give either run or capability")
@@ -596,14 +613,13 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 			return nil, domainInput("give either hostIds or targets, not both")
 		case request.Targets == nil && request.ExpectTargetsHash != "":
 			return nil, domainInput("expectTargetsHash requires targets")
-		case request.Capability != nil && request.Targets != nil:
-			return h.service.SubmitCapabilityForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, *request.Capability)
-		case request.Capability != nil:
-			return h.service.SubmitCapability(ctx, p, request.HostIDs, *request.Capability)
-		case request.Targets != nil:
-			return h.service.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, *request.Run)
+		case len(keys) > 1:
+			return nil, domainInput("send one Idempotency-Key")
+		case len(keys) == 1:
+			return h.service.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets,
+				Run: request.Run, Capability: request.Capability}, submit)
 		default:
-			return h.service.SubmitOperation(ctx, p, request.HostIDs, *request.Run)
+			return submit(ctx)
 		}
 	})
 }

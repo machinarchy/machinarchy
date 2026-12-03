@@ -28,6 +28,8 @@ const (
 	// newer revision cannot fix).
 	CodeAlreadyExists  = "already_exists"
 	CodeTargetsChanged = "targets_changed"
+	// CodeIdempotencyKeyReused: the key named a different request before.
+	CodeIdempotencyKeyReused = "idempotency_key_reused"
 	// CodeProtectedEnvironment: a guarded call touched a protected
 	// environment without confirming its name (the message lists the names).
 	CodeProtectedEnvironment = "protected_environment_confirmation_required"
@@ -141,6 +143,7 @@ var common = []Mapping{
 	// arguments (domain.ExecutionPolicy.Check).
 	{domain.ErrExecutionNotAllowed, http.StatusForbidden, CodeExecutionNotAllowed, ""},
 	{resource.ErrTargetsChanged, http.StatusConflict, CodeTargetsChanged, resource.ErrTargetsChanged.Error()},
+	{resource.ErrIdempotencyKeyReused, http.StatusConflict, CodeIdempotencyKeyReused, resource.ErrIdempotencyKeyReused.Error()},
 	{resource.ErrConflict, http.StatusConflict, CodeConflict, "resource revision conflict"},
 	{resource.ErrOperationNotFinished, http.StatusConflict, CodeConflict, resource.ErrOperationNotFinished.Error()},
 	{resource.ErrNotPendingApproval, http.StatusConflict, CodeConflict, resource.ErrNotPendingApproval.Error()},

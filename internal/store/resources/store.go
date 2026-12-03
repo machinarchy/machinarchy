@@ -595,6 +595,16 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 	if err != nil {
 		return err
 	}
+	var sealedRequest string
+	if operation.IdempotencyKey != "" {
+		if !resource.ValidIdempotencyKey(operation.IdempotencyKey) || len(operation.RequestFingerprint) == 0 {
+			return fmt.Errorf("%w: an idempotency key needs its request", resource.ErrInvalidResource)
+		}
+		sealedRequest, err = s.cipher.Seal(ctx, operation.RequestFingerprint, dataAAD(columnRequest, operation.WorkspaceID, string(operation.ID), ""))
+		if err != nil {
+			return fmt.Errorf("encrypt Operation request: %w", err)
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin Operation creation: %w", err)
@@ -605,11 +615,12 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 	}
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operations (
 		id, workspace_id, kind, state, revision, actor_user_id, actor_token_id, spec_encrypted,
-		cancel_asked, conditions, created_at, started_at, finished_at, capability
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
+		cancel_asked, conditions, created_at, started_at, finished_at, capability, idempotency_key, request_sealed
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
 		string(operation.Kind), string(operation.Status.State), operation.Revision, operation.CreatedBy.UserID,
 		operation.CreatedBy.APITokenID, encrypted, s.dialect.Bool(operation.Status.CancelAsked),
-		conditionsJSON, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt), capabilityName(operation))
+		conditionsJSON, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt), capabilityName(operation),
+		operation.IdempotencyKey, sealedRequest)
 	if err != nil {
 		if sqlx.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", resource.ErrConflict, err)
@@ -668,6 +679,27 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 		return fmt.Errorf("commit Operation creation: %w", err)
 	}
 	return nil
+}
+
+// FindOperationByKey implements resource.IdempotencyRepository.
+func (s *Store) FindOperationByKey(ctx context.Context, workspaceID, userID int, key string) (resource.ID, []byte, error) {
+	if workspaceID <= 0 || userID <= 0 || !resource.ValidIdempotencyKey(key) {
+		return "", nil, fmt.Errorf("%w: workspace, user and key are required", resource.ErrInvalidResource)
+	}
+	var id, sealed string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT id, request_sealed FROM operations
+		WHERE workspace_id = ? AND actor_user_id = ? AND idempotency_key = ?`), workspaceID, userID, key).Scan(&id, &sealed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil, resource.ErrOperationNotFound
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("read Operation by idempotency key: %w", err)
+	}
+	request, err := s.cipher.Open(ctx, sealed, dataAAD(columnRequest, workspaceID, id, ""))
+	if err != nil {
+		return "", nil, fmt.Errorf("decrypt Operation request: %w", err)
+	}
+	return resource.ID(id), request, nil
 }
 
 func (s *Store) validateOperationTargets(ctx context.Context, tx *sql.Tx, operation *resource.Operation) error {
@@ -818,11 +850,11 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	var created string
 	var started, finished sql.NullString
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, kind, state, revision,
-		actor_user_id, actor_token_id, spec_encrypted, cancel_asked, conditions, created_at, started_at, finished_at
+		actor_user_id, actor_token_id, spec_encrypted, cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key
 		FROM operations WHERE workspace_id = ? AND id = ?`), workspaceID, string(id)).Scan(
 		&operation.ID, &operation.WorkspaceID, &kind, &state, &operation.Revision,
 		&operation.CreatedBy.UserID, &operation.CreatedBy.APITokenID, &encrypted, &cancelAsked, &conditionsText,
-		&created, &started, &finished)
+		&created, &started, &finished, &operation.IdempotencyKey)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrOperationNotFound
 	}
@@ -1067,6 +1099,7 @@ func nullablePositiveID(value int) any {
 
 var _ resource.HostRepository = (*Store)(nil)
 var _ resource.OperationRepository = (*Store)(nil)
+var _ resource.IdempotencyRepository = (*Store)(nil)
 
 // labelConditions renders label constraints as SQL over managed_host_labels
 // (AUDIT A-12). Positive conditions select host IDs through the lookup index;

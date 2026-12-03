@@ -1083,6 +1083,10 @@ one facts read per page of 500 hosts. A selector with only `facts.` or built-in
 requirements therefore reads the whole inventory; add a label requirement to
 narrow it. This path has not been benchmarked.
 
+**Upgrade every replica before relying on idempotency keys.** Migration 000008
+adds them. A replica from before it ignores `Idempotency-Key` and creates a
+second Operation; the CLI warns when a reply does not echo the key (ADR-072).
+
 **Upgrade every replica before using host groups.** Migration 000007 adds them,
 and a replica from before it ignores `groups` in requests. The CLI refuses a
 preview that does not echo the groups, and a submission that reaches an older

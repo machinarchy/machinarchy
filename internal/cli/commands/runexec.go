@@ -41,6 +41,9 @@ type runRequest struct {
 	// many hosts it has, 0 when not known.
 	envName  string
 	envTotal int
+
+	// idempotencyKey is --idempotency-key, "" for none.
+	idempotencyKey string
 }
 
 // scope is the server and env of a command, as the context line says them.
@@ -327,10 +330,17 @@ func confirmRun(f *cli.Factory, r *runRequest, set *api.TargetSet, protected []s
 // case where it is not known whether the run exists: it says so, never
 // resubmits and shows how to check.
 func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *runRequest, set *api.TargetSet) (*api.Operation, error) {
-	input := api.OperationInput{Targets: r.rule, ExpectTargetsHash: set.TargetsHash, Run: r.run, Capability: r.do}
+	input := api.OperationInput{Targets: r.rule, ExpectTargetsHash: set.TargetsHash, Run: r.run, Capability: r.do, IdempotencyKey: r.idempotencyKey}
 	op, err := client.SubmitOperation(command.Context(), input)
 	if err == nil {
-		return op, checkOperation(op, "POST /api/v1/managed/operations")
+		if err := checkOperation(op, "POST /api/v1/managed/operations"); err != nil {
+			return op, err
+		}
+		if r.idempotencyKey != "" && op.IdempotencyKey != r.idempotencyKey {
+			writeLine(f.Streams.ErrOut, "Warning: the server ignored --idempotency-key. The run was created; sending it again would run it again.")
+		}
+
+		return op, nil
 	}
 
 	errOut := f.Streams.ErrOut
@@ -351,6 +361,9 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *run
 		case apiErr.Status == 409 && apiErr.Field("code") == "targets_changed":
 			return nil, clierr.Newf(clierr.ExitConflict, "run the command again to see the new set of hosts",
 				"the set of hosts changed while you were deciding. Nothing ran")
+		case apiErr.Status == 409 && apiErr.Field("code") == "idempotency_key_reused":
+			return nil, clierr.Newf(clierr.ExitConflict, "use a new --idempotency-key for a different run",
+				"this --idempotency-key was already used for a different run. Nothing ran")
 		case r.run != nil && apiErr.Status >= 400 && apiErr.Status < 500 && mentionsAgent(apiErr.Message):
 			return nil, &clierr.Error{Code: apiErr.ExitCode(), Err: fmt.Errorf("the server refused the program: %s", apiErr.Message),
 				Why:  "these hosts are reached through an agent, which runs capabilities, not programs",

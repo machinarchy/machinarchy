@@ -2600,6 +2600,12 @@
                         "schema": {
                             "$ref": "#/definitions/managedresource.operationRequest"
                         }
+                    },
+                    {
+                        "type": "string",
+                        "description": "1-128 of A-Z a-z 0-9 . _ : -. Repeating it returns the first Operation (409 idempotency_key_reused for a different request). Require idempotencyKey in the reply: older servers ignore the header.",
+                        "name": "Idempotency-Key",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -6631,6 +6637,10 @@
                 "id": {
                     "type": "string"
                 },
+                "idempotencyKey": {
+                    "description": "IdempotencyKey is the submitter's Idempotency-Key (ADR-072), empty\nwhen none was sent.",
+                    "type": "string"
+                },
                 "kind": {
                     "$ref": "#/definitions/resource.OperationKind"
                 },
@@ -7057,24 +7067,24 @@
         "resource.TargetState": {
             "type": "string",
             "enum": [
-                "Lost",
                 "Pending",
                 "Running",
                 "Succeeded",
                 "Failed",
                 "TimedOut",
                 "Cancelled",
-                "Interrupted"
+                "Interrupted",
+                "Lost"
             ],
             "x-enum-varnames": [
-                "TargetLost",
                 "TargetPending",
                 "TargetRunning",
                 "TargetSucceeded",
                 "TargetFailed",
                 "TargetTimedOut",
                 "TargetCancelled",
-                "TargetInterrupted"
+                "TargetInterrupted",
+                "TargetLost"
             ]
         },
         "secret.RewrapCounts": {

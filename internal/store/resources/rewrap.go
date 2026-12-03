@@ -24,6 +24,12 @@ var sealedColumns = []sealedColumn{
 		count:  `SELECT COUNT(*) FROM operations WHERE %s`,
 	},
 	{
+		name:   columnRequest,
+		query:  `SELECT workspace_id, id, '', request_sealed FROM operations WHERE %s LIMIT ?`,
+		update: `UPDATE operations SET request_sealed = ? WHERE workspace_id = ? AND id = ? AND request_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM operations WHERE %s`,
+	},
+	{
 		name: columnOutput,
 		query: `SELECT o.workspace_id, t.operation_id, t.host_id, t.output FROM operation_targets t
 			JOIN operations o ON o.id = t.operation_id WHERE %s LIMIT ?`,
@@ -70,7 +76,7 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 		return 0, 0, fmt.Errorf("rewrap Operation data: a key ID and a batch size of 1..256 are required")
 	}
 	for _, col := range sealedColumns {
-		valueColumn := map[string]string{columnSpec: "spec_encrypted", columnOutput: "t.output", columnLive: "t.live"}[col.name]
+		valueColumn := map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed", columnOutput: "t.output", columnLive: "t.live"}[col.name]
 		where, args, err := rewrapPredicate(valueColumn, oldKeyID)
 		if err != nil {
 			return 0, 0, err
@@ -105,7 +111,7 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 				continue
 			}
 			args := []any{next}
-			if col.name == columnSpec {
+			if col.name == columnSpec || col.name == columnRequest {
 				args = append(args, c.workspaceID, c.operationID, c.old)
 			} else {
 				args = append(args, c.operationID, c.hostID, c.old)
@@ -124,7 +130,7 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 		}
 	}
 	for _, col := range sealedColumns {
-		valueColumn := map[string]string{columnSpec: "spec_encrypted", columnOutput: "t.output", columnLive: "t.live"}[col.name]
+		valueColumn := map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed", columnOutput: "t.output", columnLive: "t.live"}[col.name]
 		where, args, err := rewrapPredicate(valueColumn, oldKeyID)
 		if err != nil {
 			return 0, 0, err

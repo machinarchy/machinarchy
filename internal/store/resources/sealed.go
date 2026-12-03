@@ -63,6 +63,8 @@ const (
 	columnSpec   = "spec"
 	columnOutput = "output"
 	columnLive   = "live"
+	// columnRequest is the submit request an idempotency key stands for.
+	columnRequest = "request"
 )
 
 // dataAAD binds a value to where it is stored.

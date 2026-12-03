@@ -346,7 +346,7 @@ func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal 
 			return nil, err
 		}
 	}
-	if err = s.operations.CreateOperation(ctx, operation); err != nil {
+	if err = s.createOperation(ctx, operation); err != nil {
 		return nil, err
 	}
 	return operation, nil
@@ -381,7 +381,7 @@ func (s *ManagedResourceService) SubmitCapability(ctx context.Context, principal
 			return nil, err
 		}
 	}
-	if err = s.operations.CreateOperation(ctx, operation); err != nil {
+	if err = s.createOperation(ctx, operation); err != nil {
 		return nil, err
 	}
 	return operation, nil

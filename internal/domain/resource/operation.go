@@ -173,6 +173,12 @@ type Operation struct {
 	FinishedAt  *time.Time      `json:"finishedAt,omitempty"`
 	Spec        OperationSpec   `json:"spec"`
 	Status      OperationStatus `json:"status"`
+	// IdempotencyKey is the submitter's Idempotency-Key (ADR-072), empty
+	// when none was sent.
+	IdempotencyKey string `json:"idempotencyKey,omitempty"`
+	// RequestFingerprint is the canonical submit request the key stands for.
+	// It is written with the Operation, stored sealed and never serialized.
+	RequestFingerprint []byte `json:"-"`
 }
 
 func NewRunOperation(workspaceID int, actor ActorRef, spec OperationSpec, now time.Time) (*Operation, error) {
