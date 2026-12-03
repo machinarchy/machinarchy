@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-03 — Amend proposed ADR-074 and ADR-075 after review (Phase 36)
+
+- **ADR-074:** a target is marked `dispatching` in a fenced write before any remote call and is never dispatched again without an opt-in retry; R4 must test a crash on both sides of the call. Names where the schedule sweep and facts refresh (controllers), fact-history prune (stays a sweeper) and detached polling (SSH dispatcher) go. Wait-time metrics per controller and work class are required.
+- **ADR-075:** fixed an error: SSH tasks are addressed by host, Operation, target and attempt, since binding epochs exist only for agent bindings. Executor builds are verified through the signed controller image. Adds ADR-030 to the amended list. New gate: no root-needing item until a separate ADR decides privileged execution on both transports.
+- **Status:** both still proposed, awaiting owner acceptance (roadmap 36.3). Docs only.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
 ## 2026-12-03 — Proposed ADR-075: one host executor (Phase 36.2)
 
 - **Added (docs only):** [ADR-075](docs/adr/ADR-075-one-host-executor-resident-and-ephemeral.md), proposed answer to product-vision D2: the agent binary runs resident or once over SSH, with verified upload, signed host-addressed tasks and Linux amd64/arm64. Amends ADR-028 and 031.
