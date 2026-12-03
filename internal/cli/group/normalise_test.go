@@ -15,6 +15,11 @@ func TestNormalise(t *testing.T) {
 		{"clock time with fraction", "t=14:02:11.250", "t=<time>"},
 		{"syslog time", "Nov  6 14:02:11 host sshd", "<time> host sshd"},
 		{"syslog time two-digit day", "Dec 26 01:02:03 x", "<time> x"},
+		{"fraction running into a word stays", "14:02:11.250ms", "<time>.250ms"},
+		{"address after a comma", "00:00:00,0X0000", "<time>,<addr>"},
+		{"ISO fraction before an address", "2026-11-26T09:14:03,0x0000", "<time>,<addr>"},
+		{"ISO offset before an address", "2026-11-26T09:14:03+01:0x0000", "<time>+01:<addr>"},
+		{"syslog fraction before an address", "Nov  6 14:02:11,0x0000", "<time>,<addr>"},
 		{"uuid", "id 123e4567-e89b-12d3-a456-426614174000 ok", "id <uuid> ok"},
 		{"uuid uppercase", "123E4567-E89B-12D3-A456-426614174000", "<uuid>"},
 		{"pid equals", "worker pid=4242 ready", "worker pid=<pid> ready"},
@@ -50,6 +55,7 @@ func FuzzNormalise(f *testing.F) {
 	for _, seed := range []string{
 		"", "a", "2026-11-26T09:14:03Z", "pid=1 [2] 0xdeadbeef", "Nov  6 14:02:11", "123e4567-e89b-12d3-a456-426614174000",
 		"x \t\r\n y", "[1][1][1][1][1]", "[", "[12", "Dec", "0x", "pid", "pid=",
+		"00:00:00,0X0000", "2026-11-26T09:14:03+01:0x0000", "Nov  6 14:02:11,0x0000",
 	} {
 		f.Add(seed)
 	}

@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-03 — Fix non-idempotent time masking in grouped output
+
+- **Fixed:** `Normalise` (`internal/cli/group`) masked `00:00:00,0X0000` differently on a second pass; found by the `FuzzNormalise` run on `main`. ISO offsets and syslog fractions had the same flaw.
+- **Behavior change:** a time whose fraction or offset runs into a word is now masked up to its seconds (`14:02:11.250ms` becomes `<time>.250ms`); before, it was left unmasked.
+- **Checks run:** `make fmt`; `go test ./internal/cli/...`; `go vet ./internal/cli/group`; `FuzzNormalise` for 180s; `make fuzz FUZZTIME=15s`; `make lint`. CI not run.
+
 ## 2026-12-03 — Outside review of the `file` example arranged (Phase 37.4)
 
 - **Reported by the owner:** an outside review of `docs/examples/config-file-item.md` is arranged. No review results are recorded yet.
