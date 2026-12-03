@@ -35,11 +35,13 @@ func hostsGroupServer(t *testing.T) *apiServer {
 		hostJSON("h7", "lab-01", 2, "prof-2", "Active", "False", "TargetNotAllowed", `{}`),
 	}, ",")
 	routes := map[string]string{
-		"GET /api/v1/environments":     `[{"id":1,"name":"production","description":""},{"id":2,"name":"staging","description":""}]`,
-		"POST /api/v1/environments":    `{"id":3,"name":"x","description":""}`,
-		"GET /api/v1/managed/hosts":    `{"items":[` + hosts + `]}`,
-		"GET /api/v1/managed/hosts/h1": withFacts(hostJSON("h1", "web-01", 1, "prof-2", "Active", "True", "Ready", `{"tier":"web"}`)),
-		"GET /api/v1/managed/hosts/h2": hostJSON("h2", "web-02", 1, "prof-2", "Active", "False", "HostKeyPendingApproval", `{}`),
+		"GET /api/v1/managed/groups":       `{"items":[` + groupJSON("g2", "web", "tier=web", "[]") + "," + groupJSON("g1", "front", "", `["g2"]`) + `]}`,
+		"GET /api/v1/managed/groups/front": groupJSON("g1", "front", "", `["g2"]`),
+		"GET /api/v1/environments":         `[{"id":1,"name":"production","description":""},{"id":2,"name":"staging","description":""}]`,
+		"POST /api/v1/environments":        `{"id":3,"name":"x","description":""}`,
+		"GET /api/v1/managed/hosts":        `{"items":[` + hosts + `]}`,
+		"GET /api/v1/managed/hosts/h1":     withFacts(hostJSON("h1", "web-01", 1, "prof-2", "Active", "True", "Ready", `{"tier":"web"}`)),
+		"GET /api/v1/managed/hosts/h2":     hostJSON("h2", "web-02", 1, "prof-2", "Active", "False", "HostKeyPendingApproval", `{}`),
 		"GET /api/v1/managed/hosts/h3": strings.TrimSuffix(hostJSON("h3", "db-01", 2, "prof-1", "Active", "False", "ConnectionFailed", `{}`), "}") +
 			`,"facts":{"collectedAt":"2026-11-26T10:00:00Z","osPlatform":"linux","architecture":"arm64","logicalCpus":1}}`,
 		"PATCH /api/v1/managed/hosts/h1/labels":      hostJSON("h1", "web-01", 1, "prof-2", "Active", "True", "Ready", `{"tier":"web","zone":"a"}`),

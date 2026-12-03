@@ -27,6 +27,7 @@ type runOptions struct {
 	timeout, concurrency             string
 	waitTimeoutText, groups          string
 	host, stream, state              string
+	hostGroups                       []string
 	exportPath                       string
 	force                            bool
 	limit                            int
@@ -48,13 +49,14 @@ type runOptions struct {
 func NewRunCommand(f *cli.Factory) *cobra.Command {
 	var o runOptions
 	command := &cobra.Command{
-		Use:   "run [ID] [--on TARGET [--except TARGET]] [-- PROGRAM [ARG...]]",
+		Use:   "run [ID] [--on TARGET] [--group NAME]... [--except TARGET] [-- PROGRAM [ARG...]]",
 		Short: "Run a program or capability on hosts, and list, follow, retry or cancel runs",
 		Long: "Run a program on hosts, then wait and show what happened, grouped: hosts that printed the same are one line.\n" +
 			"The program is an argument list, never a shell string. You see the hosts first and confirm; the run is bound to\n" +
 			"the hosts you saw, so if the set changed meanwhile, nothing runs.\n\n" +
 			"  run --on TARGET [--except TARGET] -- PROGRAM [ARG...]    run it, wait, show the grouped result\n" +
 			"  run --on TARGET --do CAPABILITY [KEY=VALUE...]           run an agent capability\n" +
+			"  run --group NAME [--on TAGS] -- PROGRAM [ARG...]         run on the hosts of a group (see hosts groups)\n" +
 			"  run                                                      the recent runs\n" +
 			"  run ID                                                   the result of one run\n" +
 			"  run ID --host NAME [--stream stdout|stderr] [--follow]   the full output of one host\n" +
@@ -65,7 +67,8 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 			"  run ID --cancel                                          ask for the run to be cancelled\n\n" +
 			"TARGET is host names (web-01,web-02), a name pattern (web-*), tags (tier=web or tier=web,region in (eu,us)),\n" +
 			"or all. Names and tags are not mixed. The active env limits the hosts; --env any lifts it. A tag called env is\n" +
-			"just a tag: use --env to pick an env. A run targets at most 200 hosts.\n\n" +
+			"just a tag: use --env to pick an env. A run targets at most 200 hosts.\n" +
+			"--group (repeatable) runs on the hosts of any of the groups; --on may then hold only tags, which narrow them.\n\n" +
 			"A run is detached from your terminal with --detach, or when --timeout is above 15 minutes. Ctrl+C while\n" +
 			"watching only stops the watching; the run keeps going. IDs are r- and the first characters, shown as r-xxxxxxxx.\n\n" +
 			"Capabilities known today: " + strings.Join(knownCapabilities, ", ") + ". The server decides what it accepts; the\n" +
@@ -74,6 +77,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 		Example: "  machinarchy run --on tier=web -- systemctl is-active nginx\n" +
 			"  machinarchy run --on 'web-*' --except web-02 -- uptime\n" +
 			"  machinarchy run --on db-01 --do service.status service=postgresql.service\n" +
+			"  machinarchy run --group web --group lb -- uptime\n" +
 			"  machinarchy run --on all --detach -- /opt/backup/run.sh\n" +
 			"  machinarchy run r-4k2p9x1a --host web-01\n" +
 			"  machinarchy run r-4k2p9x1a --retry-failed",
@@ -87,6 +91,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 	flags := command.Flags()
 	flags.StringVar(&o.on, "on", "", "Where to run: host names, a pattern like web-*, tags like tier=web, or all")
 	flags.StringVar(&o.except, "except", "", "Leave these hosts out (names or patterns)")
+	flags.StringArrayVar(&o.hostGroups, "group", nil, "Where to run: the hosts of this group (repeatable)")
 	flags.StringVar(&o.do, "do", "", "Run this agent capability instead of a program; inputs follow as KEY=VALUE")
 	flags.StringVar(&o.inputJSON, "input-json", "", "With --do: the input as a JSON object, for values that are not text")
 	flags.StringVar(&o.timeout, "timeout", "", "Time limit per host, like 90s, 15m or 2h (default 60s, at most 24h)")
@@ -113,6 +118,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 	flags.IntVar(&o.limit, "limit", 20, "When listing: how many runs, newest first")
 
 	registerRunCompletions(command, f)
+	registerGroupFlagCompletion(command, f, "group")
 
 	return command
 }
@@ -133,7 +139,7 @@ const (
 // allowedFlags are the flags each mode accepts; any other flag the person set
 // is refused rather than ignored.
 var allowedFlags = map[string][]string{
-	modeExecute: {"on", "except", "do", "input-json", "timeout", "concurrency", "detach", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
+	modeExecute: {"on", "group", "except", "do", "input-json", "timeout", "concurrency", "detach", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
 	modeList:    {"state", "host", "limit"},
 	modeShow:    {"no-groups", "groups", "fail-on-drift"},
 	modeHost:    {"host", "stream", "raw", "follow"},
@@ -207,8 +213,8 @@ func dispatchRun(command *cobra.Command, f *cli.Factory, o *runOptions, args []s
 func (o *runOptions) mode(command *cobra.Command, pos, program []string, dash int) (string, error) {
 	flags := command.Flags()
 	switch {
-	case flags.Changed("on") || flags.Changed("except") || flags.Changed("do"):
-		if !flags.Changed("on") {
+	case flags.Changed("on") || flags.Changed("group") || flags.Changed("except") || flags.Changed("do"):
+		if !flags.Changed("on") && !flags.Changed("group") {
 			return "", clierr.Newf(clierr.ExitUsage, "for example: machinarchy run --on tier=web -- uptime", "say where to run it with --on")
 		}
 
@@ -402,7 +408,12 @@ func executeRun(command *cobra.Command, f *cli.Factory, o *runOptions, pos, prog
 	if err != nil {
 		return err
 	}
-	plan, err := target.Parse(o.on, o.except, renv.scope.env)
+	// An empty --on next to --group (an unset variable) would silently widen
+	// the run to the whole groups.
+	if flags.Changed("on") && strings.TrimSpace(o.on) == "" {
+		return clierr.Usagef("--on needs a target")
+	}
+	plan, err := target.Parse(o.on, o.except, renv.scope.env, o.hostGroups...)
 	if err != nil {
 		return err
 	}

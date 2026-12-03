@@ -3,7 +3,7 @@
 #
 # Starts bin/machinarchy-monolith on a throwaway SQLite database, signs in as
 # the bootstrap owner, and drives the CLI: secret, Access Profile, host
-# add/tag/remove, a bound run (expected to fail: the endpoint is closed),
+# add/tag/remove, host groups, a bound run (expected to fail: the endpoint is closed),
 # operation listing, and the legacy-route 404. Build first with `make build`.
 set -euo pipefail
 
@@ -62,6 +62,19 @@ step "operations"
 if cli run --on tier=web --yes --timeout 5s -- uptime >"$work/run.txt" 2>&1; then fail "run against a closed port succeeded"; fi
 grep -q 'web-01' "$work/run.txt" || fail "run output: $(cat "$work/run.txt")"
 cli run | grep -q 'web-01\|uptime' || fail "run list"
+
+step "host groups"
+cli hosts groups create web --tagged tier=web >/dev/null || fail "create group"
+cli hosts groups create front --include web >/dev/null || fail "create nested group"
+cli hosts groups show front -o json | grep -q '"name": "front"' || fail "show group"
+[[ $(cli hosts --group front -q) == web-01 ]] || fail "list by group"
+cli run --group front --dry-run -- uptime >"$work/group.txt" 2>&1 || fail "group preview: $(cat "$work/group.txt")"
+grep -q 'web-01' "$work/group.txt" || fail "group targets: $(cat "$work/group.txt")"
+if grep -q 'db-01' "$work/group.txt"; then fail "group preview includes db-01"; fi
+if cli run --group front --yes --timeout 5s -- uptime >"$work/group.txt" 2>&1; then fail "group run against a closed port succeeded"; fi
+grep -q 'web-01' "$work/group.txt" || fail "group run output: $(cat "$work/group.txt")"
+if cli hosts groups delete web --yes >/dev/null 2>&1; then fail "deleted an included group"; fi
+cli hosts groups delete front --yes >/dev/null || fail "delete group"
 
 step "remove and legacy routes"
 cli hosts remove db-01 --confirm db-01 >/dev/null || fail "remove host"

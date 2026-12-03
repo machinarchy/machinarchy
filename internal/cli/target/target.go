@@ -7,11 +7,14 @@
 // the preview shows, and its hash binds, the hosts that were actually chosen.
 // The active env is added to a selector as environment=ENV; for names it is
 // checked against the hosts of that env, so an env can never be left by typing
-// a name.
+// a name. With --group, --on may only hold selector terms, which narrow the
+// groups, and the env is always in the selector (ADR-071).
 package target
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
@@ -36,10 +39,18 @@ type Plan struct {
 	Except []string
 	// Env is the active env name; empty when there is no scope.
 	Env string
+	// Groups are the --group values.
+	Groups []string
 }
 
-// Parse reads --on, --except and the active env. env may be empty or "any".
-func Parse(on, except, env string) (Plan, error) {
+var groupRef = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9_.-]{0,61}[A-Za-z0-9])?$`)
+
+// GroupRef reports whether s can be a group name or ID.
+func GroupRef(s string) bool { return groupRef.MatchString(s) }
+
+// Parse reads --on, --except, the active env and the --group values. env may
+// be empty or "any"; on may be empty only when groups are given.
+func Parse(on, except, env string, groups ...string) (Plan, error) {
 	plan := Plan{}
 	if env = strings.TrimSpace(env); env != "" && !strings.EqualFold(env, AnyEnv) {
 		if !safeEnv(env) {
@@ -48,9 +59,21 @@ func Parse(on, except, env string) (Plan, error) {
 		plan.Env = env
 	}
 
-	terms, err := split("--on", on)
-	if err != nil {
-		return plan, err
+	for _, group := range groups {
+		if !GroupRef(group) {
+			return plan, clierr.Usagef("--group takes a group name or ID (got %q)", group)
+		}
+		if !slices.Contains(plan.Groups, group) {
+			plan.Groups = append(plan.Groups, group)
+		}
+	}
+
+	var terms []string
+	var err error
+	if on != "" || len(plan.Groups) == 0 {
+		if terms, err = split("--on", on); err != nil {
+			return plan, err
+		}
 	}
 	if len(terms) == 1 && terms[0] == AllWord {
 		plan.All = true
@@ -74,6 +97,10 @@ func Parse(on, except, env string) (Plan, error) {
 				"--on mixes host names (%s) and tag selectors (%s)", names[0], selectors[0])
 		}
 		plan.Names, plan.Terms = names, selectors
+	}
+	if len(plan.Groups) > 0 && (plan.All || len(plan.Names) > 0) {
+		return plan, clierr.Newf(clierr.ExitUsage, "narrow a group with tags (--on tier=web) or remove hosts with --except",
+			"--group cannot be combined with host names or all in --on")
 	}
 
 	if except = strings.TrimSpace(except); except != "" {
@@ -113,6 +140,13 @@ func (p Plan) Rule(hosts []string) (api.TargetRule, error) {
 	var rule api.TargetRule
 
 	switch {
+	case len(p.Groups) > 0:
+		rule.Groups = p.Groups
+		terms := p.Terms
+		if p.Env != "" && !p.namesEnv() {
+			terms = append([]string{"environment=" + p.Env}, terms...)
+		}
+		rule.Selector = strings.Join(terms, ",")
 	case p.All && p.Env == "":
 		rule.All = true
 	case p.All:

@@ -92,6 +92,13 @@ machinarchy run --on all -- hostname
 machinarchy run --on tier=web -- cat /etc/os-release
 ```
 
+A selection you use often can be saved as a group and reused:
+
+```sh
+machinarchy hosts groups create web --tagged tier=web
+machinarchy run --group web -- uptime
+```
+
 You see the hosts first and confirm; hosts that print the same are one line in
 the result. The exit code is 0 (all succeeded), 8 (some failed) or 9 (all
 failed). A program is an argument list, not a shell string.

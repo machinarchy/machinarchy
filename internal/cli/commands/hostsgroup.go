@@ -18,6 +18,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
+	"github.com/machinarchy/machinarchy/internal/cli/target"
 )
 
 // The `hosts` command (docs/cli/spec/02-commands.md, section 3.8): list, show,
@@ -78,7 +79,7 @@ func hostReadiness(host api.Host) (status, reason string) {
 
 // NewHostsCommand lists hosts and manages them one by one.
 func NewHostsCommand(f *cli.Factory) *cobra.Command {
-	var status, selector string
+	var status, selector, group string
 	command := &cobra.Command{
 		Use:   "hosts [--status ready|attention|all]",
 		Short: "List, show, tag, trust and remove hosts",
@@ -88,12 +89,18 @@ func NewHostsCommand(f *cli.Factory) *cobra.Command {
 		Example: "  machinarchy hosts\n  machinarchy hosts --status attention\n  machinarchy hosts show web-01\n  machinarchy hosts tag web-01 tier=web canary-",
 		Args:    cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
-			return listHosts(command, f, status, selector)
+			if command.Flags().Changed("group") && !target.GroupRef(group) {
+				return clierr.Usagef("--group takes a group name or ID")
+			}
+
+			return listHosts(command, f, status, selector, group)
 		},
 	}
 	command.Flags().StringVar(&status, "status", "all", "Show ready, attention (everything not ready) or all hosts")
 	command.Flags().StringVarP(&selector, "tagged", "l", "", "Only hosts with these tags, for example tier=web")
-	command.AddCommand(newHostsAddCommand(f), newHostsImportCommand(f), newHostsShowCommand(f), newHostsPackagesCommand(f), newHostsTagCommand(f), newHostsMoveCommand(f), newHostsTrustCommand(f), newHostsCheckCommand(f), newHostsEnrollCommand(f), newHostsAgentTokensCommand(f), newHostsRevokeAgentCommand(f), newHostsRemoveCommand(f))
+	command.Flags().StringVar(&group, "group", "", "Only hosts of this group")
+	registerGroupFlagCompletion(command, f, "group")
+	command.AddCommand(newHostsGroupsCommand(f), newHostsAddCommand(f), newHostsImportCommand(f), newHostsShowCommand(f), newHostsPackagesCommand(f), newHostsTagCommand(f), newHostsMoveCommand(f), newHostsTrustCommand(f), newHostsCheckCommand(f), newHostsEnrollCommand(f), newHostsAgentTokensCommand(f), newHostsRevokeAgentCommand(f), newHostsRemoveCommand(f))
 	completeChildren(command, completeHostNames(f), "show", "tag", "move", "trust", "check", "enroll", "revoke-agent", "remove")
 
 	return command
@@ -176,7 +183,7 @@ func formatTags(labels map[string]string) string {
 	return strings.Join(parts, ",")
 }
 
-func listHosts(command *cobra.Command, f *cli.Factory, status, selector string) error {
+func listHosts(command *cobra.Command, f *cli.Factory, status, selector, group string) error {
 	status = strings.ToLower(strings.TrimSpace(status))
 	if status != "ready" && status != "attention" && status != "all" {
 		return clierr.Usagef("--status must be ready, attention or all")
@@ -189,7 +196,18 @@ func listHosts(command *cobra.Command, f *cli.Factory, status, selector string) 
 	if err != nil {
 		return err
 	}
-	query := api.HostQuery{Selector: selector}
+	query := api.HostQuery{Selector: selector, Group: group}
+	if group != "" {
+		// Read the group first: a server without groups ignores the filter and
+		// would list every host, while it answers this read with 404.
+		groups, err := asGroupClient(client)
+		if err != nil {
+			return err
+		}
+		if _, err := findGroup(command.Context(), groups, group); err != nil {
+			return err
+		}
+	}
 	if query.EnvironmentID, err = resolveEnvironment(command.Context(), client, f.Config().Environment()); err != nil {
 		return err
 	}

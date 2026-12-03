@@ -1,0 +1,8 @@
+$ object
+$.createdAt string
+$.id string
+$.includes array
+$.includes[] string
+$.name string
+$.revision number
+$.updatedAt string

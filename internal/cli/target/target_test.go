@@ -143,3 +143,53 @@ func FuzzParse(f *testing.F) {
 		_, _ = plan.Rule(fleet) // must not panic
 	})
 }
+
+func TestGroupRules(t *testing.T) {
+	tests := []struct {
+		name, on, except, env string
+		groups                []string
+		want                  api.TargetRule
+	}{
+		{"alone", "", "", "", []string{"web", "web", "lb"}, api.TargetRule{Groups: []string{"web", "lb"}}},
+		{"narrowed", "tier=web", "web-02", "", []string{"web"},
+			api.TargetRule{Groups: []string{"web"}, Selector: "tier=web", Exclude: []string{"web-02"}}},
+		{"env narrows a group", "", "", "production", []string{"web"},
+			api.TargetRule{Groups: []string{"web"}, Selector: "environment=production"}},
+		{"env and terms", "tier=web", "", "production", []string{"web"},
+			api.TargetRule{Groups: []string{"web"}, Selector: "environment=production,tier=web"}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			plan, err := target.Parse(test.on, test.except, test.env, test.groups...)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := plan.Rule(fleet)
+			if err != nil || !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("rule = %+v, %v; want %+v", got, err, test.want)
+			}
+		})
+	}
+
+	for name, test := range map[string]struct {
+		on, env string
+		group   string
+	}{
+		"host names":        {"web-01", "", "web"},
+		"glob":              {"web-*", "", "web"},
+		"all":               {"all", "", "web"},
+		"another env":       {"environment=staging", "production", "web"},
+		"negated env":       {"environment!=production", "production", "web"},
+		"empty group":       {"", "", ""},
+		"group with spaces": {"", "", "a b"},
+		"path in a group":   {"", "", ".."},
+		"blank on":          {" ", "", "web"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := target.Parse(test.on, "", test.env, test.group)
+			if err == nil || clierr.ExitCode(err) != clierr.ExitUsage {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}

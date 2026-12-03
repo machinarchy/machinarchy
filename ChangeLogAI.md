@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-03 — CLI host groups and `run --group` (Phase 30.5)
+
+- **Added (ADR-071 §3, §4):** `hosts groups` (list, show, create, update, delete; `--tagged`, `--include`), `hosts --group`, `run --group` (repeatable, optionally narrowed by tags in `--on`), completion of group names. The CLI refuses a preview that does not echo the groups or has no `targetsHash`, reads a group before filtering the Host list, and refuses empty values and `--group` with Host names or `all`. The active env stays in the rule's selector.
+- **Tests:** CLI, target rule, output schema goldens, fake older server; `scripts/smoke.sh` now creates, nests, lists, previews, runs and deletes groups against a real monolith.
+- **Docs:** `docs/cli/` (commands, user guide, spec 02), `docs/operations.md` (upgrade every replica first), `docs/product-vision.md`, ADR-071 status.
+- **ADR-071 Consequences checked:** OR by including several groups: covered (API and `--include`). Migration 000007, API and optional rule field: covered; a client that skips the §3 checks can still run too widely against an older server: stated in `docs/api/README.md`. Resolution cost: bounded at 20 selectors and measured (`docs/operations.md`); facts and package selectors in groups not benchmarked (limit). Operations record Host IDs, not groups: limit stated in `docs/operations.md`. Scheduled runs: not covered (B9).
+- **Known limit:** with mixed replicas, a group-filtered Host list answered by an older replica shows every Host (read-only).
+- **Checks run (passed):** `make fmt tidy-check vet build lint vuln smoke`; `go test -race -count=1 ./...` with PostgreSQL 16, RabbitMQ 4.1 and e2e required, except `TestRestoreExercise/postgres` (local `pg_dump` 15 cannot dump a 16 server), covered by `go test -race ./internal/store/` on PostgreSQL 15; `make test-ha`; `shellcheck scripts/smoke.sh`.
+- **Not run or not clean:** fuzz targets, benchmarks. `make shellcheck` (not part of CI) fails on `scripts/dev/setup-local.sh` (SC1128, unchanged here).
+
 ## 2026-12-03 — Resolve host groups in preview, run and Host list (Phase 30.4)
 
 - **Added (ADR-071 §2, §3, §7):** `targets.groups` on preview and submit (union of member selectors, narrowed by `selector`, plus `include`, minus `exclude`), the `groups` echo in the preview, and a `group` filter on the Host list. Unknown group, `groups` with `all`, a stored cycle, an exceeded bound, or a facts/package selector the server cannot evaluate are errors.

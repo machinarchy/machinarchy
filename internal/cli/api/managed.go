@@ -115,12 +115,15 @@ type AccessProfile struct {
 	CurrentRevision uint64 `json:"currentRevision" yaml:"currentRevision"`
 }
 
-// TargetRule selects hosts: a selector, include/exclude lists, or all.
+// TargetRule selects hosts: a selector, include/exclude lists, groups, or all.
 type TargetRule struct {
 	Selector string   `json:"selector,omitempty" yaml:"selector,omitempty"`
 	Include  []string `json:"include,omitempty" yaml:"include,omitempty"`
 	Exclude  []string `json:"exclude,omitempty" yaml:"exclude,omitempty"`
 	All      bool     `json:"all,omitempty" yaml:"all,omitempty"`
+	// Groups are Host Group names or IDs (ADR-071). A server that predates them
+	// ignores the field, so a client must require TargetSet.Groups to echo it.
+	Groups []string `json:"groups,omitempty" yaml:"groups,omitempty"`
 }
 
 // TargetSet is a preview of the hosts a rule selects.
@@ -130,6 +133,8 @@ type TargetSet struct {
 	UnknownIncludes []string `json:"unknownIncludes" yaml:"unknownIncludes"`
 	UnknownExcludes []string `json:"unknownExcludes" yaml:"unknownExcludes"`
 	TargetsHash     string   `json:"targetsHash" yaml:"targetsHash"`
+	// Groups echoes the rule's groups.
+	Groups []string `json:"groups,omitempty" yaml:"groups,omitempty"`
 }
 
 type RunSpec struct {
@@ -255,6 +260,9 @@ type Page[T any] struct {
 type HostQuery struct {
 	Selector      string
 	EnvironmentID int
+	// Group is one Host Group. A server that predates groups ignores it: read
+	// the group first.
+	Group string
 	// Phase is Pending, Active or Deleting; empty means any.
 	Phase  string
 	Cursor string
@@ -289,6 +297,9 @@ func (c *HTTPClient) ListHosts(ctx context.Context, query HostQuery) (Page[Host]
 	values := url.Values{}
 	if query.Selector != "" {
 		values.Set("selector", query.Selector)
+	}
+	if query.Group != "" {
+		values.Set("group", query.Group)
 	}
 	if query.EnvironmentID > 0 {
 		values.Set("environment", strconv.Itoa(query.EnvironmentID))

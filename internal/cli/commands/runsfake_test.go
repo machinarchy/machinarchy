@@ -31,6 +31,10 @@ type runFake struct {
 	store map[string]*api.Operation
 	order []string
 
+	// groups maps a group name to its selector. nil is a server that predates
+	// host groups: it ignores rule.Groups and echoes nothing.
+	groups map[string]string
+
 	// scripts drive live runs; polls counts the GetOperation calls per run.
 	scripts map[string][]api.Operation
 	polls   map[string]int
@@ -123,6 +127,17 @@ func (r *runFake) PreviewTargets(_ context.Context, rule api.TargetRule) (*api.T
 			named[host.Metadata.ID] = true
 			set.Hosts = append(set.Hosts, host)
 		}
+	}
+	if len(rule.Groups) > 0 && r.groups != nil {
+		set.Groups = rule.Groups
+		for _, host := range r.hosts {
+			for _, group := range rule.Groups {
+				if r.matches(host, r.groups[group]) && (rule.Selector == "" || r.matches(host, rule.Selector)) {
+					add(host)
+				}
+			}
+		}
+		rule.Selector = ""
 	}
 	switch {
 	case rule.All:

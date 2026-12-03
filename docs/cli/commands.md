@@ -72,6 +72,8 @@ go run ./cmd/machinarchy hosts -o json | jq '.[].metadata.name'
 go run ./cmd/machinarchy hosts show web-01 -o yaml
 ```
 
+`--group NAME` lists the hosts of one [host group](#host-groups), narrowed by `-l`, `--env` and `--status`. The CLI reads the group first, so a server that predates groups answers "no group" instead of listing every host.
+
 ## Tab completion
 
 The first interactive `login` on a computer prints one line on stderr pointing at `machinarchy completion --help`; it is remembered in the config (`hints:`) and never printed again, and not with `--plain` or `-q`.
@@ -216,6 +218,23 @@ machinarchy hosts revoke-agent web-01 --agent-id ID   # when the host has severa
 
 Binding a host to an access entry needs the workspace owner. Hosts on an `agent` entry are reached through their enrolled agent (see [enrolling a host](../operations.md#enrolling-a-host)). The older `hosts|profiles`, `create host|profile|agent-token`, `delete host|profile|agent-token`, `label host` and `trust host` commands are removed, without aliases: use `hosts`, `hosts show`, `hosts add`, `hosts remove`, `hosts tag`, `hosts trust`, `hosts enroll` and `access`.
 
+## Host groups
+
+A group is a saved selection of hosts ([ADR-071](../adr/ADR-071-named-host-groups.md)): tags (the same grammar as `-l`), other groups, or both. Its members are the union of the two and are worked out every time it is used; there is no list of hosts (use a tag for that).
+
+```sh
+machinarchy hosts groups                                   # NAME TAGS INCLUDES DESCRIPTION (-q: names)
+machinarchy hosts groups create web --tagged tier=web      # --include GROUP is repeatable; --description TEXT
+machinarchy hosts groups create front --include web --include lb
+machinarchy hosts groups show front                        # -o json|yaml: the server's document (includes are IDs)
+machinarchy hosts groups update web --tagged 'tier=web,!canary'   # also --no-tags, --include, --no-include
+machinarchy hosts groups delete web                        # asks first (--yes in a script); no host changes
+machinarchy hosts --group front
+machinarchy run --group front -- uptime
+```
+
+A name is 1 to 63 characters of `a-z`, `0-9`, `_`, `.` and `-` and cannot change. `update` keeps what it does not name; `--include` replaces the whole list. It is refused (exit 7) if the group changed while it was being edited. The server refuses a cycle, deleting a group that another includes, and anything over its bounds. Readers can list and show; operators and owners can change groups, which changes what others' `--group` runs reach. An empty value (`--tagged ""`, `--include ""`, `--group ""`) is refused, so an unset shell variable never widens anything. Upgrade every server replica before using groups.
+
 ## Running programs
 
 `run` is the one command for running, listing, following, retrying and cancelling runs. A program is an argument list, never a shell string. Before anything is sent it shows the hosts, the command and the limits on stderr and asks (`[y/N]`); the run is bound to the hosts you saw, so if the set changed meanwhile the server refuses it (exit 7, "Nothing ran") and you run it again.
@@ -225,6 +244,7 @@ machinarchy run --on tier=web -- systemctl is-active nginx
 machinarchy run --on 'web-*' --except web-02 -- uptime
 machinarchy run --on db-01 --do service.status service=postgresql.service
 machinarchy run --on all --detach -- /opt/backup/run.sh
+machinarchy run --group web --group lb -- uptime
 machinarchy run                                  # the recent runs
 machinarchy run r-4k2p9x1a                       # the grouped result of one run
 machinarchy run r-4k2p9x1a --host web-01         # the full output of one host
@@ -236,6 +256,8 @@ machinarchy run r-4k2p9x1a --cancel              # ask for the run to be cancell
 ```
 
 **Where to run (`--on`, `--except`).** Host names (`web-01,web-02`), a name pattern (`web-*`, expanded by the CLI over the hosts in scope so the preview shows the real hosts), tags (`tier=web` or `tier=web,region in (eu,us)`), or `all`. Names and tags are not mixed in one `--on`. `--except` takes names or patterns. The active env limits the hosts (`environment=ENV` is added to a tag selector; a name outside the env is refused). With no env chosen (`--env`, `MACHINARCHY_ENV` or `envs use`), a run works in the server's `default` env, like the Kubernetes default namespace, and the preview shows `[server · default]`; name another env, or use `--env any` to lift the limit and reach every host. A server without a `default` env keeps the unscoped behaviour. A tag called `env` is just a tag: use `--env` to pick an env, and `--on environment=X` is refused when the active env is not X. One run targets at most 200 hosts; more is refused before the preview (the limit is final; the server refuses a 201st target too).
+
+**Groups (`--group`).** `--group NAME` (repeatable, at most 10) runs on the union of those [groups](#host-groups). `--on` may then be left out or hold only tags, which narrow the groups; host names, patterns and `all` are refused. `--except` works as usual, and the active env still narrows the result. The preview lists the groups. If the server does not confirm that it applied them (a server or replica that predates groups), nothing is sent. A submission handled by an older replica selects other hosts and fails with "the set of hosts changed" (exit 7).
 
 **The preview and the confirmation.** The first line is `[SERVER · ENV]`, then the number of hosts and their names (compressed: `web-[01-14]`), the command, which env the hosts are in and the limits. `--yes` answers the `[y/N]`. In a protected env (held by the server, or by the local guard on an older server), you type the env name instead (`--confirm-env ENV` in a script, plus `--yes`; `--yes` alone is refused); a run whose hosts reach a guarded env is guarded wherever it was started. `--on all` outside any env asks you to type the number of hosts (or `--yes`). `--dry-run` shows the preview and sends nothing.
 

@@ -147,6 +147,8 @@ func schemaCases(t *testing.T) []schemaCase {
 		{"hosts-check", api(checkConfig, "hosts", "check", "web-01"), true},
 		{"hosts", api(hostsConfig, "hosts"), true},
 		{"hosts-show", api(hostsConfig, "hosts", "show", "web-01"), true},
+		{"hosts-groups", api(hostsConfig, "hosts", "groups"), true},
+		{"hosts-groups-show", api(hostsConfig, "hosts", "groups", "show", "front"), true},
 		{"envs", api(hostsConfig, "envs"), true},
 		{"access", api(accessConfig, "access"), true},
 		{"access-show", api(accessConfig, "access", "show", "deploy"), true},

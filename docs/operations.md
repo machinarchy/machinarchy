@@ -1083,6 +1083,14 @@ one facts read per page of 500 hosts. A selector with only `facts.` or built-in
 requirements therefore reads the whole inventory; add a label requirement to
 narrow it. This path has not been benchmarked.
 
+**Upgrade every replica before using host groups.** Migration 000007 adds them,
+and a replica from before it ignores `groups` in requests. The CLI refuses a
+preview that does not echo the groups, and a submission that reaches an older
+replica fails with `targets_changed`, but a group-filtered Host list answered by
+an older replica shows every host. An Operation records the Host IDs it was
+submitted with, not the groups that chose them; the audit checksum does not
+reconstruct a past definition.
+
 **Host groups.** A rule or list that names groups reads the workspace's group
 definitions once. A preview then runs one query per distinct selector the
 groups reach (at most 20), or, if any of them has no label requirement, one
