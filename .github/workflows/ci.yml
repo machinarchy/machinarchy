@@ -59,7 +59,12 @@ jobs:
           [ -n "$files" ] || docs_only=false
           while IFS= read -r file; do
             case "$file" in
-              docs/adr/*.md | docs/architecture*.md | ChangeLogAI.md) ;;
+              ChangeLogAI.md | CONTRIBUTING.md | AGENTS.md) ;;
+              .github/*.md | .github/ISSUE_TEMPLATE/*) ;;
+              docs/adr/*.md | docs/architecture*.md | docs/archive/*.md) ;;
+              docs/development/*.md | docs/examples/*.md) ;;
+              docs/operations.md | docs/product-vision.md) ;;
+              docs/ROADMAP.md | docs/SECURITY.md) ;;
               *) docs_only=false ;;
             esac
           done <<<"$files"

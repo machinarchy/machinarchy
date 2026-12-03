@@ -53,9 +53,13 @@ beside `machinarchy/`.
     commit. It does not gate releases, so check it after merging.
   - Release Please pull requests skip every job; the jobs above except `ha`
     run on the merge, before publishing. Tags trigger nothing.
-  - `changes`: on a pull request that changes only `docs/adr/**/*.md`,
-    `docs/architecture*.md` or `ChangeLogAI.md`, `verify`, `security` and
-    `images` are skipped. Any other file runs all three, as does a failed
+  - `changes`: on a pull request that changes only listed documentation,
+    `verify`, `security` and `images` are skipped. The list: `ChangeLogAI.md`,
+    `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
+    `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/archive/`,
+    `docs/development/`, `docs/examples/`, `docs/architecture*.md`,
+    `docs/operations.md`, `docs/product-vision.md`, `docs/ROADMAP.md` and
+    `docs/SECURITY.md`. Any other file runs all three, as does a failed
     detection. Pushes always run everything. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it.
   - `images`: builds the api, controlmanager, monolith, CLI and agent images;

@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-03 — CI: wider documentation list for the pull request skip
+
+- **Changed:** the `changes` job in `.github/workflows/ci.yml` also treats `CONTRIBUTING.md`, `AGENTS.md`, `.github` Markdown and issue templates, `docs/archive/`, `docs/development/`, `docs/examples/`, `docs/operations.md`, `docs/product-vision.md`, `docs/ROADMAP.md` and `docs/SECURITY.md` as documentation. `mk/`, `scripts/`, workflow files and release settings still run CI. `.github/WORKFLOWS.md` lists the paths.
+- **Checks run:** detection script over every tracked file; YAML parse; `go test ./...` passed with the listed files removed (PostgreSQL, RabbitMQ and e2e requirements not set locally); `make fmt`. Not yet run on GitHub Actions.
+
 ## 2026-12-03 — CI: skip heavy jobs on documentation-only pull requests
 
 - **Changed:** `.github/workflows/ci.yml` gains a `changes` job. A pull request touching only `docs/adr/**/*.md`, `docs/architecture*.md` or `ChangeLogAI.md` skips `verify`, `security` and `images`; a failed detection runs them. Pushes to `main`, `beta` and `alpha` are unchanged. `.github/WORKFLOWS.md` describes the rule.
