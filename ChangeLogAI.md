@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-03 — ADR-075: decide privileged execution (Phase 36)
+
+- **Changed (docs only), ADR-075 still proposed:** §4 replaces the "separate ADR later" gate with a decision. Root goes through one root-owned executor started by a systemd socket unit; the agent (`machagent`, keeps `NoNewPrivileges=true`) and the SSH login user reach it through group `machinarchy-exec`. The service verifies tasks with its own trusted-keys file, replay ledger and host allow list, so the agent or login account cannot forge tasks and the host can veto any task. Install via `install.sh --privileged`, operator tooling, or an optional owner-only, always-approved `hosts prepare` over a separate `sudo` profile (the agentless path); upgrades by a signed `executor.upgrade` task.
+- **Also:** upload and image-size consequences now give numbers (about 2.5 GB per executor version for 500 hosts; about 10 MB compressed added to the controller image) and the release order (agent first, then controller). New alternatives recorded (sudoers rule, agent as root, operator-install only). Review §8 note updated.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
 ## 2026-12-03 — ADR-074: concrete fixes for four review risks (Phase 36)
 
 - **Changed (docs only), ADR-074 still proposed:**
