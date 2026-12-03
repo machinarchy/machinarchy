@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-03 — ADR-074: concrete fixes for four review risks (Phase 36)
+
+- **Changed (docs only), ADR-074 still proposed:**
+  - §3 dispatch at most once now reuses today's rule (commit `Running` with an attempt number before any remote call; `Interrupted`/`dispatch_lost` only after the dispatcher's target lease expires; detached targets re-adopted, not re-run) and names three crash tests.
+  - §4 adds probe rules so `Ready`/`Reachable` stay honest when checks become asynchronous: per-generation coalesced probes, reserved probe slots, `ProbePending` and `ProbeOverdue` reasons (add-only per ADR-064), CLI waits on `observedGeneration`.
+  - §5 says how the schedule sweep and facts refresh become controllers.
+  - §2 requires defaults, ranges, per-controller and per-class wait metrics and alerts before settings are exposed.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests or CI run.
+
 ## 2026-12-03 — Amend proposed ADR-074 and ADR-075 after review (Phase 36)
 
 - **ADR-074:** a target is marked `dispatching` in a fenced write before any remote call and is never dispatched again without an opt-in retry; R4 must test a crash on both sides of the call. Names where the schedule sweep and facts refresh (controllers), fact-history prune (stays a sweeper) and detached polling (SSH dispatcher) go. Wait-time metrics per controller and work class are required.
