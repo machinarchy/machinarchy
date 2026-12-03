@@ -221,6 +221,8 @@ var contractTests = []struct {
 	{"host groups", testHostGroups},
 	{"concurrent host group writes form no cycle", testHostGroupCycleRace},
 	{"host groups in target rules", testHostGroupTargets},
+	{"schedules", testSchedules},
+	{"concurrent schedule creation keeps the limit", testScheduleLimitRace},
 }
 
 func TestStoreContract(t *testing.T) {
@@ -533,8 +535,8 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	f.member(t, "alice", domain.RoleOwner)
 	before := countMigrations(t, f)
-	if before != 9 {
-		t.Fatalf("applied migrations = %d, want 9", before)
+	if before != 10 {
+		t.Fatalf("applied migrations = %d, want 10", before)
 	}
 	if err := f.stores.Close(); err != nil {
 		t.Fatal(err)

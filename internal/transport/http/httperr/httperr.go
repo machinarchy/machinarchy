@@ -154,6 +154,7 @@ var common = []Mapping{
 	{resource.ErrOperationNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrAccessProfileNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostGroupNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrScheduleNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrHostGroupInUse, http.StatusConflict, CodeConflict, resource.ErrHostGroupInUse.Error()},
 	{domain.ErrEnvironmentUnknown, http.StatusUnprocessableEntity, CodeInvalidRequest, domain.ErrEnvironmentUnknown.Error()},
 	{domain.ErrAuditAnchorStale, http.StatusConflict, CodeConflict, domain.ErrAuditAnchorStale.Error()},

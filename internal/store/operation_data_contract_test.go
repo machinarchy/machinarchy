@@ -113,9 +113,16 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	storedLive := func() []string {
 		return column(`SELECT t.live FROM operation_targets t JOIN operations o ON o.id = t.operation_id WHERE o.workspace_id = ? AND t.live <> ''`, workspaceID)
 	}
-	all := append(stored(), storedLive()...)
-	if len(all) != 4 {
-		t.Fatalf("expected spec, request, output and progress, got %d values", len(all))
+	schedule := newSchedule(t, workspaceID, "sealed", "secret-scheduled-argument")
+	if err := f.stores.Operations.(resource.ScheduleRepository).CreateSchedule(ctx, schedule); err != nil {
+		t.Fatal(err)
+	}
+	storedSchedule := func() []string {
+		return column(`SELECT definition_sealed FROM schedules WHERE workspace_id = ?`, workspaceID)
+	}
+	all := append(append(stored(), storedLive()...), storedSchedule()...)
+	if len(all) != 5 {
+		t.Fatalf("expected spec, request, output, progress and schedule, got %d values", len(all))
 	}
 	for _, value := range all {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:bootstrap-v1",`) || strings.Contains(value, "secret-") {
@@ -201,11 +208,12 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 			t.Fatalf("rewrap does not converge: %d remaining", remaining)
 		}
 	}
-	// 3 Operations' specs, one request, 2 outputs (one legacy) and one progress value.
-	if total != 7 {
-		t.Fatalf("rewrapped %d values, want 7", total)
+	// 3 Operations' specs, one request, 2 outputs (one legacy), one progress
+	// value and one schedule.
+	if total != 8 {
+		t.Fatalf("rewrapped %d values, want 8", total)
 	}
-	for _, value := range append(stored(), storedLive()...) {
+	for _, value := range append(append(stored(), storedLive()...), storedSchedule()...) {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:v2",`) {
 			t.Fatalf("value not on the new key after rewrap: %.60s", value)
 		}
@@ -219,6 +227,9 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	final := reopen(onlyNew, nil)
 	if _, request, err := final.Operations.(resource.IdempotencyRepository).FindOperationByKey(ctx, workspaceID, 7, "data-keys-1"); err != nil || string(request) != "secret-request" {
 		t.Fatalf("request unreadable after the old key was removed: %q, %v", request, err)
+	}
+	if got, err := final.Operations.(resource.ScheduleRepository).GetSchedule(ctx, workspaceID, "sealed"); err != nil || got.Spec.Run.Argv[1] != "secret-scheduled-argument" {
+		t.Fatalf("schedule unreadable after the old key was removed: %v", err)
 	}
 	if got := read(final, first.ID); got.Status.Targets[0].Result.Stdout != "secret-output" {
 		t.Fatal("output unreadable after the old key was removed")

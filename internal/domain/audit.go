@@ -70,6 +70,13 @@ const (
 	AuditHostGroupCreated = "host_group.created"
 	AuditHostGroupUpdated = "host_group.updated"
 	AuditHostGroupDeleted = "host_group.deleted"
+	// Schedule changes (ADR-073 §8). Details carry the name, revision and a
+	// checksum of the definition, never arguments.
+	AuditScheduleCreated  = "schedule.created"
+	AuditScheduleUpdated  = "schedule.updated"
+	AuditScheduleEnabled  = "schedule.enabled"
+	AuditScheduleDisabled = "schedule.disabled"
+	AuditScheduleDeleted  = "schedule.deleted"
 	// AuditAccessCredentialRotated records an Access Profile repointed to
 	// another version of its secret (ADR-064); details carry ids and versions only.
 	AuditAccessCredentialRotated = "access.credential_rotated"
@@ -116,6 +123,7 @@ const (
 	AuditTargetHost         = "host"
 	AuditTargetResourceHost = "resource_host"
 	AuditTargetHostGroup    = "host_group"
+	AuditTargetSchedule     = "schedule"
 	AuditTargetAPIToken     = "api_token"
 	AuditTargetRun          = "run"
 	AuditTargetOperation    = "operation"

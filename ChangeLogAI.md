@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-03 — Schedule resource and API; nothing fires yet (Phase 32.3)
+
+- **Added (ADR-073):** `/api/v1/managed/schedules` (create, read, list, replace, enable, disable, delete); own five-field cron parser with time zones and a 5-minute floor; sealed definitions, covered by key rewrap; `schedule.*` audit events; migration 000010 (schedules table, `operations.schedule_id` and `scheduled_for`, unused until firing).
+- **Choices not fixed by the ADR (noted in its status):** enable re-checks the definition and replaces the stored environment confirmation; the audit checksum excludes arguments and capability input; the built-in time zone data is only Go's fallback.
+- **Docs:** regenerated OpenAPI files, `docs/api/README.md`, `docs/SECURITY.md`, `docs/operations.md`; the new fuzz target is in `FUZZ_TARGETS`.
+- **Not yet:** firing, suspension and approval per firing (32.4); CLI (32.5).
+- **Checks run (macOS):** `make fmt tidy-check vet build lint vuln smoke api-docs` pass; `go test -race -count=1 ./...` with PostgreSQL 16 required, one failure: `TestRestoreExercise/postgres` (local `pg_dump` is 15); `./internal/store/...` passes with `-race` against PostgreSQL 15; 20 s fuzz of `FuzzParseTimetable`. One capability schedule test was added after the full run and run on its own. Not run: CI, `make test-ha`, e2e, RabbitMQ, benchmarks.
+
 ## 2026-12-03 — Accept ADR-073 (Phase 32.2)
 
 - The owner accepted the scheduled runs design as proposed, including the standing confirmation for protected environments; status updated in the ADR and its index. No code or behavior changes: implementation is planned in 32.3–32.5.

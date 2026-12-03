@@ -610,6 +610,78 @@ definitions:
       spec:
         $ref: '#/definitions/resource.AccessProfileSpec'
     type: object
+  managedresource.scheduleDisableRequest:
+    properties:
+      expectedRevision:
+        type: integer
+    type: object
+  managedresource.scheduleEnableRequest:
+    properties:
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      expectedRevision:
+        type: integer
+    type: object
+  managedresource.scheduleRequest:
+    properties:
+      capability:
+        $ref: '#/definitions/resource.CapabilitySpec'
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      description:
+        type: string
+      expectTargetsHash:
+        description: ExpectTargetsHash, from a preview, binds a rule to the reviewed
+          Hosts.
+        type: string
+      hostIds:
+        items:
+          type: string
+        type: array
+      maxTargets:
+        type: integer
+      name:
+        type: string
+      run:
+        $ref: '#/definitions/resource.RunSpec'
+      targets:
+        $ref: '#/definitions/domain.TargetRule'
+      timetable:
+        $ref: '#/definitions/resource.ScheduleTimetable'
+    type: object
+  managedresource.scheduleUpdateRequest:
+    properties:
+      capability:
+        $ref: '#/definitions/resource.CapabilitySpec'
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      description:
+        type: string
+      expectTargetsHash:
+        description: ExpectTargetsHash, from a preview, binds a rule to the reviewed
+          Hosts.
+        type: string
+      expectedRevision:
+        type: integer
+      hostIds:
+        items:
+          type: string
+        type: array
+      maxTargets:
+        type: integer
+      run:
+        $ref: '#/definitions/resource.RunSpec'
+      targets:
+        $ref: '#/definitions/domain.TargetRule'
+      timetable:
+        $ref: '#/definitions/resource.ScheduleTimetable'
+    type: object
   managedresource.trustRequest:
     properties:
       confirmEnvironment:
@@ -1423,6 +1495,15 @@ definitions:
       nextCursor:
         type: string
     type: object
+  resource.Page-resource_Schedule:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.Schedule'
+        type: array
+      nextCursor:
+        type: string
+    type: object
   resource.RetrySpec:
     properties:
       backoffSeconds:
@@ -1458,6 +1539,82 @@ definitions:
           retried. Attached runs only.
       timeoutSeconds:
         type: integer
+    type: object
+  resource.Schedule:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      enabled:
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+      revision:
+        type: integer
+      runsAs:
+        allOf:
+        - $ref: '#/definitions/resource.ActorRef'
+        description: RunsAs is who last created, changed or enabled the schedule.
+      spec:
+        $ref: '#/definitions/resource.ScheduleSpec'
+      status:
+        $ref: '#/definitions/resource.ScheduleStatus'
+      updatedAt:
+        type: string
+      workspaceId:
+        type: integer
+    type: object
+  resource.ScheduleSpec:
+    properties:
+      capability:
+        $ref: '#/definitions/resource.CapabilitySpec'
+      confirmEnvironment:
+        description: |-
+          ConfirmEnvironment is the standing confirmation of protected
+          environments (ADR-073 §6).
+        items:
+          type: string
+        type: array
+      description:
+        type: string
+      hostIds:
+        items:
+          type: string
+        type: array
+      maxTargets:
+        description: 'MaxTargets bounds a rule: a firing that matches more Hosts is
+          refused.'
+        type: integer
+      run:
+        $ref: '#/definitions/resource.RunSpec'
+      targets:
+        $ref: '#/definitions/domain.TargetRule'
+      timetable:
+        $ref: '#/definitions/resource.ScheduleTimetable'
+    type: object
+  resource.ScheduleStatus:
+    properties:
+      nextFireAt:
+        description: NextFireAt is absent while the schedule is disabled.
+        type: string
+      suspendedReason:
+        type: string
+    type: object
+  resource.ScheduleTimetable:
+    properties:
+      cron:
+        type: string
+      startingDeadlineSeconds:
+        description: |-
+          StartingDeadlineSeconds is how late a firing may still start: 60 to
+          86400, 300 when omitted.
+        type: integer
+      timeZone:
+        description: TimeZone is an IANA name; empty means UTC.
+        type: string
     type: object
   resource.SecretReference:
     properties:
@@ -1539,6 +1696,7 @@ definitions:
     type: object
   resource.TargetState:
     enum:
+    - Lost
     - Pending
     - Running
     - Succeeded
@@ -1546,9 +1704,9 @@ definitions:
     - TimedOut
     - Cancelled
     - Interrupted
-    - Lost
     type: string
     x-enum-varnames:
+    - TargetLost
     - TargetPending
     - TargetRunning
     - TargetSucceeded
@@ -1556,7 +1714,6 @@ definitions:
     - TargetTimedOut
     - TargetCancelled
     - TargetInterrupted
-    - TargetLost
   secret.RewrapCounts:
     properties:
       remaining:
@@ -3727,6 +3884,312 @@ paths:
       security:
       - BearerAuth: []
       summary: Preview the hosts a target rule selects
+      tags:
+      - Managed
+  /api/v1/managed/schedules:
+    get:
+      description: Arguments and capability input are hidden without runs:execute.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_Schedule'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List schedules
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: 'A timetable for a run or capability (ADR-073), stored enabled;
+        it runs as the caller. Nothing fires yet: firing is not implemented. A rule
+        needs maxTargets, and confirmEnvironment must name every protected environment
+        the targets are in.'
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.scheduleRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.Schedule'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Create a schedule
+      tags:
+      - Managed
+  /api/v1/managed/schedules/{id}:
+    delete:
+      parameters:
+      - description: Schedule ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Expected revision
+        in: query
+        name: revision
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Delete a schedule
+      tags:
+      - Managed
+    get:
+      parameters:
+      - description: Schedule ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Schedule'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a schedule
+      tags:
+      - Managed
+    put:
+      consumes:
+      - application/json
+      description: The name is immutable and the caller becomes the principal. A disabled
+        schedule stays disabled. A stale expectedRevision is refused with 409.
+      parameters:
+      - description: Schedule ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.scheduleUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Schedule'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Replace a schedule definition
+      tags:
+      - Managed
+  /api/v1/managed/schedules/{id}/disable:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Schedule ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.scheduleDisableRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Schedule'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Disable a schedule
+      tags:
+      - Managed
+  /api/v1/managed/schedules/{id}/enable:
+    post:
+      consumes:
+      - application/json
+      description: The caller becomes the principal, the definition is checked again
+        and confirmEnvironment replaces the standing confirmation. The next firing
+        is the first after now.
+      parameters:
+      - description: Schedule ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.scheduleEnableRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Schedule'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Enable a schedule
       tags:
       - Managed
   /api/v1/me:

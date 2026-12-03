@@ -1,6 +1,6 @@
 # ADR-073: Scheduled runs
 
-**Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 32.2). Nothing here is implemented yet.
+**Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 32.2). Implemented so far: the schedule resource, its API, authorization, audit and migration (§1, §2, §4 checks on write, §5 permissions, roadmap 32.3). Nothing fires yet. Details settled there: enabling checks the definition again and replaces the standing confirmation with the one in the request; the audit checksum leaves out arguments and capability input, which could be guessed from a hash; `time/tzdata` is Go's fallback, so a system time zone database, where present, takes precedence over the built-in one.
 **Date:** 2026-12-03
 **Extends:** ADR-004 (command execution), ADR-011 (Operations), ADR-048 (leases), ADR-066 (approval), ADR-071 (groups), ADR-072 (retry)
 

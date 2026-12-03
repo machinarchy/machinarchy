@@ -30,6 +30,12 @@ var sealedColumns = []sealedColumn{
 		count:  `SELECT COUNT(*) FROM operations WHERE %s`,
 	},
 	{
+		name:   columnSchedule,
+		query:  `SELECT workspace_id, id, '', definition_sealed FROM schedules WHERE %s LIMIT ?`,
+		update: `UPDATE schedules SET definition_sealed = ? WHERE workspace_id = ? AND id = ? AND definition_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM schedules WHERE %s`,
+	},
+	{
 		name: columnOutput,
 		query: `SELECT o.workspace_id, t.operation_id, t.host_id, t.output FROM operation_targets t
 			JOIN operations o ON o.id = t.operation_id WHERE %s LIMIT ?`,
@@ -44,6 +50,10 @@ var sealedColumns = []sealedColumn{
 		count:  `SELECT COUNT(*) FROM operation_targets t WHERE %s`,
 	},
 }
+
+// sealedValueColumns names each column as its queries refer to it.
+var sealedValueColumns = map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed",
+	columnSchedule: "definition_sealed", columnOutput: "t.output", columnLive: "t.live"}
 
 // rewrapPredicate selects values to move off oldKeyID: those sealed under it
 // (any spelling) and every value written before Phase 16.
@@ -76,7 +86,7 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 		return 0, 0, fmt.Errorf("rewrap Operation data: a key ID and a batch size of 1..256 are required")
 	}
 	for _, col := range sealedColumns {
-		valueColumn := map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed", columnOutput: "t.output", columnLive: "t.live"}[col.name]
+		valueColumn := sealedValueColumns[col.name]
 		where, args, err := rewrapPredicate(valueColumn, oldKeyID)
 		if err != nil {
 			return 0, 0, err
@@ -111,7 +121,7 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 				continue
 			}
 			args := []any{next}
-			if col.name == columnSpec || col.name == columnRequest {
+			if col.name == columnSpec || col.name == columnRequest || col.name == columnSchedule {
 				args = append(args, c.workspaceID, c.operationID, c.old)
 			} else {
 				args = append(args, c.operationID, c.hostID, c.old)
@@ -130,7 +140,7 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 		}
 	}
 	for _, col := range sealedColumns {
-		valueColumn := map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed", columnOutput: "t.output", columnLive: "t.live"}[col.name]
+		valueColumn := sealedValueColumns[col.name]
 		where, args, err := rewrapPredicate(valueColumn, oldKeyID)
 		if err != nil {
 			return 0, 0, err

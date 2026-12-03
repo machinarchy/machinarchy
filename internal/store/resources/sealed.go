@@ -65,6 +65,8 @@ const (
 	columnLive   = "live"
 	// columnRequest is the submit request an idempotency key stands for.
 	columnRequest = "request"
+	// columnSchedule is a schedule's definition.
+	columnSchedule = "schedule"
 )
 
 // dataAAD binds a value to where it is stored.

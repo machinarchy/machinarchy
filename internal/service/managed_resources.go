@@ -36,6 +36,7 @@ type ManagedResourceService struct {
 	facts        resource.HostFactsRepository    // nil when the store keeps none
 	packages     resource.HostPackagesRepository // nil when the store keeps none
 	groups       resource.HostGroupRepository    // nil when the store keeps none
+	schedules    resource.ScheduleRepository     // nil when the store keeps none
 }
 
 type SecretReferenceReader interface {
@@ -52,6 +53,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.facts, _ = hosts.(resource.HostFactsRepository)
 	service.packages, _ = hosts.(resource.HostPackagesRepository)
 	service.groups, _ = hosts.(resource.HostGroupRepository)
+	service.schedules, _ = operations.(resource.ScheduleRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}
@@ -362,12 +364,7 @@ func (s *ManagedResourceService) SubmitCapability(ctx context.Context, principal
 	if capability.TimeoutSeconds == 0 {
 		capability.TimeoutSeconds = resource.DefaultCapabilityTimeoutSecs
 	}
-	connectors := []resource.ConnectorKind{resource.ConnectorAgent}
-	// system.facts also runs on SSH hosts, through the built-in collector.
-	if capability.Name == agentv1.CapabilitySystemFacts {
-		connectors = append(connectors, resource.ConnectorSSH)
-	}
-	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, connectors...)
+	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, capabilityConnectors(capability.Name)...)
 	if err != nil {
 		return nil, err
 	}
@@ -385,6 +382,16 @@ func (s *ManagedResourceService) SubmitCapability(ctx context.Context, principal
 		return nil, err
 	}
 	return operation, nil
+}
+
+// capabilityConnectors are the connectors a capability runs on, the agent
+// first so that a refusal speaks of agents.
+func capabilityConnectors(name string) []resource.ConnectorKind {
+	// system.facts also runs on SSH hosts, through the built-in collector.
+	if name == agentv1.CapabilitySystemFacts {
+		return []resource.ConnectorKind{resource.ConnectorAgent, resource.ConnectorSSH}
+	}
+	return []resource.ConnectorKind{resource.ConnectorAgent}
 }
 
 // operationTargets snapshots the hosts and their current Access Profile

@@ -1094,6 +1094,10 @@ operation workers stays on that run, up to 4 waits of at most 5
 minutes plus 5 timeouts of at most 15 minutes. A restart ends the run as
 `Interrupted`; it is never resumed (ADR-072 §3).
 
+**Schedules (migration 000010).** The migration adds the schedules table and two
+Operation columns; older builds refuse the upgraded database. Schedules can be
+stored but do not fire yet (ADR-073).
+
 **Upgrade every replica before using host groups.** Migration 000007 adds them,
 and a replica from before it ignores `groups` in requests. The CLI refuses a
 preview that does not echo the groups, and a submission that reaches an older
