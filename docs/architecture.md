@@ -40,7 +40,7 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 
 ## Persistence
 
-- One schema baseline per dialect (`store/migrations/*/000001_baseline.up.sql`), followed by additive migrations. A database that records a version the build does not ship (built before the baseline, or by a newer release) is refused.
+- One schema baseline file per dialect (`store/migrations/*/000011_baseline.up.sql`). During development a schema change edits it and raises its version number (ADR-055); a database that records any other version is refused and must be recreated.
 - `managed_host_facts` keeps the latest facts of each host from a `system.facts` run: reported by its agent, or, on SSH hosts, read by the built-in collector (`internal/hostaccess/collector`; ADR-057 amendment) (a JSON document, so new fields need no migration; its lists are bounded on ingest). They are observations apart from the Host resource: never desired state, and removed with the Host.
 - `managed_host_fact_history` keeps the changes of those facts, written in the same transaction, at most 100 entries per host; `MACHINARCHY_FACTS_HISTORY_RETENTION` prunes by age (`internal/factshistory`). It is not used by selectors.
 - `managed_host_inventories` and `managed_host_packages` keep the latest package inventory of an agent host from `system.packages` (ADR-070): one header and one row per package, replaced in one transaction, no history. `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` runs the same sweep as below for it; `operations.capability` tells the two sweeps' earlier runs apart.

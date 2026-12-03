@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-04 — Migrations folded into one baseline (owner decision)
+
+- **Changed:** migrations 000001–000010 are one file per dialect, `000011_baseline.up.sql`. Schema changes go into the baseline while in development, raising its version number (ADR-055 amendment).
+- **Breaking:** databases from release 0.2.7 or earlier are refused and must be recreated; there is no in-place upgrade.
+- **Why number 11:** the migrator tracks version numbers only, so an older database recorded as version 1 would otherwise be accepted with tables missing.
+- **Tests:** the baseline-upgrade test is removed with the upgrade path; the refusal test now covers a database at version 1.
+- **Docs:** `docs/operations.md` (upgrades), `docs/architecture.md`, `docs/SECURITY.md`, ADR-055.
+- **Checks run:** old and new schema compared (SQLite objects and normalized SQL: no differences; PostgreSQL 16 `pg_dump`: identical); `make fmt`; `go vet ./...`; `golangci-lint run ./...`; `go test -race -count=1 ./...`; `go test -race ./internal/store/...` on PostgreSQL 15. HA scenarios, CI, `gosec`, `govulncheck` not run.
+
 ## 2026-12-04 — Per-kind lister and resync lease in the engine (Phase 40.1)
 
 - **Changed:** `controlmanager.Controller` gains `List`, the resync lister; the engine scans each registered kind through it, on its own timer, under its own resync lease. `HostController` lists Hosts; `Dependencies.Hosts` is removed. The lease row uses `domain.DefaultWorkspaceID` instead of a literal `1` (a lease must name an existing workspace); the scan itself covers every workspace.

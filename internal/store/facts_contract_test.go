@@ -202,39 +202,3 @@ func testHostFactsHistory(t *testing.T, f *fixture) {
 		t.Fatalf("history after Host deletion = %v", got)
 	}
 }
-
-// A database that has only the baseline gains the later migrations and keeps
-// its data.
-func testBaselineUpgrade(t *testing.T, f *fixture) {
-	ctx := context.Background()
-	host, err := resource.NewHost(1, 0, "kept", nil, resource.HostSpec{}, time.Now())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
-		t.Fatal(err)
-	}
-	for _, statement := range []string{`DROP INDEX operations_schedule_firing`, `ALTER TABLE operations DROP COLUMN schedule_id`, `ALTER TABLE operations DROP COLUMN scheduled_for`, `DROP TABLE schedules`, `ALTER TABLE operation_targets DROP COLUMN attempts`, `DROP INDEX operations_idempotency_key`, `ALTER TABLE operations DROP COLUMN idempotency_key`, `ALTER TABLE operations DROP COLUMN request_sealed`, `DROP TABLE host_group_includes`, `DROP TABLE host_groups`, `DROP TABLE managed_host_packages`, `DROP TABLE managed_host_inventories`, `ALTER TABLE operations DROP COLUMN capability`, `DROP TABLE managed_host_facts`, `DROP TABLE managed_host_fact_history`, `ALTER TABLE agents DROP COLUMN client_cert`, `ALTER TABLE operation_agent_commands DROP COLUMN binding_ns`, `DELETE FROM schema_migrations WHERE version > 1`} {
-		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
-			t.Fatalf("%s: %v", statement, err)
-		}
-	}
-	if err := f.stores.Close(); err != nil {
-		t.Fatal(err)
-	}
-	f.open(t)
-	if _, err := f.stores.ResourceHosts.GetHost(ctx, 1, host.Metadata.ID); err != nil {
-		t.Fatalf("Host after upgrade: %v", err)
-	}
-	repository := f.stores.Operations.(resource.HostFactsRepository)
-	if err := repository.SaveHostFacts(ctx, resource.HostFacts{WorkspaceID: 1, HostID: host.Metadata.ID, CollectedAt: time.Now().UTC(),
-		OSPlatform: "linux", Architecture: "arm64", LogicalCPUs: 1}); err != nil {
-		t.Fatalf("save facts after upgrade: %v", err)
-	}
-	if err := f.stores.ResourceHosts.(resource.HostGroupRepository).CreateHostGroup(ctx, newGroup(t, 1, "after-upgrade"), nil); err != nil {
-		t.Fatalf("create group after upgrade: %v", err)
-	}
-	if count := countMigrations(t, f); count != 10 {
-		t.Fatalf("applied migrations = %d, want 10", count)
-	}
-}

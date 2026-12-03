@@ -215,7 +215,6 @@ var contractTests = []struct {
 	{"API tokens", testAPITokens},
 	{"migrations are idempotent", testMigrationsIdempotent},
 	{"host package inventory is replaced whole", testHostPackages},
-	{"baseline database upgrades", testBaselineUpgrade},
 	{"agents", testAgents},
 	{"host groups", testHostGroups},
 	{"concurrent host group writes form no cycle", testHostGroupCycleRace},
@@ -535,8 +534,8 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	f.member(t, "alice", domain.RoleOwner)
 	before := countMigrations(t, f)
-	if before != 10 {
-		t.Fatalf("applied migrations = %d, want 10", before)
+	if before != 1 {
+		t.Fatalf("applied migrations = %d, want the one baseline", before)
 	}
 	if err := f.stores.Close(); err != nil {
 		t.Fatal(err)

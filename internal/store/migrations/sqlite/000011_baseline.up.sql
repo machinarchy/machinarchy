@@ -1,11 +1,8 @@
--- Machinarchy baseline schema (squashed during development; last squash
--- 2026-12-02, folding in the former migrations 2-8).
+-- Machinarchy baseline schema: the whole current schema, in one file.
 --
--- It contains the whole current schema: accounts and sessions, the managed
--- resource model (hosts, labels, Operations and their targets, agent commands),
--- agents and their enrolment, signing keys, secrets and the runtime
--- configuration. A database created by an earlier development schema must be
--- recreated: the migrator refuses to run against it.
+-- During development a schema change edits this file and raises the version
+-- number in its name (ADR-055). A database at any other version is refused and
+-- must be recreated; raising the number is what makes that refusal happen.
 --
 -- Every timestamp is RFC 3339 text in UTC, identical in both dialects.
 
@@ -198,7 +195,17 @@ CREATE TABLE operations (
     conditions TEXT NOT NULL DEFAULT '[]',
     created_at TEXT NOT NULL,
     started_at TEXT,
-    finished_at TEXT
+    finished_at TEXT,
+    -- The capability of a capability operation, so each system refresh finds its
+    -- own earlier operations.
+    capability TEXT NOT NULL DEFAULT '',
+    -- Idempotency keys on submit (ADR-072 §1). The fingerprint of the request is
+    -- sealed like other Operation data. The key lives as long as its Operation.
+    idempotency_key TEXT NOT NULL DEFAULT '',
+    request_sealed TEXT NOT NULL DEFAULT '',
+    -- The schedule that created the Operation and the time it was due.
+    schedule_id TEXT NOT NULL DEFAULT '',
+    scheduled_for TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX idx_operations_workspace_created ON operations(workspace_id, created_at DESC, id DESC);
 CREATE INDEX idx_operations_state_created ON operations(state, created_at, id);
@@ -230,6 +237,8 @@ CREATE TABLE operation_targets (
     launch TEXT NOT NULL DEFAULT '',
     live TEXT NOT NULL DEFAULT '',
     output_expired INTEGER NOT NULL DEFAULT 0 CHECK (output_expired IN (0, 1)),
+    -- Attempts of a run marked with retry (ADR-072 §3); 0 for other runs.
+    attempts INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (operation_id, host_id)
 );
 CREATE INDEX idx_operation_targets_host ON operation_targets(host_id, operation_id);
@@ -429,7 +438,10 @@ CREATE TABLE agents (
     lease_expires_at TEXT NOT NULL,
     registered_at TEXT NOT NULL,
     last_seen_at TEXT NOT NULL,
-    revoked_at TEXT
+    revoked_at TEXT,
+    -- Whether the agent's last registration or lease renewal presented its TLS
+    -- client certificate (ADR-069).
+    client_cert BOOLEAN NOT NULL DEFAULT FALSE
 );
 CREATE INDEX idx_agents_workspace ON agents(workspace_id, id);
 
@@ -528,7 +540,10 @@ CREATE TABLE operation_agent_commands (
     expires_at_ns INTEGER NOT NULL,
     -- When a target with no terminal result becomes Lost (request rows only).
     result_due_at_ns INTEGER NOT NULL DEFAULT 0,
-    published_at_ns INTEGER NOT NULL DEFAULT 0
+    published_at_ns INTEGER NOT NULL DEFAULT 0,
+    -- The host binding a capability command was issued under: the binding's
+    -- creation time. 0 means a command without an epoch (ADR-069).
+    binding_ns BIGINT NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_operation_agent_commands_due ON operation_agent_commands(state, next_attempt_at_ns);
 CREATE INDEX idx_operation_agent_commands_target ON operation_agent_commands(operation_id, host_id);
@@ -546,3 +561,99 @@ CREATE TABLE managed_host_labels (
     PRIMARY KEY (host_id, label_key)
 );
 CREATE INDEX idx_managed_host_labels_lookup ON managed_host_labels(workspace_id, label_key, label_value, host_id);
+
+-- The latest facts each managed host reported about itself: observations,
+-- never desired state. collected_at_ns is Unix nanoseconds; facts is JSON.
+CREATE TABLE managed_host_facts (
+    host_id TEXT PRIMARY KEY REFERENCES managed_hosts(id) ON DELETE CASCADE,
+    workspace_id INTEGER NOT NULL,
+    collected_at_ns INTEGER NOT NULL,
+    facts TEXT NOT NULL
+);
+
+-- The changes of each managed host's reported facts, bounded per host. An entry
+-- is added only when the fingerprint differs from the host's newest one.
+CREATE TABLE managed_host_fact_history (
+    host_id TEXT NOT NULL REFERENCES managed_hosts(id) ON DELETE CASCADE,
+    workspace_id INTEGER NOT NULL,
+    collected_at_ns INTEGER NOT NULL,
+    fingerprint TEXT NOT NULL,
+    facts TEXT NOT NULL,
+    PRIMARY KEY (host_id, collected_at_ns)
+);
+
+CREATE INDEX managed_host_fact_history_age ON managed_host_fact_history (collected_at_ns);
+
+-- The latest package inventory each agent host reported: a header per host and
+-- one row per package, replaced as a whole. There is no package history.
+CREATE TABLE managed_host_inventories (
+    host_id TEXT PRIMARY KEY REFERENCES managed_hosts(id) ON DELETE CASCADE,
+    workspace_id INTEGER NOT NULL,
+    collected_at_ns INTEGER NOT NULL,
+    manager TEXT NOT NULL,
+    truncated INTEGER NOT NULL CHECK (truncated IN (0, 1))
+);
+
+CREATE TABLE managed_host_packages (
+    host_id TEXT NOT NULL REFERENCES managed_host_inventories(host_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    version TEXT NOT NULL,
+    architecture TEXT NOT NULL,
+    PRIMARY KEY (host_id, name, version, architecture)
+);
+
+-- Named host groups (ADR-071): a saved selector and the groups it includes.
+-- Membership is computed at resolution and not stored.
+CREATE TABLE host_groups (
+    id TEXT PRIMARY KEY,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    selector TEXT NOT NULL DEFAULT '',
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    created_by INTEGER NOT NULL,
+    UNIQUE (workspace_id, name),
+    UNIQUE (workspace_id, id)
+);
+
+-- Both ends are in one workspace; an included group cannot be deleted.
+CREATE TABLE host_group_includes (
+    workspace_id INTEGER NOT NULL,
+    group_id TEXT NOT NULL,
+    included_id TEXT NOT NULL,
+    PRIMARY KEY (group_id, included_id),
+    FOREIGN KEY (workspace_id, group_id) REFERENCES host_groups(workspace_id, id) ON DELETE CASCADE,
+    FOREIGN KEY (workspace_id, included_id) REFERENCES host_groups(workspace_id, id),
+    CHECK (group_id <> included_id)
+);
+
+CREATE INDEX host_group_includes_included ON host_group_includes (workspace_id, included_id);
+
+CREATE UNIQUE INDEX operations_idempotency_key ON operations (workspace_id, actor_user_id, idempotency_key) WHERE idempotency_key <> '';
+
+-- Scheduled runs (ADR-073). The definition is sealed: arguments may hold a
+-- secret. An Operation a schedule created names it and the time it was due;
+-- the unique index allows one Operation per scheduled time.
+CREATE TABLE schedules (
+    id TEXT PRIMARY KEY,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id),
+    name TEXT NOT NULL,
+    definition_sealed TEXT NOT NULL,
+    enabled INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    runs_as_user_id INTEGER NOT NULL,
+    runs_as_token_id INTEGER NOT NULL DEFAULT 0,
+    next_fire_at TEXT,
+    suspended_reason TEXT NOT NULL DEFAULT '',
+    last_firing TEXT NOT NULL DEFAULT '',
+    revision INTEGER NOT NULL CHECK (revision > 0),
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    created_by INTEGER NOT NULL,
+    UNIQUE (workspace_id, name)
+);
+
+CREATE INDEX schedules_due ON schedules (next_fire_at) WHERE next_fire_at IS NOT NULL;
+
+CREATE UNIQUE INDEX operations_schedule_firing ON operations (workspace_id, schedule_id, scheduled_for) WHERE schedule_id <> '';

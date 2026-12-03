@@ -444,9 +444,7 @@ A command is tied to the host binding it was issued under (ADR-069). Enrolling
 again for the host, even with the same agent key, starts a new binding, so the
 outcome of outstanding work is reported as unknown. A command that was already
 published can still **run** on a replaced machine until it expires; only its
-result is refused. Revoke a replaced agent. Commands written before the upgrade
-that added this are not checked. The upgrade adds a database migration, so
-older builds refuse the upgraded database.
+result is refused. Revoke a replaced agent.
 
 An agent host's `Ready` condition reports `AgentConnected`,
 `AgentDisconnected`, `AgentNotEnrolled` or `AgentGatewayDisabled`.
@@ -1087,19 +1085,16 @@ No label carries a host, user, account, workspace, token, command, address or er
 
 ## Upgrades and schema
 
-The schema is one baseline per dialect (`internal/store/migrations`) followed
-by additive migrations, applied at startup. The baseline was last squashed on
-2026-12-02 (the former migrations 2-8 were folded in), so a database created by
-an earlier build records versions this build does not ship: the process refuses
-it (`ErrIncompatibleSchema`) and it must be recreated (delete the SQLite file,
-or drop and recreate the PostgreSQL database). A database at the baseline is
-upgraded in place.
-
-Migration 2 adds the `managed_host_facts` table, and migration 5 adds
-`managed_host_fact_history`. There is no downgrade: a build without a
-migration refuses the upgraded database, and replicas of the older
-build cannot restart against it, so upgrade all replicas together. Take a
-backup before any upgrade.
+The schema is one baseline file per dialect (`internal/store/migrations`),
+applied at startup. **While the project is in development there are no
+in-place upgrades across a schema change** (ADR-055): a change edits the
+baseline and raises the version number in its name, and the process refuses a
+database at any other version (`ErrIncompatibleSchema`). Such a database must
+be recreated (delete the SQLite file, or drop and recreate the PostgreSQL
+database). The current version is 11, which folded in the former migrations
+2-10, so every database from release 0.2.7 or earlier must be recreated. Back
+it up first if anything in it matters, and stop all old replicas before
+starting the new build.
 
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
 (10 minutes by default), separately from `MACHINARCHY_DATABASE_CONNECT_TIMEOUT`.
@@ -1126,29 +1121,6 @@ most 10,000 hosts.
 one facts read per page of 500 hosts. A selector with only `facts.` or built-in
 requirements therefore reads the whole inventory; add a label requirement to
 narrow it. This path has not been benchmarked.
-
-**Upgrade every replica before relying on idempotency keys.** Migration 000008
-adds them. A replica from before it ignores `Idempotency-Key` and creates a
-second Operation; the CLI warns when a reply does not echo the key (ADR-072).
-
-**Upgrade every replica before relying on retry.** Migration 000009 records the
-attempts. A server or worker from before it runs a marked program once. A host
-that waits for its next attempt keeps its `concurrency` slot and one of the
-operation workers stays on that run, up to 4 waits of at most 5
-minutes plus 5 timeouts of at most 15 minutes. A restart ends the run as
-`Interrupted`; it is never resumed (ADR-072 §3).
-
-**Schedules (migration 000010).** The migration adds the schedules table and two
-Operation columns; older builds refuse the upgraded database. Upgrade every
-replica before creating schedules (see [Scheduled runs](#scheduled-runs)).
-
-**Upgrade every replica before using host groups.** Migration 000007 adds them,
-and a replica from before it ignores `groups` in requests. The CLI refuses a
-preview that does not echo the groups, and a submission that reaches an older
-replica fails with `targets_changed`, but a group-filtered Host list answered by
-an older replica shows every host. An Operation records the Host IDs it was
-submitted with, not the groups that chose them; the audit checksum does not
-reconstruct a past definition.
 
 **Host groups.** A rule or list that names groups reads the workspace's group
 definitions once. A preview then runs one query per distinct selector the
