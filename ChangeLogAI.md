@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-03 — Host Groups API (Phase 30.3)
+
+- **Added (ADR-071 §1, §5–§7):** Host Groups with `/api/v1/managed/groups` (create, list, get by ID or name, replace and delete with a revision), `inventory:read`/`inventory:write`, audit events `host_group.*` in the same transaction, name, selector, include, count, depth and reach bounds, and cycle refusal with writes serialized per workspace.
+- **Migration 000007** (`host_groups`, `host_group_includes`): older builds refuse an upgraded database.
+- **Docs:** regenerated OpenAPI files, `docs/SECURITY.md`, `docs/architecture.md`, ADR-071 status.
+- **Not yet:** rules and the Host list do not resolve groups (30.4); no CLI (30.5); no outbox events (none planned).
+- **Checks run (macOS):** `make fmt vet lint tidy-check vuln api-docs` pass; `go test -race -count=1 ./...` with PostgreSQL 16 required. Its two failures were five missing authorization-matrix entries (added; `internal/bootstrap` rerun passes) and `TestRestoreExercise` (local `pg_dump` is 15; `internal/store/...` passes against PostgreSQL 15). Cycle race test 20 times on SQLite and PostgreSQL 16. Not run: CI, e2e or HA targets beyond `go test ./...` defaults, RabbitMQ, fuzz.
+
 ## 2026-12-03 — Accept ADR-071 (Phase 30.2)
 
 - **Decision:** the owner accepted the named host groups design as proposed; status updated in the ADR and its index. Nothing is implemented yet.

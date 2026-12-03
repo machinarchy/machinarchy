@@ -83,7 +83,10 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/access-profiles":   readers, "GET /api/v1/managed/access-profiles/{id}": readers,
 	"POST /api/v1/managed/access-profiles": ownerOnly, "PUT /api/v1/managed/access-profiles/{id}": ownerOnly,
 	"DELETE /api/v1/managed/access-profiles/{id}": ownerOnly, "POST /api/v1/managed/access-profiles/{id}/rotate-credential": ownerOnly,
-	"GET /api/v1/managed/operations": readers, "GET /api/v1/managed/operations/{id}": readers,
+	"GET /api/v1/managed/groups": readers, "GET /api/v1/managed/groups/{id}": readers,
+	"POST /api/v1/managed/groups": writers, "PUT /api/v1/managed/groups/{id}": writers,
+	"DELETE /api/v1/managed/groups/{id}": writers,
+	"GET /api/v1/managed/operations":     readers, "GET /api/v1/managed/operations/{id}": readers,
 	// Output can carry secrets: only callers allowed to execute runs (AUDIT S-04).
 	"GET /api/v1/managed/operations/{id}/targets/{hostId}/output": writers,
 	"POST /api/v1/managed/operations":                             writers, "POST /api/v1/managed/operations/preview": readers,
@@ -253,6 +256,10 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 	}
 	c.mustJSON(http.MethodPost, "/api/v1/managed/hosts", owner.token, map[string]any{"name": "matrix-host", "labels": map[string]string{"tier": "web"},
 		"spec": map[string]any{"presence": "Managed"}}, http.StatusCreated, &host)
+	var group struct {
+		ID string `json:"id"`
+	}
+	c.mustJSON(http.MethodPost, "/api/v1/managed/groups", owner.token, map[string]any{"name": "matrix-group", "selector": "tier=web"}, http.StatusCreated, &group)
 	// A well-formed ID of an Operation that does not exist: allowed callers
 	// get 404, others must still get 403.
 	missingOperation, err := resource.NewResourceID()
@@ -265,6 +272,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"/api/v1/secrets/{id}":                        secret.ID,
 		"/api/v1/managed/access-profiles/{id}":        profileID,
 		"/api/v1/managed/hosts/{id}":                  host.Metadata.ID,
+		"/api/v1/managed/groups/{id}":                 group.ID,
 		"/api/v1/members/{id}":                        fmt.Sprint(operatorID),
 		"/api/v1/runtime-config/revisions/{revision}": "1",
 	}
@@ -287,6 +295,8 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"PATCH /api/v1/managed/hosts/{id}/labels": map[string]any{"labels": map[string]string{"tier": "web"}},
 		"POST /api/v1/managed/hosts/{id}/trust": map[string]any{"generation": 1,
 			"fingerprints": []string{"SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}},
+		"POST /api/v1/managed/groups":             map[string]any{"name": "matrix-other", "selector": "tier=web"},
+		"PUT /api/v1/managed/groups/{id}":         map[string]any{"expectedRevision": 1, "selector": "tier=web"},
 		"POST /api/v1/managed/operations/preview": map[string]any{"selector": "tier=web"},
 		"POST /api/v1/managed/access-profiles":    map[string]any{"name": "matrix-other", "spec": profileSpec},
 		"POST /api/v1/agents/enrollment-tokens":   map[string]any{},
@@ -346,7 +356,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		method, path := strings.Fields(route)[0], strings.Fields(route)[1]
 		for _, p := range principals {
 			target := resolve(path)
-			if route == "DELETE /api/v1/managed/hosts/{id}" {
+			if route == "DELETE /api/v1/managed/hosts/{id}" || route == "DELETE /api/v1/managed/groups/{id}" {
 				target += "?revision=1"
 			}
 			if route == "DELETE /api/v1/members/{id}" {

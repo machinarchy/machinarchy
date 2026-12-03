@@ -65,6 +65,11 @@ const (
 	// permission, owner, or human-session rule (ADR-040). Deduplicated per
 	// actor, permission, and route; see DeniedAttempt.
 	AuditAuthzDenied = "authz.denied"
+	// Host Group changes (ADR-071); details carry the name, revision and a
+	// checksum of the definition.
+	AuditHostGroupCreated = "host_group.created"
+	AuditHostGroupUpdated = "host_group.updated"
+	AuditHostGroupDeleted = "host_group.deleted"
 	// AuditAccessCredentialRotated records an Access Profile repointed to
 	// another version of its secret (ADR-064); details carry ids and versions only.
 	AuditAccessCredentialRotated = "access.credential_rotated"
@@ -110,6 +115,7 @@ const (
 	AuditTargetEnvironment  = "environment"
 	AuditTargetHost         = "host"
 	AuditTargetResourceHost = "resource_host"
+	AuditTargetHostGroup    = "host_group"
 	AuditTargetAPIToken     = "api_token"
 	AuditTargetRun          = "run"
 	AuditTargetOperation    = "operation"

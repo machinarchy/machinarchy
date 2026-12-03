@@ -218,6 +218,8 @@ var contractTests = []struct {
 	{"host package inventory is replaced whole", testHostPackages},
 	{"baseline database upgrades", testBaselineUpgrade},
 	{"agents", testAgents},
+	{"host groups", testHostGroups},
+	{"concurrent host group writes form no cycle", testHostGroupCycleRace},
 }
 
 func TestStoreContract(t *testing.T) {
@@ -530,8 +532,8 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	f.member(t, "alice", domain.RoleOwner)
 	before := countMigrations(t, f)
-	if before != 6 {
-		t.Fatalf("applied migrations = %d, want 6", before)
+	if before != 7 {
+		t.Fatalf("applied migrations = %d, want 7", before)
 	}
 	if err := f.stores.Close(); err != nil {
 		t.Fatal(err)
