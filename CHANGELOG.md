@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.5](https://github.com/machinarchy/machinarchy/compare/v0.2.4...v0.2.5) (2026-12-03)
+
+
+### Bug Fixes
+
+* **runs:** add idempotency keys, output masking and opt-in retry (31) ([#55](https://github.com/machinarchy/machinarchy/issues/55)) ([619289d](https://github.com/machinarchy/machinarchy/commit/619289d3ac7e2c56939eb52f5b28198ec85285dd))
+
 ## [0.2.4](https://github.com/machinarchy/machinarchy/compare/v0.2.3...v0.2.4) (2026-12-03)
 
 
