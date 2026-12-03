@@ -418,6 +418,10 @@ definitions:
         items:
           type: string
         type: array
+      groups:
+        items:
+          type: string
+        type: array
       include:
         items:
           type: string
@@ -1106,6 +1110,13 @@ definitions:
       excluded:
         items:
           $ref: '#/definitions/resource.Host'
+        type: array
+      groups:
+        description: |-
+          Groups echoes the rule's groups. A client that sends groups requires it:
+          a server that does not resolve them drops the field (ADR-071 §3).
+        items:
+          type: string
         type: array
       hosts:
         items:
@@ -2796,11 +2807,17 @@ paths:
       - Managed
   /api/v1/managed/hosts:
     get:
-      description: Keyset-paginated; filter by selector, environment ID and phase.
+      description: 'Keyset-paginated; filter by selector, one Host Group (narrowed
+        by selector), environment ID and phase. Read the group before filtering by
+        it: a server without group support ignores the parameter.'
       parameters:
       - description: Selector, for example tier=web
         in: query
         name: selector
+        type: string
+      - description: Host Group name or ID
+        in: query
+        name: group
         type: string
       - description: Environment ID
         in: query
@@ -3643,6 +3660,10 @@ paths:
     post:
       consumes:
       - application/json
+      description: 'targets.groups (Host Group names or IDs) selects the union of
+        the groups'' members, narrowed by selector; it cannot be combined with all.
+        The response echoes the applied groups: a client that sends groups must require
+        the echo and submit with expectTargetsHash.'
       parameters:
       - description: Request
         in: body

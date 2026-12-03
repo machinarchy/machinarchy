@@ -170,11 +170,12 @@ func queryTime(c echo.Context, name string, target *time.Time) func() error {
 }
 
 // @Summary List managed hosts
-// @Description Keyset-paginated; filter by selector, environment ID and phase.
+// @Description Keyset-paginated; filter by selector, one Host Group (narrowed by selector), environment ID and phase. Read the group before filtering by it: a server without group support ignores the parameter.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth
 // @Param selector query string false "Selector, for example tier=web"
+// @Param group query string false "Host Group name or ID"
 // @Param environment query int false "Environment ID"
 // @Param phase query string false "Pending, Active or Deleting"
 // @Param cursor query string false "nextCursor of the previous page"
@@ -185,7 +186,7 @@ func queryTime(c echo.Context, name string, target *time.Time) func() error {
 // @Failure 403 {object} httperr.Body
 // @Router /api/v1/managed/hosts [get]
 func (h *Handler) ListHosts(c echo.Context) error {
-	query := service.HostQuery{Selector: c.QueryParam("selector"), Phase: resource.HostPhase(c.QueryParam("phase")),
+	query := service.HostQuery{Selector: c.QueryParam("selector"), Group: c.QueryParam("group"), Phase: resource.HostPhase(c.QueryParam("phase")),
 		After: resource.ID(c.QueryParam("cursor"))}
 	return call(c, http.StatusOK, all(queryInt(c, "environment", &query.EnvironmentID), queryInt(c, "limit", &query.Limit)),
 		func(ctx context.Context, p domain.Principal) (*resource.Page[resource.Host], error) {
@@ -608,6 +609,7 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 }
 
 // @Summary Preview the hosts a target rule selects
+// @Description targets.groups (Host Group names or IDs) selects the union of the groups' members, narrowed by selector; it cannot be combined with all. The response echoes the applied groups: a client that sends groups must require the echo and submit with expectTargetsHash.
 // @Tags Managed
 // @Produce json
 // @Accept json

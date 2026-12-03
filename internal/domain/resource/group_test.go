@@ -103,3 +103,70 @@ func TestResolveGroupIncludes(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandHostGroups(t *testing.T) {
+	id := func(n int) ID { return ID(fmt.Sprintf("00000000-0000-4000-8000-%012d", n)) }
+	define := func(groups map[ID]HostGroup, n int, selector string, includes ...int) {
+		group := HostGroup{ID: id(n), Name: fmt.Sprintf("g%d", n), Selector: selector}
+		for _, included := range includes {
+			group.Includes = append(group.Includes, id(included))
+		}
+		groups[id(n)] = group
+	}
+	expressions := func(selectors []*domain.Selector) string {
+		out := make([]string, len(selectors))
+		for i, selector := range selectors {
+			out[i] = selector.String()
+		}
+		return strings.Join(out, ";")
+	}
+
+	// A diamond: both branches include one leaf, which counts once, as does a
+	// selector two groups share.
+	diamond := map[ID]HostGroup{}
+	define(diamond, 1, "", 2, 3)
+	define(diamond, 2, "role=b", 4)
+	define(diamond, 3, "role=a", 4)
+	define(diamond, 4, "role=a")
+	for _, refs := range [][]string{{"g1"}, {string(id(1))}, {" g3 ", "g2", "g2"}} {
+		got, err := ExpandHostGroups(refs, diamond)
+		if err != nil || expressions(got) != "role=a;role=b" {
+			t.Fatalf("expand %q = %q, %v", refs, expressions(got), err)
+		}
+	}
+
+	cycle := map[ID]HostGroup{}
+	define(cycle, 1, "a", 2)
+	define(cycle, 2, "b", 1)
+	dangling := map[ID]HostGroup{}
+	define(dangling, 1, "a", 2)
+	deep := map[ID]HostGroup{}
+	for n := 1; n <= MaxGroupDepth; n++ {
+		define(deep, n, "a", n+1)
+	}
+	define(deep, MaxGroupDepth+1, "a")
+	wide := map[ID]HostGroup{}
+	refs := []string{}
+	for n := 1; n <= MaxGroupReach+1; n++ {
+		define(wide, n, "a")
+		refs = append(refs, fmt.Sprintf("g%d", n))
+	}
+	broken := map[ID]HostGroup{}
+	define(broken, 1, "==")
+	for name, tc := range map[string]struct {
+		refs   []string
+		groups map[ID]HostGroup
+	}{
+		"unknown name":     {[]string{"g1", "nope"}, diamond},
+		"unknown ID":       {[]string{string(id(99))}, diamond},
+		"stored cycle":     {[]string{"g1"}, cycle},
+		"missing include":  {[]string{"g1"}, dangling},
+		"too deep":         {[]string{"g1"}, deep},
+		"too many reached": {refs, wide},
+		"bad selector":     {[]string{"g1"}, broken},
+	} {
+		if got, err := ExpandHostGroups(tc.refs, tc.groups); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("%s = %q, %v", name, expressions(got), err)
+		}
+	}
+}

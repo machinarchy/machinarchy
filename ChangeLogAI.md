@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-03 — Resolve host groups in preview, run and Host list (Phase 30.4)
+
+- **Added (ADR-071 §2, §3, §7):** `targets.groups` on preview and submit (union of member selectors, narrowed by `selector`, plus `include`, minus `exclude`), the `groups` echo in the preview, and a `group` filter on the Host list. Unknown group, `groups` with `all`, a stored cycle, an exceeded bound, or a facts/package selector the server cannot evaluate are errors.
+- **Changed:** one package read now accepts the names of every reached selector (420, was 20).
+- **Docs:** regenerated OpenAPI files, `docs/api/README.md` (what clients sending `groups` must do), `docs/SECURITY.md` (residual risks), `docs/operations.md` (cost with 20 selectors), ADR-071 status.
+- **Not yet:** no CLI, so its older-server checks do not exist (30.5). Operations record Host IDs only. Facts and package selectors inside groups are not benchmarked.
+- **Checks run (macOS):** `make fmt vet lint tidy-check api-docs` pass; `go test -race -count=1 ./internal/... ./docs/...` with PostgreSQL 16 required, one failure: `TestRestoreExercise` (local `pg_dump` is 15; `internal/store/...` passes against PostgreSQL 15). `BenchmarkGroupSelectors` on SQLite and PostgreSQL 16. Not run: CI, `make vuln smoke`, e2e, HA, RabbitMQ, fuzz.
+
 ## 2026-12-03 — Host Groups API (Phase 30.3)
 
 - **Added (ADR-071 §1, §5–§7):** Host Groups with `/api/v1/managed/groups` (create, list, get by ID or name, replace and delete with a revision), `inventory:read`/`inventory:write`, audit events `host_group.*` in the same transaction, name, selector, include, count, depth and reach bounds, and cycle refusal with writes serialized per workspace.

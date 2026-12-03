@@ -195,3 +195,48 @@ func BenchmarkPackageSelectors(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkGroupSelectors measures a rule that reaches 20 groups with 20
+// distinct selectors (ADR-071): label selectors, one query each, and name
+// wildcards, which no label narrows, in one pass over the inventory.
+//
+//	go test -run '^$' -bench GroupSelectors -benchtime 20x ./internal/service/
+func BenchmarkGroupSelectors(b *testing.B) {
+	engines := []string{store.EngineSQLite}
+	if os.Getenv("MACHINARCHY_TEST_POSTGRES_URL") != "" {
+		engines = append(engines, store.EnginePostgres)
+	}
+	for _, engine := range engines {
+		b.Run(engine, func(b *testing.B) {
+			app := seededInventory(b, engine, 10_000)
+			ctx := context.Background()
+			operator := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOperator}
+			for _, kind := range []struct{ name, format string }{
+				{"labels", "tier=db,zone=z%d"},
+				{"name-wildcards", "name=host-*%02d"},
+			} {
+				var includes []string
+				for i := 1; i < resource.MaxGroupReach; i++ {
+					name := fmt.Sprintf("%s-%02d", kind.name, i)
+					if _, err := app.CreateHostGroup(ctx, operator, name, resource.HostGroupSpec{Selector: fmt.Sprintf(kind.format, i)}); err != nil {
+						b.Fatal(err)
+					}
+					includes = append(includes, name)
+				}
+				if _, err := app.CreateHostGroup(ctx, operator, kind.name,
+					resource.HostGroupSpec{Selector: fmt.Sprintf(kind.format, 0), Includes: includes}); err != nil {
+					b.Fatal(err)
+				}
+				b.Run("preview 20 "+kind.name, func(b *testing.B) {
+					for b.Loop() {
+						set, err := app.PreviewTargets(ctx, operator, domain.TargetRule{Groups: []string{kind.name}})
+						if err != nil || len(set.Matched) == 0 {
+							b.Fatalf("preview: %v", err)
+						}
+						b.ReportMetric(float64(len(set.Matched)), "hosts")
+					}
+				})
+			}
+		})
+	}
+}

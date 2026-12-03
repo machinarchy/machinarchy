@@ -53,3 +53,22 @@ func TestManagedAPIHostGroups(t *testing.T) {
 	f.expect(f.do(operator, http.MethodDelete, allPath+"?revision=1", nil), http.StatusNoContent, "delete")
 	f.expect(f.do(operator, http.MethodDelete, webPath+"?revision=2", nil), http.StatusNoContent, "delete freed group")
 }
+
+func TestManagedAPIHostGroupTargets(t *testing.T) {
+	f := newAPI(t)
+	f.expect(f.do(domain.RoleOperator, http.MethodPost, "/managed/groups", map[string]any{"name": "web", "selector": "tier=web"}),
+		http.StatusCreated, "create")
+
+	preview := f.expect(f.do(domain.RoleReader, http.MethodPost, "/managed/operations/preview",
+		map[string]any{"targets": map[string]any{"groups": []string{"web"}}}), http.StatusOK, "preview")
+	if echo, _ := preview.body["groups"].([]any); len(echo) != 1 || echo[0] != "web" || len(preview.body["hosts"].([]any)) != 2 {
+		t.Fatalf("preview = %s", preview.raw)
+	}
+	f.expect(f.do(domain.RoleReader, http.MethodPost, "/managed/operations/preview",
+		map[string]any{"targets": map[string]any{"groups": []string{"nope"}}}), http.StatusBadRequest, "unknown group")
+	if got := f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts?group=web&selector=name%3Dhost-1", nil),
+		http.StatusOK, "list by group"); len(items(got)) != 1 {
+		t.Fatalf("list = %s", got.raw)
+	}
+	f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/hosts?group=nope", nil), http.StatusBadRequest, "list unknown group")
+}

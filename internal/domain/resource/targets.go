@@ -38,13 +38,15 @@ var hostFactFields = map[string]func(*HostFacts) string{
 // customFactPrefix starts the selector keys that test custom facts.
 const customFactPrefix = domain.FactSelectorPrefix + "custom."
 
-// SelectorPackageNames returns the package names selector tests, sorted and
-// without repeats.
-func SelectorPackageNames(selector *domain.Selector) []string {
+// SelectorPackageNames returns the package names the selectors test, sorted
+// and without repeats. Nil selectors test none.
+func SelectorPackageNames(selectors ...*domain.Selector) []string {
 	var names []string
-	for _, key := range selector.Keys() {
-		if name, ok := strings.CutPrefix(key, domain.PackageSelectorPrefix); ok {
-			names = append(names, name)
+	for _, selector := range selectors {
+		for _, key := range selector.Keys() {
+			if name, ok := strings.CutPrefix(key, domain.PackageSelectorPrefix); ok {
+				names = append(names, name)
+			}
 		}
 	}
 	slices.Sort(names)
@@ -76,9 +78,12 @@ func ValidateHostSelector(selector *domain.Selector) error {
 	return nil
 }
 
-// SelectorUsesFacts reports whether matching selector needs Host facts.
-func SelectorUsesFacts(selector *domain.Selector) bool {
-	return slices.ContainsFunc(selector.Keys(), domain.IsFactSelectorKey)
+// SelectorUsesFacts reports whether matching any of the selectors needs Host
+// facts.
+func SelectorUsesFacts(selectors ...*domain.Selector) bool {
+	return slices.ContainsFunc(selectors, func(selector *domain.Selector) bool {
+		return slices.ContainsFunc(selector.Keys(), domain.IsFactSelectorKey)
+	})
 }
 
 // IsHostBuiltinField reports whether key is a built-in Host selector field or
@@ -144,15 +149,19 @@ type HostTargetSet struct {
 	// TargetsHash identifies the exact Host IDs and generations matched, so a
 	// submission can require that it runs on what was reviewed.
 	TargetsHash string `json:"targetsHash"`
+	// Groups echoes the rule's groups. A client that sends groups requires it:
+	// a server that does not resolve them drops the field (ADR-071 §3).
+	Groups []string `json:"groups,omitempty"`
 }
 
 // ResolveHostTargets applies rule to hosts. Include and Exclude entries are
 // Host IDs or names (names ignore case). environments maps IDs to names for
 // the "environment" field and may be nil. facts holds the facts of the Hosts
 // that have any and may be nil when the selector tests none; packages likewise
-// holds the named packages of the Hosts that have an inventory.
+// holds the named packages of the Hosts that have an inventory. groups holds
+// the selectors that rule.Groups expands to (see ExpandHostGroups).
 func ResolveHostTargets(rule domain.TargetRule, hosts []Host, environments map[int]string, facts map[ID]*HostFacts,
-	packages map[ID]*PackageSelection) (*HostTargetSet, error) {
+	packages map[ID]*PackageSelection, groups ...*domain.Selector) (*HostTargetSet, error) {
 	selector, err := rule.ParsedSelector()
 	if err != nil {
 		return nil, err
@@ -177,12 +186,22 @@ func ResolveHostTargets(rule domain.TargetRule, hosts []Host, environments map[i
 
 	selected := map[int]bool{}
 	for i := range hosts {
-		if rule.All || selector.Matches(hosts[i].SelectorField(environments[hosts[i].Metadata.EnvironmentID], facts[hosts[i].Metadata.ID]),
-			packages[hosts[i].Metadata.ID].Versions) {
+		field := hosts[i].SelectorField(environments[hosts[i].Metadata.EnvironmentID], facts[hosts[i].Metadata.ID])
+		versions := packages[hosts[i].Metadata.ID].Versions
+		matched := rule.All
+		switch {
+		case len(rule.Groups) > 0: // union of the groups, then narrow
+			matched = slices.ContainsFunc(groups, func(group *domain.Selector) bool { return group.Matches(field, versions) }) &&
+				(selector == nil || selector.Matches(field, versions))
+		case !rule.All:
+			matched = selector.Matches(field, versions)
+		}
+		if matched {
 			selected[i] = true
 		}
 	}
-	set := &HostTargetSet{Matched: []Host{}, Excluded: []Host{}, UnknownIncludes: []string{}, UnknownExcludes: []string{}}
+	set := &HostTargetSet{Matched: []Host{}, Excluded: []Host{}, UnknownIncludes: []string{}, UnknownExcludes: []string{},
+		Groups: slices.Clone(rule.Groups)}
 	for _, entry := range rule.Include {
 		if i, ok := lookup(entry); ok {
 			selected[i] = true

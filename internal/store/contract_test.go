@@ -220,6 +220,7 @@ var contractTests = []struct {
 	{"agents", testAgents},
 	{"host groups", testHostGroups},
 	{"concurrent host group writes form no cycle", testHostGroupCycleRace},
+	{"host groups in target rules", testHostGroupTargets},
 }
 
 func TestStoreContract(t *testing.T) {

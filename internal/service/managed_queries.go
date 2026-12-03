@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,9 +27,11 @@ func (s *ManagedResourceService) UseEnvironments(environments EnvironmentNames) 
 type HostQuery struct {
 	Selector      string
 	EnvironmentID int
-	Phase         resource.HostPhase
-	After         resource.ID
-	Limit         int
+	// Group is one Host Group, by name or ID, narrowed by Selector (ADR-071).
+	Group string
+	Phase resource.HostPhase
+	After resource.ID
+	Limit int
 }
 
 func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain.Principal, query HostQuery) (*resource.Page[resource.Host], error) {
@@ -38,7 +41,8 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 	limit := resource.PageLimit(query.Limit)
 	filter := resource.HostListFilter{WorkspaceID: principal.WorkspaceID, EnvironmentID: query.EnvironmentID,
 		Phase: query.Phase, After: query.After, Limit: limit}
-	if strings.TrimSpace(query.Selector) == "" {
+	group := strings.TrimSpace(query.Group)
+	if strings.TrimSpace(query.Selector) == "" && group == "" {
 		hosts, err := s.hosts.ListHosts(ctx, filter)
 		if err != nil {
 			return nil, err
@@ -50,13 +54,23 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 		return page, nil
 	}
 
-	selector, err := domain.ParseSelector(query.Selector)
-	if err != nil {
-		return nil, err
+	var selector *domain.Selector
+	var err error
+	if strings.TrimSpace(query.Selector) != "" {
+		if selector, err = domain.ParseSelector(query.Selector); err != nil {
+			return nil, err
+		}
+		if err := s.checkHostSelector(selector); err != nil {
+			return nil, err
+		}
 	}
-	if err := s.checkHostSelector(selector); err != nil {
-		return nil, err
+	var members []*domain.Selector
+	if group != "" {
+		if members, err = s.groupSelectors(ctx, principal.WorkspaceID, []string{group}); err != nil {
+			return nil, err
+		}
 	}
+	selectors := append([]*domain.Selector{selector}, members...)
 	environments, err := s.environmentNames(ctx, principal.WorkspaceID)
 	if err != nil {
 		return nil, err
@@ -66,6 +80,9 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 	// exact. Without label requirements this reads the inventory in pages
 	// until the page is full, bounded by the request's deadline.
 	filter.Labels = selector.LabelConstraints(resource.IsHostBuiltinField)
+	if len(members) == 1 { // with several, no one member's labels bind them all
+		filter.Labels = append(filter.Labels, members[0].LabelConstraints(resource.IsHostBuiltinField)...)
+	}
 	filter.Limit = resource.MaxPageSize
 	page := &resource.Page[resource.Host]{Items: []resource.Host{}}
 	for {
@@ -73,18 +90,20 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 		if err != nil {
 			return nil, err
 		}
-		facts, err := s.selectorFacts(ctx, principal.WorkspaceID, selector, batch)
+		facts, err := s.selectorFacts(ctx, principal.WorkspaceID, batch, selectors...)
 		if err != nil {
 			return nil, err
 		}
-		packages, err := s.selectorPackages(ctx, principal.WorkspaceID, selector, batch)
+		packages, err := s.selectorPackages(ctx, principal.WorkspaceID, batch, selectors...)
 		if err != nil {
 			return nil, err
 		}
 		for i := range batch {
 			filter.After = batch[i].Metadata.ID
-			if selector.Matches(batch[i].SelectorField(environments[batch[i].Metadata.EnvironmentID], facts[batch[i].Metadata.ID]),
-				packages[batch[i].Metadata.ID].Versions) {
+			field := batch[i].SelectorField(environments[batch[i].Metadata.EnvironmentID], facts[batch[i].Metadata.ID])
+			versions := packages[batch[i].Metadata.ID].Versions
+			matches := func(s *domain.Selector) bool { return s.Matches(field, versions) }
+			if (group == "" || slices.ContainsFunc(members, matches)) && (selector == nil || matches(selector)) {
 				page.Items = append(page.Items, batch[i])
 				if len(page.Items) == limit {
 					page.NextCursor = string(filter.After)
@@ -215,9 +234,17 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 	if err := s.checkHostSelector(selector); err != nil {
 		return nil, err
 	}
+	var members []*domain.Selector
+	if len(rule.Groups) > 0 {
+		if members, err = s.groupSelectors(ctx, workspaceID, rule.Groups); err != nil {
+			return nil, err
+		}
+	}
+	selectors := append([]*domain.Selector{selector}, members...)
 	// Load only the candidates: every Host for an explicit "all", Hosts that
-	// pass the selector's label constraints (A-12), and the Hosts named in
-	// include and exclude. ResolveHostTargets then applies the rule exactly.
+	// pass the label constraints (A-12) of the selector or of a group's, and
+	// the Hosts named in include and exclude. ResolveHostTargets then applies
+	// the rule exactly.
 	environments, err := s.environmentNames(ctx, workspaceID)
 	if err != nil {
 		return nil, err
@@ -234,32 +261,34 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 			if err != nil {
 				return err
 			}
-			batchFacts, err := s.selectorFacts(ctx, workspaceID, selector, batch)
+			batchFacts, err := s.selectorFacts(ctx, workspaceID, batch, selectors...)
 			if err != nil {
 				return err
 			}
-			batchPackages, err := s.selectorPackages(ctx, workspaceID, selector, batch)
+			batchPackages, err := s.selectorPackages(ctx, workspaceID, batch, selectors...)
 			if err != nil {
 				return err
 			}
 			for i := range batch {
-				// Every kept Host carries its facts and packages into
-				// ResolveHostTargets.
-				if f := batchFacts[batch[i].Metadata.ID]; f != nil {
-					facts[batch[i].Metadata.ID] = f
-				}
-				if p := batchPackages[batch[i].Metadata.ID]; p != nil {
-					packages[batch[i].Metadata.ID] = p
-				}
-				if keep != nil && !keep(&batch[i]) {
-					delete(facts, batch[i].Metadata.ID)
-					delete(packages, batch[i].Metadata.ID)
+				// A Host keeps the facts and packages it was first kept with,
+				// and carries them into ResolveHostTargets.
+				id := batch[i].Metadata.ID
+				if seen[id] {
 					continue
 				}
-				if !seen[batch[i].Metadata.ID] {
-					seen[batch[i].Metadata.ID] = true
-					hosts = append(hosts, batch[i])
+				if f := batchFacts[id]; f != nil {
+					facts[id] = f
 				}
+				if p := batchPackages[id]; p != nil {
+					packages[id] = p
+				}
+				if keep != nil && !keep(&batch[i]) {
+					delete(facts, id)
+					delete(packages, id)
+					continue
+				}
+				seen[id] = true
+				hosts = append(hosts, batch[i])
 			}
 			if len(hosts) > resource.MaxTargetHosts {
 				return fmt.Errorf("%w: the selection covers more than %d hosts; narrow it", domain.ErrInvalidInput, resource.MaxTargetHosts)
@@ -270,14 +299,41 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 			filter.After = batch[len(batch)-1].Metadata.ID
 		}
 	}
+	matches := func(host *resource.Host, selector *domain.Selector) bool {
+		return selector.Matches(host.SelectorField(environments[host.Metadata.EnvironmentID], facts[host.Metadata.ID]),
+			packages[host.Metadata.ID].Versions)
+	}
+	var narrow []domain.LabelConstraint
+	if selector != nil {
+		narrow = selector.LabelConstraints(resource.IsHostBuiltinField)
+	}
 	switch {
 	case rule.All:
 		err = collect(resource.HostListFilter{}, nil)
+	case len(rule.Groups) > 0:
+		// One query per member selector, each narrowed by its own labels: one
+		// selector's labels must not drop another's members. If any has none,
+		// a single pass reads what all of them need.
+		filters := make([]resource.HostListFilter, 0, len(members))
+		for _, member := range members {
+			own := member.LabelConstraints(resource.IsHostBuiltinField)
+			if len(own) == 0 {
+				filters = []resource.HostListFilter{{Labels: narrow}}
+				break
+			}
+			filters = append(filters, resource.HostListFilter{Labels: append(own, narrow...)})
+		}
+		keep := func(host *resource.Host) bool {
+			return slices.ContainsFunc(members, func(member *domain.Selector) bool { return matches(host, member) }) &&
+				(selector == nil || matches(host, selector))
+		}
+		for _, filter := range filters {
+			if err = collect(filter, keep); err != nil {
+				break
+			}
+		}
 	case selector != nil:
-		err = collect(resource.HostListFilter{Labels: selector.LabelConstraints(resource.IsHostBuiltinField)}, func(host *resource.Host) bool {
-			return selector.Matches(host.SelectorField(environments[host.Metadata.EnvironmentID], facts[host.Metadata.ID]),
-				packages[host.Metadata.ID].Versions)
-		})
+		err = collect(resource.HostListFilter{Labels: narrow}, func(host *resource.Host) bool { return matches(host, selector) })
 	}
 	if err != nil {
 		return nil, err
@@ -287,7 +343,34 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 			return nil, err
 		}
 	}
-	return resource.ResolveHostTargets(rule, hosts, environments, facts, packages)
+	return resource.ResolveHostTargets(rule, hosts, environments, facts, packages, members...)
+}
+
+// groupSelectors expands refs against the workspace's group definitions, read
+// in one statement, and refuses a selector this server cannot evaluate.
+func (s *ManagedResourceService) groupSelectors(ctx context.Context, workspaceID int, refs []string) ([]*domain.Selector, error) {
+	if s.groups == nil {
+		return nil, errNoHostGroups
+	}
+	// One page holds every group of a workspace (MaxHostGroups).
+	list, err := s.groups.ListHostGroups(ctx, workspaceID, "", resource.MaxPageSize)
+	if err != nil {
+		return nil, err
+	}
+	groups := make(map[resource.ID]resource.HostGroup, len(list))
+	for _, group := range list {
+		groups[group.ID] = group
+	}
+	selectors, err := resource.ExpandHostGroups(refs, groups)
+	if err != nil {
+		return nil, err
+	}
+	for _, selector := range selectors {
+		if err := s.checkHostSelector(selector); err != nil {
+			return nil, err
+		}
+	}
+	return selectors, nil
 }
 
 // checkHostSelector refuses a selector this server cannot evaluate: without a
@@ -305,9 +388,9 @@ func (s *ManagedResourceService) checkHostSelector(selector *domain.Selector) er
 	return nil
 }
 
-// selectorFacts reads the facts of a page of Hosts when selector tests any.
-func (s *ManagedResourceService) selectorFacts(ctx context.Context, workspaceID int, selector *domain.Selector, hosts []resource.Host) (map[resource.ID]*resource.HostFacts, error) {
-	if !resource.SelectorUsesFacts(selector) {
+// selectorFacts reads the facts of a page of Hosts when a selector tests any.
+func (s *ManagedResourceService) selectorFacts(ctx context.Context, workspaceID int, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.HostFacts, error) {
+	if !resource.SelectorUsesFacts(selectors...) {
 		return nil, nil
 	}
 	ids := make([]resource.ID, len(hosts))
@@ -317,9 +400,10 @@ func (s *ManagedResourceService) selectorFacts(ctx context.Context, workspaceID 
 	return s.facts.ListHostFacts(ctx, workspaceID, ids)
 }
 
-// selectorPackages reads, for a page of Hosts, only the packages selector names.
-func (s *ManagedResourceService) selectorPackages(ctx context.Context, workspaceID int, selector *domain.Selector, hosts []resource.Host) (map[resource.ID]*resource.PackageSelection, error) {
-	names := resource.SelectorPackageNames(selector)
+// selectorPackages reads, for a page of Hosts, only the packages the selectors
+// name.
+func (s *ManagedResourceService) selectorPackages(ctx context.Context, workspaceID int, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.PackageSelection, error) {
+	names := resource.SelectorPackageNames(selectors...)
 	if len(names) == 0 {
 		return nil, nil
 	}

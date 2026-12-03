@@ -14,12 +14,15 @@ import (
 
 // Host Group bounds (ADR-071 §7).
 const (
-	MaxHostGroups       = 200
-	MaxGroupIncludes    = 20
-	MaxGroupDepth       = 5
-	MaxGroupReach       = 20
-	maxGroupName        = 63
-	maxGroupDescription = 512
+	MaxHostGroups    = 200
+	MaxGroupIncludes = 20
+	MaxGroupDepth    = 5
+	MaxGroupReach    = 20
+	// MaxSelectionPackageNames is the most package names one resolution can
+	// test: those of a rule's selector and of every group it reaches.
+	MaxSelectionPackageNames = domain.MaxSelectorRequirements * (MaxGroupReach + 1)
+	maxGroupName             = 63
+	maxGroupDescription      = 512
 )
 
 var (
@@ -210,4 +213,66 @@ func CheckHostGroups(groups map[ID]HostGroup) error {
 		}
 	}
 	return nil
+}
+
+// ExpandHostGroups returns the distinct selectors of the groups named by refs
+// (names or IDs) and of every group they include, ordered by expression. The
+// members of refs are the Hosts any of them matches (ADR-071 §2). groups holds
+// one workspace. An unknown group, a cycle or an exceeded bound is an error.
+func ExpandHostGroups(refs []string, groups map[ID]HostGroup) ([]*domain.Selector, error) {
+	byName := make(map[string]ID, len(groups))
+	for id, group := range groups {
+		byName[group.Name] = id
+	}
+	pending := make([]ID, 0, len(refs))
+	for _, ref := range refs {
+		ref = strings.TrimSpace(ref)
+		id, ok := byName[ref]
+		if parsed, err := ParseResourceID(ref); err == nil {
+			_, ok = groups[parsed]
+			id = parsed
+		}
+		if !ok {
+			return nil, fmt.Errorf("%w: unknown group %q", domain.ErrInvalidInput, truncateRef(ref))
+		}
+		pending = append(pending, id)
+	}
+	reached := map[ID]HostGroup{}
+	for len(pending) > 0 {
+		id := pending[len(pending)-1]
+		pending = pending[:len(pending)-1]
+		if _, seen := reached[id]; seen {
+			continue
+		}
+		group, ok := groups[id]
+		if !ok {
+			return nil, fmt.Errorf("%w: unknown included group", domain.ErrInvalidInput)
+		}
+		reached[id] = group
+		if len(reached) > MaxGroupReach {
+			return nil, fmt.Errorf("%w: the rule reaches more than %d groups", domain.ErrInvalidInput, MaxGroupReach)
+		}
+		pending = append(pending, group.Includes...)
+	}
+	// Stored definitions are checked again, so damaged data cannot loop.
+	if err := CheckHostGroups(reached); err != nil {
+		return nil, err
+	}
+	expressions := make([]string, 0, len(reached))
+	for _, group := range reached {
+		if group.Selector != "" {
+			expressions = append(expressions, group.Selector)
+		}
+	}
+	slices.Sort(expressions)
+	expressions = slices.Compact(expressions)
+	selectors := make([]*domain.Selector, len(expressions))
+	for i, expression := range expressions {
+		selector, err := domain.ParseSelector(expression)
+		if err != nil {
+			return nil, err
+		}
+		selectors[i] = selector
+	}
+	return selectors, nil
 }

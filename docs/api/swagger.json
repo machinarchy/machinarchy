@@ -1758,7 +1758,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Keyset-paginated; filter by selector, environment ID and phase.",
+                "description": "Keyset-paginated; filter by selector, one Host Group (narrowed by selector), environment ID and phase. Read the group before filtering by it: a server without group support ignores the parameter.",
                 "produces": [
                     "application/json"
                 ],
@@ -1771,6 +1771,12 @@
                         "type": "string",
                         "description": "Selector, for example tier=web",
                         "name": "selector",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Host Group name or ID",
+                        "name": "group",
                         "in": "query"
                     },
                     {
@@ -2643,6 +2649,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "targets.groups (Host Group names or IDs) selects the union of the groups' members, narrowed by selector; it cannot be combined with all. The response echoes the applied groups: a client that sends groups must require the echo and submit with expectTargetsHash.",
                 "consumes": [
                     "application/json"
                 ],
@@ -5509,6 +5516,12 @@
                         "type": "string"
                     }
                 },
+                "groups": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "include": {
                     "type": "array",
                     "items": {
@@ -6498,6 +6511,13 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/resource.Host"
+                    }
+                },
+                "groups": {
+                    "description": "Groups echoes the rule's groups. A client that sends groups requires it:\na server that does not resolve them drops the field (ADR-071 §3).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 },
                 "hosts": {
