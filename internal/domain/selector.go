@@ -14,6 +14,8 @@ const (
 	maxSelectorValueLength  = 253
 	// MaxTargetRuleEntries bounds the include and exclude lists of a TargetRule.
 	MaxTargetRuleEntries = 500
+	// MaxRuleGroups bounds the groups named in one TargetRule (ADR-071 §7).
+	MaxRuleGroups = 10
 	// MaxPreviewHosts bounds how many hosts a preview lists in detail.
 	MaxPreviewHosts = 500
 )
@@ -367,16 +369,22 @@ func globMatch(pattern, s string) bool {
 }
 
 // TargetRule describes which hosts an operation applies to. At least one of
-// Selector, Include, or All is required: an empty rule is an error, never "all".
+// Selector, Include, Groups or All is required: an empty rule is an error, never
+// "all".
 //
 // The targets are the hosts matched by Selector (or every host when All is set)
 // plus the hosts named in Include, minus the hosts named in Exclude. Include and
 // Exclude entries are host IDs or names (names ignore case).
+//
+// With Groups (Host Group names or IDs, ADR-071) the start is instead the union
+// of the groups' members, which Selector, when set, narrows. Include and Exclude
+// then apply as above.
 type TargetRule struct {
 	Selector string   `json:"selector,omitempty"`
 	Include  []string `json:"include,omitempty"`
 	Exclude  []string `json:"exclude,omitempty"`
 	All      bool     `json:"all,omitempty"`
+	Groups   []string `json:"groups,omitempty"`
 }
 
 // Validate checks the rule's shape and parses its selector.
@@ -394,12 +402,21 @@ func (r TargetRule) ParsedSelector() (*Selector, error) {
 func (r TargetRule) parse() (*Selector, error) {
 	hasSelector := strings.TrimSpace(r.Selector) != ""
 	switch {
-	case !hasSelector && len(r.Include) == 0 && !r.All:
-		return nil, fmt.Errorf("%w: a target rule needs a selector, an include list, or all=true", ErrInvalidInput)
+	case !hasSelector && len(r.Include) == 0 && len(r.Groups) == 0 && !r.All:
+		return nil, fmt.Errorf("%w: a target rule needs a selector, an include list, groups, or all=true", ErrInvalidInput)
+	case r.All && len(r.Groups) > 0:
+		return nil, fmt.Errorf("%w: all=true cannot be combined with groups", ErrInvalidInput)
+	case len(r.Groups) > MaxRuleGroups:
+		return nil, fmt.Errorf("%w: a target rule names at most %d groups", ErrInvalidInput, MaxRuleGroups)
 	case r.All && (hasSelector || len(r.Include) > 0):
 		return nil, fmt.Errorf("%w: all=true cannot be combined with a selector or an include list", ErrInvalidInput)
 	case len(r.Include) > MaxTargetRuleEntries || len(r.Exclude) > MaxTargetRuleEntries:
 		return nil, fmt.Errorf("%w: include and exclude lists may hold at most %d entries", ErrInvalidInput, MaxTargetRuleEntries)
+	}
+	for _, entry := range r.Groups {
+		if entry = strings.TrimSpace(entry); entry == "" || len(entry) > 255 {
+			return nil, fmt.Errorf("%w: groups entries must be group names or IDs", ErrInvalidInput)
+		}
 	}
 	for _, list := range [][]string{r.Include, r.Exclude} {
 		for _, entry := range list {

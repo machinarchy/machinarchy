@@ -59,7 +59,8 @@ Legend: **Done** = shipped and described in `ROADMAP.md`/ADRs. **Partial** = exi
 | Agent version and capability reporting, revocation, leases | Done | Reported at registration (`internal/agentgateway`); heartbeat leases and revocation (ADR-050) |
 | Run retries, duplicate-request protection | **Missing** | Runs are never retried (deliberately); no idempotency key on submissions |
 | Secret masking in run output | **Missing** | Output is encrypted at rest and can expire (ADR-066) but is not masked (AUDIT S-04) |
-| Scheduled runs, named groups | **Missing** | Only ad-hoc runs and selectors |
+| Named groups | **Done** | Saved selectors and nested groups, API and CLI ([ADR-071](adr/ADR-071-named-host-groups.md)) |
+| Scheduled runs | **Missing** | Only ad-hoc runs |
 | Preview-bound targets and approval | Done | targets hash, `runs:approve` (ADR-066). Agent capability runs are not held for approval |
 | Secrets | Partial | Envelope-encrypted store, version-pinned references, manual rotation (ADR-064). No external secret managers |
 | Audit | Partial | Hash chain, denials, external anchors (ADR-063). Unknown-account logins are logged, not audited |

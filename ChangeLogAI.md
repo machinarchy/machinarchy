@@ -1,5 +1,41 @@
 # ChangeLogAI
 
+## 2026-12-03 — CLI host groups and `run --group` (Phase 30.5)
+
+- **Added (ADR-071 §3, §4):** `hosts groups` (list, show, create, update, delete; `--tagged`, `--include`), `hosts --group`, `run --group` (repeatable, optionally narrowed by tags in `--on`), completion of group names. The CLI refuses a preview that does not echo the groups or has no `targetsHash`, reads a group before filtering the Host list, and refuses empty values and `--group` with Host names or `all`. The active env stays in the rule's selector.
+- **Tests:** CLI, target rule, output schema goldens, fake older server; `scripts/smoke.sh` now creates, nests, lists, previews, runs and deletes groups against a real monolith.
+- **Docs:** `docs/cli/` (commands, user guide, spec 02), `docs/operations.md` (upgrade every replica first), `docs/product-vision.md`, ADR-071 status.
+- **ADR-071 Consequences checked:** OR by including several groups: covered (API and `--include`). Migration 000007, API and optional rule field: covered; a client that skips the §3 checks can still run too widely against an older server: stated in `docs/api/README.md`. Resolution cost: bounded at 20 selectors and measured (`docs/operations.md`); facts and package selectors in groups not benchmarked (limit). Operations record Host IDs, not groups: limit stated in `docs/operations.md`. Scheduled runs: not covered (B9).
+- **Known limit:** with mixed replicas, a group-filtered Host list answered by an older replica shows every Host (read-only).
+- **Checks run (passed):** `make fmt tidy-check vet build lint vuln smoke`; `go test -race -count=1 ./...` with PostgreSQL 16, RabbitMQ 4.1 and e2e required, except `TestRestoreExercise/postgres` (local `pg_dump` 15 cannot dump a 16 server), covered by `go test -race ./internal/store/` on PostgreSQL 15; `make test-ha`; `shellcheck scripts/smoke.sh`.
+- **Not run or not clean:** fuzz targets, benchmarks. `make shellcheck` (not part of CI) fails on `scripts/dev/setup-local.sh` (SC1128, unchanged here).
+
+## 2026-12-03 — Resolve host groups in preview, run and Host list (Phase 30.4)
+
+- **Added (ADR-071 §2, §3, §7):** `targets.groups` on preview and submit (union of member selectors, narrowed by `selector`, plus `include`, minus `exclude`), the `groups` echo in the preview, and a `group` filter on the Host list. Unknown group, `groups` with `all`, a stored cycle, an exceeded bound, or a facts/package selector the server cannot evaluate are errors.
+- **Changed:** one package read now accepts the names of every reached selector (420, was 20).
+- **Docs:** regenerated OpenAPI files, `docs/api/README.md` (what clients sending `groups` must do), `docs/SECURITY.md` (residual risks), `docs/operations.md` (cost with 20 selectors), ADR-071 status.
+- **Not yet:** no CLI, so its older-server checks do not exist (30.5). Operations record Host IDs only. Facts and package selectors inside groups are not benchmarked.
+- **Checks run (macOS):** `make fmt vet lint tidy-check api-docs` pass; `go test -race -count=1 ./internal/... ./docs/...` with PostgreSQL 16 required, one failure: `TestRestoreExercise` (local `pg_dump` is 15; `internal/store/...` passes against PostgreSQL 15). `BenchmarkGroupSelectors` on SQLite and PostgreSQL 16. Not run: CI, `make vuln smoke`, e2e, HA, RabbitMQ, fuzz.
+
+## 2026-12-03 — Host Groups API (Phase 30.3)
+
+- **Added (ADR-071 §1, §5–§7):** Host Groups with `/api/v1/managed/groups` (create, list, get by ID or name, replace and delete with a revision), `inventory:read`/`inventory:write`, audit events `host_group.*` in the same transaction, name, selector, include, count, depth and reach bounds, and cycle refusal with writes serialized per workspace.
+- **Migration 000007** (`host_groups`, `host_group_includes`): older builds refuse an upgraded database.
+- **Docs:** regenerated OpenAPI files, `docs/SECURITY.md`, `docs/architecture.md`, ADR-071 status.
+- **Not yet:** rules and the Host list do not resolve groups (30.4); no CLI (30.5); no outbox events (none planned).
+- **Checks run (macOS):** `make fmt vet lint tidy-check vuln api-docs` pass; `go test -race -count=1 ./...` with PostgreSQL 16 required. Its two failures were five missing authorization-matrix entries (added; `internal/bootstrap` rerun passes) and `TestRestoreExercise` (local `pg_dump` is 15; `internal/store/...` passes against PostgreSQL 15). Cycle race test 20 times on SQLite and PostgreSQL 16. Not run: CI, e2e or HA targets beyond `go test ./...` defaults, RabbitMQ, fuzz.
+
+## 2026-12-03 — Accept ADR-071 (Phase 30.2)
+
+- **Decision:** the owner accepted the named host groups design as proposed; status updated in the ADR and its index. Nothing is implemented yet.
+- **Checks:** `go test ./docs/...` (no test files) and `make fmt`. Docs only.
+
+## 2026-12-03 — Propose named host groups design (Phase 30.1)
+
+- **Proposed, not implemented:** `docs/adr/ADR-071-named-host-groups.md` and its index row: saved selectors with included groups, union membership, a `groups` field on target rules, `run --group`, cycle, delete and size rules, and a guard against older servers ignoring `groups`.
+- **Checks:** `go test ./docs/...` (no test files) and `make fmt`. Docs only; no other tests, security checks or CI.
+
 ## 2026-12-03 — Merge `origin/main` into `ai/p29-more-facts` (Phase 29.7, local part)
 
 - **Merged:** `origin/main` 65b7c7f (#47–#50, release 0.2.2). It brings the SSH cancellation fix, the client-certificate stream test fix and the release files; the branch already had the rest of #47.

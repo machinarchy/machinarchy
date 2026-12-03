@@ -147,6 +147,13 @@ func previewRule(ctx context.Context, client api.Client, rule api.TargetRule) (*
 	if err != nil {
 		return nil, fmt.Errorf("preview the hosts: %w", err)
 	}
+	// A server without group support drops rule.Groups and would select more
+	// than asked (ADR-071 section 3): require the echo, and a hash so that the
+	// submit is bound even if another, older replica handles it.
+	if len(rule.Groups) > 0 && (!slices.Equal(set.Groups, rule.Groups) || set.TargetsHash == "") {
+		return nil, clierr.Newf(clierr.ExitFailure, "upgrade every server replica before using groups",
+			"the server did not apply --group (it may predate host groups). Nothing ran")
+	}
 	if unknown := append(append([]string(nil), set.UnknownIncludes...), set.UnknownExcludes...); len(unknown) > 0 {
 		for i, name := range unknown {
 			unknown[i] = sanitize.Line(name)
@@ -190,6 +197,10 @@ func showPreview(f *cli.Factory, s scope, r *runRequest, set *api.TargetSet, ind
 
 	head := fmt.Sprintf("%s  %s %s: ", s.line(), r.title, plural(len(names), "host"))
 	_, _ = fmt.Fprintf(out, "%s%s\n", head, group.CompressHosts(names, max(width-len([]rune(head)), 24)))
+
+	if len(r.rule.Groups) > 0 {
+		_, _ = fmt.Fprintf(out, "  Groups    %s\n", sanitize.Line(strings.Join(r.rule.Groups, ", ")))
+	}
 
 	switch {
 	case r.run != nil:

@@ -9,7 +9,6 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
-	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqlx"
 )
@@ -119,9 +118,9 @@ func (s *Store) GetHostPackages(ctx context.Context, workspaceID int, hostID res
 
 // ListPackageSelections implements resource.HostPackagesRepository.
 func (s *Store) ListPackageSelections(ctx context.Context, workspaceID int, hostIDs []resource.ID, names []string) (map[resource.ID]*resource.PackageSelection, error) {
-	if len(hostIDs) > resource.MaxPageSize || len(names) > domain.MaxSelectorRequirements {
+	if len(hostIDs) > resource.MaxPageSize || len(names) > resource.MaxSelectionPackageNames {
 		return nil, fmt.Errorf("%w: packages are read for at most %d Hosts and %d names at once",
-			resource.ErrInvalidResource, resource.MaxPageSize, domain.MaxSelectorRequirements)
+			resource.ErrInvalidResource, resource.MaxPageSize, resource.MaxSelectionPackageNames)
 	}
 	found := make(map[resource.ID]*resource.PackageSelection, len(hostIDs))
 	if len(hostIDs) == 0 || len(names) == 0 {

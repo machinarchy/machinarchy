@@ -35,6 +35,7 @@ type ManagedResourceService struct {
 	targetPolicy func() netpolicy.Policy
 	facts        resource.HostFactsRepository    // nil when the store keeps none
 	packages     resource.HostPackagesRepository // nil when the store keeps none
+	groups       resource.HostGroupRepository    // nil when the store keeps none
 }
 
 type SecretReferenceReader interface {
@@ -50,6 +51,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service := &ManagedResourceService{hosts: hosts, profiles: profiles, operations: operations, policy: policy}
 	service.facts, _ = hosts.(resource.HostFactsRepository)
 	service.packages, _ = hosts.(resource.HostPackagesRepository)
+	service.groups, _ = hosts.(resource.HostGroupRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}

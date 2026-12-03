@@ -107,7 +107,7 @@ const target0All = "all"
 // description.
 func completeRunArgs(f *cli.Factory) cobra.CompletionFunc {
 	return func(command *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-		if len(args) > 0 || command.Flags().Changed("on") {
+		if len(args) > 0 || command.Flags().Changed("on") || command.Flags().Changed("group") {
 			return nil, cobra.ShellCompDirectiveNoFileComp
 		}
 		ctx, cancel, client := f.CompletionClient(command)

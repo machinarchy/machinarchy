@@ -234,3 +234,48 @@ func TestFactLabelKeysAreReserved(t *testing.T) {
 		t.Fatalf("remove: %v", err)
 	}
 }
+
+func TestResolveHostTargetsWithGroups(t *testing.T) {
+	hosts := inventory(t)
+	parse := func(expression string) *domain.Selector {
+		selector, err := domain.ParseSelector(expression)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return selector
+	}
+	members := []*domain.Selector{parse("role=web"), parse("role=db")}
+	for name, tc := range map[string]struct {
+		rule     domain.TargetRule
+		members  []*domain.Selector
+		matched  string
+		excluded string
+	}{
+		"union":                {rule: domain.TargetRule{}, members: members, matched: "DB-01,web-01,web-02"},
+		"order has no effect":  {rule: domain.TargetRule{}, members: []*domain.Selector{members[1], members[0]}, matched: "DB-01,web-01,web-02"},
+		"selector narrows":     {rule: domain.TargetRule{Selector: "canary"}, members: members, matched: "web-02"},
+		"include then exclude": {rule: domain.TargetRule{Selector: "canary", Include: []string{"cache-01", "db-01"}, Exclude: []string{"db-01"}}, members: members, matched: "cache-01,web-02", excluded: "DB-01"},
+		"no member selector":   {rule: domain.TargetRule{Selector: "role"}},
+	} {
+		tc.rule.Groups = []string{"g"}
+		set, err := ResolveHostTargets(tc.rule, hosts, nil, nil, nil, tc.members...)
+		if err != nil || names(set.Matched) != tc.matched || names(set.Excluded) != tc.excluded || len(set.Groups) != 1 {
+			t.Errorf("%s: %s / %s, %v", name, names(set.Matched), names(set.Excluded), err)
+		}
+	}
+	// Without groups nothing changes and nothing is echoed.
+	set, err := ResolveHostTargets(domain.TargetRule{Selector: "role=db"}, hosts, nil, nil, nil, members...)
+	if err != nil || names(set.Matched) != "DB-01" || set.Groups != nil {
+		t.Fatalf("rule without groups = %+v, %v", set, err)
+	}
+	for name, rule := range map[string]domain.TargetRule{
+		"with all":     {All: true, Groups: []string{"g"}},
+		"blank entry":  {Groups: []string{" "}},
+		"too many":     {Groups: make([]string, domain.MaxRuleGroups+1)},
+		"exclude only": {Exclude: []string{"web-01"}, Groups: []string{}},
+	} {
+		if err := rule.Validate(); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("%s error = %v", name, err)
+		}
+	}
+}

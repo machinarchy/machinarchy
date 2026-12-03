@@ -1082,3 +1082,23 @@ most 10,000 hosts.
 one facts read per page of 500 hosts. A selector with only `facts.` or built-in
 requirements therefore reads the whole inventory; add a label requirement to
 narrow it. This path has not been benchmarked.
+
+**Upgrade every replica before using host groups.** Migration 000007 adds them,
+and a replica from before it ignores `groups` in requests. The CLI refuses a
+preview that does not echo the groups, and a submission that reaches an older
+replica fails with `targets_changed`, but a group-filtered Host list answered by
+an older replica shows every host. An Operation records the Host IDs it was
+submitted with, not the groups that chose them; the audit checksum does not
+reconstruct a past definition.
+
+**Host groups.** A rule or list that names groups reads the workspace's group
+definitions once. A preview then runs one query per distinct selector the
+groups reach (at most 20), or, if any of them has no label requirement, one
+pass over the inventory that checks all of them. A preview reaching 20 distinct
+selectors over 10,000 hosts took about 53 ms on SQLite and 82 ms on PostgreSQL
+16 with label selectors (500 hosts matched), and 136 ms and 187 ms with name
+wildcards (2,000 matched) (2026-12-03, i7-9750H, local Docker,
+`BenchmarkGroupSelectors`). Facts and package selectors inside groups were not
+benchmarked. A Host list filtered by a group with several selectors reads pages
+of the inventory until the requested page is full, like a selector without
+labels.

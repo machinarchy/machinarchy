@@ -214,7 +214,7 @@ func testBaselineUpgrade(t *testing.T, f *fixture) {
 	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
 		t.Fatal(err)
 	}
-	for _, statement := range []string{`DROP TABLE managed_host_packages`, `DROP TABLE managed_host_inventories`, `ALTER TABLE operations DROP COLUMN capability`, `DROP TABLE managed_host_facts`, `DROP TABLE managed_host_fact_history`, `ALTER TABLE agents DROP COLUMN client_cert`, `ALTER TABLE operation_agent_commands DROP COLUMN binding_ns`, `DELETE FROM schema_migrations WHERE version > 1`} {
+	for _, statement := range []string{`DROP TABLE host_group_includes`, `DROP TABLE host_groups`, `DROP TABLE managed_host_packages`, `DROP TABLE managed_host_inventories`, `ALTER TABLE operations DROP COLUMN capability`, `DROP TABLE managed_host_facts`, `DROP TABLE managed_host_fact_history`, `ALTER TABLE agents DROP COLUMN client_cert`, `ALTER TABLE operation_agent_commands DROP COLUMN binding_ns`, `DELETE FROM schema_migrations WHERE version > 1`} {
 		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
@@ -231,7 +231,10 @@ func testBaselineUpgrade(t *testing.T, f *fixture) {
 		OSPlatform: "linux", Architecture: "arm64", LogicalCPUs: 1}); err != nil {
 		t.Fatalf("save facts after upgrade: %v", err)
 	}
-	if count := countMigrations(t, f); count != 6 {
-		t.Fatalf("applied migrations = %d, want 6", count)
+	if err := f.stores.ResourceHosts.(resource.HostGroupRepository).CreateHostGroup(ctx, newGroup(t, 1, "after-upgrade"), nil); err != nil {
+		t.Fatalf("create group after upgrade: %v", err)
+	}
+	if count := countMigrations(t, f); count != 7 {
+		t.Fatalf("applied migrations = %d, want 7", count)
 	}
 }

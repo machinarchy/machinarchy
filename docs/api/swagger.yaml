@@ -418,6 +418,10 @@ definitions:
         items:
           type: string
         type: array
+      groups:
+        items:
+          type: string
+        type: array
       include:
         items:
           type: string
@@ -473,6 +477,32 @@ definitions:
       code:
         type: string
       error:
+        type: string
+    type: object
+  managedresource.groupRequest:
+    properties:
+      description:
+        type: string
+      includes:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      selector:
+        type: string
+    type: object
+  managedresource.groupUpdateRequest:
+    properties:
+      description:
+        type: string
+      expectedRevision:
+        type: integer
+      includes:
+        items:
+          type: string
+        type: array
+      selector:
         type: string
     type: object
   managedresource.hostBatchRequest:
@@ -941,6 +971,31 @@ definitions:
       rootFs:
         $ref: '#/definitions/resource.Capacity'
     type: object
+  resource.HostGroup:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      description:
+        type: string
+      id:
+        type: string
+      includes:
+        items:
+          type: string
+        type: array
+      name:
+        type: string
+      revision:
+        type: integer
+      selector:
+        type: string
+      updatedAt:
+        type: string
+      workspaceId:
+        type: integer
+    type: object
   resource.HostKeyPolicy:
     enum:
     - ""
@@ -1055,6 +1110,13 @@ definitions:
       excluded:
         items:
           $ref: '#/definitions/resource.Host'
+        type: array
+      groups:
+        description: |-
+          Groups echoes the rule's groups. A client that sends groups requires it:
+          a server that does not resolve them drops the field (ADR-071 §3).
+        items:
+          type: string
         type: array
       hosts:
         items:
@@ -1333,6 +1395,15 @@ definitions:
       nextCursor:
         type: string
     type: object
+  resource.Page-resource_HostGroup:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.HostGroup'
+        type: array
+      nextCursor:
+        type: string
+    type: object
   resource.Page-resource_OperationSummary:
     properties:
       items:
@@ -1440,6 +1511,7 @@ definitions:
     type: object
   resource.TargetState:
     enum:
+    - Lost
     - Pending
     - Running
     - Succeeded
@@ -1447,9 +1519,9 @@ definitions:
     - TimedOut
     - Cancelled
     - Interrupted
-    - Lost
     type: string
     x-enum-varnames:
+    - TargetLost
     - TargetPending
     - TargetRunning
     - TargetSucceeded
@@ -1457,7 +1529,6 @@ definitions:
     - TargetTimedOut
     - TargetCancelled
     - TargetInterrupted
-    - TargetLost
   secret.RewrapCounts:
     properties:
       remaining:
@@ -2530,13 +2601,223 @@ paths:
       summary: Pin an Access Profile to another version of its secret
       tags:
       - Managed
+  /api/v1/managed/groups:
+    get:
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_HostGroup'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List Host Groups
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: A saved selector and/or other groups of the workspace, given by
+        ID or name (ADR-071). A cycle or an exceeded bound is refused.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.groupRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.HostGroup'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Create a Host Group
+      tags:
+      - Managed
+  /api/v1/managed/groups/{id}:
+    delete:
+      description: Refused with 409 while another group includes it or the revision
+        is stale.
+      parameters:
+      - description: Group ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Current revision
+        in: query
+        name: revision
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Delete a Host Group
+      tags:
+      - Managed
+    get:
+      parameters:
+      - description: Group ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.HostGroup'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a Host Group
+      tags:
+      - Managed
+    put:
+      consumes:
+      - application/json
+      description: The name is immutable. A stale expectedRevision is refused with
+        409.
+      parameters:
+      - description: Group ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.groupUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.HostGroup'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Replace a Host Group definition
+      tags:
+      - Managed
   /api/v1/managed/hosts:
     get:
-      description: Keyset-paginated; filter by selector, environment ID and phase.
+      description: 'Keyset-paginated; filter by selector, one Host Group (narrowed
+        by selector), environment ID and phase. Read the group before filtering by
+        it: a server without group support ignores the parameter.'
       parameters:
       - description: Selector, for example tier=web
         in: query
         name: selector
+        type: string
+      - description: Host Group name or ID
+        in: query
+        name: group
         type: string
       - description: Environment ID
         in: query
@@ -3379,6 +3660,10 @@ paths:
     post:
       consumes:
       - application/json
+      description: 'targets.groups (Host Group names or IDs) selects the union of
+        the groups'' members, narrowed by selector; it cannot be combined with all.
+        The response echoes the applied groups: a client that sends groups must require
+        the echo and submit with expectTargetsHash.'
       parameters:
       - description: Request
         in: body

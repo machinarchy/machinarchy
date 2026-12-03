@@ -17,9 +17,11 @@ machinarchy envs | envs add NAME | envs use NAME | envs remove NAME
 machinarchy hosts | hosts add NAME ADDRESS | hosts show NAME | hosts tag NAME TAG... |
                    hosts move NAME --env ENV | hosts trust NAME | hosts enroll NAME |
                    hosts revoke-agent NAME | hosts remove NAME
+machinarchy hosts groups | hosts groups show|create|update|delete NAME
 machinarchy access | access add NAME | access show NAME | access remove NAME
 machinarchy run --on TARGET [--except TARGET] -- PROGRAM [ARG...]
 machinarchy run --on TARGET --do CAPABILITY [KEY=VALUE...]
+machinarchy run --group NAME... [--on TAGS] [--except TARGET] -- PROGRAM [ARG...]
 machinarchy run | run ID | run ID --host NAME | run ID --follow | run ID --retry-failed | run ID --cancel
 machinarchy admin settings ... | admin secrets ...
 (hidden) machinarchy config path | config show | version
@@ -77,6 +79,9 @@ Exit codes: `0` ok, `1` unexpected, `2` usage, `3` authentication or permission,
 | `tier=web,region in (eu,us)` | tag selector (same grammar as the controller) | `selector` |
 | `all` | every host in scope | `all` or `selector environment=ENV` when an env is active |
 | `--except web-02,web-03` | remove hosts | `exclude` |
+| `--group web` (repeatable) | hosts of any named group; `--on` is optional and may hold only tags, which narrow; names and `all` are refused (ADR-071) | `groups`, plus `selector` for tags and the env |
+
+With `--group` the CLI requires the preview to echo `groups` and a `targetsHash`, which the submit carries; otherwise nothing is sent (an older server ignores `groups`).
 
 A single `--on` value is either all names or all selector terms, never a mix. The active env is added as `environment=ENV` to the selector. `--on environment=production` is allowed; `env=` is not rewritten (D12).
 
@@ -168,6 +173,11 @@ What the server does when an env still has hosts is **not verified**; the CLI pa
 
 #### `hosts [--env ENV] [--on TARGET] [--status ready|attention|all]`
 Lists hosts with the same table everywhere: `NAME  ENV  ADDRESS  HOW  STATUS  TAGS`. `HOW` is `ssh` or `agent`. `STATUS` is the plain readiness (section 3.8.1). API: `GET /api/v1/managed/hosts` (`selector`, `environment`, `phase`, `cursor`, `limit`).
+
+`--group NAME` filters by one host group (`group`); the CLI reads the group first (`GET /api/v1/managed/groups/{ref}`), because a server without groups ignores the parameter.
+
+#### `hosts groups [show|create|update|delete NAME]`
+Manages host groups (`/api/v1/managed/groups`; read: `inventory:read`, change: `inventory:write`). `create` and `update` take `--tagged`, `--include` (repeatable) and `--description`; `update` also `--no-tags` and `--no-include`, keeps what is not named and sends the revision it read. `delete` asks first (`--yes`). All print the group with `-o json|yaml`; server text is sanitised in tables.
 
 #### 3.8.1 Readiness mapping
 Derived only from the host's conditions (`status.conditions`, types `Ready`, `Reachable`, `Configured`) and `status.phase`:
@@ -301,6 +311,7 @@ Behaviour is unchanged from today. Secret values come from stdin only (`--value-
 | command and subcommand | visible commands only (`h` -> `hosts`); hidden and deprecated aliases are not offered | static |
 | flags | flags of the command, with a one-line description | static |
 | `hosts show\|tag\|move\|trust\|enroll\|revoke-agent\|remove` NAME | host names in the active env, description = readiness | `GET /api/v1/managed/hosts` |
+| `--group`, `--include`, `hosts groups show\|update\|delete` NAME | group names | `GET /api/v1/managed/groups` |
 | `--on`, `--except` | host names; tag keys as `tier=`; after `key=` the values seen in the host list; `environment=` | host list |
 | `--env`, `envs use\|remove` | env names | `GET /api/v1/environments` |
 | `--access`, `access show\|remove` | access names | `GET /api/v1/managed/access-profiles` |

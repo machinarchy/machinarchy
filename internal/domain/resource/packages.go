@@ -67,7 +67,8 @@ type HostPackagesRepository interface {
 	// GetHostPackages returns ErrHostPackagesNotFound when none is stored.
 	// The packages are ordered by name, version and architecture.
 	GetHostPackages(ctx context.Context, workspaceID int, hostID ID) (*HostPackages, error)
-	// ListPackageSelections reads only the named packages, matched exactly,
+	// ListPackageSelections reads only the named packages (at most
+	// MaxSelectionPackageNames), matched exactly,
 	// of at most MaxPageSize Hosts. A Host without an inventory is not in the
 	// result; one that lists none of the names is.
 	ListPackageSelections(ctx context.Context, workspaceID int, hostIDs []ID, names []string) (map[ID]*PackageSelection, error)

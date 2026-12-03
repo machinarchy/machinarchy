@@ -1,0 +1,10 @@
+$ array
+$[] object
+$[].createdAt string
+$[].id string
+$[].includes array
+$[].includes[] string
+$[].name string
+$[].revision number
+$[].selector string
+$[].updatedAt string
