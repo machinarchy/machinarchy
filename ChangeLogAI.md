@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-03 — Proposed ADR-075: one host executor (Phase 36.2)
+
+- **Added (docs only):** [ADR-075](docs/adr/ADR-075-one-host-executor-resident-and-ephemeral.md), proposed answer to product-vision D2: the agent binary runs resident or once over SSH, with verified upload, signed host-addressed tasks and Linux amd64/arm64. Amends ADR-028 and 031.
+- **Owner attention:** unlike review §9, the controller never uploads a privileged executor; `sudo` needs an operator-installed root-owned binary and key file. Privileged execution by the resident agent is left undecided.
+- **Changed:** ADR index row; review §8 note.
+- **Status:** awaits owner acceptance (roadmap 36.3). Nothing is implemented.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files). No code tests, security checks or CI run.
+
 ## 2026-12-03 — Proposed ADR-074: who reconciles (Phase 36.1)
 
 - **Added (docs only):** [ADR-074](docs/adr/ADR-074-one-reconcile-engine-and-dispatchers.md), proposed answer to product-vision D1: the controller owns desired state and authorization; one reconcile engine with a queue per controller, an Operation controller and dispatchers. Amends ADR-006, 013, 014 and 030.

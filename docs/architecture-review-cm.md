@@ -394,7 +394,7 @@ Order notes:
 
 ## 8. ADRs to write or supersede
 
-The numbers 068–072 below were proposals and have since been used for other decisions. Written ADRs take the next free number: "Operation lifecycle is a controller" is [ADR-074](adr/ADR-074-one-reconcile-engine-and-dispatchers.md) (proposed).
+The numbers 068–072 below were proposals and have since been used for other decisions. Written ADRs take the next free number: "Operation lifecycle is a controller" is [ADR-074](adr/ADR-074-one-reconcile-engine-and-dispatchers.md) (proposed). "Host executor with resident and ephemeral modes" is [ADR-075](adr/ADR-075-one-host-executor-resident-and-ephemeral.md) (proposed); it differs from §9 on privilege: the sudoers path is a root-owned, operator-installed executor.
 
 | ADR | Content | Effect on existing ADRs |
 |---|---|---|
