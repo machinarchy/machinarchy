@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-03 — Accept ADR-072 (Phase 31.2)
+
+- The owner accepted the run safety design as proposed; status updated in the ADR and its index. No code or behavior changes: implementation is planned in 31.3–31.5.
+- **Checks run:** `go test ./docs/...` (the packages have no test files). Not run: code tests, lint, security checks, benchmarks.
+
 ## 2026-12-03 — Proposed run safety design (Phase 31.1)
 
 - **Added:** `docs/adr/ADR-072-run-idempotency-masking-and-retry.md` (Proposed) and its index row: idempotency keys on submit, masking of the target's own credential in output, and opt-in bounded retry for attached runs.

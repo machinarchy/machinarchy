@@ -1,6 +1,6 @@
 # ADR-072: Idempotency keys, output masking and opt-in retry for runs
 
-**Status:** Proposed (roadmap 31.1). Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 31.2). Nothing here is implemented yet.
 **Date:** 2026-12-03
 **Extends:** ADR-004 (command execution), ADR-011 (Operations), ADR-066 (output retention, export, approval)
 
