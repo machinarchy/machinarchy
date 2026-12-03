@@ -1,6 +1,6 @@
 # ADR-071: Named host groups are saved selectors that may include other groups
 
-**Status:** Proposed (roadmap 30.1). Nothing below is implemented.
+**Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 30.2). Nothing below is implemented yet.
 **Date:** 2026-12-03
 **Extends:** ADR-009 (Host identity), ADR-070 (fact and package selectors)
 
