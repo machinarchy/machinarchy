@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-03 — Outside review of the `file` example arranged (Phase 37.4)
+
+- **Reported by the owner:** an outside review of `docs/examples/config-file-item.md` is arranged. No review results are recorded yet.
+- **Checks run:** `make fmt`. Changelog only; no tests run.
+
 ## 2026-12-03 — ADR-076 to 080 and the provider contract accepted (Phase 37.4)
 
 - **Decided:** the owner accepted ADR-076 (naming), 077 (format), 078 (enforcement modes), 079 (secrets), 080 (offline agent) and the [provider contract](docs/architecture-provider-contract.md).
