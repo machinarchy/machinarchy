@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.4](https://github.com/machinarchy/machinarchy/compare/v0.2.3...v0.2.4) (2026-12-03)
+
+
+### Bug Fixes
+
+* **groups:** add named host groups for preview, run and CLI (30) ([#53](https://github.com/machinarchy/machinarchy/issues/53)) ([f5665e5](https://github.com/machinarchy/machinarchy/commit/f5665e529c35844bf10b557ef0c8f00f0e2418d9))
+
 ## [0.2.3](https://github.com/machinarchy/machinarchy/compare/v0.2.2...v0.2.3) (2026-12-03)
 
 
