@@ -93,7 +93,7 @@ func NewHostsCommand(f *cli.Factory) *cobra.Command {
 	}
 	command.Flags().StringVar(&status, "status", "all", "Show ready, attention (everything not ready) or all hosts")
 	command.Flags().StringVarP(&selector, "tagged", "l", "", "Only hosts with these tags, for example tier=web")
-	command.AddCommand(newHostsAddCommand(f), newHostsImportCommand(f), newHostsShowCommand(f), newHostsTagCommand(f), newHostsMoveCommand(f), newHostsTrustCommand(f), newHostsCheckCommand(f), newHostsEnrollCommand(f), newHostsAgentTokensCommand(f), newHostsRevokeAgentCommand(f), newHostsRemoveCommand(f))
+	command.AddCommand(newHostsAddCommand(f), newHostsImportCommand(f), newHostsShowCommand(f), newHostsPackagesCommand(f), newHostsTagCommand(f), newHostsMoveCommand(f), newHostsTrustCommand(f), newHostsCheckCommand(f), newHostsEnrollCommand(f), newHostsAgentTokensCommand(f), newHostsRevokeAgentCommand(f), newHostsRemoveCommand(f))
 	completeChildren(command, completeHostNames(f), "show", "tag", "move", "trust", "check", "enroll", "revoke-agent", "remove")
 
 	return command
@@ -329,6 +329,12 @@ func renderFacts(line func(label, value string), facts *api.HostFacts) {
 			text += ", " + sanitize.Line(strings.Join(i.Addresses, " "))
 		}
 		line("Interface", text)
+	}
+	for _, key := range slices.Sorted(maps.Keys(facts.Custom)) {
+		line("Custom fact", sanitize.Line(key)+"="+sanitize.Line(facts.Custom[key]))
+	}
+	if facts.CustomTruncated {
+		line("Custom facts", "incomplete: the host left some input out")
 	}
 }
 

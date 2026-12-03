@@ -64,6 +64,8 @@ func ServerEnforcesProtection(environments []Environment) bool {
 type Client interface {
 	ListHosts(context.Context, HostQuery) (Page[Host], error)
 	GetHost(context.Context, string) (*Host, error)
+	// GetHostPackages returns nil when the host has no stored inventory.
+	GetHostPackages(context.Context, string) (*HostPackages, error)
 	CreateHost(context.Context, HostInput) (*Host, error)
 	CreateHostsBatch(ctx context.Context, hosts []HostInput, validateOnly bool) (*HostBatchResult, error)
 	DeleteHost(context.Context, string, uint64) error

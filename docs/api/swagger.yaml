@@ -904,6 +904,15 @@ definitions:
         type: string
       collectedAt:
         type: string
+      custom:
+        additionalProperties:
+          type: string
+        description: |-
+          Custom are the operator's static facts. CustomTruncated reports that
+          some of the Host's custom input was left out.
+        type: object
+      customTruncated:
+        type: boolean
       disks:
         description: |-
           Disks and Interfaces are empty when the host does not report them (an
@@ -970,6 +979,31 @@ definitions:
         type: string
       workspaceId:
         type: integer
+    type: object
+  resource.HostPackage:
+    properties:
+      architecture:
+        type: string
+      name:
+        type: string
+      version:
+        type: string
+    type: object
+  resource.HostPackages:
+    properties:
+      collectedAt:
+        type: string
+      manager:
+        description: 'Manager is the package manager read: dpkg or rpm.'
+        type: string
+      packages:
+        items:
+          $ref: '#/definitions/resource.HostPackage'
+        type: array
+      truncated:
+        description: Truncated reports that at least one installed package was left
+          out.
+        type: boolean
     type: object
   resource.HostPhase:
     enum:
@@ -1406,7 +1440,6 @@ definitions:
     type: object
   resource.TargetState:
     enum:
-    - Lost
     - Pending
     - Running
     - Succeeded
@@ -1414,9 +1447,9 @@ definitions:
     - TimedOut
     - Cancelled
     - Interrupted
+    - Lost
     type: string
     x-enum-varnames:
-    - TargetLost
     - TargetPending
     - TargetRunning
     - TargetSucceeded
@@ -1424,6 +1457,7 @@ definitions:
     - TargetTimedOut
     - TargetCancelled
     - TargetInterrupted
+    - TargetLost
   secret.RewrapCounts:
     properties:
       remaining:
@@ -1527,6 +1561,18 @@ definitions:
         $ref: '#/definitions/resource.HostSpec'
       status:
         $ref: '#/definitions/resource.HostStatus'
+    type: object
+  service.HostFactsHistory:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.HostFacts'
+        type: array
+    type: object
+  service.HostPackages:
+    properties:
+      inventory:
+        $ref: '#/definitions/resource.HostPackages'
     type: object
   tokens.CreateRequest:
     properties:
@@ -2755,6 +2801,45 @@ paths:
       summary: Check a Host's SSH access now
       tags:
       - Managed
+  /api/v1/managed/hosts/{id}/facts/history:
+    get:
+      description: The facts as they changed, newest first, at most 100 entries. An
+        entry is added only when something other than the collection time or the available
+        bytes changed.
+      parameters:
+      - description: Host ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.HostFactsHistory'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a managed host's fact history
+      tags:
+      - Managed
   /api/v1/managed/hosts/{id}/labels:
     patch:
       consumes:
@@ -2801,6 +2886,45 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace a host's labels
+      tags:
+      - Managed
+  /api/v1/managed/hosts/{id}/packages:
+    get:
+      description: The latest packages an agent host reported (system.packages), with
+        their collection time and package manager. truncated says that at least one
+        installed package was left out. inventory is null when none is stored.
+      parameters:
+      - description: Host ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.HostPackages'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a managed host's package inventory
       tags:
       - Managed
   /api/v1/managed/hosts/{id}/trust:

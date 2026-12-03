@@ -52,7 +52,8 @@ func (p RunApprovalPolicy) RequiredForCapability(name string, targets int) bool 
 
 func readOnlyCapability(name string) bool {
 	switch name {
-	case agentv1.CapabilityRuntimeInfo, agentv1.CapabilitySystemFacts, agentv1.CapabilityServiceStatus:
+	case agentv1.CapabilityRuntimeInfo, agentv1.CapabilitySystemFacts, agentv1.CapabilityServiceStatus,
+		agentv1.CapabilitySystemPackages:
 		return true
 	}
 	return false

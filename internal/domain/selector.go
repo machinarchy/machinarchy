@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -24,6 +25,14 @@ const FactSelectorPrefix = "facts."
 
 // IsFactSelectorKey reports whether key tests an observed fact.
 func IsFactSelectorKey(key string) bool { return strings.HasPrefix(key, FactSelectorPrefix) }
+
+// PackageSelectorPrefix starts the selector keys that test the installed
+// packages (ADR-070). The rest of the key is the package name, matched exactly.
+const PackageSelectorPrefix = FactSelectorPrefix + "package."
+
+// PackageField returns the installed versions of a package, none when it is
+// not listed, and whether the list is complete: known and not truncated.
+type PackageField func(name string) (versions []string, complete bool)
 
 type selectorOp int
 
@@ -117,12 +126,23 @@ func (s *Selector) Keys() []string {
 type SelectorField func(key string) (value string, present, fold bool)
 
 // MatchesFields reports whether the subject described by field satisfies every
-// requirement. It lets any resource type be selected with the same syntax.
-func (s *Selector) MatchesFields(field SelectorField) bool {
+// requirement. It lets any resource type be selected with the same syntax. The
+// subject's packages are unknown, so no package requirement holds.
+func (s *Selector) MatchesFields(field SelectorField) bool { return s.Matches(field, nil) }
+
+// Matches is MatchesFields for a subject whose installed packages may be known;
+// packages is nil when they are not.
+func (s *Selector) Matches(field SelectorField, packages PackageField) bool {
 	if s == nil || field == nil || len(s.reqs) == 0 {
 		return false
 	}
 	for _, req := range s.reqs {
+		if name, ok := strings.CutPrefix(req.key, PackageSelectorPrefix); ok {
+			if !req.matchesPackage(name, packages) {
+				return false
+			}
+			continue
+		}
 		value, present, fold := field(req.key)
 		if !present && IsFactSelectorKey(req.key) && (req.op == opNotEquals || req.op == opNotIn) {
 			return false
@@ -258,7 +278,8 @@ func validateSelectorValue(value string) error {
 	for _, r := range value {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9',
-			r == '.', r == '_', r == '-', r == '/', r == ':', r == '*', r == '?':
+			r == '.', r == '_', r == '-', r == '/', r == ':', r == '*', r == '?',
+			r == '+', r == '~': // used by versions and custom facts
 		default:
 			return fmt.Errorf("%w: selector value %q contains an unsupported character", ErrInvalidInput, truncateForError(value))
 		}
@@ -276,6 +297,29 @@ func (r requirement) matchesValue(value string, present, fold bool) bool {
 		return present && anyGlob(r.values, value, fold)
 	default: // opNotEquals, opNotIn
 		return !present || !anyGlob(r.values, value, fold)
+	}
+}
+
+// matchesPackage is stricter than matchesValue: "not installed" and "no
+// installed version matches" hold only for a complete list, so a Host nothing
+// is known about is never selected by a negation (ADR-070 section 3).
+func (r requirement) matchesPackage(name string, packages PackageField) bool {
+	var versions []string
+	complete := false
+	if packages != nil {
+		versions, complete = packages(name)
+	}
+	installed := len(versions) > 0
+	matches := slices.ContainsFunc(versions, func(version string) bool { return anyGlob(r.values, version, true) })
+	switch r.op {
+	case opExists:
+		return installed
+	case opNotExists:
+		return !installed && complete
+	case opEquals, opIn:
+		return matches
+	default: // opNotEquals, opNotIn
+		return installed && complete && !matches
 	}
 }
 

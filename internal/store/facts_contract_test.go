@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -112,6 +113,96 @@ func testHostFacts(t *testing.T, f *fixture) {
 	}
 }
 
+// History gains an entry per change only, stays bounded per Host, and pruning
+// keeps each Host's newest entry.
+func testHostFactsHistory(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	latest := f.stores.Operations.(resource.HostFactsRepository)
+	repository := f.stores.Operations.(resource.HostFactsHistoryRepository)
+	newHost := func(name string) resource.ID {
+		t.Helper()
+		host, err := resource.NewHost(1, 0, name, nil, resource.HostSpec{}, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
+			t.Fatal(err)
+		}
+		return host.Metadata.ID
+	}
+	start := time.Now().UTC().Add(-1000 * time.Hour).Truncate(time.Second)
+	save := func(id resource.ID, hour int, kernel string, available uint64) {
+		t.Helper()
+		if err := latest.SaveHostFacts(ctx, resource.HostFacts{WorkspaceID: 1, HostID: id,
+			CollectedAt: start.Add(time.Duration(hour) * time.Hour), OSPlatform: "linux", Architecture: "amd64", LogicalCPUs: 1,
+			Kernel: kernel, Memory: &resource.Capacity{TotalBytes: 100, AvailableBytes: available}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	kernels := func(workspace int, id resource.ID) []string {
+		t.Helper()
+		history, err := repository.ListHostFactsHistory(ctx, workspace, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := []string{}
+		for _, entry := range history {
+			got = append(got, entry.Kernel)
+		}
+		return got
+	}
+	id, other := newHost("history"), newHost("history-other")
+	save(id, 1, "a", 10)
+	save(id, 2, "a", 20) // only available bytes differ
+	save(id, 3, "b", 20)
+	save(id, 2, "stale", 20)
+	save(id, 4, "a", 20) // back to an earlier state is a change
+	save(other, 1, "only", 1)
+	if got := kernels(1, id); !reflect.DeepEqual(got, []string{"a", "b", "a"}) {
+		t.Fatalf("history = %v", got)
+	}
+	history, err := repository.ListHostFactsHistory(ctx, 1, id)
+	if err != nil || !history[2].CollectedAt.Equal(start.Add(time.Hour)) || history[2].Memory.AvailableBytes != 10 {
+		t.Fatalf("first entry = %+v, %v; want the first observation of that state", history, err)
+	}
+	if got := kernels(f.newWorkspace(t, "history-foreign"), id); len(got) != 0 {
+		t.Fatalf("history from another workspace = %v", got)
+	}
+
+	// Everything is older than the cutoff: only the newest of each Host stays,
+	// a batch at a time.
+	for _, want := range []int64{1, 1, 0} {
+		if n, err := repository.PruneHostFactsHistory(ctx, time.Now(), 1); err != nil || n != want {
+			t.Fatalf("pruned = %d, %v; want %d", n, err, want)
+		}
+	}
+	if got, kept := kernels(1, id), kernels(1, other); !reflect.DeepEqual(got, []string{"a"}) || !reflect.DeepEqual(kept, []string{"only"}) {
+		t.Fatalf("after pruning = %v and %v", got, kept)
+	}
+
+	for i := range resource.MaxFactHistoryPerHost + 3 {
+		save(id, 10+i, strconv.Itoa(i), 1)
+	}
+	got := kernels(1, id)
+	if len(got) != resource.MaxFactHistoryPerHost || got[0] != strconv.Itoa(resource.MaxFactHistoryPerHost+2) || got[len(got)-1] != "3" {
+		t.Fatalf("bounded history = %d entries: %v", len(got), got)
+	}
+	if n, err := repository.PruneHostFactsHistory(ctx, start, 100); err != nil || n != 0 {
+		t.Fatalf("pruned newer entries: %d, %v", n, err)
+	}
+
+	host, err := f.stores.ResourceHosts.GetHost(ctx, 1, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.ResourceHosts.DeleteHost(ctx, 1, id, host.Metadata.Revision); err != nil {
+		t.Fatal(err)
+	}
+	if got := kernels(1, id); len(got) != 0 {
+		t.Fatalf("history after Host deletion = %v", got)
+	}
+}
+
 // A database that has only the baseline gains the later migrations and keeps
 // its data.
 func testBaselineUpgrade(t *testing.T, f *fixture) {
@@ -123,7 +214,7 @@ func testBaselineUpgrade(t *testing.T, f *fixture) {
 	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
 		t.Fatal(err)
 	}
-	for _, statement := range []string{`DROP TABLE managed_host_facts`, `ALTER TABLE agents DROP COLUMN client_cert`, `ALTER TABLE operation_agent_commands DROP COLUMN binding_ns`, `DELETE FROM schema_migrations WHERE version > 1`} {
+	for _, statement := range []string{`DROP TABLE managed_host_packages`, `DROP TABLE managed_host_inventories`, `ALTER TABLE operations DROP COLUMN capability`, `DROP TABLE managed_host_facts`, `DROP TABLE managed_host_fact_history`, `ALTER TABLE agents DROP COLUMN client_cert`, `ALTER TABLE operation_agent_commands DROP COLUMN binding_ns`, `DELETE FROM schema_migrations WHERE version > 1`} {
 		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
@@ -140,7 +231,7 @@ func testBaselineUpgrade(t *testing.T, f *fixture) {
 		OSPlatform: "linux", Architecture: "arm64", LogicalCPUs: 1}); err != nil {
 		t.Fatalf("save facts after upgrade: %v", err)
 	}
-	if count := countMigrations(t, f); count != 4 {
-		t.Fatalf("applied migrations = %d, want 4", count)
+	if count := countMigrations(t, f); count != 6 {
+		t.Fatalf("applied migrations = %d, want 6", count)
 	}
 }

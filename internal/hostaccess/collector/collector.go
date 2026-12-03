@@ -6,7 +6,10 @@ package collector
 
 import (
 	_ "embed"
+	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -16,6 +19,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 //go:embed collector.sh
@@ -24,7 +28,9 @@ var script string
 const (
 	prefix = "@@MF1 "
 	// maxReply bounds the reply that is read.
-	maxReply = 8 << 10
+	maxReply = 16 << 10
+	// maxOutput is the system.facts bound the agent and controller share.
+	maxOutput = 16 << 10
 	// The value bounds are the agent's.
 	maxName    = 128
 	maxVersion = 64
@@ -49,17 +55,30 @@ var architectures = map[string]string{
 // cut off and is refused.
 func Parse(reply string, now time.Time) (agentv1.SystemFacts, error) {
 	var none agentv1.SystemFacts
-	if len(reply) > maxReply || !utf8.ValidString(reply) {
+	if len(reply) > maxReply {
 		return none, ErrReply
 	}
 	values := map[string]string{}
+	var custom map[string]string
+	truncated := false
 	for _, line := range strings.Split(reply, "\n") {
 		rest, ok := strings.CutPrefix(line, prefix)
 		if !ok {
 			continue
 		}
 		key, value, _ := strings.Cut(rest, " ")
-		if _, repeated := values[key]; repeated || strings.ContainsFunc(value, unicode.IsControl) {
+		// Custom lines repeat, and a bad one costs only itself.
+		switch key {
+		case "custom":
+			if !addCustom(&custom, value) {
+				truncated = true
+			}
+			continue
+		case "custom_cut":
+			truncated = true
+			continue
+		}
+		if _, repeated := values[key]; repeated || !utf8.ValidString(value) || strings.ContainsFunc(value, unicode.IsControl) {
 			return none, ErrReply
 		}
 		values[key] = strings.TrimSpace(value)
@@ -72,13 +91,52 @@ func Parse(reply string, now time.Time) (agentv1.SystemFacts, error) {
 	if mapped, ok := architectures[arch]; ok {
 		arch = mapped
 	}
-	return agentv1.SystemFacts{
+	return fit(agentv1.SystemFacts{
+		Custom: custom, CustomTruncated: truncated,
 		CollectedAt: now.UTC(),
 		OS: agentv1.OperatingSystem{Platform: strings.ToLower(values["os"]), Name: bounded(unquote(values["name"]), maxName),
 			Version: bounded(unquote(values["version"]), maxVersion), Kernel: bounded(values["kernel"], maxName)},
 		Architecture: arch,
 		LogicalCPUs:  cpus,
-	}, nil
+	})
+}
+
+// addCustom reads one line of a custom fact file into facts as the agent does
+// (a later key wins) and reports false when the line has to be left out.
+func addCustom(facts *map[string]string, line string) bool {
+	line = strings.TrimSpace(line)
+	if line == "" || strings.HasPrefix(line, "#") {
+		return true
+	}
+	key, value, ok := strings.Cut(line, "=")
+	key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+	if !ok || !resource.ValidCustomFactKey(key) || !resource.ValidCustomFactValue(value) {
+		return false
+	}
+	if _, set := (*facts)[key]; !set && len(*facts) >= agentv1.MaxCustomFacts {
+		return false
+	}
+	if *facts == nil {
+		*facts = map[string]string{}
+	}
+	(*facts)[key] = value
+	return true
+}
+
+// fit drops custom facts, last keys first, until the encoded facts are within
+// maxOutput: JSON escaping can make a value several times longer.
+func fit(facts agentv1.SystemFacts) (agentv1.SystemFacts, error) {
+	for {
+		encoded, err := json.Marshal(facts)
+		if err != nil {
+			return agentv1.SystemFacts{}, ErrReply
+		}
+		if len(encoded) <= maxOutput || len(facts.Custom) == 0 {
+			return facts, nil
+		}
+		delete(facts.Custom, slices.Max(slices.Collect(maps.Keys(facts.Custom))))
+		facts.CustomTruncated = true
+	}
 }
 
 // unquote removes the quotes of an os-release value, as the agent does.

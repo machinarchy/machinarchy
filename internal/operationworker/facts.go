@@ -62,6 +62,7 @@ func decodeHostFacts(c resource.AgentCommand, output []byte) (resource.HostFacts
 		Architecture: reported.Architecture, LogicalCPUs: reported.LogicalCPUs,
 		Memory: capacity(reported.Memory), RootFS: capacity(reported.RootFS),
 		Disks: disks(reported.Disks), Interfaces: interfaces(reported.Interfaces),
+		Custom: reported.Custom, CustomTruncated: reported.CustomTruncated,
 	}, nil
 }
 

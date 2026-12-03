@@ -37,7 +37,7 @@ func (e *capabilityEnv) submitNamed(capability string, hosts ...*resource.Host) 
 
 func factsOutput(at time.Time, kernel string) string {
 	return fmt.Sprintf(`{"collected_at":%q,"hostname":"web","os":{"platform":"linux","name":"Debian","version":"13","kernel":%q},`+
-		`"architecture":"amd64","logical_cpus":4,"memory":{"total_bytes":100,"available_bytes":40},"agent":{"version":"1"},`+
+		`"architecture":"amd64","logical_cpus":4,"custom":{"role":"web"},"custom_truncated":true,"memory":{"total_bytes":100,"available_bytes":40},"agent":{"version":"1"},`+
 		`"disks":[{"mount":"/data","device":"/dev/sdb1","filesystem":"xfs","total_bytes":50,"available_bytes":20}],`+
 		`"interfaces":[{"name":"eth0","mac":"02:00:00:00:00:01","up":true,"addresses":["10.0.0.5/24"]}]}`,
 		at.Format(time.RFC3339Nano), kernel)
@@ -110,14 +110,24 @@ func TestSystemFactsResultIsStoredOnItsHost(t *testing.T) {
 		!reflect.DeepEqual(facts.Interfaces, []resource.NetworkInterface{{Name: "eth0", MAC: "02:00:00:00:00:01", Up: true, Addresses: []string{"10.0.0.5/24"}}}) {
 		t.Fatalf("stored disks and interfaces = %+v, %+v", facts.Disks, facts.Interfaces)
 	}
+	if !reflect.DeepEqual(facts.Custom, map[string]string{"role": "web"}) || !facts.CustomTruncated {
+		t.Fatalf("stored custom facts = %q, truncated %v", facts.Custom, facts.CustomTruncated)
+	}
+	custom := func(custom string) string {
+		return strings.Replace(factsOutput(now.Add(time.Second), "hostile"), `{"role":"web"}`, custom, 1)
+	}
 
 	for name, output := range map[string]string{
-		"older":      factsOutput(now.Add(-time.Hour), "older"),
-		"future":     factsOutput(now.Add(time.Hour), "future"),
-		"too long":   factsOutput(now.Add(time.Second), strings.Repeat("k", 300)),
-		"too large":  factsOutput(now.Add(time.Second), strings.Repeat("k", 20<<10)),
-		"wrong type": `{"logical_cpus":"many"}`,
-		"empty":      `{}`,
+		"older":          factsOutput(now.Add(-time.Hour), "older"),
+		"future":         factsOutput(now.Add(time.Hour), "future"),
+		"too long":       factsOutput(now.Add(time.Second), strings.Repeat("k", 300)),
+		"too large":      factsOutput(now.Add(time.Second), strings.Repeat("k", 20<<10)),
+		"wrong type":     `{"logical_cpus":"many"}`,
+		"empty":          `{}`,
+		"custom key":     custom(`{"Bad key":"v"}`),
+		"custom value":   custom(`{"role":"a\u001b[31m"}`),
+		"custom long":    custom(`{"role":"` + strings.Repeat("v", 129) + `"}`),
+		"custom nonText": custom(`{"role":1}`),
 	} {
 		if state := deliver(agentv1.CapabilitySystemFacts, agentv1.StatusSucceeded, output); state != resource.TargetSucceeded {
 			t.Errorf("%s: target = %s, want the result recorded", name, state)

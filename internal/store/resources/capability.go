@@ -272,7 +272,7 @@ func (s *Store) lockBinding(ctx context.Context, tx *sql.Tx, c resource.AgentCom
 
 // StoreAgentResult implements resource.CapabilityRepository.
 func (s *Store) StoreAgentResult(ctx context.Context, c resource.AgentCommand, state resource.TargetState,
-	result *resource.TargetResult, facts *resource.HostFacts) (bool, error) {
+	result *resource.TargetResult, facts *resource.HostFacts, packages *resource.HostPackages) (bool, error) {
 	if err := validateTargetUpdate(c.WorkspaceID, c.OperationID, c.HostID, state); err != nil {
 		return false, err
 	}
@@ -283,6 +283,14 @@ func (s *Store) StoreAgentResult(ctx context.Context, c resource.AgentCommand, s
 		}
 		var err error
 		if encodedFacts, err = encodeFacts(*facts); err != nil {
+			return false, err
+		}
+	}
+	if packages != nil {
+		if packages.WorkspaceID != c.WorkspaceID || packages.HostID != c.HostID {
+			return false, fmt.Errorf("%w: an inventory must be for the command's Host", resource.ErrInvalidResource)
+		}
+		if err := packages.Validate(time.Now()); err != nil {
 			return false, err
 		}
 	}
@@ -304,16 +312,23 @@ func (s *Store) StoreAgentResult(ctx context.Context, c resource.AgentCommand, s
 	if !current {
 		state, output = resource.TargetInterrupted, ""
 		result = &resource.TargetResult{ErrorClass: resource.ErrorClassStaleAssignment}
-	} else if facts != nil {
-		if err := s.saveFacts(ctx, tx, *facts, encodedFacts); err != nil {
-			return false, err
+	} else {
+		if facts != nil {
+			if err := s.saveFacts(ctx, tx, *facts, encodedFacts); err != nil {
+				return false, err
+			}
+		}
+		if packages != nil {
+			if err := s.savePackages(ctx, tx, *packages); err != nil {
+				return false, err
+			}
 		}
 	}
 	targetErr := s.updateTargetTx(ctx, tx, c.WorkspaceID, c.OperationID, c.HostID, state, result, output)
 	if targetErr != nil && !errors.Is(targetErr, resource.ErrOperationFinished) {
 		return false, targetErr
 	}
-	// Facts are kept even when the target was already final.
+	// Facts and the inventory are kept even when the target was already final.
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit agent result: %w", err)
 	}

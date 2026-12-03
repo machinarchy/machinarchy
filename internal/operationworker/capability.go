@@ -305,8 +305,12 @@ func (w *Worker) HandleAgentResult(ctx context.Context, result agentv1.Result) e
 	if err != nil {
 		return err
 	}
+	packages, err := w.resultPackages(ctx, c, result)
+	if err != nil {
+		return err
+	}
 	key := resource.OperationKey{WorkspaceID: c.WorkspaceID, ID: c.OperationID}
-	stale, err := w.capabilities.StoreAgentResult(ctx, c, state, stored, facts)
+	stale, err := w.capabilities.StoreAgentResult(ctx, c, state, stored, facts, packages)
 	if err != nil && !errors.Is(err, resource.ErrOperationFinished) {
 		return err // not stored: no ack, the agent republishes
 	}

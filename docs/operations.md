@@ -364,23 +364,39 @@ state (never the secret), and `DELETE /api/v1/agents/enrollment-tokens/{id}`
 revokes an unused one. Issuing and revoking are audited, and an agent's
 `agent.registered` event names the token it used.
 
-**Getting the agent binary.** The controller does not serve or point at agent
-downloads (no install endpoint, gap C-07: not built). Agent releases are published by the agent repository:
-`machinarchy-agent_<tag>_linux_{amd64,arm64}.tar.gz` and one `checksums.txt`, with a GitHub
-build attestation, at <https://github.com/machinarchy/machinarchy-agent/releases>. Download
-the archive for the host's architecture and the `checksums.txt` of the **same tag**, then verify
-before installing:
+**Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
+distribution is tested or certified. `machinarchy hosts add NAME --agent` and `hosts enroll NAME`
+print the install blob (server URL, controller public key, one-time token) and one command to run
+on the machine:
+
+```sh
+curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start
+```
+
+The blob's agent address is the CLI's server URL unless `--agent-url https://HOST[:PORT]` is
+given. Give it when agents reach `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` at another address, that
+is, unless a proxy serves the API and the gRPC service on the same URL.
+
+Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file FILE`. After the agent
+registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
+
+The command needs an agent release that publishes `install.sh`; **no release does yet** (v0.1.0
+does not). It runs the script as root trusting HTTPS and the agent repository; the agent
+repository's `docs/deployment/systemd.md` shows how to verify the script first.
+
+The controller does not serve agent downloads. For a release without `install.sh`, download
+`machinarchy-agent_<tag>_linux_{amd64,arm64}.tar.gz` and the `checksums.txt` of the **same tag**
+from <https://github.com/machinarchy/machinarchy-agent/releases>, then verify before installing:
 
 ```sh
 grep -F "  machinarchy-agent_<tag>_linux_amd64.tar.gz" checksums.txt | sha256sum --check -
 gh attestation verify machinarchy-agent_<tag>_linux_amd64.tar.gz --repo machinarchy/machinarchy-agent
 ```
 
-The full install steps (systemd unit, environment file, rollback) are in the agent repository's
-`docs/deployment/systemd.md`, which ships inside the archive as `INSTALL.md`. The values to put in the agent's
-environment come from `machinarchy hosts add NAME --agent` or `hosts enroll NAME` (the install blob: server URL,
-controller public key, one-time token). Use an agent release whose protocol the controller supports; a version
-mismatch shows up when the agent registers.
+Then follow `INSTALL.md` in the archive, adding the decoded blob (`base64 -d`) to the agent's
+environment file. Controllers up to v0.2.0 also put `MACHINARCHY_AGENT_NAME` in the blob: remove
+that line, or the agent refuses to start. Use an agent release whose protocol the controller
+supports; a version mismatch shows up when the agent registers.
 
 The gateway provisions the `MACHINARCHY_AGENT_COMMANDS` JetStream stream (file
 storage, 24h max age, 15 min duplicate window) and one durable consumer per
@@ -494,7 +510,8 @@ make some runs wait for a second person (ADR-066). Both rules are off unless set
 
 - `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (`0` = off, otherwise 1-200): a run on
   more hosts than this waits. For agent capabilities, this rule skips the
-  read-only ones (`runtime.info`, `system.facts`, `service.status`) and covers
+  read-only ones (`runtime.info`, `system.facts`, `service.status`,
+  `system.packages`) and covers
   every other name, such as `service.control`.
 - `MACHINARCHY_RUN_APPROVAL_PROGRAMS`: comma-separated program names or paths;
   a run whose first argument is one of them (or has that base name) waits.
@@ -529,11 +546,33 @@ outside a container, up to 16 mounted local disks and 16 network interfaces
 (8 addresses each). Interface addresses and MACs are visible to everyone who
 can read the host.
 
+### Custom facts
+
+Put static `key=value` files in `/etc/machinarchy/facts.d/*.facts` on a host
+(ADR-070). They are read as data, never executed.
+
+- The directory and each file must be owned by root and not writable by group
+  or others; files must be regular files, not symbolic links. On SSH hosts the
+  access account must be able to read them.
+- One `key=value` per line; blank lines and `#` comments are ignored; no
+  quoting or escapes. Files are read in name order and a later key wins.
+- Keys: `[a-z0-9]([a-z0-9_.-]*[a-z0-9])?`, at most 50 bytes. Values: 1 to 128
+  bytes of UTF-8 without control characters.
+- At most 16 files, 8 KiB each, 32 facts. Anything else is left out and the
+  facts are marked incomplete (`customTruncated`). SSH hosts also leave out
+  lines over 400 bytes and stop after about 12 KB of fact lines.
+- Do not put secrets in them: everyone who can read the host can read them, and
+  run output and fact history keep them.
+- A value that differs at nearly every collection uses up the fact history.
+
+Select them with `facts.custom.<key>`. Agent hosts need an agent built with
+protocol v0.1.2; older agents report none.
+
 SSH hosts answer `system.facts` too (`machinarchy run --on TARGET --do
 system.facts`). The controller sends a fixed, read-only POSIX sh script
 (`uname`, `os-release`, `getconf`/`nproc`) and stores the OS, name, version,
-kernel, architecture (named as agents name it) and CPU count; no memory, disks
-or interfaces. Nothing you type reaches the host, so it works while command
+kernel, architecture (named as agents name it), CPU count and custom facts; no
+memory, disks or interfaces. Nothing you type reaches the host, so it works while command
 execution is disabled. It needs a POSIX shell on the host, and its collection
 time is the controller's clock.
 
@@ -562,6 +601,73 @@ stale:
 - Metrics: `machinarchy_facts_refresh_operations_total`,
   `machinarchy_facts_refresh_targets_total`,
   `machinarchy_facts_refresh_failures_total`.
+
+## Host fact history
+
+Besides the latest facts, the controller keeps what changed, for each host:
+
+- An entry is added when stored facts differ from the host's newest entry. The
+  collection time, the available bytes of memory and disks, and list order do
+  not count. Anything else does, including network interfaces and mounted
+  disks that come and go.
+- Each host keeps at most 100 entries; a new one drops the oldest.
+- `MACHINARCHY_FACTS_HISTORY_RETENTION` (for example `2160h`; minimum `24h`;
+  empty or `0` = off, the default) also prunes older entries, in a Control
+  Manager sweep (hourly, idempotent, safe with several replicas). A host's
+  newest entry is kept whatever its age. Metrics:
+  `machinarchy_facts_history_pruned_total` and
+  `machinarchy_facts_history_prune_failures_total`.
+- Read it with `GET /api/v1/managed/hosts/{id}/facts/history` (newest first;
+  the permission that reads the host). There is no CLI command yet.
+- History is removed with the host. It starts empty on upgrade: the first facts
+  stored afterwards are the first entry.
+
+## Package inventory
+
+Agent hosts report their installed packages through the read-only
+`system.packages` capability (ADR-070), read from `dpkg` or `rpm`. SSH hosts
+and agents running in a container do not offer it.
+
+```bash
+machinarchy run --on web-01 --do system.packages
+```
+
+```bash
+machinarchy hosts packages web-01
+```
+
+- The controller keeps the latest inventory of each host and replaces it as a
+  whole. There is no package history, and it is removed with the host. A
+  failed or unusable collection leaves the stored one; an empty list is never
+  stored.
+- At most 5000 packages and 200 KiB, **or the agent's own output limit**,
+  which is 64 KiB by default: about 750 packages. Raise
+  `MACHINARCHY_AGENT_OPERATION_MAX_OUTPUT_BYTES` on the agent (to `204800`
+  for the full bound) on hosts with more. An inventory that left a package out
+  says so (`truncated`); even at the full bound a large server can exceed it.
+- The run itself keeps only the first 64 KiB of the output, as every run does,
+  so a larger one is cut and no longer valid JSON. Read the inventory with
+  `hosts packages` or `GET /api/v1/managed/hosts/{id}/packages` (the
+  permission that reads the host), not from the run.
+- Select agent hosts by package with `facts.package.<name>` (see
+  [package selectors](cli/commands.md#package-selectors)). Only the named
+  packages are read. One preview over 100 hosts with 1000 packages each took
+  about 1.4 ms on SQLite and 4 ms on PostgreSQL 16 for one name, 6 ms and
+  14 ms for ten (2026-12-03, i7-9750H, local Docker,
+  `BenchmarkPackageSelectors`).
+- `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` (suggested `24h`; minimum `6h`;
+  empty or `0` = off, the default) makes the Control Manager collect again,
+  like the fact refresh above: once a minute, one run per workspace of at most
+  200 hosts with an inventory missing or older than the interval, at most one
+  try per host per interval. Only hosts bound to an unrevoked agent that
+  offers `system.packages` are asked, and the Control Manager process needs
+  the agent gateway. The runs have no creator; their audit source is
+  `packages-refresh`. Metrics:
+  `machinarchy_packages_refresh_operations_total`,
+  `machinarchy_packages_refresh_targets_total`,
+  `machinarchy_packages_refresh_failures_total`.
+- Storage grows with hosts times packages (100 hosts with 1000 packages is
+  100,000 rows).
 
 ## Run output retention
 
@@ -945,8 +1051,9 @@ it (`ErrIncompatibleSchema`) and it must be recreated (delete the SQLite file,
 or drop and recreate the PostgreSQL database). A database at the baseline is
 upgraded in place.
 
-Migration 2 adds the `managed_host_facts` table. There is no downgrade: a build
-without that migration refuses the upgraded database, and replicas of the older
+Migration 2 adds the `managed_host_facts` table, and migration 5 adds
+`managed_host_fact_history`. There is no downgrade: a build without a
+migration refuses the upgraded database, and replicas of the older
 build cannot restart against it, so upgrade all replicas together. Take a
 backup before any upgrade.
 

@@ -6,7 +6,7 @@ This assessment describes the repository state on 2026-12-02. It is an engineeri
 
 - **SSH credentials and host trust data:** passwords, private keys, passphrases, and pinned host-key fingerprints stored by the database adapter.
 - **Managed hosts:** remote systems that Machinarchy reaches over SSH (from the Control Manager or monolith, and from the API for on-demand host checks).
-- **Inventory and operational records:** hosts, environments, host facts, and Operations with their arguments and output.
+- **Inventory and operational records:** hosts, environments, host facts and package inventories, and Operations with their arguments and output.
 - **Account and signing material:** user password hashes, JWT signing secret, and API-token secrets. API tokens are stored only as SHA-256 hashes.
 - **Control-plane infrastructure:** SQLite/PostgreSQL, the message broker (NATS or RabbitMQ), HTTP listeners, telemetry, and deployment secrets.
 
@@ -82,7 +82,7 @@ Targeting decides which hosts an operation may touch, so it is deliberately cons
 
 Residual risks: a selector is evaluated against the inventory at the moment of the request, so hosts added or relabeled between a preview and a later execution can change the target set, and execution must therefore re-resolve and compare or pin the previewed host IDs; anyone with inventory write permission can relabel hosts and thereby change what a label-based rule selects, so execution permissions must be separate from labeling; and label changes are recorded in the audit trail but cannot yet be attributed to a reviewed change request.
 
-`facts.` selectors rely on what the host's agent reported, so a compromised host can move itself into or out of a fact-based selection, and facts may be stale. Do not use facts as a security boundary: scope risky runs by environment or by operator-set labels as well, and review the preview. Absent facts satisfy no `!=` or `notin` requirement; only `!facts.<name>` selects hosts without a value.
+`facts.` selectors rely on what the host's agent reported, so a compromised host can move itself into or out of a fact-based selection, and facts may be stale. Do not use facts as a security boundary: scope risky runs by environment or by operator-set labels as well, and review the preview. Absent facts satisfy no `!=` or `notin` requirement; only `!facts.<name>` selects hosts without a value. `!facts.package.<name>` is stricter: it needs a complete inventory, so a host with a missing or truncated one is not selected as lacking a package. That inventory is still the host's claim, and a misspelled package name selects every complete one.
 
 Agents are authenticated by signed messages. A TLS client certificate for the same identity key can also authenticate the connection (ADR-069), but it is enforced only with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`; the default is `optional`, released agents send none yet, and the setting does not cover the NATS agent subjects the controller still serves. It does not protect against a stolen identity key, and the identity stays long-lived.
 
@@ -135,9 +135,13 @@ Runs execute a command on a pinned set of SSH hosts in the background of the Con
 
 Residual risks: arguments may contain secrets and are visible to every operator and owner who can read the run (and to the remote host's process list); output may contain secrets; it is encrypted at rest and kept forever unless `MACHINARCHY_RUN_OUTPUT_RETENTION` is set (ADR-066); the program allow list cannot judge what an allowed program does with its arguments; a run's capacity and availability are those of the Control Managers; cancellation and shutdown cannot stop a command already running remotely; second-person approval is opt-in and off by default (ADR-066), and read-only capability runs are held only when listed by name (ADR-069); finished runs can be exported (audited).
 
+## Package inventory
+
+`system.packages` (ADR-070) is read-only, so the run approval target count does not hold it. The inventory is the host's claim: at most 200 KiB and 5000 packages are accepted, names and versions are bounded, control characters refused, and a rejected report is neither stored nor logged. It is a detailed picture of a host (it shows which versions are installed, so what may be vulnerable) and is read with the permission that reads the host. The same list, cut to the run output bound, is also part of the run's output.
+
 ## SSH fact collection
 
-`system.facts` on an SSH host runs a script built into the controller and works with execution disabled (ADR-057, amendment). It takes no argument or input, so a caller chooses only the hosts, never what runs; it only reads. Submitting it needs `runs:execute`; with `MACHINARCHY_FACTS_REFRESH_SSH` the Control Manager also submits it for every SSH host. Network policy, host keys and the credential authorizer apply as above. The reply is the host's claim: at most 8 KiB is parsed, values are bounded and control characters refused, and rejected replies are neither stored nor logged. Residual risk: a host can misreport its facts and so join or leave a `facts.` selection, and whoever controls the login shell or `PATH` of the SSH account controls what the script's commands answer.
+`system.facts` on an SSH host runs a script built into the controller and works with execution disabled (ADR-057, amendment). It takes no argument or input, so a caller chooses only the hosts, never what runs; it only reads. Submitting it needs `runs:execute`; with `MACHINARCHY_FACTS_REFRESH_SSH` the Control Manager also submits it for every SSH host. Network policy, host keys and the credential authorizer apply as above. The reply is the host's claim: at most 16 KiB is parsed, values are bounded and control characters refused, and rejected replies are neither stored nor logged. It also reads `/etc/machinarchy/facts.d/*.facts` as data (ADR-070), only from a root-owned directory and regular files not writable by group or others; a custom line that breaks a rule is left out. Custom facts are visible to everyone who can read the host and must not hold secrets. Residual risk: a host can misreport its facts and so join or leave a `facts.` selection, and whoever controls the login shell or `PATH` of the SSH account controls what the script's commands answer.
 
 ## Dependency vulnerabilities
 

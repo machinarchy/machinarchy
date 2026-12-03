@@ -52,7 +52,7 @@ Limits: an already published command can still **execute** on a replaced machine
 
 ### 3. Approval for capability runs
 
-1. `runtime.info`, `system.facts` and `service.status` are read-only. Every other capability, including any unknown name, is not.
+1. `runtime.info`, `system.facts` and `service.status` are read-only (ADR-070 adds `system.packages`). Every other capability, including any unknown name, is not.
 2. A user-submitted capability run needs approval when it is not read-only and its target count exceeds `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`, or when its exact name is listed in `MACHINARCHY_RUN_APPROVAL_PROGRAMS` (this also holds a read-only one).
 3. The controller's own fact refresh is never held.
 4. State, permission, no self-approval, expiry and audit are those of ADR-066. With the policy unset, nothing changes.

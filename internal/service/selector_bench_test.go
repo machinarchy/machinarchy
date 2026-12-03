@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
@@ -72,6 +73,13 @@ func BenchmarkHostSelectors(b *testing.B) {
 // tables (the API path writes audit and outbox rows per host, which would
 // make seeding the slow part).
 func seededInventory(b *testing.B, engine string, size int) *service.ManagedResourceService {
+	b.Helper()
+	app, _ := seededStores(b, engine, size)
+	return app
+}
+
+// seededStores is seededInventory that also returns the stores.
+func seededStores(b *testing.B, engine string, size int) (*service.ManagedResourceService, *store.Stores) {
 	b.Helper()
 	ctx := context.Background()
 	config := store.Config{Engine: store.EngineSQLite, EncryptionSecret: "selector-benchmark-secret-long-enough"}
@@ -137,5 +145,53 @@ func seededInventory(b *testing.B, engine string, size int) *service.ManagedReso
 	if err != nil {
 		b.Fatal(err)
 	}
-	return app
+	return app, stores
+}
+
+// BenchmarkPackageSelectors measures package selectors at the 100-host
+// benchmark size with 1000 packages each (ADR-070).
+//
+//	go test -run '^$' -bench PackageSelectors -benchtime 50x ./internal/service/
+func BenchmarkPackageSelectors(b *testing.B) {
+	engines := []string{store.EngineSQLite}
+	if os.Getenv("MACHINARCHY_TEST_POSTGRES_URL") != "" {
+		engines = append(engines, store.EnginePostgres)
+	}
+	const hosts, perHost = 100, 1000
+	for _, engine := range engines {
+		b.Run(engine, func(b *testing.B) {
+			app, stores := seededStores(b, engine, hosts)
+			ctx := context.Background()
+			inventories := stores.Operations.(resource.HostPackagesRepository)
+			packages := make([]resource.HostPackage, perHost)
+			for i := range packages {
+				packages[i] = resource.HostPackage{Name: fmt.Sprintf("pkg-%04d", i), Version: "1.2.3-4", Architecture: "amd64"}
+			}
+			for i := range hosts {
+				if err := inventories.SaveHostPackages(ctx, resource.HostPackages{WorkspaceID: 1,
+					HostID: resource.ID(fmt.Sprintf("00000000-0000-4000-8000-%012d", i)), CollectedAt: time.Now().UTC().Add(-time.Minute),
+					Manager: "dpkg", Packages: packages}); err != nil {
+					b.Fatal(err)
+				}
+			}
+			if _, err := stores.DB.ExecContext(ctx, "ANALYZE"); err != nil {
+				b.Fatal(err)
+			}
+			reader := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleReader}
+			for name, selector := range map[string]string{
+				"one name":  "facts.package.pkg-0500=1.*",
+				"negation":  "!facts.package.absent",
+				"ten names": "facts.package.pkg-0001,facts.package.pkg-0101,facts.package.pkg-0201,facts.package.pkg-0301,facts.package.pkg-0401,facts.package.pkg-0501,facts.package.pkg-0601,facts.package.pkg-0701,facts.package.pkg-0801,facts.package.pkg-0901",
+			} {
+				b.Run("preview "+name, func(b *testing.B) {
+					for b.Loop() {
+						set, err := app.PreviewTargets(ctx, reader, domain.TargetRule{Selector: selector})
+						if err != nil || len(set.Matched) != hosts {
+							b.Fatalf("preview: %v", err)
+						}
+					}
+				})
+			}
+		})
+	}
 }

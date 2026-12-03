@@ -2,12 +2,37 @@ package resource
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestHostFactsValidateCustom(t *testing.T) {
+	now := time.Now()
+	facts := HostFacts{WorkspaceID: 1, HostID: "00000000-0000-4000-8000-000000000001", CollectedAt: now,
+		OSPlatform: "linux", Architecture: "arm64", LogicalCPUs: 4,
+		Custom: map[string]string{"a": "1", "r.o_l-e": "web server é", strings.Repeat("k", 50): strings.Repeat("v", 128)}}
+	if err := facts.Validate(now); err != nil {
+		t.Fatalf("custom at the bounds: %v", err)
+	}
+	many := map[string]string{}
+	for i := range 33 {
+		many[fmt.Sprintf("k%d", i)] = "v"
+	}
+	for name, custom := range map[string]map[string]string{
+		"too many": many, "long key": {strings.Repeat("k", 51): "v"}, "upper key": {"Role": "v"}, "slash key": {"a/b": "v"},
+		"edge key": {"-a": "v"}, "empty key": {"": "v"}, "empty value": {"a": ""}, "long value": {"a": strings.Repeat("v", 129)},
+		"newline": {"a": "x\ny"}, "escape": {"a": "\x1b[31m"}, "invalid UTF-8": {"a": "\xff"},
+	} {
+		facts.Custom = custom
+		if err := facts.Validate(now); !errors.Is(err, ErrInvalidResource) {
+			t.Errorf("%s: Validate() = %v, want ErrInvalidResource", name, err)
+		}
+	}
+}
 
 func TestHostFactsValidate(t *testing.T) {
 	now := time.Now()

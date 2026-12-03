@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 )
 
 // Host facts are what a host reported about itself. They are observations:
@@ -27,6 +30,19 @@ const (
 	// be. A later one is refused: it would hide every newer observation.
 	MaxFactClockSkew = 5 * time.Minute
 )
+
+var customFactKey = regexp.MustCompile(`^[a-z0-9]([a-z0-9_.-]*[a-z0-9])?$`)
+
+// ValidCustomFactKey reports whether key can name a custom fact (ADR-070).
+func ValidCustomFactKey(key string) bool {
+	return len(key) <= agentv1.MaxCustomFactKey && customFactKey.MatchString(key)
+}
+
+// ValidCustomFactValue reports whether value can be a custom fact's value.
+func ValidCustomFactValue(value string) bool {
+	return value != "" && len(value) <= agentv1.MaxCustomFactValue && utf8.ValidString(value) &&
+		!strings.ContainsFunc(value, unicode.IsControl)
+}
 
 // ErrHostFactsNotFound reports a Host with no stored facts.
 var ErrHostFactsNotFound = errors.New("host facts not found")
@@ -49,6 +65,10 @@ type HostFacts struct {
 	// older agent, a container or a system other than Linux).
 	Disks      []Disk             `json:"disks,omitempty"`
 	Interfaces []NetworkInterface `json:"interfaces,omitempty"`
+	// Custom are the operator's static facts. CustomTruncated reports that
+	// some of the Host's custom input was left out.
+	Custom          map[string]string `json:"custom,omitempty"`
+	CustomTruncated bool              `json:"customTruncated,omitempty"`
 }
 
 // Disk is one mounted filesystem.
@@ -101,6 +121,14 @@ func (f HostFacts) Validate(now time.Time) error {
 	}
 	if len(f.Disks) > maxFactDisks || len(f.Interfaces) > maxFactInterfaces {
 		return fmt.Errorf("%w: facts list too many disks or interfaces", ErrInvalidResource)
+	}
+	if len(f.Custom) > agentv1.MaxCustomFacts {
+		return fmt.Errorf("%w: facts list too many custom facts", ErrInvalidResource)
+	}
+	for key, value := range f.Custom {
+		if !ValidCustomFactKey(key) || !ValidCustomFactValue(value) {
+			return fmt.Errorf("%w: a custom fact has an invalid key or value", ErrInvalidResource)
+		}
 	}
 	values := []string{f.OSPlatform, f.OSName, f.OSVersion, f.Kernel, f.Architecture}
 	capacities := []*Capacity{f.Memory, f.RootFS}

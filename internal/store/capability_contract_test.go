@@ -333,7 +333,7 @@ func testBindingEpoch(t *testing.T, f *fixture, capabilities resource.Capability
 		}
 		done := make(chan struct{})
 		go func() { defer close(done); enrol(host, 4, fmt.Sprintf("req-race-%d", i)) }()
-		stale, err := capabilities.StoreAgentResult(ctx, c, resource.TargetSucceeded, &resource.TargetResult{Output: "out"}, nil)
+		stale, err := capabilities.StoreAgentResult(ctx, c, resource.TargetSucceeded, &resource.TargetResult{Output: "out"}, nil, nil)
 		<-done
 		if err != nil {
 			t.Fatal(err)
@@ -351,7 +351,7 @@ func testBindingEpoch(t *testing.T, f *fixture, capabilities resource.Capability
 			t.Fatalf("current target = %+v", target)
 		}
 		current(c, false) // the re-enrolment is committed now
-		if _, err := capabilities.StoreAgentResult(ctx, c, resource.TargetFailed, nil, nil); !errors.Is(err, resource.ErrOperationFinished) {
+		if _, err := capabilities.StoreAgentResult(ctx, c, resource.TargetFailed, nil, nil, nil); !errors.Is(err, resource.ErrOperationFinished) {
 			t.Fatalf("second result = %v", err)
 		}
 	}

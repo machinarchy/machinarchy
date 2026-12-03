@@ -29,6 +29,12 @@ func testHostsDueForFacts(t *testing.T, f *fixture) {
 	if err := f.stores.ResourceProfiles.CreateAccessProfile(ctx, profile, revision); err != nil {
 		t.Fatal(err)
 	}
+	offered := func(name string) []string {
+		if name == "stale" { // an agent without the capability
+			return []string{"system.facts"}
+		}
+		return []string{"system.facts", "system.packages"}
+	}
 	names := map[resource.ID]string{}
 	hosts := map[string]*resource.Host{}
 	agents := map[string]string{}
@@ -55,7 +61,7 @@ func testHostsDueForFacts(t *testing.T, f *fixture) {
 		}
 		seed := append(make([]byte, ed25519.SeedSize-1), byte(len(hosts)))
 		agent, err := f.stores.Agents.RegisterAgent(ctx, agentgateway.Agent{ID: "agent-" + name, Hostname: "h",
-			PublicKey: ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey), LeaseID: "lease",
+			PublicKey: ed25519.NewKeyFromSeed(seed).Public().(ed25519.PublicKey), LeaseID: "lease", Capabilities: offered(name),
 			LeaseExpiresAt: now.Add(time.Minute), RegisteredAt: now, LastSeenAt: now}, "req-"+name,
 			agentgateway.Enrollment{TokenHash: agentgateway.HashEnrollmentToken(secret), Hostname: "h"})
 		if err != nil {
@@ -76,13 +82,13 @@ func testHostsDueForFacts(t *testing.T, f *fixture) {
 	}
 	// operation creates a capability Operation on one Host; a final state
 	// stands in for the worker having run it.
-	operation := func(name string, actor resource.ActorRef, createdAt time.Time, finished bool) {
+	operation := func(name string, actor resource.ActorRef, createdAt time.Time, finished bool, capability ...string) {
 		t.Helper()
 		host := hosts[name]
 		op, err := resource.NewCapabilityOperation(ws, actor, resource.OperationSpec{
 			Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 				DisplayName: host.Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: revision.Revision}},
-			Capability: &resource.CapabilitySpec{Name: "system.facts", TimeoutSeconds: 30}}, createdAt)
+			Capability: &resource.CapabilitySpec{Name: append(capability, "system.facts")[0], TimeoutSeconds: 30}}, createdAt)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -100,6 +106,8 @@ func testHostsDueForFacts(t *testing.T, f *fixture) {
 	operation("recent", resource.ActorRef{}, now.Add(-time.Minute), true)   // already tried in this interval
 	operation("old", resource.ActorRef{}, now.Add(-2*time.Hour), true)      // tried an interval ago
 	operation("manual", resource.ActorRef{UserID: owner.ID}, now, false)    // a person's run is not a refresh
+	// An inventory refresh is not a fact refresh, nor the other way round.
+	operation("missing", resource.ActorRef{}, now, false, "system.packages")
 	if err := f.stores.Agents.RevokeAgent(ctx, agents["revoked"], now); err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +146,38 @@ func testHostsDueForFacts(t *testing.T, f *fixture) {
 	}
 	if got, want := list(true), []string{"manual", "missing", "old", "revoked", "stale", "unbound"}; !slices.Equal(got, want) {
 		t.Fatalf("Hosts due with unbound = %v, want %v", got, want)
+	}
+	// The inventory refresh: only bound agents that offer system.packages,
+	// with its own earlier operations.
+	inventories := f.stores.Operations.(resource.HostPackagesRepository)
+	if err := inventories.SaveHostPackages(ctx, resource.HostPackages{WorkspaceID: ws, HostID: hosts["fresh"].Metadata.ID, CollectedAt: now,
+		Manager: "rpm", Packages: []resource.HostPackage{{Name: "bash", Version: "5"}}}); err != nil {
+		t.Fatal(err)
+	}
+	packagesDue := func() []string {
+		t.Helper()
+		page, err := inventories.ListHostsDueForPackages(ctx, cutoff, resource.HostKey{}, 100)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, host := range page {
+			got = append(got, names[host.ID])
+		}
+		slices.Sort(got)
+		return got
+	}
+	// "missing" has an unfinished inventory refresh; facts operations do not
+	// hold back the others.
+	if got, want := packagesDue(), []string{"manual", "old", "recent", "waiting"}; !slices.Equal(got, want) {
+		t.Fatalf("Hosts due for packages = %v, want %v", got, want)
+	}
+	operation("old", resource.ActorRef{}, now.Add(-time.Minute), true, "system.packages")
+	if got, want := packagesDue(), []string{"manual", "recent", "waiting"}; !slices.Equal(got, want) {
+		t.Fatalf("Hosts due for packages after a try = %v, want %v", got, want)
+	}
+	if _, err := inventories.ListHostsDueForPackages(ctx, cutoff, resource.HostKey{}, 0); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Fatalf("limit 0: %v", err)
 	}
 	for _, bad := range []int{0, 1001} {
 		if _, err := due.ListHostsDueForFacts(ctx, cutoff, false, resource.HostKey{}, bad); !errors.Is(err, resource.ErrInvalidResource) {

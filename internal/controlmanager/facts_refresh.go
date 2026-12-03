@@ -18,8 +18,9 @@ import (
 )
 
 // Fact refresh: the Control Manager asks agent Hosts, and with the SSH opt-in
-// SSH Hosts, for their facts again by
-// creating ordinary system.facts capability Operations with no creator. The
+// SSH Hosts, for their facts again by creating ordinary system.facts
+// capability Operations with no creator. The package inventory refresh does
+// the same with system.packages for agent Hosts. The
 // Operation worker runs them and stores the results; this sweep only submits.
 // It reads from hosts and changes nothing on them, so it needs neither the
 // execution policy nor the confirmation of a protected environment.
@@ -52,8 +53,11 @@ type FactsRefresherDependencies struct {
 	// Agents refreshes agent Hosts (needs the agent gateway); SSH refreshes
 	// SSH Hosts, which the Operation worker then logs in to.
 	Agents, SSH bool
-	Registerer  prometheus.Registerer
-	Logger      *slog.Logger
+	// Packages makes this the package inventory refresh (ADR-070): it submits
+	// system.packages, and Due lists the Hosts due for that.
+	Packages   bool
+	Registerer prometheus.Registerer
+	Logger     *slog.Logger
 }
 
 // FactsRefresher keeps the facts of Hosts no older than its interval.
@@ -63,6 +67,9 @@ type FactsRefresher struct {
 	owner    string
 	now      func() time.Time
 	every    time.Duration
+	// capability is what is submitted; kind names the refresh in its lease,
+	// audit source, metrics and logs.
+	capability, kind string
 
 	operations, targets, failures prometheus.Counter
 }
@@ -70,7 +77,9 @@ type FactsRefresher struct {
 // NewFactsRefresher builds a FactsRefresher. interval must be positive;
 // Leases, Registerer and Logger may be nil.
 func NewFactsRefresher(deps FactsRefresherDependencies, interval time.Duration) (*FactsRefresher, error) {
-	if deps.Due == nil || deps.Hosts == nil || deps.Profiles == nil || deps.Operations == nil || interval <= 0 || !deps.Agents && !deps.SSH {
+	if deps.Due == nil || deps.Hosts == nil || deps.Profiles == nil || deps.Operations == nil || interval <= 0 || !deps.Agents && !deps.SSH ||
+		// Only agents report an inventory.
+		deps.Packages && deps.SSH {
 		return nil, errors.New("fact refresh needs its stores, a positive interval and a kind of Host to refresh")
 	}
 	if deps.Logger == nil {
@@ -81,12 +90,16 @@ func NewFactsRefresher(deps FactsRefresherDependencies, interval time.Duration) 
 		return nil, fmt.Errorf("generate fact refresh owner: %w", err)
 	}
 	r := &FactsRefresher{deps: deps, interval: interval, owner: string(owner), now: time.Now, every: factsSweepEvery,
-		operations: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "facts_refresh_operations_total",
-			Help: "system.facts Operations created by the fact refresh."}),
-		targets: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "facts_refresh_targets_total",
-			Help: "Hosts asked for their facts by the fact refresh."}),
-		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "facts_refresh_failures_total",
-			Help: "Fact refresh sweeps that failed."})}
+		capability: agentv1.CapabilitySystemFacts, kind: "facts"}
+	if deps.Packages {
+		r.capability, r.kind = agentv1.CapabilitySystemPackages, "packages"
+	}
+	counter := func(name, help string) prometheus.Counter {
+		return prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: r.kind + "_refresh_" + name, Help: help})
+	}
+	r.operations = counter("operations_total", r.capability+" Operations created by the "+r.kind+" refresh.")
+	r.targets = counter("targets_total", "Hosts asked by the "+r.kind+" refresh.")
+	r.failures = counter("failures_total", "Sweeps of the "+r.kind+" refresh that failed.")
 	telemetry.MustRegister(deps.Registerer, r.operations, r.targets, r.failures)
 	return r, nil
 }
@@ -110,12 +123,12 @@ func (r *FactsRefresher) sweep(ctx context.Context) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			r.failures.Inc()
-			r.deps.Logger.Error("fact refresh panicked", "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+			r.deps.Logger.Error(r.kind+" refresh panicked", "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
 		}
 	}()
 	if err := r.Once(ctx); err != nil && ctx.Err() == nil {
 		r.failures.Inc()
-		r.deps.Logger.Error("fact refresh failed", "error", err)
+		r.deps.Logger.Error(r.kind+" refresh failed", "error", err)
 	}
 }
 
@@ -126,10 +139,10 @@ func (r *FactsRefresher) Once(ctx context.Context) (retErr error) {
 	defer cancel()
 	if r.deps.Leases != nil {
 		lease, acquired, err := r.deps.Leases.AcquireResourceLease(ctx, resource.Lease{
-			Kind: "facts-refresh", WorkspaceID: domain.DefaultWorkspaceID, ID: "agent-hosts", Owner: r.owner,
+			Kind: r.kind + "-refresh", WorkspaceID: domain.DefaultWorkspaceID, ID: "agent-hosts", Owner: r.owner,
 		}, r.now(), factsLeaseTTL)
 		if err != nil {
-			return fmt.Errorf("acquire fact refresh lease: %w", err)
+			return fmt.Errorf("acquire %s refresh lease: %w", r.kind, err)
 		}
 		if !acquired {
 			return nil
@@ -138,7 +151,7 @@ func (r *FactsRefresher) Once(ctx context.Context) (retErr error) {
 			releaseCtx, release := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer release()
 			if err := r.deps.Leases.ReleaseResourceLease(releaseCtx, lease); err != nil {
-				retErr = errors.Join(retErr, fmt.Errorf("release fact refresh lease: %w", err))
+				retErr = errors.Join(retErr, fmt.Errorf("release %s refresh lease: %w", r.kind, err))
 			}
 		}()
 	}
@@ -233,17 +246,17 @@ func (r *FactsRefresher) target(ctx context.Context, due resource.FactsDueHost) 
 // fact refresh as its source.
 func (r *FactsRefresher) submit(ctx context.Context, workspaceID int, targets []resource.OperationTargetSpec) error {
 	op, err := resource.NewCapabilityOperation(workspaceID, resource.ActorRef{}, resource.OperationSpec{Targets: targets,
-		Capability: &resource.CapabilitySpec{Name: agentv1.CapabilitySystemFacts, TimeoutSeconds: resource.DefaultCapabilityTimeoutSecs}}, r.now())
+		Capability: &resource.CapabilitySpec{Name: r.capability, TimeoutSeconds: resource.DefaultCapabilityTimeoutSecs}}, r.now())
 	if err != nil {
-		return fmt.Errorf("build the fact refresh of workspace %d: %w", workspaceID, err)
+		return fmt.Errorf("build the %s refresh of workspace %d: %w", r.kind, workspaceID, err)
 	}
-	if err := r.deps.Operations.CreateOperation(domain.WithAuditActor(ctx, domain.AuditActor{Source: "facts-refresh"}), op); err != nil {
+	if err := r.deps.Operations.CreateOperation(domain.WithAuditActor(ctx, domain.AuditActor{Source: r.kind + "-refresh"}), op); err != nil {
 		// A Host or profile that changed since its snapshot rejects the whole
 		// batch; the next sweep snapshots again.
-		return fmt.Errorf("create the fact refresh of workspace %d: %w", workspaceID, err)
+		return fmt.Errorf("create the %s refresh of workspace %d: %w", r.kind, workspaceID, err)
 	}
 	r.operations.Inc()
 	r.targets.Add(float64(len(targets)))
-	r.deps.Logger.Info("fact refresh submitted", "operation_id", op.ID, "workspace_id", workspaceID, "hosts", len(targets))
+	r.deps.Logger.Info(r.kind+" refresh submitted", "operation_id", op.ID, "workspace_id", workspaceID, "hosts", len(targets))
 	return nil
 }

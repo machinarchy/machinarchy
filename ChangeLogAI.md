@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-03 — Merge `origin/main` into `ai/p29-more-facts` (Phase 29.7, local part)
+
+- **Merged:** `origin/main` 65b7c7f (#47–#50, release 0.2.2). It brings the SSH cancellation fix, the client-certificate stream test fix and the release files; the branch already had the rest of #47.
+- **Conflicts:** caused by the #47 squash; resolved with the Phase 27 tip (5e334cc) as the merge base. Only this file needed a manual resolution.
+- **Checks run (macOS, Go 1.27.4):** `make fmt tidy-check vet build lint vuln smoke test-ha` pass; `go test -race ./...` with PostgreSQL 16, RabbitMQ and e2e required (only `TestRestoreExercise` failed: local `pg_dump` is 15; it passes against PostgreSQL 15). Not run: CI, fuzz, container images.
+- **Not done:** push, PR and merge to `main`.
+
 ## 2026-12-03 — Report SSH cancellation as cancellation
 
 - **Fixed (`pkg/sshclient`):** cancelling a call closes the connection from another goroutine. If that happened before the handshake deadline was set or cleared, or before the session was opened, the caller got "use of closed network connection" or EOF instead of the context error. This failed `main` CI after the 0.2.1 release (`cancellation interrupts a handshake in progress`).
@@ -11,6 +18,69 @@
 - **Fixed (test only):** `TestClientCertificate` failed the same CI run (`Commands = DeadlineExceeded, want OK`). Its helper bounded the stream with a context deadline, which gRPC also sends to the server. The server could end the stream before the client's `ctx.Err()` was set, so an open stream looked failed. The helper now cancels locally. Assertions and server behaviour are unchanged.
 - **Evidence:** a temporary probe whose local deadline timer never fires got `DeadlineExceeded` from the server with `ctx.Err() == nil` in 3 of 3 runs. The CI failure itself was not reproduced with the real test.
 - **Checks run (macOS, Go 1.27.4):** `go vet` and `golangci-lint` on `internal/transport/...`; the package at `-race -count=20 -cpu=1,2`; `TestClientCertificate` at `-race -count=100 -cpu=1,2`; `go test -race -count=1 ./...`. All pass. An earlier `-count=200 -cpu=1,2,4` run hit the 10-minute default timeout. Not run: Linux, PostgreSQL, RabbitMQ, e2e, HA, `make vuln`, CI.
+
+## 2026-12-03 — Package selectors (Phase 29.6)
+
+- **Behavior added (ADR-070 §3):** `facts.package.<name>`, `=`/`in`, `!=`/`notin` and `!` select agent hosts in list, preview and run. Negations need a complete inventory; a missing or truncated one never matches them. Only the named packages are read.
+- **Previously:** these keys were refused as unknown facts. No migration, API shape or dependency change.
+- **Limitations:** no version ordering; SSH hosts have no inventory; a misspelled name is not an error.
+- **Docs:** operations (with selector cost), CLI, security, product-vision status, ADR-070 status.
+- **Checks:** `make fmt tidy-check vet lint vuln`; `go test -race ./...` with PostgreSQL 16 required (only `TestRestoreExercise` failed: local `pg_dump` is 15); store packages on PostgreSQL 15 (pass); `BenchmarkPackageSelectors` on SQLite and PostgreSQL 16; `test/e2e` as required with the sibling agent checkout (RabbitMQ scenario skipped); `make test-ha` (pass). All with `GOWORK=off`, on macOS. Not run: RabbitMQ, other benchmarks, fuzz, CI.
+
+## 2026-12-02 — Agent host package inventory (Phase 29.5)
+
+- **Behavior added (ADR-070):** a successful `system.packages` result is validated and stored as the host's latest inventory (replaced whole, no history, removed with the host). New `GET /api/v1/managed/hosts/{id}/packages` (host-read permission) and `hosts packages NAME`. `system.packages` is exempt from the run approval target count.
+- **Refresh:** new `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` (min `6h`; unset = off), agent hosts that offer the capability only, audit source `packages-refresh`.
+- **Release note needed:** migration 000006 (two tables and `operations.capability`); older builds refuse an upgraded database.
+- **Limits found:** run output keeps only the first 64 KiB of a larger inventory (the stored inventory is whole). The agent's default output limit is 64 KiB, so hosts with more than about 750 packages report a truncated list unless it is raised.
+- **Not implemented:** package selectors (29.6); SSH hosts. `rpm` was not tried, nor the agent's systemd sandbox.
+- **Docs:** operations, CLI, security, architecture, product-vision status, OpenAPI, `.env.example`, ADR-069 and ADR-070 notes.
+- **Checks run:** `go vet ./...`, `go test -race ./...` (SQLite; existing expectations (migration count, route and command lists, OpenAPI) failed first, were updated, and passed on rerun), PostgreSQL 16 for bootstrap, transport, operationworker, service, controlmanager, hostaccess and store packages (`TestRestoreExercise` fails there: local `pg_dump` is 15), store packages on PostgreSQL 15 (pass), `test/e2e` as required on macOS (inventory collection fails there, nothing stored) and in a Linux container with 4205 packages and the agent limit at 200 KiB (2412 stored, truncated), with the sibling agent checkout; `make lint`, `make vuln`, `make fmt`, `make tidy-check`. All with `GOWORK=off`. Not run: `test/ha`, RabbitMQ end-to-end, benchmarks, CI.
+
+## 2026-12-02 — Custom facts (Phase 29.4)
+
+- **Behavior added (ADR-070):** custom facts from `/etc/machinarchy/facts.d` are validated, stored, shown (API, `hosts show`) and selectable as `facts.custom.<key>`, from agent hosts (protocol `v0.1.2`) and SSH hosts. `customTruncated` reports input that was left out. The controller rejects a whole facts report that breaks a bound.
+- **Selectors:** values now accept `+` and `~`, which were parse errors before.
+- **SSH collector:** reads the files as data with the trust and size rules; its reply cap is 16 KiB (was 8). Invalid UTF-8 outside a fact line no longer rejects the reply.
+- **Dependency:** `machinarchy-agent/protocol` v0.1.1 → v0.1.2. No migration.
+- **Limitations:** no package inventory yet (29.5, 29.6). A misspelled custom key is not an error. SSH hosts have two bounds agents do not (400-byte lines, about 12 KB of fact lines).
+- **Docs:** operations, CLI, security, architecture, product-vision status, OpenAPI, ADR-070 status.
+- **Checks run:** `go vet ./...`, `go test -race ./...` (SQLite), `test/e2e` as required with agent `ai/p29-more-facts`, PostgreSQL 16 for bootstrap, transport, operationworker, service and store packages (`TestRestoreExercise` could not run: local `pg_dump` is 15), store packages on PostgreSQL 15 (pass), the collector script in Debian and Alpine containers, `make lint`, `make vuln`, `make fmt`, `make tidy-check`, `shellcheck` on the collector. All with `GOWORK=off`. `make shellcheck` fails on `scripts/dev/setup-local.sh`, which this change does not touch. Not run: `test/ha`, benchmarks, CI, a real agent reporting custom facts.
+
+## 2026-12-02 — Document signed commits
+
+- **Docs only:** `CONTRIBUTING.md` says every commit must be signed, how to set that up, and how to re-sign a Release Please pull request. No workflow change; release commits are still created unsigned.
+- **Checks run:** none apply.
+
+## 2026-12-02 — Accept ADR-070 (Phase 29.3, acceptance only)
+
+- **Docs only:** the owner accepted ADR-070 as proposed.
+- **Still open:** the agent-repository changes and the `protocol/v0.1.2` tag; nothing is implemented.
+- **Checks run:** none apply to this status change.
+
+## 2026-12-02 — Design for custom facts and package inventory (Phase 29.1)
+
+- **Docs only:** ADR-070 (proposed) and its index row: root-owned static fact files, a separate `system.packages` capability, selector rules and the protocol changes the agent repository needs.
+- **Not implemented:** no code, protocol or agent change. Waits for owner acceptance (29.3).
+- **Checks run:** `go test ./docs/...` (no test files, so it checks nothing), `make fmt`. No other tests apply to a docs-only change.
+
+## 2026-12-02 — Host fact history (Phase 29.2)
+
+- **Behavior added:** each host keeps the changes of its reported facts (collection time, available bytes and list order ignored), at most 100 entries, written in the same transaction as the latest facts. Read with `GET /api/v1/managed/hosts/{id}/facts/history` (host-read permission).
+- **Retention:** new `MACHINARCHY_FACTS_HISTORY_RETENTION` (min `24h`; unset = off) prunes older entries hourly and keeps each host's newest.
+- **Release note needed:** migration 000005; older builds refuse an upgraded database.
+- **Limitations:** no CLI command. History starts empty on upgrade. Churning interfaces or mounts use up entries. Done before 29.1 (package and custom facts) at the owner's request.
+- **Docs:** operations, architecture, product-vision status, OpenAPI, `.env.example`.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test -race ./...` (SQLite), store, bootstrap, transport and operationworker tests on PostgreSQL 15, `make lint`, `make vuln` pass. Not run: PostgreSQL 16, `test/e2e` as required, `test/ha`, benchmarks, CI.
+
+## 2026-12-02 — One-command agent install (Phase 28.1)
+
+- **Changed:** `hosts add --agent` and `hosts enroll` print one command that downloads the agent release's `install.sh` and enrols the host; new `--agent-url` sets the gateway address in the install blob (default: the CLI's server URL, which is wrong when the gRPC gateway listens elsewhere).
+- **Fixed:** the blob set `MACHINARCHY_AGENT_NAME`, which the agent refuses to start with. The test that required it now forbids it.
+- **Docs:** operations (supported hosts: systemd Linux amd64/arm64, no distribution tested), CLI commands.
+- **Agent repository (branch `ai/p28-install-sh`, not pushed):** `install.sh` landed; it drops the name from older blobs, and a deleted enrolment token file no longer stops the agent from starting.
+- **Limitations:** no agent release publishes `install.sh` yet, so the printed command fails until one does; release this change after that. The command runs the script as root trusting HTTPS and the agent repository.
+- **Checks run:** `go build ./...`, `go vet ./...`, `go test ./...` (SQLite), `go test -race ./internal/cli/...`, `make lint`, `test/e2e` against the agent branch; container run of the printed command through to a `ready` host (Ubuntu 24.04; `systemctl`, `sudo` and download stubbed; plaintext gateway). Not run: PostgreSQL, full race suite, `test/ha`, `make vuln`, a real systemd host, CI.
 
 ## 2026-12-02 — Host binding epochs for agent commands (Phase 27.5)
 

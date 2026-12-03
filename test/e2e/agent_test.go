@@ -29,7 +29,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
+
 	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq/rabbitmqtest"
 )
@@ -375,6 +377,8 @@ func runAgentEndToEnd(t *testing.T, brokerEnv func(t *testing.T) []string) {
 			"MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=" + key.PublicKey,
 			"MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE=" + tokenFile,
 			"MACHINARCHY_AGENT_STATE_FILE=" + state,
+			// So system.packages can fill the protocol's bound.
+			fmt.Sprintf("MACHINARCHY_AGENT_OPERATION_MAX_OUTPUT_BYTES=%d", agentv1.MaxPackagesOutput),
 		}
 	}
 	agentState := filepath.Join(work, "agent", "state.json")
@@ -461,6 +465,32 @@ func runAgentEndToEnd(t *testing.T, brokerEnv func(t *testing.T) []string) {
 	refused := runCapability(t, client, "shell.exec", hostA)
 	if state, _, class := refused.target(hostA); state != "Failed" || class == "" {
 		t.Fatalf("shell.exec target: %s/%s, want Failed with the agent's code (%+v)", state, class, refused)
+	}
+
+	// The package inventory (ADR-070): stored when the agent's host has a
+	// supported package manager, and never an empty one when it has not.
+	packages := runCapability(t, client, "system.packages", hostA)
+	var inventory struct {
+		Inventory *struct {
+			Manager   string     `json:"manager"`
+			Truncated bool       `json:"truncated"`
+			Packages  []struct{} `json:"packages"`
+		} `json:"inventory"`
+	}
+	if status := client.do(t, http.MethodGet, "/api/v1/managed/hosts/"+hostA+"/packages", nil, &inventory); status != http.StatusOK {
+		t.Fatalf("packages read status %d", status)
+	}
+	switch state, output, class := packages.target(hostA); {
+	case state == "Succeeded":
+		if inventory.Inventory == nil || len(inventory.Inventory.Packages) == 0 {
+			t.Fatalf("system.packages succeeded with %d bytes but no inventory is stored", len(output))
+		}
+		t.Logf("inventory: %s, %d packages, truncated %v, run output %d bytes", inventory.Inventory.Manager,
+			len(inventory.Inventory.Packages), inventory.Inventory.Truncated, len(output))
+	case inventory.Inventory != nil:
+		t.Fatalf("system.packages %s/%s stored an inventory", state, class)
+	default:
+		t.Logf("system.packages not collected here: %s/%s", state, class)
 	}
 
 	// 3. Lease renewal moves last-seen forward (heartbeat 5s).
