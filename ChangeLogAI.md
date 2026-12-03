@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-03 — Propose ADR-076, 077, 078: configuration naming, format and modes (Phase 37.1)
+
+- **Added (docs only), all proposed, nothing implemented:** ADR-076 (D3: Configuration, items, Config Assignment; pinned revisions), ADR-077 (D4: strict YAML/JSON with a versioned schema, no templating) and ADR-078 (D5: `detect` by default, `enforce` through plans and Operations with a standing approval). ADR index updated.
+- **For the owner to weigh:** the standing approval in ADR-078 relaxes ADR-066's approval per change; ADR-076 notes that `runtime-config` already uses the word "configuration".
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files); relative links in the new ADRs and the index resolve. No code tests or CI run.
+
 ## 2026-12-03 — CI: wider documentation list for the pull request skip
 
 - **Changed:** the `changes` job in `.github/workflows/ci.yml` also treats `CONTRIBUTING.md`, `AGENTS.md`, `.github` Markdown and issue templates, `docs/archive/`, `docs/development/`, `docs/examples/`, `docs/operations.md`, `docs/product-vision.md`, `docs/ROADMAP.md` and `docs/SECURITY.md` as documentation. `mk/`, `scripts/`, workflow files and release settings still run CI. `.github/WORKFLOWS.md` lists the paths.
