@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-03 — Propose ADR-079, 080: secrets in configuration and offline agents (Phase 37.2)
+
+- **Added (docs only), both proposed:** ADR-079 (D9: pinned secret references of a new purpose, owner-only use, exact accepted Hosts, values resolved at dispatch and never stored or sent through a broker) and ADR-080 (D10: expired work never starts, no local desired state until vision F4, limits F4 must keep). ADR index updated.
+- **Known limitation:** ADR-079 needs agent client certificates, which no released agent presents yet.
+- **Checks run:** `make fmt`; `go test ./docs/...` (no test files); relative links in the new ADRs and the index resolve. No code tests or CI run.
+
 ## 2026-12-03 — Propose ADR-076, 077, 078: configuration naming, format and modes (Phase 37.1)
 
 - **Added (docs only), all proposed, nothing implemented:** ADR-076 (D3: Configuration, items, Config Assignment; pinned revisions), ADR-077 (D4: strict YAML/JSON with a versioned schema, no templating) and ADR-078 (D5: `detect` by default, `enforce` through plans and Operations with a standing approval). ADR index updated.
