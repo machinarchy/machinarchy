@@ -360,6 +360,32 @@ func (s *Store) ObserveHost(ctx context.Context, workspaceID int, id resource.ID
 	return s.writeHost(ctx, host, host.Metadata.Revision-1, false, action, details, "", "", fence)
 }
 
+// MarkHostProbe records that no result stands for the Host's checks
+// (ADR-074 §4). Like a reconcile's status, it is not audited.
+func (s *Store) MarkHostProbe(ctx context.Context, workspaceID int, id resource.ID, expectedGeneration uint64, reason string, now time.Time) error {
+	host, err := s.getHost(ctx, s.db, workspaceID, id)
+	if err != nil {
+		return err
+	}
+	if host.Metadata.Generation != expectedGeneration {
+		return resource.ErrConflict
+	}
+	if !host.MarkProbe(reason, now) {
+		return nil
+	}
+	expected := host.Metadata.Revision
+	host.Metadata.Revision++
+	host.Metadata.UpdatedAt = now.UTC()
+	var fence *resource.LeaseFence
+	if value, ok := resource.LeaseFenceFromContext(ctx); ok {
+		fence = &value
+	}
+	if s.dialect == sqlx.PostgreSQL && fence == nil {
+		return resource.ErrLeaseRequired
+	}
+	return s.writeHost(ctx, host, expected, false, "", nil, "", "", fence)
+}
+
 func (s *Store) writeHost(ctx context.Context, host *resource.Host, expectedRevision uint64, labelsChanged bool, auditAction string, auditDetails map[string]string,
 	eventType, eventChange string, fence *resource.LeaseFence) error {
 	labels, err := encodeJSON(host.Metadata.Labels)

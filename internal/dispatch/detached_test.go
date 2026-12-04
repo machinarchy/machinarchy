@@ -1,4 +1,4 @@
-package operationworker_test
+package dispatch_test
 
 import (
 	"context"
@@ -17,10 +17,10 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
@@ -55,11 +55,11 @@ func (b bindings) GetOperationTarget(c context.Context, w int, op, host resource
 // fastPolls keeps tests quick. Each poll runs the runner script on the
 // "host" (this machine): about 20 short processes per target, so the
 // 50-target tests poll at a slower, production-like pace.
-var fastPolls = operationworker.PollConfig{MinInterval: 300 * time.Millisecond, MaxInterval: time.Second, Tick: 50 * time.Millisecond,
+var fastPolls = dispatch.PollConfig{MinInterval: 300 * time.Millisecond, MaxInterval: time.Second, Tick: 50 * time.Millisecond,
 	CallTimeout: 15 * time.Second, LaunchConfirmGrace: 2 * time.Second, TimeoutGrace: time.Second, UnreachableGrace: time.Second}
 
 type detachedEnv struct {
-	rechecker operationworker.HostRechecker
+	rechecker dispatch.HostRechecker
 	t         *testing.T
 	ctx       context.Context
 	stores    *store.Stores
@@ -69,11 +69,11 @@ type detachedEnv struct {
 	server    *sshtest.Server
 	home      string
 	profile   resource.ID
-	connector operationworker.RunnerConnector
-	poll      operationworker.PollConfig
+	connector dispatch.RunnerConnector
+	poll      dispatch.PollConfig
 	metrics   prometheus.Registerer
 	stop      func()
-	worker    *operationworker.Worker
+	worker    *dispatch.Dispatcher
 }
 
 func newDetachedEnv(t *testing.T) *detachedEnv { return newDetachedEnvOn(t, store.EngineSQLite) }
@@ -196,7 +196,7 @@ func (e *detachedEnv) start(connector hostaccess.HostConnector) {
 	if e.stores.Engine() == store.EnginePostgres {
 		leases = e.stores.ResourceLeases // as in production: several workers coordinate
 	}
-	stack, err := operationstest.Start(operationworker.Dependencies{Operations: e.stores.Operations, Hosts: e.stores.ResourceHosts,
+	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations, Hosts: e.stores.ResourceHosts,
 		Profiles: e.stores.ResourceProfiles, Connector: connector, Leases: leases,
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
 		Logger:          testLogger(), Poll: e.poll, Registerer: e.metrics, HostRechecker: e.rechecker}, 4)
@@ -642,7 +642,7 @@ func TestBenchmark200TargetsFiveMinutes(t *testing.T) {
 		t.Skip("set MACHINARCHY_BENCH_DETACHED=1 to run the 200 × 5 min benchmark")
 	}
 	e := newDetachedEnv(t)
-	e.poll = operationworker.PollConfig{} // production defaults: 5 s, growing to 30 s
+	e.poll = dispatch.PollConfig{} // production defaults: 5 s, growing to 30 s
 	registry := prometheus.NewRegistry()
 	e.metrics = registry
 	hosts := e.hosts(200)

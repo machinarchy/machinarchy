@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
@@ -113,7 +113,7 @@ func TestSSHSystemFacts(t *testing.T) {
 	}
 	// No agent gateway: SSH collection does not need one.
 	startWorker := func() (stop func()) {
-		stack, err := operationstest.Start(operationworker.Dependencies{Operations: stores.Operations,
+		stack, err := operationstest.Start(dispatch.Dependencies{Operations: stores.Operations,
 			Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles, Connector: connector, ExecutionPolicy: disabled}, 2)
 		if err != nil {
 			t.Fatal(err)

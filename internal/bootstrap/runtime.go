@@ -23,11 +23,13 @@ import (
 	"github.com/machinarchy/machinarchy/internal/auditanchor/job"
 	"github.com/machinarchy/machinarchy/internal/config"
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
+	"github.com/machinarchy/machinarchy/internal/dispatch"
+	"github.com/machinarchy/machinarchy/internal/dispatch/probe"
+	"github.com/machinarchy/machinarchy/internal/dispatch/slots"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/factshistory"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/outputretention"
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/secrets"
@@ -78,6 +80,11 @@ type Runtime struct {
 	runApproval domain.RunApprovalPolicy
 	// scheduler fires due schedules; set with the Control Manager.
 	scheduler *controlmanager.Scheduler
+	// prober checks Hosts for the Host controller (ADR-074 §4); set with the
+	// Control Manager. slotMetrics serve it and the Operation dispatcher.
+	prober      *probe.Prober
+	probeSlots  int
+	slotMetrics *slots.Metrics
 }
 
 // Open initializes the shared persistence infrastructure for the API and the
@@ -219,7 +226,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gRPC failure", stores.Close()))
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	runtime := &Runtime{runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
+	runtime := &Runtime{probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
 	if stores.Engine() == store.EngineSQLite {
@@ -440,10 +447,19 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	hostController, err := controlmanager.NewHostControllerWithOperations(r.stores.ResourceHosts, converger, hostResync, r.stores.Operations)
+	r.prober, err = probe.New(probe.Dependencies{Hosts: r.stores.ResourceHosts, Checker: converger, Leases: leases,
+		Slots: r.probeSlots, Capacity: engineConfig.QueueCapacity, Timeout: engineConfig.ReconcileTimeout,
+		Metrics: r.dispatchSlots(), Logger: slog.Default()})
+	if err != nil {
+		return nil, fmt.Errorf("construct Host prober: %w", err)
+	}
+	hostController, err := controlmanager.NewHostControllerWithOperations(r.stores.ResourceHosts, r.prober, hostResync, r.stores.Operations)
 	if err != nil {
 		return nil, err
 	}
+	hostController.SetWake(engine.Wake)
+	hostController.SetProbeStaleness(2 * engineConfig.ResyncInterval)
+	r.prober.SetSink(hostController)
 	hostController.RegisterMetrics(r.metrics)
 	if err := engine.Register(hostController); err != nil {
 		return nil, err
@@ -463,6 +479,14 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 		}
 	}
 	return engine, nil
+}
+
+// dispatchSlots are the per-class dispatcher metrics of this process.
+func (r *Runtime) dispatchSlots() *slots.Metrics {
+	if r.slotMetrics == nil {
+		r.slotMetrics = slots.NewMetrics(r.metrics)
+	}
+	return r.slotMetrics
 }
 
 // newScheduler fires schedules through the same service, with the same
@@ -493,7 +517,7 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 // NewOperationWorker constructs the dispatcher of Operation targets and
 // registers the Operation controller that feeds it with engine, which must
 // not have started.
-func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*operationworker.Worker, error) {
+func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*dispatch.Dispatcher, error) {
 	if engine == nil {
 		return nil, errors.New("a Control Manager engine is required for Operation execution")
 	}
@@ -524,15 +548,15 @@ func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*operationw
 		operationLeases = nil
 	}
 	var controller *controlmanager.OperationController
-	deps := operationworker.Dependencies{Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
+	deps := dispatch.Dependencies{Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
 		Profiles: r.stores.ResourceProfiles, Connector: connector,
 		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}), Logger: slog.Default(), Leases: operationLeases,
-		Registerer: r.metrics,
+		Registerer: r.metrics, Slots: r.dispatchSlots(),
 		Wake: func(key resource.OperationKey) {
 			engine.Wake(controlmanager.ResourceKey{Kind: controlmanager.OperationResourceKind, WorkspaceID: key.WorkspaceID, ID: string(key.ID)})
 		},
 		Settle: func(ctx context.Context, key resource.OperationKey) { controller.Settle(ctx, key) }}
-	if rechecker, ok := any(r.stores.ResourceHosts).(operationworker.HostRechecker); ok {
+	if rechecker, ok := any(r.stores.ResourceHosts).(dispatch.HostRechecker); ok {
 		deps.HostRechecker = rechecker
 	}
 	if r.agentGateway != nil {
@@ -540,7 +564,7 @@ func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*operationw
 		// every agent result to the worker before acknowledging it.
 		deps.Agents, deps.AgentBindings = r.agentGateway, r.stores.Agents
 	}
-	worker, err := operationworker.New(deps, workers)
+	worker, err := dispatch.New(deps, workers)
 	if err != nil {
 		return nil, err
 	}

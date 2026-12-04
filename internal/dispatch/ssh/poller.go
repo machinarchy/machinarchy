@@ -1,4 +1,4 @@
-package operationworker
+package ssh
 
 import (
 	"context"
@@ -69,7 +69,7 @@ type hostKey struct {
 }
 
 type poller struct {
-	w         *Worker
+	a         *Adapter
 	cfg       PollConfig
 	connector RunnerConnector
 	mu        sync.Mutex
@@ -77,8 +77,8 @@ type poller struct {
 	inFlight  map[hostKey]bool
 }
 
-func (w *Worker) runPoller(ctx context.Context, connector RunnerConnector) {
-	p := &poller{w: w, cfg: w.deps.Poll.withDefaults(), connector: connector,
+func (a *Adapter) runPoller(ctx context.Context, connector RunnerConnector) {
+	p := &poller{a: a, cfg: a.deps.Poll.withDefaults(), connector: connector,
 		nextPoll: map[targetKey]time.Time{}, inFlight: map[hostKey]bool{}}
 	slots := make(chan struct{}, p.cfg.HostConcurrency)
 	var wg sync.WaitGroup
@@ -98,14 +98,14 @@ func (w *Worker) runPoller(ctx context.Context, connector RunnerConnector) {
 // tick dispatches one poll per host that has due targets and is not being
 // polled already.
 func (p *poller) tick(ctx context.Context, slots chan struct{}, wg *sync.WaitGroup) {
-	targets, err := p.w.detached.ListDetachedTargets(ctx, 5000)
+	targets, err := p.a.detached.ListDetachedTargets(ctx, 5000)
 	if err != nil {
 		if ctx.Err() == nil {
-			p.w.deps.Logger.Warn("list detached targets failed", "error", err)
+			p.a.sink.Logger.Warn("list detached targets failed", "error", err)
 		}
 		return
 	}
-	p.w.metrics.runningTargets.Set(float64(len(targets)))
+	p.a.sink.Metrics.RunningTargets.Set(float64(len(targets)))
 	now := time.Now()
 	groups := map[hostKey][]resource.DetachedTarget{}
 	seen := map[targetKey]bool{}
@@ -166,8 +166,8 @@ func (p *poller) isolatePollPanic(host hostKey, targets []resource.DetachedTarge
 	if recovered == nil {
 		return
 	}
-	p.w.metrics.panics.Inc()
-	p.w.deps.Logger.Error("detached poll panicked", "host_id", host.host, "targets", len(targets),
+	p.a.sink.Metrics.Panics.Inc()
+	p.a.sink.Logger.Error("detached poll panicked", "host_id", host.host, "targets", len(targets),
 		"panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
 	now := time.Now()
 	for _, target := range targets {
@@ -194,16 +194,16 @@ func (p *poller) schedule(target resource.DetachedTarget, now time.Time, immedia
 // need, and finishes Operations whose last target ended.
 func (p *poller) pollHost(ctx context.Context, host hostKey, targets []resource.DetachedTarget) {
 	started := time.Now()
-	defer func() { p.w.metrics.pollDuration.Observe(time.Since(started).Seconds()) }()
-	if p.w.deps.Leases != nil {
-		lease, acquired, err := p.w.deps.Leases.AcquireResourceLease(ctx, resource.Lease{Kind: "detached-host",
-			WorkspaceID: host.workspace, ID: string(host.host), Owner: p.w.owner}, time.Now(), 2*time.Minute)
+	defer func() { p.a.sink.Metrics.PollDuration.Observe(time.Since(started).Seconds()) }()
+	if p.a.deps.Leases != nil {
+		lease, acquired, err := p.a.deps.Leases.AcquireResourceLease(ctx, resource.Lease{Kind: "detached-host",
+			WorkspaceID: host.workspace, ID: string(host.host), Owner: p.a.sink.Owner}, time.Now(), 2*time.Minute)
 		if err != nil || !acquired {
 			return // another worker polls this host
 		}
 		defer func() {
-			if err := p.w.deps.Leases.ReleaseResourceLease(context.WithoutCancel(ctx), lease); err != nil {
-				p.w.deps.Logger.Warn("release detached poll lease failed", "error", err)
+			if err := p.a.deps.Leases.ReleaseResourceLease(context.WithoutCancel(ctx), lease); err != nil {
+				p.a.sink.Logger.Warn("release detached poll lease failed", "error", err)
 			}
 		}()
 	}
@@ -227,7 +227,7 @@ func (p *poller) pollHost(ctx context.Context, host hostKey, targets []resource.
 		}
 	}
 	for opKey := range finished {
-		p.w.wake(opKey)
+		p.a.sink.WakeOperation(opKey)
 	}
 }
 
@@ -247,8 +247,8 @@ type outcome struct {
 func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.ID, revisionNumber uint64, root string, batch []resource.DetachedTarget) map[resource.OperationKey]bool {
 	now := time.Now().UTC()
 	persist := context.WithoutCancel(ctx)
-	host, hostErr := p.w.deps.Hosts.GetHost(ctx, hk.workspace, hk.host)
-	revision, revisionErr := p.w.deps.Profiles.GetAccessProfileRevision(ctx, hk.workspace, profileID, revisionNumber)
+	host, hostErr := p.a.deps.Hosts.GetHost(ctx, hk.workspace, hk.host)
+	revision, revisionErr := p.a.deps.Profiles.GetAccessProfileRevision(ctx, hk.workspace, profileID, revisionNumber)
 	var statuses map[runner.Ref]runner.Status
 	var masker *resource.OutputMasker
 	var pollErr error
@@ -269,12 +269,12 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 		return nil
 	}
 	if pollErr != nil {
-		p.w.metrics.polls.WithLabelValues("unreachable").Inc()
+		p.a.sink.Metrics.Polls.WithLabelValues("unreachable").Inc()
 		// A changed host key looks like an unreachable host from here; have
 		// the Control Manager look at the Host (AUDIT G-13C-01).
-		p.w.recheckAfterHostKeyFailure(ctx, hk.workspace, hk.host, pollErr)
+		p.a.recheckAfterHostKeyFailure(ctx, hk.workspace, hk.host, pollErr)
 	} else {
-		p.w.metrics.polls.WithLabelValues("ok").Inc()
+		p.a.sink.Metrics.Polls.WithLabelValues("ok").Inc()
 	}
 	outcomes := make([]outcome, 0, len(batch))
 	for _, target := range batch {
@@ -300,7 +300,7 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 	if len(cancels) > 0 && pollErr == nil {
 		if command, err := runner.CancelCommand(root, cancels); err == nil {
 			if _, err := p.call(ctx, host, revision, batch[0].OperationID, command); err != nil {
-				p.w.deps.Logger.Warn("send detached cancel failed", "host_id", hk.host, "error", err)
+				p.a.sink.Logger.Warn("send detached cancel failed", "host_id", hk.host, "error", err)
 			} else {
 				for i := range outcomes {
 					if outcomes[i].cancel != "" {
@@ -326,7 +326,7 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 		if command, err := runner.CleanupCommand(root, cleanups); err == nil {
 			if _, err := p.call(ctx, host, revision, batch[0].OperationID, command); err != nil {
 				// The host's sweep removes it after the retention period.
-				p.w.deps.Logger.Info("detached cleanup failed; the host sweep will remove it", "host_id", hk.host, "error", err)
+				p.a.sink.Logger.Info("detached cleanup failed; the host sweep will remove it", "host_id", hk.host, "error", err)
 			}
 		}
 	}
@@ -338,9 +338,9 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 			continue
 		}
 		storeLive := func(what string) {
-			if err := p.w.detached.UpdateTargetLive(persist, o.target.WorkspaceID, o.target.OperationID, o.target.HostID, o.target.Live); err != nil &&
+			if err := p.a.detached.UpdateTargetLive(persist, o.target.WorkspaceID, o.target.OperationID, o.target.HostID, o.target.Live); err != nil &&
 				!errors.Is(err, resource.ErrOperationFinished) {
-				p.w.deps.Logger.Warn("store "+what+" failed", "operation_id", o.target.OperationID, "error", err)
+				p.a.sink.Logger.Warn("store "+what+" failed", "operation_id", o.target.OperationID, "error", err)
 			}
 		}
 		if o.state == "" {
@@ -350,9 +350,9 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 		}
 		// Keep the final capture: the output endpoint serves it by offset.
 		storeLive("final detached output")
-		p.w.completeTarget(persist, resource.OperationKey{WorkspaceID: o.target.WorkspaceID, ID: o.target.OperationID}, o.target.HostID, o.state, o.result)
+		p.a.sink.Complete(persist, resource.OperationKey{WorkspaceID: o.target.WorkspaceID, ID: o.target.OperationID}, o.target.HostID, o.state, o.result)
 		if o.state == resource.TargetLost {
-			p.w.metrics.lost.Inc()
+			p.a.sink.Metrics.Lost.Inc()
 		}
 		finished[resource.OperationKey{WorkspaceID: o.target.WorkspaceID, ID: o.target.OperationID}] = true
 	}
@@ -410,7 +410,7 @@ func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, st
 		// The launch reply was lost but the command did start: adopt it.
 		confirmed := target.Launch
 		confirmed.Mode = "adopted"
-		if err := p.w.detached.RecordTargetLaunch(ctx, target.WorkspaceID, target.OperationID, target.HostID, confirmed); err == nil {
+		if err := p.a.detached.RecordTargetLaunch(ctx, target.WorkspaceID, target.OperationID, target.HostID, confirmed); err == nil {
 			o.target.Launch = confirmed
 		}
 	}
@@ -481,14 +481,14 @@ func (p *poller) unreachable(target resource.DetachedTarget, now time.Time) outc
 // relaunch launches a target again whose previous launch never started.
 func (p *poller) relaunch(ctx context.Context, target resource.DetachedTarget) {
 	key := resource.OperationKey{WorkspaceID: target.WorkspaceID, ID: target.OperationID}
-	op, err := p.w.deps.Operations.GetOperation(ctx, key.WorkspaceID, key.ID)
+	op, err := p.a.sink.Operations.GetOperation(ctx, key.WorkspaceID, key.ID)
 	if err != nil || op.Status.State != resource.OperationRunning {
 		return
 	}
 	for _, spec := range op.Spec.Targets {
 		if spec.HostID == target.HostID {
-			p.w.metrics.launches.WithLabelValues("relaunched").Inc()
-			p.w.launchTarget(ctx, p.connector, key, op, spec, target.Launch.Attempt+1)
+			p.a.sink.Metrics.Launches.WithLabelValues("relaunched").Inc()
+			p.a.launchTarget(ctx, p.connector, key, op, spec, target.Launch.Attempt+1)
 			return
 		}
 	}

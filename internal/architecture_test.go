@@ -106,3 +106,46 @@ func TestNoAdapterImportsAnotherAdapter(t *testing.T) {
 		}
 	}
 }
+
+// controllerForbidden are the packages that talk to hosts or the network:
+// controllers reach them only through the ports in domain/resource (ADR-074 §4).
+var controllerForbidden = []string{"agentgateway", "broker", "dispatch", "hostaccess", "mailer", "transport"}
+
+func controllerMayImport(to string) bool {
+	for _, forbidden := range controllerForbidden {
+		if to == forbidden || strings.HasPrefix(to, forbidden+"/") {
+			return false
+		}
+	}
+	return true
+}
+
+func TestControllersImportNoAdapterOrTransport(t *testing.T) {
+	for _, to := range []string{"dispatch", "dispatch/ssh", "dispatch/probe", "hostaccess", "agentgateway", "transport/grpcserver", "broker/nats"} {
+		if controllerMayImport(to) {
+			t.Errorf("controllers must not import internal/%s", to)
+		}
+	}
+	files, err := filepath.Glob("controlmanager/*.go")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no controller files found: %v", err)
+	}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, spec := range parsed.Imports {
+			imported, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if to, ok := strings.CutPrefix(imported, modulePrefix); ok && !controllerMayImport(to) {
+				t.Errorf("%s imports internal/%s: controllers do no remote I/O", file, to)
+			}
+		}
+	}
+}

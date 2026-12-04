@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-04 — Dispatchers per work class; Host checks are probes (Phase 42.2, ADR-074)
+
+- **Changed:** `internal/operationworker` is replaced by `internal/dispatch` (slots, routing) with `dispatch/ssh` (attached, detached and its poller, SSH facts), `dispatch/agent` (commands, relay, results) and `dispatch/probe`. The Host controller does no remote I/O: it asks for a probe, and the result comes back to it and wakes it. Execution metric names (`machinarchy_operationworker_*`) are unchanged.
+- **Behaviour:** after a spec or trust change `Ready`/`Reachable` are `Unknown` (`ProbePending`) until a check of that generation reports; with no result for twice `controlManager.resyncSeconds` they are `Unknown` (`ProbeOverdue`). Both reasons are new. One probe per Host is queued or running, new and changed Hosts first; an old generation's result is dropped. `hosts add` waits for `observedGeneration`, and the CLI's host `-o json|yaml` status now includes it.
+- **Slots and settings:** classes `probe` (`MACHINARCHY_HOST_PROBE_SLOTS`, new, default 16, 1–128), `plan` (4; no such tasks yet) and `run` (`controlManager.workers`, as before), with metrics `machinarchy_dispatch_slots_in_use`, `_slot_wait_seconds`, `_refused_total` (label `class`).
+- **Tests:** added probe queue, old-generation, `ProbeOverdue`, class starvation, controller import rule and stale-`Ready` CLI tests. Moved the worker tests with the code. Changed: host fixtures carry `observedGeneration`; the scheduler wiring test now expects the prober as the one background worker; two test setups start a prober.
+- **Docs:** architecture, operations (classes and alerts), runbook (reasons), ADR index, README, `.env.example`. The `operation worker started` log message is unchanged.
+- **Checks run:** `go test -race ./...` with PostgreSQL and RabbitMQ required (includes `test/e2e`), pass; `make test-ha`, pass; `make tidy-check fmt-check vet build lint vuln`, pass. A first HA run failed: two kill scenarios because the startup log message had been renamed (restored), and the capability burst with 2 of 15 targets `dispatch_lost`, which did not recur (the crash fell between committing a target and storing its command; that path is unchanged). Fuzzing and benchmarks not run.
+- **Known:** `make smoke` failed 1 of 3 runs, and once before that: `scripts/smoke.sh` pipes into `grep -q` under `pipefail`, so the CLI can exit 141 (not changed here).
+
 ## 2026-12-04 — Operations are dispatched by a controller, at most once (Phase 42.1, ADR-074)
 
 - **Breaking, storage:** the baseline is now `000014_baseline.up.sql` (`operation_targets` gains `dispatch_attempt`, `dispatch_owner`, `dispatch_lease_ns`); existing databases must be recreated.

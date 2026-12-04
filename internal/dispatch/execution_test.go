@@ -1,4 +1,4 @@
-package operationworker_test
+package dispatch_test
 
 import (
 	"context"
@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
@@ -53,7 +53,7 @@ type env struct {
 	rev     resource.AccessProfileRevision
 	policy  domain.ExecutionPolicy
 	// rechecker, when set, receives the worker's Host recheck requests.
-	rechecker operationworker.HostRechecker
+	rechecker dispatch.HostRechecker
 }
 
 func newEnv(t *testing.T) *env {
@@ -105,9 +105,9 @@ func (e *env) submit(timeout int, names ...string) *resource.Operation {
 	return op
 }
 
-func (e *env) run() (*operationworker.Worker, func()) {
+func (e *env) run() (*dispatch.Dispatcher, func()) {
 	e.t.Helper()
-	stack, err := operationstest.Start(operationworker.Dependencies{Operations: e.stores.Operations,
+	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
 		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: scriptedConnector{},
 		ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy }, HostRechecker: e.rechecker,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}, 2)

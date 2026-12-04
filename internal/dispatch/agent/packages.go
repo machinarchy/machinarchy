@@ -1,4 +1,4 @@
-package operationworker
+package agent
 
 import (
 	"context"
@@ -16,11 +16,11 @@ import (
 // reports for the command's Host, or nil. As with facts, unusable output is
 // logged without its content and dropped, leaving the stored inventory; an
 // error means storage failed.
-func (w *Worker) resultPackages(ctx context.Context, c resource.AgentCommand, result agentv1.Result) (*resource.HostPackages, error) {
+func (a *Adapter) resultPackages(ctx context.Context, c resource.AgentCommand, result agentv1.Result) (*resource.HostPackages, error) {
 	if result.Status != agentv1.StatusSucceeded || result.Capability != agentv1.CapabilitySystemPackages {
 		return nil, nil
 	}
-	op, err := w.deps.Operations.GetOperation(ctx, c.WorkspaceID, c.OperationID)
+	op, err := a.sink.Operations.GetOperation(ctx, c.WorkspaceID, c.OperationID)
 	if errors.Is(err, resource.ErrOperationNotFound) {
 		return nil, nil
 	}
@@ -35,7 +35,7 @@ func (w *Worker) resultPackages(ctx context.Context, c resource.AgentCommand, re
 		err = packages.Validate(time.Now())
 	}
 	if err != nil {
-		w.deps.Logger.Warn("host package inventory rejected", "operation_id", c.OperationID, "host_id", c.HostID, "error", err)
+		a.sink.Logger.Warn("host package inventory rejected", "operation_id", c.OperationID, "host_id", c.HostID, "error", err)
 		return nil, nil
 	}
 	return &packages, nil

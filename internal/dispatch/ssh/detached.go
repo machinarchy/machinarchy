@@ -1,4 +1,4 @@
-package operationworker
+package ssh
 
 import (
 	"context"
@@ -28,44 +28,44 @@ const launchCallTimeout = 60 * time.Second
 
 // launchDetached launches one committed target. A stop does not cut it off:
 // the launch is bounded and the target is already committed.
-func (w *Worker) launchDetached(key resource.OperationKey, d resource.Dispatch) {
-	persist := context.WithoutCancel(w.base)
-	connector, ok := w.deps.Connector.(RunnerConnector)
-	if !ok || w.detached == nil {
-		w.report(persist, key, d.Target.HostID, d.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: "detached_unsupported"})
+func (a *Adapter) LaunchDetached(key resource.OperationKey, d resource.Dispatch) {
+	persist := context.WithoutCancel(a.sink.Base())
+	connector, ok := a.deps.Connector.(RunnerConnector)
+	if !ok || a.detached == nil {
+		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: "detached_unsupported"})
 		return
 	}
-	ctx, release := w.lease(key, d.Target.HostID, func() int { return d.Attempt })
+	ctx, release := a.sink.Lease(key, d.Target.HostID, func() int { return d.Attempt })
 	defer release()
 	// The lease ends only with the worker or when it cannot be kept; the
 	// launch itself runs to its own timeout.
 	ctx = context.WithoutCancel(ctx)
-	if state, err := w.deps.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && state == resource.OperationCancelRequested {
-		w.report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+	if state, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && state == resource.OperationCancelRequested {
+		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
 		return
 	}
-	w.launchTarget(ctx, connector, key, d.Operation, d.Target, 1)
+	a.launchTarget(ctx, connector, key, d.Operation, d.Target, 1)
 	// Until here the poller leaves the target to the launcher.
-	w.releaseLease(persist, key, d.Target.HostID, d.Attempt)
+	a.sink.ReleaseLease(persist, key, d.Target.HostID, d.Attempt)
 }
 
-func (w *Worker) launchTarget(ctx context.Context, connector RunnerConnector, key resource.OperationKey, op *resource.Operation, spec resource.OperationTargetSpec, attempt int) {
+func (a *Adapter) launchTarget(ctx context.Context, connector RunnerConnector, key resource.OperationKey, op *resource.Operation, spec resource.OperationTargetSpec, attempt int) {
 	persist := context.WithoutCancel(ctx)
 	fail := func(class string) {
-		w.metrics.launches.WithLabelValues("failed").Inc()
-		w.completeTarget(persist, key, spec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
+		a.sink.Metrics.Launches.WithLabelValues("failed").Inc()
+		a.sink.Complete(persist, key, spec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 	}
-	host, err := w.deps.Hosts.GetHost(ctx, key.WorkspaceID, spec.HostID)
+	host, err := a.deps.Hosts.GetHost(ctx, key.WorkspaceID, spec.HostID)
 	if err != nil || host.Metadata.Generation != spec.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
 		fail("host_snapshot_stale")
 		return
 	}
-	profile, err := w.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, spec.AccessProfileID)
+	profile, err := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, spec.AccessProfileID)
 	if err != nil || profile.DeletedAt != nil {
 		fail("access_profile_unavailable")
 		return
 	}
-	revision, err := w.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, spec.AccessProfileID, spec.AccessProfileRevision)
+	revision, err := a.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, spec.AccessProfileID, spec.AccessProfileRevision)
 	if err != nil || !revision.Spec.Enabled {
 		fail("access_profile_unavailable")
 		return
@@ -91,7 +91,7 @@ func (w *Worker) launchTarget(ctx context.Context, connector RunnerConnector, ke
 	}
 	timeout := int(deadline.Sub(now).Seconds() + 0.999)
 	if timeout < 1 {
-		w.completeTarget(persist, key, spec.HostID, resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "operation_deadline_exceeded"})
+		a.sink.Complete(persist, key, spec.HostID, resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "operation_deadline_exceeded"})
 		return
 	}
 	command, err := runner.LaunchCommand(runner.LaunchRequest{Root: settings.StateRoot, Ref: runner.Ref{OperationID: string(op.ID), TargetID: string(spec.HostID)},
@@ -104,7 +104,7 @@ func (w *Worker) launchTarget(ctx context.Context, connector RunnerConnector, ke
 	// The unconfirmed handle is committed before anything is sent: a crash
 	// from here on leaves the poller to find out, and the target is never
 	// started a second time.
-	if !w.recordLaunch(persist, key, spec.HostID, handle) {
+	if !a.recordLaunch(persist, key, spec.HostID, handle) {
 		return
 	}
 	// A launch already sent is not cut off when this worker stops or the
@@ -115,17 +115,17 @@ func (w *Worker) launchTarget(ctx context.Context, connector RunnerConnector, ke
 	started := time.Now()
 	output, err := connector.RunRunner(callCtx, host, revision, string(op.ID), command)
 	cancel()
-	w.metrics.duration.Observe(time.Since(started).Seconds())
+	a.sink.Metrics.Duration.Observe(time.Since(started).Seconds())
 	if err != nil {
 		if class, definite := notLaunched(err); definite {
-			w.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, spec.HostID, err)
+			a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, spec.HostID, err)
 			fail(class)
 			return
 		}
 		// The connection failed somewhere during the launch: the command may
 		// have started. Record an unconfirmed handle; the poller finds out.
-		w.metrics.launches.WithLabelValues("unconfirmed").Inc()
-		w.recordLaunch(persist, key, spec.HostID, handle)
+		a.sink.Metrics.Launches.WithLabelValues("unconfirmed").Inc()
+		a.recordLaunch(persist, key, spec.HostID, handle)
 		return
 	}
 	launched, err := runner.ParseLaunch(output)
@@ -135,13 +135,13 @@ func (w *Worker) launchTarget(ctx context.Context, connector RunnerConnector, ke
 		fail("runner_" + refused.Code)
 		return
 	case err != nil:
-		w.metrics.launches.WithLabelValues("unconfirmed").Inc()
-		w.recordLaunch(persist, key, spec.HostID, handle)
+		a.sink.Metrics.Launches.WithLabelValues("unconfirmed").Inc()
+		a.recordLaunch(persist, key, spec.HostID, handle)
 		return
 	}
 	handle.Mode, handle.Unit, handle.PID = string(launched.Mode), launched.Unit, launched.PID
-	w.metrics.launches.WithLabelValues("confirmed").Inc()
-	w.recordLaunch(persist, key, spec.HostID, handle)
+	a.sink.Metrics.Launches.WithLabelValues("confirmed").Inc()
+	a.recordLaunch(persist, key, spec.HostID, handle)
 }
 
 // notLaunched reports whether err proves the command never reached the
@@ -166,10 +166,10 @@ func notLaunched(err error) (string, bool) {
 
 // recordLaunch persists a launch handle, retrying transient errors, and
 // reports whether it is stored.
-func (w *Worker) recordLaunch(ctx context.Context, key resource.OperationKey, hostID resource.ID, handle resource.LaunchHandle) bool {
+func (a *Adapter) recordLaunch(ctx context.Context, key resource.OperationKey, hostID resource.ID, handle resource.LaunchHandle) bool {
 	delay := 100 * time.Millisecond
 	for attempt := 1; ; attempt++ {
-		err := w.detached.RecordTargetLaunch(ctx, key.WorkspaceID, key.ID, hostID, handle)
+		err := a.detached.RecordTargetLaunch(ctx, key.WorkspaceID, key.ID, hostID, handle)
 		if err == nil {
 			return true
 		}
@@ -177,7 +177,7 @@ func (w *Worker) recordLaunch(ctx context.Context, key resource.OperationKey, ho
 			return false
 		}
 		if attempt == 6 {
-			w.deps.Logger.Error("record detached launch failed", "operation_id", key.ID, "host_id", hostID, "error", err)
+			a.sink.Logger.Error("record detached launch failed", "operation_id", key.ID, "host_id", hostID, "error", err)
 			return false
 		}
 		time.Sleep(delay)

@@ -68,7 +68,7 @@ func hostReadiness(host api.Host) (status, reason string) {
 		return statusKey, reason
 	case reason == "HostKeyChanged":
 		return statusKeyChange, reason
-	case host.Status.Phase == "Pending" || reason == "NotObserved":
+	case host.Status.Phase == "Pending" || reason == "NotObserved" || reason == "ProbePending":
 		return statusChecking, reason
 	case reason == "ConnectionFailed" || reason == "TargetNotAllowed":
 		return statusNoConnect, reason

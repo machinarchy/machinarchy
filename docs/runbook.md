@@ -36,7 +36,7 @@ in [operations](operations.md#metrics).
 2. Is a Control Manager or monolith running against the same database? The
    standalone API does not execute.
 3. `machinarchy_operationworker_operations_in_progress` at the worker count
-   for a long time means hosts are slow or hanging; compare with
+   (`controlManager.workers`) for a long time means hosts are slow or hanging; compare with
    `target_duration_seconds` and each Operation's `timeoutSeconds`.
 
 ## Operations end Interrupted
@@ -119,6 +119,8 @@ fingerprints in the message.
 | Reason | Meaning | Operator action |
 | --- | --- | --- |
 | `SSHVerified` | SSH connected, the key matched, authentication worked | none |
+| `ProbePending` | the Host or its spec just changed; no check of this version has reported yet | wait; if it stays, see `ProbeOverdue` |
+| `ProbeOverdue` | no check result within twice the resync interval: the probes are stopped, full or stuck | check the Control Manager and `machinarchy_dispatch_slots_in_use{class="probe"}`; raise `MACHINARCHY_HOST_PROBE_SLOTS` |
 | `AccessProfileRequired`, `AccessProfileUnavailable`, `AccessProfileDisabled` | no profile, a missing profile or revision, or a disabled one | bind or enable a profile |
 | `HostKeyTrusting` | `tofu` policy: pinning the keys seen on first contact | none |
 | `HostKeyPendingApproval` | keys scanned, waiting for an owner | `hosts trust NAME` |

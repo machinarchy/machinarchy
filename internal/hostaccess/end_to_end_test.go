@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
+	"github.com/machinarchy/machinarchy/internal/dispatch"
+	"github.com/machinarchy/machinarchy/internal/dispatch/probe"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
@@ -119,10 +120,23 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hostController, err := controlmanager.NewHostController(stores.ResourceHosts, converger)
+	prober, err := probe.New(probe.Dependencies{Hosts: stores.ResourceHosts, Checker: converger})
 	if err != nil {
 		t.Fatal(err)
 	}
+	hostController, err := controlmanager.NewHostController(stores.ResourceHosts, prober)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostController.SetWake(engine.Wake)
+	prober.SetSink(hostController)
+	probeCtx, stopProbes := context.WithCancel(ctx)
+	probesDone := make(chan error, 1)
+	go func() { probesDone <- prober.Start(probeCtx) }()
+	t.Cleanup(func() {
+		stopProbes()
+		<-probesDone
+	})
 	if err = engine.Register(hostController); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +156,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opDeps := operationworker.Dependencies{Operations: stores.Operations, Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
+	opDeps := dispatch.Dependencies{Operations: stores.Operations, Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
 		Connector: opConnector, ExecutionPolicy: func() domain.ExecutionPolicy { return policy }}
 	stack, err := operationstest.Start(opDeps, 1)
 	if err != nil {

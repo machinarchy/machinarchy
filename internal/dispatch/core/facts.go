@@ -1,11 +1,8 @@
-package operationworker
+package core
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
@@ -15,39 +12,8 @@ import (
 // maxFactsOutput bounds the system.facts output that is decoded.
 const maxFactsOutput = 16 << 10
 
-// resultFacts returns the facts a successful system.facts result reports for
-// the command's Host, or nil. Output that cannot be used is logged (never its
-// content) and dropped, so it does not hold back the result's
-// acknowledgement; an error means storage failed and the agent should send the
-// result again.
-func (w *Worker) resultFacts(ctx context.Context, c resource.AgentCommand, result agentv1.Result) (*resource.HostFacts, error) {
-	// The result's capability is the agent's claim: it only avoids loading
-	// the Operation for every other result.
-	if w.facts == nil || result.Status != agentv1.StatusSucceeded || result.Capability != agentv1.CapabilitySystemFacts {
-		return nil, nil
-	}
-	op, err := w.deps.Operations.GetOperation(ctx, c.WorkspaceID, c.OperationID)
-	if errors.Is(err, resource.ErrOperationNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read the Operation of a facts result: %w", err)
-	}
-	if op.Spec.Task.Name != agentv1.CapabilitySystemFacts {
-		return nil, nil
-	}
-	facts, err := decodeHostFacts(c, result.Output)
-	if err == nil {
-		err = facts.Validate(time.Now())
-	}
-	if err != nil {
-		w.deps.Logger.Warn("host facts rejected", "operation_id", c.OperationID, "host_id", c.HostID, "error", err)
-		return nil, nil
-	}
-	return &facts, nil
-}
-
-func decodeHostFacts(c resource.AgentCommand, output []byte) (resource.HostFacts, error) {
+// DecodeHostFacts decodes a system.facts output for the command's Host.
+func DecodeHostFacts(c resource.AgentCommand, output []byte) (resource.HostFacts, error) {
 	if len(output) > maxFactsOutput {
 		return resource.HostFacts{}, errors.New("facts output is too large")
 	}

@@ -1,4 +1,4 @@
-package operationworker_test
+package dispatch_test
 
 import (
 	"context"
@@ -13,10 +13,10 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
@@ -97,7 +97,7 @@ type capabilityEnv struct {
 	grace    time.Duration
 	profile  *resource.AccessProfile
 	revision resource.AccessProfileRevision
-	worker   *operationworker.Worker
+	worker   *dispatch.Dispatcher
 	stop     func()
 	// connector runs SSH commands; nil fails any use (capability tests).
 	connector hostaccess.HostConnector
@@ -173,11 +173,11 @@ func (e *capabilityEnv) submitOn(profile resource.ID, revision uint64, timeoutSe
 
 func (e *capabilityEnv) start() {
 	e.t.Helper()
-	var bindings operationworker.AgentBindings = e.bindings
+	var bindings dispatch.AgentBindings = e.bindings
 	if e.storeBound {
 		bindings = storeBindings{e}
 	}
-	stack, err := operationstest.Start(operationworker.Dependencies{Operations: e.stores.Operations,
+	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
 		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: e.sshConnector(),
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
 		Logger:          testLogger(), Agents: e.agents, AgentBindings: bindings, CapabilityResultGrace: e.grace}, 2)

@@ -1,4 +1,4 @@
-package operationworker_test
+package dispatch_test
 
 import (
 	"context"
@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
@@ -97,9 +97,9 @@ func (e *env) submitRetry(retry *resource.RetrySpec, timeout int, deadline *time
 	return op
 }
 
-func (e *env) start(connector hostaccess.HostConnector) (*operationworker.Worker, func()) {
+func (e *env) start(connector hostaccess.HostConnector) (*dispatch.Dispatcher, func()) {
 	e.t.Helper()
-	stack, err := operationstest.Start(operationworker.Dependencies{Operations: e.stores.Operations,
+	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
 		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: connector,
 		ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy },
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil))}, 2)

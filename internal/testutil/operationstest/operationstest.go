@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
+	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 )
 
 // noOutbox claims nothing, so a test engine never takes events another
@@ -25,14 +25,14 @@ func (noOutbox) Prune(context.Context, time.Time) (int64, error) { return 0, nil
 
 // Stack is one process's Operation execution.
 type Stack struct {
-	Worker *operationworker.Worker
+	Worker *dispatch.Dispatcher
 	// Stop cancels both and waits for them. It is idempotent.
 	Stop func()
 }
 
 // Start runs a worker and a controller over deps. Engine leases are
 // deps.Leases (nil for one process).
-func Start(deps operationworker.Dependencies, workers int) (*Stack, error) {
+func Start(deps dispatch.Dependencies, workers int) (*Stack, error) {
 	operations, ok := deps.Operations.(interface {
 		resource.OperationStore
 		resource.DispatchRepository
@@ -50,7 +50,7 @@ func Start(deps operationworker.Dependencies, workers int) (*Stack, error) {
 		engine.Wake(controlmanager.ResourceKey{Kind: controlmanager.OperationResourceKind, WorkspaceID: key.WorkspaceID, ID: string(key.ID)})
 	}
 	deps.Settle = func(ctx context.Context, key resource.OperationKey) { controller.Settle(ctx, key) }
-	worker, err := operationworker.New(deps, workers)
+	worker, err := dispatch.New(deps, workers)
 	if err != nil {
 		return nil, err
 	}

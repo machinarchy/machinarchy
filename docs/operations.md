@@ -8,7 +8,7 @@ see the [runbook](runbook.md).
 | Binary | Serves | Background work |
 |---|---|---|
 | `machinarchy-api` | `/api`, `/healthz*`, `/metrics`, `/openapi.json`, `/scalar` | none |
-| `machinarchy-controlmanager` | `/healthz*`, `/metrics` only | Host reconcilers (outbox), operation worker, agent gateway |
+| `machinarchy-controlmanager` | `/healthz*`, `/metrics` only | Controllers (outbox), dispatchers, agent gateway |
 | `machinarchy-monolith` | everything the API serves | everything the Control Manager runs |
 
 The monolith was called `monolit` before Phase 21. For one release the old names still work: `make build` also writes `bin/machinarchy-monolit` as a symlink, `make run-monolit`, `build-monolit` and `image-monolit` print a deprecation note, and the image build accepts `MACHINARCHY_COMMAND=monolit`. The Compose service is now `monolith`.
@@ -67,6 +67,7 @@ keyring file, and the agent gateway key and enrollment token.
 | `MACHINARCHY_SESSION_PREVIOUS_KEYS` | Secret. Earlier `MACHINARCHY_OPERATOR_TOKEN` values (comma-separated) still accepted to verify existing sessions during a key rotation. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
+| `MACHINARCHY_HOST_PROBE_SLOTS` | Host checks one Control Manager runs at once, default `16` (1–128). See [dispatcher classes](#dispatcher-classes). |
 | `MACHINARCHY_SSH_*` | Egress policy: private ranges, loopback and all ports are denied unless allowed. |
 | `MACHINARCHY_SSH_HOST_KEY_POLICY` | Host-key trust for profiles without their own policy: `tofu` (development default), `approve` (production default) or `pinned`. See [SSH host keys](#ssh-host-keys). |
 | `MACHINARCHY_AGENT_GATEWAY_*` | See [agent gateway](#agent-gateway). Off unless `MACHINARCHY_BROKER_ENGINE` is set. |
@@ -918,6 +919,7 @@ Control Manager's operations listener is never public.
 | `machinarchy_controlmanager_queue_dropped_total{controller}` | Keys refused by a full queue. They are not lost: the event is redelivered, or the resync waits for room. |
 | `machinarchy_controlmanager_outbox_deliveries_total{outcome}` | `claimed`, `quarantined` (invalid events). |
 | `machinarchy_controlmanager_host_key_events_total{event}` | Hosts entering `pending_approval` or `changed` (an untrusted key), and TOFU pins (`tofu_pinned`); once per transition, not per retry. |
+| `machinarchy_dispatch_slots_in_use{class}`, `_slot_wait_seconds{class}`, `_refused_total{class}` | Dispatcher slots by work class: `probe`, `plan`, `run`. See [dispatcher classes](#dispatcher-classes). |
 | `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution. |
 | `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
 | `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed; age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
@@ -929,6 +931,28 @@ for 10 minutes; a controller's queue wait above its bound (below); any increase 
 agents); `lease_renewals_total{outcome="error"}` above zero; any increase
 of `host_key_events_total{event="changed"}`; any increase of
 `lost_targets_total`; a sustained rate of `polls_total{outcome="unreachable"}`.
+
+### Dispatcher classes
+
+Dispatchers do all remote work. Each work class has its own slots, so a full
+class takes none from another (ADR-074 §4). Alert when a class's p95
+`machinarchy_dispatch_slot_wait_seconds` stays above its bound for 10 minutes:
+
+| Class | What holds a slot | Slots (default, range) | p95 wait bound | Setting to change |
+|---|---|---|---|---|
+| `probe` | one Host check or key scan | 16 (1–128) | 30 s | `MACHINARCHY_HOST_PROBE_SLOTS` (restart) |
+| `plan` | one plan or apply Operation (none exist yet) | 4 | 60 s | none yet |
+| `run` | one Operation with targets in this process | `controlManager.workers`, 4 (1–128) | 60 s | `controlManager.workers` (restart) |
+
+`refused_total` counts work turned away from a full class. A refused run is
+offered again within a second; a refused probe (more than
+`workQueue.capacity` Hosts waiting) within five seconds.
+
+A Host's `Ready` and `Reachable` are written when its probe reports. A new or
+changed Host shows `ProbePending` (or `NotObserved`) until then and is probed
+before periodic re-checks, which keep the last result in place. With no result
+for twice `controlManager.resyncSeconds`, both become `Unknown` with reason
+`ProbeOverdue`. One check is bounded by `reconciliation.timeoutSeconds`.
 
 ### Controller queues
 

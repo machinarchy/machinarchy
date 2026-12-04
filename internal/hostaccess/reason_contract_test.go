@@ -18,6 +18,8 @@ var publishedReasons = []string{
 	"AuthenticationFailed", "ConfigurationPresent", "ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut",
 	"ConnectorAtCapacity", "HostKeyChanged", "HostKeyNotTrusted", "HostKeyPendingApproval", "HostKeyRejected",
 	"HostKeyTrusting", "Reachable", "SSHVerified", "TargetNotAllowed", "AccessNotVerified",
+	// Reported by the Host controller while no probe result stands (ADR-074).
+	"ProbePending", "ProbeOverdue",
 }
 
 // TestHostReasonNamesAreStable fails when a published reason disappears from
@@ -27,6 +29,15 @@ func TestHostReasonNamesAreStable(t *testing.T) {
 	source, err := os.ReadFile("reconciler.go")
 	if err != nil {
 		t.Fatal(err)
+	}
+	probes, err := os.ReadFile("../domain/resource/probe.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(probes), "\n") {
+		if name, ok := strings.CutPrefix(strings.TrimSpace(line), "ReasonProbe"); ok && strings.Contains(name, "= \"") {
+			source = append(source, []byte("\nReason: \""+strings.Split(name, "\"")[1]+"\"")...)
+		}
 	}
 	emitted := map[string]bool{}
 	quoted := regexp.MustCompile(`"([A-Z][A-Za-z]+)"`)
