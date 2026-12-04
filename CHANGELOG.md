@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/machinarchy/machinarchy/compare/v0.5.0...v0.6.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* set MACHINARCHY_AGENT_GATEWAY_ENABLED=true to enable the gateway; the memory engine and per-agent NATS credential settings are refused; the baseline schema is version 15, so existing databases must be recreated.
+
+### Features
+
+* deliver agent commands from the database by default (43) ([#71](https://github.com/machinarchy/machinarchy/issues/71)) ([2a229de](https://github.com/machinarchy/machinarchy/commit/2a229de192f3409c71c630978dd42d27c7d5ef1b))
+
 ## [0.5.0](https://github.com/machinarchy/machinarchy/compare/v0.4.0...v0.5.0) (2026-12-04)
 
 
