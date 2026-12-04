@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0](https://github.com/machinarchy/machinarchy/compare/v0.4.0...v0.5.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* the database baseline is now 000014; existing databases must be recreated. SSH system.facts is no longer collected again after a restart.
+
+### Features
+
+* dispatch Operations at most once and split dispatchers (42) ([#69](https://github.com/machinarchy/machinarchy/issues/69)) ([43f85a6](https://github.com/machinarchy/machinarchy/commit/43f85a62f91a3f8cbeab580580441ccafd964888))
+
 ## [0.4.0](https://github.com/machinarchy/machinarchy/compare/v0.3.0...v0.4.0) (2026-12-04)
 
 
