@@ -5,8 +5,12 @@ package managedresource
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -68,14 +72,14 @@ type profileUpdateRequest struct {
 // operationRequest targets explicit hostIds, or a rule (selector, include,
 // exclude, all) resolved at submission. expectTargetsHash, from a preview,
 // makes the submission fail with 409 targets_changed if the set differs.
-// Exactly one of run (a program over SSH) and capability (an agent
-// capability, ADR-057) is given.
+// task says what runs (ADR-081).
 type operationRequest struct {
-	HostIDs           []resource.ID            `json:"hostIds,omitempty"`
-	Targets           *domain.TargetRule       `json:"targets,omitempty"`
-	ExpectTargetsHash string                   `json:"expectTargetsHash,omitempty"`
-	Run               *resource.RunSpec        `json:"run,omitempty"`
-	Capability        *resource.CapabilitySpec `json:"capability,omitempty"`
+	HostIDs           []resource.ID       `json:"hostIds,omitempty"`
+	Targets           *domain.TargetRule  `json:"targets,omitempty"`
+	ExpectTargetsHash string              `json:"expectTargetsHash,omitempty"`
+	Task              resource.TaskSpec   `json:"task"`
+	Concurrency       int                 `json:"concurrency,omitempty"`
+	Retry             *resource.RetrySpec `json:"retry,omitempty"`
 	// ConfirmEnvironment names every protected environment the targets are in
 	// (a name or a list); a missing one is refused with 409.
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
@@ -129,6 +133,35 @@ func call[T any](c echo.Context, status int, parse func() error, run func(contex
 }
 
 func bind(c echo.Context, target any) func() error { return func() error { return c.Bind(target) } }
+
+// bindStrict is bind for a body that must not be half-accepted: one JSON value
+// with no unknown members, so an old request shape is refused (ADR-081 §3).
+// The server's body limit bounds it.
+func bindStrict(c echo.Context, target any) func() error {
+	return func() error {
+		request := c.Request()
+		decoder := json.NewDecoder(request.Body)
+		decoder.DisallowUnknownFields()
+		if content := request.Header.Get(echo.HeaderContentType); request.ContentLength != 0 && !strings.HasPrefix(content, echo.MIMEApplicationJSON) {
+			return echo.ErrUnsupportedMediaType
+		}
+		if err := decoder.Decode(target); err != nil {
+			// No body: the checks of the empty request say what is missing.
+			if errors.Is(err, io.EOF) {
+				return nil
+			}
+			var tooLarge *echo.HTTPError
+			if errors.As(err, &tooLarge) {
+				return tooLarge
+			}
+			return domainInput("invalid request body: " + err.Error())
+		}
+		if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+			return domainInput("send one JSON object")
+		}
+		return nil
+	}
+}
 
 func pathID(c echo.Context, id *resource.ID) func() error {
 	return func() (err error) {
@@ -587,28 +620,23 @@ func (h *Handler) ListOperations(c echo.Context) error {
 // @Router /api/v1/managed/operations [post]
 func (h *Handler) SubmitOperation(c echo.Context) error {
 	var request operationRequest
-	return call(c, http.StatusAccepted, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
+	return call(c, http.StatusAccepted, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
 		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
 		// Permission first: a reader learns nothing about the request's shape.
 		if !p.Role.Allows(domain.PermissionRunsExecute) {
 			return nil, domain.ErrPermissionDenied
 		}
 		keys := c.Request().Header.Values(idempotencyHeader)
+		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry}
 		submit := func(ctx context.Context) (*resource.Operation, error) {
-			switch {
-			case request.Capability != nil && request.Targets != nil:
-				return h.service.SubmitCapabilityForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, *request.Capability)
-			case request.Capability != nil:
-				return h.service.SubmitCapability(ctx, p, request.HostIDs, *request.Capability)
-			case request.Targets != nil:
-				return h.service.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, *request.Run)
-			default:
-				return h.service.SubmitOperation(ctx, p, request.HostIDs, *request.Run)
+			if request.Targets != nil {
+				return h.service.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, task)
 			}
+			return h.service.SubmitOperation(ctx, p, request.HostIDs, task)
 		}
 		switch {
-		case (request.Run == nil) == (request.Capability == nil):
-			return nil, domainInput("give either run or capability")
+		case request.Task.Name == "":
+			return nil, domainInput("give a task")
 		case request.Targets != nil && len(request.HostIDs) > 0:
 			return nil, domainInput("give either hostIds or targets, not both")
 		case request.Targets == nil && request.ExpectTargetsHash != "":
@@ -616,8 +644,7 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 		case len(keys) > 1:
 			return nil, domainInput("send one Idempotency-Key")
 		case len(keys) == 1:
-			return h.service.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets,
-				Run: request.Run, Capability: request.Capability}, submit)
+			return h.service.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets, TaskRequest: task}, submit)
 		default:
 			return submit(ctx)
 		}
@@ -644,7 +671,7 @@ func (h *Handler) PreviewOperation(c echo.Context) error {
 }
 
 // @Summary Get an operation
-// @Description Readers see no argv or output.
+// @Description Readers see no task input or output.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth

@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-04 — Operations carry tasks (Phase 41.3, ADR-081)
+
+- **Breaking, API:** submit and schedule bodies and `spec` use `task {name, input, timeoutSeconds}`, `concurrency` and `retry`; `run`, `capability` and `kind` are removed (list entries carry `task`). Programs are the task `exec.run` with input `{argv, detach}`. These endpoints now refuse unknown members (400) and non-JSON content types (415). CLI commands and flags are unchanged; `-o json|yaml` follows the API.
+- **Breaking, storage:** the baseline is now `000013_baseline.up.sql` (`task_name` replaces `kind` and `capability`); existing databases must be recreated.
+- **Policy:** one task table holds connectors, execution allow list, approval, timeouts, scheduling options and redaction. New: listing `exec.run` in the approval programs holds every run; unknown task names under `exec.` and `config.` are refused; `exec.run` input is strictly decoded and re-encoded before it is checked.
+- **Correction:** ADR-081 had named a `--capability` flag that does not exist; the flag stays `--do`.
+- **Tests:** existing tests converted to the new shapes; added task table, reserved name, strict input, approval and old-shape refusal tests.
+- **Checks run:** `make fmt`, `go build ./...`, `go vet ./...`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...` with PostgreSQL 15 and RabbitMQ 4.1 required and the agent end-to-end test required, the HA scenarios (`MACHINARCHY_HA=1 go test ./test/ha/`) and `govulncheck ./...`, all passed. `gosec` on the touched `internal/` trees reports 5 findings, all on lines older than this change. Not run: smoke script, benchmarks.
+
 ## 2026-12-04 — ADR-081 accepted (Phase 41.2)
 
 - **Changed:** the owner accepted ADR-081 as proposed; its status and index row say so. Documentation only.

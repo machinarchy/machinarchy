@@ -381,7 +381,7 @@ func executeRun(command *cobra.Command, f *cli.Factory, o *runOptions, pos, prog
 	ctx := command.Context()
 	flags := command.Flags()
 
-	var capability *api.CapabilitySpec
+	var capability *api.TaskSpec
 	if o.do != "" || flags.Changed("do") {
 		if len(program) > 0 {
 			return clierr.Newf(clierr.ExitUsage, "give inputs as KEY=VALUE after the capability name, for example: --do service.status service=nginx.service",
@@ -398,7 +398,7 @@ func executeRun(command *cobra.Command, f *cli.Factory, o *runOptions, pos, prog
 		if err != nil {
 			return err
 		}
-		capability = &api.CapabilitySpec{Name: name, Input: input}
+		capability = &api.TaskSpec{Name: name, Input: input}
 	} else {
 		if flags.Changed("input-json") {
 			return clierr.Usagef("--input-json needs --do")

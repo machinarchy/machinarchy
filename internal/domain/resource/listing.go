@@ -57,8 +57,9 @@ type OperationListFilter struct {
 // OperationSummary is the list view of an Operation. It never contains argv
 // or output, which stay behind GetOperation and its permission checks.
 type OperationSummary struct {
-	ID          ID                  `json:"id"`
-	Kind        OperationKind       `json:"kind"`
+	ID ID `json:"id"`
+	// Task is the task's name.
+	Task        string              `json:"task"`
 	State       OperationState      `json:"state"`
 	CreatedBy   ActorRef            `json:"createdBy"`
 	CancelAsked bool                `json:"cancelRequested"`

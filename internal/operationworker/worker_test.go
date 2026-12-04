@@ -71,9 +71,9 @@ func TestPanicInOneOperationIsIsolated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	op, err := resource.NewRunOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
 		Targets: []resource.OperationTargetSpec{{HostID: hostID, HostGeneration: 1, DisplayName: "web-1"}},
-		Run:     &resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: 10, Concurrency: 1},
+		Task:    resource.ExecTask([]string{"uptime"}, false, 10), Concurrency: 1,
 	}, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)

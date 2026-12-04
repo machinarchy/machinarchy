@@ -9,8 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
@@ -325,8 +323,17 @@ func (s *ManagedResourceService) SetRunApprovalPolicy(policy domain.RunApprovalP
 	s.approval = policy
 }
 
-func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, run resource.RunSpec) (*resource.Operation, error) {
-	operation, err := s.newRun(ctx, principal, hostIDs, run)
+// TaskRequest is what a submission asks to run, and how.
+type TaskRequest struct {
+	Task        resource.TaskSpec   `json:"task"`
+	Concurrency int                 `json:"concurrency,omitempty"`
+	Retry       *resource.RetrySpec `json:"retry,omitempty"`
+}
+
+// SubmitOperation creates an Operation of one task on the given hosts
+// (ADR-081).
+func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
+	operation, err := s.newOperation(ctx, principal, hostIDs, request)
 	if err != nil {
 		return nil, err
 	}
@@ -336,82 +343,44 @@ func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal 
 	return operation, nil
 }
 
-// newRun checks a run submission and builds the Operation, held for approval
-// when the policy asks for it, without storing it.
-func (s *ManagedResourceService) newRun(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, run resource.RunSpec) (*resource.Operation, error) {
+// newOperation checks a submission and builds the Operation, held for
+// approval when the policy asks for it, without storing it.
+func (s *ManagedResourceService) newOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
-	if err := domain.ValidateArgv(run.Argv); err != nil {
-		return nil, err
-	}
-	if err := s.policy().Check(run.Argv); err != nil {
-		return nil, err
-	}
-	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, resource.ConnectorSSH)
+	task, err := request.Task.Normalized()
 	if err != nil {
 		return nil, err
 	}
-	operation, err := resource.NewRunOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
-		resource.OperationSpec{Targets: targets, Run: &run}, time.Now().UTC())
+	definition, err := task.Definition()
 	if err != nil {
 		return nil, err
 	}
-	if s.approval.Required(run.Argv, len(targets)) {
+	// A bad command is reported as such, before the policy refuses it.
+	if definition.ExecutionPolicy {
+		if err = domain.ValidateArgv(task.Argv()); err != nil {
+			return nil, err
+		}
+	}
+	if err = task.CheckPolicy(s.policy()); err != nil {
+		return nil, err
+	}
+	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, definition.Connectors...)
+	if err != nil {
+		return nil, err
+	}
+	operation, err := resource.NewOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
+		resource.OperationSpec{Targets: targets, Task: task, Concurrency: request.Concurrency, Retry: request.Retry}, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if task.NeedsApproval(s.approval, len(targets)) {
 		if err = operation.RequireApproval(time.Now().UTC().Add(s.approval.TTL)); err != nil {
 			return nil, err
 		}
 	}
 	return operation, nil
-}
-
-// SubmitCapability creates an agent capability Operation on hosts whose
-// Access Profile uses the agent connector (ADR-057). It needs the same
-// permission as running a program.
-func (s *ManagedResourceService) SubmitCapability(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, capability resource.CapabilitySpec) (*resource.Operation, error) {
-	operation, err := s.newCapability(ctx, principal, hostIDs, capability)
-	if err != nil {
-		return nil, err
-	}
-	if err = s.createOperation(ctx, operation); err != nil {
-		return nil, err
-	}
-	return operation, nil
-}
-
-// newCapability is newRun for an agent capability.
-func (s *ManagedResourceService) newCapability(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, capability resource.CapabilitySpec) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
-		return nil, domain.ErrPermissionDenied
-	}
-	if capability.TimeoutSeconds == 0 {
-		capability.TimeoutSeconds = resource.DefaultCapabilityTimeoutSecs
-	}
-	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, capabilityConnectors(capability.Name)...)
-	if err != nil {
-		return nil, err
-	}
-	operation, err := resource.NewCapabilityOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
-		resource.OperationSpec{Targets: targets, Capability: &capability}, time.Now().UTC())
-	if err != nil {
-		return nil, err
-	}
-	if s.approval.RequiredForCapability(capability.Name, len(targets)) {
-		if err = operation.RequireApproval(time.Now().UTC().Add(s.approval.TTL)); err != nil {
-			return nil, err
-		}
-	}
-	return operation, nil
-}
-
-// capabilityConnectors are the connectors a capability runs on, the agent
-// first so that a refusal speaks of agents.
-func capabilityConnectors(name string) []resource.ConnectorKind {
-	// system.facts also runs on SSH hosts, through the built-in collector.
-	if name == agentv1.CapabilitySystemFacts {
-		return []resource.ConnectorKind{resource.ConnectorAgent, resource.ConnectorSSH}
-	}
-	return []resource.ConnectorKind{resource.ConnectorAgent}
 }
 
 // operationTargets snapshots the hosts and their current Access Profile
@@ -461,22 +430,12 @@ func (s *ManagedResourceService) operationTargets(ctx context.Context, workspace
 }
 
 func (s *ManagedResourceService) SubmitOperationForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,
-	expectTargetsHash string, run resource.RunSpec) (*resource.Operation, error) {
+	expectTargetsHash string, request TaskRequest) (*resource.Operation, error) {
 	ids, err := s.ruleHosts(ctx, principal, rule, expectTargetsHash)
 	if err != nil {
 		return nil, err
 	}
-	return s.SubmitOperation(ctx, principal, ids, run)
-}
-
-// SubmitCapabilityForRule is SubmitCapability over the hosts a rule selects.
-func (s *ManagedResourceService) SubmitCapabilityForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,
-	expectTargetsHash string, capability resource.CapabilitySpec) (*resource.Operation, error) {
-	ids, err := s.ruleHosts(ctx, principal, rule, expectTargetsHash)
-	if err != nil {
-		return nil, err
-	}
-	return s.SubmitCapability(ctx, principal, ids, capability)
+	return s.SubmitOperation(ctx, principal, ids, request)
 }
 
 func (s *ManagedResourceService) ruleHosts(ctx context.Context, principal domain.Principal, rule domain.TargetRule, expectTargetsHash string) ([]resource.ID, error) {
@@ -514,22 +473,13 @@ func (s *ManagedResourceService) GetOperation(ctx context.Context, principal dom
 	return op, nil
 }
 
-// redactOperation removes command arguments and captured output, which can
+// redactOperation removes the task input and captured output, which can
 // carry secrets, for principals who may only read operations. This matches
 // the legacy runs API, which shows output only to callers allowed to execute
 // (AUDIT S-04). State, timing, exit codes and error classes stay visible.
 func redactOperation(op *resource.Operation) *resource.Operation {
 	redacted := *op
-	if op.Spec.Run != nil {
-		run := *op.Spec.Run
-		run.Argv = nil
-		redacted.Spec.Run = &run
-	}
-	if op.Spec.Capability != nil {
-		capability := *op.Spec.Capability
-		capability.Input = nil
-		redacted.Spec.Capability = &capability
-	}
+	redacted.Spec.Task = op.Spec.Task.Redacted()
 	redacted.Status.Targets = make([]resource.OperationTarget, len(op.Status.Targets))
 	for i, target := range op.Status.Targets {
 		if target.Result != nil {

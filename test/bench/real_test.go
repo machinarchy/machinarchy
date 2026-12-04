@@ -179,7 +179,7 @@ func BenchmarkRealHosts(b *testing.B) {
 	api := &realAPI{base: strings.TrimRight(base, "/"), token: token, client: &http.Client{Timeout: time.Minute}}
 	run := func(selector string) map[string]any {
 		return map[string]any{"targets": map[string]any{"selector": selector},
-			"run": map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 10}}
+			"task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30}, "concurrency": 10}
 	}
 
 	if selector := os.Getenv("MACHINARCHY_BENCH_SSH_SELECTOR"); selector != "" {
@@ -270,7 +270,7 @@ func BenchmarkRealHosts(b *testing.B) {
 	if selector := os.Getenv("MACHINARCHY_BENCH_AGENT_SELECTOR"); selector != "" {
 		b.Run("agent-facts", func(b *testing.B) {
 			api.measure(b, len(api.hostIDs(b, selector)), map[string]any{"targets": map[string]any{"selector": selector},
-				"capability": map[string]any{"name": "system.facts", "timeoutSeconds": 20}})
+				"task": map[string]any{"name": "system.facts", "timeoutSeconds": 20}})
 		})
 	}
 }

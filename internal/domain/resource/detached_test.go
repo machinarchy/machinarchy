@@ -100,9 +100,9 @@ func TestSanitizeOutputKeepsLinesAndDropsEscapes(t *testing.T) {
 func detachedOperation(t *testing.T, timeout int, detach bool) error {
 	t.Helper()
 	host, _ := NewResourceID()
-	_, err := NewRunOperation(1, ActorRef{UserID: 1}, OperationSpec{
+	_, err := NewOperation(1, ActorRef{UserID: 1}, OperationSpec{
 		Targets: []OperationTargetSpec{{HostID: host, HostGeneration: 1, DisplayName: "web"}},
-		Run:     &RunSpec{Argv: []string{"true"}, TimeoutSeconds: timeout, Concurrency: 1, Detach: detach},
+		Task:    ExecTask([]string{"true"}, detach, timeout), Concurrency: 1,
 	}, time.Now())
 	return err
 }
@@ -121,9 +121,9 @@ func TestDetachedTimeoutBounds(t *testing.T) {
 
 func TestLiveOutputOnlyWhileRunning(t *testing.T) {
 	host, _ := NewResourceID()
-	op, err := NewRunOperation(1, ActorRef{UserID: 1}, OperationSpec{
+	op, err := NewOperation(1, ActorRef{UserID: 1}, OperationSpec{
 		Targets: []OperationTargetSpec{{HostID: host, HostGeneration: 1, DisplayName: "web"}},
-		Run:     &RunSpec{Argv: []string{"true"}, TimeoutSeconds: 60, Concurrency: 1, Detach: true},
+		Task:    ExecTask([]string{"true"}, true, 60), Concurrency: 1,
 	}, time.Now())
 	if err != nil {
 		t.Fatal(err)

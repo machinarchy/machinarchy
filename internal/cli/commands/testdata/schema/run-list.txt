@@ -6,3 +6,4 @@ $[].state string
 $[].targets object
 $[].targets.Failed number
 $[].targets.Succeeded number
+$[].task string

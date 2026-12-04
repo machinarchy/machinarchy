@@ -154,7 +154,7 @@ func testHostGroupTargets(t *testing.T, f *fixture) {
 		}
 	}
 
-	run := resource.RunSpec{Argv: []string{"true"}, TimeoutSeconds: 60, Concurrency: 1}
+	run := service.TaskRequest{Task: resource.ExecTask([]string{"true"}, false, 60), Concurrency: 1}
 	rule := domain.TargetRule{Groups: []string{"diamond"}, Include: []string{"cache-1"}, Exclude: []string{"web-1"}}
 	set := preview(rule)
 	if names(set.Matched) != "cache-1,db-1,web-2" || names(set.Excluded) != "web-1" {

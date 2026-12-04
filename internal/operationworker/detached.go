@@ -28,7 +28,7 @@ type RunnerConnector interface {
 const launchCallTimeout = 60 * time.Second
 
 // launchDetached launches every Pending target of a Running detached
-// Operation, RunSpec.Concurrency at a time. It also resumes an Operation
+// Operation, spec.concurrency at a time. It also resumes an Operation
 // whose launcher stopped part-way: a target whose launch reached the host
 // but was never recorded is adopted by the runner's mkdir lock, not started
 // twice.
@@ -44,7 +44,7 @@ func (w *Worker) launchDetached(ctx context.Context, key resource.OperationKey, 
 		w.finishDetachedIfDone(persist, key)
 		return
 	}
-	slots := make(chan struct{}, op.Spec.Run.Concurrency)
+	slots := make(chan struct{}, op.Spec.Concurrency)
 	var wg sync.WaitGroup
 	for _, target := range op.Status.Targets {
 		if target.State != resource.TargetPending {
@@ -128,7 +128,7 @@ func (w *Worker) launchTarget(ctx context.Context, connector RunnerConnector, ke
 		mode = runner.ModeSetsid
 	}
 	now := time.Now().UTC()
-	deadline := now.Add(time.Duration(op.Spec.Run.TimeoutSeconds) * time.Second)
+	deadline := now.Add(time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second)
 	if op.Spec.Deadline != nil && op.Spec.Deadline.Before(deadline) {
 		deadline = op.Spec.Deadline.UTC()
 	}
@@ -138,7 +138,7 @@ func (w *Worker) launchTarget(ctx context.Context, connector RunnerConnector, ke
 		return
 	}
 	command, err := runner.LaunchCommand(runner.LaunchRequest{Root: settings.StateRoot, Ref: runner.Ref{OperationID: string(op.ID), TargetID: string(spec.HostID)},
-		TimeoutSeconds: timeout, MaxFileBytes: settings.MaxOutputFileBytes, Mode: mode, Argv: op.Spec.Run.Argv})
+		TimeoutSeconds: timeout, MaxFileBytes: settings.MaxOutputFileBytes, Mode: mode, Argv: op.Spec.Task.Argv()})
 	if err != nil {
 		fail("launch_invalid")
 		return
@@ -242,7 +242,7 @@ func (w *Worker) finishDetachedIfDone(ctx context.Context, key resource.Operatio
 // detachedResumeNeeded reports whether a Running detached or capability
 // Operation still has targets to launch or dispatch.
 func detachedResumeNeeded(op *resource.Operation) bool {
-	if (op.Spec.Run == nil || !op.Spec.Run.Detach) && op.Kind != resource.OperationKindCapability {
+	if op.Spec.Task.IsCommand() && !op.Spec.Task.Detached() {
 		return false
 	}
 	for _, target := range op.Status.Targets {

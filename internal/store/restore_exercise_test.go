@@ -412,8 +412,8 @@ func (f *fixture) seedRestoreScale(t *testing.T, hosts int) {
 	targets := min(scaleTargets, hosts)
 	for i := range scaleOperations {
 		operation := fmt.Sprintf("scale-op-%06d", i)
-		batch.exec(`INSERT INTO operations (id, workspace_id, kind, state, revision, spec_encrypted, created_at, finished_at)
-			VALUES ($1, 1, 'Run', $2, 1, $3, $4, $4)`, operation, "Succeeded", "scale-spec", stamp)
+		batch.exec(`INSERT INTO operations (id, workspace_id, task_name, state, revision, spec_encrypted, created_at, finished_at)
+			VALUES ($1, 1, 'exec.run', $2, 1, $3, $4, $4)`, operation, "Succeeded", "scale-spec", stamp)
 		for j := range targets {
 			if _, err := rand.Read(random); err != nil {
 				t.Fatal(err)

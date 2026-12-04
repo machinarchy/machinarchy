@@ -159,8 +159,8 @@ func (e *capabilityEnv) submitOn(profile resource.ID, revision uint64, timeoutSe
 		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 			DisplayName: host.Metadata.Name, AccessProfileID: profile, AccessProfileRevision: revision})
 	}
-	op, err := resource.NewCapabilityOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets,
-		Capability: &resource.CapabilitySpec{Name: "service.status", Input: json.RawMessage(`{"service":"nginx.service"}`), TimeoutSeconds: timeoutSeconds}}, time.Now())
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets,
+		Task: resource.TaskSpec{Name: "service.status", Input: json.RawMessage(`{"service":"nginx.service"}`), TimeoutSeconds: timeoutSeconds}}, time.Now())
 	if err != nil {
 		e.t.Fatal(err)
 	}

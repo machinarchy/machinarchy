@@ -28,7 +28,7 @@ func TestRunRetryFlags(t *testing.T) {
 		if got.code != 0 || fake.submitCount() != 1 || strings.Contains(got.stderr, "ignored --retry") {
 			t.Fatalf("%v = %+v", test.flags, got)
 		}
-		sent := fake.submits[0].Run.Retry
+		sent := fake.submits[0].Retry
 		if (sent == nil) != (test.want == nil) || (sent != nil && *sent != *test.want) {
 			t.Errorf("%v sent %+v, want %+v", test.flags, sent, test.want)
 		}

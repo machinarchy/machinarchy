@@ -11,24 +11,24 @@ func TestRetrySpecBounds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	build := func(run RunSpec) error {
-		_, err := NewRunOperation(1, ActorRef{UserID: 1}, OperationSpec{Run: &run,
+	build := func(attempts, backoff int, detach bool) error {
+		_, err := NewOperation(1, ActorRef{UserID: 1}, OperationSpec{Task: ExecTask([]string{"uptime"}, detach, 60), Concurrency: 1,
+			Retry:   &RetrySpec{MaxAttempts: attempts, BackoffSeconds: backoff},
 			Targets: []OperationTargetSpec{{HostID: hostID, HostGeneration: 1, DisplayName: "web-1"}}}, time.Now())
 		return err
 	}
-	run := func(attempts, backoff int, detach bool) RunSpec {
-		return RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: 60, Concurrency: 1, Detach: detach,
-			Retry: &RetrySpec{MaxAttempts: attempts, BackoffSeconds: backoff}}
-	}
-	for _, ok := range []RunSpec{run(2, 1, false), run(5, 300, false)} {
-		if err := build(ok); err != nil {
-			t.Errorf("%+v refused: %v", *ok.Retry, err)
+	for _, ok := range [][2]int{{2, 1}, {5, 300}} {
+		if err := build(ok[0], ok[1], false); err != nil {
+			t.Errorf("%v refused: %v", ok, err)
 		}
 	}
-	for _, bad := range []RunSpec{run(0, 1, false), run(1, 1, false), run(6, 1, false), run(2, 0, false), run(2, 301, false), run(2, 1, true)} {
-		if err := build(bad); !errors.Is(err, ErrInvalidResource) {
-			t.Errorf("%+v detach=%t: err = %v", *bad.Retry, bad.Detach, err)
+	for _, bad := range [][2]int{{0, 1}, {1, 1}, {6, 1}, {2, 0}, {2, 301}} {
+		if err := build(bad[0], bad[1], false); !errors.Is(err, ErrInvalidResource) {
+			t.Errorf("%v: err = %v", bad, err)
 		}
+	}
+	if err := build(2, 1, true); !errors.Is(err, ErrInvalidResource) {
+		t.Errorf("detached with retry: err = %v", err)
 	}
 }
 

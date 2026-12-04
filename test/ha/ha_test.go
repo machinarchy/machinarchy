@@ -35,11 +35,9 @@ func TestHighAvailability(t *testing.T) {
 
 // baseline: every kind of Operation succeeds on the healthy topology.
 func baseline(t *testing.T, topo *topology) {
-	capability := topo.submit(map[string]any{"hostIds": topo.agentIDs, "capability": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}})
-	detached := topo.submit(map[string]any{"hostIds": topo.sshHosts, "run": map[string]any{"argv": []string{"sleep", "2"},
-		"timeoutSeconds": 60, "concurrency": 6, "detach": true}})
-	attached := topo.submit(map[string]any{"hostIds": topo.sshHosts, "run": map[string]any{"argv": []string{"uptime"},
-		"timeoutSeconds": 30, "concurrency": 6}})
+	capability := topo.submit(map[string]any{"hostIds": topo.agentIDs, "task": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}})
+	detached := topo.submit(map[string]any{"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "2"}, "detach": true}, "timeoutSeconds": 60}, "concurrency": 6})
+	attached := topo.submit(map[string]any{"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30}, "concurrency": 6})
 	for name, id := range map[string]string{"capability": capability, "detached": detached, "attached": attached} {
 		op := topo.waitTerminal(id, 2*time.Minute)
 		if op.Status.State != "Succeeded" {
@@ -110,8 +108,7 @@ func allRunning(op operation) bool {
 // capability results arrive once each.
 func killControlManager(t *testing.T, topo *topology) {
 	t.Run("detached SSH run", func(t *testing.T) {
-		id := topo.submit(map[string]any{"hostIds": topo.sshHosts, "run": map[string]any{"argv": []string{"sleep", "40"},
-			"timeoutSeconds": 300, "concurrency": 6, "detach": true}})
+		id := topo.submit(map[string]any{"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "40"}, "detach": true}, "timeoutSeconds": 300}, "concurrency": 6})
 		waitFor(t, time.Minute, "every target launched", func() bool { return allRunning(topo.operation(id)) })
 		var holders map[int][]int64
 		// A poller holds its lease only for one status session, so sample often.
@@ -144,8 +141,7 @@ func killControlManager(t *testing.T, topo *topology) {
 	})
 
 	t.Run("attached SSH run", func(t *testing.T) {
-		id := topo.submit(map[string]any{"hostIds": topo.sshHosts[:4], "run": map[string]any{"argv": []string{"sleep", "30"},
-			"timeoutSeconds": 120, "concurrency": 4}})
+		id := topo.submit(map[string]any{"hostIds": topo.sshHosts[:4], "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "30"}}, "timeoutSeconds": 120}, "concurrency": 4})
 		waitFor(t, time.Minute, "every target running", func() bool { return allRunning(topo.operation(id)) })
 		owner, token, expires := topo.leaseOwner("operation", id)
 		victim := topo.cmByOwner(owner)
@@ -169,7 +165,7 @@ func killControlManager(t *testing.T, topo *topology) {
 	t.Run("capability burst", func(t *testing.T) {
 		var ids []string
 		for range 5 {
-			ids = append(ids, topo.submit(map[string]any{"hostIds": topo.agentIDs, "capability": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}}))
+			ids = append(ids, topo.submit(map[string]any{"hostIds": topo.agentIDs, "task": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}}))
 		}
 		topo.cm[0].kill()
 		for _, id := range ids {
@@ -194,8 +190,7 @@ func killControlManager(t *testing.T, topo *topology) {
 // back, and running Operations must still finish.
 func restartPostgres(t *testing.T, topo *topology) {
 	container := topo.pgName
-	id := topo.submit(map[string]any{"hostIds": topo.sshHosts, "run": map[string]any{"argv": []string{"sleep", "20"},
-		"timeoutSeconds": 300, "concurrency": 6, "detach": true}})
+	id := topo.submit(map[string]any{"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "20"}, "detach": true}, "timeoutSeconds": 300}, "concurrency": 6})
 	waitFor(t, time.Minute, "every target launched", func() bool { return allRunning(topo.operation(id)) })
 
 	var notReady atomic.Int32
@@ -241,7 +236,7 @@ func restartPostgres(t *testing.T, topo *topology) {
 	if op.Status.State != "Succeeded" || len(op.relaunches()) > 0 {
 		t.Errorf("detached Operation across the restart: %s %v %v", op.Status.State, op.states(), op.relaunches())
 	}
-	after := topo.submit(map[string]any{"hostIds": topo.agentIDs, "capability": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}})
+	after := topo.submit(map[string]any{"hostIds": topo.agentIDs, "task": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}})
 	if op := topo.waitTerminal(after, 2*time.Minute); op.Status.State != "Succeeded" {
 		t.Errorf("capability Operation after the restart: %s %v", op.Status.State, op.states())
 	}
@@ -268,7 +263,7 @@ func partitionNATS(t *testing.T, topo *topology) {
 	cut := time.Now()
 	var ids []string
 	for range 3 {
-		ids = append(ids, topo.submit(map[string]any{"hostIds": topo.agentIDs, "capability": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}}))
+		ids = append(ids, topo.submit(map[string]any{"hostIds": topo.agentIDs, "task": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}}))
 	}
 	for _, id := range ids {
 		op := topo.waitTerminal(id, 3*time.Minute)
@@ -284,7 +279,7 @@ func partitionNATS(t *testing.T, topo *topology) {
 	// so after earlier scenarios the agents may all be on cm-2 and cm-1 has no
 	// renewals to answer. The cut-off replica rejoining is shown by readiness.
 	waitFor(t, 90*time.Second, "cm-1 ready again", func() bool { return ready(topo.cmPorts[0]) })
-	after := topo.submit(map[string]any{"hostIds": topo.agentIDs, "capability": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}})
+	after := topo.submit(map[string]any{"hostIds": topo.agentIDs, "task": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}})
 	if op := topo.waitTerminal(after, 2*time.Minute); op.Status.State != "Succeeded" {
 		t.Errorf("capability Operation after healing: %s %v", op.Status.State, op.states())
 	}
@@ -437,11 +432,9 @@ func loadProfile(t *testing.T, topo *topology) {
 		state   string
 	}
 	kinds := map[string]map[string]any{
-		"capability (3 agents)": {"hostIds": topo.agentIDs, "capability": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}},
-		"detached sleep 1 (6 hosts)": {"hostIds": topo.sshHosts, "run": map[string]any{"argv": []string{"sleep", "1"},
-			"timeoutSeconds": 120, "concurrency": 6, "detach": true}},
-		"attached uptime (6 hosts)": {"hostIds": topo.sshHosts, "run": map[string]any{"argv": []string{"uptime"},
-			"timeoutSeconds": 60, "concurrency": 6}},
+		"capability (3 agents)":      {"hostIds": topo.agentIDs, "task": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}},
+		"detached sleep 1 (6 hosts)": {"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "1"}, "detach": true}, "timeoutSeconds": 120}, "concurrency": 6},
+		"attached uptime (6 hosts)":  {"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 60}, "concurrency": 6},
 	}
 	// MACHINARCHY_HA_LOAD_KINDS=capability limits the mix (a substring of
 	// the kind), e.g. to measure without the SSH test servers' shells.

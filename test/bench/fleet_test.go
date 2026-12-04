@@ -299,7 +299,7 @@ func BenchmarkFleet100(b *testing.B) {
 		var runs []time.Duration
 		for b.Loop() {
 			began := time.Now()
-			op, err := f.app.SubmitOperationForRule(ctx, f.owner, rule, "", resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: 30, Concurrency: 10})
+			op, err := f.app.SubmitOperationForRule(ctx, f.owner, rule, "", service.TaskRequest{Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 10})
 			if err != nil {
 				b.Fatal(err)
 			}

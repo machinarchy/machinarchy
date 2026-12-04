@@ -37,8 +37,8 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	target := resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 		DisplayName: host.Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: profileRevision.Revision}
 	pending := func(expires time.Time) *resource.Operation {
-		op, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
-			Targets: []resource.OperationTargetSpec{target}, Run: &resource.RunSpec{Argv: []string{"reboot"}, TimeoutSeconds: 30, Concurrency: 1}}, now)
+		op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
+			Targets: []resource.OperationTargetSpec{target}, Task: resource.ExecTask([]string{"reboot"}, false, 30), Concurrency: 1}, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -155,8 +155,8 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	}
 
 	// A held capability run is stored and hidden from the queue the same way.
-	capability, err := resource.NewCapabilityOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
-		Targets: []resource.OperationTargetSpec{target}, Capability: &resource.CapabilitySpec{Name: "service.control", TimeoutSeconds: 30}}, now)
+	capability, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
+		Targets: []resource.OperationTargetSpec{target}, Task: resource.TaskSpec{Name: "service.control", TimeoutSeconds: 30}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func testOperationApproval(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	got, err = f.stores.Operations.GetOperation(ctx, workspaceID, capability.ID)
-	if err != nil || got.Status.State != resource.OperationPendingApproval || got.Status.Approval == nil || got.Spec.Capability == nil {
+	if err != nil || got.Status.State != resource.OperationPendingApproval || got.Status.Approval == nil || got.Spec.Task.Name != "service.control" {
 		t.Fatalf("stored pending capability run = %+v, %v", got, err)
 	}
 	if queued()[capability.ID] {
@@ -175,8 +175,8 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	}
 
 	// An owned Operation keeps its owner, and finishing it names the owner.
-	owned, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
-		Targets: []resource.OperationTargetSpec{target}, Run: &resource.RunSpec{Argv: []string{"true"}, TimeoutSeconds: 30, Concurrency: 1}}, now)
+	owned, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
+		Targets: []resource.OperationTargetSpec{target}, Task: resource.ExecTask([]string{"true"}, false, 30), Concurrency: 1}, now)
 	if err != nil {
 		t.Fatal(err)
 	}

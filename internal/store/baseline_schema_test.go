@@ -31,7 +31,7 @@ func TestSQLiteBaselineOperations(t *testing.T) {
 			t.Fatalf("%s: %v", statement, err)
 		}
 	}
-	exec(`INSERT INTO operations (id, workspace_id, kind, state, revision, spec_encrypted, created_at) VALUES ('op-1', 1, 'Capability', 'Succeeded', 1, 'x', 't')`)
+	exec(`INSERT INTO operations (id, workspace_id, task_name, state, revision, spec_encrypted, created_at) VALUES ('op-1', 1, 'system.facts', 'Succeeded', 1, 'x', 't')`)
 	exec(`INSERT INTO operation_targets (operation_id, host_id, host_generation, display_name, state, output, launch, live)
 		VALUES ('op-1', 'h-1', 1, 'a', 'Succeeded', 'out-1', 'L', 'V'), ('op-1', 'h-2', 1, 'b', 'Lost', 'out-2', '', '')`)
 	var targets int

@@ -1,6 +1,6 @@
 # ADR-081: Operations carry tasks
 
-**Status:** Accepted 2026-12-04 (owner, as proposed; roadmap 41.2). Proposed in roadmap 41.1. Nothing here is implemented
+**Status:** Accepted 2026-12-04 (owner, as proposed; roadmap 41.2). Proposed in roadmap 41.1. Implemented in roadmap 41.3
 **Date:** 2026-12-04
 **Amends:** ADR-033 (what an Operation stores), ADR-057 (§1–§2: `Capability` kind and spec union), ADR-066 (§3: approval rules apply per task) and ADR-069 (§3, same rules in one table); also the request shapes of ADR-072 (§1, §3) and ADR-073 (§1)
 **Background:** `docs/architecture-review-cm.md` finding F3, Option B, §6–§8 and §10
@@ -62,7 +62,7 @@ One table in the domain, keyed by task name, holds every per-task rule. Submissi
 - Without `runs:execute`, the task name, timeout, `detach`, `concurrency` and `retry` stay visible, as today.
 - An idempotency key stands for the Hosts as named, the task (input re-encoded, so spacing and member order do not matter), `concurrency` and `retry`. A client that needs retry requires `spec.retry` in the reply.
 - A schedule holds one task with `concurrency` and `retry`, stored sealed. Its audit checksum still leaves out the input.
-- CLI: `machinarchy run -- PROGRAM ARG…` is unchanged and submits `exec.run`. `run --capability NAME` becomes `run --task NAME`, with no alias. `-o json|yaml` output follows the API.
+- CLI: `machinarchy run -- PROGRAM ARG…` is unchanged and submits `exec.run`. the capability flag stays `run --do NAME`. `-o json|yaml` output follows the API.
 
 ### 4. Storage and events
 
@@ -95,3 +95,5 @@ The three questions were answered yes, as written above.
 1. Keep the execution setting limited to `exec.run`, so `service.control` stays ungated by it?
 2. Rename `run --capability` to `run --task` with no alias?
 3. Keep the input in the sealed spec instead of a `task_input` column?
+
+**Correction (41.3):** question 2 and §3 as proposed were wrong: the CLI never had a `--capability` flag; the flag is `--do`. Nothing was renamed, and §3 now says so.

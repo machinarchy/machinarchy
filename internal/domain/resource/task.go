@@ -1,0 +1,294 @@
+package resource
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"strings"
+
+	agentv1 "github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy/internal/domain"
+)
+
+// TaskExecRun runs a program over SSH; its input is ExecRunInput. Every other
+// task name is an agent capability (ADR-081).
+const TaskExecRun = "exec.run"
+
+// Bounds of a task.
+const (
+	MaxTaskInputBytes         = 16 << 10
+	MaxTaskTimeoutSeconds     = 3600 // agentv1.MaxOperationTimeout
+	DefaultTaskTimeoutSeconds = 60
+	MaxRunConcurrency         = 20
+	maxTaskNameLength         = 64
+	// maxExecInputBytes bounds the JSON of exec.run before it is decoded:
+	// JSON escaping makes it longer than the arguments it holds.
+	maxExecInputBytes = 8 * MaxOperationArgvBytes
+)
+
+// reservedTaskPrefixes hold names only the task table may define, so a name
+// under them is never taken for an unknown agent capability.
+var reservedTaskPrefixes = []string{"exec.", "config."}
+
+// TaskSpec is what an Operation does on every target.
+type TaskSpec struct {
+	// Name is exec.run or a capability, e.g. service.status.
+	Name string `json:"name"`
+	// Input is the task's JSON input ({} when it takes none).
+	Input json.RawMessage `json:"input,omitempty" swaggertype:"object"`
+	// TimeoutSeconds is the time allowed on each target.
+	TimeoutSeconds int `json:"timeoutSeconds"`
+}
+
+// ExecRunInput is the input of exec.run.
+type ExecRunInput struct {
+	Argv []string `json:"argv,omitempty"`
+	// Detach runs the command under a supervisor on each host and ends the
+	// SSH session right after the launch (AUDIT/10b §1). The timeout may
+	// then be up to MaxDetachedTimeoutSeconds; attached runs keep
+	// MaxAttachedTimeoutSeconds.
+	Detach bool `json:"detach,omitempty"`
+}
+
+// TaskDefinition holds every rule of a task (ADR-081 §2). Submission,
+// schedules, redaction and execution ask it instead of branching on a name.
+type TaskDefinition struct {
+	// Connectors the task runs on; the first decides what a refusal says.
+	Connectors []ConnectorKind
+	// Command says the task is a program run over SSH, with an ExecRunInput.
+	Command bool
+	// ExecutionPolicy says the execution setting and allow list apply.
+	ExecutionPolicy bool
+	// ReadOnly tasks are not held by the approval target count.
+	ReadOnly bool
+	// DefaultTimeoutSeconds is used when none is given; 0 requires one.
+	DefaultTimeoutSeconds int
+	MaxTimeoutSeconds     int
+	// MaxDetachedTimeoutSeconds replaces the maximum for a detached command.
+	MaxDetachedTimeoutSeconds int
+	// Concurrency says the Operation must set one; otherwise it must not.
+	Concurrency bool
+	// Retry says an attached Operation may be marked for retry.
+	Retry bool
+}
+
+func capabilityDefinition(readOnly bool, connectors ...ConnectorKind) TaskDefinition {
+	return TaskDefinition{Connectors: connectors, ReadOnly: readOnly,
+		DefaultTimeoutSeconds: DefaultTaskTimeoutSeconds, MaxTimeoutSeconds: MaxTaskTimeoutSeconds}
+}
+
+// taskDefinition returns the table entry of a task name. A name without an
+// entry is an agent capability that changes things: the agent decides what
+// exists.
+func taskDefinition(name string) (TaskDefinition, error) {
+	switch name {
+	case TaskExecRun:
+		return TaskDefinition{Connectors: []ConnectorKind{ConnectorSSH}, Command: true, ExecutionPolicy: true,
+			MaxTimeoutSeconds: MaxAttachedTimeoutSeconds, MaxDetachedTimeoutSeconds: MaxDetachedTimeoutSeconds,
+			Concurrency: true, Retry: true}, nil
+	case agentv1.CapabilitySystemFacts:
+		// Also on SSH hosts, through the built-in collector.
+		return capabilityDefinition(true, ConnectorAgent, ConnectorSSH), nil
+	case agentv1.CapabilityRuntimeInfo, agentv1.CapabilityServiceStatus, agentv1.CapabilitySystemPackages:
+		return capabilityDefinition(true, ConnectorAgent), nil
+	case agentv1.CapabilityServiceControl:
+		return capabilityDefinition(false, ConnectorAgent), nil
+	}
+	if !validTaskName(name) {
+		return TaskDefinition{}, fmt.Errorf("%w: task name must be lowercase words joined by dots, e.g. service.status", ErrInvalidResource)
+	}
+	for _, prefix := range reservedTaskPrefixes {
+		if strings.HasPrefix(name, prefix) {
+			return TaskDefinition{}, fmt.Errorf("%w: unknown task %s: names under %q are reserved", ErrInvalidResource, name, prefix)
+		}
+	}
+	return capabilityDefinition(false, ConnectorAgent), nil
+}
+
+func validTaskName(name string) bool {
+	if name == "" || len(name) > maxTaskNameLength || strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") || strings.Contains(name, "..") {
+		return false
+	}
+	for _, r := range name {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '.' && r != '_' {
+			return false
+		}
+	}
+	return true
+}
+
+// Definition returns the rules of the task.
+func (t TaskSpec) Definition() (TaskDefinition, error) { return taskDefinition(t.Name) }
+
+// ExecTask builds an exec.run task. The arguments are checked when the
+// Operation or schedule is built.
+func ExecTask(argv []string, detach bool, timeoutSeconds int) TaskSpec {
+	input, err := json.Marshal(ExecRunInput{Argv: argv, Detach: detach})
+	if err != nil {
+		input = nil // unreachable for strings and a bool; validation refuses it
+	}
+	return TaskSpec{Name: TaskExecRun, Input: input, TimeoutSeconds: timeoutSeconds}
+}
+
+// Command returns the input of a command task; false for any other task or an
+// input that does not decode.
+func (t TaskSpec) Command() (ExecRunInput, bool) {
+	definition, err := t.Definition()
+	if err != nil || !definition.Command {
+		return ExecRunInput{}, false
+	}
+	input, err := decodeExecInput(t.Input)
+	return input, err == nil
+}
+
+// IsCommand says the task is a program run over SSH.
+func (t TaskSpec) IsCommand() bool {
+	definition, err := t.Definition()
+	return err == nil && definition.Command
+}
+
+// Argv is the command line of a command task, nil for any other.
+func (t TaskSpec) Argv() []string {
+	input, _ := t.Command()
+	return input.Argv
+}
+
+// Detached says the task runs without a held connection.
+func (t TaskSpec) Detached() bool {
+	input, _ := t.Command()
+	return input.Detach
+}
+
+// EmptyInput says the task was given no input.
+func (t TaskSpec) EmptyInput() bool { return len(t.Input) == 0 || string(t.Input) == "{}" }
+
+// ApprovalNames are what an approval program list is matched against
+// (ADR-081 §2): the task name, and a command's program and its base name.
+func (t TaskSpec) ApprovalNames() []string {
+	names := []string{t.Name}
+	if argv := t.Argv(); len(argv) > 0 {
+		names = append(names, argv[0], path.Base(argv[0]))
+	}
+	return names
+}
+
+// NeedsApproval reports whether the task on targets hosts waits for a second
+// person (ADR-066, ADR-081 §2).
+func (t TaskSpec) NeedsApproval(policy domain.RunApprovalPolicy, targets int) bool {
+	definition, err := t.Definition()
+	return policy.Required(t.ApprovalNames(), targets, err == nil && definition.ReadOnly)
+}
+
+// CheckPolicy applies the execution setting and allow list to the tasks they
+// cover.
+func (t TaskSpec) CheckPolicy(policy domain.ExecutionPolicy) error {
+	definition, err := t.Definition()
+	if err != nil || !definition.ExecutionPolicy {
+		return err
+	}
+	return policy.Check(t.Argv())
+}
+
+// Redacted is the task without what only callers allowed to execute may see:
+// a command keeps whether it is detached, any other task keeps no input.
+func (t TaskSpec) Redacted() TaskSpec {
+	redacted := t
+	redacted.Input = nil
+	if input, ok := t.Command(); ok {
+		redacted.Input = ExecTask(nil, input.Detach, 0).Input
+	}
+	return redacted
+}
+
+// Normalized fills the defaults and, for a command, checks the input and
+// re-encodes it, so what is checked is what runs. It does not change t.
+func (t TaskSpec) Normalized() (TaskSpec, error) {
+	definition, err := t.Definition()
+	if err != nil {
+		return t, err
+	}
+	out := t
+	out.Input = append(json.RawMessage(nil), t.Input...)
+	if out.TimeoutSeconds == 0 {
+		out.TimeoutSeconds = definition.DefaultTimeoutSeconds
+	}
+	if definition.Command {
+		input, err := decodeExecInput(out.Input)
+		if err != nil {
+			return t, err
+		}
+		out.Input = ExecTask(input.Argv, input.Detach, 0).Input
+	} else if len(out.Input) == 0 {
+		out.Input = json.RawMessage(`{}`)
+	}
+	return out, nil
+}
+
+func decodeExecInput(raw json.RawMessage) (ExecRunInput, error) {
+	var input ExecRunInput
+	invalid := fmt.Errorf("%w: %s input must be an object with argv and, optionally, detach", ErrInvalidResource, TaskExecRun)
+	if len(raw) > maxExecInputBytes {
+		return input, fmt.Errorf("%w: operation arguments exceed %d bytes", ErrInvalidResource, MaxOperationArgvBytes)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		return ExecRunInput{}, invalid
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return ExecRunInput{}, invalid
+	}
+	return input, nil
+}
+
+// validate checks the task and the scheduling options of an Operation.
+func (t TaskSpec) validate(concurrency int, retry *RetrySpec) error {
+	definition, err := t.Definition()
+	if err != nil {
+		return err
+	}
+	maxTimeout, detached := definition.MaxTimeoutSeconds, false
+	if definition.Command {
+		input, err := decodeExecInput(t.Input)
+		if err != nil {
+			return err
+		}
+		if err := domain.ValidateArgv(input.Argv); err != nil {
+			return err
+		}
+		if len(strings.Join(input.Argv, "\x00")) > MaxOperationArgvBytes {
+			return fmt.Errorf("%w: operation arguments exceed %d bytes", ErrInvalidResource, MaxOperationArgvBytes)
+		}
+		if detached = input.Detach; detached {
+			maxTimeout = definition.MaxDetachedTimeoutSeconds
+		}
+	} else if len(t.Input) > MaxTaskInputBytes || !json.Valid(t.Input) || (len(t.Input) > 0 && t.Input[0] != '{') {
+		return fmt.Errorf("%w: task input must be a JSON object of at most %d bytes", ErrInvalidResource, MaxTaskInputBytes)
+	}
+	if t.TimeoutSeconds < 1 || t.TimeoutSeconds > maxTimeout {
+		return fmt.Errorf("%w: %s timeout must be 1..%d seconds", ErrInvalidResource, t.Name, maxTimeout)
+	}
+	switch {
+	case definition.Concurrency && (concurrency < 1 || concurrency > MaxRunConcurrency):
+		return fmt.Errorf("%w: %s concurrency must be 1..%d", ErrInvalidResource, t.Name, MaxRunConcurrency)
+	case !definition.Concurrency && concurrency != 0:
+		return fmt.Errorf("%w: %s takes no concurrency", ErrInvalidResource, t.Name)
+	}
+	if retry == nil {
+		return nil
+	}
+	if !definition.Retry {
+		return fmt.Errorf("%w: %s cannot be retried", ErrInvalidResource, t.Name)
+	}
+	if detached {
+		return fmt.Errorf("%w: retry applies to attached runs only, not detached ones", ErrInvalidResource)
+	}
+	if retry.MaxAttempts < MinRetryAttempts || retry.MaxAttempts > MaxRetryAttempts || retry.BackoffSeconds < minRetryBackoffSecs || retry.BackoffSeconds > MaxRetryBackoffSecs {
+		return fmt.Errorf("%w: retry needs maxAttempts %d..%d and backoffSeconds %d..%d", ErrInvalidResource,
+			MinRetryAttempts, MaxRetryAttempts, minRetryBackoffSecs, MaxRetryBackoffSecs)
+	}
+	return nil
+}

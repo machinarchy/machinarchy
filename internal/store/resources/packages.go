@@ -183,12 +183,12 @@ func (s *Store) ListHostsDueForPackages(ctx context.Context, cutoff time.Time, a
 			WHERE b.host_id = h.id AND b.workspace_id = h.workspace_id AND a.capabilities LIKE ?)
 		AND (i.host_id IS NULL OR i.collected_at_ns <= ?)
 		AND NOT EXISTS (SELECT 1 FROM operation_targets t JOIN operations o ON o.id = t.operation_id
-			WHERE t.host_id = h.id AND o.workspace_id = h.workspace_id AND o.kind = ?
-			AND o.actor_user_id = 0 AND o.actor_token_id = 0 AND o.capability = ?
+			WHERE t.host_id = h.id AND o.workspace_id = h.workspace_id AND o.task_name = ?
+			AND o.actor_user_id = 0 AND o.actor_token_id = 0
 			AND (o.state IN (?, ?, ?, ?) OR o.created_at > ?))
 		AND (h.workspace_id > ? OR (h.workspace_id = ? AND h.id > ?))
 		ORDER BY h.workspace_id, h.id LIMIT ?`),
-		string(resource.PresenceManaged), offers, cutoff.UnixNano(), string(resource.OperationKindCapability), agentv1.CapabilitySystemPackages,
+		string(resource.PresenceManaged), offers, cutoff.UnixNano(), agentv1.CapabilitySystemPackages,
 		string(resource.OperationPendingApproval), string(resource.OperationQueued), string(resource.OperationRunning),
 		string(resource.OperationCancelRequested), sqlx.Time(cutoff),
 		after.WorkspaceID, after.WorkspaceID, string(after.ID), limit)

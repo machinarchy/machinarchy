@@ -207,13 +207,13 @@ func firingText(s api.Schedule) string {
 // scheduleCommandText is what a schedule runs. The server hides arguments from
 // people who may not run commands.
 func scheduleCommandText(spec api.ScheduleSpec) string {
-	switch {
-	case spec.Run != nil && len(spec.Run.Argv) > 0:
-		return commandText(spec.Run.Argv)
-	case spec.Capability != nil && spec.Capability.Name != "":
-		text := "--do " + sanitize.Line(spec.Capability.Name)
-		if len(spec.Capability.Input) > 0 {
-			text += " " + sanitize.Line(string(spec.Capability.Input))
+	if run := spec.Program(); run != nil && len(run.Argv) > 0 {
+		return commandText(run.Argv)
+	}
+	if capability := spec.Capability(); capability != nil {
+		text := "--do " + sanitize.Line(capability.Name)
+		if len(capability.Input) > 0 {
+			text += " " + sanitize.Line(string(capability.Input))
 		}
 
 		return text
@@ -353,7 +353,7 @@ func showSchedule(command *cobra.Command, client api.Client, s api.Schedule) err
 	}
 	row("Last", last)
 	row("Command", scheduleCommandText(spec))
-	if run := spec.Run; run != nil {
+	if run := spec.Program(); run != nil {
 		limits := fmt.Sprintf("%s per host, %d at a time", humanSeconds(run.TimeoutSeconds), run.Concurrency)
 		if run.Detach {
 			limits += ", detached"
@@ -362,8 +362,8 @@ func showSchedule(command *cobra.Command, client api.Client, s api.Schedule) err
 			limits += fmt.Sprintf(", up to %d tries", run.Retry.MaxAttempts)
 		}
 		row("Limits", limits)
-	} else if spec.Capability != nil {
-		row("Limits", humanSeconds(spec.Capability.TimeoutSeconds)+" per host")
+	} else if capability := spec.Capability(); capability != nil {
+		row("Limits", humanSeconds(capability.TimeoutSeconds)+" per host")
 	}
 	row("Hosts", where)
 	row("Confirmed", valueOrDash(sanitize.Line(strings.Join(spec.ConfirmEnvironment, ", "))))
@@ -467,38 +467,39 @@ func (o *scheduleFlags) applyWork(command *cobra.Command, spec *api.ScheduleSpec
 			return err
 		}
 		timeout := defaultRunTimeout
-		if spec.Capability != nil {
-			timeout = spec.Capability.TimeoutSeconds
+		if capability := spec.Capability(); capability != nil {
+			timeout = capability.TimeoutSeconds
 		}
-		spec.Capability, spec.Run = &api.CapabilitySpec{Name: name, Input: input, TimeoutSeconds: timeout}, nil
+		spec.Work = api.Work{Task: api.TaskSpec{Name: name, Input: input, TimeoutSeconds: timeout}}
 	case len(pairs) > 0 || flags.Changed("input-json"):
 		return clierr.Newf(clierr.ExitUsage, "put the program after --, and give capability inputs with --do", "capability inputs need --do")
 	case len(program) > 0:
 		run := api.RunSpec{TimeoutSeconds: defaultRunTimeout}
-		if spec.Run != nil {
-			run = *spec.Run
+		if previous := spec.Program(); previous != nil {
+			run = *previous
 		}
 		run.Argv, run.Retry = program, nil
-		spec.Run, spec.Capability = &run, nil
+		spec.Work = api.ProgramWork(run)
 	}
 
-	if spec.Capability != nil {
+	if spec.Capability() != nil {
 		for _, flag := range []string{"concurrency", "detach", "retry", "retry-backoff", "no-retry"} {
 			if flags.Changed(flag) {
 				return clierr.Usagef("--%s applies to programs, not capabilities", flag)
 			}
 		}
 		if o.run.timeoutSet {
-			spec.Capability.TimeoutSeconds = o.run.timeoutSeconds
+			spec.Task.TimeoutSeconds = o.run.timeoutSeconds
 		}
 
 		return nil
 	}
-	if spec.Run == nil {
+	previous := spec.Program()
+	if previous == nil {
 		return clierr.Newf(clierr.ExitUsage, "for example: machinarchy schedules create NAME --cron '0 3 * * *' --on web-01 -- uptime", "put the program after --")
 	}
 
-	run := *spec.Run
+	run := *previous
 	if o.run.timeoutSet {
 		run.TimeoutSeconds = o.run.timeoutSeconds
 	}
@@ -521,7 +522,7 @@ func (o *scheduleFlags) applyWork(command *cobra.Command, spec *api.ScheduleSpec
 	if run.Retry != nil && run.Detach {
 		return clierr.Usagef("retry does not apply to detached runs; use --no-retry")
 	}
-	spec.Run = &run
+	spec.Work = api.ProgramWork(run)
 
 	return nil
 }
@@ -588,7 +589,7 @@ func hostsByID(ctx context.Context, client api.Client, ids []string) (*api.Targe
 // previewSchedule shows what a schedule would run and where, as `run` does,
 // and returns what must be typed to confirm.
 func previewSchedule(f *cli.Factory, renv runEnv, spec api.ScheduleSpec, rule api.TargetRule, envTotal int, set *api.TargetSet) (*runRequest, []string) {
-	r := &runRequest{rule: rule, title: "Schedule on", run: spec.Run, do: spec.Capability, envName: renv.scope.env, envTotal: envTotal}
+	r := &runRequest{rule: rule, title: "Schedule on", run: spec.Program(), do: spec.Capability(), envName: renv.scope.env, envTotal: envTotal}
 	protected := protectedEnvsOf(f, renv.index, set.Hosts)
 	showPreview(f, renv.scope, r, set, renv.index, protected)
 	zone := spec.Timetable.TimeZone
@@ -601,8 +602,8 @@ func previewSchedule(f *cli.Factory, renv runEnv, spec api.ScheduleSpec, rule ap
 	} else {
 		writeLine(f.Streams.ErrOut, "  Targets   these hosts, every time")
 	}
-	if spec.Run != nil && spec.Run.Retry != nil {
-		writeLine(f.Streams.ErrOut, fmt.Sprintf("  Retry     up to %d tries per host: the program must be safe to run again", spec.Run.Retry.MaxAttempts))
+	if spec.Retry != nil {
+		writeLine(f.Streams.ErrOut, fmt.Sprintf("  Retry     up to %d tries per host: the program must be safe to run again", spec.Retry.MaxAttempts))
 	}
 	for _, env := range protected {
 		writeLine(f.Streams.ErrOut, fmt.Sprintf("Your confirmation of env %q is stored and used every time it runs.", sanitize.Line(env)))

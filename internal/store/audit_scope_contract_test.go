@@ -82,10 +82,10 @@ func testAuditScope(t *testing.T, f *fixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	op, err := resource.NewRunOperation(ws, resource.ActorRef{UserID: 1}, resource.OperationSpec{
+	op, err := resource.NewOperation(ws, resource.ActorRef{UserID: 1}, resource.OperationSpec{
 		Targets: []resource.OperationTargetSpec{{HostID: targetHost.Metadata.ID, HostGeneration: targetHost.Metadata.Generation, DisplayName: "scoped",
 			AccessProfileID: profile.ID, AccessProfileRevision: revision.Revision}},
-		Run: &resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: 30, Concurrency: 1}}, now)
+		Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 1}, now)
 	if err != nil {
 		t.Fatal(err)
 	}

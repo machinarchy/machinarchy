@@ -96,7 +96,7 @@ func target(name, state string, code *int, stdout, class string) api.OperationTa
 }
 
 func operation(id, state string, targets ...api.OperationTarget) api.Operation {
-	return api.Operation{ID: id, Spec: api.OperationSpec{Run: &api.RunSpec{Argv: []string{"systemctl", "is-active", "nginx"}, TimeoutSeconds: 60, Concurrency: 5}},
+	return api.Operation{ID: id, Spec: api.OperationSpec{Work: api.ProgramWork(api.RunSpec{Argv: []string{"systemctl", "is-active", "nginx"}, TimeoutSeconds: 60, Concurrency: 5})},
 		Status: api.OperationStatus{State: state, Targets: targets}}
 }
 
@@ -251,7 +251,7 @@ func (r *runFake) SubmitOperation(ctx context.Context, input api.OperationInput)
 			pending = append(pending, api.OperationTarget{Spec: api.OperationTargetSpec{HostID: host.Metadata.ID, DisplayName: host.Metadata.Name}, State: "Pending"})
 		}
 		op := operation(id, "PendingApproval", pending...)
-		op.Spec = api.OperationSpec{Run: input.Run, Capability: input.Capability}
+		op.Spec = api.OperationSpec{Work: input.Work}
 		op.Status.Approval = &api.OperationApproval{ExpiresAt: time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)}
 		r.store[id] = &op
 		r.order = append([]string{id}, r.order...)
@@ -273,11 +273,9 @@ func (r *runFake) SubmitOperation(ctx context.Context, input api.OperationInput)
 	}
 	for i := range script {
 		script[i].ID = id
-		script[i].Spec = api.OperationSpec{Run: input.Run, Capability: input.Capability}
-		if r.ignoreRetry && input.Run != nil {
-			older := *input.Run
-			older.Retry = nil
-			script[i].Spec.Run = &older
+		script[i].Spec = api.OperationSpec{Work: input.Work}
+		if r.ignoreRetry {
+			script[i].Spec.Retry = nil
 		}
 	}
 	r.scripts[id] = script

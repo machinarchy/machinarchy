@@ -75,7 +75,7 @@ func TestTimetableNext(t *testing.T) {
 
 func TestScheduleSpec(t *testing.T) {
 	valid := func() ScheduleSpec {
-		return ScheduleSpec{Timetable: ScheduleTimetable{Cron: "0 3 * * *"}, Run: &RunSpec{Argv: []string{"uptime"}},
+		return ScheduleSpec{Timetable: ScheduleTimetable{Cron: "0 3 * * *"}, Task: ExecTask([]string{"uptime"}, false, 0),
 			Targets: &domain.TargetRule{Selector: "tier=web"}, MaxTargets: 5}
 	}
 	spec := valid()
@@ -87,8 +87,7 @@ func TestScheduleSpec(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, change := range map[string]func(*ScheduleSpec){
-		"nothing to run":     func(s *ScheduleSpec) { s.Run = nil },
-		"run and capability": func(s *ScheduleSpec) { s.Capability = &CapabilitySpec{Name: "system.facts"} },
+		"nothing to run":     func(s *ScheduleSpec) { s.Task = TaskSpec{} },
 		"no targets":         func(s *ScheduleSpec) { s.Targets, s.MaxTargets = nil, 0 },
 		"hosts and rule":     func(s *ScheduleSpec) { s.HostIDs = []ID{id} },
 		"rule without bound": func(s *ScheduleSpec) { s.MaxTargets = 0 },

@@ -38,9 +38,9 @@ func TestOperationLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	op, err := NewRunOperation(1, ActorRef{UserID: 5}, OperationSpec{
+	op, err := NewOperation(1, ActorRef{UserID: 5}, OperationSpec{
 		Targets: []OperationTargetSpec{{HostID: hostID, HostGeneration: 1, DisplayName: "edge-1"}},
-		Run:     &RunSpec{Argv: []string{"/usr/bin/true"}, TimeoutSeconds: 30, Concurrency: 1},
+		Task:    ExecTask([]string{"/usr/bin/true"}, false, 30), Concurrency: 1,
 	}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -68,9 +68,9 @@ func TestQueuedOperationCancellation(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	op, err := NewRunOperation(1, ActorRef{}, OperationSpec{
+	op, err := NewOperation(1, ActorRef{}, OperationSpec{
 		Targets: []OperationTargetSpec{{HostID: hostID, HostGeneration: 1, DisplayName: "edge"}},
-		Run:     &RunSpec{Argv: []string{"/usr/bin/true"}, TimeoutSeconds: 10, Concurrency: 1},
+		Task:    ExecTask([]string{"/usr/bin/true"}, false, 10), Concurrency: 1,
 	}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -97,9 +97,9 @@ func TestOperationTargetCapIsFinal(t *testing.T) {
 			}
 			targets[i] = OperationTargetSpec{HostID: id, HostGeneration: 1, DisplayName: "h"}
 		}
-		_, err := NewRunOperation(1, ActorRef{UserID: 5}, OperationSpec{
+		_, err := NewOperation(1, ActorRef{UserID: 5}, OperationSpec{
 			Targets: targets,
-			Run:     &RunSpec{Argv: []string{"/usr/bin/true"}, TimeoutSeconds: 30, Concurrency: 1},
+			Task:    ExecTask([]string{"/usr/bin/true"}, false, 30), Concurrency: 1,
 		}, now)
 		return err
 	}

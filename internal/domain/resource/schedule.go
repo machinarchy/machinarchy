@@ -30,14 +30,15 @@ type ScheduleTimetable struct {
 	StartingDeadlineSeconds int `json:"startingDeadlineSeconds,omitempty"`
 }
 
-// ScheduleSpec is the definition a caller writes. Exactly one of run and
-// capability says what runs, and one of hostIds and targets where. It is
-// stored sealed: arguments may hold a secret.
+// ScheduleSpec is the definition a caller writes. task says what runs, and one
+// of hostIds and targets where. It is stored sealed: the task input may hold a
+// secret.
 type ScheduleSpec struct {
 	Description string             `json:"description,omitempty"`
 	Timetable   ScheduleTimetable  `json:"timetable"`
-	Run         *RunSpec           `json:"run,omitempty"`
-	Capability  *CapabilitySpec    `json:"capability,omitempty"`
+	Task        TaskSpec           `json:"task"`
+	Concurrency int                `json:"concurrency,omitempty"`
+	Retry       *RetrySpec         `json:"retry,omitempty"`
 	HostIDs     []ID               `json:"hostIds,omitempty"`
 	Targets     *domain.TargetRule `json:"targets,omitempty"`
 	// MaxTargets bounds a rule: a firing that matches more Hosts is refused.
@@ -121,7 +122,7 @@ func NewSchedule(workspaceID int, name string, spec ScheduleSpec, actor ActorRef
 }
 
 // Normalize fills defaults and checks everything that needs no stored state.
-// The run or capability itself is checked as an Operation is.
+// The task itself is checked as an Operation is.
 func (s *ScheduleSpec) Normalize() error {
 	s.Description = strings.TrimSpace(s.Description)
 	if len(s.Description) > maxScheduleDescription {
@@ -140,8 +141,8 @@ func (s *ScheduleSpec) Normalize() error {
 		return err
 	}
 	switch {
-	case (s.Run == nil) == (s.Capability == nil):
-		return fmt.Errorf("%w: give either run or capability", domain.ErrInvalidInput)
+	case s.Task.Name == "":
+		return fmt.Errorf("%w: give a task", domain.ErrInvalidInput)
 	case (len(s.HostIDs) == 0) == (s.Targets == nil):
 		return fmt.Errorf("%w: give either hostIds or targets", domain.ErrInvalidInput)
 	case s.Targets == nil && s.MaxTargets != 0:

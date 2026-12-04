@@ -197,14 +197,14 @@ func TestManagedAPIAuthorizationAndQueries(t *testing.T) {
 	if len(preview.body["hosts"].([]any)) != 1 || hash == "" { // host-0 is now tier=canary
 		t.Fatalf("preview = %s", preview.raw)
 	}
-	run := map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1}
-	f.expect(f.do(reader, http.MethodPost, "/managed/operations", map[string]any{"targets": rule, "run": run}), http.StatusForbidden, "reader submit")
-	changed := f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"targets": rule, "expectTargetsHash": "stale", "run": run}), http.StatusConflict, "stale hash")
+	run := map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30}
+	f.expect(f.do(reader, http.MethodPost, "/managed/operations", map[string]any{"targets": rule, "task": run, "concurrency": 1}), http.StatusForbidden, "reader submit")
+	changed := f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"targets": rule, "expectTargetsHash": "stale", "task": run, "concurrency": 1}), http.StatusConflict, "stale hash")
 	if changed.body["code"] != "targets_changed" {
 		t.Fatalf("stale hash body = %s", changed.raw)
 	}
-	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"targets": rule, "hostIds": []string{string(host.Metadata.ID)}, "run": run}), http.StatusBadRequest, "hostIds and targets")
-	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"targets": rule, "expectTargetsHash": hash, "run": run}), http.StatusAccepted, "submit")
+	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"targets": rule, "hostIds": []string{string(host.Metadata.ID)}, "task": run, "concurrency": 1}), http.StatusBadRequest, "hostIds and targets")
+	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"targets": rule, "expectTargetsHash": hash, "task": run, "concurrency": 1}), http.StatusAccepted, "submit")
 
 	// Operation summaries are visible to readers and carry no argv.
 	ops := f.expect(f.do(reader, http.MethodGet, "/managed/operations", nil), http.StatusOK, "list operations")
@@ -241,18 +241,21 @@ func TestCapabilityOperationsAPI(t *testing.T) {
 	}
 
 	capability := map[string]any{"name": "service.status", "input": map[string]any{"service": "nginx.service"}, "timeoutSeconds": 30}
-	run := map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1}
+	run := map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30}
 	agentIDs := []string{string(agentHost.Metadata.ID)}
-	f.expect(f.do(reader, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "capability": capability}), http.StatusForbidden, "reader capability")
-	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs}), http.StatusBadRequest, "neither run nor capability")
-	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "run": run, "capability": capability}), http.StatusBadRequest, "run and capability")
-	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "capability": map[string]any{"name": "Bad Name!"}}), http.StatusBadRequest, "bad capability name")
-	// Each kind needs hosts of its own connector.
-	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "run": run}), http.StatusBadRequest, "run on an agent host")
-	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": []string{string(f.hosts[0].Metadata.ID)}, "capability": capability}), http.StatusBadRequest, "capability on an SSH host")
+	f.expect(f.do(reader, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "task": capability}), http.StatusForbidden, "reader capability")
+	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs}), http.StatusBadRequest, "no task")
+	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "task": capability, "run": map[string]any{"argv": []string{"uptime"}}}), http.StatusBadRequest, "a task beside the old run shape")
+	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "task": map[string]any{"name": "Bad Name!"}}), http.StatusBadRequest, "bad capability name")
+	// Old shapes and unknown members are refused, never half-accepted.
+	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "capability": capability}), http.StatusBadRequest, "the old capability shape")
+	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "task": map[string]any{"name": "config.apply"}}), http.StatusBadRequest, "a reserved task name")
+	// Each task needs hosts of its connector.
+	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": agentIDs, "task": run, "concurrency": 1}), http.StatusBadRequest, "run on an agent host")
+	f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"hostIds": []string{string(f.hosts[0].Metadata.ID)}, "task": capability}), http.StatusBadRequest, "capability on an SSH host")
 
-	submitted := f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"targets": map[string]any{"selector": "tier=agent"}, "capability": capability}), http.StatusAccepted, "submit capability")
-	if submitted.body["kind"] != "Capability" {
+	submitted := f.expect(f.do(operator, http.MethodPost, "/managed/operations", map[string]any{"targets": map[string]any{"selector": "tier=agent"}, "task": capability}), http.StatusAccepted, "submit capability")
+	if spec, _ := submitted.body["spec"].(map[string]any); spec["task"].(map[string]any)["name"] != "service.status" {
 		t.Fatalf("submitted = %s", submitted.raw)
 	}
 	id, _ := submitted.body["id"].(string)
@@ -308,7 +311,7 @@ func TestProtectedEnvironmentOverHTTP(t *testing.T) {
 		}
 	}
 	run := func(extra map[string]any) map[string]any {
-		body := map[string]any{"hostIds": []string{id}, "run": map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1}}
+		body := map[string]any{"hostIds": []string{id}, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30}, "concurrency": 1}
 		for k, v := range extra {
 			body[k] = v
 		}
@@ -317,7 +320,7 @@ func TestProtectedEnvironmentOverHTTP(t *testing.T) {
 	refused(f.do(domain.RoleOperator, http.MethodPost, "/managed/operations", run(nil)), "run without confirmation")
 	refused(f.do(domain.RoleOperator, http.MethodPost, "/managed/operations", run(map[string]any{"confirmEnvironment": "prod"})), "run with a wrong name")
 	refused(f.do(domain.RoleOperator, http.MethodPost, "/managed/operations",
-		map[string]any{"targets": map[string]any{"all": true}, "run": map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1}}), "bulk run on all")
+		map[string]any{"targets": map[string]any{"all": true}, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30}, "concurrency": 1}), "bulk run on all")
 	refused(f.do(domain.RoleOperator, http.MethodDelete, fmt.Sprintf("/managed/hosts/%s?revision=%d", id, host.Metadata.Revision), nil), "delete without confirmation")
 	refused(f.do(domain.RoleOperator, http.MethodDelete, fmt.Sprintf("/managed/hosts/%s?revision=%d&confirmEnvironment=x", id, host.Metadata.Revision), nil), "delete with a wrong name")
 	update := map[string]any{"revision": host.Metadata.Revision, "generation": host.Metadata.Generation, "spec": host.Spec}
@@ -462,7 +465,7 @@ func TestTargetsByFacts(t *testing.T) {
 
 	run := f.expect(f.do(domain.RoleOperator, http.MethodPost, "/managed/operations",
 		map[string]any{"targets": rule, "expectTargetsHash": got.body["targetsHash"],
-			"run": map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1}}), http.StatusAccepted, "run")
+			"task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30}, "concurrency": 1}), http.StatusAccepted, "run")
 	if !strings.Contains(run.raw, string(f.hosts[0].Metadata.ID)) || strings.Contains(run.raw, string(f.hosts[1].Metadata.ID)) {
 		t.Fatalf("run targets = %s", run.raw)
 	}
@@ -526,7 +529,7 @@ func TestTargetsByPackages(t *testing.T) {
 	got := preview(rule)
 	run := f.expect(f.do(domain.RoleOperator, http.MethodPost, "/managed/operations",
 		map[string]any{"targets": rule, "expectTargetsHash": got.body["targetsHash"],
-			"run": map[string]any{"argv": []string{"uptime"}, "timeoutSeconds": 30, "concurrency": 1}}), http.StatusAccepted, "run")
+			"task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30}, "concurrency": 1}), http.StatusAccepted, "run")
 	if !strings.Contains(run.raw, string(f.hosts[0].Metadata.ID)) || strings.Contains(run.raw, string(f.hosts[1].Metadata.ID)) {
 		t.Fatalf("run targets = %s", run.raw)
 	}

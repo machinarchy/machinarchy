@@ -128,11 +128,11 @@ func TestSSHSystemFacts(t *testing.T) {
 	}
 	submit := func(input string, h *resource.Host) resource.ID {
 		t.Helper()
-		spec := resource.CapabilitySpec{Name: "system.facts"}
+		spec := service.TaskRequest{Task: resource.TaskSpec{Name: "system.facts"}}
 		if input != "" {
-			spec.Input = []byte(input)
+			spec.Task.Input = []byte(input)
 		}
-		op, err := application.SubmitCapability(ctx, owner, []resource.ID{h.Metadata.ID}, spec)
+		op, err := application.SubmitOperation(ctx, owner, []resource.ID{h.Metadata.ID}, spec)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,8 +160,8 @@ func TestSSHSystemFacts(t *testing.T) {
 		}
 	}
 
-	if _, err := application.SubmitCapability(ctx, owner, []resource.ID{web.Metadata.ID},
-		resource.CapabilitySpec{Name: "service.status", Input: []byte(`{"service":"ssh.service"}`)}); !errors.Is(err, domain.ErrInvalidInput) {
+	if _, err := application.SubmitOperation(ctx, owner, []resource.ID{web.Metadata.ID},
+		service.TaskRequest{Task: resource.TaskSpec{Name: "service.status", Input: []byte(`{"service":"ssh.service"}`)}}); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("another capability on an SSH Host: %v", err)
 	}
 

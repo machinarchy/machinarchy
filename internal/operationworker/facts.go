@@ -33,7 +33,7 @@ func (w *Worker) resultFacts(ctx context.Context, c resource.AgentCommand, resul
 	if err != nil {
 		return nil, fmt.Errorf("read the Operation of a facts result: %w", err)
 	}
-	if op.Spec.Capability == nil || op.Spec.Capability.Name != agentv1.CapabilitySystemFacts {
+	if op.Spec.Task.Name != agentv1.CapabilitySystemFacts {
 		return nil, nil
 	}
 	facts, err := decodeHostFacts(c, result.Output)

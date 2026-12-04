@@ -196,7 +196,8 @@ CREATE INDEX idx_managed_hosts_keyset ON managed_hosts(workspace_id, id);
 CREATE TABLE operations (
     id TEXT PRIMARY KEY,
     workspace_id BIGINT NOT NULL REFERENCES workspaces(id),
-    kind TEXT NOT NULL CHECK (kind IN ('Run', 'Capability')),
+    -- The task the Operation runs (ADR-081). Its input is in spec_encrypted.
+    task_name TEXT NOT NULL CHECK (task_name <> ''),
     state TEXT NOT NULL CHECK (state IN ('PendingApproval', 'Queued', 'Running', 'CancelRequested', 'Succeeded', 'PartiallySucceeded', 'Failed', 'Cancelled', 'TimedOut', 'Interrupted')),
     revision BIGINT NOT NULL CHECK (revision > 0),
     actor_user_id BIGINT NOT NULL DEFAULT 0,
@@ -207,9 +208,6 @@ CREATE TABLE operations (
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT,
-    -- The capability of a capability operation, so each system refresh finds its
-    -- own earlier operations.
-    capability TEXT NOT NULL DEFAULT '',
     -- Idempotency keys on submit (ADR-072 §1). The fingerprint of the request is
     -- sealed like other Operation data. The key lives as long as its Operation.
     idempotency_key TEXT NOT NULL DEFAULT '',

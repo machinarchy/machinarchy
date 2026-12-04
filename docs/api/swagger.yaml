@@ -560,8 +560,8 @@ definitions:
     type: object
   managedresource.operationRequest:
     properties:
-      capability:
-        $ref: '#/definitions/resource.CapabilitySpec'
+      concurrency:
+        type: integer
       confirmEnvironment:
         description: |-
           ConfirmEnvironment names every protected environment the targets are in
@@ -575,10 +575,12 @@ definitions:
         items:
           type: string
         type: array
-      run:
-        $ref: '#/definitions/resource.RunSpec'
+      retry:
+        $ref: '#/definitions/resource.RetrySpec'
       targets:
         $ref: '#/definitions/domain.TargetRule'
+      task:
+        $ref: '#/definitions/resource.TaskSpec'
     type: object
   managedresource.previewRequest:
     properties:
@@ -626,8 +628,8 @@ definitions:
     type: object
   managedresource.scheduleRequest:
     properties:
-      capability:
-        $ref: '#/definitions/resource.CapabilitySpec'
+      concurrency:
+        type: integer
       confirmEnvironment:
         items:
           type: string
@@ -646,17 +648,19 @@ definitions:
         type: integer
       name:
         type: string
-      run:
-        $ref: '#/definitions/resource.RunSpec'
+      retry:
+        $ref: '#/definitions/resource.RetrySpec'
       targets:
         $ref: '#/definitions/domain.TargetRule'
+      task:
+        $ref: '#/definitions/resource.TaskSpec'
       timetable:
         $ref: '#/definitions/resource.ScheduleTimetable'
     type: object
   managedresource.scheduleUpdateRequest:
     properties:
-      capability:
-        $ref: '#/definitions/resource.CapabilitySpec'
+      concurrency:
+        type: integer
       confirmEnvironment:
         items:
           type: string
@@ -675,10 +679,12 @@ definitions:
         type: array
       maxTargets:
         type: integer
-      run:
-        $ref: '#/definitions/resource.RunSpec'
+      retry:
+        $ref: '#/definitions/resource.RetrySpec'
       targets:
         $ref: '#/definitions/domain.TargetRule'
+      task:
+        $ref: '#/definitions/resource.TaskSpec'
       timetable:
         $ref: '#/definitions/resource.ScheduleTimetable'
     type: object
@@ -871,18 +877,6 @@ definitions:
     x-enum-varnames:
     - AuthenticationPassword
     - AuthenticationPrivateKey
-  resource.CapabilitySpec:
-    properties:
-      input:
-        description: Input is the capability's JSON input ({} when it takes none).
-        type: object
-      name:
-        description: Name is the capability, e.g. runtime.info or service.status.
-        type: string
-      timeoutSeconds:
-        description: TimeoutSeconds bounds the call on each agent.
-        type: integer
-    type: object
   resource.Capacity:
     properties:
       availableBytes:
@@ -1297,8 +1291,6 @@ definitions:
           IdempotencyKey is the submitter's Idempotency-Key (ADR-072), empty
           when none was sent.
         type: string
-      kind:
-        $ref: '#/definitions/resource.OperationKind'
       revision:
         type: integer
       scheduleId:
@@ -1337,28 +1329,25 @@ definitions:
       operation:
         $ref: '#/definitions/resource.Operation'
     type: object
-  resource.OperationKind:
-    enum:
-    - Run
-    - Capability
-    type: string
-    x-enum-varnames:
-    - OperationKindRun
-    - OperationKindCapability
   resource.OperationSpec:
     properties:
-      capability:
-        $ref: '#/definitions/resource.CapabilitySpec'
+      concurrency:
+        description: |-
+          Concurrency and Retry say how targets are scheduled; the task table
+          says which tasks take them.
+        type: integer
       deadline:
         type: string
-      run:
-        allOf:
-        - $ref: '#/definitions/resource.RunSpec'
-        description: Run (SSH) and Capability (agent) are exclusive; Kind says which.
+      retry:
+        $ref: '#/definitions/resource.RetrySpec'
       targets:
         items:
           $ref: '#/definitions/resource.OperationTargetSpec'
         type: array
+      task:
+        allOf:
+        - $ref: '#/definitions/resource.TaskSpec'
+        description: Task is what runs on every target (ADR-081).
     type: object
   resource.OperationState:
     enum:
@@ -1415,8 +1404,6 @@ definitions:
         type: string
       id:
         type: string
-      kind:
-        $ref: '#/definitions/resource.OperationKind'
       scheduleId:
         description: ScheduleID and ScheduledFor are set on an Operation a schedule
           created.
@@ -1431,6 +1418,9 @@ definitions:
         additionalProperties:
           type: integer
         type: object
+      task:
+        description: Task is the task's name.
+        type: string
     type: object
   resource.OperationTarget:
     properties:
@@ -1542,31 +1532,6 @@ definitions:
         description: MaxAttempts counts every attempt, the first included.
         type: integer
     type: object
-  resource.RunSpec:
-    properties:
-      argv:
-        items:
-          type: string
-        type: array
-      concurrency:
-        type: integer
-      detach:
-        description: |-
-          Detach runs the command under a supervisor on each host and ends the
-          SSH session right after the launch (AUDIT/10b §1). The timeout may
-          then be up to MaxDetachedTimeoutSeconds; attached runs keep
-          MaxAttachedTimeoutSeconds.
-        type: boolean
-      retry:
-        allOf:
-        - $ref: '#/definitions/resource.RetrySpec'
-        description: |-
-          Retry marks the program as safe to run again, also after an attempt that
-          may have started or finished (ADR-072 §3). Without it a run is never
-          retried. Attached runs only.
-      timeoutSeconds:
-        type: integer
-    type: object
   resource.Schedule:
     properties:
       createdAt:
@@ -1614,8 +1579,8 @@ definitions:
     type: object
   resource.ScheduleSpec:
     properties:
-      capability:
-        $ref: '#/definitions/resource.CapabilitySpec'
+      concurrency:
+        type: integer
       confirmEnvironment:
         description: |-
           ConfirmEnvironment is the standing confirmation of protected
@@ -1633,10 +1598,12 @@ definitions:
         description: 'MaxTargets bounds a rule: a firing that matches more Hosts is
           refused.'
         type: integer
-      run:
-        $ref: '#/definitions/resource.RunSpec'
+      retry:
+        $ref: '#/definitions/resource.RetrySpec'
       targets:
         $ref: '#/definitions/domain.TargetRule'
+      task:
+        $ref: '#/definitions/resource.TaskSpec'
       timetable:
         $ref: '#/definitions/resource.ScheduleTimetable'
     type: object
@@ -1764,6 +1731,18 @@ definitions:
     - TargetTimedOut
     - TargetCancelled
     - TargetInterrupted
+  resource.TaskSpec:
+    properties:
+      input:
+        description: Input is the task's JSON input ({} when it takes none).
+        type: object
+      name:
+        description: Name is exec.run or a capability, e.g. service.status.
+        type: string
+      timeoutSeconds:
+        description: TimeoutSeconds is the time allowed on each target.
+        type: integer
+    type: object
   secret.RewrapCounts:
     properties:
       remaining:
@@ -3640,7 +3619,7 @@ paths:
       - Managed
   /api/v1/managed/operations/{id}:
     get:
-      description: Readers see no argv or output.
+      description: Readers see no task input or output.
       parameters:
       - description: Operation ID
         in: path
@@ -3938,7 +3917,7 @@ paths:
       - Managed
   /api/v1/managed/schedules:
     get:
-      description: Arguments and capability input are hidden without runs:execute.
+      description: The task input is hidden without runs:execute.
       parameters:
       - description: nextCursor of the previous page
         in: query
@@ -3975,9 +3954,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: A timetable for a run or capability (ADR-073), stored enabled;
-        it runs as the caller. A rule needs maxTargets, and confirmEnvironment must
-        name every protected environment the targets are in.
+      description: A timetable for a task (ADR-073, ADR-081), stored enabled; it runs
+        as the caller. A rule needs maxTargets, and confirmEnvironment must name every
+        protected environment the targets are in.
       parameters:
       - description: Request
         in: body

@@ -218,8 +218,8 @@ func (r *FactsRefresher) target(ctx context.Context, due resource.FactsDueHost) 
 // submit creates the Operation. Its audit event has no actor and names the
 // fact refresh as its source.
 func (r *FactsRefresher) submit(ctx context.Context, workspaceID int, targets []resource.OperationTargetSpec) error {
-	op, err := resource.NewCapabilityOperation(workspaceID, resource.ActorRef{}, resource.OperationSpec{Targets: targets,
-		Capability: &resource.CapabilitySpec{Name: r.capability, TimeoutSeconds: resource.DefaultCapabilityTimeoutSecs}}, r.now())
+	op, err := resource.NewOperation(workspaceID, resource.ActorRef{}, resource.OperationSpec{Targets: targets,
+		Task: resource.TaskSpec{Name: r.capability}}, r.now())
 	if err != nil {
 		return fmt.Errorf("build the %s refresh of workspace %d: %w", r.kind, workspaceID, err)
 	}

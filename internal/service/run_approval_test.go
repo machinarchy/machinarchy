@@ -37,8 +37,8 @@ func approvalHosts(t *testing.T, f *managedFixture, n int) []resource.ID {
 	return ids
 }
 
-func run(argv ...string) resource.RunSpec {
-	return resource.RunSpec{Argv: argv, TimeoutSeconds: 30, Concurrency: 1}
+func run(argv ...string) TaskRequest {
+	return TaskRequest{Task: resource.ExecTask(argv, false, 30), Concurrency: 1}
 }
 
 func auditActions(t *testing.T, f *managedFixture, action string) []domain.AuditEvent {
@@ -311,7 +311,7 @@ func TestCapabilityRunsFollowTheApprovalPolicy(t *testing.T) {
 	}
 	submit := func(principal domain.Principal, name string) *resource.Operation {
 		t.Helper()
-		op, err := f.service.SubmitCapability(ctx, principal, hosts, resource.CapabilitySpec{Name: name})
+		op, err := f.service.SubmitOperation(ctx, principal, hosts, TaskRequest{Task: resource.TaskSpec{Name: name}})
 		if err != nil {
 			t.Fatalf("submit %s: %v", name, err)
 		}

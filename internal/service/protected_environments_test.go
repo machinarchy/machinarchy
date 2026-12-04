@@ -70,7 +70,7 @@ func TestProtectedEnvironmentsAreEnforcedByTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	confirm := func(names ...string) context.Context { return domain.WithConfirmedEnvironments(ctx, names) }
-	run := resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: 30, Concurrency: 1}
+	run := TaskRequest{Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 1}
 
 	// Runs: by id, by rule, and the bulk rule that includes a protected host.
 	for _, principal := range []domain.Principal{f.operator, f.owner} {

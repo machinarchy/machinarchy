@@ -141,9 +141,9 @@ func TestFactsRefreshSubmitsBoundedSystemOperations(t *testing.T) {
 	var sizes []int
 	for _, op := range f.created {
 		sizes = append(sizes, len(op.Spec.Targets))
-		if op.CreatedBy != (resource.ActorRef{}) || op.Kind != resource.OperationKindCapability || op.Spec.Capability.Name != "system.facts" ||
+		if op.CreatedBy != (resource.ActorRef{}) || op.Spec.Task.Name != "system.facts" ||
 			op.Status.State != resource.OperationQueued || op.Spec.Targets[0].AccessProfileRevision != 3 {
-			t.Errorf("operation = %+v %+v", op, op.Spec.Capability)
+			t.Errorf("operation = %+v %+v", op, op.Spec.Task)
 		}
 		for _, target := range op.Spec.Targets {
 			if f.profile[target.HostID] != agentProfile {

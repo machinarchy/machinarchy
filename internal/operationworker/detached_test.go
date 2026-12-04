@@ -176,8 +176,8 @@ func (e *detachedEnv) submit(hosts []*resource.Host, timeout, concurrency int, a
 		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 			DisplayName: host.Metadata.Name, AccessProfileID: e.profile, AccessProfileRevision: profile.CurrentRevision})
 	}
-	op, err := resource.NewRunOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets,
-		Run: &resource.RunSpec{Argv: argv, TimeoutSeconds: timeout, Concurrency: concurrency, Detach: true}}, time.Now())
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets,
+		Task: resource.ExecTask(argv, true, timeout), Concurrency: concurrency}, time.Now())
 	if err != nil {
 		e.t.Fatal(err)
 	}

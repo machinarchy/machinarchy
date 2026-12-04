@@ -92,10 +92,7 @@ func (s *ManagedResourceService) scheduleOperation(ctx context.Context, principa
 		}
 	}
 	ctx = domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment)
-	if spec.Run != nil {
-		return s.newRun(ctx, principal, ids, *spec.Run)
-	}
-	return s.newCapability(ctx, principal, ids, *spec.Capability)
+	return s.newOperation(ctx, principal, ids, TaskRequest{Task: spec.Task, Concurrency: spec.Concurrency, Retry: spec.Retry})
 }
 
 // firingRefusal names the check that refused a firing. It is empty for any

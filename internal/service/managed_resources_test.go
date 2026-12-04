@@ -150,8 +150,8 @@ func TestReadersCannotSeeOperationArgvOrOutput(t *testing.T) {
 	id := mustID(t)
 	exit := 0
 	operations.operations[id] = &resource.Operation{
-		ID: id, WorkspaceID: 1, Kind: resource.OperationKindRun, Revision: 3,
-		Spec: resource.OperationSpec{Run: &resource.RunSpec{Argv: []string{"mysql", "-pS3cret"}, TimeoutSeconds: 30, Concurrency: 1}},
+		ID: id, WorkspaceID: 1, Revision: 3,
+		Spec: resource.OperationSpec{Task: resource.ExecTask([]string{"mysql", "-pS3cret"}, false, 30), Concurrency: 1},
 		Status: resource.OperationStatus{State: resource.OperationSucceeded, Targets: []resource.OperationTarget{{
 			State:  resource.TargetSucceeded,
 			Result: &resource.TargetResult{ExitCode: &exit, Output: "token=abc", Stdout: "token=abc", Stderr: "warn", ErrorClass: ""},
@@ -164,14 +164,14 @@ func TestReadersCannotSeeOperationArgvOrOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := got.Status.Targets[0].Result
-	if len(got.Spec.Run.Argv) != 0 || result.Output != "" || result.Stdout != "" || result.Stderr != "" {
-		t.Fatalf("reader saw sensitive fields: argv=%v result=%+v", got.Spec.Run.Argv, result)
+	if len(got.Spec.Task.Argv()) != 0 || result.Output != "" || result.Stdout != "" || result.Stderr != "" {
+		t.Fatalf("reader saw sensitive fields: argv=%v result=%+v", got.Spec.Task.Argv(), result)
 	}
-	if got.Status.State != resource.OperationSucceeded || result.ExitCode == nil || *result.ExitCode != 0 || got.Spec.Run.TimeoutSeconds != 30 {
+	if got.Status.State != resource.OperationSucceeded || result.ExitCode == nil || *result.ExitCode != 0 || got.Spec.Task.TimeoutSeconds != 30 {
 		t.Fatalf("reader lost non-sensitive fields: %+v", got)
 	}
 	// The stored operation must not be modified by redaction.
-	if stored := operations.operations[id]; len(stored.Spec.Run.Argv) != 2 || stored.Status.Targets[0].Result.Output != "token=abc" {
+	if stored := operations.operations[id]; len(stored.Spec.Task.Argv()) != 2 || stored.Status.Targets[0].Result.Output != "token=abc" {
 		t.Fatal("redaction mutated the stored operation")
 	}
 
@@ -179,7 +179,7 @@ func TestReadersCannotSeeOperationArgvOrOutput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(full.Spec.Run.Argv) != 2 || full.Status.Targets[0].Result.Stdout != "token=abc" {
+	if len(full.Spec.Task.Argv()) != 2 || full.Status.Targets[0].Result.Stdout != "token=abc" {
 		t.Fatalf("operator should see argv and output: %+v", full)
 	}
 }

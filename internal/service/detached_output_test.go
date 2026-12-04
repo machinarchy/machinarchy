@@ -32,11 +32,11 @@ func TestDetachedSubmissionAndOutputAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	long := resource.RunSpec{Argv: []string{"sleep", "7200"}, TimeoutSeconds: 7200, Concurrency: 1}
+	long := TaskRequest{Task: resource.ExecTask([]string{"sleep", "7200"}, false, 7200), Concurrency: 1}
 	if _, err := s.SubmitOperation(ctx, f.operator, []resource.ID{host.Metadata.ID}, long); err == nil {
 		t.Fatal("an attached run over 15 minutes was accepted")
 	}
-	long.Detach = true
+	long.Task = resource.ExecTask([]string{"sleep", "7200"}, true, 7200)
 	op, err := s.SubmitOperation(ctx, f.operator, []resource.ID{host.Metadata.ID}, long)
 	if err != nil {
 		t.Fatalf("a detached 2 h run = %v", err)

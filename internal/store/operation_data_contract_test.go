@@ -45,8 +45,8 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 			targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 				DisplayName: host.Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: profileRevision.Revision})
 		}
-		op, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{Targets: targets,
-			Run: &resource.RunSpec{Argv: []string{"echo", name}, TimeoutSeconds: 600, Concurrency: hosts, Detach: detach}}, now)
+		op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{Targets: targets,
+			Task: resource.ExecTask([]string{"echo", name}, detach, 600), Concurrency: hosts}, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -166,7 +166,7 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 		}
 		return op
 	}
-	if got := read(f.stores, legacyOp.ID); got.Status.Targets[0].Result == nil || got.Status.Targets[0].Result.Output != "legacy-output" || got.Spec.Run.Argv[1] != "legacy" {
+	if got := read(f.stores, legacyOp.ID); got.Status.Targets[0].Result == nil || got.Status.Targets[0].Result.Output != "legacy-output" || got.Spec.Task.Argv()[1] != "legacy" {
 		t.Fatalf("legacy Operation = %+v", got.Status.Targets[0])
 	}
 
@@ -228,7 +228,7 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	if _, request, err := final.Operations.(resource.IdempotencyRepository).FindOperationByKey(ctx, workspaceID, 7, "data-keys-1"); err != nil || string(request) != "secret-request" {
 		t.Fatalf("request unreadable after the old key was removed: %q, %v", request, err)
 	}
-	if got, err := final.Operations.(resource.ScheduleRepository).GetSchedule(ctx, workspaceID, "sealed"); err != nil || got.Spec.Run.Argv[1] != "secret-scheduled-argument" {
+	if got, err := final.Operations.(resource.ScheduleRepository).GetSchedule(ctx, workspaceID, "sealed"); err != nil || got.Spec.Task.Argv()[1] != "secret-scheduled-argument" {
 		t.Fatalf("schedule unreadable after the old key was removed: %v", err)
 	}
 	if got := read(final, first.ID); got.Status.Targets[0].Result.Stdout != "secret-output" {

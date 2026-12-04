@@ -1,0 +1,111 @@
+package resource
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+)
+
+func TestTaskTableEntries(t *testing.T) {
+	for _, name := range []string{TaskExecRun, "system.facts", "runtime.info", "service.status", "system.packages", "service.control", "future.thing"} {
+		d, err := (TaskSpec{Name: name}).Definition()
+		if err != nil || len(d.Connectors) == 0 || d.MaxTimeoutSeconds <= 0 {
+			t.Errorf("%s: %+v, %v", name, d, err)
+		}
+		// Only the program run over SSH is under the execution policy.
+		if isRun := name == TaskExecRun; d.Command != isRun || d.ExecutionPolicy != isRun || d.Concurrency != isRun || d.Retry != isRun {
+			t.Errorf("%s: %+v", name, d)
+		}
+	}
+}
+
+func TestExecTaskInput(t *testing.T) {
+	hostID, err := NewResourceID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := func(input string) (*Operation, error) {
+		return NewOperation(1, ActorRef{UserID: 1}, OperationSpec{Concurrency: 1,
+			Targets: []OperationTargetSpec{{HostID: hostID, HostGeneration: 1, DisplayName: "web-1"}},
+			Task:    TaskSpec{Name: TaskExecRun, Input: json.RawMessage(input), TimeoutSeconds: 10}}, time.Now())
+	}
+	// What is stored, checked and run is the canonical form.
+	op, err := build(`{ "argv": ["rm"], "ARGV": ["uptime"] }`)
+	if err != nil || string(op.Spec.Task.Input) != `{"argv":["uptime"]}` || op.Spec.Task.Argv()[0] != "uptime" {
+		t.Fatalf("canonical input = %v, %v", op, err)
+	}
+	for name, input := range map[string]string{
+		"none":           ``,
+		"no argv":        `{}`,
+		"unknown member": `{"argv":["uptime"],"shell":true}`,
+		"two values":     `{"argv":["uptime"]}{}`,
+		"not an object":  `["uptime"]`,
+		"control byte":   `{"argv":["echo","a\u0000b"]}`,
+		"too long":       `{"argv":["echo","` + strings.Repeat("a", MaxOperationArgvBytes) + `"]}`,
+	} {
+		if _, err := build(input); !errors.Is(err, ErrInvalidResource) && !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+}
+
+func TestTaskApprovalAndPolicy(t *testing.T) {
+	run := func(argv ...string) TaskSpec { return ExecTask(argv, false, 30) }
+	named := func(name string) TaskSpec { return TaskSpec{Name: name} }
+	byCount := domain.RunApprovalPolicy{MinTargets: 2}
+	list := func(entries ...string) domain.RunApprovalPolicy { return domain.RunApprovalPolicy{Programs: entries} }
+	for _, tc := range []struct {
+		policy  domain.RunApprovalPolicy
+		task    TaskSpec
+		targets int
+		want    bool
+	}{
+		{domain.RunApprovalPolicy{}, run("rm", "-rf", "/"), 200, false},
+		{byCount, run("uptime"), 3, true},
+		{byCount, run("uptime"), 2, false},
+		{list("systemctl"), run("systemctl", "stop", "x"), 1, true},
+		{list("reboot"), run("/usr/sbin/reboot"), 1, true},
+		{list("rm"), run("rmdir", "x"), 1, false},
+		{list("exec.run"), run("uptime"), 1, true},
+		{domain.RunApprovalPolicy{}, named("service.control"), 100, false},
+		{byCount, named("service.control"), 3, true},
+		{byCount, named("service.control"), 2, false},
+		{byCount, named("future.thing"), 3, true},
+		{byCount, named("runtime.info"), 100, false},
+		{byCount, named("system.facts"), 100, false},
+		{byCount, named("system.packages"), 100, false},
+		{byCount, named("service.status"), 100, false},
+		{list("service.status"), named("service.status"), 1, true},
+		{list("control"), named("service.control"), 100, false}, // exact name only
+	} {
+		if got := tc.task.NeedsApproval(tc.policy, tc.targets); got != tc.want {
+			t.Errorf("%+v %s %s on %d = %v, want %v", tc.policy, tc.task.Name, tc.task.Input, tc.targets, got, tc.want)
+		}
+	}
+
+	var nothing domain.ExecutionPolicy
+	if err := run("uptime").CheckPolicy(nothing); !errors.Is(err, domain.ErrExecutionNotAllowed) {
+		t.Errorf("a program with execution disabled: %v", err)
+	}
+	if err := named("service.control").CheckPolicy(nothing); err != nil {
+		t.Errorf("a capability with execution disabled: %v", err)
+	}
+	if err := named("exec.shell").CheckPolicy(nothing); !errors.Is(err, ErrInvalidResource) {
+		t.Errorf("a reserved name: %v", err)
+	}
+}
+
+func TestTaskRedaction(t *testing.T) {
+	run := ExecTask([]string{"mysql", "-pS3cret"}, true, 30).Redacted()
+	if string(run.Input) != `{"detach":true}` || !run.Detached() || run.Argv() != nil || run.TimeoutSeconds != 30 {
+		t.Errorf("redacted run = %+v %s", run, run.Input)
+	}
+	other := TaskSpec{Name: "service.control", Input: json.RawMessage(`{"token":"s"}`), TimeoutSeconds: 5}.Redacted()
+	if other.Input != nil || other.Name != "service.control" {
+		t.Errorf("redacted capability = %+v", other)
+	}
+}

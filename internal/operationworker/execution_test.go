@@ -93,8 +93,8 @@ func (e *env) submit(timeout int, names ...string) *resource.Operation {
 		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 			DisplayName: name, AccessProfileID: e.profile.ID, AccessProfileRevision: e.rev.Revision})
 	}
-	op, err := resource.NewRunOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets,
-		Run: &resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: timeout, Concurrency: 1}}, time.Now())
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets,
+		Task: resource.ExecTask([]string{"uptime"}, false, timeout), Concurrency: 1}, time.Now())
 	if err != nil {
 		e.t.Fatal(err)
 	}

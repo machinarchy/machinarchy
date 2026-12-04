@@ -206,7 +206,7 @@ func (w *Worker) recoverRunning(ctx context.Context) error {
 		// across restarts: it is never interrupted. Targets not launched or
 		// dispatched yet are resumed.
 		if op, err := w.deps.Operations.GetOperation(ctx, key.WorkspaceID, key.ID); err == nil &&
-			((op.Spec.Run != nil && op.Spec.Run.Detach) || op.Kind == resource.OperationKindCapability) {
+			(op.Spec.Task.Detached() || !op.Spec.Task.IsCommand()) {
 			if detachedResumeNeeded(op) {
 				w.enqueue(ctx, key)
 			} else {
@@ -363,7 +363,7 @@ func (w *Worker) Cancel(ctx context.Context, workspace int, id resource.ID) (*re
 		return nil, resource.ErrConflict
 	}
 	key := resource.OperationKey{WorkspaceID: workspace, ID: id}
-	if op.Kind == resource.OperationKindCapability && op.Status.State == resource.OperationCancelRequested && w.capabilityReady() {
+	if !op.Spec.Task.IsCommand() && op.Status.State == resource.OperationCancelRequested && w.capabilityReady() {
 		// Running targets get operation.cancel; their final state comes from
 		// the agent's result.
 		if _, err := w.capabilities.AddCancelCommands(ctx, workspace, id, time.Now().UTC(), w.deps.Agents.CommandLifetime()); err != nil {
@@ -460,12 +460,12 @@ func (w *Worker) execute(parent context.Context, key resource.OperationKey) {
 	if err != nil {
 		return
 	}
-	if op.Kind == resource.OperationKindCapability {
+	if !op.Spec.Task.IsCommand() {
 		w.executeCapability(ctx, key, op)
 		return
 	}
 	if (op.Status.State == resource.OperationRunning || op.Status.State == resource.OperationCancelRequested) && detachedResumeNeeded(op) {
-		if err := w.deps.ExecutionPolicy().Check(op.Spec.Run.Argv); err != nil && op.Status.State == resource.OperationRunning {
+		if err := op.Spec.Task.CheckPolicy(w.deps.ExecutionPolicy()); err != nil && op.Status.State == resource.OperationRunning {
 			for _, target := range op.Status.Targets {
 				if target.State == resource.TargetPending {
 					w.completeTarget(ctx, key, target.Spec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "execution_denied"})
@@ -491,8 +491,7 @@ func (w *Worker) execute(parent context.Context, key resource.OperationKey) {
 	if err = w.deps.Operations.UpdateOperation(ctx, op, expected); err != nil {
 		return
 	}
-	policy := w.deps.ExecutionPolicy()
-	if err = policy.Check(op.Spec.Run.Argv); err != nil {
+	if err = op.Spec.Task.CheckPolicy(w.deps.ExecutionPolicy()); err != nil {
 		for _, target := range op.Spec.Targets {
 			w.completeTarget(ctx, key, target.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "execution_denied"})
 		}
@@ -504,7 +503,7 @@ func (w *Worker) execute(parent context.Context, key resource.OperationKey) {
 		}
 		return
 	}
-	if op.Spec.Run.Detach {
+	if op.Spec.Task.Detached() {
 		w.launchDetached(ctx, key, op)
 		w.markSettled(key)
 		return
@@ -518,13 +517,13 @@ type attachedStop struct {
 	reason string
 }
 
-// runAttached runs an attached Operation's targets, RunSpec.Concurrency at a
+// runAttached runs an attached Operation's targets, spec.concurrency at a
 // time (D-10). Before each launch it checks the deadline, cancellation and
 // the worker's context; once one of them stops the Operation, no new target
 // starts, running ones finish (cancellation closes their sessions), and the
 // Operation is finished only after all of them returned.
 func (w *Worker) runAttached(ctx context.Context, key resource.OperationKey, op *resource.Operation) {
-	slots := make(chan struct{}, max(1, op.Spec.Run.Concurrency))
+	slots := make(chan struct{}, max(1, op.Spec.Concurrency))
 	var wg sync.WaitGroup
 	var stop *attachedStop
 	for _, targetSpec := range op.Spec.Targets {
@@ -607,7 +606,7 @@ func (w *Worker) runAttachedTarget(ctx context.Context, key resource.OperationKe
 		}
 		return
 	}
-	retry := op.Spec.Run.Retry
+	retry := op.Spec.Retry
 	if retry != nil && (w.attempts == nil || !w.recordAttempt(ctx, key, targetSpec.HostID, 1)) {
 		retry = nil // An attempt that cannot be counted is the only one.
 	}
@@ -673,10 +672,10 @@ func (w *Worker) targetAccess(ctx context.Context, key resource.OperationKey, ta
 // marked run may try again.
 func (w *Worker) runAttempt(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
 	host *resource.Host, revision *resource.AccessProfileRevision) (resource.TargetState, *resource.TargetResult, bool) {
-	commandCtx, commandCancel := context.WithTimeout(ctx, time.Duration(op.Spec.Run.TimeoutSeconds)*time.Second)
+	commandCtx, commandCancel := context.WithTimeout(ctx, time.Duration(op.Spec.Task.TimeoutSeconds)*time.Second)
 	defer commandCancel()
 	// The Operation deadline bounds all attempts of a retried run.
-	if op.Spec.Run.Retry != nil && op.Spec.Deadline != nil {
+	if op.Spec.Retry != nil && op.Spec.Deadline != nil {
 		var deadlineCancel context.CancelFunc
 		commandCtx, deadlineCancel = context.WithDeadline(commandCtx, *op.Spec.Deadline)
 		defer deadlineCancel()
@@ -685,7 +684,7 @@ func (w *Worker) runAttempt(ctx context.Context, key resource.OperationKey, op *
 	defer stopWatching()
 	go w.watchCancellation(watchCtx, key, commandCancel)
 	started := time.Now()
-	result, runErr := w.deps.Connector.Execute(commandCtx, host, revision, string(op.ID), op.Spec.Run.Argv)
+	result, runErr := w.deps.Connector.Execute(commandCtx, host, revision, string(op.ID), op.Spec.Task.Argv())
 	w.metrics.duration.Observe(time.Since(started).Seconds())
 	timedOut := errors.Is(commandCtx.Err(), context.DeadlineExceeded)
 	if ctx.Err() != nil {
@@ -762,7 +761,7 @@ func (w *Worker) waitForAttempt(ctx context.Context, key resource.OperationKey, 
 // changed during the wait, and counts the attempt.
 func (w *Worker) mayRetry(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
 	attempt int) (*resource.Host, *resource.AccessProfileRevision, bool) {
-	if w.attachedStopReason(ctx, key, op) != nil || w.deps.ExecutionPolicy().Check(op.Spec.Run.Argv) != nil {
+	if w.attachedStopReason(ctx, key, op) != nil || op.Spec.Task.CheckPolicy(w.deps.ExecutionPolicy()) != nil {
 		return nil, nil, false
 	}
 	host, revision, errorClass := w.targetAccess(ctx, key, targetSpec)

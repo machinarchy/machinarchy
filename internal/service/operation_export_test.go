@@ -31,7 +31,7 @@ func TestExportOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	op, err := s.SubmitOperation(ctx, f.operator, []resource.ID{host.Metadata.ID}, resource.RunSpec{Argv: []string{"env"}, TimeoutSeconds: 30, Concurrency: 1})
+	op, err := s.SubmitOperation(ctx, f.operator, []resource.ID{host.Metadata.ID}, TaskRequest{Task: resource.ExecTask([]string{"env"}, false, 30), Concurrency: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

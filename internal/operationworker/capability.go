@@ -105,7 +105,7 @@ func (w *Worker) dispatchCapability(ctx context.Context, key resource.OperationK
 			fail(hostID, "access_profile_unavailable")
 			continue
 		}
-		if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Capability.Name == agentv1.CapabilitySystemFacts {
+		if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == agentv1.CapabilitySystemFacts {
 			overSSH = append(overSSH, sshFactsTarget{host: host, revision: revision})
 			continue
 		}
@@ -136,7 +136,7 @@ func (w *Worker) dispatchCapability(ctx context.Context, key resource.OperationK
 		}
 		now := time.Now().UTC()
 		lifetime := w.deps.Agents.CommandLifetime()
-		timeout := time.Duration(op.Spec.Capability.TimeoutSeconds) * time.Second
+		timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
 		err = w.capabilities.DispatchCapabilityTarget(ctx, resource.AgentCommand{
 			CommandID: commandID, OperationID: key.ID, HostID: hostID, WorkspaceID: key.WorkspaceID, AgentID: agent.ID, BindingEpoch: agent.BindingEpoch,
 			AgentOperationID: agentOperationID, Type: resource.AgentCommandRequest, CreatedAt: now,
@@ -202,7 +202,7 @@ func (w *Worker) relayOnce(ctx context.Context) {
 		}
 		return
 	}
-	specs := map[resource.OperationKey]*resource.CapabilitySpec{}
+	specs := map[resource.OperationKey]resource.TaskSpec{}
 	for _, c := range commands {
 		key := resource.OperationKey{WorkspaceID: c.WorkspaceID, ID: c.OperationID}
 		if !now.Before(c.ExpiresAt) {
@@ -237,10 +237,10 @@ func (w *Worker) relayOnce(ctx context.Context) {
 			spec, ok := specs[key]
 			if !ok {
 				op, err := w.deps.Operations.GetOperation(ctx, c.WorkspaceID, c.OperationID)
-				if err != nil || op.Spec.Capability == nil {
+				if err != nil || op.Spec.Task.IsCommand() {
 					continue // retried on the next tick
 				}
-				spec = op.Spec.Capability
+				spec = op.Spec.Task
 				specs[key] = spec
 			}
 			cmd.Capability, cmd.Input, cmd.TimeoutMillis = spec.Name, spec.Input, int64(spec.TimeoutSeconds)*1000

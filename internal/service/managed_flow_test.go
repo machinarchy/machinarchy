@@ -155,7 +155,7 @@ func TestManagedResourceFlow(t *testing.T) {
 	if err != nil || len(preview.Matched) != 2 || preview.TargetsHash == "" {
 		t.Fatalf("preview = %+v, %v", preview, err)
 	}
-	run := resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: 30, Concurrency: 1}
+	run := TaskRequest{Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 1}
 	if _, err := s.SubmitOperationForRule(ctx, f.operator, rule, preview.TargetsHash, run); !errors.Is(err, domain.ErrExecutionNotAllowed) {
 		t.Fatalf("submit with execution disabled = %v", err)
 	}
@@ -176,10 +176,10 @@ func TestManagedResourceFlow(t *testing.T) {
 	if _, err := s.SubmitOperationForRule(ctx, f.operator, domain.TargetRule{All: true}, "", run); !errors.Is(err, resource.ErrInvalidResource) {
 		t.Fatalf("submit including an unbound host = %v", err)
 	}
-	if _, err := s.SubmitOperationForRule(ctx, f.operator, rule, "", resource.RunSpec{Argv: []string{"rm", "-rf", "/"}, TimeoutSeconds: 30, Concurrency: 1}); !errors.Is(err, domain.ErrExecutionNotAllowed) {
+	if _, err := s.SubmitOperationForRule(ctx, f.operator, rule, "", TaskRequest{Task: resource.ExecTask([]string{"rm", "-rf", "/"}, false, 30), Concurrency: 1}); !errors.Is(err, domain.ErrExecutionNotAllowed) {
 		t.Fatalf("submit of a program outside the allowlist = %v", err)
 	}
-	if _, err := s.SubmitOperationForRule(ctx, f.operator, rule, "", resource.RunSpec{Argv: []string{"uptime", "--since"}, TimeoutSeconds: 30, Concurrency: 1}); !errors.Is(err, domain.ErrExecutionNotAllowed) {
+	if _, err := s.SubmitOperationForRule(ctx, f.operator, rule, "", TaskRequest{Task: resource.ExecTask([]string{"uptime", "--since"}, false, 30), Concurrency: 1}); !errors.Is(err, domain.ErrExecutionNotAllowed) {
 		t.Fatalf("submit of an allowed program with arguments its entry does not allow = %v", err)
 	}
 	operation, err := s.SubmitOperationForRule(ctx, f.operator, rule, preview.TargetsHash, run)
