@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0](https://github.com/machinarchy/machinarchy/compare/v0.6.0...v0.7.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* the baseline schema is version 16, so existing databases must be recreated.
+
+### Features
+
+* run SSH tasks through a verified ephemeral executor (44) ([#73](https://github.com/machinarchy/machinarchy/issues/73)) ([0e2e047](https://github.com/machinarchy/machinarchy/commit/0e2e04799f2c6cd4d6fa25601e956ac6341f51bd))
+
 ## [0.6.0](https://github.com/machinarchy/machinarchy/compare/v0.5.0...v0.6.0) (2026-12-04)
 
 
