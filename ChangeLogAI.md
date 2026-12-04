@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-04 — ADR-082 proposed: Agent delivery port (Phase 43.1)
+
+- **Added:** `docs/adr/ADR-082-agent-delivery-port.md` and its index row. It proposes an `AgentDelivery` port with a `database` engine by default and NATS/RabbitMQ as an optional engine, removal of the per-agent NATS credential and agent-facing subjects, and removal of the `memory` engine.
+- **Status:** proposed, awaiting the owner (43.2), with three questions at the end of the ADR. Documentation only; nothing is implemented (43.3).
+- **Checks run:** `make fmt`; relative links in the changed ADR files resolve. Go tests not run (no code changed).
+
 ## 2026-12-04 — Target lease and SSH keepalive settings (Phase 42.4)
 
 - **Added:** `operations.targetLeaseSeconds` (default 120, 30–900), used by both the Operation controller and the dispatcher, and `ssh.keepaliveSeconds` (default 0, off; 10–300) for the session of an attached run. Both are restart-required; other values are refused at publish. Stored revisions without them use the defaults and keep their checksum.
