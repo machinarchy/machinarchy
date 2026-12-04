@@ -69,6 +69,8 @@ R4 tests: the process is killed (a) after the `Running` commit and before the re
 5. If no result arrives within a staleness bound (default twice the resync interval), the conditions become `Unknown` with reason `ProbeOverdue`, so a stopped dispatcher cannot leave an old `True` in place.
 6. `hosts add` and any CLI wait compare `observedGeneration` with `generation` instead of reading `Ready` alone.
 
+**Note (2026-12-04, roadmap 42.3, owner).** A `Ready` SSH Host is no longer re-checked at every resync but every `reconciliation.sshHostCheckSeconds` (default one week); events still check at once. Rule 5's bound for such a Host counts from the time its check is due.
+
 R4 tests: a new Host reaches `Ready` within a stated bound while another work class is flooded; an old-generation result is dropped; a stopped probe class leads to `ProbeOverdue`.
 
 ### 5. Other loops

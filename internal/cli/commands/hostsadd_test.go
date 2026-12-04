@@ -20,7 +20,7 @@ import (
 // of the host serves the next stage, the last one stays. After a trust request
 // the host is ready (or afterTrust).
 type addScenario struct {
-	stages      []string // pending, key, ready, noconnect
+	stages      []string // pending, key, ready, stale, noconnect
 	afterTrust  string
 	duplicate   bool
 	failProfile bool
@@ -47,11 +47,13 @@ func addServer(t *testing.T, scenario addScenario) *apiServer {
 		observed := `"observedHostKeys":[{"algorithm":"ssh-ed25519","fingerprint":"` + keyA + `"}]`
 		switch stage {
 		case "key":
-			return `{` + meta + spec + `"status":{"phase":"Active","conditions":[{"type":"Ready","status":"False","reason":"HostKeyPendingApproval"}],` + observed + `}}`
+			return `{` + meta + spec + `"status":{"observedGeneration":3,"phase":"Active","conditions":[{"type":"Ready","status":"False","reason":"HostKeyPendingApproval"}],` + observed + `}}`
 		case "ready":
-			return `{` + meta + spec + `"status":{"phase":"Active","conditions":[{"type":"Ready","status":"True","reason":"Ready"}],` + observed + `}}`
+			return `{` + meta + spec + `"status":{"observedGeneration":3,"phase":"Active","conditions":[{"type":"Ready","status":"True","reason":"Ready"}],` + observed + `}}`
+		case "stale": // Ready, but of the previous generation
+			return `{` + meta + spec + `"status":{"observedGeneration":2,"phase":"Active","conditions":[{"type":"Ready","status":"True","reason":"Ready"}],` + observed + `}}`
 		case "noconnect":
-			return `{` + meta + spec + `"status":{"phase":"Active","conditions":[{"type":"Ready","status":"False","reason":"ConnectionFailed","message":"dial tcp 10.0.0.5:22: connection refused"}]}}`
+			return `{` + meta + spec + `"status":{"observedGeneration":3,"phase":"Active","conditions":[{"type":"Ready","status":"False","reason":"ConnectionFailed","message":"dial tcp 10.0.0.5:22: connection refused"}]}}`
 		default:
 			return `{` + meta + spec + `"status":{"phase":"Pending"}}`
 		}
@@ -194,6 +196,16 @@ func TestHostsAddTofuAsksNothing(t *testing.T) {
 	if got.code != 0 || server.countOf(http.MethodPost, trustPath) != 0 || !strings.Contains(got.stdout, "is ready") ||
 		!strings.Contains(got.stderr, "lab setting") || strings.Contains(got.stderr, "Type the first") {
 		t.Fatalf("tofu = %+v", got)
+	}
+}
+
+// ADR-074 §4: the wait compares observedGeneration with generation, so a
+// Ready of an earlier spec is not taken for the answer.
+func TestHostsAddIgnoresAStaleReady(t *testing.T) {
+	server := addServer(t, addScenario{stages: []string{"stale", "stale", "ready"}})
+	got := addRun(t, server, true, "", "hosts", "add", "web-01", "10.0.0.5", "--access", "lab")
+	if got.code != 0 || server.countOf(http.MethodGet, hostsPath+"/h9") < 3 {
+		t.Fatalf("stale Ready ended the wait: %+v", got)
 	}
 }
 

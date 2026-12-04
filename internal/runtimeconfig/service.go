@@ -110,10 +110,13 @@ func RestartFields(a, b Config) []string {
 	add(a.WorkQueue.RatePerSecond != b.WorkQueue.RatePerSecond, "workQueue.ratePerSecond")
 	add(a.Reconciliation.TimeoutSeconds != b.Reconciliation.TimeoutSeconds, "reconciliation.timeoutSeconds")
 	add(a.Reconciliation.ManagedHostResyncSeconds != b.Reconciliation.ManagedHostResyncSeconds, "reconciliation.managedHostResyncSeconds")
+	add(a.Reconciliation.SSHHostCheckInterval() != b.Reconciliation.SSHHostCheckInterval(), "reconciliation.sshHostCheckSeconds")
 	add(a.SSH.ConnectTimeoutSeconds != b.SSH.ConnectTimeoutSeconds, "ssh.connectTimeoutSeconds")
 	add(a.SSH.MaxConcurrent != b.SSH.MaxConcurrent, "ssh.maxConcurrent")
+	add(a.SSH.KeepaliveSeconds != b.SSH.KeepaliveSeconds, "ssh.keepaliveSeconds")
 	add(a.Operations.Workers != b.Operations.Workers, "operations.workers")
 	add(a.Operations.TimeoutSeconds != b.Operations.TimeoutSeconds, "operations.timeoutSeconds")
+	add(a.Operations.TargetLease() != b.Operations.TargetLease(), "operations.targetLeaseSeconds")
 	return fields
 }
 func (s *Service) Rollback(ctx context.Context, actor domain.Principal, expected, target uint64, note string) (Revision, error) {

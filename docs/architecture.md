@@ -24,8 +24,8 @@ SQLite (single node)  or  PostgreSQL (shared)
 
 Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each broker engine) do not import each other: shared types live in `domain` and `domain/resource` (agents, enrolment tokens, signing keys and their store ports). The one exception is `transport/grpcserver`, the gRPC front of `agentgateway`. `internal/architecture_test.go` enforces this.
 
-- **API** (`machinarchy-api`) serves `/api/v1` and health/metrics. It does no SSH work: commands are executed by the operation worker.
-- **Control Manager** (`machinarchy-controlmanager`) runs the Host reconcilers from the transactional outbox and the operation worker that executes Operations over SSH.
+- **API** (`machinarchy-api`) serves `/api/v1` and health/metrics. It does no SSH work: commands are executed by the Control Manager's dispatchers.
+- **Control Manager** (`machinarchy-controlmanager`) runs the controllers from the transactional outbox and the dispatchers that execute Operations over SSH and through agents. Controllers do no remote I/O: Host checks are probes that report back to the Host controller, and `internal/architecture_test.go` forbids controller packages from importing adapters or transports ([ADR-074](adr/ADR-074-one-reconcile-engine-and-dispatchers.md)).
 - **Monolith** (`machinarchy-monolith`) runs both in one process.
 - **CLI** (`machinarchy`) talks only to the public HTTP API (ADR-035, enforced by a test).
 - The host **agent** lives in a separate repository (`machinarchy-agent`, which also holds the wire protocol module `protocol/`). The controller reaches agents only through the agent gateway (gRPC, ADR-059); agent capabilities run as Operations (ADR-057).
@@ -35,12 +35,12 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 - **Managed Host** (`managed_hosts`): name, labels, environment, desired presence, Access Profile binding, endpoint and trusted host keys; observed phase and conditions written by the Host controller. Revisions guard every write.
 - **Access Profile** (`access_profiles`, immutable revisions): connector, username, authentication method and a version-pinned SecretRef. Binding a host to a profile, or changing a bound host's endpoint or trust, needs the workspace owner.
 - **Host Group** (`host_groups`, `host_group_includes`; ADR-071): a saved selector and/or included groups of the same workspace. Managed through the API; target rules and the Host list resolve membership on each request, never storing it. Writes are serialized per workspace and refuse cycles and exceeded bounds.
-- **Operation** (`operations`, `operation_targets`): an immutable spec holding one task (`exec.run` with argv and no shell, or an agent capability; ADR-081) with per-target state. Targets record their results with single-row forward-only writes. Cancellation is recorded and observed by the worker; uncertain executions become `Interrupted` on restart and are never replayed.
+- **Operation** (`operations`, `operation_targets`): an immutable spec holding one task (`exec.run` with argv and no shell, or an agent capability; ADR-081) with per-target state. Targets record their results with single-row forward-only writes. Cancellation is recorded and observed by the worker; the Operation controller dispatches each target attempt at most once, so uncertain executions become `Interrupted` and are never replayed (ADR-074).
 - **Selectors** (`domain.Selector`): `key=value`, `!=`, `in`, `notin`, `key`, `!key` with `*`/`?` globs. For hosts, `id`, `name`, `environment`, `phase`, `presence` and `profile` are built in; `facts.*` keys read stored Host facts, including `facts.custom.<key>` (an unknown value satisfies no `!=`/`notin`); anything else is a label. `POST /managed/operations/preview` resolves a rule and returns a targets hash that a submission can require.
 
 ## Persistence
 
-- One schema baseline file per dialect (`store/migrations/*/000013_baseline.up.sql`). During development a schema change edits it and raises its version number (ADR-055); a database that records any other version is refused and must be recreated.
+- One schema baseline file per dialect (`store/migrations/*/000014_baseline.up.sql`). During development a schema change edits it and raises its version number (ADR-055); a database that records any other version is refused and must be recreated.
 - `managed_host_facts` keeps the latest facts of each host from a `system.facts` run: reported by its agent, or, on SSH hosts, read by the built-in collector (`internal/hostaccess/collector`; ADR-057 amendment) (a JSON document, so new fields need no migration; its lists are bounded on ingest). They are observations apart from the Host resource: never desired state, and removed with the Host.
 - `managed_host_fact_history` keeps the changes of those facts, written in the same transaction, at most 100 entries per host; `MACHINARCHY_FACTS_HISTORY_RETENTION` prunes by age (`internal/factshistory`). It is not used by selectors.
 - `managed_host_inventories` and `managed_host_packages` keep the latest package inventory of an agent host from `system.packages` (ADR-070): one header and one row per package, replaced in one transaction, no history. `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` runs the same refresh controller as below for it; `operations.task_name` tells the two refreshes' earlier runs apart.
@@ -58,12 +58,12 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 ## Operations
 
 - One shutdown budget (`MACHINARCHY_SHUTDOWN_TIMEOUT`, default 25s) covers HTTP drain, worker drain and runtime close; keep it below the orchestrator's grace period.
-- Panics in background work are isolated: an Operation that panics finishes `Interrupted` with reason `worker_panic`.
+- Panics in background work are isolated: a target whose dispatch panics fails with `worker_panic` and its siblings continue.
 - `make smoke` runs the CLI end to end against a fresh monolith.
 
 ## Known limitations
 
 - Agents reach the controller only through the agent gateway over gRPC, with the broker as an internal swappable `Broker` (`internal/broker`: `nats`, `memory`, `rabbitmq`) ([ADR-059](adr/ADR-059-agent-gateway-transport.md)). The gateway lives in `internal/agentgateway` (gRPC adapter in `internal/transport/grpcserver`, enrolment, leases; the Agent, enrolment token and signing key types are in `internal/domain/resource`) and is served from `internal/bootstrap/agentgrpc.go` on its own listener when configured. The engine is chosen by `MACHINARCHY_BROKER_ENGINE` (`nats`, `rabbitmq`, `memory`; bootstrap builds it in `internal/bootstrap/broker.go`); Kafka is not built. The agent itself lives in a separate repository; see `AUDIT/04-agent.md` for open items.
-- `RunSpec.Concurrency` bounds parallel targets per Operation (`internal/operationworker/worker.go`, `detached.go`); targets are not otherwise scheduled across workers or replicas.
-- Metrics cover HTTP, the database pool, the control manager (`internal/controlmanager/metrics.go`: reconciles, duration, outbox deliveries, queue depth) and the operation worker (`internal/operationworker/metrics.go`: operations in progress, targets, durations, detached launches/polls).
+- `RunSpec.Concurrency` bounds parallel targets per Operation (`internal/controlmanager/operation_controller.go`); targets are not otherwise scheduled across replicas.
+- Metrics cover HTTP, the database pool, the control manager (`internal/controlmanager/metrics.go`: reconciles, duration, outbox deliveries, queue depth), the dispatchers' slots per work class (`internal/dispatch/slots`) and execution (`internal/dispatch/core/metrics.go`: operations in progress, targets, durations, detached launches/polls).
 - One shared workspace; owners can list, re-role and remove members, but email invitations (`members invite`) and owner-added users (`members add`) are the ways in (ADR-060, one-time tokens, no temporary passwords).

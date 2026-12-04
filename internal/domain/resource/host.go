@@ -202,6 +202,10 @@ func (h *Host) UpdateSpec(expectedGeneration uint64, next HostSpec, now time.Tim
 	}
 	h.Spec = next
 	h.Metadata.Generation++
+	if next.Presence == PresenceManaged {
+		// The old result says nothing about the new spec.
+		h.MarkProbe(ReasonProbePending, now)
+	}
 	h.Metadata.Revision++
 	h.Metadata.UpdatedAt = now.UTC()
 	return h.Validate()

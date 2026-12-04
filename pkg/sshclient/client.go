@@ -61,7 +61,14 @@ type DialParams struct {
 	// validated address is the one dialed. Callers with a configured policy pass
 	// its DialContext.
 	Dialer func(ctx context.Context, network, address string) (net.Conn, error)
+	// Keepalive, when positive, sends a keepalive request this often while a
+	// command runs. The connection is closed when a request cannot be sent or
+	// stays unanswered for keepaliveMissed intervals.
+	Keepalive time.Duration
 }
+
+// keepaliveMissed is how many intervals a keepalive may stay unanswered.
+const keepaliveMissed = 3
 
 // TestConnection verifies SSH authentication and the pinned host key.
 func TestConnection(ctx context.Context, params DialParams) error {
@@ -129,6 +136,11 @@ func ExecuteRemoteCommandDetailed(ctx context.Context, params DialParams, comman
 		}
 	}()
 
+	if params.Keepalive > 0 {
+		stopKeepalive := keepAlive(client, params.Keepalive)
+		defer stopKeepalive()
+	}
+
 	stdout := &limitedBuffer{limit: maxCommandOutputBytes / 2}
 	stderr := &limitedBuffer{limit: maxCommandOutputBytes / 2}
 	session.Stdout = stdout
@@ -140,6 +152,54 @@ func ExecuteRemoteCommandDetailed(ctx context.Context, params DialParams, comman
 		return result, ctxErr
 	}
 	return result, err
+}
+
+// keepAlive checks the connection until the returned stop is called. It closes
+// a connection it finds dead, which ends the running command's session without
+// an exit status.
+func keepAlive(client *ssh.Client, interval time.Duration) (stop func()) {
+	done := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		// One request is outstanding at a time. SendRequest returns once the
+		// connection is closed, so its goroutine never outlives the session.
+		var reply chan error
+		missed := 0
+		for {
+			select {
+			case <-done:
+				return
+			case err := <-reply:
+				// Any reply, a refusal included, shows the peer is there.
+				if err != nil {
+					_ = client.Close()
+					return
+				}
+				reply, missed = nil, 0
+			case <-ticker.C:
+				if reply != nil {
+					if missed++; missed >= keepaliveMissed {
+						_ = client.Close()
+						return
+					}
+					continue
+				}
+				reply = make(chan error, 1)
+				go func(reply chan<- error) {
+					_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
+					reply <- err
+				}(reply)
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		wg.Wait()
+	}
 }
 
 // ExitStatus reports the exit status of a remote command that ran and exited

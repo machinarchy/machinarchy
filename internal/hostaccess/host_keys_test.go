@@ -16,6 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
+	"github.com/machinarchy/machinarchy/internal/dispatch/probe"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
@@ -84,19 +85,28 @@ func newTrustEnv(t *testing.T, deploymentDefault resource.HostKeyPolicy, servers
 	if err != nil {
 		t.Fatal(err)
 	}
-	controller, err := controlmanager.NewHostControllerWithResync(stores.ResourceHosts, reconciler, time.Second)
+	prober, err := probe.New(probe.Dependencies{Hosts: stores.ResourceHosts, Checker: reconciler})
 	if err != nil {
 		t.Fatal(err)
 	}
+	controller, err := controlmanager.NewHostControllerWithResync(stores.ResourceHosts, prober, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	controller.SetWake(engine.Wake)
+	prober.SetSink(controller)
 	controller.RegisterMetrics(e.metrics)
 	if err := engine.Register(controller); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
 	go func() { done <- engine.Start(ctx) }()
+	probed := make(chan error, 1)
+	go func() { probed <- prober.Start(ctx) }()
 	t.Cleanup(func() {
 		cancel()
 		<-done
+		<-probed
 	})
 	return e
 }

@@ -1,4 +1,4 @@
-package operationworker_test
+package dispatch_test
 
 import (
 	"context"
@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
+	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
 // countingConnector fails by host name and counts the executions per host.
@@ -96,28 +97,16 @@ func (e *env) submitRetry(retry *resource.RetrySpec, timeout int, deadline *time
 	return op
 }
 
-func (e *env) start(connector hostaccess.HostConnector) (*operationworker.Worker, func()) {
+func (e *env) start(connector hostaccess.HostConnector) (*dispatch.Dispatcher, func()) {
 	e.t.Helper()
-	worker, err := operationworker.New(operationworker.Dependencies{Operations: e.stores.Operations,
-		Queue: e.stores.Operations.(resource.OperationQueueRepository), Hosts: e.stores.ResourceHosts,
-		Profiles: e.stores.ResourceProfiles, Outbox: e.stores.Outbox, Connector: connector,
+	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
+		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: connector,
 		ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy },
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil))}, 2)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- worker.Start(ctx) }()
-	var once sync.Once
-	return worker, func() {
-		once.Do(func() {
-			cancel()
-			if err := <-done; err != nil {
-				e.t.Errorf("worker stopped with %v", err)
-			}
-		})
-	}
+	return stack.Worker, stack.Stop
 }
 
 func byName(op *resource.Operation) map[string]resource.OperationTarget {

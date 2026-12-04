@@ -1,6 +1,8 @@
 package runtimeconfig
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,5 +37,64 @@ func TestSSHAllowedPortsRequireExplicitBoundedUniqueValues(t *testing.T) {
 		if err := config.Validate(); err == nil {
 			t.Errorf("invalid allowed ports %v were accepted", ports)
 		}
+	}
+}
+
+func TestSSHHostCheckSeconds(t *testing.T) {
+	c := Defaults()
+	if got := c.Reconciliation.SSHHostCheckInterval(); got != 7*24*time.Hour {
+		t.Fatalf("default = %v", got)
+	}
+	for seconds, ok := range map[int]bool{-1: false, 0: true, 299: false, 300: true, 2592000: true, 2592001: false} {
+		c.Reconciliation.SSHHostCheckSeconds = seconds
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("sshHostCheckSeconds %d: err = %v", seconds, err)
+		}
+	}
+	// A revision stored before the setting existed keeps its document, and so
+	// its checksum, and means the default.
+	c.Reconciliation.SSHHostCheckSeconds = 0
+	document, err := json.Marshal(c)
+	if err != nil || strings.Contains(string(document), "sshHostCheckSeconds") {
+		t.Fatalf("unset setting is written: %s, %v", document, err)
+	}
+	if fields := RestartFields(c, Defaults()); len(fields) != 0 {
+		t.Fatalf("unset and default differ: %v", fields)
+	}
+}
+
+func TestTargetLeaseAndKeepalive(t *testing.T) {
+	c := Defaults()
+	if c.Operations.TargetLease() != 2*time.Minute || c.SSH.Keepalive() != 0 {
+		t.Fatalf("defaults = %v, %v", c.Operations.TargetLease(), c.SSH.Keepalive())
+	}
+	for seconds, ok := range map[int]bool{-1: false, 0: true, 29: false, 30: true, 900: true, 901: false} {
+		c := Defaults()
+		c.Operations.TargetLeaseSeconds = seconds
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("targetLeaseSeconds %d: err = %v", seconds, err)
+		}
+	}
+	for seconds, ok := range map[int]bool{-1: false, 0: true, 9: false, 10: true, 300: true, 301: false} {
+		c := Defaults()
+		c.SSH.KeepaliveSeconds = seconds
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("keepaliveSeconds %d: err = %v", seconds, err)
+		}
+	}
+	// A revision stored before the settings existed keeps its document and
+	// means the defaults.
+	c.Operations.TargetLeaseSeconds = 0
+	document, err := json.Marshal(c)
+	if err != nil || strings.Contains(string(document), "targetLeaseSeconds") || strings.Contains(string(document), "keepaliveSeconds") {
+		t.Fatalf("unset settings are written: %s, %v", document, err)
+	}
+	if fields := RestartFields(c, Defaults()); len(fields) != 0 {
+		t.Fatalf("unset and default differ: %v", fields)
+	}
+	changed := Defaults()
+	changed.Operations.TargetLeaseSeconds, changed.SSH.KeepaliveSeconds = 60, 30
+	if fields := RestartFields(Defaults(), changed); len(fields) != 2 {
+		t.Fatalf("restart fields = %v", fields)
 	}
 }

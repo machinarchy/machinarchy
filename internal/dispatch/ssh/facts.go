@@ -1,12 +1,12 @@
-package operationworker
+package ssh
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sync"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
@@ -31,47 +31,42 @@ type sshFactsTarget struct {
 	revision *resource.AccessProfileRevision
 }
 
-// collectSSHFacts collects from the targets, sshFactsConcurrency at a time.
-// A target stays Pending until its outcome is stored: if this worker stops,
-// the next one collects again, which is safe because collecting only reads.
-func (w *Worker) collectSSHFacts(ctx context.Context, key resource.OperationKey, op *resource.Operation, targets []sshFactsTarget) {
-	if len(targets) == 0 {
-		return
-	}
+// collectSSHFacts collects from one target, sshFactsConcurrency at a time in
+// this process.
+func (a *Adapter) CollectFacts(key resource.OperationKey, d resource.Dispatch, host *resource.Host, revision *resource.AccessProfileRevision) {
+	ctx, release := a.sink.Lease(key, d.Target.HostID, func() int { return d.Attempt })
+	defer release()
 	// Cancellation requested through another replica only shows in the store.
 	collectCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	go w.watchCancellation(collectCtx, key, cancel)
-	slots := make(chan struct{}, sshFactsConcurrency)
-	var wg sync.WaitGroup
-	for _, target := range targets {
-		select {
-		case slots <- struct{}{}:
-		case <-collectCtx.Done():
-		}
-		if collectCtx.Err() != nil {
-			break // left Pending: resumed, or cancelled on the next pass
-		}
-		wg.Add(1)
-		go func(target sshFactsTarget) {
-			defer wg.Done()
-			defer func() { <-slots }()
-			defer w.isolateTargetPanic(ctx, key, target.host.Metadata.ID)
-			w.collectSSHTarget(collectCtx, key, op, target)
-		}(target)
+	go a.sink.WatchCancellation(collectCtx, key, cancel)
+	select {
+	case a.factsSlots <- struct{}{}:
+		defer func() { <-a.factsSlots }()
+		a.collectSSHTarget(collectCtx, key, d.Operation, sshFactsTarget{host: host, revision: revision})
+	case <-collectCtx.Done():
 	}
-	wg.Wait()
+	persist := context.WithoutCancel(ctx)
+	switch {
+	case a.sink.Base().Err() != nil:
+		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetInterrupted,
+			&resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped})
+	case collectCtx.Err() != nil:
+		if state, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && state == resource.OperationCancelRequested {
+			a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+		}
+	}
 }
 
-func (w *Worker) collectSSHTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, target sshFactsTarget) {
+func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, target sshFactsTarget) {
 	hostID := target.host.Metadata.ID
 	finish := func(state resource.TargetState, result *resource.TargetResult) {
-		w.completeTarget(context.WithoutCancel(ctx), key, hostID, state, result)
+		a.sink.Complete(context.WithoutCancel(ctx), key, hostID, state, result)
 	}
 	fail := func(class string) { finish(resource.TargetFailed, &resource.TargetResult{ErrorClass: class}) }
-	connector, ok := w.deps.Connector.(FactsCollector)
+	connector, ok := a.deps.Connector.(FactsCollector)
 	switch {
-	case !ok || w.facts == nil:
+	case !ok || a.facts == nil:
 		fail("facts_collector_unavailable")
 		return
 	case !op.Spec.Task.EmptyInput():
@@ -82,14 +77,14 @@ func (w *Worker) collectSSHTarget(ctx context.Context, key resource.OperationKey
 	defer cancel()
 	reply, err := connector.CollectFacts(callCtx, target.host, target.revision, string(op.ID))
 	if ctx.Err() != nil {
-		return // cancelled or stopping: still Pending
+		return // cancelled or stopping: the caller records it
 	}
 	if err != nil {
 		if errors.Is(callCtx.Err(), context.DeadlineExceeded) {
 			finish(resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"})
 			return
 		}
-		w.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
+		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
 		fail(sshFactsErrorClass(err))
 		return
 	}
@@ -104,7 +99,7 @@ func (w *Worker) collectSSHTarget(ctx context.Context, key resource.OperationKey
 		fail("invalid_facts")
 		return
 	}
-	facts, err := decodeHostFacts(resource.AgentCommand{WorkspaceID: key.WorkspaceID, HostID: hostID}, output)
+	facts, err := core.DecodeHostFacts(resource.AgentCommand{WorkspaceID: key.WorkspaceID, HostID: hostID}, output)
 	if err == nil {
 		err = facts.Validate(time.Now())
 	}
@@ -112,8 +107,8 @@ func (w *Worker) collectSSHTarget(ctx context.Context, key resource.OperationKey
 		fail("invalid_facts")
 		return
 	}
-	if err := w.facts.SaveHostFacts(context.WithoutCancel(ctx), facts); err != nil {
-		w.deps.Logger.Warn("store SSH host facts failed", "operation_id", key.ID, "host_id", hostID, "error", err)
+	if err := a.facts.SaveHostFacts(context.WithoutCancel(ctx), facts); err != nil {
+		a.sink.Logger.Warn("store SSH host facts failed", "operation_id", key.ID, "host_id", hostID, "error", err)
 		fail("facts_not_stored")
 		return
 	}

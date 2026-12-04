@@ -13,6 +13,7 @@ import (
 	"io"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -164,7 +165,7 @@ func (p *Printer) Host(host api.Host) error {
 }
 
 func (p *Printer) hostTable(hosts []api.Host) error {
-	headers := []string{"NAME", "ID", "ENVIRONMENT", "ENDPOINT", "PHASE", "READY", "REASON"}
+	headers := []string{"NAME", "ID", "ENVIRONMENT", "ENDPOINT", "PHASE", "READY", "REASON", "CHECKED"}
 
 	if len(hosts) == 0 {
 		_, err := fmt.Fprintln(p.writer, "No resources found.")
@@ -179,10 +180,18 @@ func (p *Printer) hostTable(hosts []api.Host) error {
 		}
 		rows = append(rows, []string{host.Metadata.Name, host.Metadata.ID, environment,
 			orDash(host.Spec.AccessTarget.Endpoint), orDash(host.Status.Phase), condition(host.Status.Conditions, "Ready"),
-			conditionReason(host.Status.Conditions, "Ready")})
+			conditionReason(host.Status.Conditions, "Ready"), checkedAt(host.Status.LastObservedAt)})
 	}
 
 	return p.Table(headers, rows)
+}
+
+// checkedAt is when the Host was last checked, in local time, or "-".
+func checkedAt(at *time.Time) string {
+	if at == nil || at.IsZero() {
+		return "-"
+	}
+	return at.Local().Format("2006-01-02 15:04")
 }
 
 // condition returns the status of the named condition, or "-".

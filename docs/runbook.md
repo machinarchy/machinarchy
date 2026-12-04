@@ -36,7 +36,7 @@ in [operations](operations.md#metrics).
 2. Is a Control Manager or monolith running against the same database? The
    standalone API does not execute.
 3. `machinarchy_operationworker_operations_in_progress` at the worker count
-   for a long time means hosts are slow or hanging; compare with
+   (`controlManager.workers`) for a long time means hosts are slow or hanging; compare with
    `target_duration_seconds` and each Operation's `timeoutSeconds`.
 
 ## Operations end Interrupted
@@ -44,7 +44,11 @@ in [operations](operations.md#metrics).
 - Reason `worker_stopped`: the process stopped while a command ran. The
   command may or may not have run on the host; Machinarchy never replays it.
   Check the host, then submit again if needed.
-- Reason `worker_panic`: a bug. `machinarchy_operationworker_panics_total`
+- Reason `dispatch_lost`: the Control Manager running the target crashed or lost
+  the database for the target lease (`operations.targetLeaseSeconds`, default 2
+  minutes). The command may or may not have run, and it is
+  never dispatched again. Check the host, then submit again if needed.
+- Target error `worker_panic`: a bug. `machinarchy_operationworker_panics_total`
   increased and the log has the stack under `stack`. File it with the log.
 
 ## A detached target is Lost
@@ -116,6 +120,8 @@ fingerprints in the message.
 | Reason | Meaning | Operator action |
 | --- | --- | --- |
 | `SSHVerified` | SSH connected, the key matched, authentication worked | none |
+| `ProbePending` | the Host or its spec just changed; no check of this version has reported yet | wait; if it stays, see `ProbeOverdue` |
+| `ProbeOverdue` | no check result within twice the resync interval of when it was expected (for a `Ready` SSH Host, of when its weekly check was due): the probes are stopped, full or stuck | check the Control Manager and `machinarchy_dispatch_slots_in_use{class="probe"}`; raise `MACHINARCHY_HOST_PROBE_SLOTS` |
 | `AccessProfileRequired`, `AccessProfileUnavailable`, `AccessProfileDisabled` | no profile, a missing profile or revision, or a disabled one | bind or enable a profile |
 | `HostKeyTrusting` | `tofu` policy: pinning the keys seen on first contact | none |
 | `HostKeyPendingApproval` | keys scanned, waiting for an owner | `hosts trust NAME` |
@@ -202,7 +208,7 @@ Follow "Backup and restore" in `docs/operations.md`. Quick symptoms:
 | `decrypt` errors on hosts or Operations | The key set does not match the backup | Restore the key set that was current when the backup was taken (keyring file), then rewrap. |
 | `audit verify` valid but head or count is lower than recorded | Events written after the backup are gone | Compare with the last anchor or `audit export` archive; record the gap. |
 | `database is locked` / readiness fails on SQLite | Two processes on one file, or a copy of the `.db` without its `-wal` | Run one controller; restore with `VACUUM INTO`, not a file copy. |
-| Operations stuck `Running` | Their leases belong to processes that no longer exist | They end `Interrupted` within 2 minutes; detached targets are polled again. |
+| Operations stuck `Running` | Their leases belong to processes that no longer exist | They end `Interrupted` within the target lease (`operations.targetLeaseSeconds`, default 2 minutes); detached targets are polled again. |
 
 ## Audit trail
 

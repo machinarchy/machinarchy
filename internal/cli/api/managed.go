@@ -87,9 +87,13 @@ type HostAccessTarget struct {
 }
 
 type HostStatus struct {
-	Phase            string            `json:"phase" yaml:"phase"`
-	Conditions       []Condition       `json:"conditions,omitempty" yaml:"conditions,omitempty"`
-	ObservedHostKeys []ObservedHostKey `json:"observedHostKeys,omitempty" yaml:"observedHostKeys,omitempty"`
+	// ObservedGeneration is the newest generation a check has reported on.
+	ObservedGeneration uint64            `json:"observedGeneration" yaml:"observedGeneration"`
+	Phase              string            `json:"phase" yaml:"phase"`
+	Conditions         []Condition       `json:"conditions,omitempty" yaml:"conditions,omitempty"`
+	ObservedHostKeys   []ObservedHostKey `json:"observedHostKeys,omitempty" yaml:"observedHostKeys,omitempty"`
+	// LastObservedAt is when a check last reported; nil means never.
+	LastObservedAt *time.Time `json:"lastObservedAt,omitempty" yaml:"lastObservedAt,omitempty"`
 }
 
 // ObservedHostKey is an SSH host key the controller saw on the network.

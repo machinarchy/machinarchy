@@ -134,6 +134,7 @@ func (h *Host) TrustHostKeys(expectedRevision uint64, fingerprints []string, rep
 	}
 	h.Spec.AccessTarget.Trust = append([]string(nil), fingerprints...)
 	h.Metadata.Generation++
+	h.MarkProbe(ReasonProbePending, now)
 	h.Metadata.Revision++
 	h.Metadata.UpdatedAt = now.UTC()
 	return h.Validate()

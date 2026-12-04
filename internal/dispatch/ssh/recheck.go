@@ -1,0 +1,42 @@
+package ssh
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/hostaccess"
+)
+
+// HostRechecker queues a reconcile of one Host.
+type HostRechecker interface {
+	RequestHostRecheck(ctx context.Context, workspaceID int, id resource.ID, reason string) error
+}
+
+// recheckInterval is the least time between two rechecks of the same Host:
+// a bulk run against a changed host would otherwise write one event per
+// target, and one pending reconcile is enough.
+const recheckInterval = time.Minute
+
+// recheckAfterHostKeyFailure asks for a reconcile of the Host when err is a
+// host-key verification failure. It never fails the run.
+func (a *Adapter) recheckAfterHostKeyFailure(ctx context.Context, workspaceID int, hostID resource.ID, err error) {
+	if a.deps.HostRechecker == nil || !errors.Is(err, hostaccess.ErrHostKey) {
+		return
+	}
+	now := time.Now()
+	a.mu.Lock()
+	if last, ok := a.rechecked[hostID]; ok && now.Sub(last) < recheckInterval {
+		a.mu.Unlock()
+		return
+	}
+	if a.rechecked == nil {
+		a.rechecked = map[resource.ID]time.Time{}
+	}
+	a.rechecked[hostID] = now
+	a.mu.Unlock()
+	if recheckErr := a.deps.HostRechecker.RequestHostRecheck(context.WithoutCancel(ctx), workspaceID, hostID, "host-key-rejected"); recheckErr != nil {
+		a.sink.Logger.Warn("queue Host recheck after a host-key failure failed", "host_id", hostID, "error", recheckErr)
+	}
+}

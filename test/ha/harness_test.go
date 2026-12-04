@@ -796,6 +796,29 @@ func (topo *topology) leaseOwner(kind, id string) (owner string, token int64, ex
 	return owner, token, time.Unix(0, ns)
 }
 
+// dispatchOwners maps each dispatched target (host ID) of an Operation to
+// the dispatcher it was handed to.
+func (topo *topology) dispatchOwners(operationID string) map[string]string {
+	topo.t.Helper()
+	rows, err := topo.db.Query(`SELECT host_id, dispatch_owner FROM operation_targets WHERE operation_id = $1 AND dispatch_attempt > 0`, operationID)
+	if err != nil {
+		topo.t.Fatal(err)
+	}
+	defer rows.Close()
+	owners := map[string]string{}
+	for rows.Next() {
+		var host, owner string
+		if err := rows.Scan(&host, &owner); err != nil {
+			topo.t.Fatal(err)
+		}
+		owners[host] = owner
+	}
+	if err := rows.Err(); err != nil {
+		topo.t.Fatal(err)
+	}
+	return owners
+}
+
 // cmByOwner maps a worker lease owner to its Control Manager.
 func (topo *topology) cmByOwner(owner string) int {
 	for i, p := range topo.cm {

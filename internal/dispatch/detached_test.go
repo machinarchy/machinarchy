@@ -1,4 +1,4 @@
-package operationworker_test
+package dispatch_test
 
 import (
 	"context"
@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -18,13 +17,14 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
@@ -55,11 +55,11 @@ func (b bindings) GetOperationTarget(c context.Context, w int, op, host resource
 // fastPolls keeps tests quick. Each poll runs the runner script on the
 // "host" (this machine): about 20 short processes per target, so the
 // 50-target tests poll at a slower, production-like pace.
-var fastPolls = operationworker.PollConfig{MinInterval: 300 * time.Millisecond, MaxInterval: time.Second, Tick: 50 * time.Millisecond,
+var fastPolls = dispatch.PollConfig{MinInterval: 300 * time.Millisecond, MaxInterval: time.Second, Tick: 50 * time.Millisecond,
 	CallTimeout: 15 * time.Second, LaunchConfirmGrace: 2 * time.Second, TimeoutGrace: time.Second, UnreachableGrace: time.Second}
 
 type detachedEnv struct {
-	rechecker operationworker.HostRechecker
+	rechecker dispatch.HostRechecker
 	t         *testing.T
 	ctx       context.Context
 	stores    *store.Stores
@@ -69,11 +69,11 @@ type detachedEnv struct {
 	server    *sshtest.Server
 	home      string
 	profile   resource.ID
-	connector operationworker.RunnerConnector
-	poll      operationworker.PollConfig
+	connector dispatch.RunnerConnector
+	poll      dispatch.PollConfig
 	metrics   prometheus.Registerer
 	stop      func()
-	worker    *operationworker.Worker
+	worker    *dispatch.Dispatcher
 }
 
 func newDetachedEnv(t *testing.T) *detachedEnv { return newDetachedEnvOn(t, store.EngineSQLite) }
@@ -192,25 +192,19 @@ func (e *detachedEnv) start(connector hostaccess.HostConnector) {
 	if connector == nil {
 		connector = e.connector.(hostaccess.HostConnector)
 	}
-	queue := e.stores.Operations.(resource.OperationQueueRepository)
-	recovery := e.stores.Operations.(resource.OperationRecoveryRepository)
 	var leases resource.LeaseStore
 	if e.stores.Engine() == store.EnginePostgres {
 		leases = e.stores.ResourceLeases // as in production: several workers coordinate
 	}
-	worker, err := operationworker.New(operationworker.Dependencies{Operations: e.stores.Operations, Queue: queue, Hosts: e.stores.ResourceHosts,
-		Profiles: e.stores.ResourceProfiles, Outbox: e.stores.Outbox, Connector: connector, Recovery: recovery, Leases: leases,
+	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations, Hosts: e.stores.ResourceHosts,
+		Profiles: e.stores.ResourceProfiles, Connector: connector, Leases: leases,
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
 		Logger:          testLogger(), Poll: e.poll, Registerer: e.metrics, HostRechecker: e.rechecker}, 4)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(e.ctx)
-	done := make(chan struct{})
-	go func() { defer close(done); _ = worker.Start(ctx) }()
-	e.worker = worker
-	var once sync.Once
-	e.stop = func() { once.Do(func() { cancel(); <-done }) }
+	e.worker = stack.Worker
+	e.stop = stack.Stop
 	e.t.Cleanup(e.stop)
 }
 
@@ -252,6 +246,17 @@ func allTargets(state resource.TargetState) func(*resource.Operation) bool {
 		}
 		return true
 	}
+}
+
+// allLaunched: a target is Running from its dispatch on; a confirmed handle
+// says the launch itself is done.
+func allLaunched(op *resource.Operation) bool {
+	for _, target := range op.Status.Targets {
+		if target.State != resource.TargetRunning || target.Launch == nil || !target.Launch.Confirmed() {
+			return false
+		}
+	}
+	return true
 }
 
 func targetStates(op *resource.Operation) map[resource.TargetState]int {
@@ -456,7 +461,7 @@ func TestDetachedTimeoutEnforcedByThePoller(t *testing.T) {
 	host := e.hosts(1)[0]
 	seconds, pattern := sleepFor(t, 3)
 	id := e.submit([]*resource.Host{host}, 600, 1, "sleep", seconds)
-	op := e.waitFor("a running target", 90*time.Second, allTargets(resource.TargetRunning), id)
+	op := e.waitFor("a running target", 90*time.Second, allLaunched, id)
 	handle := *op.Status.Targets[0].Launch
 	handle.Deadline = time.Now().Add(-time.Minute)
 	if err := e.stores.Operations.(resource.DetachedTargetRepository).RecordTargetLaunch(e.ctx, 1, id, host.Metadata.ID, handle); err != nil {
@@ -475,7 +480,7 @@ func TestDetachedLostWhenTheSupervisorDies(t *testing.T) {
 	e.start(nil)
 	seconds, _ := sleepFor(t, 4)
 	id := e.submit(e.hosts(1), 600, 1, "sleep", seconds)
-	e.waitFor("a running target", 90*time.Second, allTargets(resource.TargetRunning), id)
+	e.waitFor("a running target", 90*time.Second, allLaunched, id)
 	dirs := e.stateDirs()
 	if len(dirs) != 1 {
 		t.Fatalf("state directories = %v", dirs)
@@ -507,7 +512,7 @@ func TestDetachedUnreachableHostBecomesLost(t *testing.T) {
 	host := e.hosts(1)[0]
 	seconds, _ := sleepFor(t, 5)
 	id := e.submit([]*resource.Host{host}, 600, 1, "sleep", seconds)
-	op := e.waitFor("a running target", 90*time.Second, allTargets(resource.TargetRunning), id)
+	op := e.waitFor("a running target", 90*time.Second, allLaunched, id)
 	e.server.Close()
 	handle := *op.Status.Targets[0].Launch
 	handle.Deadline = time.Now().Add(-time.Minute) // past deadline + grace
@@ -637,7 +642,7 @@ func TestBenchmark200TargetsFiveMinutes(t *testing.T) {
 		t.Skip("set MACHINARCHY_BENCH_DETACHED=1 to run the 200 × 5 min benchmark")
 	}
 	e := newDetachedEnv(t)
-	e.poll = operationworker.PollConfig{} // production defaults: 5 s, growing to 30 s
+	e.poll = dispatch.PollConfig{} // production defaults: 5 s, growing to 30 s
 	registry := prometheus.NewRegistry()
 	e.metrics = registry
 	hosts := e.hosts(200)

@@ -1,0 +1,49 @@
+// Package agent dispatches targets to host agents: it records their commands,
+// publishes them and stores the results (ADR-057, ADR-074 §4).
+package agent
+
+import (
+	"errors"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/dispatch/core"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// Dependencies are what the adapter works with. Transport and Bindings are
+// nil in a process without the agent gateway.
+type Dependencies struct {
+	Sink      *core.Sink
+	Transport Transport
+	Bindings  Bindings
+	// ResultGrace is added to a command's lifetime and timeout before a
+	// target without a result becomes Lost (default 2 minutes).
+	ResultGrace time.Duration
+}
+
+// Adapter runs committed agent targets.
+type Adapter struct {
+	deps Dependencies
+	sink *core.Sink
+	// capabilities stores agent commands; nil when Operations does not
+	// implement it. relayWake nudges the command relay.
+	capabilities resource.CapabilityRepository
+	relayWake    chan struct{}
+	// facts stores what hosts report about themselves; nil when Operations
+	// does not implement it.
+	facts resource.HostFactsRepository
+}
+
+// New builds an adapter over deps.
+func New(deps Dependencies) (*Adapter, error) {
+	if deps.Sink == nil {
+		return nil, errors.New("agent dispatcher requires a sink")
+	}
+	if deps.ResultGrace <= 0 {
+		deps.ResultGrace = defaultCapabilityResultGrace
+	}
+	a := &Adapter{deps: deps, sink: deps.Sink, relayWake: make(chan struct{}, 1)}
+	a.capabilities, _ = deps.Sink.Operations.(resource.CapabilityRepository)
+	a.facts, _ = deps.Sink.Operations.(resource.HostFactsRepository)
+	return a, nil
+}

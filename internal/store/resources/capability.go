@@ -71,9 +71,11 @@ func (s *Store) DispatchCapabilityTarget(ctx context.Context, c resource.AgentCo
 		}
 	}
 	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?
-		WHERE operation_id = ? AND host_id = ? AND state = ?
+		WHERE operation_id = ? AND host_id = ? AND state IN (?, ?)
+		AND NOT EXISTS (SELECT 1 FROM operation_agent_commands x WHERE x.operation_id = ? AND x.host_id = ? AND x.type = ?)
 		AND EXISTS (SELECT 1 FROM operations WHERE id = ? AND workspace_id = ? AND task_name <> ? AND state IN (?, ?))`),
-		string(resource.TargetRunning), string(c.OperationID), string(c.HostID), string(resource.TargetPending),
+		string(resource.TargetRunning), string(c.OperationID), string(c.HostID), string(resource.TargetPending), string(resource.TargetRunning),
+		string(c.OperationID), string(c.HostID), string(resource.AgentCommandRequest),
 		string(c.OperationID), c.WorkspaceID, resource.TaskExecRun,
 		string(resource.OperationRunning), string(resource.OperationCancelRequested))
 	if err != nil {

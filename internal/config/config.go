@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch/slots"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
@@ -83,7 +84,10 @@ type Config struct {
 	// do not set one: tofu, approve or pinned (AUDIT/10b §2).
 	SSHHostKeyPolicy string
 	Execution        domain.ExecutionPolicy
-	AgentGateway     AgentGatewayConfig
+	// HostProbeSlots bounds concurrent Host checks in one Control Manager;
+	// zero takes the default.
+	HostProbeSlots int
+	AgentGateway   AgentGatewayConfig
 	// HTTP holds the API listener's request handling settings.
 	HTTP HTTPConfig
 }
@@ -335,6 +339,12 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	default:
 		return Config{}, errors.New("MACHINARCHY_SSH_HOST_KEY_POLICY must be tofu, approve or pinned")
 	}
+
+	probeSlots, err := strconv.Atoi(get("MACHINARCHY_HOST_PROBE_SLOTS", strconv.Itoa(slots.DefaultProbe)))
+	if err != nil || slots.Check(slots.Probe, probeSlots) != nil {
+		return Config{}, fmt.Errorf("MACHINARCHY_HOST_PROBE_SLOTS must be a number from 1 to %d", slots.Max)
+	}
+	cfg.HostProbeSlots = probeSlots
 
 	executionEnabled, err := strconv.ParseBool(get("MACHINARCHY_EXECUTION_ENABLED", "false"))
 	if err != nil {

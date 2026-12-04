@@ -16,7 +16,7 @@ runs shell-free commands on them as audited Operations, and talks to
 ```text
  machinarchy CLI ──HTTP──▶ API ─┐                       ┌─▶ SSH ──▶ hosts
                                 ├─ SQLite / PostgreSQL ─┤
- machinarchy-agent ◀─NATS─▶ Control Manager ┘ (outbox)  └─ operation worker
+ machinarchy-agent ◀─NATS─▶ Control Manager ┘ (outbox)  └─ dispatchers
           (JetStream, signed)   ├ Host reconcilers
                                 └ agent gateway
 ```
@@ -24,14 +24,14 @@ runs shell-free commands on them as audited Operations, and talks to
 | Binary | Role |
 |---|---|
 | `cmd/api` | HTTP API: accounts, inventory, Operations, configuration, secrets, agents. Writes intent; never runs SSH. |
-| `cmd/controlmanager` | Background work: Host reconcilers driven by a transactional outbox, the operation worker (SSH execution) and the agent gateway. Serves health and metrics only. |
+| `cmd/controlmanager` | Background work: Host reconcilers driven by a transactional outbox, the dispatchers (Host probes, SSH and agent execution) and the agent gateway. Serves health and metrics only. |
 | `cmd/monolith` | Both roles in one process (the easiest way to run it). |
 | `cmd/machinarchy` | CLI; uses only the public HTTP API. |
 
 Code layout: `internal/domain` (entities, rules), `internal/service` (use
 cases), `internal/store/{accounts,resources,management,agents}` (one SQL
 implementation per area for both dialects), `internal/controlmanager`,
-`internal/operationworker`, `internal/agentgateway`, `internal/transport/http`.
+`internal/dispatch`, `internal/agentgateway`, `internal/transport/http`.
 More in [docs/architecture.md](docs/architecture.md) and the
 [ADRs](docs/adr/README.md).
 

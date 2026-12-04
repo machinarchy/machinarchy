@@ -600,6 +600,12 @@ type hostWaiter struct {
 	deadline time.Time
 }
 
+// observed reports whether the status is of the host's current generation: a
+// wait must not read the result of an earlier spec.
+func observed(host api.Host) bool {
+	return host.Status.ObservedGeneration >= host.Metadata.Generation
+}
+
 func (w *hostWaiter) until(done func(api.Host) bool) (api.Host, error) {
 	for {
 		host, err := w.client.GetHost(w.ctx, w.id)
@@ -632,7 +638,7 @@ func followNewHost(command *cobra.Command, f *cli.Factory, w *hostWaiter, host a
 		if err := printMessageTo(errOut, f, msg.Get("host.waiting_key").With(msg.Vars{"host": name, "seconds": strconv.Itoa(seconds)})); err != nil {
 			return host, err
 		}
-		if host, err = w.until(func(h api.Host) bool { return len(h.Status.ObservedHostKeys) > 0 || settled(h) }); err != nil {
+		if host, err = w.until(func(h api.Host) bool { return observed(h) && (len(h.Status.ObservedHostKeys) > 0 || settled(h)) }); err != nil {
 			return host, err
 		}
 		if status, _ := hostReadiness(host); status == statusKey && len(host.Status.ObservedHostKeys) > 0 {
@@ -647,7 +653,7 @@ func followNewHost(command *cobra.Command, f *cli.Factory, w *hostWaiter, host a
 
 	return w.until(func(h api.Host) bool {
 		status, _ := hostReadiness(h)
-		return settled(h) || status == statusKeyChange
+		return observed(h) && (settled(h) || status == statusKeyChange)
 	})
 }
 

@@ -1,5 +1,6 @@
 // Package controlmanager runs the level-triggered, edge-driven resource
-// reconciliation pipeline. Imperative Operations use a separate worker path.
+// reconciliation pipeline. The Operation lifecycle is one of its controllers
+// (ADR-074 §3); remote work belongs to dispatchers.
 package controlmanager
 
 import (
@@ -332,12 +333,35 @@ func (e *Engine) shutdownQueues() {
 	}
 }
 
+// Wake queues one key of a registered controller at once, for a caller in
+// this process that changed what a step reads. Before Start it does nothing:
+// the startup resync finds the key.
+func (e *Engine) Wake(key ResourceKey) {
+	e.mu.Lock()
+	var queue *ResourceQueue
+	if r := e.controllers[key.Kind]; r != nil {
+		queue = r.queue
+	}
+	e.mu.Unlock()
+	if queue != nil {
+		queue.Add(key) // a full queue drops it: the resync finds it again
+	}
+}
+
+// eventAware is a controller that treats a key queued by an event differently
+// from one found by the resync.
+type eventAware interface{ Requested(ResourceKey) }
+
 // enqueue offers key to its controller's queue. A key of an unregistered kind
 // has nothing to run and counts as accepted.
 func (e *Engine) enqueue(key ResourceKey) Admission {
 	r := e.controllers[key.Kind]
 	if r == nil {
 		return QueueAccepted
+	}
+	// Told before the key is queued, so the step it leads to sees it.
+	if aware, ok := r.controller.(eventAware); ok {
+		aware.Requested(key)
 	}
 	admission := r.queue.Add(key)
 	if admission == QueueBackpressured {

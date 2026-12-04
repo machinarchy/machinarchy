@@ -8,7 +8,7 @@ see the [runbook](runbook.md).
 | Binary | Serves | Background work |
 |---|---|---|
 | `machinarchy-api` | `/api`, `/healthz*`, `/metrics`, `/openapi.json`, `/scalar` | none |
-| `machinarchy-controlmanager` | `/healthz*`, `/metrics` only | Host reconcilers (outbox), operation worker, agent gateway |
+| `machinarchy-controlmanager` | `/healthz*`, `/metrics` only | Controllers (outbox), dispatchers, agent gateway |
 | `machinarchy-monolith` | everything the API serves | everything the Control Manager runs |
 
 The monolith was called `monolit` before Phase 21. For one release the old names still work: `make build` also writes `bin/machinarchy-monolit` as a symlink, `make run-monolit`, `build-monolit` and `image-monolit` print a deprecation note, and the image build accepts `MACHINARCHY_COMMAND=monolit`. The Compose service is now `monolith`.
@@ -26,14 +26,22 @@ On PostgreSQL, run two or more API replicas behind a load balancer and two or mo
 | Failure | What happens | Recovery |
 |---|---|---|
 | A Control Manager stops cleanly (`SIGTERM`) | It drains its queue, finishes running reconciles and releases its leases within `MACHINARCHY_SHUTDOWN_TIMEOUT` | Immediate: the others take over |
-| A Control Manager crashes during a detached run | Commands keep running on the hosts | The others poll them once the host leases expire, **2 minutes** at most; each target is launched once |
-| A Control Manager crashes during an attached run | The SSH sessions it held are gone | The Operation ends `Interrupted` once its lease expires, **2 minutes** at most; the commands may have run |
+| A Control Manager crashes during a detached run | Commands keep running on the hosts | The others poll them once the leases expire, **2 minutes** at most (with the default target lease; see below); each target is launched once. A target whose launch was not yet recorded ends `Interrupted` (`dispatch_lost`) |
+| A Control Manager crashes during an attached run | The SSH sessions it held are gone | Its targets end `Interrupted` (`dispatch_lost`) once their leases expire, **2 minutes** at most by default (`operations.targetLeaseSeconds`), and the Operation ends `Interrupted`; the commands may have run |
 | A Control Manager crashes with capability Operations in flight | Commands and results are durable; every Control Manager relays and stores them | No wait |
 | A Control Manager crashes with host changes queued in memory | Their outbox events were already acknowledged | The next periodic resync re-reads every host. The resync lease lasts 1.25 × `controlManager.resyncSeconds`, and the others retry every quarter interval, so expect about **1.5 × the resync interval** (7.5 minutes with the default 300 s) |
 | PostgreSQL restarts | Readiness fails during the outage (the "readiness failing" alert) | Back as soon as the database accepts connections (seconds); running Operations finish |
 | One Control Manager loses NATS | Its readiness fails; agents keep working through the other gateways | It reconnects on its own |
 
-The resync interval is `controlManager.resyncSeconds` (default 300). It is a restart-required setting: publish it through the runtime configuration and restart the Control Managers (see "Restart-required settings" below). The 2-minute Operation and host lease is fixed.
+The resync interval is `controlManager.resyncSeconds` (default 300). It is a restart-required setting: publish it through the runtime configuration and restart the Control Managers (see "Restart-required settings" below). The 2-minute host lease is fixed.
+
+### Target lease and SSH keepalive
+
+`operations.targetLeaseSeconds` (default 120, 30–900) is how long a dispatched target stays with its Control Manager without a renewal; it is renewed every quarter of that. A target whose lease expires ends `Interrupted` (`dispatch_lost`) and is never run again. A shorter lease fails over sooner, but a database stall of that length marks healthy runs as lost and ends their sessions; a longer one tolerates a slow database and reports a crash later. It does not change how long polling of a host's detached runs waits after a crash (2 minutes).
+
+`ssh.keepaliveSeconds` (default 0, off; 10–300) sends a keepalive on the SSH session of an attached run this often, for networks (NAT, firewalls) that drop quiet connections during long commands. If one cannot be sent, or stays unanswered for three intervals, the session is closed and the target fails like any other lost connection (`remote_execution_failed`); the command may still be running on the host. Host checks, detached launches and polls, facts collection and agent connections send none.
+
+A target is dispatched at most once: the Operation controller commits it as `Running` before anything is sent, and a `Running` target is never handed out again. This holds for every task, SSH `system.facts` included: after a crash or a stop, submit again if the result is still needed. The one exception is a run marked with `retry`, whose own dispatcher makes the further attempts.
 
 ## Configuration
 
@@ -65,6 +73,7 @@ keyring file, and the agent gateway key and enrollment token.
 | `MACHINARCHY_SESSION_PREVIOUS_KEYS` | Secret. Earlier `MACHINARCHY_OPERATOR_TOKEN` values (comma-separated) still accepted to verify existing sessions during a key rotation. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
+| `MACHINARCHY_HOST_PROBE_SLOTS` | Host checks one Control Manager runs at once, default `16` (1–128). See [dispatcher classes](#dispatcher-classes). |
 | `MACHINARCHY_SSH_*` | Egress policy: private ranges, loopback and all ports are denied unless allowed. |
 | `MACHINARCHY_SSH_HOST_KEY_POLICY` | Host-key trust for profiles without their own policy: `tofu` (development default), `approve` (production default) or `pinned`. See [SSH host keys](#ssh-host-keys). |
 | `MACHINARCHY_AGENT_GATEWAY_*` | See [agent gateway](#agent-gateway). Off unless `MACHINARCHY_BROKER_ENGINE` is set. |
@@ -462,8 +471,12 @@ Most runtime settings apply to every running process at once (SSH policy, allowe
 |---|---|
 | `controlManager.workers`, `controlManager.resyncSeconds` | Control Manager workers; full resync interval |
 | `workQueue.capacity`, `retryBaseSeconds`, `retryMaxSeconds`, `ratePerSecond` | Reconcile queue and its retry and rate limits |
-| `reconciliation.timeoutSeconds`, `managedHostResyncSeconds` | Reconcile budget; per-host resync interval |
+| `reconciliation.timeoutSeconds` | Reconcile and Host check budget |
+| `reconciliation.managedHostResyncSeconds` | How soon a Host that is not `Ready` is checked again |
+| `reconciliation.sshHostCheckSeconds` | How often a `Ready` SSH Host is checked again (default 604800, one week; 300–2592000) |
 | `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | SSH dial timeout; concurrent SSH sessions |
+| `ssh.keepaliveSeconds` | Keepalive on attached run sessions (default 0, off; 10–300) |
+| `operations.targetLeaseSeconds` | How long a dispatched target stays with its Control Manager without a renewal (default 120; 30–900) |
 | `operations.workers`, `operations.timeoutSeconds` | Operation workers and timeout |
 
 Publishing a revision that changes one of them succeeds: the revision is stored, the response lists the settings in `restartRequired`, and any hot-reloadable change in it applies at once. Restart the processes one at a time (a rolling restart keeps the service up). Until then `GET /api/v1/runtime-config/status` shows `restartPending: true` for every process that started with other values (`startedRevision` is the revision it read at startup), and the flag clears when the process has restarted or the settings are rolled back.
@@ -521,8 +534,8 @@ make some runs wait for a second person (ADR-066). Both rules are off unless set
   decided in this time is cancelled (state `Cancelled`, approval decision
   `expired`) by the Control Manager, checked every 30 seconds.
 
-A held run has the state `PendingApproval`; the Operation worker only reads
-queued runs, so it cannot start. `POST /api/v1/managed/operations/{id}/approve`
+A held run has the state `PendingApproval`; the Operation controller only
+starts queued runs, so it cannot start. `POST /api/v1/managed/operations/{id}/approve`
 (or `/reject`) needs the owner-only permission `runs:approve` and is refused for
 the person who started the run, even an owner. Approving queues the run exactly
 as submitted; rejecting cancels it. Each outcome is a chained audit event
@@ -832,6 +845,7 @@ Prefer `systemd`: cancel and timeout then also kill processes that left the comm
 
 **Restarts are safe.**
 - Commands keep running on the hosts while workers restart. Nothing is marked `Interrupted`, and the poller picks the targets up again.
+- A worker killed after a target became `Running` but before its launch was recorded sent nothing; the target ends `Interrupted` (`dispatch_lost`) and is not launched.
 - A launch whose reply was lost is adopted if the command started, and launched again (up to 3 attempts) if it provably did not.
 - A command never starts twice: the runner takes a `mkdir` lock per target.
 
@@ -915,6 +929,7 @@ Control Manager's operations listener is never public.
 | `machinarchy_controlmanager_queue_dropped_total{controller}` | Keys refused by a full queue. They are not lost: the event is redelivered, or the resync waits for room. |
 | `machinarchy_controlmanager_outbox_deliveries_total{outcome}` | `claimed`, `quarantined` (invalid events). |
 | `machinarchy_controlmanager_host_key_events_total{event}` | Hosts entering `pending_approval` or `changed` (an untrusted key), and TOFU pins (`tofu_pinned`); once per transition, not per retry. |
+| `machinarchy_dispatch_slots_in_use{class}`, `_slot_wait_seconds{class}`, `_refused_total{class}` | Dispatcher slots by work class: `probe`, `plan`, `run`. See [dispatcher classes](#dispatcher-classes). |
 | `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution. |
 | `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
 | `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed; age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
@@ -926,6 +941,49 @@ for 10 minutes; a controller's queue wait above its bound (below); any increase 
 agents); `lease_renewals_total{outcome="error"}` above zero; any increase
 of `host_key_events_total{event="changed"}`; any increase of
 `lost_targets_total`; a sustained rate of `polls_total{outcome="unreachable"}`.
+
+### Dispatcher classes
+
+Dispatchers do all remote work. Each work class has its own slots, so a full
+class takes none from another (ADR-074 §4). Alert when a class's p95
+`machinarchy_dispatch_slot_wait_seconds` stays above its bound for 10 minutes:
+
+| Class | What holds a slot | Slots (default, range) | p95 wait bound | Setting to change |
+|---|---|---|---|---|
+| `probe` | one Host check or key scan | 16 (1–128) | 30 s | `MACHINARCHY_HOST_PROBE_SLOTS` (restart) |
+| `plan` | one plan or apply Operation (none exist yet) | 4 | 60 s | none yet |
+| `run` | one Operation with targets in this process | `controlManager.workers`, 4 (1–128) | 60 s | `controlManager.workers` (restart) |
+
+`refused_total` counts work turned away from a full class. A refused run is
+offered again within a second; a refused probe (more than
+`workQueue.capacity` Hosts waiting) within five seconds.
+
+A Host's `Ready` and `Reachable` are written when its probe reports. A new or
+changed Host shows `ProbePending` (or `NotObserved`) until then and is probed
+before periodic re-checks, which keep the last result in place. With no result
+for twice `controlManager.resyncSeconds`, both become `Unknown` with reason
+`ProbeOverdue`. One check is bounded by `reconciliation.timeoutSeconds`.
+
+How often a Host is checked again:
+
+| Host | Next check |
+|---|---|
+| `Ready` over SSH (`SSHVerified`) | `reconciliation.sshHostCheckSeconds` after its last check (default one week), plus a fixed share of up to a tenth of that per Host, so checks spread out |
+| `Ready` through its agent | every `controlManager.resyncSeconds`; nothing is sent to the host |
+| Not `Ready` | after `reconciliation.managedHostResyncSeconds` |
+
+A new or changed Host, a changed Access Profile and a host-key failure on a run
+are checked at once. The last check time is `status.lastObservedAt` (the
+`CHECKED` column of `machinarchy hosts`), so restarts do not recheck every Host.
+For a `Ready` SSH Host, `ProbeOverdue` starts twice
+`controlManager.resyncSeconds` after the check was due, not after the last one.
+
+**Limitations.** `Ready` can be as old as the interval: an idle SSH Host that
+became unreachable, changed its key or lost its credential shows late. A run
+still verifies the host key and signs in itself. A rotated secret does not
+trigger a check; use `machinarchy hosts check` (which stores nothing) or lower
+the interval. A Control Manager that crashes between receiving a recheck event
+and finishing the check leaves that Host to its interval.
 
 ### Controller queues
 

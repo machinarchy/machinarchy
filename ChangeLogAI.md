@@ -1,5 +1,49 @@
 # ChangeLogAI
 
+## 2026-12-04 — Target lease and SSH keepalive settings (Phase 42.4)
+
+- **Added:** `operations.targetLeaseSeconds` (default 120, 30–900), used by both the Operation controller and the dispatcher, and `ssh.keepaliveSeconds` (default 0, off; 10–300) for the session of an attached run. Both are restart-required; other values are refused at publish. Stored revisions without them use the defaults and keep their checksum.
+- **Behaviour:** defaults change nothing. A keepalive that cannot be sent, or stays unanswered for three intervals, closes the session; the target fails as a lost connection (`remote_execution_failed`), and the command may still run on the host. No lease value re-dispatches a target; detached relaunch stays gated by launch age and the runner's lock.
+- **Limitations:** a short lease marks healthy runs `dispatch_lost` during a database stall of that length. Host and detached-poll leases stay fixed at 2 minutes. Host checks, detached sessions, facts and agent connections send no keepalive.
+- **Tests:** setting bounds and stored-document compatibility; a command outliving its lease runs once; keepalive on a live and on a silently dead connection; error class of a session without exit status.
+- **Docs:** `docs/operations.md`, `docs/runbook.md`.
+- **Checks run:** `make fmt-check tidy-check vet lint build vuln`; `make test-race` with PostgreSQL 15, RabbitMQ and `test/e2e` required; `make test-postgres` on PostgreSQL 15; `make test-ha`; `make smoke`: pass. `make test-postgres` with its default PostgreSQL 16 fails only the restore exercise (local `pg_dump` is 15). Fuzzing, benchmarks and `make shellcheck` not run.
+
+## 2026-12-04 — Ready SSH Hosts are checked weekly (Phase 42.3)
+
+- **Changed:** a `Ready` SSH Host is re-checked every `reconciliation.sshHostCheckSeconds` (new, default 604800, range 300–2592000, restart required) plus up to a tenth per Host, instead of every `controlManager.resyncSeconds`, to stop needless SSH connections. `ProbeOverdue` for such a Host counts from the due time.
+- **Unchanged:** new or changed Hosts, Access Profile changes and host-key failures on a run are checked at once; Hosts that are not `Ready` retry every `managedHostResyncSeconds`; agent Hosts as before.
+- **API/CLI:** `status.lastObservedAt` (already served) is now read by the CLI and shown as a `CHECKED` column in `hosts` (and after `hosts add`) and as `Last check` in `hosts show`. Stored runtime-config revisions without the setting use the default and keep their checksum.
+- **Limitations:** `Ready` can be up to about 7.7 days old; a rotated secret does not trigger a check; a crash between a recheck event and its result leaves the Host to its interval.
+- **Docs:** `docs/operations.md` (also corrected the `managedHostResyncSeconds` description), `docs/runbook.md`, ADR-074 §4 note.
+- **Checks run:** `make fmt-check tidy-check vet lint`, `make test-race`, store tests on PostgreSQL 15, `make test-ha`, `test/e2e` (RabbitMQ test skipped: no server), `make smoke`, `make vuln`: pass; after the later CLI-only table change, `make fmt-check vet lint`, `go test -race ./internal/cli/...` and `make smoke` again: pass. Not passing: `make shellcheck` fails on the untouched `scripts/dev/setup-local.sh` (SC1128); on PostgreSQL 16 the restore exercise fails because the local `pg_dump` is 15.
+
+## 2026-12-04 — Smoke test no longer fails on a passing check
+
+- **Fixed:** `scripts/smoke.sh` piped CLI output into `grep -q` under `pipefail`; when `grep` exited at the first match the CLI got SIGPIPE and the check failed (exit 141). The six checks now capture the output first and still require the command to succeed and the pattern to match. This closes the flake noted under Phase 42.2.
+- **Checks run:** `make smoke` build then `scripts/smoke.sh` 15 times in a row, all pass; `shellcheck scripts/smoke.sh`, clean; the new helper checked against a non-match, a failing command and long output. Go tests not run (no Go code changed).
+
+## 2026-12-04 — Dispatchers per work class; Host checks are probes (Phase 42.2, ADR-074)
+
+- **Changed:** `internal/operationworker` is replaced by `internal/dispatch` (slots, routing) with `dispatch/ssh` (attached, detached and its poller, SSH facts), `dispatch/agent` (commands, relay, results) and `dispatch/probe`. The Host controller does no remote I/O: it asks for a probe, and the result comes back to it and wakes it. Execution metric names (`machinarchy_operationworker_*`) are unchanged.
+- **Behaviour:** after a spec or trust change `Ready`/`Reachable` are `Unknown` (`ProbePending`) until a check of that generation reports; with no result for twice `controlManager.resyncSeconds` they are `Unknown` (`ProbeOverdue`). Both reasons are new. One probe per Host is queued or running, new and changed Hosts first; an old generation's result is dropped. `hosts add` waits for `observedGeneration`, and the CLI's host `-o json|yaml` status now includes it.
+- **Slots and settings:** classes `probe` (`MACHINARCHY_HOST_PROBE_SLOTS`, new, default 16, 1–128), `plan` (4; no such tasks yet) and `run` (`controlManager.workers`, as before), with metrics `machinarchy_dispatch_slots_in_use`, `_slot_wait_seconds`, `_refused_total` (label `class`).
+- **Tests:** added probe queue, old-generation, `ProbeOverdue`, class starvation, controller import rule and stale-`Ready` CLI tests. Moved the worker tests with the code. Changed: host fixtures carry `observedGeneration`; the scheduler wiring test now expects the prober as the one background worker; two test setups start a prober.
+- **Docs:** architecture, operations (classes and alerts), runbook (reasons), ADR index, README, `.env.example`. The `operation worker started` log message is unchanged.
+- **Checks run:** `go test -race ./...` with PostgreSQL and RabbitMQ required (includes `test/e2e`), pass; `make test-ha`, pass; `make tidy-check fmt-check vet build lint vuln`, pass. A first HA run failed: two kill scenarios because the startup log message had been renamed (restored), and the capability burst with 2 of 15 targets `dispatch_lost`, which did not recur (the crash fell between committing a target and storing its command; that path is unchanged). Fuzzing and benchmarks not run.
+- **Known:** `make smoke` failed 1 of 3 runs, and once before that: `scripts/smoke.sh` pipes into `grep -q` under `pipefail`, so the CLI can exit 141 (not changed here).
+
+## 2026-12-04 — Operations are dispatched by a controller, at most once (Phase 42.1, ADR-074)
+
+- **Breaking, storage:** the baseline is now `000014_baseline.up.sql` (`operation_targets` gains `dispatch_attempt`, `dispatch_owner`, `dispatch_lease_ns`); existing databases must be recreated.
+- **Changed:** a new `operation` controller on the engine owns the lifecycle (start, approval expiry, deadline, cancel, finish). It commits each target `Running` before the operation worker, now a dispatcher only, sends anything. The worker's own recovery, scheduling and Operation queue are gone.
+- **Behaviour:** a `Running` target is never dispatched again, SSH `system.facts` included (owner decision; ADR-057 amended). A lost dispatcher's targets end `Interrupted` (`dispatch_lost`) once their 2-minute lease expires; a stop ends them `worker_stopped`. A panic in a dispatch fails that target (`worker_panic`) instead of interrupting the Operation. A detached launch handle is recorded before the command is sent. A result of a superseded attempt is refused.
+- **Tests:** added crash-point, two-replica, stale-attempt, external-target, cancel, deadline, policy and approval-expiry tests. Rewritten for the new behaviour: the worker panic test, the SSH facts restart test (no re-collection), the end-to-end crash simulation (no re-execution) and the HA attached-run kill. Detached tests now wait for a confirmed launch handle.
+- **Known cost:** each active Operation is stepped about once a second, which takes and releases a lease on PostgreSQL.
+- **Docs:** operations, runbook and architecture describe the new recovery behaviour.
+- **Not included:** configurable lease and SSH keepalive, and less frequent SSH status checks, are planned only.
+- **Checks run:** `make fmt`, `go build ./...`, `go vet ./...`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...` with PostgreSQL 15 and RabbitMQ 4.1 required and the agent end-to-end test required, and `make vuln` passed. `make test-ha`: every scenario passed except the attached-run kill, whose new assertion looked up the wrong key; after that one-line fix the Control Manager kill scenarios were rerun and passed (the other scenarios were not rerun). Not run: smoke script, benchmarks, standalone `gosec`.
+
 ## 2026-12-04 — Operations carry tasks (Phase 41.3, ADR-081)
 
 - **Breaking, API:** submit and schedule bodies and `spec` use `task {name, input, timeoutSeconds}`, `concurrency` and `retry`; `run`, `capability` and `kind` are removed (list entries carry `task`). Programs are the task `exec.run` with input `{argv, detach}`. These endpoints now refuse unknown members (400) and non-JSON content types (415). CLI commands and flags are unchanged; `-o json|yaml` follows the API.

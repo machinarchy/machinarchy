@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqlx"
@@ -120,9 +121,9 @@ func (s *Store) ListDetachedTargets(ctx context.Context, limit int) ([]resource.
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT o.workspace_id, t.operation_id, t.host_id, t.host_generation,
 		t.access_profile_id, t.access_profile_revision, o.state, t.launch, t.live
 		FROM operation_targets t JOIN operations o ON o.id = t.operation_id
-		WHERE t.state = ? AND t.launch <> '' AND o.state IN (?, ?)
+		WHERE t.state = ? AND t.launch <> '' AND t.dispatch_lease_ns <= ? AND o.state IN (?, ?)
 		ORDER BY t.operation_id, t.host_id LIMIT ?`),
-		string(resource.TargetRunning), string(resource.OperationRunning), string(resource.OperationCancelRequested), limit)
+		string(resource.TargetRunning), time.Now().UTC().UnixNano(), string(resource.OperationRunning), string(resource.OperationCancelRequested), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list detached Operation targets: %w", err)
 	}

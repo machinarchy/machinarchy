@@ -53,7 +53,7 @@ func RunControlManager(ctx context.Context, cfg config.Config) error {
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct control manager operations server: %w", err)
 		}
-		operations, err := runtime.NewOperationWorker()
+		operations, err := runtime.NewOperationWorker(engine)
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct Operation worker: %w", err)
 		}
@@ -77,7 +77,7 @@ func RunMonolith(ctx context.Context, cfg config.Config) error {
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct API server: %w", err)
 		}
-		operations, err := runtime.NewOperationWorker()
+		operations, err := runtime.NewOperationWorker(engine)
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct Operation worker: %w", err)
 		}
@@ -88,8 +88,11 @@ func RunMonolith(ctx context.Context, cfg config.Config) error {
 type combinedWorkers []workerLifecycle
 
 // backgroundWorkers is the Control Manager role's worker set: the engine, the
-// Operation worker and, when configured, the agent gateway.
+// prober, the Operation dispatcher and, when configured, the agent gateway.
 func (r *Runtime) backgroundWorkers(workers ...workerLifecycle) combinedWorkers {
+	if r.prober != nil {
+		workers = append(workers, r.prober)
+	}
 	if r.anchorer != nil {
 		workers = append(workers, r.anchorer)
 	}

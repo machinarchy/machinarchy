@@ -30,13 +30,14 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
 const fleetSize = 100
@@ -279,21 +280,14 @@ func BenchmarkFleet100(b *testing.B) {
 	b.Run("execute", func(b *testing.B) {
 		f := newFleet(b)
 		f.register(b, "web")
-		queue, ok := f.stores.Operations.(resource.OperationQueueRepository)
-		if !ok {
-			b.Fatal("operation store has no queue")
-		}
 		policy := domain.ExecutionPolicy{Enabled: true, AllowAny: true}
-		worker, err := operationworker.New(operationworker.Dependencies{Operations: f.stores.Operations, Queue: queue,
-			Hosts: f.stores.ResourceHosts, Profiles: f.stores.ResourceProfiles, Outbox: f.stores.Outbox, Connector: fakeConnector{},
+		stack, err := operationstest.Start(dispatch.Dependencies{Operations: f.stores.Operations,
+			Hosts: f.stores.ResourceHosts, Profiles: f.stores.ResourceProfiles, Connector: fakeConnector{},
 			ExecutionPolicy: func() domain.ExecutionPolicy { return policy }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}, 4)
 		if err != nil {
 			b.Fatal(err)
 		}
-		workerCtx, stop := context.WithCancel(ctx)
-		done := make(chan error, 1)
-		go func() { done <- worker.Start(workerCtx) }()
-		b.Cleanup(func() { stop(); <-done })
+		b.Cleanup(stack.Stop)
 
 		rule := domain.TargetRule{Selector: "tier=web"}
 		var runs []time.Duration

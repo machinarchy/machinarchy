@@ -59,7 +59,8 @@ type TargetAttemptRepository interface {
 	SetTargetAttempts(ctx context.Context, workspaceID int, operationID, hostID ID, attempts int) error
 }
 
-// OperationStore is the full Operation persistence port used by the worker.
+// OperationStore is the Operation persistence port used by the controller and
+// the dispatcher.
 type OperationStore interface {
 	OperationRepository
 	OperationTargetRepository
@@ -114,7 +115,7 @@ type DetachedTargetRepository interface {
 	// UpdateTargetLive stores a Running target's progress.
 	UpdateTargetLive(ctx context.Context, workspaceID int, operationID, hostID ID, live LiveOutput) error
 	// ListDetachedTargets returns Running targets with a launch handle of
-	// active Operations, oldest launch first.
+	// active Operations whose launcher released or lost its lease.
 	ListDetachedTargets(ctx context.Context, limit int) ([]DetachedTarget, error)
 }
 
@@ -139,10 +140,6 @@ type OperationQueueRepository interface {
 
 type OperationHostReferenceRepository interface {
 	ListActiveOperationsForHost(context.Context, int, ID) ([]OperationKey, error)
-}
-
-type OperationRecoveryRepository interface {
-	ListRunningOperations(context.Context, int) ([]OperationKey, error)
 }
 
 type AccessProfileRepository interface {
