@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.4.0](https://github.com/machinarchy/machinarchy/compare/v0.3.0...v0.4.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* Operation and schedule APIs use task, concurrency and retry and refuse unknown members. The schema baseline is 000013, so databases must be recreated.
+
+### Features
+
+* replace run and capability with tasks (41) ([#67](https://github.com/machinarchy/machinarchy/issues/67)) ([e6d182e](https://github.com/machinarchy/machinarchy/commit/e6d182e82dabb6388be33121cbca4a280dca18ea))
+
 ## [0.3.0](https://github.com/machinarchy/machinarchy/compare/v0.2.7...v0.3.0) (2026-12-04)
 
 
