@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"runtime/debug"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -21,23 +20,25 @@ import (
 // SSH Hosts, for their facts again by creating ordinary system.facts
 // capability Operations with no creator. The package inventory refresh does
 // the same with system.packages for agent Hosts. The
-// Operation worker runs them and stores the results; this sweep only submits.
+// Operation worker runs them and stores the results; the controller only
+// submits.
 // It reads from hosts and changes nothing on them, so it needs neither the
 // execution policy nor the confirmation of a protected environment.
 
 const (
-	factsSweepEvery = time.Minute
-	// factsSweepTimeout stays below factsLeaseTTL, so a sweep ends while its
-	// lease still keeps other replicas out.
-	factsSweepTimeout = time.Minute
-	factsLeaseTTL     = 2 * time.Minute
-	factsPageSize     = 200
+	// factsCadence is the time between two steps of a workspace.
+	factsCadence     = time.Minute
+	factsStepTimeout = time.Minute
+	factsPageSize    = 200
+	// factsKeyID names the one key a workspace has.
+	factsKeyID = "hosts"
 )
 
 // FactsRefresherDependencies are the stores a FactsRefresher works on.
 type FactsRefresherDependencies struct {
 	Due   resource.FactsRefreshRepository
 	Hosts interface {
+		ListHostKeys(context.Context, resource.HostKeyCursor) ([]resource.HostKey, error)
 		GetHost(context.Context, int, resource.ID) (*resource.Host, error)
 	}
 	Profiles interface {
@@ -47,9 +48,6 @@ type FactsRefresherDependencies struct {
 	Operations interface {
 		CreateOperation(context.Context, *resource.Operation) error
 	}
-	// Leases lets one replica sweep at a time; nil where only one Control
-	// Manager can run (SQLite).
-	Leases resource.LeaseStore
 	// Agents refreshes agent Hosts (needs the agent gateway); SSH refreshes
 	// SSH Hosts, which the Operation worker then logs in to.
 	Agents, SSH bool
@@ -60,22 +58,21 @@ type FactsRefresherDependencies struct {
 	Logger     *slog.Logger
 }
 
-// FactsRefresher keeps the facts of Hosts no older than its interval.
+// FactsRefresher is the controller that keeps the facts of Hosts no older than
+// its interval. It has one key per workspace with Hosts.
 type FactsRefresher struct {
 	deps     FactsRefresherDependencies
 	interval time.Duration
-	owner    string
 	now      func() time.Time
-	every    time.Duration
-	// capability is what is submitted; kind names the refresh in its lease,
-	// audit source, metrics and logs.
+	// capability is what is submitted; kind names the refresh in its
+	// controller, audit source, metrics and logs.
 	capability, kind string
 
 	operations, targets, failures prometheus.Counter
 }
 
 // NewFactsRefresher builds a FactsRefresher. interval must be positive;
-// Leases, Registerer and Logger may be nil.
+// Registerer and Logger may be nil.
 func NewFactsRefresher(deps FactsRefresherDependencies, interval time.Duration) (*FactsRefresher, error) {
 	if deps.Due == nil || deps.Hosts == nil || deps.Profiles == nil || deps.Operations == nil || interval <= 0 || !deps.Agents && !deps.SSH ||
 		// Only agents report an inventory.
@@ -85,11 +82,7 @@ func NewFactsRefresher(deps FactsRefresherDependencies, interval time.Duration) 
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
 	}
-	owner, err := resource.NewResourceID()
-	if err != nil {
-		return nil, fmt.Errorf("generate fact refresh owner: %w", err)
-	}
-	r := &FactsRefresher{deps: deps, interval: interval, owner: string(owner), now: time.Now, every: factsSweepEvery,
+	r := &FactsRefresher{deps: deps, interval: interval, now: time.Now,
 		capability: agentv1.CapabilitySystemFacts, kind: "facts"}
 	if deps.Packages {
 		r.capability, r.kind = agentv1.CapabilitySystemPackages, "packages"
@@ -99,107 +92,87 @@ func NewFactsRefresher(deps FactsRefresherDependencies, interval time.Duration) 
 	}
 	r.operations = counter("operations_total", r.capability+" Operations created by the "+r.kind+" refresh.")
 	r.targets = counter("targets_total", "Hosts asked by the "+r.kind+" refresh.")
-	r.failures = counter("failures_total", "Sweeps of the "+r.kind+" refresh that failed.")
+	r.failures = counter("failures_total", "Steps of the "+r.kind+" refresh that failed.")
 	telemetry.MustRegister(deps.Registerer, r.operations, r.targets, r.failures)
 	return r, nil
 }
 
-// Start sweeps until ctx ends. A failed sweep is logged and retried next tick.
-func (r *FactsRefresher) Start(ctx context.Context) error {
-	timer := time.NewTimer(0)
-	defer timer.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-timer.C:
-		}
-		r.sweep(ctx)
-		timer.Reset(r.every)
-	}
+func (r *FactsRefresher) Name() string       { return r.kind + "-refresh" }
+func (r *FactsRefresher) Kind() ResourceKind { return ResourceKind(r.Name()) }
+
+// Settings are the refresh's own engine settings. A failed step is tried again
+// after the cadence.
+func (r *FactsRefresher) Settings() ControllerConfig {
+	return ControllerConfig{Workers: 1, StepTimeout: factsStepTimeout, ResyncInterval: factsCadence,
+		RetryBaseDelay: factsCadence, RetryMaxDelay: factsCadence}
 }
 
-func (r *FactsRefresher) sweep(ctx context.Context) {
+// List returns one key per workspace that has Hosts, by seeking the first Host
+// of each following workspace.
+func (r *FactsRefresher) List(ctx context.Context, after ResourceKey, limit int) ([]ResourceKey, error) {
+	var keys []ResourceKey
+	next := after.WorkspaceID + 1
+	for len(keys) < limit {
+		hosts, err := r.deps.Hosts.ListHostKeys(ctx, resource.HostKeyCursor{AfterWorkspaceID: next, Limit: 1})
+		if err != nil {
+			return nil, err
+		}
+		if len(hosts) == 0 {
+			break
+		}
+		keys = append(keys, ResourceKey{Kind: r.Kind(), WorkspaceID: hosts[0].WorkspaceID, ID: factsKeyID})
+		next = hosts[0].WorkspaceID + 1
+	}
+	return keys, nil
+}
+
+// Reconcile creates at most one Operation for the workspace, of at most
+// resource.MaxOperationTargets Hosts; the rest wait for the next step.
+func (r *FactsRefresher) Reconcile(ctx context.Context, key ResourceKey) (result ReconcileResult, retErr error) {
+	completed := false
 	defer func() {
-		if recovered := recover(); recovered != nil {
+		// A panic is a failure too; the engine recovers it.
+		if !completed || retErr != nil && !errors.Is(retErr, context.Canceled) {
 			r.failures.Inc()
-			r.deps.Logger.Error(r.kind+" refresh panicked", "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
 		}
 	}()
-	if err := r.Once(ctx); err != nil && ctx.Err() == nil {
-		r.failures.Inc()
-		r.deps.Logger.Error(r.kind+" refresh failed", "error", err)
+	retErr = r.refresh(ctx, key.WorkspaceID)
+	completed = true
+	if retErr != nil {
+		return ReconcileResult{}, retErr
 	}
+	return ReconcileResult{RequeueAfter: factsCadence}, nil
 }
 
-// Once creates at most one Operation per workspace, of at most
-// resource.MaxOperationTargets Hosts; the rest wait for the next sweep.
-func (r *FactsRefresher) Once(ctx context.Context) (retErr error) {
-	ctx, cancel := context.WithTimeout(ctx, factsSweepTimeout)
-	defer cancel()
-	if r.deps.Leases != nil {
-		lease, acquired, err := r.deps.Leases.AcquireResourceLease(ctx, resource.Lease{
-			Kind: r.kind + "-refresh", WorkspaceID: domain.DefaultWorkspaceID, ID: "agent-hosts", Owner: r.owner,
-		}, r.now(), factsLeaseTTL)
-		if err != nil {
-			return fmt.Errorf("acquire %s refresh lease: %w", r.kind, err)
-		}
-		if !acquired {
-			return nil
-		}
-		defer func() {
-			releaseCtx, release := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			defer release()
-			if err := r.deps.Leases.ReleaseResourceLease(releaseCtx, lease); err != nil {
-				retErr = errors.Join(retErr, fmt.Errorf("release %s refresh lease: %w", r.kind, err))
-			}
-		}()
-	}
-
+func (r *FactsRefresher) refresh(ctx context.Context, workspaceID int) error {
 	cutoff := r.now().Add(-r.interval)
-	var after resource.HostKey
+	after := resource.HostKey{WorkspaceID: workspaceID}
 	var targets []resource.OperationTargetSpec
-	var workspaceID int
-	var failed []error
-	submit := func() {
-		if len(targets) == 0 {
-			return
-		}
-		// One workspace's failure does not stop the others.
-		if err := r.submit(ctx, workspaceID, targets); err != nil {
-			failed = append(failed, err)
-		}
-		targets = nil
-	}
-	for {
+	for more := true; more; {
 		due, err := r.deps.Due.ListHostsDueForFacts(ctx, cutoff, r.deps.SSH, after, factsPageSize)
 		if err != nil {
-			return errors.Join(append(failed, err)...)
+			return err
 		}
+		more = len(due) == factsPageSize
 		for _, host := range due {
-			key := host.HostKey
-			if key.WorkspaceID != workspaceID {
-				submit()
-				workspaceID = key.WorkspaceID
+			if host.WorkspaceID != workspaceID || len(targets) == resource.MaxOperationTargets {
+				more = false
+				break
 			}
-			if len(targets) == resource.MaxOperationTargets {
-				continue
-			}
+			after = host.HostKey
 			target, ok, err := r.target(ctx, host)
 			if err != nil {
-				return errors.Join(append(failed, err)...)
+				return err
 			}
 			if ok {
 				targets = append(targets, target)
 			}
 		}
-		if len(due) < factsPageSize {
-			break
-		}
-		after = due[len(due)-1].HostKey
 	}
-	submit()
-	return errors.Join(failed...)
+	if len(targets) == 0 {
+		return nil
+	}
+	return r.submit(ctx, workspaceID, targets)
 }
 
 // target snapshots a due Host. ok is false for one that cannot run a
@@ -252,7 +225,7 @@ func (r *FactsRefresher) submit(ctx context.Context, workspaceID int, targets []
 	}
 	if err := r.deps.Operations.CreateOperation(domain.WithAuditActor(ctx, domain.AuditActor{Source: r.kind + "-refresh"}), op); err != nil {
 		// A Host or profile that changed since its snapshot rejects the whole
-		// batch; the next sweep snapshots again.
+		// batch; the retried step snapshots again.
 		return fmt.Errorf("create the %s refresh of workspace %d: %w", r.kind, workspaceID, err)
 	}
 	r.operations.Inc()

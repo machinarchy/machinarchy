@@ -12,6 +12,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/eventing"
 )
 
 func newSchedule(t *testing.T, workspaceID int, name, argument string) *resource.Schedule {
@@ -150,11 +151,25 @@ func testScheduleFiring(t *testing.T, f *fixture) {
 	if err := repository.CreateSchedule(ctx, schedule); err != nil {
 		t.Fatal(err)
 	}
-	for at, want := range map[time.Time]bool{due.Add(-time.Second): false, due: true} {
-		keys, err := firing.ListDueSchedules(ctx, at, "", 500)
-		if err != nil || slices.Contains(keys, resource.ScheduleKey{WorkspaceID: workspace, ID: schedule.ID}) != want {
-			t.Fatalf("due at %v = %v, %v", at, keys, err)
+	key := resource.ScheduleKey{WorkspaceID: workspace, ID: schedule.ID}
+	for after, want := range map[resource.ScheduleKey]bool{{}: true, {WorkspaceID: workspace}: true, key: false, {WorkspaceID: workspace + 1}: false} {
+		keys, err := firing.ListScheduleKeys(ctx, after, 500)
+		if err != nil || slices.Contains(keys, key) != want {
+			t.Fatalf("keys after %+v = %v, %v", after, keys, err)
 		}
+	}
+	// A write wakes the Scheduler; a disabled schedule is not listed.
+	scheduleEvents := func() (n int) {
+		t.Helper()
+		db := f.raw(t)
+		if err := db.QueryRowContext(ctx, f.pick(`SELECT COUNT(*) FROM outbox_events WHERE event_type=? AND subject_id=?`,
+			`SELECT COUNT(*) FROM outbox_events WHERE event_type=$1 AND subject_id=$2`), eventing.ScheduleChanged, string(schedule.ID)).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if got := scheduleEvents(); got != 1 {
+		t.Fatalf("events after create = %d", got)
 	}
 	read, err := repository.GetSchedule(ctx, workspace, "nightly")
 	if err != nil {
@@ -194,6 +209,9 @@ func testScheduleFiring(t *testing.T, f *fixture) {
 	change.Revision = 2
 	if err := repository.UpdateSchedule(ctx, &change, 1, resource.ScheduleRedefined); err != nil {
 		t.Fatal(err)
+	}
+	if got := scheduleEvents(); got != 2 {
+		t.Fatalf("events after update = %d", got)
 	}
 	current, err := repository.GetSchedule(ctx, workspace, "nightly")
 	if err != nil || !current.Status.NextFireAt.Equal(next) || current.Status.LastFiring == nil {

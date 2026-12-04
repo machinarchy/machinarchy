@@ -2,12 +2,14 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/controlmanager"
 )
 
 // The SSH opt-in refreshes without an agent gateway, but not without an interval.
@@ -71,5 +73,53 @@ func TestFactsRefreshIsOffUnlessConfigured(t *testing.T) {
 				t.Fatalf("newFactsRefresher(): %v", err)
 			}
 		})
+	}
+}
+
+// Configured refreshes run on the engine, each with its own metrics.
+func TestControlManagerRunsTheRefreshes(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	runtime, err := OpenControlManager(ctx, config.Config{
+		Database:             config.DatabaseConfig{Engine: config.SQLite, Path: filepath.Join(dir, "control.db"), ConnectTimeout: time.Second},
+		EncryptionSecret:     "control-manager-test-secret-that-is-at-least-32-bytes",
+		FactsRefreshInterval: time.Hour, FactsRefreshSSH: true,
+	})
+	if err != nil {
+		t.Fatalf("OpenControlManager(): %v", err)
+	}
+	defer func() {
+		if err := runtime.Close(); err != nil {
+			t.Errorf("close runtime: %v", err)
+		}
+	}()
+	engine, err := runtime.NewControlManager()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := engine.Register(runtime.factsRefresher, runtime.factsRefresher.Settings()); !errors.Is(err, controlmanager.ErrDuplicateController) {
+		t.Fatalf("registering the refresh again = %v", err)
+	}
+	families, err := runtime.metrics.Gather()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, family := range families {
+		if family.GetName() != "machinarchy_controlmanager_queue_depth" {
+			continue
+		}
+		for _, metric := range family.GetMetric() {
+			for _, label := range metric.GetLabel() {
+				got[label.GetValue()] = true
+			}
+		}
+	}
+	if !got["facts-refresh"] || !got["schedule"] || !got["host"] {
+		t.Fatalf("controllers with metrics = %v", got)
 	}
 }

@@ -19,6 +19,7 @@ const (
 	MaxStepTimeout       = time.Hour
 	MaxRetryBaseDelay    = time.Hour
 	MaxRetryDelay        = 24 * time.Hour
+	MaxResyncInterval    = 24 * time.Hour
 )
 
 // ErrInvalidControllerConfig reports a setting outside its range.
@@ -34,6 +35,9 @@ type ControllerConfig struct {
 	StepTimeout        time.Duration
 	RetryBaseDelay     time.Duration
 	RetryMaxDelay      time.Duration
+	// ResyncInterval is the time between two scans of the controller's lister;
+	// zero keeps the engine's.
+	ResyncInterval time.Duration
 }
 
 func (c ControllerConfig) withDefaults(d Config) ControllerConfig {
@@ -80,6 +84,8 @@ func (c ControllerConfig) validate() error {
 		return refuse("retry base delay", c.RetryBaseDelay, fmt.Sprintf("%s to %s", MinStepDuration, MaxRetryBaseDelay))
 	case c.RetryMaxDelay < c.RetryBaseDelay || c.RetryMaxDelay > MaxRetryDelay:
 		return refuse("retry maximum delay", c.RetryMaxDelay, fmt.Sprintf("the base delay (%s) to %s", c.RetryBaseDelay, MaxRetryDelay))
+	case c.ResyncInterval != 0 && c.ResyncInterval < MinStepDuration || c.ResyncInterval > MaxResyncInterval:
+		return refuse("resync interval", c.ResyncInterval, fmt.Sprintf("%s to %s", MinStepDuration, MaxResyncInterval))
 	}
 	return nil
 }

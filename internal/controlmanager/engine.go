@@ -485,9 +485,9 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 // it takes over soon after a crashed holder's lease expires (AUDIT/20
 // F20-08).
 func (e *Engine) periodicResync(ctx context.Context, r *registration, leaseHeld bool) {
-	delay := jitterInterval(e.cfg.ResyncInterval)
+	delay := jitterInterval(e.resyncInterval(r))
 	if leaseHeld {
-		delay = jitterInterval(e.cfg.ResyncInterval / 4)
+		delay = jitterInterval(e.resyncInterval(r) / 4)
 	}
 	for {
 		timer := time.NewTimer(delay)
@@ -501,9 +501,9 @@ func (e *Engine) periodicResync(ctx context.Context, r *registration, leaseHeld 
 		if err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, errResyncLeaseHeld) {
 			e.deps.Logger.Warn("periodic Control Manager resync failed", "kind", r.controller.Kind(), "error_class", errorClass(err), "error", err)
 		}
-		delay = jitterInterval(e.cfg.ResyncInterval)
+		delay = jitterInterval(e.resyncInterval(r))
 		if errors.Is(err, errResyncLeaseHeld) {
-			delay = jitterInterval(e.cfg.ResyncInterval / 4)
+			delay = jitterInterval(e.resyncInterval(r) / 4)
 		}
 	}
 }
@@ -523,7 +523,7 @@ func (e *Engine) resync(ctx context.Context, r *registration) error {
 		// one.
 		scanLease, acquired, err = e.deps.Leases.AcquireResourceLease(ctx, resource.Lease{
 			Kind: "resync", WorkspaceID: domain.DefaultWorkspaceID, ID: string(kind), Owner: e.ownerID,
-		}, time.Now(), e.resyncLeaseTTL())
+		}, time.Now(), resyncLeaseTTL(e.resyncInterval(r)))
 		if err != nil {
 			return err
 		}
@@ -535,7 +535,7 @@ func (e *Engine) resync(ctx context.Context, r *registration) error {
 	cursor := ResourceKey{Kind: kind}
 	for {
 		if e.deps.Leases != nil {
-			renewed, ok, err := e.deps.Leases.RenewResourceLease(ctx, scanLease, time.Now(), e.resyncLeaseTTL())
+			renewed, ok, err := e.deps.Leases.RenewResourceLease(ctx, scanLease, time.Now(), resyncLeaseTTL(e.resyncInterval(r)))
 			if err != nil {
 				return err
 			}
@@ -582,13 +582,20 @@ func (e *Engine) holdResyncLease(kind ResourceKind, lease resource.Lease) {
 	e.resyncLeases[kind] = lease
 }
 
+func (e *Engine) resyncInterval(r *registration) time.Duration {
+	if r.cfg.ResyncInterval > 0 {
+		return r.cfg.ResyncInterval
+	}
+	return e.cfg.ResyncInterval
+}
+
 // resyncLeaseTTL keeps the scan lease until just after the holder's next
 // scan (interval plus a quarter, more than the ±10 % jitter), so scans stay
 // one per interval cluster-wide, and a crashed holder blocks the others for
 // at most that long. It was twice the interval with a 2-minute floor
 // (AUDIT/20 F20-08).
-func (e *Engine) resyncLeaseTTL() time.Duration {
-	ttl := e.cfg.ResyncInterval + e.cfg.ResyncInterval/4
+func resyncLeaseTTL(interval time.Duration) time.Duration {
+	ttl := interval + interval/4
 	if ttl < time.Second {
 		ttl = time.Second
 	}

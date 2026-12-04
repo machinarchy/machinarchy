@@ -164,7 +164,7 @@ func TestFactsRefreshOperationRunsAndStoresFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.start()
-	if err := refresher.Once(e.ctx); err != nil {
+	if _, err := refresher.Reconcile(e.ctx, controlmanager.ResourceKey{Kind: refresher.Kind(), WorkspaceID: 1, ID: "hosts"}); err != nil {
 		t.Fatal(err)
 	}
 	cmd := e.waitRequests(1)[0]

@@ -22,6 +22,9 @@ const (
 	// OperationFinished is published once, with the transition of an
 	// Operation to a final state.
 	OperationFinished = "machinarchy.operation.finished"
+	// ScheduleChanged is published when a schedule is created, changed,
+	// enabled or disabled.
+	ScheduleChanged = "machinarchy.schedule.changed"
 )
 
 type Subject struct {
@@ -100,6 +103,23 @@ func NewHostEvent(eventType string, workspaceID int, subject Subject, change str
 	return event, nil
 }
 
+// NewScheduleEvent builds a ScheduleChanged event.
+func NewScheduleEvent(workspaceID int, scheduleID resource.ID, revision uint64, now time.Time) (Envelope, error) {
+	id, err := resource.NewResourceID()
+	if err != nil {
+		return Envelope{}, err
+	}
+	data, err := json.Marshal(struct {
+		Revision uint64 `json:"revision"`
+	}{revision})
+	if err != nil {
+		return Envelope{}, err
+	}
+	event := Envelope{ID: id, Type: ScheduleChanged, SchemaVersion: 1, OccurredAt: now.UTC(), Producer: "machinarchy.persistence",
+		WorkspaceID: workspaceID, Subject: Subject{Kind: "schedule", ID: scheduleID, Generation: revision, Revision: revision}, Data: data}
+	return event, event.Validate()
+}
+
 func (e Envelope) Validate() error {
 	if e.ID.Validate() != nil || e.WorkspaceID <= 0 || e.Subject.ID.Validate() != nil ||
 		e.Subject.Generation == 0 || e.Subject.Revision == 0 || e.SchemaVersion == 0 || e.OccurredAt.IsZero() ||
@@ -125,6 +145,10 @@ func (e Envelope) Validate() error {
 		}
 	case OperationCreated:
 		if err := validateRevisionPayload(e, "operation", "operation"); err != nil {
+			return err
+		}
+	case ScheduleChanged:
+		if err := validateRevisionPayload(e, "schedule", "schedule"); err != nil {
 			return err
 		}
 	case OperationFinished:

@@ -934,10 +934,16 @@ controller's p95 queue wait stays above its bound for 10 minutes:
 | Controller | p95 queue wait bound |
 |---|---|
 | `host` | 60 s |
+| `schedule` | 30 s |
+| `facts-refresh`, `packages-refresh` | 60 s |
 
 ```promql
 histogram_quantile(0.95, sum by (le) (rate(machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host"}[10m]))) > 60
 ```
+
+The same query with another `controller` label and bound covers the others.
+`schedule` and the refreshes have one worker each and fixed settings; the
+table below is about `host`.
 
 What to change in the runtime configuration (all need a restart). The
 defaults need no change on a small fleet.
@@ -1166,9 +1172,10 @@ labels.
 
 ## Scheduled runs
 
-The Control Manager (or the monolith) looks for due schedules every 30 seconds,
-under a lease on PostgreSQL, and creates at most one Operation per scheduled
-time (ADR-073). Manage them with `machinarchy schedules`
+The Control Manager (or the monolith) runs each enabled schedule as its own
+controller step at its next firing time; a change to a schedule wakes it at
+once, and a scan every 30 seconds catches what was missed. It creates at most
+one Operation per scheduled time (ADR-073, ADR-074 §5). Manage them with `machinarchy schedules`
 ([CLI](cli/commands.md#schedules)).
 
 - **Give the Control Manager the same `MACHINARCHY_RUN_APPROVAL_*` settings as

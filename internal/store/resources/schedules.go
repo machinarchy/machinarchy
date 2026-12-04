@@ -12,6 +12,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/store/sqlx"
 )
 
@@ -58,6 +59,9 @@ func (s *Store) CreateSchedule(ctx context.Context, schedule *resource.Schedule)
 		return fmt.Errorf("insert schedule: %w", err)
 	}
 	if err := s.auditSchedule(ctx, tx, domain.AuditScheduleCreated, schedule); err != nil {
+		return err
+	}
+	if err := s.appendScheduleEvent(ctx, tx, schedule); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -170,6 +174,9 @@ func (s *Store) UpdateSchedule(ctx context.Context, schedule *resource.Schedule,
 	if err := s.auditSchedule(ctx, tx, action, schedule); err != nil {
 		return err
 	}
+	if err := s.appendScheduleEvent(ctx, tx, schedule); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 
@@ -213,6 +220,16 @@ func (s *Store) sealSchedule(ctx context.Context, schedule *resource.Schedule) (
 		return "", fmt.Errorf("encrypt schedule: %w", err)
 	}
 	return sealed, nil
+}
+
+// appendScheduleEvent wakes the Scheduler, so a written schedule is fired at
+// its new time without waiting for a resync.
+func (s *Store) appendScheduleEvent(ctx context.Context, tx *sql.Tx, schedule *resource.Schedule) error {
+	event, err := eventing.NewScheduleEvent(schedule.WorkspaceID, schedule.ID, schedule.Revision, schedule.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("construct schedule event: %w", err)
+	}
+	return InsertHostEvent(ctx, tx, s.bind, event)
 }
 
 // auditSchedule records the name, revision, principal and a checksum of the

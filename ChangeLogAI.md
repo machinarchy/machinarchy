@@ -1,5 +1,16 @@
 # ChangeLogAI
 
+## 2026-12-04 — Schedules and refreshes run as engine controllers (Phase 40.3)
+
+- **Changed:** the schedule sweep and the fact and package refresh loops are controllers of the one engine (ADR-074 §5): `schedule` (one key per enabled schedule, requeued for its next firing, at most 5 minutes ahead), `facts-refresh` and `packages-refresh` (one key per workspace with Hosts, stepped once a minute). Their own goroutines and leases (`schedule-firing`, `*-refresh`) are gone; the engine's per-key and resync leases replace them. They now appear in the per-controller metrics.
+- **Events:** creating, changing, enabling or disabling a schedule writes `machinarchy.schedule.changed` to the outbox in the same transaction, which wakes its controller.
+- **Resync:** a controller can set its own resync interval (`ControllerConfig.ResyncInterval`): 30 s for schedules, 1 minute for refreshes, so recovery stays close to the old sweeps.
+- **Metrics:** names unchanged; `*_failures_total` now counts failed steps (one schedule or one workspace), not failed sweeps.
+- **Deviation:** the refreshes requeue every minute, not once per refresh interval as ADR-074 §5 words it; the longer requeue would leave Hosts beyond the 200 per run waiting a whole interval.
+- **Upgrade note:** during a rolling upgrade, old replicas quarantine the new event and keep sweeping.
+- **Tests:** tests of the removed loops and sweep leases are rewritten as controller tests (owner approved); `ListDueSchedules` is replaced by `ListScheduleKeys`.
+- **Checks run:** `go build ./...`, `go vet ./...`, `gofmt -l`, `golangci-lint run` (0 issues), `go test -race -count=1 ./...` with PostgreSQL 15 required, and the HA scenarios (`MACHINARCHY_HA=1 go test ./test/ha/`), all passed. Not run: RabbitMQ tests (no `MACHINARCHY_TEST_AMQP_URL`), `govulncheck`, standalone `gosec`, smoke script.
+
 ## 2026-12-04 — Per-controller queues, wait metrics and `OperationFinished` (Phase 40.2)
 
 - **Changed:** each controller registered with the engine has its own bounded queue, workers, rate limit, step timeout and retry delays (`ControllerConfig`, range-checked at registration; at most 512 workers in total). Zero fields take the engine's settings, so the Host controller behaves as before. Startup resyncs run concurrently.

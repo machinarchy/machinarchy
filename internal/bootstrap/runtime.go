@@ -285,19 +285,14 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 	return runtime, nil
 }
 
-// newFactsRefresher builds the fact refresh. SQLite has no leases and needs
-// none: only one Control Manager can run on it.
+// newFactsRefresher builds the fact refresh controller.
 func newFactsRefresher(stores *store.Stores, interval time.Duration, agents, ssh bool, registerer prometheus.Registerer) (*controlmanager.FactsRefresher, error) {
 	due, ok := stores.Operations.(resource.FactsRefreshRepository)
 	if !ok {
 		return nil, errors.New("operation store does not support fact refresh")
 	}
-	leases := stores.ResourceLeases
-	if stores.Engine() == store.EngineSQLite {
-		leases = nil
-	}
 	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: due, Hosts: stores.ResourceHosts,
-		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Leases: leases, Agents: agents, SSH: ssh, Registerer: registerer, Logger: slog.Default()}, interval)
+		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Agents: agents, SSH: ssh, Registerer: registerer, Logger: slog.Default()}, interval)
 }
 
 // packagesDue adapts the inventory's due query to the refresher.
@@ -314,12 +309,8 @@ func newPackagesRefresher(stores *store.Stores, interval time.Duration, register
 	if !ok {
 		return nil, errors.New("operation store does not support package inventories")
 	}
-	leases := stores.ResourceLeases
-	if stores.Engine() == store.EngineSQLite {
-		leases = nil
-	}
 	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: packagesDue{packages}, Hosts: stores.ResourceHosts,
-		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Leases: leases, Agents: true, Packages: true,
+		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Agents: true, Packages: true,
 		Registerer: registerer, Logger: slog.Default()}, interval)
 }
 
@@ -460,13 +451,27 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if r.scheduler, err = r.newScheduler(); err != nil {
 		return nil, fmt.Errorf("construct scheduler: %w", err)
 	}
+	if err := engine.Register(r.scheduler, r.scheduler.Settings()); err != nil {
+		return nil, err
+	}
+	for _, refresher := range []*controlmanager.FactsRefresher{r.factsRefresher, r.packagesRefresher} {
+		if refresher == nil {
+			continue
+		}
+		if err := engine.Register(refresher, refresher.Settings()); err != nil {
+			return nil, err
+		}
+	}
 	return engine, nil
 }
 
 // newScheduler fires schedules through the same service, with the same
 // policies, as a submission to the API (ADR-073).
 func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
-	due, ok := r.stores.Operations.(resource.ScheduleFiringRepository)
+	schedules, ok := r.stores.Operations.(interface {
+		resource.ScheduleRepository
+		resource.ScheduleFiringRepository
+	})
 	if !ok {
 		return nil, errors.New("operation store does not support schedules")
 	}
@@ -479,13 +484,9 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
 	managed.SetRunApprovalPolicy(r.runApproval)
 	managed.UseScheduleIdentities(r.stores.Access)
-	leases := r.stores.ResourceLeases
-	if r.stores.Engine() == store.EngineSQLite {
-		leases = nil
-	}
 	slog.Info("scheduled runs use this approval policy", "min_targets", r.runApproval.MinTargets,
 		"programs", r.runApproval.Programs, "ttl", r.runApproval.TTL)
-	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Due: due, Firer: managed, Leases: leases,
+	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Schedules: schedules, Firer: managed,
 		Registerer: r.metrics, Logger: slog.Default()})
 }
 
