@@ -36,6 +36,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/sessionkey"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/store/postgres"
+	"github.com/machinarchy/machinarchy/internal/store/resources"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
 	httpserver "github.com/machinarchy/machinarchy/internal/transport/http"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
@@ -206,7 +208,13 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 		return nil, err
 	}
 	metrics := prometheus.NewRegistry()
-	gateway, agentKeys, err := newAgentGateway(ctx, cfg.AgentGateway, stores, secretService, metrics)
+	var listenAgentCommands func(context.Context, func(string))
+	if stores.Engine() == store.EnginePostgres {
+		listenAgentCommands = func(ctx context.Context, wake func(string)) {
+			postgres.Listen(ctx, cfg.Database.URL, resources.AgentCommandChannel, wake, slog.Default())
+		}
+	}
+	gateway, agentKeys, err := newAgentGateway(ctx, cfg.AgentGateway, stores, secretService, metrics, listenAgentCommands)
 	if err != nil {
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gateway failure", stores.Close()))
 	}

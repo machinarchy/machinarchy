@@ -21,30 +21,15 @@ import (
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
-// fakeAgents stands in for the agent gateway: it records what the relay
-// publishes and can refuse publishes to simulate an unavailable JetStream.
+// fakeAgents stands in for the agent gateway and its connected agents: it
+// takes due command rows as the gateway does (send recorded, then
+// acknowledged) and records what the agents received.
 type fakeAgents struct {
 	mu       sync.Mutex
 	lifetime time.Duration
-	failing  int  // publishes still to refuse
-	down     bool // refuse every publish
-	panics   int  // publishes that panic first (a gateway bug)
+	down     bool // no agent is connected
+	silent   bool // agents receive but never acknowledge
 	commands []agentv1.Command
-}
-
-func (f *fakeAgents) PublishCommand(_ context.Context, cmd agentv1.Command) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.panics > 0 {
-		f.panics--
-		panic("gateway bug")
-	}
-	if f.down || f.failing > 0 {
-		f.failing--
-		return errors.New("jetstream unavailable")
-	}
-	f.commands = append(f.commands, cmd)
-	return nil
 }
 
 func (f *fakeAgents) setDown(down bool) {
@@ -53,7 +38,67 @@ func (f *fakeAgents) setDown(down bool) {
 	f.down = down
 }
 
+func (f *fakeAgents) setSilent() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.silent = true
+}
+
 func (f *fakeAgents) CommandLifetime() time.Duration { return f.lifetime }
+
+func (f *fakeAgents) CountUndeliverable(resource.AgentCommandType) {}
+
+// deliver runs one pass over the queued rows.
+func (f *fakeAgents) deliver(ctx context.Context, rows resource.AgentDeliveryRepository) {
+	f.mu.Lock()
+	down, silent := f.down, f.silent
+	f.mu.Unlock()
+	if down {
+		return
+	}
+	due, err := rows.ListDueAgentCommands(ctx, time.Now().UTC(), 100)
+	if err != nil {
+		return
+	}
+	for _, c := range due {
+		command := agentv1.Command{ProtocolVersion: 1, Type: agentv1.CommandType(c.Type), CommandID: c.CommandID, AgentID: c.AgentID,
+			OperationID: c.AgentOperationID, IssuedAt: c.CreatedAt, ExpiresAt: c.ExpiresAt}
+		if c.Type == resource.AgentCommandRequest {
+			if current, err := rows.BindingCurrent(ctx, c); err != nil || !current {
+				continue
+			}
+			op, err := rows.GetOperation(ctx, c.WorkspaceID, c.OperationID)
+			if err != nil {
+				continue
+			}
+			command.Capability, command.Input = op.Spec.Task.Name, op.Spec.Task.Input
+			command.TimeoutMillis = int64(op.Spec.Task.TimeoutSeconds) * 1000
+		}
+		if send, err := rows.RecordAgentSend(ctx, c, time.Now().UTC()); err != nil || !send {
+			continue
+		}
+		if !silent && rows.MarkAgentCommandDelivered(ctx, c, time.Now().UTC()) != nil {
+			continue
+		}
+		f.mu.Lock()
+		f.commands = append(f.commands, command)
+		f.mu.Unlock()
+	}
+}
+
+// run delivers until the test ends.
+func (f *fakeAgents) run(t *testing.T, rows resource.AgentDeliveryRepository) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for ctx.Err() == nil {
+			f.deliver(ctx, rows)
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+}
 
 func (f *fakeAgents) published(kind agentv1.CommandType) []agentv1.Command {
 	f.mu.Lock()
@@ -128,7 +173,9 @@ func newCapabilityEnv(t *testing.T) *capabilityEnv {
 	if err := stores.ResourceProfiles.CreateAccessProfile(ctx, profile, revision); err != nil {
 		t.Fatal(err)
 	}
-	return &capabilityEnv{t: t, ctx: ctx, stores: stores, agents: &fakeAgents{lifetime: time.Minute}, bindings: fakeBindings{},
+	agents := &fakeAgents{lifetime: time.Minute}
+	agents.run(t, stores.Operations.(resource.AgentDeliveryRepository))
+	return &capabilityEnv{t: t, ctx: ctx, stores: stores, agents: agents, bindings: fakeBindings{},
 		grace: time.Minute, profile: profile, revision: revision}
 }
 
@@ -258,7 +305,6 @@ func TestCapabilityOperationRunsOnBoundAgents(t *testing.T) {
 	t.Parallel()
 	e := newCapabilityEnv(t)
 	web, db := e.host("web", "agent-web"), e.host("db", "agent-db")
-	e.agents.failing = 1 // the first publish is refused and retried
 	id := e.submit(30, web, db)
 	e.start()
 
@@ -338,7 +384,7 @@ func TestCapabilityOperationSurvivesControllerRestart(t *testing.T) {
 	if op.Status.State != resource.OperationSucceeded || targetStates(op)[resource.TargetSucceeded] != 2 {
 		t.Fatalf("after restart: %s, targets %v", op.Status.State, targetStates(op))
 	}
-	time.Sleep(300 * time.Millisecond) // one more relay tick
+	time.Sleep(300 * time.Millisecond) // one more dispatcher sweep
 	if got := len(e.agents.published(agentv1.CommandOperationRequest)); got != 2 {
 		t.Fatalf("the restart republished requests: %d", got)
 	}
@@ -382,8 +428,8 @@ func TestCapabilityResultStatusesMapToTargetStates(t *testing.T) {
 func TestCapabilityTargetWithoutResultBecomesLost(t *testing.T) {
 	t.Parallel()
 	e := newCapabilityEnv(t)
-	// The relay publishes a command only while it is valid, so the lifetime
-	// must outlast a slow first relay pass (a 2-core runner with the race
+	// A command is sent only while it is valid, so the lifetime must outlast
+	// a slow first delivery pass (a 2-core runner with the race
 	// detector missed 200 ms). The target becomes Lost at lifetime + timeout
 	// + grace, about 3 s here.
 	e.agents.lifetime = 2 * time.Second
@@ -402,7 +448,7 @@ func TestCapabilityCommandNeverPublishedFailsTheTarget(t *testing.T) {
 	t.Parallel()
 	e := newCapabilityEnv(t)
 	e.agents.lifetime = 500 * time.Millisecond
-	e.agents.down = true
+	e.agents.setDown(true)
 	web := e.host("web", "agent-web")
 	id := e.submit(30, web)
 	e.start()
@@ -474,15 +520,19 @@ func TestCapabilityTargetsThatCannotBeDispatchedFail(t *testing.T) {
 	}
 }
 
-// A panic in the relay (here, the gateway's publish) is isolated: the next
-// tick publishes the command.
-func TestCapabilityRelaySurvivesAPanic(t *testing.T) {
+// A command the agent received but never acknowledged may be running: its
+// target is Lost, not Failed (ADR-082 section 3).
+func TestCapabilityUnacknowledgedSentCommandBecomesLost(t *testing.T) {
+	t.Parallel()
 	e := newCapabilityEnv(t)
-	e.agents.panics = 2
-	host := e.host("web-1", "agent-1")
-	e.submit(60, host)
+	e.agents.lifetime = 2 * time.Second
+	e.agents.setSilent()
+	e.grace = 50 * time.Millisecond
+	web := e.host("web", "agent-web")
+	id := e.submit(1, web)
 	e.start()
-	if got := e.waitRequests(1); len(got) != 1 {
-		t.Fatalf("requests = %v", got)
+	e.waitRequests(1)
+	if got := target(e.waitTerminal(id), web); got.State != resource.TargetLost || errorClass(got) != "no_result" {
+		t.Fatalf("target %+v", got)
 	}
 }

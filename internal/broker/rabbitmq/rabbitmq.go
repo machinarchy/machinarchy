@@ -1,12 +1,7 @@
-// Package rabbitmq is a spike adapter of the agent gateway bus for RabbitMQ
-// (AMQP 0-9-1). It proves that broker.Broker is not NATS-shaped: the contract suite
-// (brokertest) runs against it. It is the only place that may import
-// rabbitmq/amqp091-go; a test enforces that. It is not wired into
-// bootstrap; see ChangeLogAI.md for the known gaps.
-//
-// Mapping: one durable classic queue per agent (default exchange, routing key
-// = queue name) holds commands; a topic exchange routes agent results, whose
-// routing key carries the agent identity, into one durable results queue.
+// Package rabbitmq is the RabbitMQ (AMQP 0-9-1) adapter of the agent gateway
+// broker, and the only place that may import rabbitmq/amqp091-go; a test
+// enforces that. One durable classic queue per agent (default exchange,
+// routing key = queue name) holds its messages.
 package rabbitmq
 
 import (
@@ -15,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -29,9 +23,6 @@ import (
 const (
 	defaultAckWait      = 30 * time.Second
 	defaultDedupeWindow = 15 * time.Minute
-	resultExchange      = "machinarchy.agent.results"
-	resultQueue         = "machinarchy.agent.results"
-	pollInterval        = 50 * time.Millisecond
 	reconnectDelay      = 2 * time.Second
 )
 
@@ -77,15 +68,6 @@ func CommandQueue(agentID string) (string, error) {
 	return "machinarchy.agent." + agentID + ".commands", nil
 }
 
-// ResultRoutingKey returns the routing key an agent's result is published with.
-func ResultRoutingKey(agentID string) (string, error) { return agentv1.ResultSubject(agentID) }
-
-// ResultExchange is the topic exchange results are published to.
-const ResultExchange = resultExchange
-
-// ResultQueue is the durable queue the controller consumes results from.
-const ResultQueue = resultQueue
-
 // New validates cfg.
 func New(cfg Config) (*Broker, error) {
 	if cfg.URL == "" {
@@ -116,11 +98,10 @@ func (b *Broker) dial() (*amqp.Connection, error) {
 	})
 }
 
-// Serve connects, declares the topology and delivers agent results to
-// h.Result until ctx ends. A lost connection is re-established; only the first
-// connection failing is an error.
-func (b *Broker) Serve(ctx context.Context, h broker.Handlers) error {
-	err := b.session(ctx, h)
+// Serve connects and stays connected until ctx ends. A lost connection is
+// re-established; only the first connection failing is an error.
+func (b *Broker) Serve(ctx context.Context) error {
+	err := b.session(ctx)
 	for err == nil && ctx.Err() == nil {
 		b.logger.Warn("agent gateway lost RabbitMQ, reconnecting")
 		select {
@@ -128,7 +109,7 @@ func (b *Broker) Serve(ctx context.Context, h broker.Handlers) error {
 		case <-time.After(reconnectDelay):
 		}
 		if ctx.Err() == nil {
-			if err = b.session(ctx, h); err != nil {
+			if err = b.session(ctx); err != nil {
 				b.logger.Warn("agent gateway reconnect to RabbitMQ failed", "error", err)
 				err = nil
 			}
@@ -139,7 +120,7 @@ func (b *Broker) Serve(ctx context.Context, h broker.Handlers) error {
 
 // session runs one connection until it drops or ctx ends (nil); a setup
 // failure is returned.
-func (b *Broker) session(ctx context.Context, h broker.Handlers) error {
+func (b *Broker) session(ctx context.Context) error {
 	conn, err := b.dial()
 	if err != nil {
 		return fmt.Errorf("connect agent gateway to RabbitMQ: %w", err)
@@ -151,20 +132,6 @@ func (b *Broker) session(ctx context.Context, h broker.Handlers) error {
 	}
 	if err := pub.Confirm(false); err != nil {
 		return fmt.Errorf("enable publisher confirms: %w", err)
-	}
-	consume, err := conn.Channel()
-	if err != nil {
-		return fmt.Errorf("open result channel: %w", err)
-	}
-	if err := declareResults(consume); err != nil {
-		return err
-	}
-	if err := consume.Qos(16, 0, false); err != nil {
-		return fmt.Errorf("set result prefetch: %w", err)
-	}
-	results, err := consume.Consume(resultQueue, "", false, false, false, false, nil)
-	if err != nil {
-		return fmt.Errorf("consume results: %w", err)
 	}
 
 	b.mu.Lock()
@@ -184,40 +151,10 @@ func (b *Broker) session(ctx context.Context, h broker.Handlers) error {
 		b.mu.Unlock()
 	}()
 
-	for {
-		select {
-		case <-ctx.Done():
-			return nil
-		case cause := <-closed: // the reconnect loop handles a dropped connection
-			b.logger.Warn("RabbitMQ connection closed", "cause", cause)
-			return nil
-		case msg, ok := <-results:
-			if !ok {
-				return nil
-			}
-			agentID, valid := agentIDFromRoutingKey(msg.RoutingKey)
-			if valid && h.Result != nil {
-				h.Result(context.Background(), agentID, msg.Body)
-			}
-			if !valid {
-				b.logger.Warn("dropped result with an unexpected routing key")
-			}
-			if err := msg.Ack(false); err != nil {
-				b.logger.Warn("acknowledge agent result", "error", err)
-			}
-		}
-	}
-}
-
-func declareResults(ch *amqp.Channel) error {
-	if err := ch.ExchangeDeclare(resultExchange, "topic", true, false, false, false, nil); err != nil {
-		return fmt.Errorf("declare result exchange: %w", err)
-	}
-	if _, err := ch.QueueDeclare(resultQueue, true, false, false, false, nil); err != nil {
-		return fmt.Errorf("declare result queue: %w", err)
-	}
-	if err := ch.QueueBind(resultQueue, agentv1.SubjectRoot+".agent.#", resultExchange, false, nil); err != nil {
-		return fmt.Errorf("bind result queue: %w", err)
+	select {
+	case <-ctx.Done():
+	case cause := <-closed: // the reconnect loop handles a dropped connection
+		b.logger.Warn("RabbitMQ connection closed", "cause", cause)
 	}
 	return nil
 }
@@ -246,7 +183,9 @@ func (b *Broker) EnsureAgent(_ context.Context, agentID string) error {
 		return err
 	}
 	defer func() { _ = ch.Close() }()
-	if _, err := ch.QueueDeclare(name, true, false, false, false, nil); err != nil {
+	// A single active consumer, with prefetch 1, keeps one command in flight
+	// per agent across every controller, so the next cannot overtake it.
+	if _, err := ch.QueueDeclare(name, true, false, false, false, amqp.Table{"x-single-active-consumer": true}); err != nil {
 		return fmt.Errorf("declare command queue: %w", err)
 	}
 	b.ensured.Store(agentID, struct{}{})
@@ -305,9 +244,9 @@ func (b *Broker) Publish(ctx context.Context, agentID, msgID string, payload []b
 	return nil
 }
 
-// Next returns the agent's next command, polling the queue for up to wait.
-// Each delivery lives on its own channel: acknowledging or rejecting it
-// closes the channel, and so does AckWait, which makes the broker return an
+// Next returns the agent's next command, waiting up to wait for it. Each
+// delivery has its own channel and consumer: acknowledging or rejecting it
+// closes them, and so does AckWait, which makes the broker return an
 // unacknowledged command to the queue.
 func (b *Broker) Next(ctx context.Context, agentID string, wait time.Duration) (broker.Delivery, bool, error) {
 	name, err := CommandQueue(agentID)
@@ -322,26 +261,29 @@ func (b *Broker) Next(ctx context.Context, agentID string, wait time.Duration) (
 	if err != nil {
 		return broker.Delivery{}, false, err
 	}
-	deadline := time.Now().Add(wait)
-	for {
-		msg, ok, err := ch.Get(name, false)
-		if err != nil {
-			_ = ch.Close()
-			return broker.Delivery{}, false, err
+	fail := func(err error) (broker.Delivery, bool, error) {
+		_ = ch.Close() // returns a command received but not handed out
+		return broker.Delivery{}, false, err
+	}
+	if err := ch.Qos(1, 0, false); err != nil {
+		return fail(err)
+	}
+	messages, err := ch.ConsumeWithContext(ctx, name, "", false, false, false, false, nil)
+	if err != nil {
+		return fail(err)
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case msg, ok := <-messages:
+		if !ok {
+			return fail(broker.ErrUnavailable)
 		}
-		if ok {
-			return b.delivery(ch, msg), true, nil
-		}
-		if !time.Now().Before(deadline) {
-			_ = ch.Close()
-			return broker.Delivery{}, false, nil
-		}
-		select {
-		case <-ctx.Done():
-			_ = ch.Close()
-			return broker.Delivery{}, false, ctx.Err()
-		case <-time.After(pollInterval):
-		}
+		return b.delivery(ch, msg), true, nil
+	case <-timer.C:
+		return fail(nil)
+	case <-ctx.Done():
+		return fail(ctx.Err())
 	}
 }
 
@@ -364,17 +306,4 @@ func (b *Broker) delivery(ch *amqp.Channel, msg amqp.Delivery) broker.Delivery {
 		Ack:     settle("ack", func() error { return msg.Ack(false) }),
 		Nack:    settle("nack", func() error { return msg.Nack(false, true) }),
 	}
-}
-
-// agentIDFromRoutingKey extracts the agent ID from a result routing key.
-func agentIDFromRoutingKey(key string) (string, bool) {
-	const prefix, suffix = agentv1.SubjectRoot + ".agent.", ".result"
-	if !strings.HasPrefix(key, prefix) || !strings.HasSuffix(key, suffix) {
-		return "", false
-	}
-	id := strings.TrimSuffix(strings.TrimPrefix(key, prefix), suffix)
-	if expected, err := agentv1.ResultSubject(id); err != nil || expected != key {
-		return "", false
-	}
-	return id, true
 }

@@ -78,15 +78,18 @@ func TestBrokerConfigValidate(t *testing.T) {
 	rabbit := func(url string) BrokerConfig {
 		return BrokerConfig{Engine: BrokerRabbitMQ, RabbitMQ: RabbitMQConfig{URL: url}}
 	}
+	withCreds := func(c BrokerConfig) BrokerConfig { c.NATS.CredentialsFile = "controller.creds"; return c }
+	clientCert := nats("tls://n:4222", "")
+	clientCert.NATS.CertFile, clientCert.NATS.KeyFile = "c.pem", "k.pem"
 	halfPair := nats("tls://n:4222", "")
 	halfPair.NATS.CertFile = "c.pem"
 	checkValidate(t, "broker", map[string]result{
 		"none":                 {BrokerConfig{}.Validate(Production), ""},
-		"memory development":   {BrokerConfig{Engine: BrokerMemory}.Validate(Development), ""},
-		"memory production":    {BrokerConfig{Engine: BrokerMemory}.Validate(Production), "development and tests only"},
-		"unknown":              {BrokerConfig{Engine: "kafka"}.Validate(Development), "must be 'nats'"},
-		"nats tls":             {nats("tls://n:4222", "").Validate(Production), ""},
-		"nats plain with ca":   {nats("nats://n:4222", "ca.pem").Validate(Production), ""},
+		"unknown":              {BrokerConfig{Engine: "kafka"}.Validate(Development), "must be empty"},
+		"nats tls":             {withCreds(nats("tls://n:4222", "")).Validate(Production), ""},
+		"nats plain with ca":   {withCreds(nats("nats://n:4222", "ca.pem")).Validate(Production), ""},
+		"nats client cert":     {clientCert.Validate(Production), ""},
+		"nats anonymous":       {nats("tls://n:4222", "").Validate(Production), "controller's own NATS credential"},
 		"nats plain in prod":   {nats("nats://n:4222", "").Validate(Production), "production requires TLS"},
 		"nats plain in dev":    {nats("nats://n:4222", "").Validate(Development), ""},
 		"nats scheme":          {nats("http://n", "").Validate(Development), "nats:// or tls://"},
@@ -101,13 +104,12 @@ func TestBrokerConfigValidate(t *testing.T) {
 
 func TestAgentGatewayConfigValidate(t *testing.T) {
 	base := func() AgentGatewayConfig {
-		return AgentGatewayConfig{Broker: BrokerConfig{Engine: BrokerMemory}}.WithDefaults()
+		return AgentGatewayConfig{On: true}.WithDefaults()
 	}
 	with := func(f func(*AgentGatewayConfig)) AgentGatewayConfig { c := base(); f(&c); return c }
 	natsProd := func(f func(*AgentGatewayConfig)) AgentGatewayConfig {
 		c := base()
-		c.Broker = BrokerConfig{Engine: BrokerNATS, NATS: NATSConfig{URL: "tls://n:4222", Account: "A", AccountSigningKey: []byte("seed")}}
-		c.AgentJWTTTL = time.Hour
+		c.Broker = BrokerConfig{Engine: BrokerNATS, NATS: NATSConfig{URL: "tls://n:4222", CredentialsFile: "controller.creds"}}
 		f(&c)
 		return c
 	}
@@ -115,7 +117,7 @@ func TestAgentGatewayConfigValidate(t *testing.T) {
 	checkValidate(t, "gateway", map[string]result{
 		"disabled":             {AgentGatewayConfig{}.Validate(Production), ""},
 		"defaults":             {base().Validate(Development), ""},
-		"broker error":         {AgentGatewayConfig{Broker: BrokerConfig{Engine: BrokerMemory}}.Validate(Production), "development and tests only"},
+		"broker error":         {AgentGatewayConfig{On: true, Broker: BrokerConfig{Engine: "kafka"}}.Validate(Production), "must be empty"},
 		"heartbeat too short":  {with(func(c *AgentGatewayConfig) { c.Heartbeat = time.Second }).Validate(Development), "HEARTBEAT"},
 		"heartbeat above half": {with(func(c *AgentGatewayConfig) { c.Heartbeat = 40 * time.Second }).Validate(Development), "HEARTBEAT"},
 		"shared token dev":     {with(func(c *AgentGatewayConfig) { c.EnrollmentToken = token }).Validate(Development), ""},
@@ -125,16 +127,8 @@ func TestAgentGatewayConfigValidate(t *testing.T) {
 			c.GRPCCertFile = "c"
 			c.GRPCKeyFile = "k"
 		}).Validate(Production), "development only"},
-		"short token":             {with(func(c *AgentGatewayConfig) { c.EnrollmentToken = "short" }).Validate(Development), "32 to 256"},
-		"token whitespace":        {with(func(c *AgentGatewayConfig) { c.EnrollmentToken = token[:31] + " " }).Validate(Development), "32 to 256"},
-		"nats without issuer":     {natsProd(func(c *AgentGatewayConfig) { c.Broker.NATS.AccountSigningKey = nil }).Validate(Production), "per-agent NATS credentials"},
-		"nats without issuer dev": {natsProd(func(c *AgentGatewayConfig) { c.Broker.NATS.AccountSigningKey = nil }).Validate(Development), ""},
-		"jwt ttl short":           {natsProd(func(c *AgentGatewayConfig) { c.AgentJWTTTL = time.Minute }).Validate(Development), "AGENT_JWT_TTL"},
-		"jwt ttl vs heartbeat": {natsProd(func(c *AgentGatewayConfig) {
-			c.AgentJWTTTL = 5 * time.Minute
-			c.Heartbeat = 3 * time.Minute
-			c.LeaseTTL = 10 * time.Minute
-		}).Validate(Development), "AGENT_JWT_TTL"},
+		"short token":                      {with(func(c *AgentGatewayConfig) { c.EnrollmentToken = "short" }).Validate(Development), "32 to 256"},
+		"token whitespace":                 {with(func(c *AgentGatewayConfig) { c.EnrollmentToken = token[:31] + " " }).Validate(Development), "32 to 256"},
 		"grpc without tls prod":            {natsProd(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443" }).Validate(Production), "TLS on the agent gRPC"},
 		"grpc half pair":                   {with(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443"; c.GRPCCertFile = "c" }).Validate(Development), "set together"},
 		"client cert required without TLS": {with(func(c *AgentGatewayConfig) { c.GRPCAddr = ":8443"; c.GRPCClientCert = ClientCertRequired }).Validate(Development), "_CLIENT_CERT=required needs"},

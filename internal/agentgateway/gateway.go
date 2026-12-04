@@ -16,14 +16,16 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/broker"
+	"github.com/machinarchy/machinarchy/internal/delivery"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // Config configures the gateway.
 type Config struct {
-	// Broker is the controller-internal command and result broker (ADR-059).
-	Broker broker.Broker
+	// Delivery says which queued command to send an agent next (ADR-082).
+	Delivery delivery.Delivery
+	// Commands is the store of the command rows.
+	Commands resource.AgentDeliveryRepository
 	// Signer signs everything the gateway sends: a local Ed25519 key or a
 	// key held by a KMS provider (Phase 16 / K-phases). Agents pin its public
 	// key.
@@ -47,22 +49,23 @@ const (
 	DefaultCommandLifetime = 5 * time.Minute
 )
 
-// ErrUnavailable reports that the gateway is not connected or not running.
-var ErrUnavailable = broker.ErrUnavailable
+// ErrUnavailable reports that commands cannot be delivered.
+var ErrUnavailable = delivery.ErrUnavailable
 
-// Gateway serves registration, lease renewal and results, and sends commands.
+// Gateway serves registration, lease renewal and results, and delivers
+// commands to agents.
 type Gateway struct {
 	cfg     Config
 	store   resource.AgentStore
 	logger  *slog.Logger
 	metrics *gatewayMetrics
 
-	broker broker.Broker
+	replica string
 
 	results atomic.Pointer[ResultHandler]
 }
 
-// ResultHandler persists an agent's result (ADR-057). The gateway sends
+// ResultHandler persists an agent's result (ADR-057). The gateway queues
 // result.ack for a terminal result only after it returns nil, so a result
 // that could not be stored is republished by the agent and none is lost.
 type ResultHandler func(ctx context.Context, result agentv1.Result) error
@@ -77,6 +80,7 @@ type gatewayMetrics struct {
 	results       *prometheus.CounterVec
 	commands      *prometheus.CounterVec
 	clientCerts   *prometheus.CounterVec
+	delivery      deliveryMetrics
 }
 
 // snapshotSigner is a Signer whose key can change (agentkeys.Manager):
@@ -95,8 +99,8 @@ func (g *Gateway) signer() crypto.Signer {
 
 // New validates cfg and creates a Gateway; Start connects it.
 func New(store resource.AgentStore, cfg Config) (*Gateway, error) {
-	if store == nil || cfg.Broker == nil || cfg.Signer == nil {
-		return nil, errors.New("agent gateway requires a store, a broker and an Ed25519 signer")
+	if store == nil || cfg.Delivery == nil || cfg.Commands == nil || cfg.Signer == nil {
+		return nil, errors.New("agent gateway requires a store, a command store, a delivery engine and an Ed25519 signer")
 	}
 	if public, ok := cfg.Signer.Public().(ed25519.PublicKey); !ok || len(public) != ed25519.PublicKeySize {
 		return nil, errors.New("the agent gateway signer must hold an Ed25519 key")
@@ -119,20 +123,19 @@ func New(store resource.AgentStore, cfg Config) (*Gateway, error) {
 	if cfg.ConnectTimeout <= 0 {
 		cfg.ConnectTimeout = 5 * time.Second
 	}
-	if issuer, ok := cfg.Broker.(broker.CredentialIssuer); ok {
-		if err := issuer.ValidateHeartbeat(cfg.Heartbeat); err != nil {
-			return nil, err
-		}
-	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	g := &Gateway{cfg: cfg, store: store, broker: cfg.Broker, logger: cfg.Logger.With("component", "agent-gateway"),
-		metrics: newMetrics(cfg.Registerer)}
+	replica, err := randomID("cm-")
+	if err != nil {
+		return nil, err
+	}
+	g := &Gateway{cfg: cfg, store: store, replica: replica, logger: cfg.Logger.With("component", "agent-gateway"),
+		metrics: newMetrics(cfg.Registerer, cfg.Delivery.Name())}
 	return g, nil
 }
 
-func newMetrics(registerer prometheus.Registerer) *gatewayMetrics {
+func newMetrics(registerer prometheus.Registerer, engine string) *gatewayMetrics {
 	m := &gatewayMetrics{
 		registrations: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
 			Name: "registrations_total", Help: "Agent registration requests by outcome."}, []string{"outcome"}),
@@ -141,12 +144,14 @@ func newMetrics(registerer prometheus.Registerer) *gatewayMetrics {
 		results: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
 			Name: "results_total", Help: "Verified agent results by status."}, []string{"status"}),
 		commands: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
-			Name: "commands_total", Help: "Commands published to agents by type and outcome."}, []string{"type", "outcome"}),
+			Name: "commands_total", Help: "Commands sent to agent streams by type and outcome."}, []string{"type", "outcome"}),
 		clientCerts: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
 			Name: "client_certificates_total", Help: "Verified agent calls by method and client certificate outcome."}, []string{"method", "outcome"}),
+		delivery: newDeliveryMetrics(engine),
 	}
 	if registerer != nil {
-		for _, c := range []prometheus.Collector{m.registrations, m.renewals, m.results, m.commands, m.clientCerts} {
+		collectors := []prometheus.Collector{m.registrations, m.renewals, m.results, m.commands, m.clientCerts}
+		for _, c := range append(collectors, m.delivery.collectors()...) {
 			if err := registerer.Register(c); err != nil {
 				var already prometheus.AlreadyRegisteredError
 				if !errors.As(err, &already) {
@@ -156,33 +161,6 @@ func newMetrics(registerer prometheus.Registerer) *gatewayMetrics {
 		}
 	}
 	return m
-}
-
-// Start serves registration, renewal and results over the broker until ctx
-// ends.
-func (g *Gateway) Start(ctx context.Context) error {
-	// Broker calls carry no TLS client certificate; the client certificate
-	// setting applies to the gRPC listener only.
-	// The only error is a refused certificate, which cannot happen here.
-	answer := func(out []byte, _ error) []byte { return out }
-	return g.broker.Serve(ctx, broker.Handlers{
-		Register: func(ctx context.Context, data []byte) []byte {
-			return answer(g.handleRegister(ctx, data, ClientCert{}))
-		},
-		Renew:  func(ctx context.Context, data []byte) []byte { return answer(g.handleRenew(ctx, data, ClientCert{})) },
-		Result: g.handleResult,
-	})
-}
-
-// ReadinessName names the gateway's readiness check.
-func (g *Gateway) ReadinessName() string { return "agent-gateway" }
-
-// CheckReadiness reports whether the broker is serving.
-func (g *Gateway) CheckReadiness(context.Context) error {
-	if !g.broker.Ready() {
-		return ErrUnavailable
-	}
-	return nil
 }
 
 // seal signs body for an agent; nil means the message could not be sealed.
@@ -249,9 +227,6 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert
 				err = g.provision(agent.ID)
 				response.AgentID, response.HostID = agent.ID, agent.ID
 			}
-			if err == nil {
-				response.NATSUserJWT, err = g.brokerCredential(ed25519.PublicKey(request.AgentPublicKey), agent.ID, now)
-			}
 		}
 	}
 	// Both refusals look the same to the agent, so a client cannot tell a
@@ -259,7 +234,7 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert
 	refuse := func(outcome, message string) []byte {
 		g.metrics.registrations.WithLabelValues(outcome).Inc()
 		g.logger.Warn(message, "hostname", request.Hostname)
-		response.AgentID, response.HostID, response.NATSUserJWT = "", "", ""
+		response.AgentID, response.HostID = "", ""
 		response.Error = &agentv1.Error{Code: agentv1.ErrorEnrollmentRejected}
 		return g.seal(agentv1.KindRegisterResponse, response)
 	}
@@ -272,7 +247,7 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert
 	if err != nil {
 		g.metrics.registrations.WithLabelValues("error").Inc()
 		g.logger.Error("agent registration failed", "hostname", request.Hostname, "error", err)
-		response.AgentID, response.HostID, response.NATSUserJWT = "", "", ""
+		response.AgentID, response.HostID = "", ""
 		response.Error = &agentv1.Error{Code: agentv1.ErrorUnavailable, Retryable: true}
 		return g.seal(agentv1.KindRegisterResponse, response), nil
 	}
@@ -282,21 +257,11 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert
 	return g.seal(agentv1.KindRegisterResponse, response), nil
 }
 
-// brokerCredential returns the agent's broker credential (carried in the
-// NATSUserJWT wire field), or "" when the broker issues none.
-func (g *Gateway) brokerCredential(agentKey ed25519.PublicKey, agentID string, now time.Time) (string, error) {
-	issuer, ok := g.cfg.Broker.(broker.CredentialIssuer)
-	if !ok {
-		return "", nil
-	}
-	return issuer.IssueAgentCredential(agentKey, agentID, now)
-}
-
-// provision creates the agent's durable command queue (M-6).
+// provision prepares delivery for the agent (M-6).
 func (g *Gateway) provision(agentID string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), g.cfg.ConnectTimeout)
 	defer cancel()
-	return g.broker.EnsureAgent(ctx, agentID)
+	return g.cfg.Delivery.Provision(ctx, agentID)
 }
 
 // keyFor returns a live agent's public key for signature checks.
@@ -332,11 +297,6 @@ func (g *Gateway) handleRenew(_ context.Context, data []byte, cert ClientCert) (
 	if err == nil {
 		err = g.store.RenewAgentLease(context.Background(), request.AgentID, lease.LeaseID, lease.ExpiresAt, now, cert.Presented)
 	}
-	if err == nil {
-		// A fresh credential on every renewal: revocation stops renewals, so a
-		// revoked agent keeps its broker access only until this JWT expires.
-		response.NATSUserJWT, err = g.brokerCredential(agentKey, request.AgentID, now)
-	}
 	switch {
 	case err == nil:
 		response.Lease = lease
@@ -349,7 +309,6 @@ func (g *Gateway) handleRenew(_ context.Context, data []byte, cert ClientCert) (
 		g.metrics.renewals.WithLabelValues("unknown").Inc()
 	default:
 		g.logger.Error("agent lease renewal failed", "agent_id", request.AgentID, "error", err)
-		response.NATSUserJWT = ""
 		response.Error = &agentv1.Error{Code: agentv1.ErrorUnavailable, Retryable: true}
 		g.metrics.renewals.WithLabelValues("error").Inc()
 	}
@@ -366,21 +325,8 @@ func (g *Gateway) keyForRenewal(agentID string) (ed25519.PublicKey, bool) {
 	return agent.PublicKey, true
 }
 
-func (g *Gateway) handleResult(_ context.Context, subjectAgentID string, data []byte) {
-	g.processResult(subjectAgentID, data)
-}
-
-func (g *Gateway) processResult(subjectAgentID string, data []byte) {
-	var result agentv1.Result
-	if err := agentv1.OpenFromAgent(agentv1.KindResult, data, agentv1.MaxResultMessageBytes, g.keyFor, &result); err != nil {
-		g.metrics.results.WithLabelValues("invalid").Inc()
-		return
-	}
-	// The transport-authenticated agent must match the signer, so one agent cannot report for another.
-	if subjectAgentID != result.AgentID {
-		g.metrics.results.WithLabelValues("invalid").Inc()
-		return
-	}
+// processResult stores a result ReceiveResult has verified.
+func (g *Gateway) processResult(result agentv1.Result) {
 	g.metrics.results.WithLabelValues(string(result.Status)).Inc()
 	handler := g.results.Load()
 	if handler == nil {
@@ -395,51 +341,26 @@ func (g *Gateway) processResult(subjectAgentID string, data []byte) {
 		return
 	}
 	if result.Status.Terminal() {
-		if err := g.send(ctx, result.AgentID, agentv1.Command{Type: agentv1.CommandResultAck, OperationID: result.OperationID}); err != nil {
+		if err := g.queueResultAck(ctx, result.AgentID, result.OperationID); err != nil {
 			g.logger.Warn("acknowledge agent result", "agent_id", result.AgentID, "operation_id", result.OperationID, "error", err)
 		}
 	}
 }
 
-func (g *Gateway) send(ctx context.Context, agentID string, cmd agentv1.Command) error {
-	if !g.broker.Ready() {
-		return ErrUnavailable
-	}
+// queueResultAck records the acknowledgement of a stored terminal result; it
+// reaches the agent over whichever replica holds its stream.
+func (g *Gateway) queueResultAck(ctx context.Context, agentID, agentOperationID string) error {
 	now := time.Now().UTC()
 	id, err := randomID("cmd-")
 	if err != nil {
 		return err
 	}
-	cmd.CommandID, cmd.AgentID = id, agentID
-	cmd.IssuedAt, cmd.ExpiresAt = now, now.Add(g.cfg.CommandLifetime)
-	return g.PublishCommand(ctx, cmd)
+	return g.cfg.Commands.AddResultAck(ctx, resource.AgentCommand{CommandID: id, AgentID: agentID, AgentOperationID: agentOperationID,
+		Type: resource.AgentCommandResultAck, CreatedAt: now, ExpiresAt: now.Add(g.cfg.CommandLifetime)})
 }
 
 // CommandLifetime is how long an agent accepts a command after issue.
 func (g *Gateway) CommandLifetime() time.Duration { return g.cfg.CommandLifetime }
-
-// PublishCommand signs cmd as given (command ID, agent, issue and expiry
-// times set by the caller) and publishes it to the agent's queue with
-// the command ID as the message ID. It returns once the broker has stored it,
-// and publishing the same command again within the broker's duplicate window
-// is ignored (ADR-057, M-7).
-func (g *Gateway) PublishCommand(ctx context.Context, cmd agentv1.Command) error {
-	if !g.broker.Ready() {
-		return ErrUnavailable
-	}
-	cmd.ProtocolVersion = agentv1.ProtocolVersion
-	payload, err := agentv1.SealWith(g.signer(), agentv1.KindCommand, &cmd)
-	if err != nil {
-		return err
-	}
-	err = g.broker.Publish(ctx, cmd.AgentID, cmd.CommandID, payload)
-	outcome := "published"
-	if err != nil {
-		outcome = "error"
-	}
-	g.metrics.commands.WithLabelValues(string(cmd.Type), outcome).Inc()
-	return err
-}
 
 // Agents lists enrolled agents.
 func (g *Gateway) Agents(ctx context.Context) ([]resource.Agent, error) {

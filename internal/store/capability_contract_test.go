@@ -152,56 +152,7 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 		t.Fatalf("stored capability Operation = %+v, %v", stored, err)
 	}
 
-	// The relay: due, retried with backoff, published once.
-	due, err := capabilities.ListDueAgentCommands(ctx, now, 10)
-	if err != nil || len(due) != 1 || due[0].CommandID != "cmd-aaaa" || due[0].State != resource.AgentCommandPending {
-		t.Fatalf("due commands = %+v, %v", due, err)
-	}
-	if err := capabilities.RetryAgentCommand(ctx, "cmd-aaaa", now.Add(time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	if due, _ := capabilities.ListDueAgentCommands(ctx, now, 10); len(due) != 0 {
-		t.Fatalf("a command due later was listed now: %+v", due)
-	}
-	if err := capabilities.MarkAgentCommandPublished(ctx, "cmd-aaaa", now); err != nil {
-		t.Fatal(err)
-	}
-	if err := capabilities.MarkAgentCommandPublished(ctx, "cmd-aaaa", now); !errors.Is(err, resource.ErrAgentCommandNotFound) {
-		t.Fatalf("second publish mark = %v", err)
-	}
-	if due, _ := capabilities.ListDueAgentCommands(ctx, now.Add(time.Hour), 10); len(due) != 0 {
-		t.Fatalf("a published command is still due: %+v", due)
-	}
-
-	// Results find their command; overdue targets are listed.
-	request, err := capabilities.GetAgentRequest(ctx, "op-aaaa")
-	if err != nil || request.AgentID != replacement.ID || request.HostID != hosts[0].Metadata.ID || request.Attempts != 2 {
-		t.Fatalf("agent request = %+v, %v", request, err)
-	}
-	if _, err := capabilities.GetAgentRequest(ctx, "op-unknown"); !errors.Is(err, resource.ErrAgentCommandNotFound) {
-		t.Fatalf("unknown agent operation = %v", err)
-	}
-	if overdue, _ := capabilities.ListOverdueCapabilityTargets(ctx, now.Add(5*time.Minute), 10); len(overdue) != 0 {
-		t.Fatalf("overdue before the due time: %+v", overdue)
-	}
-	if overdue, err := capabilities.ListOverdueCapabilityTargets(ctx, now.Add(11*time.Minute), 10); err != nil || len(overdue) != 1 {
-		t.Fatalf("overdue after the due time: %+v, %v", overdue, err)
-	}
-
-	// Cancel adds one cancel command per running dispatched target, once.
-	if n, err := capabilities.AddCancelCommands(ctx, ws, op.ID, now, 5*time.Minute); err != nil || n != 1 {
-		t.Fatalf("cancel commands = %d, %v", n, err)
-	}
-	if n, _ := capabilities.AddCancelCommands(ctx, ws, op.ID, now, 5*time.Minute); n != 0 {
-		t.Fatalf("cancel commands added again: %d", n)
-	}
-	due, _ = capabilities.ListDueAgentCommands(ctx, now, 10)
-	if len(due) != 1 || due[0].Type != resource.AgentCommandCancel || due[0].AgentOperationID != "op-aaaa" {
-		t.Fatalf("cancel command = %+v", due)
-	}
-	if err := capabilities.ExpireAgentCommand(ctx, due[0].CommandID); err != nil {
-		t.Fatal(err)
-	}
+	testAgentQueue(t, capabilities, command)
 
 	// The target's result, once stored, ends it: no longer overdue.
 	if err := f.stores.Operations.UpdateOperationTarget(ctx, ws, op.ID, hosts[0].Metadata.ID, resource.TargetSucceeded,
@@ -213,6 +164,239 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 	}
 
 	testBindingEpoch(t, f, capabilities, command, enrol(hosts[1], 4, "req-4"), hosts[1], enrol)
+}
+
+// testAgentQueue checks the command queue of one agent (ADR-082) on request, a
+// dispatched command: order, claims, the send cap, settling, acknowledgements.
+// It leaves the request undeliverable and the cancel delivered.
+func testAgentQueue(t *testing.T, capabilities resource.CapabilityRepository, request resource.AgentCommand) {
+	t.Helper()
+	ctx := context.Background()
+	rows := capabilities.(resource.AgentDeliveryRepository)
+	agentID, now := request.AgentID, request.CreatedAt
+	var woken []string
+	rows.OnAgentCommandQueued(func(id string) { woken = append(woken, id) })
+	defer rows.OnAgentCommandQueued(func(string) {})
+
+	// Cancel adds one cancel command per running dispatched target, once, and
+	// never ahead of its request, even from a clock that runs behind.
+	behind := now.Add(-time.Minute)
+	if n, err := capabilities.AddCancelCommands(ctx, request.WorkspaceID, request.OperationID, behind, 5*time.Minute); err != nil || n != 1 {
+		t.Fatalf("cancel commands = %d, %v", n, err)
+	}
+	if n, _ := capabilities.AddCancelCommands(ctx, request.WorkspaceID, request.OperationID, behind, 5*time.Minute); n != 0 {
+		t.Fatalf("cancel commands added again: %d", n)
+	}
+	if len(woken) != 1 || woken[0] != agentID {
+		t.Fatalf("queued notifications = %v, want one for the agent", woken)
+	}
+	due, err := rows.ListDueAgentCommands(ctx, now, 10)
+	if err != nil || len(due) != 2 || due[0].CommandID != request.CommandID || due[1].Type != resource.AgentCommandCancel ||
+		due[1].AgentOperationID != request.AgentOperationID {
+		t.Fatalf("due commands = %+v, %v; want the request, then its cancel", due, err)
+	}
+	head, cancel := due[0], due[1]
+
+	// A head waiting for a retry holds back the rest.
+	if err := rows.RetryAgentCommand(ctx, head, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if due, _ := rows.ListDueAgentCommands(ctx, now, 10); len(due) != 0 {
+		t.Fatalf("listed past a head that is due later: %+v", due)
+	}
+	if due, _ := rows.ListDueAgentCommands(ctx, now.Add(2*time.Minute), 10); len(due) != 2 {
+		t.Fatalf("due after the backoff = %+v", due)
+	}
+
+	if got, err := rows.AgentsWithQueuedCommands(ctx, []string{"agent-none", agentID}, now); err != nil || len(got) != 1 || got[0] != agentID {
+		t.Fatalf("agents with queued commands = %v, %v", got, err)
+	}
+	if _, err := rows.GetQueuedAgentCommand(ctx, "agent-none", head.CommandID); !errors.Is(err, resource.ErrAgentCommandNotFound) {
+		t.Fatalf("another agent read the command: %v", err)
+	}
+	if _, ok, err := rows.ClaimNextAgentCommand(ctx, "agent-none", "r1", now, now.Add(time.Minute)); ok || err != nil {
+		t.Fatalf("another agent claimed from the queue: %v, %v", ok, err)
+	}
+
+	// Only the head is claimed, by one replica at a time.
+	claim := func(replica string, at time.Time) (string, bool) {
+		t.Helper()
+		id, ok, err := rows.ClaimNextAgentCommand(ctx, agentID, replica, at, at.Add(resource.AgentAckTimeout))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id, ok
+	}
+	if id, ok := claim("r1", now); !ok || id != head.CommandID {
+		t.Fatalf("claim = %q, %v; want the head", id, ok)
+	}
+	if id, ok := claim("r2", now); ok {
+		t.Fatalf("a second replica claimed %q while the head is claimed", id)
+	}
+	if err := rows.ReleaseAgentClaim(ctx, head.CommandID, "r2"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := claim("r2", now); ok {
+		t.Fatal("a replica released another's claim")
+	}
+	if err := rows.ReleaseAgentClaim(ctx, head.CommandID, "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := claim("r2", now); !ok || id != head.CommandID {
+		t.Fatalf("claim after release = %q, %v", id, ok)
+	}
+	if id, ok := claim("r1", now.Add(resource.AgentAckTimeout+time.Second)); !ok || id != head.CommandID {
+		t.Fatalf("claim after the claim lapsed = %q, %v", id, ok)
+	}
+
+	// The send cap, then settling releases the rows behind the head.
+	for i := range resource.MaxAgentSends {
+		if send, err := rows.RecordAgentSend(ctx, head, now); err != nil || !send {
+			t.Fatalf("send %d = %v, %v", i+1, send, err)
+		}
+	}
+	if send, err := rows.RecordAgentSend(ctx, head, now); err != nil || send {
+		t.Fatalf("a send past the cap = %v, %v", send, err)
+	}
+	if unsettled, err := capabilities.ListUnsettledAgentCommands(ctx, now.Add(time.Second), 10); err != nil || len(unsettled) != 0 {
+		t.Fatalf("unsettled while the last send may be answered = %+v, %v", unsettled, err)
+	}
+	later := now.Add(resource.AgentAckTimeout + time.Second)
+	unsettled, err := capabilities.ListUnsettledAgentCommands(ctx, later, 10)
+	if err != nil || len(unsettled) != 1 || unsettled[0].CommandID != head.CommandID || unsettled[0].Sends != resource.MaxAgentSends {
+		t.Fatalf("unsettled after the last send = %+v, %v", unsettled, err)
+	}
+	stale := unsettled[0]
+	stale.Sends--
+	if settled, err := capabilities.SettleAgentCommand(ctx, stale, resource.AgentCommandUndeliverable); err != nil || settled {
+		t.Fatalf("settled a command that was sent again meanwhile: %v, %v", settled, err)
+	}
+	if _, err := capabilities.SettleAgentCommand(ctx, unsettled[0], resource.AgentCommandDelivered); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Fatalf("settling as delivered = %v", err)
+	}
+	if settled, err := capabilities.SettleAgentCommand(ctx, unsettled[0], resource.AgentCommandUndeliverable); err != nil || !settled {
+		t.Fatalf("settle = %v, %v", settled, err)
+	}
+	if _, err := rows.GetQueuedAgentCommand(ctx, agentID, head.CommandID); !errors.Is(err, resource.ErrAgentCommandNotFound) {
+		t.Fatalf("an undeliverable command is still queued: %v", err)
+	}
+	if id, ok := claim("r1", later); !ok || id != cancel.CommandID {
+		t.Fatalf("claim after the head was given up = %q, %v; want the cancel", id, ok)
+	}
+
+	// The broker relay publishes once; delivery ends the row.
+	if err := rows.MarkAgentCommandPublished(ctx, cancel, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := rows.MarkAgentCommandPublished(ctx, cancel, now); !errors.Is(err, resource.ErrAgentCommandNotFound) {
+		t.Fatalf("second publish mark = %v", err)
+	}
+	if due, _ := rows.ListDueAgentCommands(ctx, now.Add(time.Hour), 10); len(due) != 0 {
+		t.Fatalf("a published command is still due: %+v", due)
+	}
+	if _, err := rows.GetQueuedAgentCommand(ctx, agentID, cancel.CommandID); err != nil {
+		t.Fatalf("a published command is not readable: %v", err)
+	}
+	if err := rows.MarkAgentCommandDelivered(ctx, cancel, now); err != nil {
+		t.Fatal(err)
+	}
+	if send, err := rows.RecordAgentSend(ctx, cancel, now); err != nil || send {
+		t.Fatalf("sent a delivered command again: %v, %v", send, err)
+	}
+
+	// Result acknowledgements share the agent's queue and are deleted when
+	// delivered or given up.
+	ack := resource.AgentCommand{CommandID: "cmd-ack-1", AgentID: agentID, AgentOperationID: request.AgentOperationID,
+		Type: resource.AgentCommandResultAck, CreatedAt: now, ExpiresAt: now.Add(time.Minute)}
+	woken = nil
+	if err := rows.AddResultAck(ctx, ack); err != nil {
+		t.Fatal(err)
+	}
+	if len(woken) != 1 || woken[0] != agentID {
+		t.Fatalf("queued notifications = %v", woken)
+	}
+	queued, err := rows.GetQueuedAgentCommand(ctx, agentID, ack.CommandID)
+	if err != nil || queued.Type != resource.AgentCommandResultAck || queued.AgentOperationID != ack.AgentOperationID {
+		t.Fatalf("queued ack = %+v, %v", queued, err)
+	}
+	if id, ok := claim("r1", now); !ok || id != ack.CommandID {
+		t.Fatalf("claim = %q, %v; want the ack", id, ok)
+	}
+	commandStats, ackStats, err := rows.AgentQueueStats(ctx, now.Add(10*time.Second))
+	if err != nil || commandStats.Queued != 0 || ackStats.Queued != 1 || ackStats.Oldest != 10*time.Second {
+		t.Fatalf("queue stats = %+v %+v, %v", commandStats, ackStats, err)
+	}
+	if _, ackStats, _ = rows.AgentQueueStats(ctx, now.Add(time.Hour)); ackStats.Queued != 1 || ackStats.Oldest != 0 {
+		t.Fatalf("an agent without a lease counts toward the oldest age: %+v", ackStats)
+	}
+	if err := rows.MarkAgentCommandDelivered(ctx, queued, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rows.GetQueuedAgentCommand(ctx, agentID, ack.CommandID); !errors.Is(err, resource.ErrAgentCommandNotFound) {
+		t.Fatalf("a delivered ack is still queued: %v", err)
+	}
+	ack.CommandID = "cmd-ack-2"
+	if err := rows.AddResultAck(ctx, ack); err != nil {
+		t.Fatal(err)
+	}
+	expired, err := capabilities.ListUnsettledAgentCommands(ctx, now.Add(2*time.Minute), 10)
+	if err != nil || len(expired) != 1 || expired[0].CommandID != ack.CommandID {
+		t.Fatalf("expired acks = %+v, %v", expired, err)
+	}
+	if settled, err := capabilities.SettleAgentCommand(ctx, expired[0], resource.AgentCommandExpired); err != nil || !settled {
+		t.Fatalf("settle the expired ack = %v, %v", settled, err)
+	}
+
+	// Results find their command; overdue targets are listed.
+	stored, err := capabilities.GetAgentRequest(ctx, request.AgentOperationID)
+	if err != nil || stored.AgentID != agentID || stored.HostID != request.HostID || stored.Attempts != 1 || stored.Sends != resource.MaxAgentSends {
+		t.Fatalf("agent request = %+v, %v", stored, err)
+	}
+	if _, err := capabilities.GetAgentRequest(ctx, "op-unknown"); !errors.Is(err, resource.ErrAgentCommandNotFound) {
+		t.Fatalf("unknown agent operation = %v", err)
+	}
+	if overdue, _ := capabilities.ListOverdueCapabilityTargets(ctx, now.Add(5*time.Minute), 10); len(overdue) != 0 {
+		t.Fatalf("overdue before the due time: %+v", overdue)
+	}
+	if overdue, err := capabilities.ListOverdueCapabilityTargets(ctx, now.Add(11*time.Minute), 10); err != nil || len(overdue) != 1 {
+		t.Fatalf("overdue after the due time: %+v, %v", overdue, err)
+	}
+}
+
+// testDeliveryReplicas: every running replica uses one delivery engine.
+func testDeliveryReplicas(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	rows := f.stores.Operations.(resource.AgentDeliveryRepository)
+	now := time.Now().UTC()
+	live := now.Add(-time.Minute)
+	register := func(replica, engine string, at, since time.Time) error {
+		return rows.RegisterDeliveryReplica(ctx, replica, engine, at, since)
+	}
+	for _, replica := range []string{"cm-1", "cm-2", "cm-1"} {
+		if err := register(replica, "database", now, live); err != nil {
+			t.Fatalf("register %s: %v", replica, err)
+		}
+	}
+	if err := register("cm-3", "nats", now, live); !errors.Is(err, resource.ErrDeliveryEngineMismatch) {
+		t.Fatalf("another engine beside running replicas = %v", err)
+	}
+	if err := rows.RemoveDeliveryReplica(ctx, "cm-2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := register("cm-3", "nats", now, live); !errors.Is(err, resource.ErrDeliveryEngineMismatch) {
+		t.Fatalf("another engine while one replica runs = %v", err)
+	}
+	// A replica that stopped heartbeating no longer blocks the change.
+	later := now.Add(2 * time.Minute)
+	if err := register("cm-3", "nats", later, later.Add(-time.Minute)); err != nil {
+		t.Fatalf("register after the others stopped: %v", err)
+	}
+	if err := register("cm-1", "database", later, later.Add(-time.Minute)); !errors.Is(err, resource.ErrDeliveryEngineMismatch) {
+		t.Fatalf("the old engine beside the new one = %v", err)
+	}
+	if err := rows.RemoveDeliveryReplica(ctx, "cm-3"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // AUDIT G-13C-01: RequestHostRecheck queues one reconcile event for the Host

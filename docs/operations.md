@@ -28,10 +28,10 @@ On PostgreSQL, run two or more API replicas behind a load balancer and two or mo
 | A Control Manager stops cleanly (`SIGTERM`) | It drains its queue, finishes running reconciles and releases its leases within `MACHINARCHY_SHUTDOWN_TIMEOUT` | Immediate: the others take over |
 | A Control Manager crashes during a detached run | Commands keep running on the hosts | The others poll them once the leases expire, **2 minutes** at most (with the default target lease; see below); each target is launched once. A target whose launch was not yet recorded ends `Interrupted` (`dispatch_lost`) |
 | A Control Manager crashes during an attached run | The SSH sessions it held are gone | Its targets end `Interrupted` (`dispatch_lost`) once their leases expire, **2 minutes** at most by default (`operations.targetLeaseSeconds`), and the Operation ends `Interrupted`; the commands may have run |
-| A Control Manager crashes with capability Operations in flight | Commands and results are durable; every Control Manager relays and stores them | No wait |
+| A Control Manager crashes with capability Operations in flight | Commands and results are durable and any Control Manager delivers and stores them | No wait for commands not yet sent. One the dead replica was sending is offered again when its claim lapses, 30 s at most |
 | A Control Manager crashes with host changes queued in memory | Their outbox events were already acknowledged | The next periodic resync re-reads every host. The resync lease lasts 1.25 × `controlManager.resyncSeconds`, and the others retry every quarter interval, so expect about **1.5 × the resync interval** (7.5 minutes with the default 300 s) |
 | PostgreSQL restarts | Readiness fails during the outage (the "readiness failing" alert) | Back as soon as the database accepts connections (seconds); running Operations finish |
-| One Control Manager loses NATS | Its readiness fails; agents keep working through the other gateways | It reconnects on its own |
+| One Control Manager loses the broker (broker delivery only) | Its readiness fails; agents keep working through the other gateways | It reconnects on its own |
 
 The resync interval is `controlManager.resyncSeconds` (default 300). It is a restart-required setting: publish it through the runtime configuration and restart the Control Managers (see "Restart-required settings" below). The 2-minute host lease is fixed.
 
@@ -41,7 +41,7 @@ The resync interval is `controlManager.resyncSeconds` (default 300). It is a res
 
 `ssh.keepaliveSeconds` (default 0, off; 10–300) sends a keepalive on the SSH session of an attached run this often, for networks (NAT, firewalls) that drop quiet connections during long commands. If one cannot be sent, or stays unanswered for three intervals, the session is closed and the target fails like any other lost connection (`remote_execution_failed`); the command may still be running on the host. Host checks, detached launches and polls, facts collection and agent connections send none.
 
-A target is dispatched at most once: the Operation controller commits it as `Running` before anything is sent, and a `Running` target is never handed out again. This holds for every task, SSH `system.facts` included: after a crash or a stop, submit again if the result is still needed. The one exception is a run marked with `retry`, whose own dispatcher makes the further attempts.
+A target is dispatched at most once: the Operation controller commits it as `Running` before anything is sent, and a `Running` target is never handed out again. An agent target becomes `Running` in the same transaction that stores its command, so a Control Manager crash does not strand it: it stays `Pending` for another replica, or its command is delivered. This holds for every task, SSH `system.facts` included: after a crash or a stop, submit again if the result is still needed. The one exception is a run marked with `retry`, whose own dispatcher makes the further attempts.
 
 ## Configuration
 
@@ -59,7 +59,7 @@ keyring file, and the agent gateway key and enrollment token.
 |---|---|
 | `MACHINARCHY_AUDIT_ANCHOR_SINK` (`off`, `file`, `http`), `_FILE`, `_URL`, `_TOKEN_FILE` / `_TOKEN`, `_INTERVAL`, `_REQUIRED` | Audit anchors ([ADR-063](adr/ADR-063-audit-anchor-sink.md)); see "Audit anchors" below. Off by default. |
 | `MACHINARCHY_SMTP_HOST`, `_PORT`, `_TLS`, `_USERNAME`, `_PASSWORD_FILE`, `_FROM`, `MACHINARCHY_PUBLIC_URL` | Mail for `members invite` ([ADR-060](adr/ADR-060-member-onboarding.md)); off unless `_HOST` is set, then `_FROM` and `MACHINARCHY_PUBLIC_URL` (the address invitees are told to use) are required. `_TLS` is `starttls` (default, port 587; the server must offer it), `tls` (implicit, 465) or `none` (loopback hosts only). The password comes from a `0600` file (`_PASSWORD_FILE`) or `MACHINARCHY_SMTP_PASSWORD`. Without mail, `members invite` answers 501; accepting, listing and revoking still work. |
-| `MACHINARCHY_ENVIRONMENT` | `production` (default) enforces secure cookies, explicit `MACHINARCHY_CORS_ALLOWED_ORIGINS`, PostgreSQL `sslmode=verify-full` and TLS to NATS. |
+| `MACHINARCHY_ENVIRONMENT` | `production` (default) enforces secure cookies, explicit `MACHINARCHY_CORS_ALLOWED_ORIGINS`, PostgreSQL `sslmode=verify-full` and TLS to a configured broker. |
 | `MACHINARCHY_KMS_PROVIDER` | Root of trust for the Secret Store: `local` (default, built in: root keys from `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` and the keyring file). External KMS providers are optional adapters added later. New key IDs are written as `local:<MACHINARCHY_ENCRYPTION_KEY_ID>`; IDs stored without the prefix keep working. |
 | `MACHINARCHY_METRICS_LISTEN_ADDR` | Serve `/metrics` only on this address (for example `:9090`), not on the API port. Recommended in production; scrape this port from inside the cluster only. |
 | `MACHINARCHY_API_DOCS_ENABLED` | Serve `/openapi.json` and the `/scalar` reference. Default `true` in development, `false` in production. |
@@ -76,7 +76,7 @@ keyring file, and the agent gateway key and enrollment token.
 | `MACHINARCHY_HOST_PROBE_SLOTS` | Host checks one Control Manager runs at once, default `16` (1–128). See [dispatcher classes](#dispatcher-classes). |
 | `MACHINARCHY_SSH_*` | Egress policy: private ranges, loopback and all ports are denied unless allowed. |
 | `MACHINARCHY_SSH_HOST_KEY_POLICY` | Host-key trust for profiles without their own policy: `tofu` (development default), `approve` (production default) or `pinned`. See [SSH host keys](#ssh-host-keys). |
-| `MACHINARCHY_AGENT_GATEWAY_*` | See [agent gateway](#agent-gateway). Off unless `MACHINARCHY_BROKER_ENGINE` is set. |
+| `MACHINARCHY_AGENT_GATEWAY_*` | See [agent gateway](#agent-gateway). Off unless `MACHINARCHY_AGENT_GATEWAY_ENABLED=true`. |
 
 ### Execution policy
 
@@ -229,29 +229,30 @@ it carry no session ID. Log in again.
 
 ### Agent gateway
 
-The gateway is on when `MACHINARCHY_BROKER_ENGINE` is set (`nats`, `rabbitmq` or `memory`; `memory` is development only and refused in production). The pre-broker names `MACHINARCHY_AGENT_GATEWAY_NATS_*` are rejected at startup with the new name. Its
+The gateway is on when `MACHINARCHY_AGENT_GATEWAY_ENABLED=true`. By default it
+delivers commands from the database and needs no other server; see
+[command delivery](#command-delivery). The pre-broker names
+`MACHINARCHY_AGENT_GATEWAY_NATS_*` are rejected at startup with the new name. Its
 signing key is generated at the first start and kept in the Secret Store;
 see [rotating the controller signing key](#rotating-the-controller-signing-key).
 
 | Variable | Purpose |
 |---|---|
-| `MACHINARCHY_BROKER_ENGINE` | `nats`, `rabbitmq` or `memory`. Empty: no gateway. |
+| `MACHINARCHY_AGENT_GATEWAY_ENABLED` | `true` turns the gateway on. Default `false`. |
+| `MACHINARCHY_BROKER_ENGINE` | Empty (default): deliver from the database. `nats` or `rabbitmq`: deliver through that broker. Refused while the gateway is off; every replica must use the same value. |
 | `MACHINARCHY_BROKER_NATS_URL` | `tls://host:4222` (production) or `nats://` (development). No credentials in the URL. |
 | `MACHINARCHY_BROKER_RABBITMQ_URL`, `_RABBITMQ_CA_FILE` | `amqps://host:5671` (production) or `amqp://`; no credentials in the URL. Optional CA bundle. |
 | `MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE` | Optional. The controller signing key lives in the Secret Store. This file (a base64 32-byte Ed25519 seed) is imported once, at the first start after upgrading, so enrolled agents keep working; without it a key is generated. Remove the setting afterwards. The public key agents pin is at `GET /api/v1/agents/controller-key`. |
 | `MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE` | **Development only** (refused in production): a shared token any host can enrol with. Normally hosts use per-host tokens; see [enrolling a host](#enrolling-a-host). |
-| `MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`, `_NATS_CA_FILE`, `_NATS_CERT_FILE`, `_NATS_KEY_FILE` | NATS authentication and TLS. |
+| `MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`, `_NATS_CA_FILE`, `_NATS_CERT_FILE`, `_NATS_KEY_FILE` | The controller's NATS authentication and TLS. Production needs the credentials file or a client certificate. |
 | `MACHINARCHY_AGENT_GATEWAY_LEASE_TTL` / `_HEARTBEAT` | Default 60s / 15s; the heartbeat must be at least 5s and at most half the TTL. |
-| `MACHINARCHY_BROKER_NATS_ACCOUNT` | Public key (`A...`) of the NATS account the agents use. With the signing key below, every agent gets its own NATS user JWT. **Required in production.** |
-| `MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE` | Seed (`SA...`, file `0600`) of a signing key listed in that account's JWT. The gateway signs agent JWTs with it. |
-| `MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL` | Agent JWT lifetime, default `1h` (5m–24h, at least twice the heartbeat). Renewals refresh it. After a revocation, the agent keeps NATS access only until its current JWT expires. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` | Listen address (`host:port`) of the agent-facing gRPC service (ADR-059). Off when empty. The service speaks HTTP/2; behind a proxy it must pass gRPC through. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` / `_KEY_FILE` | TLS certificate and key for that listener, set together. **Required in production**; without them the listener is plaintext (development only, logged as a warning). |
 | `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | `optional` (default) or `required` (needs the TLS files above). See [agent client certificates](#agent-client-certificates). |
 
 #### Agent gRPC service
 
-Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the internal broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open streams at 10000). Commands queued while an agent is away are delivered when it reconnects. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
+Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the database or a broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open streams at 10000). Commands queued while an agent is away are delivered when it reconnects. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
 
 #### Agent client certificates
 
@@ -274,7 +275,7 @@ locks them out. Once an agent release does:
 
 A proxy in front of the listener must pass TLS through: one that terminates TLS
 hides the certificate and only works with `optional`. The setting covers the
-gRPC listener only, not the NATS agent subjects the controller still serves.
+gRPC listener only, which is the only way an agent reaches the controller.
 
 #### Rotating the controller signing key
 
@@ -301,13 +302,46 @@ the old key file, stage, pin, activate without a restart, and a restart
 without the file. Commands keep succeeding and the same agent process stays
 up.
 
+#### Command delivery
+
+Every command and result acknowledgement is a database row; the rows are the
+source of truth with every engine ([ADR-082](adr/ADR-082-agent-delivery-port.md)).
+Commands of one agent are delivered in order, one at a time. The agent has 30 s
+to acknowledge. A command sent 5 times without an acknowledgement is given up
+(`undeliverable`) so it no longer holds back the agent's queue. A request that
+was never sent fails its target; one that was sent may be running, so its
+target waits for the result and ends `Lost` without one.
+
+**Database (default).** The replica that holds an agent's stream claims the
+oldest queued row, signs it with the current key and sends it. On PostgreSQL a
+`NOTIFY` (carrying the agent ID only) wakes that replica; each replica also
+polls every 2 s with one query for all its agents. The listener needs a
+session-level connection: behind PgBouncer in transaction pooling mode, or any
+proxy that drops `LISTEN`, delivery still works but waits for the poll.
+
+**Broker (optional).** A relay publishes row IDs, never command contents, to
+NATS JetStream or RabbitMQ, and the replica holding the stream takes them from
+there. Only controller processes connect to the broker: do not expose it to
+agent hosts. Results never go through it.
+
+**Changing the engine** needs every replica stopped: a replica refuses to start
+while another one seen in the last minute uses a different engine
+(`another control manager uses a different agent delivery engine`). Commands
+already queued in a broker are not moved; their targets end as above.
+
+**Upgrading from an earlier build.** Add
+`MACHINARCHY_AGENT_GATEWAY_ENABLED=true`. Remove
+`MACHINARCHY_BROKER_NATS_ACCOUNT`,
+`MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE` and
+`MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL` (startup refuses them). The `memory`
+engine is gone. Unset `MACHINARCHY_BROKER_ENGINE` to drop the broker. The
+database must be recreated ([upgrades and schema](#upgrades-and-schema)), and
+RabbitMQ queues from before are not reused.
+
 #### NATS in operator mode
 
-Production runs NATS in operator (JWT) mode, so each party can reach only its
-own subjects. Released agents no longer connect to NATS (ADR-059), so
-`bootstrap.creds`, `agent.env` and the per-agent permissions below are not used
-by them; the controller still requires the account settings in production.
-Generate a setup once:
+When delivery goes through NATS, run it in operator (JWT) mode with TLS and give
+the controller its own credential. Generate a setup once:
 
 ```sh
 go run ./deployments/nats/generate -out ./nats-auth
@@ -320,22 +354,18 @@ It writes, all `0600`:
 | File | Use |
 |---|---|
 | `nats-server.conf` | Operator, system account and the `MACHINARCHY` account (JetStream on), preloaded in a memory resolver. Enable the `tls` block for production. |
-| `controller.creds` | The agent gateway (`MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`). |
-| `keys/account-signing.nk` | The gateway signs per-agent JWTs with it (`MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE`). |
-| `bootstrap.creds` | Legacy, for agents that connected over NATS. Current agents refuse `MACHINARCHY_AGENT_NATS_CREDENTIALS_FILE`. |
-| `machinarchy.env`, `agent.env` | The settings above, ready to copy. |
-| `keys/operator.nk`, `keys/sys.nk`, `keys/machinarchy.nk` | Keep offline; needed only to change accounts. |
+| `controller.creds` | The controller (`MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`). The only credential: agents get none. |
+| `machinarchy.env` | The settings above, ready to copy. |
+| `keys/*.nk` | Keep offline; needed only to change accounts or issue another controller credential. |
 
-The permissions, if you create the users with `nsc` instead:
-
-| User | Publish | Subscribe | Other |
-|---|---|---|---|
-| controller | `machinarchy-agent.v1.>`, `$JS.API.>` | `machinarchy-agent.v1.register`, `machinarchy-agent.v1.lease.renew`, `machinarchy-agent.v1.agent.*.result`, `_INBOX_CONTROLLER.>` | allow responses (1 message) |
-| bootstrap | `machinarchy-agent.v1.register`, `machinarchy-agent.v1.lease.renew` | `_INBOX.>` | — |
-| each agent (issued by the gateway) | register, renew, its own result subject, `$JS.API.CONSUMER.INFO` / `MSG.NEXT` and `$JS.ACK` for its own consumer | `_INBOX_AGENT.<agent-id>.>` | expires after `MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL` |
-
-The lists come from `ControllerPermissions` in `internal/broker/nats` and
-`agentv1.BootstrapPermissions` / `AgentPermissions`.
+If you create the user with `nsc` instead, it needs to publish
+`machinarchy-agent.v1.>` and `$JS.API.>` and to subscribe to
+`_INBOX_CONTROLLER.>` (`ControllerPermissions` in `internal/broker/nats`), plus
+allow responses (1 message): acknowledgements go to the reply subject of a
+fetched command, and without it no agent receives more than its first one.
+The gateway provisions the `MACHINARCHY_AGENT_COMMANDS` JetStream stream (file
+storage, 24h max age, 15 min duplicate window) and one durable consumer per
+agent; JetStream must be enabled on the server.
 
 #### Enrolling a host
 
@@ -407,10 +437,6 @@ environment file. Controllers up to v0.2.0 also put `MACHINARCHY_AGENT_NAME` in 
 that line, or the agent refuses to start. Use an agent release whose protocol the controller
 supports; a version mismatch shows up when the agent registers.
 
-The gateway provisions the `MACHINARCHY_AGENT_COMMANDS` JetStream stream (file
-storage, 24h max age, 15 min duplicate window) and one durable consumer per
-agent. JetStream must be enabled on the NATS server.
-
 #### Capability Operations
 
 Agent work is an Operation like an SSH run ([ADR-057](adr/ADR-057-capability-operations.md)):
@@ -424,8 +450,7 @@ machinarchy run --on tier=web --do service.status service=nginx.service
 It needs the same permission as a run, every target must be on an `agent`
 profile (and a run's targets on an `ssh` profile), and the capability input
 is hidden from readers like a run's argv. Each target gets one durable
-command. A relay publishes it with `Nats-Msg-Id` set to the command ID and
-records it as sent only after JetStream confirms. Results are stored before
+command, delivered as described in [command delivery](#command-delivery). Results are stored before
 the agent's result is acknowledged, so a controller restart in the middle of
 an Operation loses nothing. Cancelling sends `operation.cancel` to running
 targets, whose final state then comes from the agent.
@@ -447,8 +472,8 @@ Targets that cannot be dispatched fail with these error classes:
 - `access_profile_unavailable`: the profile is missing or disabled.
 - `host_snapshot_stale`: the host changed after submission.
 - `agent_gateway_unavailable`: this process does not run the gateway.
-- `agent_command_undelivered`: the command could not be published before it expired.
-- `assignment_superseded`: the host was rebound or the agent revoked before the command was published.
+- `agent_command_undelivered`: the command was never sent to the agent before it expired.
+- `assignment_superseded`: the host was rebound or the agent revoked before the command was delivered.
 
 A command is tied to the host binding it was issued under (ADR-069). Enrolling
 again for the host, even with the same agent key, starts a new binding, so the
@@ -892,8 +917,8 @@ terminationGracePeriodSeconds: 30   # > MACHINARCHY_SHUTDOWN_TIMEOUT
 
 Liveness only reports whether the process is stopping. Readiness checks the
 database and, where they run, the Control Manager's startup recovery and the
-agent gateway's NATS connection: an outage makes the pod unready without
-restarting it.
+agent gateway's command delivery (the database poll, or the broker
+connection): an outage makes the pod unready without restarting it.
 
 ## Security headers
 
@@ -934,13 +959,17 @@ Control Manager's operations listener is never public.
 | `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
 | `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed; age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}` | Agent traffic; `invalid` counts unauthenticated messages. |
+| `machinarchy_agent_delivery_queued{engine,kind}`, `_oldest_seconds` | Commands (`command`) and result acknowledgements (`ack`) not yet delivered, and the age of the oldest whose agent holds a live lease. Every replica reports the same totals: do not sum them. |
+| `machinarchy_agent_delivery_sends_total{engine,kind}`, `_undeliverable_total`, `_claim_wait_seconds` | Sends to agent streams; commands given up after the fifth send; time from queueing to the first send. |
 
 Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000
 for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total`; a rate of
 `agent_gateway_*_total{outcome="invalid"}` above zero (forged or misconfigured
 agents); `lease_renewals_total{outcome="error"}` above zero; any increase
 of `host_key_events_total{event="changed"}`; any increase of
-`lost_targets_total`; a sustained rate of `polls_total{outcome="unreachable"}`.
+`lost_targets_total`; a sustained rate of `polls_total{outcome="unreachable"}`;
+`agent_delivery_oldest_seconds` above 150 (30 s acknowledgement timeout × 5
+sends); any increase of `agent_delivery_undeliverable_total`.
 
 ### Dispatcher classes
 
@@ -1106,10 +1135,10 @@ Not measured: PITR and WAL replay, a managed or remote PostgreSQL, network or ob
 | Profile | Database | Processes | Broker | Use when | Limits |
 |---|---|---|---|---|---|
 | Single node | SQLite on a local volume | `machinarchy-monolith`, one instance | `memory` (development) or none for SSH-only | One team, tens of hosts, a single host you can back up and restart | One writer; no failover; restart means short downtime. Never run two controllers on one file: a second one on the same machine fails at startup (it cannot lock `<database>.manager.lock`; leave that file in place). |
-| Single node, agents | SQLite | Monolith or API + one Control Manager | `nats` or `rabbitmq` with TLS (agents connect only to the gRPC listener) | Same, plus `machinarchy-agent` hosts | The gateway and broker are single points of failure. |
-| High availability | PostgreSQL (managed, with PITR) | 2 or more API replicas behind a load balancer; 2 or more Control Managers | `nats` or `rabbitmq` with TLS; with `nats`, the account settings of "Agent gateway" | Hundreds of hosts, an uptime goal | Recovery times in "High availability"; the 100-host measurements (below and in `ChangeLogAI.md`) are control-plane only. |
+| Single node, agents | SQLite | Monolith or API + one Control Manager | None needed (database delivery); `nats` or `rabbitmq` with TLS optional | Same, plus `machinarchy-agent` hosts | The gateway (and a broker, if used) is a single point of failure. |
+| High availability | PostgreSQL (managed, with PITR) | 2 or more API replicas behind a load balancer; 2 or more Control Managers | None needed (database delivery); `nats` or `rabbitmq` with TLS optional | Hundreds of hosts, an uptime goal | Recovery times in "High availability"; the 100-host measurements (below and in `ChangeLogAI.md`) are control-plane only. |
 
-Production refuses the `memory` broker (ADR-062). Kubernetes is optional (ADR-051); the probes are in "Kubernetes probes".
+Kubernetes is optional (ADR-051); the probes are in "Kubernetes probes".
 
 ## Service objectives
 
@@ -1174,6 +1203,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | `controlmanager_host_key_events_total` | `event` | 3 events. |
 | `operationworker_targets_total`, `_launches_total`, `_polls_total` | `state` / `outcome` | Target states; launch and poll outcomes. |
 | `agent_gateway_*_total` | `outcome`, `status`, `type` | Fixed protocol enums; unauthenticated input maps to `invalid`, never to a label value. |
+| `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
 | `authz_denied_total` | `target` | A permission name, `human_session` or `owner_only`. |
 
 No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
@@ -1186,7 +1216,7 @@ in-place upgrades across a schema change** (ADR-055): a change edits the
 baseline and raises the version number in its name, and the process refuses a
 database at any other version (`ErrIncompatibleSchema`). Such a database must
 be recreated (delete the SQLite file, or drop and recreate the PostgreSQL
-database). The current version is 12 (Operation owner columns). Version 11
+database). The current version is 15 (agent delivery, ADR-082). Version 11
 folded in the former migrations 2-10, so every database from release 0.2.7 or
 earlier, or at version 11, must be recreated. Back
 it up first if anything in it matters, and stop all old replicas before

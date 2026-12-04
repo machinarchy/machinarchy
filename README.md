@@ -16,7 +16,7 @@ runs shell-free commands on them as audited Operations, and talks to
 ```text
  machinarchy CLI ──HTTP──▶ API ─┐                       ┌─▶ SSH ──▶ hosts
                                 ├─ SQLite / PostgreSQL ─┤
- machinarchy-agent ◀─NATS─▶ Control Manager ┘ (outbox)  └─ dispatchers
+ machinarchy-agent ◀─gRPC─▶ Control Manager ┘ (outbox)  └─ dispatchers
           (JetStream, signed)   ├ Host reconcilers
                                 └ agent gateway
 ```
@@ -42,7 +42,7 @@ More in [docs/architecture.md](docs/architecture.md) and the
   version (ADR-068); for local cross-repo work use an untracked
   `go work init . ../machinarchy-agent/protocol`.
 - SQLite (built in) or PostgreSQL 16.
-- NATS with JetStream only if you use agents.
+- No message broker. NATS or RabbitMQ is optional for agent command delivery.
 - For development tools: golangci-lint v2, swag v1.16.4, Docker with BuildKit.
 
 ## Install the CLI
@@ -150,7 +150,7 @@ make vuln gosec     # govulncheck (with the reviewed allowlist) and gosec
 ```
 
 `test/e2e` builds the monolith and the real agent from the checkout `../machinarchy-agent` (or `MACHINARCHY_AGENT_SOURCE`)
-and runs them against an embedded NATS server: enrolment, a signed capability
+and runs them with database, NATS (embedded) and, when available, RabbitMQ delivery: enrolment, a signed capability
 call, lease renewal, revocation, metrics and graceful shutdown. It is skipped
 when the agent checkout is missing, unless `MACHINARCHY_E2E_REQUIRED=1` (CI).
 
@@ -167,7 +167,7 @@ startup. Secrets are accepted only from the environment or `0600` files.
 | `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h`. |
 | `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `15m`. |
 | `MACHINARCHY_ENCRYPTION_SECRET` / `_FILE` | Root key of the Secret Store. Keep it stable and backed up. |
-| `MACHINARCHY_ENVIRONMENT` | `production` (default: secure cookies, explicit CORS, verified DB TLS, TLS to NATS) or `development`. |
+| `MACHINARCHY_ENVIRONMENT` | `production` (default: secure cookies, explicit CORS, verified DB TLS, TLS to a configured broker) or `development`. |
 | `MACHINARCHY_DATABASE_ENGINE`, `_PATH`, `_URL` | `sqlite` (default, `./data/machinarchy.db`) or `postgres`. |
 | `MACHINARCHY_LISTEN_ADDR` | Default `:8080`. |
 | `MACHINARCHY_METRICS_LISTEN_ADDR` | Optional separate listener for `/metrics` (recommended in production). |
@@ -176,7 +176,7 @@ startup. Secrets are accepted only from the environment or `0600` files.
 | `MACHINARCHY_EXECUTION_ENABLED`, `_ALLOWED_PROGRAMS` | Command execution is off by default. |
 | `MACHINARCHY_SSH_*` | SSH egress policy (deny by default). |
 | `MACHINARCHY_SSH_HOST_KEY_POLICY` | How host keys become trusted: `tofu` (dev default), `approve` (prod default) or `pinned`; profiles can also use `ca`. See [operations](docs/operations.md#ssh-host-keys). |
-| `MACHINARCHY_AGENT_GATEWAY_*` | Agent gateway (off unless `_NATS_URL` is set); see [operations](docs/operations.md#agent-gateway). |
+| `MACHINARCHY_AGENT_GATEWAY_*` | Agent gateway (off unless `_ENABLED=true`); see [operations](docs/operations.md#agent-gateway). |
 | `MACHINARCHY_SIGNUP_ENABLED` | Public sign-up, default `false`. |
 | `MACHINARCHY_CORS_ALLOWED_ORIGINS` | Browser origins; required in production (`CORS_ALLOWED_ORIGINS` still works). |
 | `MACHINARCHY_TRUSTED_PROXIES` | Proxy IPs/CIDRs whose `X-Forwarded-For` is believed; see [operations](docs/operations.md#behind-a-reverse-proxy). |

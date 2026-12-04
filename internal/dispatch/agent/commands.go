@@ -14,10 +14,12 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/resources"
 )
 
-// Transport publishes signed commands to agents (the agent gateway).
+// Transport is what the adapter needs of the agent gateway. The gateway
+// delivers the command rows by itself (ADR-082).
 type Transport interface {
-	PublishCommand(ctx context.Context, cmd agentv1.Command) error
 	CommandLifetime() time.Duration
+	// CountUndeliverable records a command given up after its last send.
+	CountUndeliverable(resource.AgentCommandType)
 }
 
 // Bindings finds the agent bound to a managed host.
@@ -29,9 +31,8 @@ const (
 	// defaultCapabilityResultGrace is added to the command lifetime and the
 	// call's timeout before a target without a result becomes Lost.
 	defaultCapabilityResultGrace = 2 * time.Minute
-	capabilityRelayEvery         = 250 * time.Millisecond
-	capabilityRelayBatch         = 100
-	maxPublishBackoff            = 30 * time.Second
+	commandSweepEvery            = 250 * time.Millisecond
+	commandSweepBatch            = 100
 )
 
 // Ready reports whether this process can run capability work.
@@ -39,114 +40,78 @@ func (a *Adapter) Ready() bool {
 	return a.capabilities != nil && a.deps.Transport != nil && a.deps.Bindings != nil
 }
 
-// Dispatch records the command of one committed target; the relay publishes
-// it.
-func (a *Adapter) Dispatch(ctx context.Context, key resource.OperationKey, d resource.Dispatch) {
-	op, hostID := d.Operation, d.Target.HostID
-	fail := func(class string) {
-		a.sink.Report(ctx, key, hostID, d.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
-	}
-	if !a.Ready() {
-		fail("agent_gateway_unavailable")
-		return
-	}
+// Enqueue stores the command of one Pending target, which makes it Running in
+// the same transaction; the gateway delivers it. A host without an agent
+// fails the target.
+func (a *Adapter) Enqueue(ctx context.Context, op *resource.Operation, hostID resource.ID) error {
+	key := resource.OperationKey{WorkspaceID: op.WorkspaceID, ID: op.ID}
 	agent, err := a.deps.Bindings.HostAgent(ctx, key.WorkspaceID, string(hostID))
 	if errors.Is(err, resource.ErrHostNotBound) {
-		fail("agent_not_bound")
-		return
+		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "agent_not_bound"})
+		return nil
 	}
 	if err != nil {
-		a.sink.Logger.Warn("read host agent binding failed", "operation_id", key.ID, "host_id", hostID, "error", err)
-		return
+		return fmt.Errorf("read host agent binding: %w", err)
 	}
 	commandID, err := resources.NewAgentCommandID()
 	if err != nil {
-		return
+		return err
 	}
 	agentOperationID, err := resources.NewAgentOperationID()
 	if err != nil {
-		return
+		return err
 	}
 	now := time.Now().UTC()
 	lifetime := a.deps.Transport.CommandLifetime()
 	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
-	err = a.capabilities.DispatchCapabilityTarget(ctx, resource.AgentCommand{
+	return a.capabilities.DispatchCapabilityTarget(ctx, resource.AgentCommand{
 		CommandID: commandID, OperationID: key.ID, HostID: hostID, WorkspaceID: key.WorkspaceID, AgentID: agent.ID, BindingEpoch: agent.BindingEpoch,
 		AgentOperationID: agentOperationID, Type: resource.AgentCommandRequest, CreatedAt: now,
 		ExpiresAt: now.Add(lifetime), ResultDueAt: now.Add(lifetime + timeout + a.deps.ResultGrace),
 	})
-	if errors.Is(err, resource.ErrOperationFinished) {
-		return
-	}
-	if err != nil {
-		a.sink.Logger.Warn("dispatch capability target failed", "operation_id", key.ID, "host_id", hostID, "error", err)
-		return
-	}
-	a.sink.ReleaseLease(ctx, key, hostID, d.Attempt)
-	a.nudgeRelay()
 }
 
-// nudgeRelay wakes the relay so a new command goes out at once.
-func (a *Adapter) nudgeRelay() {
-	select {
-	case a.relayWake <- struct{}{}:
-	default:
-	}
-}
-
-// RunRelay publishes due commands and settles overdue targets
-// until ctx ends. Every replica may run it: JetStream drops a duplicate
-// publish of the same command ID, and the agent's replay ledger drops a
-// duplicate command.
-func (a *Adapter) RunRelay(ctx context.Context) {
-	ticker := time.NewTicker(capabilityRelayEvery)
+// RunSweep settles commands that must not be delivered any more and overdue
+// targets until ctx ends. Every replica may run it.
+func (a *Adapter) RunSweep(ctx context.Context) {
+	ticker := time.NewTicker(commandSweepEvery)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-		case <-a.relayWake:
 		}
-		a.relayTick(ctx)
+		a.sweepTick(ctx)
 	}
 }
 
-// relayTick is one pass of the relay. A panic in it (the gateway, the store)
-// is logged and the next tick tries again, rather than ending the process.
-func (a *Adapter) relayTick(ctx context.Context) {
+// sweepTick is one pass. A panic in it (the store) is logged and the next
+// tick tries again, rather than ending the process.
+func (a *Adapter) sweepTick(ctx context.Context) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			a.sink.Metrics.Panics.Inc()
-			a.sink.Logger.Error("capability relay panicked", "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
+			a.sink.Logger.Error("agent command sweep panicked", "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
 		}
 	}()
-	a.relayOnce(ctx)
+	a.settleCommands(ctx)
 	a.settleOverdue(ctx)
 }
 
-func (a *Adapter) relayOnce(ctx context.Context) {
+// settleCommands applies the outcome of commands that will never be
+// delivered (ADR-082 section 3), the same with every delivery engine.
+func (a *Adapter) settleCommands(ctx context.Context) {
 	now := time.Now().UTC()
-	commands, err := a.capabilities.ListDueAgentCommands(ctx, now, capabilityRelayBatch)
+	commands, err := a.capabilities.ListUnsettledAgentCommands(ctx, now, commandSweepBatch)
 	if err != nil {
 		if ctx.Err() == nil {
-			a.sink.Logger.Warn("list agent commands failed", "error", err)
+			a.sink.Logger.Warn("list unsettled agent commands failed", "error", err)
 		}
 		return
 	}
-	specs := map[resource.OperationKey]resource.TaskSpec{}
 	for _, c := range commands {
-		key := resource.OperationKey{WorkspaceID: c.WorkspaceID, ID: c.OperationID}
-		if !now.Before(c.ExpiresAt) {
-			// Never published while the agent would still accept it.
-			if err := a.capabilities.ExpireAgentCommand(ctx, c.CommandID); err == nil && c.Type == resource.AgentCommandRequest {
-				a.sink.Complete(ctx, key, c.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "agent_command_undelivered"})
-				a.sink.WakeOperation(key)
-			}
-			continue
-		}
-		// A request for a replaced or revoked binding is not sent. Cancel
-		// commands still go to the agent that may be running the call.
+		superseded := false
 		if c.Type == resource.AgentCommandRequest {
 			current, err := a.capabilities.BindingCurrent(ctx, c)
 			if err != nil {
@@ -155,46 +120,40 @@ func (a *Adapter) relayOnce(ctx context.Context) {
 				}
 				continue // retried on the next tick
 			}
-			if !current {
-				if err := a.capabilities.ExpireAgentCommand(ctx, c.CommandID); err == nil {
-					a.sink.Complete(ctx, key, c.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "assignment_superseded"})
-					a.sink.WakeOperation(key)
-				}
-				continue
-			}
+			superseded = !current
 		}
-		cmd := agentv1.Command{Type: agentv1.CommandType(c.Type), CommandID: c.CommandID, AgentID: c.AgentID,
-			OperationID: c.AgentOperationID, IssuedAt: c.CreatedAt, ExpiresAt: c.ExpiresAt}
-		if c.Type == resource.AgentCommandRequest {
-			spec, ok := specs[key]
-			if !ok {
-				op, err := a.sink.Operations.GetOperation(ctx, c.WorkspaceID, c.OperationID)
-				if err != nil || op.Spec.Task.IsCommand() {
-					continue // retried on the next tick
-				}
-				spec = op.Spec.Task
-				specs[key] = spec
-			}
-			cmd.Capability, cmd.Input, cmd.TimeoutMillis = spec.Name, spec.Input, int64(spec.TimeoutSeconds)*1000
+		state := resource.AgentCommandExpired
+		if now.Before(c.ExpiresAt) && c.Sends >= resource.MaxAgentSends {
+			state = resource.AgentCommandUndeliverable
 		}
-		if err := a.deps.Transport.PublishCommand(ctx, cmd); err != nil {
-			backoff := min(time.Duration(1<<min(c.Attempts, 5))*time.Second, maxPublishBackoff)
-			if retryErr := a.capabilities.RetryAgentCommand(ctx, c.CommandID, now.Add(backoff)); retryErr != nil && ctx.Err() == nil {
-				a.sink.Logger.Warn("record agent command retry failed", "command_id", c.CommandID, "error", retryErr)
-			}
+		settled, err := a.capabilities.SettleAgentCommand(ctx, c, state)
+		if err != nil || !settled {
+			continue // delivered or sent again meanwhile, or retried
+		}
+		if state == resource.AgentCommandUndeliverable && a.deps.Transport != nil {
+			a.deps.Transport.CountUndeliverable(c.Type)
+		}
+		if c.Type != resource.AgentCommandRequest {
 			continue
 		}
-		if err := a.capabilities.MarkAgentCommandPublished(ctx, c.CommandID, now); err != nil && !errors.Is(err, resource.ErrAgentCommandNotFound) {
-			// Published but not recorded: the next tick publishes it again,
-			// which JetStream deduplicates by command ID.
-			a.sink.Logger.Warn("record agent command publish failed", "command_id", c.CommandID, "error", err)
+		var class string
+		switch {
+		case superseded:
+			class = "assignment_superseded"
+		case c.Sends == 0:
+			class = "agent_command_undelivered" // the agent cannot have it
+		default:
+			continue // it may be running: its result, or Lost when overdue
 		}
+		key := resource.OperationKey{WorkspaceID: c.WorkspaceID, ID: c.OperationID}
+		a.sink.Complete(ctx, key, c.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
+		a.sink.WakeOperation(key)
 	}
 }
 
 // settleOverdue marks targets whose agent never answered as Lost.
 func (a *Adapter) settleOverdue(ctx context.Context) {
-	overdue, err := a.capabilities.ListOverdueCapabilityTargets(ctx, time.Now().UTC(), capabilityRelayBatch)
+	overdue, err := a.capabilities.ListOverdueCapabilityTargets(ctx, time.Now().UTC(), commandSweepBatch)
 	if err != nil {
 		if ctx.Err() == nil {
 			// Without this scan no target ever becomes Lost: say so.
@@ -315,12 +274,7 @@ func (a *Adapter) Cancel(ctx context.Context, key resource.OperationKey) {
 	if !a.Ready() {
 		return
 	}
-	added, err := a.capabilities.AddCancelCommands(ctx, key.WorkspaceID, key.ID, time.Now().UTC(), a.deps.Transport.CommandLifetime())
-	if err != nil {
+	if _, err := a.capabilities.AddCancelCommands(ctx, key.WorkspaceID, key.ID, time.Now().UTC(), a.deps.Transport.CommandLifetime()); err != nil {
 		a.sink.Logger.Warn("record capability cancel commands failed", "operation_id", key.ID, "error", err)
-		return
-	}
-	if added > 0 {
-		a.nudgeRelay()
 	}
 }

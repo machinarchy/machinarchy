@@ -11,6 +11,10 @@ import (
 // the target's lease while it does remote work and writes the outcome only
 // for the attempt it was given. A target found Running is never handed out
 // again.
+//
+// A target whose work is a stored agent command is not handed over: it
+// becomes Running in the transaction that stores the command (Enqueue), so it
+// is never Running with nothing to deliver.
 
 // Dispatch is one committed attempt on one target.
 type Dispatch struct {
@@ -26,6 +30,12 @@ type Dispatcher interface {
 	// Reserve holds capacity for one target of the Operation. It reports
 	// false when the dispatcher is full or stopping.
 	Reserve(*Operation) (DispatchSlot, bool)
+	// Enqueue takes a Pending target whose work is a stored command: it
+	// commits the command together with Pending -> Running, or fails the
+	// target. false means the target is not of that kind, and the controller
+	// commits it and starts the reserved slot. After an error the target is
+	// still Pending.
+	Enqueue(context.Context, *Operation, OperationTargetSpec) (bool, error)
 	// CancelOperation tells the hosts of a cancelled Operation to stop. It
 	// is idempotent.
 	CancelOperation(context.Context, OperationKey)

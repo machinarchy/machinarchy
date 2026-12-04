@@ -124,7 +124,7 @@ func TestRabbitMQOverTLS(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
 		done := make(chan error, 1)
-		go func() { done <- b.Serve(ctx, broker.Handlers{}) }()
+		go func() { done <- b.Serve(ctx) }()
 		deadline := time.After(5 * time.Second)
 		for !b.Ready() {
 			select {

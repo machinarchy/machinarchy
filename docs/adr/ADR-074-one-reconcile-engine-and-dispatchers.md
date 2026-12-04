@@ -46,6 +46,8 @@ An Operation controller starts queued Operations, applies deadlines and approval
 1. To dispatch, the Operation controller moves the target `Pending` → `Running` with the attempt number, in a committed write fenced by the Operation's lease (ADR-048). Only after that commit is the target handed to a dispatcher.
 2. A dispatcher works only on targets in `Running` for the attempt it was given, and holds a target lease while it does remote work. It reports every outcome to the result sink, which writes the terminal state only if the attempt still matches.
 3. A step that finds a target `Running` never dispatches it. It waits for the result. It finishes the target as `Interrupted` (reason `dispatch_lost`) only when the dispatcher's target lease has expired and no result arrived; for agent targets, which redeliver results, only after the command has expired plus the existing grace period.
+
+Amended by ADR-082 (implementation notes): an agent target becomes `Running` in the transaction that stores its command, with no separate handover.
 4. Detached SSH targets are re-adopted, not re-dispatched: the launch is idempotent on the host (the runner reports an existing launch), and after a restart the SSH dispatcher only polls.
 5. A new attempt exists only through opt-in retry (ADR-072), which increments the attempt number, so results from an old attempt are refused.
 

@@ -7,12 +7,11 @@ import (
 	"strings"
 )
 
-// BrokerEngine selects the controller-internal message broker behind the
-// agent gateway (ADR-059), like DatabaseEngine selects the store.
+// BrokerEngine selects the message broker of the broker delivery engine
+// (ADR-082). Empty selects delivery from the database.
 type BrokerEngine string
 
-// BrokerConfig is MACHINARCHY_BROKER_*. An empty Engine means no broker and
-// therefore no agent gateway.
+// BrokerConfig is MACHINARCHY_BROKER_*.
 type BrokerConfig struct {
 	Engine   BrokerEngine
 	NATS     NATSConfig
@@ -26,10 +25,6 @@ type NATSConfig struct {
 	CAFile          string
 	CertFile        string
 	KeyFile         string
-	// Account and AccountSigningKey enable per-agent NATS user JWTs (operator
-	// mode, AUDIT M-10). Required in production.
-	Account           string
-	AccountSigningKey []byte // nkey seed (SA...)
 }
 
 // RabbitMQConfig is MACHINARCHY_BROKER_RABBITMQ_*.
@@ -38,24 +33,39 @@ type RabbitMQConfig struct {
 	CAFile string
 }
 
+// removedBrokerKeys configured the per-agent NATS credential, which no agent
+// gets any more (ADR-082). They are refused so an operator learns that.
+//
+// #nosec G101 -- these are environment variable names, not credentials.
+var removedBrokerKeys = []string{
+	"MACHINARCHY_BROKER_NATS_ACCOUNT",
+	"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE",
+	"MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE",
+}
+
 // removedGatewayNATSKeys are the pre-broker names of the NATS settings. They
 // are refused rather than silently ignored, so an upgrade cannot leave the
 // gateway running without the credentials the operator thinks it has.
 //
 // #nosec G101 -- these are environment variable names, not credentials.
 var removedGatewayNATSKeys = map[string]string{
-	"MACHINARCHY_AGENT_GATEWAY_NATS_URL":                      "MACHINARCHY_BROKER_NATS_URL",
-	"MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE":         "MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE",
-	"MACHINARCHY_AGENT_GATEWAY_NATS_CA_FILE":                  "MACHINARCHY_BROKER_NATS_CA_FILE",
-	"MACHINARCHY_AGENT_GATEWAY_NATS_CERT_FILE":                "MACHINARCHY_BROKER_NATS_CERT_FILE",
-	"MACHINARCHY_AGENT_GATEWAY_NATS_KEY_FILE":                 "MACHINARCHY_BROKER_NATS_KEY_FILE",
-	"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT":                  "MACHINARCHY_BROKER_NATS_ACCOUNT",
-	"MACHINARCHY_AGENT_GATEWAY_NATS_ACCOUNT_SIGNING_KEY_FILE": "MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_URL":              "MACHINARCHY_BROKER_NATS_URL",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_CREDENTIALS_FILE": "MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_CA_FILE":          "MACHINARCHY_BROKER_NATS_CA_FILE",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_CERT_FILE":        "MACHINARCHY_BROKER_NATS_CERT_FILE",
+	"MACHINARCHY_AGENT_GATEWAY_NATS_KEY_FILE":         "MACHINARCHY_BROKER_NATS_KEY_FILE",
 }
 
 // loadBroker reads MACHINARCHY_BROKER_*. It refuses the removed gateway
 // names; Validate checks the values.
 func loadBroker(get func(string, ...string) string) (BrokerConfig, error) {
+	for _, key := range removedBrokerKeys {
+		if get(key) != "" {
+			return BrokerConfig{}, fmt.Errorf("%s was removed: agents get no broker credential; unset it", key)
+		}
+	}
 	for old, replacement := range removedGatewayNATSKeys {
 		if get(old) != "" {
 			return BrokerConfig{}, fmt.Errorf("%s was renamed to %s; set MACHINARCHY_BROKER_ENGINE=nats and use the new names", old, replacement)
@@ -71,27 +81,18 @@ func loadBroker(get func(string, ...string) string) (BrokerConfig, error) {
 	return cfg, nil
 }
 
-// WithDefaults returns the config unchanged: there is no default engine, and
-// an empty one means no broker.
-func (c BrokerConfig) WithDefaults() BrokerConfig { return c }
-
 // Validate checks the selected engine's settings. Production requires TLS to
-// the broker and refuses the in-process memory engine.
+// the broker.
 func (c BrokerConfig) Validate(environment Environment) error {
 	switch c.Engine {
 	case "":
-		return nil
-	case BrokerMemory:
-		if environment == Production {
-			return errors.New("MACHINARCHY_BROKER_ENGINE=memory is for development and tests only: commands are lost on restart and not shared between controllers")
-		}
 		return nil
 	case BrokerNATS:
 		return c.NATS.Validate(environment)
 	case BrokerRabbitMQ:
 		return c.RabbitMQ.Validate(environment)
 	default:
-		return fmt.Errorf("MACHINARCHY_BROKER_ENGINE must be 'nats', 'memory' or 'rabbitmq' (got: %q)", c.Engine)
+		return fmt.Errorf("MACHINARCHY_BROKER_ENGINE must be empty (deliver from the database), 'nats' or 'rabbitmq' (got: %q)", c.Engine)
 	}
 }
 
@@ -128,7 +129,7 @@ func loadNATS(get func(string, ...string) string) NATSConfig {
 }
 
 // Validate checks the URL, the client certificate pair and, in production,
-// that the connection uses TLS.
+// that the connection uses TLS and the controller's own credential.
 func (c NATSConfig) Validate(environment Environment) error {
 	parsed, err := url.Parse(c.URL)
 	if err != nil || (parsed.Scheme != "nats" && parsed.Scheme != "tls") || parsed.Host == "" {
@@ -143,12 +144,14 @@ func (c NATSConfig) Validate(environment Environment) error {
 	if environment == Production && parsed.Scheme != "tls" && c.CAFile == "" {
 		return errors.New("production requires TLS to NATS: use a tls:// URL or set MACHINARCHY_BROKER_NATS_CA_FILE")
 	}
+	if environment == Production && c.CredentialsFile == "" && c.CertFile == "" {
+		return errors.New("production requires the controller's own NATS credential: set MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE or _CERT_FILE and _KEY_FILE")
+	}
 	return nil
 }
 
 // Broker engines.
 const (
 	BrokerNATS     BrokerEngine = "nats"
-	BrokerMemory   BrokerEngine = "memory"
 	BrokerRabbitMQ BrokerEngine = "rabbitmq"
 )

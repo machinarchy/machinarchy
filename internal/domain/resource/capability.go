@@ -6,11 +6,12 @@ import (
 	"time"
 )
 
-// Agent commands for capability Operations (ADR-057). Each target of a
-// capability Operation gets one request command, written in the same
-// transaction that marks the target Running. The relay publishes it to the
-// agent's JetStream subject with Nats-Msg-Id = CommandID and marks it
-// published only after the PubAck; cancellation adds a cancel command.
+// Agent commands for capability Operations (ADR-057, ADR-082). Each target of
+// a capability Operation gets one request command, written in the same
+// transaction that marks the target Running; cancellation adds a cancel
+// command, and a stored result adds an acknowledgement. The rows are the
+// source of truth of both delivery engines: the gateway reads a row, records
+// the send and signs the command when it delivers it.
 
 // AgentCommandType is the command sent to the agent.
 type AgentCommandType string
@@ -19,17 +20,33 @@ type AgentCommandType string
 const (
 	AgentCommandRequest AgentCommandType = "operation.request"
 	AgentCommandCancel  AgentCommandType = "operation.cancel"
+	// AgentCommandResultAck acknowledges a stored terminal result. It has no
+	// Operation or Host reference.
+	AgentCommandResultAck AgentCommandType = "result.ack"
 )
 
-// AgentCommandState is where a command is in the relay.
+// AgentCommandState is where a command is on its way to the agent.
 type AgentCommandState string
 
 // Command states.
 const (
 	AgentCommandPending   AgentCommandState = "pending"
 	AgentCommandPublished AgentCommandState = "published"
-	// AgentCommandExpired: never published before its lifetime ended.
+	// AgentCommandDelivered: the agent acknowledged it.
+	AgentCommandDelivered AgentCommandState = "delivered"
+	// AgentCommandExpired: its lifetime ended without an acknowledgement.
 	AgentCommandExpired AgentCommandState = "expired"
+	// AgentCommandUndeliverable: sent MaxAgentSends times without one.
+	AgentCommandUndeliverable AgentCommandState = "undeliverable"
+)
+
+// Delivery limits (ADR-082).
+const (
+	// MaxAgentSends is how often a command is sent to an agent before it is
+	// undeliverable and no longer holds back the agent's queue.
+	MaxAgentSends = 5
+	// AgentAckTimeout is how long a send may stay unacknowledged.
+	AgentAckTimeout = 30 * time.Second
 )
 
 // AgentCommand is one durable command to an agent.
@@ -55,6 +72,17 @@ type AgentCommand struct {
 	// ResultDueAt: a request target with no terminal result by then is Lost.
 	ResultDueAt time.Time
 	PublishedAt time.Time
+	// Sends counts the sends to the agent's stream; zero means the agent
+	// cannot have the command. SentAt is the last one.
+	Sends  int
+	SentAt time.Time
+}
+
+// AgentQueueStats describes the commands of one kind that are not delivered.
+type AgentQueueStats struct {
+	Queued int
+	// Oldest is the age of the oldest of them whose agent holds a live lease.
+	Oldest time.Duration
 }
 
 // ErrAgentCommandNotFound reports an unknown agent operation or command.
@@ -67,21 +95,21 @@ const ErrorClassStaleAssignment = "stale_assignment"
 // CapabilityRepository persists agent commands and capability targets.
 type CapabilityRepository interface {
 	// DispatchCapabilityTarget records the request command and moves the
-	// target (Pending, or Running as the controller left it) to Running, in
-	// one transaction, while the Operation is active and the target has no
-	// request yet. ErrOperationFinished otherwise.
+	// Pending target to Running with attempt 1 and no lease, in one
+	// transaction, while the Operation is Running. ErrOperationFinished
+	// otherwise.
 	DispatchCapabilityTarget(ctx context.Context, command AgentCommand) error
 	// AddCancelCommands records a cancel command for every Running target
 	// of a capability Operation that has a request command.
 	AddCancelCommands(ctx context.Context, workspaceID int, operationID ID, now time.Time, lifetime time.Duration) (int, error)
-	// ListDueAgentCommands returns pending commands due at now.
-	ListDueAgentCommands(ctx context.Context, now time.Time, limit int) ([]AgentCommand, error)
-	// MarkAgentCommandPublished records the PubAck.
-	MarkAgentCommandPublished(ctx context.Context, commandID string, now time.Time) error
-	// RetryAgentCommand counts a failed publish and sets the next attempt.
-	RetryAgentCommand(ctx context.Context, commandID string, next time.Time) error
-	// ExpireAgentCommand marks a command that was never published in time.
-	ExpireAgentCommand(ctx context.Context, commandID string) error
+	// ListUnsettledAgentCommands returns undelivered commands that must not
+	// be delivered any more: expired, sent MaxAgentSends times with the last
+	// send unacknowledged for AgentAckTimeout, or a request whose host
+	// binding is no longer current.
+	ListUnsettledAgentCommands(ctx context.Context, now time.Time, limit int) ([]AgentCommand, error)
+	// SettleAgentCommand moves such a command to state (an acknowledgement
+	// row is deleted). false means it was delivered or sent again meanwhile.
+	SettleAgentCommand(ctx context.Context, command AgentCommand, state AgentCommandState) (bool, error)
 	// GetAgentRequest returns the request command for an agent operation ID.
 	GetAgentRequest(ctx context.Context, agentOperationID string) (AgentCommand, error)
 	// ListOverdueCapabilityTargets returns request commands whose target is
@@ -99,3 +127,59 @@ type CapabilityRepository interface {
 	// means the target was already final.
 	StoreAgentResult(ctx context.Context, command AgentCommand, state TargetState, result *TargetResult, facts *HostFacts, packages *HostPackages) (stale bool, err error)
 }
+
+// AgentDeliveryRepository is what the gateway and the delivery engines need
+// of the command rows (ADR-082). Commands and acknowledgements form one queue
+// per agent, ordered by creation time.
+type AgentDeliveryRepository interface {
+	// GetQueuedAgentCommand returns agentID's undelivered command or
+	// acknowledgement id, or ErrAgentCommandNotFound.
+	GetQueuedAgentCommand(ctx context.Context, agentID, id string) (AgentCommand, error)
+	// RecordAgentSend counts a send about to happen. false means the command
+	// must not be sent: delivered, settled, expired or out of sends.
+	RecordAgentSend(ctx context.Context, command AgentCommand, now time.Time) (bool, error)
+	// MarkAgentCommandDelivered records the agent's acknowledgement; an
+	// acknowledgement row is deleted.
+	MarkAgentCommandDelivered(ctx context.Context, command AgentCommand, now time.Time) error
+	// BindingCurrent is CapabilityRepository.BindingCurrent.
+	BindingCurrent(ctx context.Context, command AgentCommand) (bool, error)
+	// GetOperation returns the Operation whose task a request command runs.
+	GetOperation(ctx context.Context, workspaceID int, id ID) (*Operation, error)
+	// AddResultAck queues an acknowledgement.
+	AddResultAck(ctx context.Context, ack AgentCommand) error
+
+	// ClaimNextAgentCommand claims, for replica until until, the head of
+	// agentID's queue: its oldest pending, unexpired command. ok is false
+	// when there is none or it is claimed.
+	ClaimNextAgentCommand(ctx context.Context, agentID, replica string, now, until time.Time) (id string, ok bool, err error)
+	// ReleaseAgentClaim gives up replica's claim on id.
+	ReleaseAgentClaim(ctx context.Context, id, replica string) error
+	// AgentsWithQueuedCommands returns which of agentIDs have a pending,
+	// unexpired command, in one query.
+	AgentsWithQueuedCommands(ctx context.Context, agentIDs []string, now time.Time) ([]string, error)
+	// OnAgentCommandQueued installs the function called, after the commit,
+	// for every command this process queues.
+	OnAgentCommandQueued(func(agentID string))
+
+	// ListDueAgentCommands returns pending commands due for publishing.
+	ListDueAgentCommands(ctx context.Context, now time.Time, limit int) ([]AgentCommand, error)
+	// MarkAgentCommandPublished records the broker's confirmation.
+	MarkAgentCommandPublished(ctx context.Context, command AgentCommand, now time.Time) error
+	// RetryAgentCommand counts a failed publish and sets the next attempt.
+	RetryAgentCommand(ctx context.Context, command AgentCommand, next time.Time) error
+
+	// AgentQueueStats reports the undelivered rows, by commands and
+	// acknowledgements.
+	AgentQueueStats(ctx context.Context, now time.Time) (commands, acks AgentQueueStats, err error)
+
+	// RegisterDeliveryReplica records or refreshes replica's engine. It
+	// returns ErrDeliveryEngineMismatch while another replica seen since
+	// liveSince records another engine.
+	RegisterDeliveryReplica(ctx context.Context, replica, engine string, now, liveSince time.Time) error
+	// RemoveDeliveryReplica forgets a replica that is stopping.
+	RemoveDeliveryReplica(ctx context.Context, replica string) error
+}
+
+// ErrDeliveryEngineMismatch reports that a running control manager uses
+// another delivery engine.
+var ErrDeliveryEngineMismatch = errors.New("another control manager uses a different agent delivery engine")

@@ -17,14 +17,14 @@ import (
 var _ resource.CapabilityRepository = (*Store)(nil)
 
 const agentCommandColumns = `command_id, operation_id, host_id, workspace_id, agent_id, agent_operation_id, type, state,
-	attempts, next_attempt_at_ns, created_at_ns, expires_at_ns, result_due_at_ns, published_at_ns, binding_ns`
+	attempts, next_attempt_at_ns, created_at_ns, expires_at_ns, result_due_at_ns, published_at_ns, binding_ns, sends, sent_at_ns`
 
 func scanAgentCommand(row interface{ Scan(...any) error }) (resource.AgentCommand, error) {
 	var c resource.AgentCommand
 	var operationID, hostID, kind, state string
-	var next, created, expires, due, published int64
+	var next, created, expires, due, published, sent int64
 	if err := row.Scan(&c.CommandID, &operationID, &hostID, &c.WorkspaceID, &c.AgentID, &c.AgentOperationID, &kind, &state,
-		&c.Attempts, &next, &created, &expires, &due, &published, &c.BindingEpoch); err != nil {
+		&c.Attempts, &next, &created, &expires, &due, &published, &c.BindingEpoch, &c.Sends, &sent); err != nil {
 		return c, err
 	}
 	c.OperationID, c.HostID = resource.ID(operationID), resource.ID(hostID)
@@ -36,6 +36,9 @@ func scanAgentCommand(row interface{ Scan(...any) error }) (resource.AgentComman
 	if published > 0 {
 		c.PublishedAt = time.Unix(0, published).UTC()
 	}
+	if sent > 0 {
+		c.SentAt = time.Unix(0, sent).UTC()
+	}
 	return c, nil
 }
 
@@ -44,14 +47,19 @@ func (s *Store) insertAgentCommand(ctx context.Context, tx *sql.Tx, c resource.A
 	if !c.ResultDueAt.IsZero() {
 		due = c.ResultDueAt.UnixNano()
 	}
+	// Due at once unless the caller says otherwise.
+	next := c.NextAttemptAt
+	if next.IsZero() {
+		next = c.CreatedAt
+	}
 	_, err := tx.ExecContext(ctx, s.bind(`INSERT INTO operation_agent_commands (`+agentCommandColumns+`)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?)`),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, ?, 0, 0)`),
 		c.CommandID, string(c.OperationID), string(c.HostID), c.WorkspaceID, c.AgentID, c.AgentOperationID, string(c.Type),
-		string(resource.AgentCommandPending), c.CreatedAt.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano(), due, c.BindingEpoch)
+		string(resource.AgentCommandPending), next.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano(), due, c.BindingEpoch)
 	if err != nil {
 		return fmt.Errorf("record agent command: %w", err)
 	}
-	return nil
+	return s.notifyAgentQueued(ctx, tx, c.AgentID)
 }
 
 // DispatchCapabilityTarget implements resource.CapabilityRepository.
@@ -70,14 +78,13 @@ func (s *Store) DispatchCapabilityTarget(ctx context.Context, c resource.AgentCo
 			return err
 		}
 	}
-	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?
-		WHERE operation_id = ? AND host_id = ? AND state IN (?, ?)
-		AND NOT EXISTS (SELECT 1 FROM operation_agent_commands x WHERE x.operation_id = ? AND x.host_id = ? AND x.type = ?)
-		AND EXISTS (SELECT 1 FROM operations WHERE id = ? AND workspace_id = ? AND task_name <> ? AND state IN (?, ?))`),
-		string(resource.TargetRunning), string(c.OperationID), string(c.HostID), string(resource.TargetPending), string(resource.TargetRunning),
-		string(c.OperationID), string(c.HostID), string(resource.AgentCommandRequest),
-		string(c.OperationID), c.WorkspaceID, resource.TaskExecRun,
-		string(resource.OperationRunning), string(resource.OperationCancelRequested))
+	// Only a Pending target is taken, so of two replicas one wins. It holds no
+	// lease: the stored command reports its outcome.
+	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?, dispatch_attempt = 1, dispatch_owner = '', dispatch_lease_ns = 0
+		WHERE operation_id = ? AND host_id = ? AND state = ?
+		AND EXISTS (SELECT 1 FROM operations WHERE id = ? AND workspace_id = ? AND task_name <> ? AND state = ?)`),
+		string(resource.TargetRunning), string(c.OperationID), string(c.HostID), string(resource.TargetPending),
+		string(c.OperationID), c.WorkspaceID, resource.TaskExecRun, string(resource.OperationRunning))
 	if err != nil {
 		return fmt.Errorf("start capability target: %w", err)
 	}
@@ -96,6 +103,7 @@ func (s *Store) DispatchCapabilityTarget(ctx context.Context, c resource.AgentCo
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit capability dispatch: %w", err)
 	}
+	s.agentQueued(c.AgentID)
 	return nil
 }
 
@@ -134,21 +142,17 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID int, operatio
 		}
 		if err := s.insertAgentCommand(ctx, tx, resource.AgentCommand{CommandID: id, OperationID: request.OperationID, HostID: request.HostID,
 			WorkspaceID: request.WorkspaceID, AgentID: request.AgentID, BindingEpoch: request.BindingEpoch, AgentOperationID: request.AgentOperationID,
-			Type: resource.AgentCommandCancel, CreatedAt: now, ExpiresAt: now.Add(lifetime)}); err != nil {
+			Type: resource.AgentCommandCancel, CreatedAt: after(now, request.CreatedAt), NextAttemptAt: now, ExpiresAt: now.Add(lifetime)}); err != nil {
 			return 0, err
 		}
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, fmt.Errorf("commit capability cancel: %w", err)
 	}
+	for _, request := range requests {
+		s.agentQueued(request.AgentID)
+	}
 	return len(requests), nil
-}
-
-// ListDueAgentCommands implements resource.CapabilityRepository.
-func (s *Store) ListDueAgentCommands(ctx context.Context, now time.Time, limit int) ([]resource.AgentCommand, error) {
-	return s.listAgentCommands(ctx, `SELECT `+agentCommandColumns+` FROM operation_agent_commands
-		WHERE state = ? AND next_attempt_at_ns <= ? ORDER BY next_attempt_at_ns, command_id LIMIT ?`,
-		string(resource.AgentCommandPending), now.UnixNano(), limit)
 }
 
 // ListOverdueCapabilityTargets implements resource.CapabilityRepository.
@@ -178,37 +182,6 @@ func (s *Store) listAgentCommands(ctx context.Context, query string, args ...any
 		commands = append(commands, c)
 	}
 	return commands, rows.Err()
-}
-
-// MarkAgentCommandPublished implements resource.CapabilityRepository.
-func (s *Store) MarkAgentCommandPublished(ctx context.Context, commandID string, now time.Time) error {
-	return s.updateAgentCommand(ctx, `UPDATE operation_agent_commands SET state = ?, attempts = attempts + 1, published_at_ns = ?
-		WHERE command_id = ? AND state = ?`, string(resource.AgentCommandPublished), now.UnixNano(), commandID, string(resource.AgentCommandPending))
-}
-
-// RetryAgentCommand implements resource.CapabilityRepository.
-func (s *Store) RetryAgentCommand(ctx context.Context, commandID string, next time.Time) error {
-	return s.updateAgentCommand(ctx, `UPDATE operation_agent_commands SET attempts = attempts + 1, next_attempt_at_ns = ?
-		WHERE command_id = ? AND state = ?`, next.UnixNano(), commandID, string(resource.AgentCommandPending))
-}
-
-// ExpireAgentCommand implements resource.CapabilityRepository.
-func (s *Store) ExpireAgentCommand(ctx context.Context, commandID string) error {
-	return s.updateAgentCommand(ctx, `UPDATE operation_agent_commands SET state = ? WHERE command_id = ? AND state = ?`,
-		string(resource.AgentCommandExpired), commandID, string(resource.AgentCommandPending))
-}
-
-func (s *Store) updateAgentCommand(ctx context.Context, query string, args ...any) error {
-	updated, err := s.db.ExecContext(ctx, s.bind(query), args...)
-	if err != nil {
-		return fmt.Errorf("update agent command: %w", err)
-	}
-	if n, err := updated.RowsAffected(); err != nil {
-		return fmt.Errorf("update agent command: %w", err)
-	} else if n == 0 {
-		return resource.ErrAgentCommandNotFound
-	}
-	return nil
 }
 
 // GetAgentRequest implements resource.CapabilityRepository.

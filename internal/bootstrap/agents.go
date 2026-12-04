@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"crypto/ed25519"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -11,13 +12,14 @@ import (
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/agentkeys"
 	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/agents"
 )
 
 // newAgentGateway builds the gateway when it is configured, or returns nil.
 func newAgentGateway(ctx context.Context, cfg config.AgentGatewayConfig, stores *store.Stores, secretStore agentkeys.SecretStore,
-	registry prometheus.Registerer) (*agentgateway.Gateway, *agentkeys.Manager, error) {
+	registry prometheus.Registerer, listen func(context.Context, func(string))) (*agentgateway.Gateway, *agentkeys.Manager, error) {
 	if !cfg.Enabled() {
 		return nil, nil, nil
 	}
@@ -35,18 +37,22 @@ func newAgentGateway(ctx context.Context, cfg config.AgentGatewayConfig, stores 
 		return nil, nil, fmt.Errorf("agent gateway signing key: %w", err)
 	}
 	publicKeys := keys.PublicKeys()
-	msgBroker, err := newBroker(cfg)
+	rows, ok := stores.Operations.(resource.AgentDeliveryRepository)
+	if !ok {
+		return nil, nil, errors.New("operation store does not support agent command delivery")
+	}
+	engine, err := newDelivery(cfg, rows, listen)
 	if err != nil {
-		return nil, nil, fmt.Errorf("configure agent gateway broker: %w", err)
+		return nil, nil, fmt.Errorf("configure agent command delivery: %w", err)
 	}
 	gateway, err := agentgateway.New(stores.Agents, agentgateway.Config{
-		Broker: msgBroker, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
+		Delivery: engine, Commands: rows, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
 		LeaseTTL: cfg.LeaseTTL, Heartbeat: cfg.Heartbeat, Logger: slog.Default(), Registerer: registry,
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure agent gateway: %w", err)
 	}
-	attrs := []any{"controller_public_key", publicKeys[0], "broker", string(cfg.Broker.Engine), "per_agent_nats_credentials", cfg.Broker.NATS.Account != ""}
+	attrs := []any{"controller_public_key", publicKeys[0], "delivery", engine.Name()}
 	if len(publicKeys) > 1 {
 		attrs = append(attrs, "next_controller_public_key", publicKeys[1])
 	}

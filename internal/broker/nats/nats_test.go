@@ -65,16 +65,6 @@ func runContract(t *testing.T, independentConsumer bool) {
 				}
 				return brokertest.Delivery{}, false
 			},
-			SendResult: func(agentID string, payload []byte) {
-				subject, err := agentv1.ResultSubject(agentID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := nc.Publish(subject, payload); err != nil {
-					t.Fatal(err)
-				}
-				_ = nc.Flush()
-			},
 		}
 		if !independentConsumer {
 			h.Next = nil

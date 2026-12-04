@@ -2,6 +2,7 @@
 
 **Status:** Accepted and implemented (step 13.2); owner approved 2026-11-28
 **Date:** 2026-11-28
+**Amended by:** [ADR-082](ADR-082-agent-delivery-port.md) (2026-12-04): see its §1, §4, §5 and §7
 **Extends:** ADR-062 (broker engines), ADR-059 (agent gateway)
 
 ## Context

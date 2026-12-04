@@ -11,14 +11,10 @@ import (
 	"testing"
 	"time"
 
-	natsserver "github.com/nats-io/nats-server/v2/server"
-	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/broker/memory"
-	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
+	"github.com/machinarchy/machinarchy/internal/delivery"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -159,37 +155,57 @@ const enrollmentToken = "enrollment-token-0123456789abcdef0123"
 
 func key(seed byte) ed25519.PrivateKey { return ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, 32)) }
 
+// idleDelivery is an engine with nothing to deliver.
+type idleDelivery struct{}
+
+func (idleDelivery) Name() string                            { return delivery.Database }
+func (idleDelivery) Serve(ctx context.Context) error         { <-ctx.Done(); return nil }
+func (idleDelivery) Provision(context.Context, string) error { return nil }
+func (idleDelivery) Ready() bool                             { return true }
+func (idleDelivery) Next(context.Context, string, time.Duration) (delivery.Item, bool, error) {
+	return delivery.Item{}, false, nil
+}
+
+// ackRows records the acknowledgements the gateway queues. Delivery over real
+// rows is covered by delivery_test.go.
+type ackRows struct {
+	resource.AgentDeliveryRepository
+	mu   sync.Mutex
+	acks []resource.AgentCommand
+}
+
+func (r *ackRows) AddResultAck(_ context.Context, ack resource.AgentCommand) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.acks = append(r.acks, ack)
+	return nil
+}
+
+func (r *ackRows) queued() []resource.AgentCommand {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]resource.AgentCommand(nil), r.acks...)
+}
+
+func (r *ackRows) RegisterDeliveryReplica(context.Context, string, string, time.Time, time.Time) error {
+	return nil
+}
+func (r *ackRows) RemoveDeliveryReplica(context.Context, string) error { return nil }
+func (r *ackRows) AgentQueueStats(context.Context, time.Time) (resource.AgentQueueStats, resource.AgentQueueStats, error) {
+	return resource.AgentQueueStats{}, resource.AgentQueueStats{}, nil
+}
+
 type fixture struct {
 	t       *testing.T
 	gateway *Gateway
 	store   *memStore
-	nc      *nats.Conn
+	rows    *ackRows
 }
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	server, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: t.TempDir(), NoLog: true, NoSigs: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	go server.Start()
-	if !server.ReadyForConnections(10 * time.Second) {
-		t.Fatal("NATS did not start")
-	}
-	t.Cleanup(server.Shutdown)
-	return startFixture(t, server.ClientURL(), nil, nil, nil)
-}
-
-// startFixture runs a gateway against url. controller carries the gateway's
-// NATS credentials, client those of the test's own connection.
-func startFixture(t *testing.T, url string, controller []nats.Option, issuer *natsbus.Issuer, client []nats.Option) *fixture {
-	t.Helper()
-	store := newMemStore()
-	natsBus, err := natsbus.New(natsbus.Config{URL: url, Options: controller, Issuer: issuer})
-	if err != nil {
-		t.Fatal(err)
-	}
-	gateway, err := New(store, Config{Broker: natsBus, Signer: key(1), EnrollmentToken: enrollmentToken,
+	store, rows := newMemStore(), &ackRows{}
+	gateway, err := New(store, Config{Delivery: idleDelivery{}, Commands: rows, Signer: key(1), EnrollmentToken: enrollmentToken,
 		LeaseTTL: 20 * time.Second, Heartbeat: 5 * time.Second, Registerer: prometheus.NewRegistry()})
 	if err != nil {
 		t.Fatal(err)
@@ -203,19 +219,7 @@ func startFixture(t *testing.T, url string, controller []nats.Option, issuer *na
 			t.Errorf("gateway stopped with %v", err)
 		}
 	})
-	deadline := time.Now().Add(10 * time.Second)
-	for gateway.CheckReadiness(ctx) != nil {
-		if time.Now().After(deadline) {
-			t.Fatal("gateway not ready")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	nc, err := nats.Connect(url, client...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(nc.Close)
-	return &fixture{t: t, gateway: gateway, store: store, nc: nc}
+	return &fixture{t: t, gateway: gateway, store: store, rows: rows}
 }
 
 func (f *fixture) register(agent ed25519.PrivateKey, token, requestID string) *agentv1.RegisterResponse {
@@ -227,36 +231,38 @@ func (f *fixture) register(agent ed25519.PrivateKey, token, requestID string) *a
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	reply, err := f.nc.Request(agentv1.SubjectRegister, raw, 5*time.Second)
-	if err != nil {
-		f.t.Fatal(err)
+	reply, err := f.gateway.Register(context.Background(), raw, ClientCert{})
+	if err != nil || reply == nil {
+		f.t.Fatalf("registration got no answer: %v", err)
 	}
 	var response agentv1.RegisterResponse
-	if err := agentv1.Open(key(1).Public().(ed25519.PublicKey), agentv1.KindRegisterResponse, reply.Data, agentv1.MaxControlMessageBytes, &response); err != nil {
+	if err := agentv1.Open(key(1).Public().(ed25519.PublicKey), agentv1.KindRegisterResponse, reply, agentv1.MaxControlMessageBytes, &response); err != nil {
 		f.t.Fatalf("controller reply does not verify: %v", err)
+	}
+	if response.NATSUserJWT != "" {
+		f.t.Fatal("registration handed out a broker credential")
 	}
 	return &response
 }
 
+// renew returns nil when the gateway gives no answer.
 func (f *fixture) renew(agent ed25519.PrivateKey, agentID string) *agentv1.RenewResponse {
-	f.t.Helper()
-	return f.renewOn(f.nc, agent, agentID)
-}
-
-func (f *fixture) renewOn(nc *nats.Conn, agent ed25519.PrivateKey, agentID string) *agentv1.RenewResponse {
 	f.t.Helper()
 	raw, err := agentv1.Seal(agent, agentv1.KindRenewRequest, &agentv1.RenewRequest{ProtocolVersion: agentv1.ProtocolVersion,
 		RequestID: "renew-1", AgentID: agentID, LeaseID: "lease-x", AgentVersion: "1.0.0", SentAt: time.Now().UTC()})
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	reply, err := nc.Request(agentv1.SubjectLeaseRenew, raw, 2*time.Second)
-	if err != nil {
-		return nil // no answer
+	reply, err := f.gateway.Renew(context.Background(), raw, ClientCert{})
+	if err != nil || reply == nil {
+		return nil
 	}
 	var response agentv1.RenewResponse
-	if err := agentv1.Open(key(1).Public().(ed25519.PublicKey), agentv1.KindRenewResponse, reply.Data, agentv1.MaxControlMessageBytes, &response); err != nil {
+	if err := agentv1.Open(key(1).Public().(ed25519.PublicKey), agentv1.KindRenewResponse, reply, agentv1.MaxControlMessageBytes, &response); err != nil {
 		f.t.Fatalf("controller reply does not verify: %v", err)
+	}
+	if response.NATSUserJWT != "" {
+		f.t.Fatal("renewal handed out a broker credential")
 	}
 	return &response
 }
@@ -296,9 +302,8 @@ func TestEnrollmentAndLeases(t *testing.T) {
 	}
 }
 
-// ADR-057: only a result signed by the agent it names, on that agent's
-// subject, reaches the handler; it is acknowledged only after the handler
-// stored it.
+// ADR-057: only a result signed by the agent it names reaches the handler; it
+// is acknowledged only after the handler stored it.
 func TestResultsMustComeFromTheSigningAgentAndAreAckedAfterStorage(t *testing.T) {
 	f := newFixture(t)
 	agent, intruder := key(2), key(3)
@@ -318,7 +323,7 @@ func TestResultsMustComeFromTheSigningAgentAndAreAckedAfterStorage(t *testing.T)
 		stored = append(stored, result)
 		return nil
 	})
-	publish := func(signer ed25519.PrivateKey, agentID, subjectAgent, output string) {
+	send := func(signer ed25519.PrivateKey, agentID, output string) error {
 		now := time.Now().UTC()
 		raw, err := agentv1.Seal(signer, agentv1.KindResult, &agentv1.Result{ProtocolVersion: agentv1.ProtocolVersion,
 			AgentID: agentID, OperationID: "op-0123456789", Capability: agentv1.CapabilityRuntimeInfo, Status: agentv1.StatusSucceeded,
@@ -326,84 +331,48 @@ func TestResultsMustComeFromTheSigningAgentAndAreAckedAfterStorage(t *testing.T)
 		if err != nil {
 			t.Fatal(err)
 		}
-		subject, _ := agentv1.ResultSubject(subjectAgent)
-		if err := f.nc.Publish(subject, raw); err != nil {
-			t.Fatal(err)
-		}
-		_ = f.nc.Flush()
+		return f.gateway.ReceiveResult(context.Background(), raw, ClientCert{}, nil)
 	}
-	acks := func() uint64 {
-		js, err := jetstream.New(f.nc)
-		if err != nil {
-			t.Fatal(err)
+	// Signed by another agent while claiming the victim's ID, and the reverse.
+	for name, err := range map[string]error{
+		"intruder as victim": send(intruder, victim, `{"forged":"wrong key"}`),
+		"victim as intruder": send(agent, other, `{"forged":"wrong id"}`),
+	} {
+		if !errors.Is(err, ErrNotAuthorized) {
+			t.Fatalf("%s = %v, want ErrNotAuthorized", name, err)
 		}
-		subject, _ := agentv1.CommandSubject(victim)
-		stream, err := js.Stream(context.Background(), agentv1.CommandStream)
-		if err != nil {
-			t.Fatal(err)
-		}
-		info, err := stream.Info(context.Background(), jetstream.WithSubjectFilter(subject))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return info.State.Subjects[subject]
 	}
-	publish(intruder, victim, victim, `{"forged":"wrong key"}`)    // claims the victim's ID, signed by another agent
-	publish(intruder, other, victim, `{"forged":"wrong subject"}`) // valid signer, but on the victim's subject
-	publish(agent, victim, victim, `{"genuine":1}`)                // the handler fails: no ack
-	time.Sleep(300 * time.Millisecond)
-	if n := acks(); n != 0 {
-		t.Fatalf("%d acks after the handler failed, want 0 (the agent must republish)", n)
+	if err := send(agent, victim, `{"genuine":1}`); err != nil { // the handler fails: no ack
+		t.Fatal(err)
 	}
-	publish(agent, victim, victim, `{"genuine":2}`) // the republished result is stored and acknowledged
-	deadline := time.Now().Add(5 * time.Second)
-	for acks() == 0 && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
+	if acks := f.rows.queued(); len(acks) != 0 {
+		t.Fatalf("%d acks after the handler failed, want 0 (the agent must resend)", len(acks))
+	}
+	if err := send(agent, victim, `{"genuine":2}`); err != nil {
+		t.Fatal(err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
 	if len(stored) != 1 || !strings.Contains(string(stored[0].Output), `"genuine":2`) {
-		t.Fatalf("stored %+v, want only the genuine republished result", stored)
+		t.Fatalf("stored %+v, want only the genuine resent result", stored)
 	}
-	if n := acks(); n != 1 {
-		t.Fatalf("%d acks, want 1", n)
-	}
-}
-
-// M-7: a command published twice with the same ID is stored once.
-func TestPublishCommandIsIdempotent(t *testing.T) {
-	f := newFixture(t)
-	agentID := f.register(key(2), enrollmentToken, "req-a").AgentID
-	now := time.Now().UTC()
-	cmd := agentv1.Command{Type: agentv1.CommandOperationRequest, CommandID: "cmd-0123456789", AgentID: agentID,
-		OperationID: "op-0123456789", Capability: agentv1.CapabilityRuntimeInfo, Input: json.RawMessage(`{}`),
-		TimeoutMillis: 5000, IssuedAt: now, ExpiresAt: now.Add(time.Minute)}
-	for range 3 {
-		if err := f.gateway.PublishCommand(context.Background(), cmd); err != nil {
-			t.Fatal(err)
-		}
-	}
-	js, _ := jetstream.New(f.nc)
-	stream, err := js.Stream(context.Background(), agentv1.CommandStream)
-	if err != nil {
-		t.Fatal(err)
-	}
-	info, err := stream.Info(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if info.State.Msgs != 1 {
-		t.Fatalf("%d messages after 3 publishes of one command, want 1", info.State.Msgs)
+	acks := f.rows.queued()
+	if len(acks) != 1 || acks[0].AgentID != victim || acks[0].AgentOperationID != "op-0123456789" ||
+		acks[0].Type != resource.AgentCommandResultAck || !acks[0].ExpiresAt.After(acks[0].CreatedAt) {
+		t.Fatalf("acks = %+v, want one for the victim's result", acks)
 	}
 }
 
 func TestNewValidatesConfiguration(t *testing.T) {
-	valid := Config{Broker: memory.New(), Signer: key(1), EnrollmentToken: enrollmentToken}
+	valid := Config{Delivery: idleDelivery{}, Commands: &ackRows{}, Signer: key(1), EnrollmentToken: enrollmentToken}
 	for name, mutate := range map[string]func(*Config){
-		"no bus":            func(c *Config) { c.Broker = nil },
-		"no key":            func(c *Config) { c.Signer = nil },
-		"short token":       func(c *Config) { c.EnrollmentToken = "short" },
-		"heartbeat > ttl/2": func(c *Config) { c.LeaseTTL, c.Heartbeat = 20*time.Second, 15*time.Second },
+		"no delivery":      func(c *Config) { c.Delivery = nil },
+		"no command store": func(c *Config) { c.Commands = nil },
+		"no key":           func(c *Config) { c.Signer = nil },
+		"short token":      func(c *Config) { c.EnrollmentToken = "short" },
+		"heartbeat > ttl/2": func(c *Config) {
+			c.LeaseTTL, c.Heartbeat = 20*time.Second, 15*time.Second
+		},
 	} {
 		cfg := valid
 		mutate(&cfg)

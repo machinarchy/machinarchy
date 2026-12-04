@@ -25,7 +25,7 @@ func TestGeneratedSetup(t *testing.T) {
 	if err := run(out, "MACHINARCHY"); err == nil {
 		t.Fatal("generate overwrote an existing setup")
 	}
-	for _, name := range []string{"controller.creds", "bootstrap.creds", "keys/account-signing.nk", "keys/operator.nk", "nats-server.conf"} {
+	for _, name := range []string{"controller.creds", "keys/account-signing.nk", "keys/operator.nk", "nats-server.conf"} {
 		info, err := os.Stat(filepath.Join(out, name))
 		if err != nil || info.Mode().Perm() != 0o600 {
 			t.Fatalf("%s: %v mode %v, want 0600", name, err, info)
@@ -72,7 +72,11 @@ func TestGeneratedSetup(t *testing.T) {
 		}
 	}
 
-	// The controller can provision JetStream and serve registration.
+	// The controller credential is the only one: no agent gets any (ADR-082).
+	if creds, err := filepath.Glob(filepath.Join(out, "*.creds")); err != nil || len(creds) != 1 {
+		t.Fatalf("credentials = %v, %v; want only the controller's", creds, err)
+	}
+	// The controller can provision JetStream and publish commands.
 	controller, controllerErrs := connect("controller.creds", nats.CustomInboxPrefix(agentv1.ControllerInboxPrefix))
 	js, err := jetstream.New(controller)
 	if err != nil {
@@ -84,26 +88,35 @@ func TestGeneratedSetup(t *testing.T) {
 		Subjects: []string{agentv1.SubjectAllCommands}}); err != nil {
 		t.Fatalf("controller cannot create the command stream: %v", err)
 	}
-	if _, err := controller.Subscribe(agentv1.SubjectRegister, func(m *nats.Msg) { _ = m.Respond([]byte("ok")) }); err != nil {
+	subject, err := agentv1.CommandSubject("agent-1")
+	if err != nil {
 		t.Fatal(err)
 	}
-	_ = controller.Flush()
-
-	// The bootstrap credential can only enrol.
-	bootstrap, bootstrapErrs := connect("bootstrap.creds")
-	reply, err := bootstrap.Request(agentv1.SubjectRegister, []byte("hello"), 3*time.Second)
-	if err != nil || string(reply.Data) != "ok" {
-		t.Fatalf("bootstrap registration request: %v", err)
+	if _, err := js.Publish(ctx, subject, []byte("row")); err != nil {
+		t.Fatalf("controller cannot publish a command: %v", err)
 	}
-	denied("bootstrap reads registrations", bootstrap, bootstrapErrs, func() error {
-		_, err := bootstrap.SubscribeSync(agentv1.SubjectRegister)
-		return err
-	})
-	denied("bootstrap uses the JetStream API", bootstrap, bootstrapErrs, func() error {
-		return bootstrap.Publish("$JS.API.STREAM.LIST", nil)
-	})
+	// It can also acknowledge what it fetches; without that, nothing after the
+	// first command would ever be delivered.
+	consumer, err := js.CreateOrUpdateConsumer(ctx, agentv1.CommandStream, jetstream.ConsumerConfig{
+		Durable: "agent-1", FilterSubject: subject, AckPolicy: jetstream.AckExplicitPolicy})
+	if err != nil {
+		t.Fatalf("controller cannot create a consumer: %v", err)
+	}
+	message, err := consumer.Next(jetstream.FetchMaxWait(3 * time.Second))
+	if err != nil {
+		t.Fatalf("controller cannot fetch a command: %v", err)
+	}
+	ackCtx, cancelAck := context.WithTimeout(ctx, 3*time.Second)
+	defer cancelAck()
+	if err := message.DoubleAck(ackCtx); err != nil {
+		t.Fatalf("controller cannot acknowledge a command: %v", err)
+	}
 	denied("controller reads the default inbox", controller, controllerErrs, func() error {
 		_, err := controller.SubscribeSync("_INBOX.>")
+		return err
+	})
+	denied("controller serves registration", controller, controllerErrs, func() error {
+		_, err := controller.SubscribeSync(agentv1.SubjectRegister)
 		return err
 	})
 }

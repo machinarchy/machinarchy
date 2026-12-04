@@ -14,13 +14,15 @@ import (
 const modulePrefix = "github.com/machinarchy/machinarchy/internal/"
 
 // adapters connect the controller to one outside system. Shared types belong
-// in internal/domain, and ports in their own package (internal/broker), so an
+// in internal/domain, and ports in their own package (internal/broker,
+// internal/delivery), so an
 // adapter never needs to import another one.
 var adapters = []string{
 	"agentgateway",
-	"broker/memory",
 	"broker/nats",
 	"broker/rabbitmq",
+	"delivery/brokered",
+	"delivery/database",
 	"hostaccess",
 	"mailer",
 	"store",
