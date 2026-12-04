@@ -9,8 +9,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/runner"
 )
 
 // PollConfig tunes the detached-target poller. Zero values take defaults.
@@ -69,16 +70,15 @@ type hostKey struct {
 }
 
 type poller struct {
-	a         *Adapter
-	cfg       PollConfig
-	connector RunnerConnector
-	mu        sync.Mutex
-	nextPoll  map[targetKey]time.Time
-	inFlight  map[hostKey]bool
+	a        *Adapter
+	cfg      PollConfig
+	mu       sync.Mutex
+	nextPoll map[targetKey]time.Time
+	inFlight map[hostKey]bool
 }
 
-func (a *Adapter) runPoller(ctx context.Context, connector RunnerConnector) {
-	p := &poller{a: a, cfg: a.deps.Poll.withDefaults(), connector: connector,
+func (a *Adapter) runPoller(ctx context.Context) {
+	p := &poller{a: a, cfg: a.deps.Poll.withDefaults(),
 		nextPoll: map[targetKey]time.Time{}, inFlight: map[hostKey]bool{}}
 	slots := make(chan struct{}, p.cfg.HostConcurrency)
 	var wg sync.WaitGroup
@@ -189,8 +189,7 @@ func (p *poller) schedule(target resource.DetachedTarget, now time.Time, immedia
 	p.mu.Unlock()
 }
 
-// pollHost runs one status session per profile revision (and state root)
-// for all of the host's due targets, then the cancels and cleanups they
+// pollHost runs one status session per due target of the host, then the cancels and cleanups they
 // need, and finishes Operations whose last target ended.
 func (p *poller) pollHost(ctx context.Context, host hostKey, targets []resource.DetachedTarget) {
 	started := time.Now()
@@ -210,20 +209,16 @@ func (p *poller) pollHost(ctx context.Context, host hostKey, targets []resource.
 	type batchKey struct {
 		profile  resource.ID
 		revision uint64
-		root     string
 	}
 	batches := map[batchKey][]resource.DetachedTarget{}
 	for _, target := range targets {
-		key := batchKey{target.AccessProfileID, target.AccessProfileRevision, target.Launch.Root}
+		key := batchKey{target.AccessProfileID, target.AccessProfileRevision}
 		batches[key] = append(batches[key], target)
 	}
 	finished := map[resource.OperationKey]bool{}
 	for key, batch := range batches {
-		for start := 0; start < len(batch); start += runner.MaxRefsPerCall {
-			chunk := batch[start:min(start+runner.MaxRefsPerCall, len(batch))]
-			for opKey := range p.pollBatch(ctx, host, key.profile, key.revision, key.root, chunk) {
-				finished[opKey] = true
-			}
+		for opKey := range p.pollBatch(ctx, host, key.profile, key.revision, batch) {
+			finished[opKey] = true
 		}
 	}
 	for opKey := range finished {
@@ -240,16 +235,16 @@ type outcome struct {
 	clean  bool   // remove the directory on the host
 	soon   bool   // poll again on the next tick
 	// relaunch: the launch was cut off before it started anything; launch
-	// it again (the runner's lock makes a double start impossible).
+	// it again (the executor starts a target at most once).
 	relaunch bool
 }
 
-func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.ID, revisionNumber uint64, root string, batch []resource.DetachedTarget) map[resource.OperationKey]bool {
+func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.ID, revisionNumber uint64, batch []resource.DetachedTarget) map[resource.OperationKey]bool {
 	now := time.Now().UTC()
 	persist := context.WithoutCancel(ctx)
 	host, hostErr := p.a.deps.Hosts.GetHost(ctx, hk.workspace, hk.host)
 	revision, revisionErr := p.a.deps.Profiles.GetAccessProfileRevision(ctx, hk.workspace, profileID, revisionNumber)
-	var statuses map[runner.Ref]runner.Status
+	var statuses map[targetKey]agentv1.ExecReply
 	var masker *resource.OutputMasker
 	var pollErr error
 	switch {
@@ -259,10 +254,10 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 		pollErr = errors.New("the Host's endpoint changed since the launch")
 	default:
 		// Without the credential no output can be masked, so none is read.
-		masker, pollErr = p.connector.OutputMasker(ctx, host, revision, string(batch[0].OperationID))
+		masker, pollErr = p.a.masker(ctx, host, revision, batch[0].OperationID)
 		if pollErr == nil {
 			defer masker.Wipe()
-			statuses, pollErr = p.status(ctx, host, revision, root, batch, masker.Edge())
+			statuses, pollErr = p.status(ctx, host, revision, batch, masker.Edge())
 		}
 	}
 	if ctx.Err() != nil {
@@ -278,56 +273,41 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 	}
 	outcomes := make([]outcome, 0, len(batch))
 	for _, target := range batch {
-		if pollErr != nil {
-			outcomes = append(outcomes, p.unreachable(target, now))
-			continue
-		}
-		status, ok := statuses[runner.Ref{OperationID: string(target.OperationID), TargetID: string(target.HostID)}]
+		status, ok := statuses[targetKey{target.OperationID, target.HostID}]
 		if !ok {
 			outcomes = append(outcomes, p.unreachable(target, now))
 			continue
 		}
 		outcomes = append(outcomes, p.observe(persist, target, status, masker, now))
 	}
-	// Cancels first (one session), then results, cleanups, and finally the
-	// Operations: the credential authorizer needs the Operation active.
-	var cancels []runner.Ref
+	// Cancels first, then results, cleanups, and finally the Operations: the
+	// credential authorizer needs the Operation active.
 	for i := range outcomes {
-		if outcomes[i].cancel != "" {
-			cancels = append(cancels, runner.Ref{OperationID: string(outcomes[i].target.OperationID), TargetID: string(outcomes[i].target.HostID)})
+		if outcomes[i].cancel == "" {
+			continue
 		}
-	}
-	if len(cancels) > 0 && pollErr == nil {
-		if command, err := runner.CancelCommand(root, cancels); err == nil {
-			if _, err := p.call(ctx, host, revision, batch[0].OperationID, command); err != nil {
-				p.a.sink.Logger.Warn("send detached cancel failed", "host_id", hk.host, "error", err)
-			} else {
-				for i := range outcomes {
-					if outcomes[i].cancel != "" {
-						sent := now
-						outcomes[i].target.Live.CancelSentAt, outcomes[i].target.Live.CancelReason = &sent, outcomes[i].cancel
-					}
-				}
-			}
+		if _, ok := statuses[targetKey{outcomes[i].target.OperationID, outcomes[i].target.HostID}]; !ok {
+			continue
 		}
+		if err := p.act(ctx, host, revision, outcomes[i].target, agentv1.ExecActionCancel); err != nil {
+			p.a.sink.Logger.Warn("send detached cancel failed", "host_id", hk.host, "error", err)
+			continue
+		}
+		sent := now
+		outcomes[i].target.Live.CancelSentAt, outcomes[i].target.Live.CancelReason = &sent, outcomes[i].cancel
 	}
 	// Clean up finished targets on the host before recording their results:
 	// the credential authorizer only serves active Operations, and recording
 	// the last target finishes the Operation. If the poller stopped between
 	// the two, the next poll finds the directory missing and reports Lost:
 	// an honest "unknown", never a guessed result.
-	var cleanups []runner.Ref
 	for _, o := range outcomes {
-		if o.state != "" && o.clean {
-			cleanups = append(cleanups, runner.Ref{OperationID: string(o.target.OperationID), TargetID: string(o.target.HostID)})
+		if o.state == "" || !o.clean {
+			continue
 		}
-	}
-	if len(cleanups) > 0 {
-		if command, err := runner.CleanupCommand(root, cleanups); err == nil {
-			if _, err := p.call(ctx, host, revision, batch[0].OperationID, command); err != nil {
-				// The host's sweep removes it after the retention period.
-				p.a.sink.Logger.Info("detached cleanup failed; the host sweep will remove it", "host_id", hk.host, "error", err)
-			}
+		if err := p.act(ctx, host, revision, o.target, agentv1.ExecActionCleanup); err != nil {
+			// The executor's sweep removes it after the retention period.
+			p.a.sink.Logger.Info("detached cleanup failed; the host sweep will remove it", "host_id", hk.host, "error", err)
 		}
 	}
 	finished := map[resource.OperationKey]bool{}
@@ -359,54 +339,87 @@ func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.I
 	return finished
 }
 
-// call runs one runner session within CallTimeout.
-func (p *poller) call(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, operationID resource.ID, command string) (string, error) {
+// exec sends one request about a detached target within CallTimeout.
+func (p *poller) exec(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, target resource.DetachedTarget,
+	action agentv1.ExecAction, query *agentv1.ExecStatusQuery) (agentv1.ExecReply, error) {
 	callCtx, cancel := context.WithTimeout(ctx, p.cfg.CallTimeout)
 	defer cancel()
-	return p.connector.RunRunner(callCtx, host, revision, string(operationID), command)
+	// The executor finds the target by Operation and Host, under the state
+	// root it was launched with, even if the profile has since changed.
+	pinned := *revision
+	settings := resource.ExecutionSettings{}
+	if pinned.Spec.Execution != nil {
+		settings = *pinned.Spec.Execution
+	}
+	settings.StateRoot = target.Launch.Root
+	pinned.Spec.Execution = &settings
+	return p.a.deps.Executor.Exec(callCtx, host, &pinned, string(target.OperationID), agentv1.ExecRequest{
+		OperationID: string(target.OperationID), TargetID: string(target.HostID), Attempt: max(target.Launch.Attempt, 1),
+		Action: action, Status: query})
 }
 
-func (p *poller) status(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, root string, batch []resource.DetachedTarget, edge int) (map[runner.Ref]runner.Status, error) {
-	queries := make([]runner.Query, 0, len(batch))
+// act sends a cancel or a cleanup.
+func (p *poller) act(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, target resource.DetachedTarget,
+	action agentv1.ExecAction) error {
+	reply, err := p.exec(ctx, host, revision, target, action, nil)
+	switch {
+	case err != nil:
+		return err
+	case reply.Refusal != nil:
+		return errors.New("the executor refused: " + reply.Refusal.Code)
+	case reply.Ack == agentv1.ExecAckBusy:
+		return errors.New("the executor is still running the target")
+	}
+	return nil
+}
+
+// status asks for each target of a batch. A target missing from the result was
+// not answered; a Host that cannot be reached ends the round at once.
+func (p *poller) status(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, batch []resource.DetachedTarget,
+	edge int) (map[targetKey]agentv1.ExecReply, error) {
+	statuses := make(map[targetKey]agentv1.ExecReply, len(batch))
 	for _, target := range batch {
-		queries = append(queries, runner.Query{Ref: runner.Ref{OperationID: string(target.OperationID), TargetID: string(target.HostID)},
-			StdoutFrom: target.Live.Stdout.NextFrom(edge), StderrFrom: target.Live.Stderr.NextFrom(edge)})
+		reply, err := p.exec(ctx, host, revision, target, agentv1.ExecActionStatus,
+			&agentv1.ExecStatusQuery{StdoutFrom: target.Live.Stdout.NextFrom(edge), StderrFrom: target.Live.Stderr.NextFrom(edge)})
+		if err == nil && reply.Refusal != nil {
+			p.a.sink.Logger.Warn("detached status refused", "host_id", target.HostID, "operation_id", target.OperationID, "reason", reply.Refusal.Code)
+			continue
+		}
+		if err != nil {
+			if len(statuses) > 0 {
+				break // keep what was already read
+			}
+			return nil, err
+		}
+		statuses[targetKey{target.OperationID, target.HostID}] = reply
 	}
-	command, err := runner.StatusCommand(root, queries)
-	if err != nil {
-		return nil, err
-	}
-	output, err := p.call(ctx, host, revision, batch[0].OperationID, command)
-	if err != nil {
-		return nil, err
-	}
-	statuses, err := runner.ParseStatus(output)
-	if err != nil {
-		return nil, err
-	}
-	byRef := make(map[runner.Ref]runner.Status, len(statuses))
-	for _, status := range statuses {
-		byRef[status.Ref] = status
-	}
-	return byRef, nil
+	return statuses, nil
 }
 
 // observe decides what a status reply means for one target.
-func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, status runner.Status, masker *resource.OutputMasker, now time.Time) outcome {
+func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, status agentv1.ExecReply, masker *resource.OutputMasker, now time.Time) outcome {
 	o := outcome{target: target}
 	live := &o.target.Live
 	contact := now
 	live.LastContactAt, live.Polls = &contact, live.Polls+1
 	// Only an exited command's output is complete: a lost one may still be
 	// writing, so its last bytes stay held back.
-	final := status.State == runner.StateExited
-	live.Stdout.ApplyMasked(masker, status.Stdout.From, status.Stdout.Size, status.Stdout.Data, final)
-	live.Stderr.ApplyMasked(masker, status.Stderr.From, status.Stderr.Size, status.Stderr.Data, final)
+	final := status.State == agentv1.ExecStateExited
+	apply := func(capture *resource.StreamCapture, stream *agentv1.ExecStream) {
+		switch {
+		case stream != nil:
+			capture.ApplyMasked(masker, stream.From, stream.Size, stream.Data, final)
+		case final:
+			capture.ApplyMasked(masker, 0, 0, nil, true)
+		}
+	}
+	apply(&live.Stdout, status.Stdout)
+	apply(&live.Stderr, status.Stderr)
 	finish := func(state resource.TargetState, code *int, class string, clean bool) outcome {
 		o.state, o.result, o.clean = state, live.Result(code, class), clean
 		return o
 	}
-	if !target.Launch.Confirmed() && status.State != runner.StateMissing {
+	if !target.Launch.Confirmed() && status.State != agentv1.ExecStateMissing {
 		// The launch reply was lost but the command did start: adopt it.
 		confirmed := target.Launch
 		confirmed.Mode = "adopted"
@@ -415,7 +428,7 @@ func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, st
 		}
 	}
 	switch status.State {
-	case runner.StateMissing:
+	case agentv1.ExecStateMissing:
 		if !target.Launch.Confirmed() {
 			if now.Sub(target.Launch.LaunchedAt) < p.cfg.LaunchConfirmGrace {
 				return o // the launch may still appear
@@ -427,11 +440,11 @@ func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, st
 			return finish(resource.TargetFailed, nil, "launch_failed", false)
 		}
 		return finish(resource.TargetLost, nil, "state_missing", false)
-	case runner.StateUnsupported:
+	case agentv1.ExecStateUnsupported:
 		return finish(resource.TargetLost, nil, "runner_version_unsupported", false)
-	case runner.StateLost:
+	case agentv1.ExecStateLost:
 		return finish(resource.TargetLost, nil, "supervisor_lost", true)
-	case runner.StateExited:
+	case agentv1.ExecStateExited:
 		if !live.Stdout.CaughtUp() || !live.Stderr.CaughtUp() {
 			o.soon = true // read the rest of the output first
 			return o
@@ -488,7 +501,7 @@ func (p *poller) relaunch(ctx context.Context, target resource.DetachedTarget) {
 	for _, spec := range op.Spec.Targets {
 		if spec.HostID == target.HostID {
 			p.a.sink.Metrics.Launches.WithLabelValues("relaunched").Inc()
-			p.a.launchTarget(ctx, p.connector, key, op, spec, target.Launch.Attempt+1)
+			p.a.launchTarget(ctx, key, op, spec, target.Launch.Attempt+1)
 			return
 		}
 	}

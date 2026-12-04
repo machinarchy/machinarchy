@@ -29,11 +29,7 @@ func newAgentGateway(ctx context.Context, cfg config.AgentGatewayConfig, stores 
 	if err != nil {
 		return nil, nil, err
 	}
-	var importSeed []byte
-	if len(cfg.SigningKeySeed) == ed25519.SeedSize {
-		importSeed = cfg.SigningKeySeed
-	}
-	if err := keys.Ensure(ctx, importSeed); err != nil {
+	if err := keys.Ensure(ctx, importSeed(cfg)); err != nil {
 		return nil, nil, fmt.Errorf("agent gateway signing key: %w", err)
 	}
 	publicKeys := keys.PublicKeys()
@@ -68,4 +64,12 @@ func agentKeyAPI(keys *agentkeys.Manager) agents.SigningKeys {
 		return nil
 	}
 	return keys
+}
+
+// importSeed is the configured signing-key file's seed, or nil.
+func importSeed(cfg config.AgentGatewayConfig) []byte {
+	if len(cfg.SigningKeySeed) == ed25519.SeedSize {
+		return cfg.SigningKeySeed
+	}
+	return nil
 }

@@ -16,9 +16,11 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
@@ -27,7 +29,7 @@ import (
 // How the test Host answers the next exec.
 const (
 	replyShell   = iota // a real shell runs the command
-	replyGarbage        // output that is not the collector's
+	replyGarbage        // the executor starts but answers nothing usable
 	replyHang           // no answer until the client goes away
 )
 
@@ -36,13 +38,17 @@ const (
 func TestSSHSystemFacts(t *testing.T) {
 	t.Parallel()
 	var mode atomic.Int32
+	executortest.Dir(t)
 	shell := sshtest.ShellExec("", t.TempDir())
 	server := sshtest.Start(t, sshtest.Options{Password: "facts-secret", ExecStreams: func(ctx context.Context, command string, stdout, stderr io.Writer) int {
-		switch mode.Load() {
-		case replyGarbage:
+		// The upload checks run normally; only the task's session misbehaves.
+		task := strings.Contains(command, "state=not_installed")
+		switch {
+		case task && mode.Load() == replyGarbage:
+			_, _ = io.Copy(io.Discard, stdout.(io.Reader)) // the request
 			_, _ = io.WriteString(stdout, "@@MF1 os Linux\n")
 			return 0
-		case replyHang:
+		case task && mode.Load() == replyHang:
 			<-ctx.Done()
 			return 1
 		}
@@ -111,10 +117,15 @@ func TestSSHSystemFacts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	records := any(stores.ResourceHosts).(resource.HostExecutorRepository)
+	client, err := executor.NewInstaller(executortest.Release(t), connector, records, executortest.Signer(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	// No agent gateway: SSH collection does not need one.
 	startWorker := func() (stop func()) {
 		stack, err := operationstest.Start(dispatch.Dependencies{Operations: stores.Operations,
-			Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles, Connector: connector, ExecutionPolicy: disabled}, 2)
+			Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles, Connector: connector, Executor: client, ExecutionPolicy: disabled}, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -171,13 +182,14 @@ func TestSSHSystemFacts(t *testing.T) {
 		t.Fatal("a command was sent for a refused input")
 	}
 	mode.Store(replyGarbage)
-	refused(submit("", web), web, "invalid_facts")
+	refused(submit("", web), web, "executor_no_reply")
 
 	// Cancelling ends a collection that hangs.
 	mode.Store(replyHang)
+	// The build is already there: the second session is the task itself.
 	execs := server.Execs()
 	id := submit("", web)
-	waitFor(t, func() bool { return server.Execs() > execs })
+	waitFor(t, func() bool { return server.Execs() > execs+1 })
 	if _, err := application.CancelOperation(ctx, owner, id); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +199,7 @@ func TestSSHSystemFacts(t *testing.T) {
 	// so it is never collected again (ADR-074 §3). A new submit collects.
 	execs = server.Execs()
 	id = submit("", web)
-	waitFor(t, func() bool { return server.Execs() > execs })
+	waitFor(t, func() bool { return server.Execs() > execs+1 })
 	stop()
 	interrupted, err := stores.Operations.GetOperation(ctx, 1, id)
 	if err != nil || !interrupted.IsTerminal() || interrupted.Status.Targets[0].State != resource.TargetInterrupted ||

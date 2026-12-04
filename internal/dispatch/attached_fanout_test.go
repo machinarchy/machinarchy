@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 )
 
 // timedConnector runs every command for a fixed time, or until release is
@@ -26,7 +26,7 @@ func (c *timedConnector) Verify(context.Context, *resource.Host, *resource.Acces
 	return nil
 }
 
-func (c *timedConnector) Execute(ctx context.Context, _ *resource.Host, _ *resource.AccessProfileRevision, _ string, _ []string) (hostaccess.Result, error) {
+func (c *timedConnector) Execute(ctx context.Context, _ *resource.Host, _ *resource.AccessProfileRevision, _ string, _ []string) (executortest.Result, error) {
 	c.started.Add(1)
 	now := c.running.Add(1)
 	defer c.running.Add(-1)
@@ -42,11 +42,11 @@ func (c *timedConnector) Execute(ctx context.Context, _ *resource.Host, _ *resou
 	}
 	select {
 	case <-done:
-		return hostaccess.Result{Stdout: "ok"}, nil
+		return executortest.Result{Stdout: "ok"}, nil
 	case <-c.release:
-		return hostaccess.Result{Stdout: "ok"}, nil
+		return executortest.Result{Stdout: "ok"}, nil
 	case <-ctx.Done():
-		return hostaccess.Result{}, ctx.Err()
+		return executortest.Result{}, ctx.Err()
 	}
 }
 

@@ -45,6 +45,7 @@ import (
 
 	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 )
 
@@ -57,7 +58,10 @@ func enabled(t *testing.T) {
 
 // ---- binaries and processes ----
 
-func buildAll(t *testing.T) (api, controlManager, agent string) {
+// buildAll builds the server and agent binaries. The servers accept only the
+// executor builds they pin, so they are built to pin the stand-in's checksums:
+// SSH hosts here are this machine.
+func buildAll(t *testing.T, executorChecksums string) (api, controlManager, agent string) {
 	t.Helper()
 	agentDir := os.Getenv("MACHINARCHY_AGENT_SOURCE")
 	if agentDir == "" {
@@ -66,9 +70,20 @@ func buildAll(t *testing.T) (api, controlManager, agent string) {
 	agentDir, _ = filepath.Abs(agentDir)
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
 	dir := t.TempDir()
+	pins := secretFile(t, dir, "checksums.txt", executorChecksums)
+	replaced, err := json.Marshal(map[string]any{"Replace": map[string]string{
+		filepath.Join(root, "internal", "hostaccess", "executor", "checksums.txt"): pins}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	overlay := secretFile(t, dir, "overlay.json", string(replaced))
 	build := func(srcDir, pkg, name string) string {
 		out := filepath.Join(dir, name)
-		cmd := exec.Command("go", "build", "-o", out, pkg)
+		arguments := []string{"build", "-o", out}
+		if srcDir == root {
+			arguments = append(arguments, "-overlay", overlay)
+		}
+		cmd := exec.Command("go", append(arguments, pkg)...)
 		cmd.Dir = srcDir
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if output, err := cmd.CombinedOutput(); err != nil {
@@ -525,7 +540,8 @@ func secretFile(t *testing.T, dir, name, content string) string {
 // registers SSH and agent hosts through the API.
 func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topology {
 	t.Helper()
-	apiBinary, cmBinary, agentBinary := buildAll(t)
+	executorDir, executorChecksums := executortest.Dir(t)
+	apiBinary, cmBinary, agentBinary := buildAll(t, executorChecksums)
 	work := t.TempDir()
 	if err := os.Chmod(work, 0o700); err != nil {
 		t.Fatal(err)
@@ -583,6 +599,7 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 		"MACHINARCHY_SSH_ALLOW_LOOPBACK=true",
 		"MACHINARCHY_SSH_ALLOWED_PORTS=" + strings.Join(ports, ","),
 		"MACHINARCHY_EXECUTION_ENABLED=true",
+		"MACHINARCHY_EXECUTOR_DIR=" + executorDir,
 		"MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS=sleep {int},sh -c *,uptime",
 		"MACHINARCHY_LOG_LEVEL=info",
 		// One test client stands in for many users: the per-client limit

@@ -4,6 +4,7 @@ package bootstrap
 
 import (
 	"context"
+	"crypto"
 	"errors"
 	"fmt"
 	"io"
@@ -88,8 +89,11 @@ type Runtime struct {
 	// Control Manager. slotMetrics serve it and the Operation dispatcher.
 	prober     *probe.Prober
 	probeSlots int
-	// executorDir holds the pinned executor builds; empty uploads nothing.
+	// executorDir holds the pinned executor builds; without them SSH tasks
+	// fail. signingSeed is the optional signing-key file, imported once.
 	executorDir string
+	signingSeed []byte
+	taskKeys    *agentkeys.Manager
 	slotMetrics *slots.Metrics
 }
 
@@ -238,7 +242,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gRPC failure", stores.Close()))
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	runtime := &Runtime{executorDir: cfg.ExecutorDir, probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
+	runtime := &Runtime{executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
 	if stores.Engine() == store.EngineSQLite {
@@ -570,7 +574,7 @@ func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*dispatch.D
 		operationLeases = nil
 	}
 	var controller *controlmanager.OperationController
-	var installer dispatchssh.ExecutorInstaller
+	var installer dispatchssh.Executor
 	if r.executorDir != "" {
 		// A build that is not the pinned one stops the process here.
 		release, err := executor.Load(r.executorDir)
@@ -581,11 +585,17 @@ func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*dispatch.D
 		if !ok {
 			return nil, errors.New("host repository does not store executor records")
 		}
-		built, err := executor.NewInstaller(release, connector, records)
+		signer, err := r.taskSigner(context.Background())
+		if err != nil {
+			return nil, fmt.Errorf("SSH task signing key: %w", err)
+		}
+		built, err := executor.NewInstaller(release, connector, records, signer)
 		if err != nil {
 			return nil, err
 		}
 		installer = built
+	} else {
+		slog.Warn("MACHINARCHY_EXECUTOR_DIR is not set: runs and facts on SSH hosts fail with executor_unavailable")
 	}
 	deps := dispatch.Dependencies{Executor: installer, LeaseTTL: targetLease, Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
 		Profiles: r.stores.ResourceProfiles, Connector: connector,
@@ -848,4 +858,33 @@ func operationData(stores *store.Stores) secretapi.OperationDataRewrapper {
 		return r
 	}
 	return nil
+}
+
+// taskSigner returns the controller's signing key, which signs SSH tasks as it
+// signs agent commands (ADR-075 §3). Without an agent gateway in this process
+// the key is loaded, or created on first use, here.
+func (r *Runtime) taskSigner(ctx context.Context) (crypto.Signer, error) {
+	if r.agentGateway != nil {
+		return r.agentKeys.Signer(), nil
+	}
+	if r.taskKeys == nil {
+		keys, err := agentkeys.New(r.stores.Agents, r.secrets, slog.Default())
+		if err != nil {
+			return nil, err
+		}
+		if err := keys.Ensure(ctx, r.signingSeed); err != nil {
+			return nil, err
+		}
+		r.taskKeys = keys
+		// Follow activations made through another replica.
+		watchCtx, cancel := context.WithCancel(context.Background())
+		stopConfig := r.configCancel
+		r.configCancel = func() { cancel(); stopConfig() }
+		r.configWG.Add(1)
+		go func() {
+			defer r.configWG.Done()
+			keys.Run(watchCtx, agentkeys.DefaultRefreshInterval)
+		}()
+	}
+	return r.taskKeys.Signer(), nil
 }

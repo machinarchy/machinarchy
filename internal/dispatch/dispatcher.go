@@ -27,12 +27,10 @@ import (
 
 // The adapter types callers configure a Dispatcher with.
 type (
-	AgentTransport  = agent.Transport
-	AgentBindings   = agent.Bindings
-	HostRechecker   = ssh.HostRechecker
-	PollConfig      = ssh.PollConfig
-	RunnerConnector = ssh.RunnerConnector
-	FactsCollector  = ssh.FactsCollector
+	AgentTransport = agent.Transport
+	AgentBindings  = agent.Bindings
+	HostRechecker  = ssh.HostRechecker
+	PollConfig     = ssh.PollConfig
 )
 
 type Dependencies struct {
@@ -72,12 +70,10 @@ type Dependencies struct {
 	HostRechecker HostRechecker
 	// Poll tunes the detached-target poller (zero values take defaults).
 	// Detached runs need Operations to implement
-	// resource.DetachedTargetRepository and Connector to implement
-	// ssh.RunnerConnector.
+	// resource.DetachedTargetRepository.
 	Poll PollConfig
-	// Executor puts the executor on a Host before a run's SSH task
-	// (ADR-075 §2); nil is off.
-	Executor ssh.ExecutorInstaller
+	// Executor runs SSH tasks (ADR-075); without one they fail.
+	Executor ssh.Executor
 }
 
 // Dispatcher is the Operation controller's resource.Dispatcher.

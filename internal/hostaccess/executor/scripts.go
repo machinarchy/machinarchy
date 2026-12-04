@@ -1,8 +1,8 @@
 package executor
 
-// The two fixed host scripts. Their only arguments are the state root, the
-// release version and checksums, all validated before use; nothing else
-// reaches the command line. Both report with "key=value" lines.
+// The three fixed host scripts. Their only arguments are the state root, the
+// release version, checksums and the host ID, all validated before use; nothing else
+// reaches the command line. They report with "key=value" lines.
 
 // prepare sets $dir, the executor directory, and refuses one another user
 // could write to.
@@ -70,4 +70,29 @@ for old in $(ls -t); do
 	esac
 done
 find . -name ".upload.*" -mtime +0 -exec rm -f {} +
+`
+
+// notStarted is startScript's reply when the pinned build is not there. It has
+// not read standard input, so the request can be sent again.
+const notStarted = "state=not_installed"
+
+// startScript arguments: state root, version, amd64 SHA-256, arm64 SHA-256,
+// host ID. It starts the executor only if the file is the pinned build; the
+// request is on standard input.
+const startScript = `set -u
+umask 077
+missing() { echo state=not_installed; exit 0; }
+case "$(uname -s)/$(uname -m)" in
+Linux/x86_64) sum=$3 ;;
+Linux/aarch64 | Linux/arm64) sum=$4 ;;
+*) missing ;;
+esac
+root=$1
+if [ -z "$root" ]; then
+	case ${HOME:-} in /?*) root=$HOME/.local/state/machinarchy ;; *) missing ;; esac
+fi
+file=$root/executor/machinarchy-agent-$2-$sum
+[ -d "$root" ] && [ -O "$root" ] && [ -d "$root/executor" ] && [ ! -L "$root/executor" ] && [ -O "$root/executor" ] || missing
+[ -f "$file" ] && [ ! -L "$file" ] && [ -x "$file" ] && [ "$(sha256sum <"$file" | cut -d " " -f 1)" = "$sum" ] || missing
+exec "$file" exec --stdio --host-id "$5" ${1:+--state-root "$1"}
 `

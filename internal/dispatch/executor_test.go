@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // failingInstaller records the Hosts it was asked for and fails.
@@ -20,7 +23,7 @@ func (f *failingInstaller) Ensure(_ context.Context, host *resource.Host, _ *res
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.hosts = append(f.hosts, host.Metadata.ID)
-	return true, errors.New("no executor")
+	return true, executor.ErrChecksumMismatch
 }
 
 type recheckLog struct {
@@ -35,9 +38,14 @@ func (r *recheckLog) RequestHostRecheck(_ context.Context, _ int, _ resource.ID,
 	return nil
 }
 
-// A detached run asks for the executor before it launches; until tasks run
-// through it, a failed install does not fail the run.
-func TestRunEnsuresTheExecutorBeforeItsTask(t *testing.T) {
+func (f *failingInstaller) Exec(context.Context, *resource.Host, *resource.AccessProfileRevision, string,
+	agentv1.ExecRequest) (agentv1.ExecReply, error) {
+	return agentv1.ExecReply{}, errors.New("a request was sent without the executor")
+}
+
+// A run whose executor cannot be put on the Host fails the target and sends
+// nothing (ADR-075 §2).
+func TestFailedExecutorInstallFailsTheTarget(t *testing.T) {
 	e := newDetachedEnv(t)
 	installer, rechecks := &failingInstaller{}, &recheckLog{}
 	e.installer, e.rechecker = installer, rechecks
@@ -45,8 +53,9 @@ func TestRunEnsuresTheExecutorBeforeItsTask(t *testing.T) {
 	id := e.submit(hosts, 60, 1, "true")
 	e.start(nil)
 	op := e.waitTerminal(id, 30*time.Second)
-	if op.Status.State != resource.OperationSucceeded {
-		t.Fatalf("Operation %s, targets %v", op.Status.State, targetStates(op))
+	target := op.Status.Targets[0]
+	if target.State != resource.TargetFailed || target.Result.ErrorClass != "executor_checksum_mismatch" {
+		t.Fatalf("target = %s %+v", target.State, target.Result)
 	}
 	installer.mu.Lock()
 	defer installer.mu.Unlock()

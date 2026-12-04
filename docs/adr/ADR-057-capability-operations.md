@@ -50,3 +50,8 @@ ADR-069 section 2 adds: each command records the host binding it was issued unde
 ## Amendment (2026-12-02): `system.facts` on SSH hosts
 
 `system.facts` is the one capability that also targets hosts on an `ssh` profile (§2). Instead of an agent command, the Operation worker runs a collector built into the controller: a constant POSIX sh script that takes no argument or input and only reads (`uname`, `os-release`, `getconf`/`nproc`). It does not depend on the execution setting (owner decision); host-key verification, the credential authorizer, the network policy and the target snapshot apply as for `run`, and `runs:execute` is needed to submit it. The reply is untrusted: bounded, strictly parsed and validated before storage. The target is `Running` while it is collected. If the process stops or is lost meanwhile, the target ends `Interrupted` (`worker_stopped` or `dispatch_lost`) and is not collected again: submit again (amended 2026-12-04, owner: [ADR-074](ADR-074-one-reconcile-engine-and-dispatchers.md) §3 applies to every task). Every other capability still needs an agent host.
+
+## Amendment (2026-12-04): SSH facts run through the executor
+
+Supersedes the collector script of the 2026-12-02 amendment (ADR-075, roadmap 44.3): `system.facts` on an SSH host is the agent's provider, run once by the uploaded executor. It therefore **writes to the host** (the verified build when missing, its replay ledger and task log) and needs Linux amd64 or arm64. It still does not depend on the execution setting (owner decision, 2026-12-04); everything else of that amendment holds.
+

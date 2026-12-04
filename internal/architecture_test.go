@@ -59,7 +59,7 @@ func TestForbiddenImport(t *testing.T) {
 		{"store/agents", "agentgateway", true},
 		{"transport/http/v1/agents", "agentgateway", true},
 		{"broker/nats", "broker/rabbitmq", true},
-		{"hostaccess/collector", "store", true},
+		{"hostaccess/executor", "store", true},
 		{"transport/grpcserver", "agentgateway", false},
 		{"store/agents", "store/sqlx", false},
 		{"agentgateway", "broker", false},

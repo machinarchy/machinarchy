@@ -3,6 +3,7 @@ package executor
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"errors"
 	"fmt"
 	"io"
@@ -13,7 +14,6 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
-	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -47,27 +47,26 @@ type Installer struct {
 	release *Release
 	runner  Runner
 	records resource.HostExecutorRepository
+	signer  crypto.Signer
 	now     func() time.Time
 }
 
-// NewInstaller builds an installer for release.
-func NewInstaller(release *Release, runner Runner, records resource.HostExecutorRepository) (*Installer, error) {
-	if release == nil || runner == nil || records == nil {
-		return nil, errors.New("executor installer requires a release, a runner and persistence")
+// NewInstaller builds an installer for release. signer is the controller's
+// signing key, an Ed25519 key.
+func NewInstaller(release *Release, runner Runner, records resource.HostExecutorRepository, signer crypto.Signer) (*Installer, error) {
+	if release == nil || runner == nil || records == nil || signer == nil {
+		return nil, errors.New("executor installer requires a release, a runner, persistence and a signing key")
 	}
-	return &Installer{release: release, runner: runner, records: records, now: time.Now}, nil
+	return &Installer{release: release, runner: runner, records: records, signer: signer, now: time.Now}, nil
 }
 
 // Ensure checks the executor on the host and uploads it when it is missing or
 // wrong. It is called before every start. changed reports that the recorded
 // state of the Host differs from before.
 func (i *Installer) Ensure(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (changed bool, err error) {
-	root := ""
-	if profile != nil && profile.Spec.Execution != nil {
-		root = profile.Spec.Execution.StateRoot
-	}
-	if root != "" && (!rootPattern.MatchString(root) || strings.Contains(root, "..")) {
-		return false, fmt.Errorf("%w: execution state root", domain.ErrInvalidInput)
+	root, err := stateRoot(profile)
+	if err != nil {
+		return false, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, installTimeout)
 	defer cancel()
@@ -137,7 +136,7 @@ func (i *Installer) Ensure(ctx context.Context, host *resource.Host, profile *re
 // Lines before it, such as a shell start-up message, are ignored.
 func (i *Installer) run(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, script string,
 	stdin io.Reader, args ...string) (map[string]string, error) {
-	command := domain.QuoteArgv(append([]string{"sh", "-c", script, "machinarchy-executor"}, args...))
+	command := quote(append([]string{"sh", "-c", script, "machinarchy-executor"}, args...)...)
 	out, err := i.runner.RunExecutor(ctx, host, profile, operationID, command, stdin)
 	if err != nil {
 		return nil, err
@@ -149,4 +148,14 @@ func (i *Installer) run(ctx context.Context, host *resource.Host, profile *resou
 		}
 	}
 	return reply, nil
+}
+
+// quote renders a fixed script and its validated arguments as one command line
+// for the login shell. Nothing a caller typed goes through it.
+func quote(words ...string) string {
+	quoted := make([]string, len(words))
+	for i, word := range words {
+		quoted[i] = "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
+	}
+	return strings.Join(quoted, " ")
 }

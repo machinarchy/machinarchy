@@ -247,19 +247,6 @@ func ValidateArgv(argv []string) error {
 	return nil
 }
 
-// QuoteArgv renders argv as a command line for a POSIX shell in which every
-// element is single-quoted, so the remote shell passes each one to the program
-// as exactly one argument with no expansion, globbing, or command substitution.
-// It assumes ValidateArgv succeeded and that the account's login shell is
-// POSIX-compatible.
-func QuoteArgv(argv []string) string {
-	quoted := make([]string, len(argv))
-	for i, arg := range argv {
-		quoted[i] = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
-	}
-	return strings.Join(quoted, " ")
-}
-
 func writeDigestField(digest hash.Hash, value string) {
 	_, _ = digest.Write([]byte(strconv.Itoa(len(value)) + ":" + value + "|"))
 }

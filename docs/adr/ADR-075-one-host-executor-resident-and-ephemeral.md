@@ -1,6 +1,6 @@
 # ADR-075: One host executor, run by the resident agent or once over SSH
 
-**Status:** Accepted 2026-12-03 (owner, as amended; roadmap 36.3). Proposed in roadmap 36.2, amended 2026-12-03 after review: §2 signature, §3 SSH addressing, §4 privileged executor, ADR-030). Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner, as amended; roadmap 36.3). Proposed in roadmap 36.2, amended 2026-12-03 after review: §2 signature, §3 SSH addressing, §4 privileged executor, ADR-030). See the implementation notes for what exists.
 **Date:** 2026-12-03
 **Decides:** `docs/product-vision.md` D2 (how items run on SSH hosts without a shell)
 **Amends:** ADR-028 (connector capabilities), ADR-030 (bounded Operations: argv no longer quoted for a shell), ADR-031 (agent as a capability adapter)
@@ -105,3 +105,12 @@ R6 in stage R, after R4 (ADR-074). It needs agent-repository work first: `exec -
 - The service, its units, the group and the upgrade task are new agent-repository work, and a new root-running component to secure.
 - Unprivileged SSH tasks gain little from the signature (the controller sends its own key); it guards against mix-ups and replay only.
 - Host logs show the executor, not the command; the executor's task log covers that.
+
+## Implementation notes (2026-12-04, roadmap 44.3)
+
+- **Command runs stay SSH-only.** `exec.run` exists only in ephemeral mode (agent ADR-0006 §1); the resident agent refuses it. Where §1 and §8 say both modes offer the same results, that means the shared capabilities (`system.facts`); command runs over SSH give the same results as the old runner.
+- §1: argv no longer passes through a shell. The dispatcher sends fixed commands; the request, with the argv, travels on stdin.
+- §5: `runner.sh` is removed. Unlike agent ADR-0006 §6, the controller does not keep it to follow runs the runner launched: baseline schema 16 already requires a new database, so there are none to follow.
+- §3: replies are bounded and framed but unsigned.
+- §4 (privileged executor) is not implemented.
+

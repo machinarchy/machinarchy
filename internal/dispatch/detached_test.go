@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch"
@@ -22,9 +23,11 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
@@ -32,8 +35,8 @@ import (
 )
 
 // Detached execution end to end (AUDIT/10b §1.5): real SQLite store, real
-// secret resolution and SSH connector, and an SSH server whose commands run
-// in a real shell, so the embedded runner really supervises processes.
+// secret resolution, SSH connector and executor client, and an SSH server whose
+// commands run in a real shell, where a stand-in executor supervises processes.
 
 type bindings struct{ stores *store.Stores }
 
@@ -53,7 +56,7 @@ func (b bindings) GetOperationTarget(c context.Context, w int, op, host resource
 	return b.stores.Operations.(resource.OperationTargetReader).GetOperationTarget(c, w, op, host)
 }
 
-// fastPolls keeps tests quick. Each poll runs the runner script on the
+// fastPolls keeps tests quick. Each poll runs the executor on the
 // "host" (this machine): about 20 short processes per target, so the
 // 50-target tests poll at a slower, production-like pace.
 var fastPolls = dispatch.PollConfig{MinInterval: 300 * time.Millisecond, MaxInterval: time.Second, Tick: 50 * time.Millisecond,
@@ -61,7 +64,10 @@ var fastPolls = dispatch.PollConfig{MinInterval: 300 * time.Millisecond, MaxInte
 
 type detachedEnv struct {
 	rechecker dispatch.HostRechecker
-	installer ssh.ExecutorInstaller
+	// installer replaces the real executor client when set.
+	installer ssh.Executor
+	// wrap decorates the executor of the next start.
+	wrap      func(ssh.Executor) ssh.Executor
 	t         *testing.T
 	ctx       context.Context
 	stores    *store.Stores
@@ -71,7 +77,7 @@ type detachedEnv struct {
 	server    *sshtest.Server
 	home      string
 	profile   resource.ID
-	connector dispatch.RunnerConnector
+	connector *hostaccess.SSHConnector
 	poll      dispatch.PollConfig
 	metrics   prometheus.Registerer
 	stop      func()
@@ -90,6 +96,7 @@ func newDetachedEnvOn(t *testing.T, engine string) *detachedEnv {
 
 func newDetachedEnvWith(t *testing.T, engine, password string) *detachedEnv {
 	t.Helper()
+	executortest.Dir(t) // before the server: it sets up PATH for its commands
 	envSlots <- struct{}{}
 	t.Cleanup(func() { <-envSlots })
 	ctx, cancel := context.WithCancel(context.Background())
@@ -98,7 +105,7 @@ func newDetachedEnvWith(t *testing.T, engine, password string) *detachedEnv {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	home, err := os.MkdirTemp("", "mh") // short: it is part of every runner path
+	home, err := os.MkdirTemp("", "mh") // short: it is part of every executor path
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,10 +196,31 @@ func (e *detachedEnv) submit(hosts []*resource.Host, timeout, concurrency int, a
 	return op.ID
 }
 
+// executorClient is the real client over the real connector.
+func (e *detachedEnv) executorClient() ssh.Executor {
+	e.t.Helper()
+	records, ok := any(e.stores.ResourceHosts).(resource.HostExecutorRepository)
+	if !ok {
+		e.t.Fatal("no executor records")
+	}
+	client, err := executor.NewInstaller(executortest.Release(e.t), e.connector, records, executortest.Signer(e.t))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return client
+}
+
 func (e *detachedEnv) start(connector hostaccess.HostConnector) {
 	e.t.Helper()
 	if connector == nil {
-		connector = e.connector.(hostaccess.HostConnector)
+		connector = e.connector
+	}
+	client := e.installer
+	if client == nil {
+		client = e.executorClient()
+	}
+	if e.wrap != nil {
+		client = e.wrap(client)
 	}
 	var leases resource.LeaseStore
 	if e.stores.Engine() == store.EnginePostgres {
@@ -201,7 +229,7 @@ func (e *detachedEnv) start(connector hostaccess.HostConnector) {
 	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations, Hosts: e.stores.ResourceHosts,
 		Profiles: e.stores.ResourceProfiles, Connector: connector, Leases: leases,
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
-		Logger:          testLogger(), Poll: e.poll, Registerer: e.metrics, HostRechecker: e.rechecker, Executor: e.installer}, 4)
+		Logger:          testLogger(), Poll: e.poll, Registerer: e.metrics, HostRechecker: e.rechecker, Executor: client}, 4)
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -270,7 +298,7 @@ func targetStates(op *resource.Operation) map[resource.TargetState]int {
 }
 
 func (e *detachedEnv) stateDirs() []string {
-	dirs, _ := filepath.Glob(filepath.Join(e.home, ".local", "state", "machinarchy", "ops", "*", "*"))
+	dirs, _ := filepath.Glob(filepath.Join(e.home, ".local", "state", "machinarchy", "exec", "targets", "*", "*"))
 	return dirs
 }
 
@@ -527,21 +555,38 @@ func TestDetachedUnreachableHostBecomesLost(t *testing.T) {
 	}
 }
 
-// lossyConnector loses the reply to every launch: with run=true the
-// command starts on the host anyway, with run=false it never does.
-type lossyConnector struct {
-	*hostaccess.SSHConnector
-	run bool
+// faultyExecutor calls fault before each request; a non-nil error from it
+// replaces the request.
+type faultyExecutor struct {
+	ssh.Executor
+	fault func(send func(), request agentv1.ExecRequest) error
 }
 
-func (c lossyConnector) RunRunner(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string) (string, error) {
-	if strings.Contains(command, " 'launch' ") {
-		if c.run {
-			_, _ = c.SSHConnector.RunRunner(ctx, host, profile, operationID, command)
-		}
-		return "", hostaccess.ErrConnection
+func (f faultyExecutor) Exec(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string,
+	request agentv1.ExecRequest) (agentv1.ExecReply, error) {
+	send := func() { _, _ = f.Executor.Exec(ctx, host, profile, operationID, request) }
+	if err := f.fault(send, request); err != nil {
+		return agentv1.ExecReply{}, err
 	}
-	return c.SSHConnector.RunRunner(ctx, host, profile, operationID, command)
+	return f.Executor.Exec(ctx, host, profile, operationID, request)
+}
+
+func faults(fault func(send func(), request agentv1.ExecRequest) error) func(ssh.Executor) ssh.Executor {
+	return func(next ssh.Executor) ssh.Executor { return faultyExecutor{Executor: next, fault: fault} }
+}
+
+// lossy loses the reply to every launch: with run the command starts on the
+// host anyway, without it never does.
+func lossy(run bool) func(ssh.Executor) ssh.Executor {
+	return faults(func(send func(), request agentv1.ExecRequest) error {
+		if request.Action != agentv1.ExecActionLaunch {
+			return nil
+		}
+		if run {
+			send()
+		}
+		return hostaccess.ErrConnection
+	})
 }
 
 func TestUnconfirmedLaunchIsAdoptedOrFailed(t *testing.T) {
@@ -549,7 +594,8 @@ func TestUnconfirmedLaunchIsAdoptedOrFailed(t *testing.T) {
 	t.Run("started", func(t *testing.T) {
 		t.Parallel()
 		e := newDetachedEnv(t)
-		e.start(lossyConnector{SSHConnector: e.connector.(*hostaccess.SSHConnector), run: true})
+		e.wrap = lossy(true)
+		e.start(nil)
 		log := filepath.Join(e.home, "runs.log")
 		id := e.submit(e.hosts(1), 600, 1, "sh", "-c", "echo run >> "+log)
 		op := e.waitTerminal(id, 90*time.Second)
@@ -563,7 +609,8 @@ func TestUnconfirmedLaunchIsAdoptedOrFailed(t *testing.T) {
 	t.Run("never started", func(t *testing.T) {
 		t.Parallel()
 		e := newDetachedEnv(t)
-		e.start(lossyConnector{SSHConnector: e.connector.(*hostaccess.SSHConnector), run: false})
+		e.wrap = lossy(false)
+		e.start(nil)
 		id := e.submit(e.hosts(1), 600, 1, "true")
 		op := e.waitTerminal(id, 90*time.Second)
 		if target := op.Status.Targets[0]; target.State != resource.TargetFailed || target.Result.ErrorClass != "launch_failed" {
@@ -684,11 +731,15 @@ func TestBenchmark200TargetsFiveMinutes(t *testing.T) {
 	}
 }
 
-// rekeyedConnector fails every launch the way a host whose SSH keys changed does.
-type rekeyedConnector struct{ *hostaccess.SSHConnector }
-
-func (rekeyedConnector) RunRunner(context.Context, *resource.Host, *resource.AccessProfileRevision, string, string) (string, error) {
-	return "", hostaccess.ErrHostKey
+// rekeyed fails every request of one action the way a host whose SSH keys
+// changed does.
+func rekeyed(action agentv1.ExecAction) func(ssh.Executor) ssh.Executor {
+	return faults(func(_ func(), request agentv1.ExecRequest) error {
+		if request.Action == action {
+			return hostaccess.ErrHostKey
+		}
+		return nil
+	})
 }
 
 // AUDIT G-13C-01, detached launches: a launch refused for its host key fails
@@ -698,36 +749,17 @@ func TestDetachedHostKeyFailureQueuesAHostRecheck(t *testing.T) {
 	e := newDetachedEnv(t)
 	recorder := &recheckRecorder{}
 	e.rechecker = recorder
-	e.start(rekeyedConnector{SSHConnector: e.connector.(*hostaccess.SSHConnector)})
+	e.wrap = rekeyed(agentv1.ExecActionLaunch)
+	e.start(nil)
 	host := e.hosts(1)[0]
 	id := e.submit([]*resource.Host{host}, 600, 1, "true")
 	op := e.waitTerminal(id, 90*time.Second)
 	if target := op.Status.Targets[0]; target.State != resource.TargetFailed || target.Result.ErrorClass != "launch_host_key_rejected" {
 		t.Fatalf("target = %s %+v", target.State, target.Result)
 	}
-	recorder.mu.Lock()
-	defer recorder.mu.Unlock()
-	if len(recorder.calls) != 1 || recorder.calls[0] != string(host.Metadata.ID)+" host-key-rejected" {
-		t.Fatalf("rechecks = %v", recorder.calls)
+	if calls := hostKeyRechecks(recorder); len(calls) != 1 || calls[0] != string(host.Metadata.ID)+" host-key-rejected" {
+		t.Fatalf("rechecks = %v", calls)
 	}
-}
-
-// panickingRunner panics in the launch session, or in the first status
-// polls, the way a bug in a connector or library would.
-type panickingRunner struct {
-	*hostaccess.SSHConnector
-	onLaunch bool
-	polls    atomic.Int32
-}
-
-func (c *panickingRunner) RunRunner(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string) (string, error) {
-	switch {
-	case c.onLaunch && strings.Contains(command, " 'launch' "):
-		panic("launch bug")
-	case !c.onLaunch && strings.Contains(command, " 'status' ") && c.polls.Add(1) <= 2:
-		panic("poll bug")
-	}
-	return c.SSHConnector.RunRunner(ctx, host, profile, operationID, command)
 }
 
 // A panic while launching or polling must not end the process: the launch
@@ -737,7 +769,13 @@ func TestDetachedPanicsAreIsolated(t *testing.T) {
 	t.Run("launch", func(t *testing.T) {
 		t.Parallel()
 		e := newDetachedEnv(t)
-		e.start(&panickingRunner{SSHConnector: e.connector.(*hostaccess.SSHConnector), onLaunch: true})
+		e.wrap = faults(func(_ func(), request agentv1.ExecRequest) error {
+			if request.Action == agentv1.ExecActionLaunch {
+				panic("launch bug")
+			}
+			return nil
+		})
+		e.start(nil)
 		id := e.submit(e.hosts(1), 600, 1, "true")
 		op := e.waitTerminal(id, 90*time.Second)
 		if target := op.Status.Targets[0]; target.State != resource.TargetFailed || target.Result.ErrorClass != "worker_panic" {
@@ -747,28 +785,23 @@ func TestDetachedPanicsAreIsolated(t *testing.T) {
 	t.Run("poll", func(t *testing.T) {
 		t.Parallel()
 		e := newDetachedEnv(t)
-		connector := &panickingRunner{SSHConnector: e.connector.(*hostaccess.SSHConnector)}
-		e.start(connector)
+		var polls atomic.Int32
+		e.wrap = faults(func(_ func(), request agentv1.ExecRequest) error {
+			if request.Action == agentv1.ExecActionStatus && polls.Add(1) <= 2 {
+				panic("poll bug")
+			}
+			return nil
+		})
+		e.start(nil)
 		id := e.submit(e.hosts(1), 600, 1, "true")
 		op := e.waitTerminal(id, 90*time.Second)
 		if target := op.Status.Targets[0]; target.State != resource.TargetSucceeded {
 			t.Fatalf("target = %s %+v", target.State, target.Result)
 		}
-		if connector.polls.Load() < 3 {
-			t.Fatalf("polls = %d; the panicking polls were not retried", connector.polls.Load())
+		if polls.Load() < 3 {
+			t.Fatalf("polls = %d; the panicking polls were not retried", polls.Load())
 		}
 	})
-}
-
-// statusRekeyedConnector launches normally, but every status poll fails on
-// the host's keys, as after the host was rebuilt.
-type statusRekeyedConnector struct{ *hostaccess.SSHConnector }
-
-func (c statusRekeyedConnector) RunRunner(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string) (string, error) {
-	if strings.Contains(command, " 'status' ") {
-		return "", hostaccess.ErrHostKey
-	}
-	return c.SSHConnector.RunRunner(ctx, host, profile, operationID, command)
 }
 
 // AUDIT G-13C-01: a host whose keys changed while a detached command runs is
@@ -778,14 +811,13 @@ func TestDetachedPollHostKeyFailureQueuesAHostRecheck(t *testing.T) {
 	e := newDetachedEnv(t)
 	recorder := &recheckRecorder{}
 	e.rechecker = recorder
-	e.start(statusRekeyedConnector{SSHConnector: e.connector.(*hostaccess.SSHConnector)})
+	e.wrap = rekeyed(agentv1.ExecActionStatus)
+	e.start(nil)
 	host := e.hosts(1)[0]
 	e.submit([]*resource.Host{host}, 600, 1, "true")
 	deadline := time.Now().Add(30 * time.Second)
 	for {
-		recorder.mu.Lock()
-		calls := append([]string(nil), recorder.calls...)
-		recorder.mu.Unlock()
+		calls := hostKeyRechecks(recorder)
 		if len(calls) == 1 && calls[0] == string(host.Metadata.ID)+" host-key-rejected" {
 			return
 		}
@@ -794,4 +826,17 @@ func TestDetachedPollHostKeyFailureQueuesAHostRecheck(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// hostKeyRechecks leaves out the rechecks the first executor install queues.
+func hostKeyRechecks(recorder *recheckRecorder) []string {
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	var calls []string
+	for _, call := range recorder.calls {
+		if !strings.HasSuffix(call, " executor-changed") {
+			calls = append(calls, call)
+		}
+	}
+	return calls
 }

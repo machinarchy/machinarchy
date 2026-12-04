@@ -2,7 +2,6 @@ package domain
 
 import (
 	"errors"
-	"os/exec"
 	"strings"
 	"testing"
 )
@@ -138,32 +137,4 @@ func FuzzArgumentTemplates(f *testing.F) {
 			}
 		}
 	})
-}
-
-// TestQuoteArgvThroughARealShell: what QuoteArgv sends is what a POSIX
-// shell hands to the program, one word per argument (S-12).
-func TestQuoteArgvThroughARealShell(t *testing.T) {
-	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Skip("no sh")
-	}
-	args := []string{"plain", "two words", "it's", `"double"`, "$(id)", "`id`", "${HOME}", "*", "a;b", "a|b", "a&&b",
-		"> /tmp/x", "\\", "'", "''", "-n", "--", "ünïcode", "~", "!", "#comment", ""}
-	argv := append([]string{"printf", `%s\n`}, args...)
-	if err := ValidateArgv(argv); err != nil {
-		t.Fatal(err)
-	}
-	out, err := exec.Command(sh, "-c", QuoteArgv(argv)).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-	if len(got) != len(args) {
-		t.Fatalf("the shell produced %d arguments, want %d: %q", len(got), len(args), got)
-	}
-	for i := range args {
-		if got[i] != args[i] {
-			t.Errorf("argument %d: sent %q, the program saw %q", i, args[i], got[i])
-		}
-	}
 }

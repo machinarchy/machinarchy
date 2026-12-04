@@ -31,8 +31,8 @@ type Dependencies struct {
 	Leases          resource.LeaseStore
 	HostRechecker   HostRechecker
 	Poll            PollConfig
-	// Executor puts the executor on a Host before a task; nil is off.
-	Executor ExecutorInstaller
+	// Executor runs the tasks. Without one every task fails.
+	Executor Executor
 }
 
 // Adapter runs committed SSH targets.
@@ -66,10 +66,10 @@ func New(deps Dependencies) (*Adapter, error) {
 }
 
 // Poll follows detached targets until ctx ends. It returns at once when the
-// store or the connector cannot run them. After a restart it adopts what was
+// store or the dependencies cannot run them. After a restart it adopts what was
 // launched and only polls.
 func (a *Adapter) Poll(ctx context.Context) {
-	if connector, ok := a.deps.Connector.(RunnerConnector); ok && a.detached != nil {
-		a.runPoller(ctx, connector)
+	if a.deps.Executor != nil && a.detached != nil {
+		a.runPoller(ctx)
 	}
 }

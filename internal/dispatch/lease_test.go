@@ -11,7 +11,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
@@ -21,13 +21,13 @@ type slowConnector struct {
 	runs atomic.Int32
 }
 
-func (c *slowConnector) Execute(ctx context.Context, _ *resource.Host, _ *resource.AccessProfileRevision, _ string, _ []string) (hostaccess.Result, error) {
+func (c *slowConnector) Execute(ctx context.Context, _ *resource.Host, _ *resource.AccessProfileRevision, _ string, _ []string) (executortest.Result, error) {
 	c.runs.Add(1)
 	select {
 	case <-time.After(c.took):
-		return hostaccess.Result{}, nil
+		return executortest.Result{}, nil
 	case <-ctx.Done():
-		return hostaccess.Result{}, ctx.Err()
+		return executortest.Result{}, ctx.Err()
 	}
 }
 
@@ -39,7 +39,7 @@ func TestCommandOutlivingTheLeaseRunsOnce(t *testing.T) {
 	const lease = time.Second
 	connector := &slowConnector{took: 3 * lease}
 	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
-		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: connector, LeaseTTL: lease,
+		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: connector, Executor: executortest.Scripted{Program: connector}, LeaseTTL: lease,
 		ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy },
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil))}, 1)
 	if err != nil {

@@ -20,6 +20,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 	"github.com/machinarchy/machinarchy/internal/secrets"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
@@ -140,7 +141,7 @@ func (e *env) installer(version string, build []byte, runner executor.Runner) *e
 	if runner == nil {
 		runner = e.connector
 	}
-	installer, err := executor.NewInstaller(loaded, runner, e.records)
+	installer, err := executor.NewInstaller(loaded, runner, e.records, executortest.Signer(e.t))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -331,4 +332,23 @@ func TestLoadRefusesBuildsThatAreNotThePinnedOnes(t *testing.T) {
 	if _, err := executor.LoadPinned(dir, checksums); !errors.Is(err, executor.ErrBuildRefused) {
 		t.Fatalf("changed build: %v", err)
 	}
+}
+
+// overwriteBuilds replaces every installed build with script.
+func (e *env) overwriteBuilds(script string) {
+	e.t.Helper()
+	files, err := filepath.Glob(filepath.Join(e.home, ".local", "state", "machinarchy", "executor", "machinarchy-agent-*"))
+	if err != nil || len(files) == 0 {
+		e.t.Fatalf("installed builds %v, %v", files, err)
+	}
+	for _, file := range files {
+		if err := os.WriteFile(file, []byte(script), 0o700); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+}
+
+func (e *env) exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }

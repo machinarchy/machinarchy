@@ -74,7 +74,7 @@ keyring file, and the agent gateway key and enrollment token.
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
 | `MACHINARCHY_HOST_PROBE_SLOTS` | Host checks one Control Manager runs at once, default `16` (1–128). See [dispatcher classes](#dispatcher-classes). |
-| `MACHINARCHY_EXECUTOR_DIR` | Absolute directory of the pinned executor builds; set by the server image, empty turns the upload off. See [executor upload](#executor-upload). |
+| `MACHINARCHY_EXECUTOR_DIR` | Absolute directory of the pinned executor builds; set by the server image. Empty: command runs and facts on SSH hosts fail with `executor_unavailable`. See [executor upload](#executor-upload). |
 | `MACHINARCHY_SSH_*` | Egress policy: private ranges, loopback and all ports are denied unless allowed. |
 | `MACHINARCHY_SSH_HOST_KEY_POLICY` | Host-key trust for profiles without their own policy: `tofu` (development default), `approve` (production default) or `pinned`. See [SSH host keys](#ssh-host-keys). |
 | `MACHINARCHY_AGENT_GATEWAY_*` | See [agent gateway](#agent-gateway). Off unless `MACHINARCHY_AGENT_GATEWAY_ENABLED=true`. |
@@ -608,12 +608,11 @@ Select them with `facts.custom.<key>`. Agent hosts need an agent built with
 protocol v0.1.2; older agents report none.
 
 SSH hosts answer `system.facts` too (`machinarchy run --on TARGET --do
-system.facts`). The controller sends a fixed, read-only POSIX sh script
-(`uname`, `os-release`, `getconf`/`nproc`) and stores the OS, name, version,
-kernel, architecture (named as agents name it), CPU count and custom facts; no
-memory, disks or interfaces. Nothing you type reaches the host, so it works while command
-execution is disabled. It needs a POSIX shell on the host, and its collection
-time is the controller's clock.
+system.facts`), through the same [executor](#executor-upload) and provider as
+agent hosts, so the facts are the same. It works while command execution is
+disabled and nothing you type reaches the host, but it does write to the host:
+a missing executor build is uploaded first, and the executor keeps a ledger and
+a task log. The host must meet the executor's requirements.
 
 The Control Manager can ask hosts for their facts again so they do not go
 stale:
@@ -635,8 +634,9 @@ stale:
 - The refreshes are ordinary runs with no creator: they appear in the run list
   and are kept like any run (output retention applies to their output). Their
   `operation.created` audit event has no actor and the source `facts-refresh`.
-- Collecting facts only reads from the host, so it happens whether or not
-  command execution is enabled, and includes protected environments.
+- Collecting facts reads the host (on SSH hosts it may first upload the
+  executor), so it happens whether or not command execution is enabled, and
+  includes protected environments.
 - Metrics: `machinarchy_facts_refresh_operations_total`,
   `machinarchy_facts_refresh_targets_total`,
   `machinarchy_facts_refresh_failures_total`.
@@ -833,46 +833,74 @@ loop. To exempt the controller, use `PerSourcePenaltyExemptList` in
 A run with `detach: true` (the CLI's `run --detach`, and any run with a timeout over 15 minutes) does not keep an SSH session open.
 
 **How it runs:**
-- One short session per host starts the command under a supervisor and returns at once.
-- The worker's poller then reads the state and output with short sessions: one per host for all of that host's targets, every 5 s for the first minute, then less often, up to every 30 s.
+- Short sessions per host install the executor if needed and start the command under a supervisor.
+- The worker's poller then reads the state and output with short sessions, one per target, every 5 s for the first minute, then less often, up to every 30 s.
 - A run may last up to 24 hours (`timeoutSeconds` up to 86400; attached runs keep 900 s).
 - Targets launch `concurrency` at a time, so 200 hosts × a 5-minute command take about 5 minutes.
 
-**The detached supervisor installs nothing** (the [executor upload](#executor-upload) is separate). Each session sends a small POSIX `sh` script, so the login shell must be POSIX (sh, bash, dash, ash). It keeps one directory per target under `$HOME/.local/state/machinarchy/ops/` (owner-only) holding:
-- the command;
-- `stdout` and `stderr`, capped by `ulimit -f` at the profile's `execution.maxOutputFileBytes` (100 MiB by default);
-- the exit status.
-
-A finished target's directory is removed. Leftovers from a crash are swept after 7 days, at the next launch on that host.
+The command is started by the uploaded executor, which keeps one owner-only
+directory per target under `<state root>/exec/ops/`, holding `stdout` and
+`stderr` (each capped at the profile's `execution.maxOutputFileBytes`, 100 MiB
+by default) and the exit status. A finished target's directory is removed once
+the controller has read it; the executor sweeps leftovers after 7 days.
 
 ### Executor upload
 
-The server image carries the pinned `machinarchy-agent` builds for Linux amd64 and arm64 (ADR-075 §2). Before a command run starts on an SSH host (attached or detached, each attempt of an attached retry), the controller:
+Every command run and `system.facts` run on an SSH host goes through the
+`machinarchy-agent` executor (`exec --stdio`, ADR-075). The server image
+carries the pinned builds for Linux amd64 and arm64. Before a task starts
+(each attempt of an attached retry, and each detached launch), the controller:
 
 1. checks the platform and the SHA-256 of the executor on the host;
-2. if it is missing or differs, uploads it gzipped (about 5 MB) to a temporary name, checks the checksum on the host and renames it;
+2. if it is missing or differs, uploads it gzipped (about 5 MB) to a temporary
+   name, checks the checksum on the host and renames it;
 3. keeps this build and one older one.
 
-It is stored as `<state root>/executor/machinarchy-agent-<version>-<sha256>` (directory and file mode `0700`); the state root is the profile's `execution.stateRoot`, by default `$HOME/.local/state/machinarchy`. The host needs a POSIX `sh`, `sha256sum`, `gzip` and `mktemp`.
+It is stored as `<state root>/executor/machinarchy-agent-<version>-<sha256>`
+(directory and file mode `0700`); the state root is the profile's
+`execution.stateRoot`, by default `$HOME/.local/state/machinarchy`. A failed
+upload or a checksum mismatch **fails the target** and sets the Host's
+`Executor` condition (see the runbook). Host checks upload nothing; a host no
+run has reached has no `Executor` condition.
 
-**Runs do not use the executor yet**, so a failed upload only logs a warning and sets the Host's `Executor` condition (see the runbook); a host that cannot hold it will be inventory only once they do. Host checks upload nothing, and `system.facts` does not upload either. A host no run has reached has no `Executor` condition.
+**Host requirements:** Linux amd64 or arm64; a POSIX `sh` with `sha256sum`,
+`gzip` and `mktemp`; a state directory owned by the login user on a filesystem
+that allows execution; a clock within 2 minutes of the controller's. Other
+hosts can be inventoried but not run on.
 
-The server loads the builds from `MACHINARCHY_EXECUTOR_DIR`, set in the image. A missing build or one that differs from the pinned checksum stops the process at startup. Empty turns the upload off, as in a binary built from source.
+The server loads the builds from `MACHINARCHY_EXECUTOR_DIR`, set in the image.
+A missing build or one that differs from the pinned checksum stops the process
+at startup. Empty (the default of a binary built from source) means SSH command
+and facts runs fail with `executor_unavailable`.
 
-**Supervisor**, per Access Profile `execution.supervisor`:
+**How a command runs.** The controller sends one signed request on the
+session's stdin; no argument you typed is on the SSH command line. The program
+is started with `execve`, **without a shell**: shell syntax and builtins need
+an explicit `sh -c` (which the execution policy must allow). It starts in the
+login user's home directory with umask `077`, no stdin, and the session's
+`PATH` plus the standard system directories. The request is signed with the
+controller key (the one agents pin) and names the host, Operation, target and
+attempt.
 
-| Value | Behaviour |
-|---|---|
-| `auto` (default) | `systemd-run` when usable, otherwise `setsid` |
-| `systemd` | Always `systemd-run`: as root on the system manager, otherwise the login user's manager, which needs lingering (`loginctl enable-linger USER`) or the unit stops when the session ends |
-| `setsid` | Always `setsid`/`nohup` |
-| `attached` | Detached runs are refused with `detached_disabled_by_profile` |
+An attached run keeps up to 128 KiB of each stream, the first 15 KiB and the
+tail, and the stored result keeps its usual 64 KiB bound.
 
-Prefer `systemd`: cancel and timeout then also kill processes that left the command's process group (a daemon that double-forks), through the unit's cgroup. Under `setsid` such processes survive; this is a known limitation. On hosts with `KillUserProcesses=yes` in logind, non-root runs need lingering in both modes.
+**Supervisor** of a detached run, chosen by the executor: `systemd-run` as root
+with a running system manager; otherwise `systemd-run --user` when the user has
+lingering on (`loginctl enable-linger USER`) and a reachable user manager;
+otherwise `setsid`. The Access Profile's `execution.supervisor` values `auto`,
+`systemd` and `setsid` no longer change this; `attached` still refuses detached
+runs with `detached_disabled_by_profile`.
+
+Under systemd, cancel and timeout also kill processes that left the command's
+process group (a daemon that double-forks), through the unit's cgroup. Under
+`setsid` such processes survive; this is a known limitation. With `setsid` and
+logind's `KillUserProcesses=yes` a detached run stops with the session: enable
+lingering.
 
 **Timeouts and cancel** are enforced twice:
-- on the host, by the supervisor's watchdog (TERM, then KILL after 10 s) and systemd's `RuntimeMaxSec`;
-- by the poller, which sends a cancel if a command is still running 60 s past its deadline.
+- on the host, by the executor (TERM, then KILL after 10 s) and systemd's `RuntimeMaxSec`;
+- by the poller, which sends a cancel if a detached command is still running 60 s past its deadline.
 
 **Lost.** A target ends `Lost` when its outcome cannot be known. It is never retried:
 
@@ -887,7 +915,7 @@ Prefer `systemd`: cancel and timeout then also kill processes that left the comm
 - Commands keep running on the hosts while workers restart. Nothing is marked `Interrupted`, and the poller picks the targets up again.
 - A worker killed after a target became `Running` but before its launch was recorded sent nothing; the target ends `Interrupted` (`dispatch_lost`) and is not launched.
 - A launch whose reply was lost is adopted if the command started, and launched again (up to 3 attempts) if it provably did not.
-- A command never starts twice: the runner takes a `mkdir` lock per target.
+- A command never starts twice: the executor refuses a repeated command ID and adopts an existing target directory.
 
 **Output.**
 - Each stream keeps its first and last 15 KiB plus the total size.

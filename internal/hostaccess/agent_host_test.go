@@ -38,11 +38,6 @@ func (c sshForbidden) Verify(context.Context, *resource.Host, *resource.AccessPr
 	c.t.Error("an agent host was verified over SSH")
 	return errors.New("ssh")
 }
-func (c sshForbidden) Execute(context.Context, *resource.Host, *resource.AccessProfileRevision, string, []string) (hostaccess.Result, error) {
-	c.t.Error("an agent host was contacted over SSH")
-	return hostaccess.Result{}, errors.New("ssh")
-}
-
 func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 	now := time.Now()
 	profile, revision, err := resource.NewAccessProfile(1, "agents", "", resource.AccessProfileSpec{Connector: resource.ConnectorAgent, Enabled: true}, 1, now)
