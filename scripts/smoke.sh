@@ -21,6 +21,15 @@ trap cleanup EXIT
 
 fail() { echo "smoke: FAIL: $*" >&2; [[ -f $work/server.log ]] && tail -20 "$work/server.log" >&2; exit 1; }
 step() { echo "smoke: $*"; }
+# matches PATTERN COMMAND...: the command succeeds and its output matches. Not a
+# pipe: grep -q stops at the first match, and under pipefail the command's
+# SIGPIPE (141) would then fail a check that passed.
+matches() {
+	local pattern=$1 out
+	shift
+	out=$("$@") || return
+	grep -q -- "$pattern" <<<"$out"
+}
 
 MACHINARCHY_ENVIRONMENT=development MACHINARCHY_LISTEN_ADDR="127.0.0.1:${port}" \
 	MACHINARCHY_DATABASE_PATH="$work/data/machinarchy.db" \
@@ -49,25 +58,25 @@ secret_id=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])' <<<"
 curl -sf "$api/api/v1/managed/access-profiles" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
 	-d "{\"name\":\"deploy\",\"spec\":{\"connectorKind\":\"ssh\",\"username\":\"deploy\",\"authenticationMethod\":\"password\",\"credential\":{\"id\":\"$secret_id\",\"version\":1},\"enabled\":true}}" >/dev/null ||
 	fail "create Access Profile"
-cli access | grep -q deploy || fail "access list"
+matches deploy cli access || fail "access list"
 
 step "hosts"
 cli hosts add web-01 127.0.0.1:1 --access deploy --tag tier=web --wait 0 --no-input -q >/dev/null || fail "add host"
 cli hosts add db-01 127.0.0.1:2 --access deploy --tag tier=db --wait 0 --no-input -q >/dev/null || fail "add second host"
 [[ $(cli hosts -l tier=web -q | wc -l) -eq 1 ]] || fail "selector"
 cli hosts tag web-01 canary=yes >/dev/null || fail "tag host"
-cli hosts show web-01 -o json | grep -q '"canary": "yes"' || fail "tag not stored"
+matches '"canary": "yes"' cli hosts show web-01 -o json || fail "tag not stored"
 if cli hosts add web-01 127.0.0.1:3 --access deploy --wait 0 --no-input >/dev/null 2>&1; then fail "duplicate host accepted"; fi
 
 step "operations"
 if cli run --on tier=web --yes --timeout 5s -- uptime >"$work/run.txt" 2>&1; then fail "run against a closed port succeeded"; fi
 grep -q 'web-01' "$work/run.txt" || fail "run output: $(cat "$work/run.txt")"
-cli run | grep -q 'web-01\|uptime' || fail "run list"
+matches 'web-01\|uptime' cli run || fail "run list"
 
 step "host groups"
 cli hosts groups create web --tagged tier=web >/dev/null || fail "create group"
 cli hosts groups create front --include web >/dev/null || fail "create nested group"
-cli hosts groups show front -o json | grep -q '"name": "front"' || fail "show group"
+matches '"name": "front"' cli hosts groups show front -o json || fail "show group"
 [[ $(cli hosts --group front -q) == web-01 ]] || fail "list by group"
 cli run --group front --dry-run -- uptime >"$work/group.txt" 2>&1 || fail "group preview: $(cat "$work/group.txt")"
 grep -q 'web-01' "$work/group.txt" || fail "group targets: $(cat "$work/group.txt")"
@@ -81,8 +90,8 @@ step "schedules"
 # A yearly timetable, so nothing fires while the smoke test runs.
 cli schedules create yearly --cron '0 3 1 1 *' --on tier=web --max-targets 2 --yes -- uptime >/dev/null 2>&1 || fail "create rule schedule"
 cli schedules create kept --cron '0 3 1 1 *' --on db-01 --yes -- uptime >/dev/null 2>&1 || fail "create host schedule"
-cli schedules show yearly | grep -q 'worked out every time, at most 2' || fail "show rule schedule"
-cli schedules show kept | grep -q 'db-01' || fail "show host schedule"
+matches 'worked out every time, at most 2' cli schedules show yearly || fail "show rule schedule"
+matches 'db-01' cli schedules show kept || fail "show host schedule"
 cli schedules update yearly --max-targets 3 --yes >/dev/null 2>&1 || fail "update schedule"
 cli schedules disable kept >/dev/null || fail "disable schedule"
 cli schedules enable kept --yes >/dev/null 2>&1 || fail "enable schedule"

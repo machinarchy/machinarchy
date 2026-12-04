@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-04 — Smoke test no longer fails on a passing check
+
+- **Fixed:** `scripts/smoke.sh` piped CLI output into `grep -q` under `pipefail`; when `grep` exited at the first match the CLI got SIGPIPE and the check failed (exit 141). The six checks now capture the output first and still require the command to succeed and the pattern to match. This closes the flake noted under Phase 42.2.
+- **Checks run:** `make smoke` build then `scripts/smoke.sh` 15 times in a row, all pass; `shellcheck scripts/smoke.sh`, clean; the new helper checked against a non-match, a failing command and long output. Go tests not run (no Go code changed).
+
 ## 2026-12-04 — Dispatchers per work class; Host checks are probes (Phase 42.2, ADR-074)
 
 - **Changed:** `internal/operationworker` is replaced by `internal/dispatch` (slots, routing) with `dispatch/ssh` (attached, detached and its poller, SSH facts), `dispatch/agent` (commands, relay, results) and `dispatch/probe`. The Host controller does no remote I/O: it asks for a probe, and the result comes back to it and wakes it. Execution metric names (`machinarchy_operationworker_*`) are unchanged.
