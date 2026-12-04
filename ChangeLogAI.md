@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-04 — ADR-082 accepted (Phase 43.2)
+
+- **Changed:** the owner accepted ADR-082 as revised, answering yes to its three questions; its status and index row say so. Documentation only; nothing is implemented (43.3).
+- **Checks run:** none applicable.
+
 ## 2026-12-04 — ADR-082 proposed: Agent delivery port (Phase 43.1)
 
 - **Added:** `docs/adr/ADR-082-agent-delivery-port.md` and its index row. It proposes an `AgentDelivery` port with a `database` engine by default and NATS/RabbitMQ as an optional engine, removal of the per-agent NATS credential and agent-facing subjects, and removal of the `memory` engine.

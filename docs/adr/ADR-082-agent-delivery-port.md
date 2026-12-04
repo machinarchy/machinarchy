@@ -1,6 +1,6 @@
 # ADR-082: Agent commands are delivered through a port; the database is the default engine
 
-**Status:** Proposed (roadmap 43.1; revised after review). Nothing is implemented.
+**Status:** Accepted 2026-12-04 (owner, as revised; roadmap 43.2). Proposed in roadmap 43.1. Nothing is implemented
 **Date:** 2026-12-04
 **Amends:** ADR-059 (the `Bus`, its guarantees and the per-agent credential), ADR-062 (what the engine setting means and the NATS production rules), ADR-065 (what CI runs)
 **Consistent with:** ADR-018, ADR-049 (a broker only on measured need), ADR-044 (bounded metric labels), ADR-079 (secret values never enter the database or a broker)
@@ -133,7 +133,9 @@ An alert fires when the oldest queued row of a connected agent is older than the
 - **Acknowledge a result in the `SendResult` reply:** removes `agent_result_acks` and its routing entirely, but changes the agent protocol. Left as later work for a protocol release.
 - **Skip a stuck head instead of capping sends:** breaks per-agent order, so a cancel could overtake its request.
 
-## Owner decisions needed
+## Owner decisions (2026-12-04)
+
+The three questions were answered yes, as written above.
 
 1. Turn the gateway on with the new `MACHINARCHY_AGENT_GATEWAY_ENABLED` (§4)?
 2. Remove the `memory` engine (§4)?
