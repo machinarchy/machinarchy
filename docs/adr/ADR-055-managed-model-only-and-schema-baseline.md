@@ -17,3 +17,9 @@ Two host models existed side by side: the SSH-shaped legacy `hosts`/`jobs`/`runs
 - Existing development databases must be deleted (SQLite) or dropped (PostgreSQL).
 - ADR-0004 (legacy command execution) and the legacy-host parts of ADR-009/ADR-010 are superseded; ADR-052 (expand/contract upgrades) applies again from the first release with real data, not during development.
 - After the first production release, schema changes go through additive migrations on top of the baseline.
+
+## Amendment, 2026-12-04 (owner decision)
+
+- The project is still in development, although 0.2.x releases exist. Schema changes go into the baseline; no additive migrations are added until the owner ends this stage. Releases do not upgrade earlier databases.
+- Each baseline change raises the version number in its file name (`000011_baseline.up.sql` folds in the former migrations 2-10). The migrator tracks only version numbers, so without a new number an older database would be accepted with tables or columns missing.
+

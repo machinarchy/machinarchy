@@ -19,6 +19,12 @@ const (
 	MaxEventPayloadBytes    = 64 << 10
 	AccessProfileChanged    = "machinarchy.access-profile.changed"
 	OperationCreated        = "machinarchy.operation.created"
+	// OperationFinished is published once, with the transition of an
+	// Operation to a final state.
+	OperationFinished = "machinarchy.operation.finished"
+	// ScheduleChanged is published when a schedule is created, changed,
+	// enabled or disabled.
+	ScheduleChanged = "machinarchy.schedule.changed"
 )
 
 type Subject struct {
@@ -59,6 +65,15 @@ type OperationChange struct {
 	Revision uint64 `json:"revision"`
 }
 
+// OperationFinish is the payload of OperationFinished. OwnerKind and OwnerID
+// are both empty for an Operation nothing owns.
+type OperationFinish struct {
+	Revision  uint64 `json:"revision"`
+	State     string `json:"state"`
+	OwnerKind string `json:"ownerKind,omitempty"`
+	OwnerID   string `json:"ownerId,omitempty"`
+}
+
 const (
 	HostCreated           = "machinarchy.host.created"
 	HostSpecChanged       = "machinarchy.host.spec-changed"
@@ -88,6 +103,23 @@ func NewHostEvent(eventType string, workspaceID int, subject Subject, change str
 	return event, nil
 }
 
+// NewScheduleEvent builds a ScheduleChanged event.
+func NewScheduleEvent(workspaceID int, scheduleID resource.ID, revision uint64, now time.Time) (Envelope, error) {
+	id, err := resource.NewResourceID()
+	if err != nil {
+		return Envelope{}, err
+	}
+	data, err := json.Marshal(struct {
+		Revision uint64 `json:"revision"`
+	}{revision})
+	if err != nil {
+		return Envelope{}, err
+	}
+	event := Envelope{ID: id, Type: ScheduleChanged, SchemaVersion: 1, OccurredAt: now.UTC(), Producer: "machinarchy.persistence",
+		WorkspaceID: workspaceID, Subject: Subject{Kind: "schedule", ID: scheduleID, Generation: revision, Revision: revision}, Data: data}
+	return event, event.Validate()
+}
+
 func (e Envelope) Validate() error {
 	if e.ID.Validate() != nil || e.WorkspaceID <= 0 || e.Subject.ID.Validate() != nil ||
 		e.Subject.Generation == 0 || e.Subject.Revision == 0 || e.SchemaVersion == 0 || e.OccurredAt.IsZero() ||
@@ -114,6 +146,19 @@ func (e Envelope) Validate() error {
 	case OperationCreated:
 		if err := validateRevisionPayload(e, "operation", "operation"); err != nil {
 			return err
+		}
+	case ScheduleChanged:
+		if err := validateRevisionPayload(e, "schedule", "schedule"); err != nil {
+			return err
+		}
+	case OperationFinished:
+		if err := validateRevisionPayload(e, "operation", "operation"); err != nil {
+			return err
+		}
+		var payload OperationFinish
+		if err := json.Unmarshal(e.Data, &payload); err != nil || payload.State == "" || (payload.OwnerKind == "") != (payload.OwnerID == "") ||
+			len(payload.State) > 64 || len(payload.OwnerKind) > 64 || len(payload.OwnerID) > 64 {
+			return errors.New("finished Operation event payload is invalid")
 		}
 	default:
 		return fmt.Errorf("unsupported Host event type %q", e.Type)

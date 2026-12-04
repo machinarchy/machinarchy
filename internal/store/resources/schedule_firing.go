@@ -5,31 +5,31 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
-	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqlx"
 )
 
-func (s *Store) ListDueSchedules(ctx context.Context, now time.Time, after resource.ID, limit int) ([]resource.ScheduleKey, error) {
+func (s *Store) ListScheduleKeys(ctx context.Context, after resource.ScheduleKey, limit int) ([]resource.ScheduleKey, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT workspace_id,id FROM schedules
-		WHERE next_fire_at IS NOT NULL AND next_fire_at<=? AND enabled=? AND id>? ORDER BY id LIMIT ?`),
-		sqlx.Time(now), s.dialect.Bool(true), string(after), resource.PageLimit(limit))
+		WHERE next_fire_at IS NOT NULL AND enabled=? AND (workspace_id>? OR (workspace_id=? AND id>?))
+		ORDER BY workspace_id,id LIMIT ?`),
+		s.dialect.Bool(true), after.WorkspaceID, after.WorkspaceID, string(after.ID), resource.PageLimit(limit))
 	if err != nil {
-		return nil, fmt.Errorf("list due schedules: %w", err)
+		return nil, fmt.Errorf("list schedule keys: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list due schedules")
+	defer sqlx.CloseRows(rows, s.logger, "list schedule keys")
 	var keys []resource.ScheduleKey
 	for rows.Next() {
 		var key resource.ScheduleKey
 		if err := rows.Scan(&key.WorkspaceID, &key.ID); err != nil {
-			return nil, fmt.Errorf("read due schedule: %w", err)
+			return nil, fmt.Errorf("read schedule key: %w", err)
 		}
 		keys = append(keys, key)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate due schedules: %w", err)
+		return nil, fmt.Errorf("iterate schedule keys: %w", err)
 	}
 	return keys, nil
 }

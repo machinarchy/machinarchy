@@ -444,9 +444,7 @@ A command is tied to the host binding it was issued under (ADR-069). Enrolling
 again for the host, even with the same agent key, starts a new binding, so the
 outcome of outstanding work is reported as unknown. A command that was already
 published can still **run** on a replaced machine until it expires; only its
-result is refused. Revoke a replaced agent. Commands written before the upgrade
-that added this are not checked. The upgrade adds a database migration, so
-older builds refuse the upgraded database.
+result is refused. Revoke a replaced agent.
 
 An agent host's `Ready` condition reports `AgentConnected`,
 `AgentDisconnected`, `AgentNotEnrolled` or `AgentGatewayDisabled`.
@@ -910,7 +908,9 @@ Control Manager's operations listener is never public.
 | `machinarchy_db_connections_*`, `_db_connection_waits_total` | Database pool. Rising waits: pool too small or slow queries. |
 | `machinarchy_controlmanager_reconciles_total{controller,outcome}` | `success`, `retry` (re-queued with backoff), `permanent_error`. |
 | `machinarchy_controlmanager_reconcile_duration_seconds` | Per-controller latency. |
-| `machinarchy_controlmanager_queue_depth` | Keys waiting; sustained growth means reconciles are slower than changes. |
+| `machinarchy_controlmanager_queue_depth{controller}` | Keys waiting in a controller's queue; sustained growth means reconciles are slower than changes. |
+| `machinarchy_controlmanager_queue_wait_seconds{controller}` | Time from enqueue (or a retry falling due) to step start. |
+| `machinarchy_controlmanager_queue_dropped_total{controller}` | Keys refused by a full queue. They are not lost: the event is redelivered, or the resync waits for room. |
 | `machinarchy_controlmanager_outbox_deliveries_total{outcome}` | `claimed`, `quarantined` (invalid events). |
 | `machinarchy_controlmanager_host_key_events_total{event}` | Hosts entering `pending_approval` or `changed` (an untrusted key), and TOFU pins (`tofu_pinned`); once per transition, not per retry. |
 | `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution. |
@@ -919,11 +919,43 @@ Control Manager's operations listener is never public.
 | `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}` | Agent traffic; `invalid` counts unauthenticated messages. |
 
 Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000
-for 10 minutes; any increase of `operationworker_panics_total`; a rate of
+for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total`; a rate of
 `agent_gateway_*_total{outcome="invalid"}` above zero (forged or misconfigured
 agents); `lease_renewals_total{outcome="error"}` above zero; any increase
 of `host_key_events_total{event="changed"}`; any increase of
 `lost_targets_total`; a sustained rate of `polls_total{outcome="unreachable"}`.
+
+### Controller queues
+
+Each controller has its own bounded queue, workers, rate limit and step
+timeout, so one kind cannot take another's capacity (ADR-074 §2). Alert when a
+controller's p95 queue wait stays above its bound for 10 minutes:
+
+| Controller | p95 queue wait bound |
+|---|---|
+| `host` | 60 s |
+| `schedule` | 30 s |
+| `facts-refresh`, `packages-refresh` | 60 s |
+
+```promql
+histogram_quantile(0.95, sum by (le) (rate(machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host"}[10m]))) > 60
+```
+
+The same query with another `controller` label and bound covers the others.
+`schedule` and the refreshes have one worker each and fixed settings; the
+table below is about `host`.
+
+What to change in the runtime configuration (all need a restart). The
+defaults need no change on a small fleet.
+
+| Symptom beside the long wait | Setting (default, range) |
+|---|---|
+| `reconcile_duration_seconds` normal, many keys queued | `workQueue.ratePerSecond` (20, 1-10000): steps started per second |
+| Steps are slow (slow hosts) | `controlManager.workers` (4, 1-128); or lower `reconciliation.timeoutSeconds` (30, 1-3600) |
+| `queue_dropped_total` rising | `workQueue.capacity` (1024, 1-100000) |
+
+A large fleet queues every Host at each startup and resync; at the default
+rate 1,000 Hosts take about 50 s, so a short spike is expected.
 
 Traces: HTTP spans through OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT`
 is set. Logs: JSON (`log/slog`) on stdout; every error log carries the cause
@@ -1027,7 +1059,7 @@ Starting points for a runbook; adjust to your fleet. Measurements are from one l
 |---|---|---|
 | API available | 99.5% of 1-minute windows ready | `/healthz/ready`; `machinarchy_http_requests_total{status=~"5.."}` against all requests |
 | API read latency | p95 under 250 ms for list and show | `machinarchy_http_request_duration_seconds` by `route` (a 100-host list took 1.4 ms on SQLite and 3.7 ms on PostgreSQL in the benchmark) |
-| Control Manager keeps up | `queue_depth` under 1000 for 10 minutes | `machinarchy_controlmanager_queue_depth` |
+| Control Manager keeps up | `queue_depth` under 1000 and p95 queue wait under its bound for 10 minutes | `machinarchy_controlmanager_queue_depth`, `_queue_wait_seconds` |
 | Operations start | A queued run starts within 5 seconds | The worker scans every 500 ms; the benchmark's 100-target run was dominated by that tick |
 | Host drift repaired | Within 1.5 x `controlManager.resyncSeconds` | See "High availability" |
 | Audit anchored | Anchor lag under twice the interval | `machinarchy_audit_anchor_lag_seconds` |
@@ -1076,6 +1108,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 | Metric | Labels | Value set |
 |---|---|---|
 | `http_requests_total`, `_duration_seconds` | `method`, `route`, `status` | HTTP methods; the router's route template (never the URL, so IDs do not appear; unmatched paths collapse into `unmatched`); status codes. About routes x methods x a few statuses. |
+| `controlmanager_queue_depth`, `_queue_wait_seconds`, `_queue_dropped_total` | `controller` | Registered controllers (a handful). |
 | `controlmanager_reconciles_total`, `_duration_seconds` | `controller`, `outcome` | Registered controllers (a handful); 3 outcomes. |
 | `controlmanager_outbox_deliveries_total` | `outcome` | `claimed`, `quarantined`. |
 | `controlmanager_host_key_events_total` | `event` | 3 events. |
@@ -1087,19 +1120,17 @@ No label carries a host, user, account, workspace, token, command, address or er
 
 ## Upgrades and schema
 
-The schema is one baseline per dialect (`internal/store/migrations`) followed
-by additive migrations, applied at startup. The baseline was last squashed on
-2026-12-02 (the former migrations 2-8 were folded in), so a database created by
-an earlier build records versions this build does not ship: the process refuses
-it (`ErrIncompatibleSchema`) and it must be recreated (delete the SQLite file,
-or drop and recreate the PostgreSQL database). A database at the baseline is
-upgraded in place.
-
-Migration 2 adds the `managed_host_facts` table, and migration 5 adds
-`managed_host_fact_history`. There is no downgrade: a build without a
-migration refuses the upgraded database, and replicas of the older
-build cannot restart against it, so upgrade all replicas together. Take a
-backup before any upgrade.
+The schema is one baseline file per dialect (`internal/store/migrations`),
+applied at startup. **While the project is in development there are no
+in-place upgrades across a schema change** (ADR-055): a change edits the
+baseline and raises the version number in its name, and the process refuses a
+database at any other version (`ErrIncompatibleSchema`). Such a database must
+be recreated (delete the SQLite file, or drop and recreate the PostgreSQL
+database). The current version is 12 (Operation owner columns). Version 11
+folded in the former migrations 2-10, so every database from release 0.2.7 or
+earlier, or at version 11, must be recreated. Back
+it up first if anything in it matters, and stop all old replicas before
+starting the new build.
 
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
 (10 minutes by default), separately from `MACHINARCHY_DATABASE_CONNECT_TIMEOUT`.
@@ -1127,29 +1158,6 @@ one facts read per page of 500 hosts. A selector with only `facts.` or built-in
 requirements therefore reads the whole inventory; add a label requirement to
 narrow it. This path has not been benchmarked.
 
-**Upgrade every replica before relying on idempotency keys.** Migration 000008
-adds them. A replica from before it ignores `Idempotency-Key` and creates a
-second Operation; the CLI warns when a reply does not echo the key (ADR-072).
-
-**Upgrade every replica before relying on retry.** Migration 000009 records the
-attempts. A server or worker from before it runs a marked program once. A host
-that waits for its next attempt keeps its `concurrency` slot and one of the
-operation workers stays on that run, up to 4 waits of at most 5
-minutes plus 5 timeouts of at most 15 minutes. A restart ends the run as
-`Interrupted`; it is never resumed (ADR-072 §3).
-
-**Schedules (migration 000010).** The migration adds the schedules table and two
-Operation columns; older builds refuse the upgraded database. Upgrade every
-replica before creating schedules (see [Scheduled runs](#scheduled-runs)).
-
-**Upgrade every replica before using host groups.** Migration 000007 adds them,
-and a replica from before it ignores `groups` in requests. The CLI refuses a
-preview that does not echo the groups, and a submission that reaches an older
-replica fails with `targets_changed`, but a group-filtered Host list answered by
-an older replica shows every host. An Operation records the Host IDs it was
-submitted with, not the groups that chose them; the audit checksum does not
-reconstruct a past definition.
-
 **Host groups.** A rule or list that names groups reads the workspace's group
 definitions once. A preview then runs one query per distinct selector the
 groups reach (at most 20), or, if any of them has no label requirement, one
@@ -1164,9 +1172,10 @@ labels.
 
 ## Scheduled runs
 
-The Control Manager (or the monolith) looks for due schedules every 30 seconds,
-under a lease on PostgreSQL, and creates at most one Operation per scheduled
-time (ADR-073). Manage them with `machinarchy schedules`
+The Control Manager (or the monolith) runs each enabled schedule as its own
+controller step at its next firing time; a change to a schedule wakes it at
+once, and a scan every 30 seconds catches what was missed. It creates at most
+one Operation per scheduled time (ADR-073, ADR-074 §5). Manage them with `machinarchy schedules`
 ([CLI](cli/commands.md#schedules)).
 
 - **Give the Control Manager the same `MACHINARCHY_RUN_APPROVAL_*` settings as

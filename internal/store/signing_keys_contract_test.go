@@ -12,7 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-// Migration 000007 and the signing-key store (Phase 16): one active and one
+// The signing-key store (Phase 16): one active and one
 // next key at most, activation retires the active key, every change is
 // audited, and only public data is stored.
 func testAgentSigningKeys(t *testing.T, f *fixture) {

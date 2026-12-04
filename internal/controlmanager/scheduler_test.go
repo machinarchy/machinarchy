@@ -3,78 +3,168 @@ package controlmanager
 import (
 	"context"
 	"errors"
-	"slices"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/eventing"
 )
 
-type dueSchedules struct {
-	keys  []resource.ScheduleKey
-	fired []resource.ID
-	fail  resource.ID
-	err   error
-	stop  context.CancelFunc
+const testScheduleID resource.ID = "00000000-0000-4000-8000-000000000001"
+
+// fakeSchedules is one schedule and a firer that advances it by an hour.
+type fakeSchedules struct {
+	mu      sync.Mutex
+	next    *time.Time
+	enabled bool
+	gone    bool
+	err     error
+	fired   int
 }
 
-func (d *dueSchedules) ListDueSchedules(_ context.Context, _ time.Time, after resource.ID, limit int) ([]resource.ScheduleKey, error) {
-	var out []resource.ScheduleKey
-	for _, key := range d.keys {
-		if key.ID > after && len(out) < limit {
-			out = append(out, key)
-		}
+func (f *fakeSchedules) ListScheduleKeys(_ context.Context, after resource.ScheduleKey, _ int) ([]resource.ScheduleKey, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !f.enabled || after.ID != "" {
+		return nil, f.err
 	}
-	return out, d.err
+	return []resource.ScheduleKey{{WorkspaceID: 1, ID: testScheduleID}}, f.err
 }
 
-func (d *dueSchedules) FireSchedule(_ context.Context, _ int, id resource.ID, _ time.Time) (*resource.ScheduleFiring, error) {
-	d.fired = append(d.fired, id)
-	if d.stop != nil {
-		d.stop()
+func (f *fakeSchedules) GetSchedule(context.Context, int, string) (*resource.Schedule, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.gone {
+		return nil, resource.ErrScheduleNotFound
 	}
-	if id == d.fail {
-		return nil, errors.New("storage is down")
+	return &resource.Schedule{ID: testScheduleID, WorkspaceID: 1, Enabled: f.enabled, Status: resource.ScheduleStatus{NextFireAt: f.next}}, nil
+}
+
+func (f *fakeSchedules) FireSchedule(_ context.Context, _ int, _ resource.ID, now time.Time) (*resource.ScheduleFiring, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.err != nil {
+		return nil, f.err
 	}
+	f.fired++
+	next := now.Add(time.Hour)
+	f.next = &next
 	return &resource.ScheduleFiring{Outcome: resource.FiringFired}, nil
 }
 
-func TestSchedulerSweep(t *testing.T) {
-	keys := []resource.ScheduleKey{{WorkspaceID: 1, ID: "a"}, {WorkspaceID: 1, ID: "b"}, {WorkspaceID: 2, ID: "c"}}
-	newScheduler := func(d *dueSchedules, leases resource.LeaseStore) *Scheduler {
-		s, err := NewScheduler(SchedulerDependencies{Due: d, Firer: d, Leases: leases})
+func (f *fakeSchedules) count() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.fired
+}
+
+func TestSchedulerReconcile(t *testing.T) {
+	now := time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)
+	key := ResourceKey{Kind: ScheduleResourceKind, WorkspaceID: 1, ID: string(testScheduleID)}
+	at := func(d time.Duration) *time.Time { v := now.Add(d); return &v }
+	broken := errors.New("storage is down")
+	for name, tc := range map[string]struct {
+		store   *fakeSchedules
+		fired   int
+		requeue time.Duration
+		err     error
+	}{
+		"due":                        {store: &fakeSchedules{enabled: true, next: at(0)}, fired: 1, requeue: scheduleMaxRequeue},
+		"not yet due":                {store: &fakeSchedules{enabled: true, next: at(time.Minute)}, requeue: time.Minute},
+		"far ahead is capped":        {store: &fakeSchedules{enabled: true, next: at(24 * time.Hour)}, requeue: scheduleMaxRequeue},
+		"disabled":                   {store: &fakeSchedules{next: at(0)}},
+		"deleted":                    {store: &fakeSchedules{gone: true}},
+		"a failed firing is retried": {store: &fakeSchedules{enabled: true, next: at(0), err: broken}, err: broken},
+	} {
+		s, err := NewScheduler(SchedulerDependencies{Schedules: tc.store, Firer: tc.store})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return s
-	}
-
-	// One schedule's failure does not stop the others.
-	d := &dueSchedules{keys: keys, fail: "a"}
-	if err := newScheduler(d, nil).Once(context.Background()); err == nil || !slices.Equal(d.fired, []resource.ID{"a", "b", "c"}) {
-		t.Fatalf("fired %v, %v", d.fired, err)
-	}
-
-	// Another replica holds the lease: nothing is read or fired.
-	d = &dueSchedules{keys: keys}
-	if err := newScheduler(d, &otherHolds{}).Once(context.Background()); err != nil || len(d.fired) != 0 {
-		t.Fatalf("without the lease fired %v, %v", d.fired, err)
-	}
-
-	// Cancellation stops between schedules.
-	ctx, cancel := context.WithCancel(context.Background())
-	d = &dueSchedules{keys: keys, stop: cancel}
-	if err := newScheduler(d, nil).Once(ctx); !errors.Is(err, context.Canceled) || len(d.fired) != 1 {
-		t.Fatalf("after cancel fired %v, %v", d.fired, err)
-	}
-	if err := newScheduler(d, nil).Start(ctx); err != nil {
-		t.Fatalf("Start on a cancelled context = %v", err)
+		s.now = func() time.Time { return now }
+		result, err := s.Reconcile(context.Background(), key)
+		if !errors.Is(err, tc.err) || tc.store.fired != tc.fired || result.RequeueAfter != tc.requeue {
+			t.Errorf("%s: Reconcile() = %+v, %v after %d firings", name, result, err, tc.store.fired)
+		}
 	}
 }
 
-// otherHolds is a lease another replica holds.
-type otherHolds struct{ resource.LeaseStore }
+// pushOutbox delivers each pushed event once.
+type pushOutbox struct {
+	fakeOutbox
+	pending []eventing.ClaimedEvent
+}
 
-func (otherHolds) AcquireResourceLease(_ context.Context, lease resource.Lease, _ time.Time, _ time.Duration) (resource.Lease, bool, error) {
-	return lease, false, nil
+func (o *pushOutbox) push(event eventing.Envelope) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.pending = append(o.pending, eventing.ClaimedEvent{Envelope: event, Attempt: 1})
+}
+
+func (o *pushOutbox) Claim(context.Context, string, string, time.Time, time.Duration, int) ([]eventing.ClaimedEvent, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	claimed := o.pending
+	o.pending = nil
+	return claimed, nil
+}
+
+func waitUntil(t *testing.T, done func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for !done() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		time.Sleep(10 * time.Millisecond) // poll interval of a deadline-bounded wait
+	}
+}
+
+// The engine fires a due schedule on its own, and a write that moves the next
+// firing is picked up by its event, without waiting for a resync or the
+// earlier requeue.
+func TestEngineRunsTheSchedulerAndWakesOnAScheduleEvent(t *testing.T) {
+	later := time.Now().Add(time.Hour)
+	store := &fakeSchedules{enabled: true, next: &later}
+	scheduler, err := NewScheduler(SchedulerDependencies{Schedules: store, Firer: store})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outbox := &pushOutbox{}
+	cfg := DefaultConfig()
+	cfg.OutboxPollInterval = 10 * time.Millisecond
+	engine, err := NewEngine(Dependencies{Outbox: outbox}, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := scheduler.Settings()
+	settings.ResyncInterval = time.Hour
+	if err := engine.Register(scheduler, settings); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- engine.Start(ctx) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Errorf("Start() = %v", err)
+		}
+	})
+	waitUntil(t, func() bool { return engine.CheckReadiness(ctx) == nil })
+	time.Sleep(100 * time.Millisecond) // let the first step requeue for an hour
+	if store.count() != 0 {
+		t.Fatal("fired before its time")
+	}
+
+	store.mu.Lock()
+	now := time.Now()
+	store.next = &now
+	store.mu.Unlock()
+	event, err := eventing.NewScheduleEvent(1, testScheduleID, 2, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outbox.push(event)
+	waitUntil(t, func() bool { return store.count() == 1 })
 }

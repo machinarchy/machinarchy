@@ -1,5 +1,42 @@
 # ChangeLogAI
 
+## 2026-12-04 — Schedules and refreshes run as engine controllers (Phase 40.3)
+
+- **Changed:** the schedule sweep and the fact and package refresh loops are controllers of the one engine (ADR-074 §5): `schedule` (one key per enabled schedule, requeued for its next firing, at most 5 minutes ahead), `facts-refresh` and `packages-refresh` (one key per workspace with Hosts, stepped once a minute). Their own goroutines and leases (`schedule-firing`, `*-refresh`) are gone; the engine's per-key and resync leases replace them. They now appear in the per-controller metrics.
+- **Events:** creating, changing, enabling or disabling a schedule writes `machinarchy.schedule.changed` to the outbox in the same transaction, which wakes its controller.
+- **Resync:** a controller can set its own resync interval (`ControllerConfig.ResyncInterval`): 30 s for schedules, 1 minute for refreshes, so recovery stays close to the old sweeps.
+- **Metrics:** names unchanged; `*_failures_total` now counts failed steps (one schedule or one workspace), not failed sweeps.
+- **Deviation:** the refreshes requeue every minute, not once per refresh interval as ADR-074 §5 words it; the longer requeue would leave Hosts beyond the 200 per run waiting a whole interval.
+- **Upgrade note:** during a rolling upgrade, old replicas quarantine the new event and keep sweeping.
+- **Tests:** tests of the removed loops and sweep leases are rewritten as controller tests (owner approved); `ListDueSchedules` is replaced by `ListScheduleKeys`.
+- **Checks run:** `go build ./...`, `go vet ./...`, `gofmt -l`, `golangci-lint run` (0 issues), `go test -race -count=1 ./...` with PostgreSQL 15 required, and the HA scenarios (`MACHINARCHY_HA=1 go test ./test/ha/`), all passed. Not run: RabbitMQ tests (no `MACHINARCHY_TEST_AMQP_URL`), `govulncheck`, standalone `gosec`, smoke script.
+
+## 2026-12-04 — Per-controller queues, wait metrics and `OperationFinished` (Phase 40.2)
+
+- **Changed:** each controller registered with the engine has its own bounded queue, workers, rate limit, step timeout and retry delays (`ControllerConfig`, range-checked at registration; at most 512 workers in total). Zero fields take the engine's settings, so the Host controller behaves as before. Startup resyncs run concurrently.
+- **Metrics:** `queue_depth` gains a `controller` label (sum over it for the old value); new `queue_wait_seconds` and `queue_dropped_total`. `reconcile_duration_seconds` now starts after the rate-limit wait. Alert and tuning guidance in `docs/operations.md`.
+- **Operations:** internal owner reference (`owner_kind`, `owner_id`); `machinarchy.operation.finished` is written to the outbox in the transaction that makes an Operation final and wakes the owner's controller. Nothing sets an owner yet (40.3 and later).
+- **Breaking:** schema baseline is now `000012_baseline.up.sql`; existing databases must be recreated.
+- **Settings:** none added; the Host controller keeps `controlManager.workers`, `workQueue.*` and `reconciliation.timeoutSeconds`.
+- **Checks run:** `make fmt`; `go vet ./...`; `golangci-lint run ./...`; `go test -race -count=1 ./...`; `go test -race -count=3 ./internal/controlmanager`; `go test -race ./internal/store/...` on PostgreSQL 15, and on 16 (only `TestRestoreExercise/postgres` fails there: local `pg_dump` 15); `MACHINARCHY_HA=1 go test ./test/ha/`; `govulncheck ./...`; `gosec` on the touched packages (one low-confidence G101 in unchanged `internal/domain/audit.go`). The RabbitMQ agent e2e test was skipped; CI not run.
+
+## 2026-12-04 — Migrations folded into one baseline (owner decision)
+
+- **Changed:** migrations 000001–000010 are one file per dialect, `000011_baseline.up.sql`. Schema changes go into the baseline while in development, raising its version number (ADR-055 amendment).
+- **Breaking:** databases from release 0.2.7 or earlier are refused and must be recreated; there is no in-place upgrade.
+- **Why number 11:** the migrator tracks version numbers only, so an older database recorded as version 1 would otherwise be accepted with tables missing.
+- **Tests:** the baseline-upgrade test is removed with the upgrade path; the refusal test now covers a database at version 1.
+- **Docs:** `docs/operations.md` (upgrades), `docs/architecture.md`, `docs/SECURITY.md`, ADR-055.
+- **Checks run:** old and new schema compared (SQLite objects and normalized SQL: no differences; PostgreSQL 16 `pg_dump`: identical); `make fmt`; `go vet ./...`; `golangci-lint run ./...`; `go test -race -count=1 ./...`; `go test -race ./internal/store/...` on PostgreSQL 15. HA scenarios, CI, `gosec`, `govulncheck` not run.
+
+## 2026-12-04 — Per-kind lister and resync lease in the engine (Phase 40.1)
+
+- **Changed:** `controlmanager.Controller` gains `List`, the resync lister; the engine scans each registered kind through it, on its own timer, under its own resync lease. `HostController` lists Hosts; `Dependencies.Hosts` is removed. The lease row uses `domain.DefaultWorkspaceID` instead of a literal `1` (a lease must name an existing workspace); the scan itself covers every workspace.
+- **Upgrade note:** the Host resync lease ID changes from `managed-hosts` to `host`, so during a rolling upgrade old and new replicas may each scan once per interval. Per-Host leases still serialize reconciles.
+- **Unchanged:** one shared queue, workers and rate limit (40.2); the schedule and facts-refresh loops (40.3).
+- **Tests added:** a second kind resyncs across pages and workspaces without engine edits; a lease held elsewhere stops only its kind; a failing lister aborts startup and releases leases.
+- **Checks run:** `make fmt`; `go vet ./...`; `golangci-lint run ./...`; `go test -race -count=3 ./internal/controlmanager`; `go test -race -count=1 ./...`; `MACHINARCHY_HA=1 go test ./test/ha/` (PostgreSQL leases, all scenarios pass). CI, `gosec`, `govulncheck` not run; `make test-postgres` not run (no store change).
+
 ## 2026-12-04 — Agent types moved into the domain (Phase 39.1)
 
 - **Changed (no behavior change):** `Agent`, host-binding error, enrolment (token) types, signing key types and their store ports moved from `internal/agentgateway` to `internal/domain/resource`; `Store` is now `AgentStore` and `TokenStore` is `EnrollmentTokenStore`. Lease state stays on `Agent`; lease timing config stays in the gateway.

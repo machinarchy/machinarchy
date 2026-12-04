@@ -114,7 +114,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := controlmanager.NewEngine(controlmanager.Dependencies{Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles, Outbox: stores.Outbox}, controlmanager.DefaultConfig())
+	engine, err := controlmanager.NewEngine(controlmanager.Dependencies{Profiles: stores.ResourceProfiles, Outbox: stores.Outbox}, controlmanager.DefaultConfig())
 	if err != nil {
 		t.Fatal(err)
 	}

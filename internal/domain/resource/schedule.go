@@ -266,9 +266,9 @@ type FiringCommit struct {
 
 // ScheduleFiringRepository is what firing needs from storage.
 type ScheduleFiringRepository interface {
-	// ListDueSchedules returns enabled schedules due at now, ordered by ID,
-	// after the given ID.
-	ListDueSchedules(ctx context.Context, now time.Time, after ID, limit int) ([]ScheduleKey, error)
+	// ListScheduleKeys returns the enabled schedules of every workspace in
+	// (workspace, ID) order, after the given key.
+	ListScheduleKeys(ctx context.Context, after ScheduleKey, limit int) ([]ScheduleKey, error)
 	// ScheduleHasUnfinishedOperation reports whether an Operation of the
 	// schedule has not finished.
 	ScheduleHasUnfinishedOperation(ctx context.Context, workspaceID int, id ID) (bool, error)

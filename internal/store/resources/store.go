@@ -642,12 +642,13 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 	}
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operations (
 		id, workspace_id, kind, state, revision, actor_user_id, actor_token_id, spec_encrypted,
-		cancel_asked, conditions, created_at, started_at, finished_at, capability, idempotency_key, request_sealed, schedule_id, scheduled_for
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
+		cancel_asked, conditions, created_at, started_at, finished_at, capability, idempotency_key, request_sealed, schedule_id, scheduled_for, owner_kind, owner_id
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
 		string(operation.Kind), string(operation.Status.State), operation.Revision, operation.CreatedBy.UserID,
 		operation.CreatedBy.APITokenID, sealed.spec, s.dialect.Bool(operation.Status.CancelAsked),
 		sealed.conditions, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt), capabilityName(operation),
-		operation.IdempotencyKey, sealed.request, string(operation.ScheduleID), scheduledForText(operation.ScheduledFor))
+		operation.IdempotencyKey, sealed.request, string(operation.ScheduleID), scheduledForText(operation.ScheduledFor),
+		operation.OwnerKind, string(operation.OwnerID))
 	if err != nil {
 		if sqlx.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", resource.ErrConflict, err)
@@ -704,6 +705,34 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO outbox_deliveries(event_id,consumer_group,attempts,available_at_ns) VALUES(?,?,0,?)`),
 		string(eventID), eventing.ConsumerOperationWorker, operation.CreatedAt.UTC().UnixNano()); err != nil {
 		return fmt.Errorf("schedule Operation worker notification: %w", err)
+	}
+	return nil
+}
+
+// appendOperationFinished writes the OperationFinished event and its Control
+// Manager delivery in the transaction that makes the Operation final.
+func (s *Store) appendOperationFinished(ctx context.Context, tx *sql.Tx, operation *resource.Operation, ownerKind string, ownerID resource.ID) error {
+	eventID, err := resource.NewResourceID()
+	if err != nil {
+		return fmt.Errorf("generate Operation event identity: %w", err)
+	}
+	payload, err := json.Marshal(eventing.OperationFinish{Revision: operation.Revision, State: string(operation.Status.State),
+		OwnerKind: ownerKind, OwnerID: string(ownerID)})
+	if err != nil {
+		return fmt.Errorf("encode Operation event: %w", err)
+	}
+	at := time.Now().UTC()
+	if operation.FinishedAt != nil {
+		at = operation.FinishedAt.UTC()
+	}
+	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO outbox_events(event_id,event_type,schema_version,occurred_at,producer,workspace_id,subject_kind,subject_id,subject_generation,subject_revision,payload,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`),
+		string(eventID), eventing.OperationFinished, 1, sqlx.Time(at), "machinarchy.operations", operation.WorkspaceID,
+		"operation", string(operation.ID), operation.Revision, operation.Revision, string(payload), sqlx.Time(at)); err != nil {
+		return fmt.Errorf("append Operation outbox event: %w", err)
+	}
+	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO outbox_deliveries(event_id,consumer_group,attempts,available_at_ns) VALUES(?,?,0,?)`),
+		string(eventID), eventing.ConsumerControlManager, at.UnixNano()); err != nil {
+		return fmt.Errorf("schedule Operation owner notification: %w", err)
 	}
 	return nil
 }
@@ -895,11 +924,12 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	var created, scheduledFor string
 	var started, finished sql.NullString
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, kind, state, revision,
-		actor_user_id, actor_token_id, spec_encrypted, cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, schedule_id, scheduled_for
+		actor_user_id, actor_token_id, spec_encrypted, cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, schedule_id, scheduled_for, owner_kind, owner_id
 		FROM operations WHERE workspace_id = ? AND id = ?`), workspaceID, string(id)).Scan(
 		&operation.ID, &operation.WorkspaceID, &kind, &state, &operation.Revision,
 		&operation.CreatedBy.UserID, &operation.CreatedBy.APITokenID, &encrypted, &cancelAsked, &conditionsText,
-		&created, &started, &finished, &operation.IdempotencyKey, &operation.ScheduleID, &scheduledFor)
+		&created, &started, &finished, &operation.IdempotencyKey, &operation.ScheduleID, &scheduledFor,
+		&operation.OwnerKind, &operation.OwnerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrOperationNotFound
 	}
@@ -1071,6 +1101,12 @@ func (s *Store) UpdateOperation(ctx context.Context, operation *resource.Operati
 			return fmt.Errorf("update Operation target: %w", err)
 		}
 		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+	}
+	// The revision check above makes this the one write that finishes it.
+	if operation.IsTerminal() && !current.IsTerminal() {
+		if err := s.appendOperationFinished(ctx, tx, operation, current.OwnerKind, current.OwnerID); err != nil {
 			return err
 		}
 	}

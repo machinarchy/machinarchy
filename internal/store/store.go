@@ -142,7 +142,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	}
 
 	// Run embedded migrations. They get their own deadline: a migration that
-	// rebuilds a table (000004 on SQLite) is proportional to the data and can
+	// rebuilds a table (a constraint change on SQLite) is proportional to the data and can
 	// take far longer than connecting, and failing it would stop the upgrade.
 	migrationTimeout := cfg.MigrationTimeout
 	if migrationTimeout <= 0 {

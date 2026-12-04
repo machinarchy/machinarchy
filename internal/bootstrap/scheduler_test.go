@@ -2,9 +2,9 @@ package bootstrap
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -35,14 +35,21 @@ func TestControlManagerRunsTheScheduler(t *testing.T) {
 			t.Errorf("close runtime: %v", err)
 		}
 	}()
-	if _, err := runtime.NewControlManager(); err != nil {
+	engine, err := runtime.NewControlManager()
+	if err != nil {
 		t.Fatal(err)
 	}
-	if runtime.runApproval.MinTargets != policy.MinTargets || runtime.scheduler == nil ||
-		!slices.ContainsFunc(runtime.backgroundWorkers(), func(w workerLifecycle) bool { _, ok := w.(*controlmanager.Scheduler); return ok }) {
-		t.Fatalf("scheduler = %v, approval = %+v, workers = %v", runtime.scheduler, runtime.runApproval, runtime.backgroundWorkers())
+	if runtime.runApproval.MinTargets != policy.MinTargets || runtime.scheduler == nil {
+		t.Fatalf("scheduler = %v, approval = %+v", runtime.scheduler, runtime.runApproval)
 	}
-	if err := runtime.scheduler.Once(ctx); err != nil {
-		t.Fatalf("an empty sweep: %v", err)
+	// The engine owns it: its kind is taken, and it has no loop of its own.
+	if err := engine.Register(runtime.scheduler, runtime.scheduler.Settings()); !errors.Is(err, controlmanager.ErrDuplicateController) {
+		t.Fatalf("registering the scheduler again = %v", err)
+	}
+	if _, loops := any(runtime.scheduler).(workerLifecycle); loops || len(runtime.backgroundWorkers()) != 0 {
+		t.Fatalf("workers = %v", runtime.backgroundWorkers())
+	}
+	if keys, err := runtime.scheduler.List(ctx, controlmanager.ResourceKey{Kind: runtime.scheduler.Kind()}, 10); err != nil || len(keys) != 0 {
+		t.Fatalf("an empty list = %v, %v", keys, err)
 	}
 }

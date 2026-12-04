@@ -75,6 +75,19 @@ func NewHostControllerWithOperations(hosts resource.HostRepository, converger Ho
 func (c *HostController) Name() string       { return "host" }
 func (c *HostController) Kind() ResourceKind { return HostResourceKind }
 
+// List pages through every Host of every workspace for the resync.
+func (c *HostController) List(ctx context.Context, after ResourceKey, limit int) ([]ResourceKey, error) {
+	hosts, err := c.hosts.ListHostKeys(ctx, resource.HostKeyCursor{AfterWorkspaceID: after.WorkspaceID, AfterID: after.ID, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]ResourceKey, 0, len(hosts))
+	for _, host := range hosts {
+		keys = append(keys, ResourceKey{Kind: HostResourceKind, WorkspaceID: host.WorkspaceID, ID: string(host.ID)})
+	}
+	return keys, nil
+}
+
 func (c *HostController) Reconcile(ctx context.Context, key ResourceKey) (ReconcileResult, error) {
 	id, err := resource.ParseResourceID(key.ID)
 	if err != nil {

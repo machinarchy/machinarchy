@@ -227,9 +227,10 @@ func TestSQLiteSignupsShareDefaultWorkspaceAndBootstrapOwnerIsIdempotent(t *test
 	}
 }
 
-// TestPreBaselineDatabaseIsRefused covers the B8c schema squash: a database
-// that recorded versions from the old migration chain must be recreated, and
-// the error says so instead of failing later on a missing table.
+// TestPreBaselineDatabaseIsRefused covers the schema squashes (ADR-055): a
+// database that recorded an earlier version must be recreated, and the error
+// says so instead of failing later on a missing table. Version 1 is the case
+// that matters: the previous baseline had that number and lacked later tables.
 func TestPreBaselineDatabaseIsRefused(t *testing.T) {
 	ctx := context.Background()
 	databasePath := filepath.Join(t.TempDir(), "old.db")
@@ -241,7 +242,7 @@ func TestPreBaselineDatabaseIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY);
-		INSERT INTO schema_migrations(version) VALUES (1), (13);`); err != nil {
+		INSERT INTO schema_migrations(version) VALUES (1);`); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
@@ -249,7 +250,7 @@ func TestPreBaselineDatabaseIsRefused(t *testing.T) {
 	}
 	_, err = store.Open(ctx, store.Config{Engine: store.EngineSQLite, SQLitePath: databasePath,
 		EncryptionSecret: "integration-test-secret-with-more-than-thirty-two-bytes"})
-	if !errors.Is(err, store.ErrIncompatibleSchema) || !strings.Contains(err.Error(), "version 13") {
-		t.Fatalf("Open() on a pre-baseline database = %v, want ErrIncompatibleSchema naming version 13", err)
+	if !errors.Is(err, store.ErrIncompatibleSchema) || !strings.Contains(err.Error(), "version 1,") {
+		t.Fatalf("Open() on a pre-baseline database = %v, want ErrIncompatibleSchema naming version 1", err)
 	}
 }
