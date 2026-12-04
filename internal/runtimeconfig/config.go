@@ -80,20 +80,47 @@ func (r Reconciliation) SSHHostCheckInterval() time.Duration {
 }
 
 type SSH struct {
-	ConnectTimeoutSeconds int      `json:"connectTimeoutSeconds"`
-	MaxConcurrent         int      `json:"maxConcurrent"`
-	AllowedCIDRs          []string `json:"allowedCIDRs"`
-	DeniedCIDRs           []string `json:"deniedCIDRs"`
-	AllowedPorts          []int    `json:"allowedPorts"`
-	AllowPrivate          bool     `json:"allowPrivate"`
-	AllowLoopback         bool     `json:"allowLoopback"`
+	ConnectTimeoutSeconds int `json:"connectTimeoutSeconds"`
+	MaxConcurrent         int `json:"maxConcurrent"`
+	// KeepaliveSeconds is how often an attached run's session is checked.
+	// 0, the default, sends nothing.
+	KeepaliveSeconds int      `json:"keepaliveSeconds,omitempty"`
+	AllowedCIDRs     []string `json:"allowedCIDRs"`
+	DeniedCIDRs      []string `json:"deniedCIDRs"`
+	AllowedPorts     []int    `json:"allowedPorts"`
+	AllowPrivate     bool     `json:"allowPrivate"`
+	AllowLoopback    bool     `json:"allowLoopback"`
 }
 type Operations struct {
-	Enabled         bool     `json:"enabled"`
-	Workers         int      `json:"workers"`
-	TimeoutSeconds  int      `json:"timeoutSeconds"`
-	AllowedPrograms []string `json:"allowedPrograms"`
+	Enabled        bool `json:"enabled"`
+	Workers        int  `json:"workers"`
+	TimeoutSeconds int  `json:"timeoutSeconds"`
+	// TargetLeaseSeconds is how long a dispatched target stays with its
+	// dispatcher without a renewal. 0, as in revisions stored before the
+	// setting existed, means the default.
+	TargetLeaseSeconds int      `json:"targetLeaseSeconds,omitempty"`
+	AllowedPrograms    []string `json:"allowedPrograms"`
 }
+
+const (
+	defaultTargetLeaseSeconds = 2 * 60
+	minTargetLeaseSeconds     = 30
+	maxTargetLeaseSeconds     = 15 * 60
+	minKeepaliveSeconds       = 10
+	maxKeepaliveSeconds       = 5 * 60
+)
+
+// TargetLease is the effective lease of TargetLeaseSeconds.
+func (o Operations) TargetLease() time.Duration {
+	if o.TargetLeaseSeconds == 0 {
+		return defaultTargetLeaseSeconds * time.Second
+	}
+	return time.Duration(o.TargetLeaseSeconds) * time.Second
+}
+
+// Keepalive is the keepalive interval; 0 is off.
+func (s SSH) Keepalive() time.Duration { return time.Duration(s.KeepaliveSeconds) * time.Second }
+
 type Logging struct {
 	Level string `json:"level"`
 }
@@ -150,7 +177,7 @@ func Defaults() Config {
 		WorkQueue:      WorkQueue{Capacity: 1024, RetryBaseSeconds: 1, RetryMaxSeconds: 300, RatePerSecond: 20},
 		Reconciliation: Reconciliation{TimeoutSeconds: 30, ManagedHostResyncSeconds: 300, SSHHostCheckSeconds: defaultSSHHostCheckSeconds},
 		SSH:            SSH{ConnectTimeoutSeconds: 10, MaxConcurrent: 32, AllowedCIDRs: []string{}, DeniedCIDRs: []string{}, AllowedPorts: []int{}, AllowPrivate: false},
-		Operations:     Operations{Enabled: false, Workers: 2, TimeoutSeconds: 300, AllowedPrograms: []string{}},
+		Operations:     Operations{Enabled: false, Workers: 2, TimeoutSeconds: 300, TargetLeaseSeconds: defaultTargetLeaseSeconds, AllowedPrograms: []string{}},
 		Logging:        Logging{Level: "info"}, Features: Features{SignupEnabled: false}}
 }
 
@@ -172,6 +199,12 @@ func (c Config) Validate() error {
 	}
 	if c.SSH.ConnectTimeoutSeconds < 1 || c.SSH.ConnectTimeoutSeconds > 300 || c.SSH.MaxConcurrent < 1 || c.SSH.MaxConcurrent > 10000 {
 		return fmt.Errorf("%w: SSH values out of bounds", ErrInvalid)
+	}
+	if s := c.SSH.KeepaliveSeconds; s != 0 && (s < minKeepaliveSeconds || s > maxKeepaliveSeconds) {
+		return fmt.Errorf("%w: ssh.keepaliveSeconds must be 0 (off) or between %d and %d", ErrInvalid, minKeepaliveSeconds, maxKeepaliveSeconds)
+	}
+	if s := c.Operations.TargetLeaseSeconds; s != 0 && (s < minTargetLeaseSeconds || s > maxTargetLeaseSeconds) {
+		return fmt.Errorf("%w: operations.targetLeaseSeconds must be between %d and %d", ErrInvalid, minTargetLeaseSeconds, maxTargetLeaseSeconds)
 	}
 	if c.Operations.Workers < 1 || c.Operations.Workers > 256 || c.Operations.TimeoutSeconds < 1 || c.Operations.TimeoutSeconds > domain.MaxRunTimeout {
 		return fmt.Errorf("%w: operation values out of bounds", ErrInvalid)
@@ -221,9 +254,9 @@ func Classifications() map[string]ApplyClass {
 		"controlManager.workers": RestartRequired, "controlManager.resyncSeconds": RestartRequired,
 		"workQueue.capacity": RestartRequired, "workQueue.retryBaseSeconds": RestartRequired, "workQueue.retryMaxSeconds": RestartRequired, "workQueue.ratePerSecond": RestartRequired,
 		"reconciliation.timeoutSeconds": RestartRequired, "reconciliation.managedHostResyncSeconds": RestartRequired, "reconciliation.sshHostCheckSeconds": RestartRequired,
-		"ssh.connectTimeoutSeconds": RestartRequired, "ssh.maxConcurrent": RestartRequired,
+		"ssh.connectTimeoutSeconds": RestartRequired, "ssh.maxConcurrent": RestartRequired, "ssh.keepaliveSeconds": RestartRequired,
 		"ssh.allowedCIDRs": HotReloadable, "ssh.deniedCIDRs": HotReloadable, "ssh.allowedPorts": HotReloadable, "ssh.allowPrivate": HotReloadable, "ssh.allowLoopback": HotReloadable,
-		"operations.enabled": HotReloadable, "operations.workers": RestartRequired, "operations.timeoutSeconds": RestartRequired, "operations.allowedPrograms": HotReloadable,
+		"operations.enabled": HotReloadable, "operations.workers": RestartRequired, "operations.timeoutSeconds": RestartRequired, "operations.targetLeaseSeconds": RestartRequired, "operations.allowedPrograms": HotReloadable,
 		"logging.level": HotReloadable, "features.signupEnabled": HotReloadable,
 		"database.engine": RestartRequired, "database.path": RestartRequired, "database.url": RestartRequired,
 		"listen.address": RestartRequired, "encryption.keyProvider": RestartRequired,

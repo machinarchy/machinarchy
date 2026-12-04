@@ -45,7 +45,8 @@ in [operations](operations.md#metrics).
   command may or may not have run on the host; Machinarchy never replays it.
   Check the host, then submit again if needed.
 - Reason `dispatch_lost`: the Control Manager running the target crashed or lost
-  the database for 2 minutes. The command may or may not have run, and it is
+  the database for the target lease (`operations.targetLeaseSeconds`, default 2
+  minutes). The command may or may not have run, and it is
   never dispatched again. Check the host, then submit again if needed.
 - Target error `worker_panic`: a bug. `machinarchy_operationworker_panics_total`
   increased and the log has the stack under `stack`. File it with the log.
@@ -207,7 +208,7 @@ Follow "Backup and restore" in `docs/operations.md`. Quick symptoms:
 | `decrypt` errors on hosts or Operations | The key set does not match the backup | Restore the key set that was current when the backup was taken (keyring file), then rewrap. |
 | `audit verify` valid but head or count is lower than recorded | Events written after the backup are gone | Compare with the last anchor or `audit export` archive; record the gap. |
 | `database is locked` / readiness fails on SQLite | Two processes on one file, or a copy of the `.db` without its `-wal` | Run one controller; restore with `VACUUM INTO`, not a file copy. |
-| Operations stuck `Running` | Their leases belong to processes that no longer exist | They end `Interrupted` within 2 minutes; detached targets are polled again. |
+| Operations stuck `Running` | Their leases belong to processes that no longer exist | They end `Interrupted` within the target lease (`operations.targetLeaseSeconds`, default 2 minutes); detached targets are polled again. |
 
 ## Audit trail
 

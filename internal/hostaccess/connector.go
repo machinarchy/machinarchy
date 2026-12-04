@@ -55,7 +55,14 @@ type SSHConnector struct {
 	slots    chan struct{}
 	timeout  time.Duration
 	workload secrets.WorkloadID
+	// keepalive checks the session of Execute; 0 is off.
+	keepalive time.Duration
 }
+
+// SetKeepalive makes Execute check its session every interval, so that a
+// quiet command is not dropped by the network and a dead connection ends. Call
+// it before the connector is used.
+func (c *SSHConnector) SetKeepalive(interval time.Duration) { c.keepalive = interval }
 
 // NewSSHConnector builds a connector with a fixed network policy. Production
 // uses NewSSHConnectorWithPolicyProvider so policy follows runtime
@@ -103,6 +110,7 @@ func (c *SSHConnector) Execute(ctx context.Context, host *resource.Host, profile
 		return Result{}, err
 	}
 	defer cleanup()
+	params.Keepalive = c.keepalive
 	masker := newOutputMasker([]byte(params.SecretData))
 	defer masker.Wipe()
 	callCtx, cancel := context.WithTimeout(ctx, c.timeout)

@@ -26,14 +26,20 @@ On PostgreSQL, run two or more API replicas behind a load balancer and two or mo
 | Failure | What happens | Recovery |
 |---|---|---|
 | A Control Manager stops cleanly (`SIGTERM`) | It drains its queue, finishes running reconciles and releases its leases within `MACHINARCHY_SHUTDOWN_TIMEOUT` | Immediate: the others take over |
-| A Control Manager crashes during a detached run | Commands keep running on the hosts | The others poll them once the leases expire, **2 minutes** at most; each target is launched once. A target whose launch was not yet recorded ends `Interrupted` (`dispatch_lost`) |
-| A Control Manager crashes during an attached run | The SSH sessions it held are gone | Its targets end `Interrupted` (`dispatch_lost`) once their leases expire, **2 minutes** at most, and the Operation ends `Interrupted`; the commands may have run |
+| A Control Manager crashes during a detached run | Commands keep running on the hosts | The others poll them once the leases expire, **2 minutes** at most (with the default target lease; see below); each target is launched once. A target whose launch was not yet recorded ends `Interrupted` (`dispatch_lost`) |
+| A Control Manager crashes during an attached run | The SSH sessions it held are gone | Its targets end `Interrupted` (`dispatch_lost`) once their leases expire, **2 minutes** at most by default (`operations.targetLeaseSeconds`), and the Operation ends `Interrupted`; the commands may have run |
 | A Control Manager crashes with capability Operations in flight | Commands and results are durable; every Control Manager relays and stores them | No wait |
 | A Control Manager crashes with host changes queued in memory | Their outbox events were already acknowledged | The next periodic resync re-reads every host. The resync lease lasts 1.25 × `controlManager.resyncSeconds`, and the others retry every quarter interval, so expect about **1.5 × the resync interval** (7.5 minutes with the default 300 s) |
 | PostgreSQL restarts | Readiness fails during the outage (the "readiness failing" alert) | Back as soon as the database accepts connections (seconds); running Operations finish |
 | One Control Manager loses NATS | Its readiness fails; agents keep working through the other gateways | It reconnects on its own |
 
-The resync interval is `controlManager.resyncSeconds` (default 300). It is a restart-required setting: publish it through the runtime configuration and restart the Control Managers (see "Restart-required settings" below). The 2-minute target and host lease is fixed.
+The resync interval is `controlManager.resyncSeconds` (default 300). It is a restart-required setting: publish it through the runtime configuration and restart the Control Managers (see "Restart-required settings" below). The 2-minute host lease is fixed.
+
+### Target lease and SSH keepalive
+
+`operations.targetLeaseSeconds` (default 120, 30–900) is how long a dispatched target stays with its Control Manager without a renewal; it is renewed every quarter of that. A target whose lease expires ends `Interrupted` (`dispatch_lost`) and is never run again. A shorter lease fails over sooner, but a database stall of that length marks healthy runs as lost and ends their sessions; a longer one tolerates a slow database and reports a crash later. It does not change how long polling of a host's detached runs waits after a crash (2 minutes).
+
+`ssh.keepaliveSeconds` (default 0, off; 10–300) sends a keepalive on the SSH session of an attached run this often, for networks (NAT, firewalls) that drop quiet connections during long commands. If one cannot be sent, or stays unanswered for three intervals, the session is closed and the target fails like any other lost connection (`remote_execution_failed`); the command may still be running on the host. Host checks, detached launches and polls, facts collection and agent connections send none.
 
 A target is dispatched at most once: the Operation controller commits it as `Running` before anything is sent, and a `Running` target is never handed out again. This holds for every task, SSH `system.facts` included: after a crash or a stop, submit again if the result is still needed. The one exception is a run marked with `retry`, whose own dispatcher makes the further attempts.
 
@@ -469,6 +475,8 @@ Most runtime settings apply to every running process at once (SSH policy, allowe
 | `reconciliation.managedHostResyncSeconds` | How soon a Host that is not `Ready` is checked again |
 | `reconciliation.sshHostCheckSeconds` | How often a `Ready` SSH Host is checked again (default 604800, one week; 300–2592000) |
 | `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | SSH dial timeout; concurrent SSH sessions |
+| `ssh.keepaliveSeconds` | Keepalive on attached run sessions (default 0, off; 10–300) |
+| `operations.targetLeaseSeconds` | How long a dispatched target stays with its Control Manager without a renewal (default 120; 30–900) |
 | `operations.workers`, `operations.timeoutSeconds` | Operation workers and timeout |
 
 Publishing a revision that changes one of them succeeds: the revision is stored, the response lists the settings in `restartRequired`, and any hot-reloadable change in it applies at once. Restart the processes one at a time (a rolling restart keeps the service up). Until then `GET /api/v1/runtime-config/status` shows `restartPending: true` for every process that started with other values (`startedRevision` is the revision it read at startup), and the flag clears when the process has restarted or the settings are rolled back.

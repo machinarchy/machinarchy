@@ -529,15 +529,19 @@ func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*dispatch.D
 	}
 	concurrency := defaultSSHConcurrency
 	workers := 4
+	defaults := runtimeconfig.Defaults()
+	targetLease, keepalive := defaults.Operations.TargetLease(), defaults.SSH.Keepalive()
 	if snap, ok := r.configuration.Snapshot(); ok {
 		concurrency = snap.Revision.Config.SSH.MaxConcurrent
 		workers = snap.Revision.Config.ControlManager.Workers
+		targetLease, keepalive = snap.Revision.Config.Operations.TargetLease(), snap.Revision.Config.SSH.Keepalive()
 	}
 	connector, err := hostaccess.NewSSHConnectorWithPolicyProvider(r.operationSecrets, r.targetPolicyProvider(netpolicy.Default()),
 		concurrency, domain.MaxRunTimeout*time.Second, secrets.WorkloadOperationWorker)
 	if err != nil {
 		return nil, fmt.Errorf("construct Operation SSH connector: %w", err)
 	}
+	connector.SetKeepalive(keepalive)
 	operationStore, ok := r.stores.Operations.(interface {
 		resource.OperationStore
 		resource.DispatchRepository
@@ -551,7 +555,7 @@ func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*dispatch.D
 		operationLeases = nil
 	}
 	var controller *controlmanager.OperationController
-	deps := dispatch.Dependencies{Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
+	deps := dispatch.Dependencies{LeaseTTL: targetLease, Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
 		Profiles: r.stores.ResourceProfiles, Connector: connector,
 		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}), Logger: slog.Default(), Leases: operationLeases,
 		Registerer: r.metrics, Slots: r.dispatchSlots(),
@@ -572,7 +576,8 @@ func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*dispatch.D
 		return nil, err
 	}
 	controller, err = controlmanager.NewOperationController(controlmanager.OperationControllerDependencies{
-		Operations: operationStore, Dispatcher: worker, ExecutionPolicy: deps.ExecutionPolicy, Logger: slog.Default()})
+		Operations: operationStore, Dispatcher: worker, ExecutionPolicy: deps.ExecutionPolicy, Logger: slog.Default(),
+		LeaseTTL: deps.LeaseTTL})
 	if err != nil {
 		return nil, fmt.Errorf("construct Operation controller: %w", err)
 	}

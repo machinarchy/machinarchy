@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-04 — Target lease and SSH keepalive settings (Phase 42.4)
+
+- **Added:** `operations.targetLeaseSeconds` (default 120, 30–900), used by both the Operation controller and the dispatcher, and `ssh.keepaliveSeconds` (default 0, off; 10–300) for the session of an attached run. Both are restart-required; other values are refused at publish. Stored revisions without them use the defaults and keep their checksum.
+- **Behaviour:** defaults change nothing. A keepalive that cannot be sent, or stays unanswered for three intervals, closes the session; the target fails as a lost connection (`remote_execution_failed`), and the command may still run on the host. No lease value re-dispatches a target; detached relaunch stays gated by launch age and the runner's lock.
+- **Limitations:** a short lease marks healthy runs `dispatch_lost` during a database stall of that length. Host and detached-poll leases stay fixed at 2 minutes. Host checks, detached sessions, facts and agent connections send no keepalive.
+- **Tests:** setting bounds and stored-document compatibility; a command outliving its lease runs once; keepalive on a live and on a silently dead connection; error class of a session without exit status.
+- **Docs:** `docs/operations.md`, `docs/runbook.md`.
+- **Checks run:** `make fmt-check tidy-check vet lint build vuln`; `make test-race` with PostgreSQL 15, RabbitMQ and `test/e2e` required; `make test-postgres` on PostgreSQL 15; `make test-ha`; `make smoke`: pass. `make test-postgres` with its default PostgreSQL 16 fails only the restore exercise (local `pg_dump` is 15). Fuzzing, benchmarks and `make shellcheck` not run.
+
 ## 2026-12-04 — Ready SSH Hosts are checked weekly (Phase 42.3)
 
 - **Changed:** a `Ready` SSH Host is re-checked every `reconciliation.sshHostCheckSeconds` (new, default 604800, range 300–2592000, restart required) plus up to a tenth per Host, instead of every `controlManager.resyncSeconds`, to stop needless SSH connections. `ProbeOverdue` for such a Host counts from the due time.
