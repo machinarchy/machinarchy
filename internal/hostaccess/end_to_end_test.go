@@ -3,7 +3,6 @@ package hostaccess_test
 import (
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,9 +15,11 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
@@ -40,23 +41,9 @@ func (b e2eBindings) GetOperation(c context.Context, w int, id resource.ID) (*re
 }
 
 func TestManagedHostAndOperationEndToEnd(t *testing.T) {
-	server := sshtest.Start(t, sshtest.Options{Password: "e2e-secret", Exec: func(ctx context.Context, command string, out io.Writer) int {
-		if strings.Contains(command, "'hold'") {
-			<-ctx.Done()
-			return 1
-		}
-		if strings.Contains(command, "'slow'") {
-			timer := time.NewTimer(800 * time.Millisecond)
-			defer timer.Stop()
-			select {
-			case <-ctx.Done():
-				return 1
-			case <-timer.C:
-			}
-		}
-		_, _ = io.WriteString(out, "ran:"+command)
-		return 0
-	}})
+	executortest.Dir(t) // before the server: it sets up PATH for its commands
+	home := t.TempDir()
+	server := sshtest.Start(t, sshtest.Options{Password: "e2e-secret", ExecStreams: sshtest.ShellExec("", home)})
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	dbPath := filepath.Join(t.TempDir(), "phase-h.db")
@@ -156,8 +143,13 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	records := any(stores.ResourceHosts).(resource.HostExecutorRepository)
+	client, err := executor.NewInstaller(executortest.Release(t), opConnector, records, executortest.Signer(t))
+	if err != nil {
+		t.Fatal(err)
+	}
 	opDeps := dispatch.Dependencies{Operations: stores.Operations, Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
-		Connector: opConnector, ExecutionPolicy: func() domain.ExecutionPolicy { return policy }}
+		Executor: client, Connector: opConnector, ExecutionPolicy: func() domain.ExecutionPolicy { return policy }}
 	stack, err := operationstest.Start(opDeps, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +166,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if completed.Status.State != resource.OperationSucceeded || completed.Status.Targets[0].Result == nil || !strings.Contains(completed.Status.Targets[0].Result.Stdout, "phase-h") {
 		t.Fatalf("Operation result was not persisted: %+v", completed.Status)
 	}
-	slow, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, service.TaskRequest{Task: resource.ExecTask([]string{"slow"}, false, 20), Concurrency: 1})
+	slow, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, service.TaskRequest{Task: resource.ExecTask([]string{"sleep", "1"}, false, 20), Concurrency: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +174,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 		current, e := stores.Operations.GetOperation(ctx, workspace, slow.ID)
 		return e == nil && current.Status.State == resource.OperationSucceeded
 	})
-	cancelled, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, service.TaskRequest{Task: resource.ExecTask([]string{"hold"}, false, 20), Concurrency: 1})
+	cancelled, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, service.TaskRequest{Task: resource.ExecTask([]string{"sh", "-c", "touch held; sleep 20"}, false, 20), Concurrency: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +184,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 		// the command to reach the host, or the cancel can win the race and
 		// the exec never happens.
 		return e == nil && current.Status.State == resource.OperationRunning && len(current.Status.Targets) == 1 &&
-			current.Status.Targets[0].State == resource.TargetRunning && server.Execs() == 3
+			current.Status.Targets[0].State == resource.TargetRunning && exists(filepath.Join(home, "held"))
 	})
 	if _, err = application.CancelOperation(ctx, owner, cancelled.ID); err != nil {
 		t.Fatal(err)
@@ -250,8 +242,8 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err = <-engineDone; err != nil {
 		t.Fatal(err)
 	}
-	if server.Execs() != 3 {
-		t.Fatalf("remote exec count=%d, want 3", server.Execs())
+	if server.Execs() != execs {
+		t.Fatalf("remote exec count=%d, want %d: a lost run was sent again", server.Execs(), execs)
 	}
 }
 
@@ -263,9 +255,14 @@ func condition(host *resource.Host, name string) resource.ConditionStatus {
 	}
 	return resource.ConditionUnknown
 }
+
+// waitLimit is generous: a task uploads the executor first, and the full suite
+// runs packages in parallel under the race detector.
+const waitLimit = time.Minute
+
 func waitFor(t *testing.T, condition func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(8 * time.Second)
+	deadline := time.Now().Add(waitLimit)
 	for time.Now().Before(deadline) {
 		if condition() {
 			return
@@ -277,7 +274,7 @@ func waitFor(t *testing.T, condition func() bool) {
 
 func waitForOperation(ctx context.Context, t *testing.T, stores *store.Stores, workspace int, id resource.ID, expected resource.OperationState) {
 	t.Helper()
-	deadline := time.Now().Add(12 * time.Second)
+	deadline := time.Now().Add(waitLimit)
 	for time.Now().Before(deadline) {
 		current, err := stores.Operations.GetOperation(ctx, workspace, id)
 		if err == nil && current.Status.State == expected {
@@ -290,4 +287,9 @@ func waitForOperation(ctx context.Context, t *testing.T, stores *store.Stores, w
 		t.Fatalf("load Operation after waiting for %s: %v", expected, err)
 	}
 	t.Fatalf("Operation state = %s, want %s; status=%+v", current.Status.State, expected, current.Status)
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }

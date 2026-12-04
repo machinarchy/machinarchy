@@ -33,10 +33,10 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
@@ -63,8 +63,8 @@ func (fakeConnector) Verify(context.Context, *resource.Host, *resource.AccessPro
 	return nil
 }
 
-func (fakeConnector) Execute(context.Context, *resource.Host, *resource.AccessProfileRevision, string, []string) (hostaccess.Result, error) {
-	return hostaccess.Result{Stdout: "ok\n"}, nil
+func (fakeConnector) Execute(context.Context, *resource.Host, *resource.AccessProfileRevision, string, []string) (executortest.Result, error) {
+	return executortest.Result{Stdout: "ok\n"}, nil
 }
 
 // postgresConfig creates a throwaway schema on the server at base and returns
@@ -282,7 +282,7 @@ func BenchmarkFleet100(b *testing.B) {
 		f.register(b, "web")
 		policy := domain.ExecutionPolicy{Enabled: true, AllowAny: true}
 		stack, err := operationstest.Start(dispatch.Dependencies{Operations: f.stores.Operations,
-			Hosts: f.stores.ResourceHosts, Profiles: f.stores.ResourceProfiles, Connector: fakeConnector{},
+			Hosts: f.stores.ResourceHosts, Profiles: f.stores.ResourceProfiles, Connector: fakeConnector{}, Executor: executortest.Scripted{Program: fakeConnector{}},
 			ExecutionPolicy: func() domain.ExecutionPolicy { return policy }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}, 4)
 		if err != nil {
 			b.Fatal(err)

@@ -6,22 +6,18 @@ import (
 	"errors"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
-	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/collector"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // system.facts is the one capability that also runs on SSH Hosts (ADR-057,
-// amendment): the connector runs its built-in collector. Nothing from the
-// caller reaches the Host and nothing on it changes, so like the agent's
+// amendment): the same executor and provider as on an agent Host (ADR-075).
+// Nothing from the caller reaches the Host. The only change on it is the
+// executor upload and the executor's own ledger and log, so like the agent's
 // facts it does not depend on the execution policy.
-
-// FactsCollector runs the built-in fact collector on an SSH Host.
-type FactsCollector interface {
-	CollectFacts(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (string, error)
-}
 
 // sshFactsConcurrency bounds the Hosts one Operation collects from at once.
 const sshFactsConcurrency = 16
@@ -31,7 +27,7 @@ type sshFactsTarget struct {
 	revision *resource.AccessProfileRevision
 }
 
-// collectSSHFacts collects from one target, sshFactsConcurrency at a time in
+// CollectFacts collects from one target, sshFactsConcurrency at a time in
 // this process.
 func (a *Adapter) CollectFacts(key resource.OperationKey, d resource.Dispatch, host *resource.Host, revision *resource.AccessProfileRevision) {
 	ctx, release := a.sink.Lease(key, d.Target.HostID, func() int { return d.Attempt })
@@ -43,7 +39,7 @@ func (a *Adapter) CollectFacts(key resource.OperationKey, d resource.Dispatch, h
 	select {
 	case a.factsSlots <- struct{}{}:
 		defer func() { <-a.factsSlots }()
-		a.collectSSHTarget(collectCtx, key, d.Operation, sshFactsTarget{host: host, revision: revision})
+		a.collectSSHTarget(collectCtx, key, d, sshFactsTarget{host: host, revision: revision})
 	case <-collectCtx.Done():
 	}
 	persist := context.WithoutCancel(ctx)
@@ -58,47 +54,82 @@ func (a *Adapter) CollectFacts(key resource.OperationKey, d resource.Dispatch, h
 	}
 }
 
-func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, target sshFactsTarget) {
+func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKey, d resource.Dispatch, target sshFactsTarget) {
+	op := d.Operation
 	hostID := target.host.Metadata.ID
 	finish := func(state resource.TargetState, result *resource.TargetResult) {
 		a.sink.Complete(context.WithoutCancel(ctx), key, hostID, state, result)
 	}
 	fail := func(class string) { finish(resource.TargetFailed, &resource.TargetResult{ErrorClass: class}) }
-	connector, ok := a.deps.Connector.(FactsCollector)
 	switch {
-	case !ok || a.facts == nil:
+	case a.facts == nil:
 		fail("facts_collector_unavailable")
 		return
 	case !op.Spec.Task.EmptyInput():
 		fail("invalid_input")
 		return
 	}
-	callCtx, cancel := context.WithTimeout(ctx, time.Duration(op.Spec.Task.TimeoutSeconds)*time.Second)
-	defer cancel()
-	reply, err := connector.CollectFacts(callCtx, target.host, target.revision, string(op.ID))
-	if ctx.Err() != nil {
-		return // cancelled or stopping: the caller records it
-	}
-	if err != nil {
-		if errors.Is(callCtx.Err(), context.DeadlineExceeded) {
-			finish(resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"})
+	failed := func(err error) {
+		if class := executorErrorClass(err); class != "" {
+			fail(class)
+			return
+		}
+		if errors.Is(err, executor.ErrNoReply) {
+			fail("executor_no_reply")
 			return
 		}
 		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
-		fail(sshFactsErrorClass(err))
+		fail(connectionErrorClass(err))
+	}
+	// The upload has its own bound and is not part of the task's timeout.
+	if err := a.ensureExecutor(ctx, key, target.host, target.revision); err != nil {
+		if ctx.Err() == nil {
+			failed(err)
+		}
+		return // cancelled or stopping: the caller records it
+	}
+	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
+	callCtx, cancel := context.WithTimeout(ctx, timeout+replyGrace)
+	defer cancel()
+	masker, err := a.masker(callCtx, target.host, target.revision, op.ID)
+	if err != nil {
+		if ctx.Err() == nil {
+			failed(err)
+		}
 		return
 	}
-	// The reply is the Host's: its content is never logged.
-	reported, err := collector.Parse(reply, time.Now())
-	if err != nil {
+	defer masker.Wipe()
+	reply, err := a.deps.Executor.Exec(callCtx, target.host, target.revision, string(op.ID), agentv1.ExecRequest{
+		OperationID: string(op.ID), TargetID: string(hostID), Attempt: max(d.Attempt, 1), Action: agentv1.ExecActionLaunch,
+		Launch: &agentv1.ExecLaunch{Task: agentv1.CapabilitySystemFacts, Input: json.RawMessage(`{}`), TimeoutSeconds: op.Spec.Task.TimeoutSeconds}})
+	if ctx.Err() != nil {
+		return
+	}
+	switch {
+	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
+		finish(resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"})
+		return
+	case err != nil:
+		failed(err)
+		return
+	case reply.Refusal != nil:
+		fail(refusalClass(reply.Refusal))
+		return
+	case reply.TimedOut:
+		finish(resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"})
+		return
+	case reply.State != agentv1.ExecStateExited || reply.ExitCode == nil || *reply.ExitCode != 0:
+		fail("facts_collection_failed")
+		return
+	}
+	// The reply is the Host's: its content is never logged. A credential it
+	// echoes is masked before anything is stored.
+	output := append([]byte(nil), reply.Output...)
+	if masker.Withholds() {
 		fail("invalid_facts")
 		return
 	}
-	output, err := json.Marshal(reported)
-	if err != nil {
-		fail("invalid_facts")
-		return
-	}
+	masker.Mask(output)
 	facts, err := core.DecodeHostFacts(resource.AgentCommand{WorkspaceID: key.WorkspaceID, HostID: hostID}, output)
 	if err == nil {
 		err = facts.Validate(time.Now())
@@ -113,22 +144,4 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 		return
 	}
 	finish(resource.TargetSucceeded, &resource.TargetResult{Output: string(output)})
-}
-
-func sshFactsErrorClass(err error) string {
-	switch {
-	case errors.Is(err, hostaccess.ErrHostKey):
-		return "host_key_rejected"
-	case errors.Is(err, hostaccess.ErrAuth):
-		return "authentication_failed"
-	case errors.Is(err, hostaccess.ErrRefused):
-		return "connection_refused"
-	case errors.Is(err, hostaccess.ErrUnavailable):
-		return "access_profile_unavailable"
-	case errors.Is(err, hostaccess.ErrCapacity):
-		return "connector_at_capacity"
-	case errors.Is(err, domain.ErrTargetNotAllowed):
-		return "target_not_allowed"
-	}
-	return "connection_failed"
 }

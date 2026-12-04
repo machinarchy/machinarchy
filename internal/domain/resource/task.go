@@ -90,7 +90,7 @@ func taskDefinition(name string) (TaskDefinition, error) {
 			MaxTimeoutSeconds: MaxAttachedTimeoutSeconds, MaxDetachedTimeoutSeconds: MaxDetachedTimeoutSeconds,
 			Concurrency: true, Retry: true}, nil
 	case agentv1.CapabilitySystemFacts:
-		// Also on SSH hosts, through the built-in collector.
+		// Also on SSH hosts, through the uploaded executor.
 		return capabilityDefinition(true, ConnectorAgent, ConnectorSSH), nil
 	case agentv1.CapabilityRuntimeInfo, agentv1.CapabilityServiceStatus, agentv1.CapabilitySystemPackages:
 		return capabilityDefinition(true, ConnectorAgent), nil

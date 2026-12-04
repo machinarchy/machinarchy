@@ -32,6 +32,17 @@ ARG BUILD_TIME=unknown
 ENV CGO_ENABLED=0 GOFLAGS="-trimpath -buildvcs=false"
 ENV BUILDINFO=github.com/machinarchy/machinarchy/internal/buildinfo
 
+# The pinned executor builds uploaded to SSH hosts (ADR-075 §2): exactly the
+# files of the agent release named in checksums.txt, refused on any mismatch.
+FROM --platform=$BUILDPLATFORM golang@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS executors
+WORKDIR /executors
+COPY internal/hostaccess/executor/checksums.txt /tmp/checksums.txt
+RUN while read -r _ name; do \
+      version=${name#machinarchy-agent_}; version=${version%%_*}; \
+      wget -q -O "$name" "https://github.com/machinarchy/machinarchy-agent/releases/download/$version/$name" || exit 1; \
+    done < /tmp/checksums.txt \
+    && sha256sum -c /tmp/checksums.txt && chmod 0444 ./*
+
 FROM build AS build-server
 ARG MACHINARCHY_COMMAND=monolith
 # "monolit" is the deprecated name of "monolith", accepted for one release.
@@ -62,8 +73,10 @@ FROM gcr.io/distroless/static-debian12@sha256:d75cdd72874d4790092fcb1b058493ecf6
 COPY --from=build-server /out/machinarchy /machinarchy
 # Copy the parent so /data keeps its 0700 mode (the SQLite store requires it).
 COPY --from=build-server --chown=65532:65532 /out/rootfs/ /
+COPY --from=executors /executors /usr/local/lib/machinarchy/executors
 ENV MACHINARCHY_ENVIRONMENT=production \
     MACHINARCHY_LISTEN_ADDR=:8080 \
+    MACHINARCHY_EXECUTOR_DIR=/usr/local/lib/machinarchy/executors \
     MACHINARCHY_DATABASE_ENGINE=sqlite \
     MACHINARCHY_DATABASE_PATH=/data/machinarchy.db \
     MACHINARCHY_SHUTDOWN_TIMEOUT=25s

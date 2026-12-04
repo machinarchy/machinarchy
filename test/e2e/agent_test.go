@@ -103,11 +103,15 @@ func TestMain(m *testing.M) {
 }
 
 func buildBinary(dir, pkg, out string) error {
-	cmd := exec.Command("go", "build", "-o", out, pkg)
+	return goBuild(dir, "build", "-o", out, pkg)
+}
+
+func goBuild(dir string, arguments ...string) error {
+	cmd := exec.Command("go", arguments...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("go build %s: %w\n%s", pkg, err, output)
+		return fmt.Errorf("go %s: %w\n%s", strings.Join(arguments, " "), err, output)
 	}
 	return nil
 }

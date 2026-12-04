@@ -5,10 +5,11 @@ import (
 	"errors"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/runner"
 )
 
 // Detached execution (AUDIT/10b §1.3). The launcher records a launch handle
@@ -16,22 +17,13 @@ import (
 // follows the command to its end. A worker slot is held only while a
 // target launches.
 
-// RunnerConnector runs detached-runner commands; the SSH connector
-// implements it.
-type RunnerConnector interface {
-	RunRunner(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string) (string, error)
-	// OutputMasker masks the output chunks of status replies (ADR-072 §2).
-	OutputMasker(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (*resource.OutputMasker, error)
-}
-
 const launchCallTimeout = 60 * time.Second
 
 // launchDetached launches one committed target. A stop does not cut it off:
 // the launch is bounded and the target is already committed.
 func (a *Adapter) LaunchDetached(key resource.OperationKey, d resource.Dispatch) {
 	persist := context.WithoutCancel(a.sink.Base())
-	connector, ok := a.deps.Connector.(RunnerConnector)
-	if !ok || a.detached == nil {
+	if a.deps.Executor == nil || a.detached == nil {
 		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: "detached_unsupported"})
 		return
 	}
@@ -44,12 +36,12 @@ func (a *Adapter) LaunchDetached(key resource.OperationKey, d resource.Dispatch)
 		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
 		return
 	}
-	a.launchTarget(ctx, connector, key, d.Operation, d.Target, 1)
+	a.launchTarget(ctx, key, d.Operation, d.Target, 1)
 	// Until here the poller leaves the target to the launcher.
 	a.sink.ReleaseLease(persist, key, d.Target.HostID, d.Attempt)
 }
 
-func (a *Adapter) launchTarget(ctx context.Context, connector RunnerConnector, key resource.OperationKey, op *resource.Operation, spec resource.OperationTargetSpec, attempt int) {
+func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, spec resource.OperationTargetSpec, attempt int) {
 	persist := context.WithoutCancel(ctx)
 	fail := func(class string) {
 		a.sink.Metrics.Launches.WithLabelValues("failed").Inc()
@@ -74,15 +66,36 @@ func (a *Adapter) launchTarget(ctx context.Context, connector RunnerConnector, k
 	if revision.Spec.Execution != nil {
 		settings = *revision.Spec.Execution
 	}
-	mode := runner.ModeAuto
-	switch settings.Supervisor {
-	case resource.SupervisorAttached:
+	// The executor picks the supervisor (ADR-075 §5); of the profile's
+	// choices only "attached" still means something.
+	if settings.Supervisor == resource.SupervisorAttached {
 		fail("detached_disabled_by_profile")
 		return
-	case resource.SupervisorSystemd:
-		mode = runner.ModeSystemd
-	case resource.SupervisorSetsid:
-		mode = runner.ModeSetsid
+	}
+	input, err := execInput(op.Spec.Task.Argv())
+	if err != nil {
+		fail("launch_invalid")
+		return
+	}
+	// A worker stop does not cut the upload off, as it does not cut off the
+	// launch: the target is committed and the upload is bounded.
+	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
+		if state, stateErr := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); stateErr != nil || state != resource.OperationCancelRequested {
+			class := executorErrorClass(err)
+			if class == "" {
+				a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, spec.HostID, err)
+				class, _ = notLaunched(err)
+				if class == "" {
+					class = "launch_connection_failed"
+				}
+			}
+			fail(class)
+			return
+		}
+	}
+	if state, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && state == resource.OperationCancelRequested {
+		a.sink.Complete(persist, key, spec.HostID, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+		return
 	}
 	now := time.Now().UTC()
 	deadline := now.Add(time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second)
@@ -92,12 +105,6 @@ func (a *Adapter) launchTarget(ctx context.Context, connector RunnerConnector, k
 	timeout := int(deadline.Sub(now).Seconds() + 0.999)
 	if timeout < 1 {
 		a.sink.Complete(persist, key, spec.HostID, resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "operation_deadline_exceeded"})
-		return
-	}
-	command, err := runner.LaunchCommand(runner.LaunchRequest{Root: settings.StateRoot, Ref: runner.Ref{OperationID: string(op.ID), TargetID: string(spec.HostID)},
-		TimeoutSeconds: timeout, MaxFileBytes: settings.MaxOutputFileBytes, Mode: mode, Argv: op.Spec.Task.Argv()})
-	if err != nil {
-		fail("launch_invalid")
 		return
 	}
 	handle := resource.LaunchHandle{Root: settings.StateRoot, Endpoint: host.Spec.AccessTarget.Endpoint, LaunchedAt: now, Deadline: deadline, Attempt: attempt}
@@ -113,10 +120,18 @@ func (a *Adapter) launchTarget(ctx context.Context, connector RunnerConnector, k
 	// the command if the Operation was cancelled.
 	callCtx, cancel := context.WithTimeout(persist, launchCallTimeout)
 	started := time.Now()
-	output, err := connector.RunRunner(callCtx, host, revision, string(op.ID), command)
+	reply, err := a.deps.Executor.Exec(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
+		OperationID: string(op.ID), TargetID: string(spec.HostID), Attempt: attempt, Action: agentv1.ExecActionLaunch,
+		Launch: &agentv1.ExecLaunch{Task: agentv1.TaskExecRun, Input: input, TimeoutSeconds: timeout, Detach: true,
+			MaxOutputFileBytes: settings.MaxOutputFileBytes}})
 	cancel()
 	a.sink.Metrics.Duration.Observe(time.Since(started).Seconds())
-	if err != nil {
+	unconfirmed := func() {
+		a.sink.Metrics.Launches.WithLabelValues("unconfirmed").Inc()
+		a.recordLaunch(persist, key, spec.HostID, handle)
+	}
+	switch {
+	case err != nil:
 		if class, definite := notLaunched(err); definite {
 			a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, spec.HostID, err)
 			fail(class)
@@ -124,24 +139,18 @@ func (a *Adapter) launchTarget(ctx context.Context, connector RunnerConnector, k
 		}
 		// The connection failed somewhere during the launch: the command may
 		// have started. Record an unconfirmed handle; the poller finds out.
-		a.sink.Metrics.Launches.WithLabelValues("unconfirmed").Inc()
+		unconfirmed()
+	case reply.Refusal != nil && reply.Refusal.Code != agentv1.RefusalBusy:
+		fail(refusalClass(reply.Refusal))
+	case reply.Refusal != nil || reply.State == agentv1.ExecStateMissing:
+		unconfirmed()
+	default:
+		if handle.Mode = reply.Supervisor; handle.Mode == "" {
+			handle.Mode = "adopted"
+		}
+		a.sink.Metrics.Launches.WithLabelValues("confirmed").Inc()
 		a.recordLaunch(persist, key, spec.HostID, handle)
-		return
 	}
-	launched, err := runner.ParseLaunch(output)
-	var refused *runner.RefusedError
-	switch {
-	case errors.As(err, &refused) && refused.Code != "busy":
-		fail("runner_" + refused.Code)
-		return
-	case err != nil:
-		a.sink.Metrics.Launches.WithLabelValues("unconfirmed").Inc()
-		a.recordLaunch(persist, key, spec.HostID, handle)
-		return
-	}
-	handle.Mode, handle.Unit, handle.PID = string(launched.Mode), launched.Unit, launched.PID
-	a.sink.Metrics.Launches.WithLabelValues("confirmed").Inc()
-	a.recordLaunch(persist, key, spec.HostID, handle)
 }
 
 // notLaunched reports whether err proves the command never reached the
@@ -160,6 +169,12 @@ func notLaunched(err error) (string, bool) {
 		return "launch_connector_at_capacity", true
 	case errors.Is(err, domain.ErrTargetNotAllowed):
 		return "launch_target_not_allowed", true
+	case errors.Is(err, domain.ErrInvalidInput):
+		return "launch_invalid", true
+	}
+	// An executor that could not be put there was sent nothing.
+	if class := executorErrorClass(err); class != "" {
+		return class, true
 	}
 	return "", false
 }

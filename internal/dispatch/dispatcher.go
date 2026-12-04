@@ -27,12 +27,10 @@ import (
 
 // The adapter types callers configure a Dispatcher with.
 type (
-	AgentTransport  = agent.Transport
-	AgentBindings   = agent.Bindings
-	HostRechecker   = ssh.HostRechecker
-	PollConfig      = ssh.PollConfig
-	RunnerConnector = ssh.RunnerConnector
-	FactsCollector  = ssh.FactsCollector
+	AgentTransport = agent.Transport
+	AgentBindings  = agent.Bindings
+	HostRechecker  = ssh.HostRechecker
+	PollConfig     = ssh.PollConfig
 )
 
 type Dependencies struct {
@@ -72,9 +70,10 @@ type Dependencies struct {
 	HostRechecker HostRechecker
 	// Poll tunes the detached-target poller (zero values take defaults).
 	// Detached runs need Operations to implement
-	// resource.DetachedTargetRepository and Connector to implement
-	// ssh.RunnerConnector.
+	// resource.DetachedTargetRepository.
 	Poll PollConfig
+	// Executor runs SSH tasks (ADR-075); without one they fail.
+	Executor ssh.Executor
 }
 
 // Dispatcher is the Operation controller's resource.Dispatcher.
@@ -146,7 +145,7 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 	d.sink = &core.Sink{Operations: deps.Operations, Progress: progress, Owner: string(id), LeaseTTL: deps.LeaseTTL,
 		Logger: deps.Logger, Metrics: core.NewMetrics(deps.Registerer), Wake: deps.Wake, Context: base}
 	d.ssh, err = ssh.New(ssh.Dependencies{Sink: d.sink, Hosts: deps.Hosts, Profiles: deps.Profiles, Connector: deps.Connector,
-		ExecutionPolicy: deps.ExecutionPolicy, Leases: deps.Leases, HostRechecker: deps.HostRechecker, Poll: deps.Poll})
+		ExecutionPolicy: deps.ExecutionPolicy, Leases: deps.Leases, HostRechecker: deps.HostRechecker, Poll: deps.Poll, Executor: deps.Executor})
 	if err != nil {
 		stop()
 		return nil, err

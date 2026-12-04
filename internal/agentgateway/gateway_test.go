@@ -239,9 +239,6 @@ func (f *fixture) register(agent ed25519.PrivateKey, token, requestID string) *a
 	if err := agentv1.Open(key(1).Public().(ed25519.PublicKey), agentv1.KindRegisterResponse, reply, agentv1.MaxControlMessageBytes, &response); err != nil {
 		f.t.Fatalf("controller reply does not verify: %v", err)
 	}
-	if response.NATSUserJWT != "" {
-		f.t.Fatal("registration handed out a broker credential")
-	}
 	return &response
 }
 
@@ -260,9 +257,6 @@ func (f *fixture) renew(agent ed25519.PrivateKey, agentID string) *agentv1.Renew
 	var response agentv1.RenewResponse
 	if err := agentv1.Open(key(1).Public().(ed25519.PublicKey), agentv1.KindRenewResponse, reply, agentv1.MaxControlMessageBytes, &response); err != nil {
 		f.t.Fatalf("controller reply does not verify: %v", err)
-	}
-	if response.NATSUserJWT != "" {
-		f.t.Fatal("renewal handed out a broker credential")
 	}
 	return &response
 }

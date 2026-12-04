@@ -58,7 +58,7 @@ coverage: ## Run race tests and write COVERAGE_FILE (coverage.out); prints the t
 	@$(GO) tool cover -func="$(COVERAGE_FILE)" | tail -1
 
 FUZZTIME ?= 30s
-FUZZ_TARGETS := internal/domain:FuzzParseSelector internal/domain:FuzzGlobMatch internal/domain:FuzzQuoteArgv \
+FUZZ_TARGETS := internal/domain:FuzzParseSelector internal/domain:FuzzGlobMatch \
 	internal/domain:FuzzSanitizeOutput internal/domain/resource:FuzzParseOperationCursor internal/domain/resource:FuzzParseTimetable \
 	internal/domain/resource:FuzzParseResourceID pkg/netpolicy:FuzzParsePrefixes \
 	internal/cli/sanitize:FuzzClean internal/cli/sanitize:FuzzStream internal/cli/target:FuzzParse \

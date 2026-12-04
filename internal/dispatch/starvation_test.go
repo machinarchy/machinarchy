@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch/slots"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 )
 
 // readyChecker answers every probe with a ready Host. Hosts named in block
@@ -102,7 +103,7 @@ func operationFor(t *testing.T, task string) *resource.Operation {
 func newDispatcher(t *testing.T, e *env, runSlots int, metrics *slots.Metrics) *dispatch.Dispatcher {
 	t.Helper()
 	d, err := dispatch.New(dispatch.Dependencies{Operations: e.stores.Operations, Hosts: e.stores.ResourceHosts,
-		Profiles: e.stores.ResourceProfiles, Connector: scriptedConnector{}, ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy },
+		Profiles: e.stores.ResourceProfiles, Connector: scriptedConnector{}, Executor: executortest.Scripted{Program: scriptedConnector{}}, ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy },
 		Slots: metrics, PlanSlots: 1}, runSlots)
 	if err != nil {
 		t.Fatal(err)

@@ -33,10 +33,6 @@ func (c *countingScanner) Verify(context.Context, *resource.Host, *resource.Acce
 	return c.verifyErr
 }
 
-func (c *countingScanner) Execute(context.Context, *resource.Host, *resource.AccessProfileRevision, string, []string) (Result, error) {
-	return Result{}, nil
-}
-
 func (c *countingScanner) ScanHostKeys(context.Context, *resource.Host) ([]resource.ObservedHostKey, error) {
 	c.scans++
 	now := time.Now().UTC()

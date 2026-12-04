@@ -15,6 +15,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
@@ -35,7 +36,7 @@ func (c *countingConnector) count(name string) int {
 	return c.calls[name]
 }
 
-func (c *countingConnector) Execute(ctx context.Context, host *resource.Host, _ *resource.AccessProfileRevision, _ string, _ []string) (hostaccess.Result, error) {
+func (c *countingConnector) Execute(ctx context.Context, host *resource.Host, _ *resource.AccessProfileRevision, _ string, _ []string) (executortest.Result, error) {
 	c.mu.Lock()
 	if c.calls == nil {
 		c.calls = map[string]int{}
@@ -53,21 +54,21 @@ func (c *countingConnector) Execute(ctx context.Context, host *resource.Host, _ 
 		"denied": domain.ErrTargetNotAllowed, "unavailable": hostaccess.ErrUnavailable, "unknown": errors.New("something else"),
 	}
 	if err := failures[kind]; err != nil {
-		return hostaccess.Result{}, fmt.Errorf("execute: %w", err)
+		return executortest.Result{}, fmt.Errorf("execute: %w", err)
 	}
 	switch kind {
 	case "ok":
-		return hostaccess.Result{Stdout: "ok"}, nil
+		return executortest.Result{Stdout: "ok"}, nil
 	case "flaky":
 		if call > 1 {
-			return hostaccess.Result{Stdout: "second"}, nil
+			return executortest.Result{Stdout: "second"}, nil
 		}
-		return hostaccess.Result{Stdout: "first", ExitCode: 1}, nil
+		return executortest.Result{Stdout: "first", ExitCode: 1}, nil
 	case "hang":
 		<-ctx.Done()
-		return hostaccess.Result{}, ctx.Err()
+		return executortest.Result{}, ctx.Err()
 	default:
-		return hostaccess.Result{Stdout: fmt.Sprintf("attempt %d", call), ExitCode: 2}, nil
+		return executortest.Result{Stdout: fmt.Sprintf("attempt %d", call), ExitCode: 2}, nil
 	}
 }
 
@@ -97,10 +98,16 @@ func (e *env) submitRetry(retry *resource.RetrySpec, timeout int, deadline *time
 	return op
 }
 
-func (e *env) start(connector hostaccess.HostConnector) (*dispatch.Dispatcher, func()) {
+// programConnector is a connector whose runs it answers itself.
+type programConnector interface {
+	hostaccess.HostConnector
+	executortest.Program
+}
+
+func (e *env) start(connector programConnector) (*dispatch.Dispatcher, func()) {
 	e.t.Helper()
 	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
-		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: connector,
+		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: connector, Executor: executortest.Scripted{Program: connector},
 		ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy },
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil))}, 2)
 	if err != nil {

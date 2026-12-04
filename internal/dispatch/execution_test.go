@@ -17,6 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
@@ -28,21 +29,21 @@ func (scriptedConnector) Verify(context.Context, *resource.Host, *resource.Acces
 	return nil
 }
 
-func (scriptedConnector) Execute(ctx context.Context, host *resource.Host, _ *resource.AccessProfileRevision, _ string, argv []string) (hostaccess.Result, error) {
+func (scriptedConnector) Execute(ctx context.Context, host *resource.Host, _ *resource.AccessProfileRevision, _ string, argv []string) (executortest.Result, error) {
 	switch {
 	case strings.HasPrefix(host.Metadata.Name, "ok"):
-		return hostaccess.Result{Stdout: "ran " + strings.Join(argv, " "), ExitCode: 0}, nil
+		return executortest.Result{Stdout: "ran " + strings.Join(argv, " "), ExitCode: 0}, nil
 	case strings.HasPrefix(host.Metadata.Name, "fail"):
-		return hostaccess.Result{Stderr: "boom", ExitCode: 2}, nil
+		return executortest.Result{Stderr: "boom", ExitCode: 2}, nil
 	case strings.HasPrefix(host.Metadata.Name, "broken"):
-		return hostaccess.Result{}, errors.New("connection refused")
+		return executortest.Result{}, errors.New("connection refused")
 	case strings.HasPrefix(host.Metadata.Name, "panicky"):
 		panic("connector bug")
 	case strings.HasPrefix(host.Metadata.Name, "rekeyed"):
-		return hostaccess.Result{}, hostaccess.ErrHostKey
+		return executortest.Result{}, hostaccess.ErrHostKey
 	default:
 		<-ctx.Done()
-		return hostaccess.Result{}, ctx.Err()
+		return executortest.Result{}, ctx.Err()
 	}
 }
 
@@ -108,7 +109,7 @@ func (e *env) submit(timeout int, names ...string) *resource.Operation {
 func (e *env) run() (*dispatch.Dispatcher, func()) {
 	e.t.Helper()
 	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
-		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: scriptedConnector{},
+		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: scriptedConnector{}, Executor: executortest.Scripted{Program: scriptedConnector{}},
 		ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy }, HostRechecker: e.rechecker,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}, 2)
 	if err != nil {

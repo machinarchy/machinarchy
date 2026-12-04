@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 )
@@ -22,6 +23,23 @@ func ShellExec(shell, home string) func(ctx context.Context, command string, std
 		cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
 		cmd.Dir = home
 		cmd.Stdout, cmd.Stderr = stdout, stderr
+		// The session channel is the command's standard input. A pipe keeps Run
+		// from waiting for a client that never closes it.
+		if input, ok := stdout.(io.Reader); ok {
+			pipe, err := cmd.StdinPipe()
+			if err != nil {
+				return 255
+			}
+			go func() {
+				// The command may exit without reading everything.
+				if _, err := io.Copy(pipe, input); err != nil {
+					slog.Debug("copy SSH standard input", "error", err)
+				}
+				if err := pipe.Close(); err != nil {
+					slog.Debug("close command standard input", "error", err)
+				}
+			}()
+		}
 		err := cmd.Run()
 		var exit *exec.ExitError
 		switch {

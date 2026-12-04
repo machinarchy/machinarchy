@@ -14,10 +14,12 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch"
+	"github.com/machinarchy/machinarchy/internal/dispatch/ssh"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
@@ -129,8 +131,8 @@ type noSSH struct{}
 func (noSSH) Verify(context.Context, *resource.Host, *resource.AccessProfileRevision) error {
 	return errors.New("ssh used by a capability Operation")
 }
-func (noSSH) Execute(context.Context, *resource.Host, *resource.AccessProfileRevision, string, []string) (hostaccess.Result, error) {
-	return hostaccess.Result{}, errors.New("ssh used by a capability Operation")
+func (noSSH) Execute(context.Context, *resource.Host, *resource.AccessProfileRevision, string, []string) (executortest.Result, error) {
+	return executortest.Result{}, errors.New("ssh used by a capability Operation")
 }
 
 type capabilityEnv struct {
@@ -225,7 +227,7 @@ func (e *capabilityEnv) start() {
 		bindings = storeBindings{e}
 	}
 	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations,
-		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: e.sshConnector(),
+		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: e.sshConnector(), Executor: e.sshExecutor(),
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
 		Logger:          testLogger(), Agents: e.agents, AgentBindings: bindings, CapabilityResultGrace: e.grace}, 2)
 	if err != nil {
@@ -241,6 +243,14 @@ func (e *capabilityEnv) sshConnector() hostaccess.HostConnector {
 		return noSSH{}
 	}
 	return e.connector
+}
+
+// sshExecutor answers SSH runs for a scripted connector.
+func (e *capabilityEnv) sshExecutor() ssh.Executor {
+	if program, ok := e.connector.(executortest.Program); ok {
+		return executortest.Scripted{Program: program}
+	}
+	return nil
 }
 
 func (e *capabilityEnv) op(id resource.ID) *resource.Operation {

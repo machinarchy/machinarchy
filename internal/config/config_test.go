@@ -262,6 +262,17 @@ func TestLoadSSHHostKeyPolicy(t *testing.T) {
 	}
 }
 
+func TestLoadExecutorDir(t *testing.T) {
+	for value, wantErr := range map[string]bool{"": false, "/usr/local/lib/machinarchy/executors": false, "executors": true} {
+		setCommonEnv(t)
+		t.Setenv("MACHINARCHY_EXECUTOR_DIR", value)
+		cfg, err := Load()
+		if (err != nil) != wantErr || (err == nil && cfg.ExecutorDir != value) {
+			t.Errorf("Load(%q) = %q, %v", value, cfg.ExecutorDir, err)
+		}
+	}
+}
+
 func TestLoadSessionAndLoginSettings(t *testing.T) {
 	setCommonEnv(t)
 	cfg, err := Load()

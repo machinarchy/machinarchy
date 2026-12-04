@@ -41,29 +41,6 @@ func FuzzGlobMatch(f *testing.F) {
 	})
 }
 
-// FuzzQuoteArgv: any argv ValidateArgv accepts survives POSIX quoting intact,
-// so the remote shell sees exactly the arguments that were approved.
-func FuzzQuoteArgv(f *testing.F) {
-	f.Add("uptime", "-p", "$(reboot)")
-	f.Add("printf", "%s\n", "a'b\"c`d")
-	f.Add("ls", "; rm -rf /", "*")
-	f.Fuzz(func(t *testing.T, program, first, second string) {
-		argv := []string{program, first, second}
-		if ValidateArgv(argv) != nil {
-			return
-		}
-		got := unquote(t, QuoteArgv(argv))
-		if len(got) != len(argv) {
-			t.Fatalf("quoted %q round-tripped to %q", argv, got)
-		}
-		for i := range argv {
-			if got[i] != argv[i] {
-				t.Fatalf("argument %d changed: %q -> %q", i, argv[i], got[i])
-			}
-		}
-	})
-}
-
 // FuzzSanitizeOutput: sanitised output is valid UTF-8, bounded, and has no
 // control characters other than newline and tab.
 func FuzzSanitizeOutput(f *testing.F) {

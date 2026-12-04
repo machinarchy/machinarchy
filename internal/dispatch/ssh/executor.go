@@ -1,0 +1,140 @@
+package ssh
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
+)
+
+// Executor runs tasks on SSH Hosts through the uploaded executor (ADR-075);
+// the executor package implements it.
+type Executor interface {
+	// Ensure puts the verified build on the Host.
+	Ensure(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (changed bool, err error)
+	// Exec sends one signed request to it.
+	Exec(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string, request agentv1.ExecRequest) (agentv1.ExecReply, error)
+}
+
+// outputMasker is the part of the SSH connector that masks what a Host
+// returns (ADR-072 §2).
+type outputMasker interface {
+	OutputMasker(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (*resource.OutputMasker, error)
+}
+
+// masker returns the masker for output read from host. Wipe it after use.
+func (a *Adapter) masker(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, operationID resource.ID) (*resource.OutputMasker, error) {
+	if connector, ok := a.deps.Connector.(outputMasker); ok {
+		return connector.OutputMasker(ctx, host, revision, string(operationID))
+	}
+	return resource.NewOutputMasker(nil), nil
+}
+
+var errNoExecutor = errors.New("no executor builds are configured")
+
+// ensureExecutor runs before every task start (ADR-075 §2): a task never
+// starts on a Host without the verified build. A cancelled run stops the
+// upload.
+func (a *Adapter) ensureExecutor(ctx context.Context, key resource.OperationKey, host *resource.Host, revision *resource.AccessProfileRevision) error {
+	if a.deps.Executor == nil {
+		return errNoExecutor
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go a.sink.WatchCancellation(ctx, key, cancel)
+	changed, err := a.deps.Executor.Ensure(ctx, host, revision, string(key.ID))
+	if err != nil {
+		a.sink.Logger.Warn("executor is not ready on the host", "operation_id", key.ID, "host_id", host.Metadata.ID, "error", err)
+	}
+	if changed && a.deps.HostRechecker != nil {
+		// The Host's Executor condition follows the record.
+		if err := a.deps.HostRechecker.RequestHostRecheck(context.WithoutCancel(ctx), key.WorkspaceID, host.Metadata.ID, "executor-changed"); err != nil {
+			a.sink.Logger.Warn("queue Host recheck after an executor change failed", "host_id", host.Metadata.ID, "error", err)
+		}
+	}
+	return err
+}
+
+// executorErrorClass names a failure of the executor itself, "" when err is
+// something else (usually the connection).
+func executorErrorClass(err error) string {
+	switch {
+	case errors.Is(err, errNoExecutor):
+		return "executor_unavailable"
+	case errors.Is(err, executor.ErrChecksumMismatch):
+		return "executor_checksum_mismatch"
+	case errors.Is(err, executor.ErrUnsupported):
+		return "executor_unsupported"
+	case errors.Is(err, executor.ErrInstall):
+		return "executor_install_failed"
+	}
+	return ""
+}
+
+// refusalClass is the error class of a request the executor refused: nothing
+// was started.
+func refusalClass(refusal *agentv1.ExecRefusal) string { return "executor_" + refusal.Code }
+
+// execInput is the input of an exec.run task.
+func execInput(argv []string) (json.RawMessage, error) {
+	if err := domain.ValidateArgv(argv); err != nil {
+		return nil, err
+	}
+	return json.Marshal(agentv1.ExecRunInput{Argv: argv})
+}
+
+// withheldNotice replaces output that cannot be masked.
+const withheldNotice = "[output not stored: the credential is too long to mask]"
+
+// attachedOutput masks one stream of an attached run. A stream the executor
+// cut loses the bytes around the cut that could be part of a match
+// (ADR-072 §2).
+func attachedOutput(m *resource.OutputMasker, stream *agentv1.ExecStream) string {
+	if stream == nil || stream.Size == 0 {
+		return ""
+	}
+	if m.Withholds() {
+		return withheldNotice
+	}
+	head := append([]byte(nil), stream.Data...)
+	m.Mask(head)
+	if stream.Dropped == 0 && len(stream.Tail) == 0 {
+		return string(head)
+	}
+	tail := append([]byte(nil), stream.Tail...)
+	m.Mask(tail)
+	head = head[:max(len(head)-m.Edge(), 0)]
+	tail = tail[min(m.Edge(), len(tail)):]
+	var out strings.Builder
+	out.Write(head)
+	_, _ = fmt.Fprintf(&out, "\n[%d bytes omitted]\n", stream.Size-int64(len(head))-int64(len(tail)))
+	out.Write(tail)
+	return out.String()
+}
+
+// connectionErrorClass names a failure to reach the Host.
+func connectionErrorClass(err error) string {
+	switch {
+	case errors.Is(err, hostaccess.ErrHostKey):
+		return "host_key_rejected"
+	case errors.Is(err, hostaccess.ErrAuth):
+		return "authentication_failed"
+	case errors.Is(err, hostaccess.ErrRefused):
+		return "connection_refused"
+	case errors.Is(err, hostaccess.ErrUnavailable):
+		return "access_profile_unavailable"
+	case errors.Is(err, hostaccess.ErrCapacity):
+		return "connector_at_capacity"
+	case errors.Is(err, domain.ErrTargetNotAllowed):
+		return "target_not_allowed"
+	}
+	return "connection_failed"
+}

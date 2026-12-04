@@ -71,8 +71,27 @@ before running the command again.
 For a detached target that failed to start:
 - `launch_failed`: a launch whose reply was lost was never seen on the host, after 3 attempts.
 - `launch_*`: the session failed before anything could start (host key, authentication, refused, egress policy).
-- `runner_*`: the host's runner refused, for example `systemd_unavailable` when the profile forces `systemd`.
+- `executor_*`: nothing was started. See [SSH executor errors](#ssh-executor-errors).
 - `detached_disabled_by_profile`: the profile's supervisor is `attached`.
+
+## SSH executor errors
+
+Target error classes of command and `system.facts` runs on SSH hosts. Nothing
+was started unless stated.
+
+| Error class | Cause and fix |
+|---|---|
+| `executor_unavailable` | `MACHINARCHY_EXECUTOR_DIR` is empty in the Control Manager |
+| `executor_unsupported` | Not Linux amd64 or arm64; see the Host's `Executor` condition |
+| `executor_install_failed` | The upload failed (disk, permissions, missing `gzip`/`sha256sum`); see the `Executor` condition |
+| `executor_checksum_mismatch` | The build on the host is not the pinned one after upload. Treat as suspicious and check the host |
+| `executor_clock_skew`, `executor_expired` | The host's clock is wrong; fix time synchronisation |
+| `executor_busy` | Another request holds the target; an attached run marked with retry tries again |
+| `executor_unavailable` with a configured directory | The executor refused: its state directory is shared or not owned by the login user, or the supervisor failed |
+| `executor_bad_signature`, `_wrong_target`, `_replayed`, `_unknown_task`, `_unsupported_version`, `_invalid_request`, `_unsupported_platform` | The executor refused the request; check the controller and executor versions and report it |
+| `executor_no_reply` | (`system.facts`) the session ended without a reply |
+| `facts_collection_failed` | The executor ran but could not collect facts |
+| `remote_execution_failed` | A command run: the connection or executor failed. The command may or may not have run |
 
 ## A target is TimedOut or Failed
 
@@ -135,6 +154,11 @@ fingerprints in the message.
 | `HostKeyNotTrusted` | `pinned` with no key, or a `ca` host certificate not signed by the CA | set the trusted key or fix the certificate |
 | `HostKeyRejected` | the key check failed without a scan result to approve | rescan, then compare with `hosts trust` |
 | `TargetNotAllowed` | the address policy refused the endpoint | `MACHINARCHY_SSH_ALLOWED_CIDRS` or fix the endpoint |
+| `ExecutorInstalled` | `Executor` condition: a run put the verified executor on the host (see [executor upload](operations.md#executor-upload)) | none |
+| `ExecutorPlatformUnsupported`, `ExecutorCannotRun` | `Executor` condition: not Linux amd64/arm64, or the binary does not start; the host is inventory only | use a supported host |
+| `ExecutorStateDirectoryNoExec`, `ExecutorStateDirectoryUnusable` | `Executor` condition: the state directory is mounted `noexec`, or is not an owner-only directory the login user can create (a symlink or sticky directory is refused) | set the profile's `execution.stateRoot` to a usable path, or fix the directory |
+| `ExecutorToolMissing` | `Executor` condition: `sha256sum`, `gzip` or `mktemp` is missing | install them |
+| `ExecutorProtocolUnsupported` | `Executor` condition: the installed executor speaks a protocol this controller does not | run matching controller and image versions |
 | `AccessNotVerified` | initial state before the first check | none; wait for the first reconcile |
 | `Reachable`, `ConfigurationPresent` | the host answered; its configuration is present (`Reachable` and `Configured` conditions) | none |
 | `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |

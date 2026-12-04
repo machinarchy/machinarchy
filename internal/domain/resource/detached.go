@@ -97,7 +97,7 @@ type LaunchHandle struct {
 // before it started anything.
 const MaxLaunchAttempts = 3
 
-// Confirmed reports whether the runner acknowledged the launch.
+// Confirmed reports whether the executor acknowledged the launch.
 func (h LaunchHandle) Confirmed() bool { return h.Mode != "" }
 
 // StreamCapture keeps the head and the tail of one output stream as the
@@ -140,7 +140,7 @@ func (c *StreamCapture) Apply(from, size int64, data []byte) {
 }
 
 // NextFrom is the offset to ask for next: edge bytes before Next are read
-// again, so that a match reaching past Next is seen whole. The runner itself
+// again, so that a match reaching past Next is seen whole. The executor itself
 // skips ahead when a poll past the head has fallen far behind.
 func (c *StreamCapture) NextFrom(edge int) int64 { return max(c.Next-int64(edge), 0) }
 

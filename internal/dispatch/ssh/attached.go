@@ -6,9 +6,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // runAttached runs one committed attempt of an attached run, and the
@@ -67,7 +70,7 @@ func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationK
 		retry = nil // An attempt that cannot be counted is the only one.
 	}
 	for attempt := 1; ; attempt++ {
-		state, stored, retryable := a.runAttempt(ctx, key, op, targetSpec, host, revision)
+		state, stored, retryable := a.runAttempt(ctx, key, op, targetSpec, host, revision, attempt)
 		if ctx.Err() != nil {
 			return
 		}
@@ -121,37 +124,89 @@ func (a *Adapter) targetAccess(ctx context.Context, key resource.OperationKey, t
 	return host, revision, ""
 }
 
+// replyGrace is how long after a task's timeout the executor may take to stop
+// the program and reply.
+const replyGrace = 20 * time.Second
+
 // runAttempt executes the program once. retryable says the failure is one a
 // marked run may try again.
 func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
-	host *resource.Host, revision *resource.AccessProfileRevision) (resource.TargetState, *resource.TargetResult, bool) {
-	commandCtx, commandCancel := context.WithTimeout(ctx, time.Duration(op.Spec.Task.TimeoutSeconds)*time.Second)
-	defer commandCancel()
+	host *resource.Host, revision *resource.AccessProfileRevision, attempt int) (resource.TargetState, *resource.TargetResult, bool) {
+	failed := func(class string, retryable bool) (resource.TargetState, *resource.TargetResult, bool) {
+		return resource.TargetFailed, &resource.TargetResult{ErrorClass: class}, retryable
+	}
+	timedOutResult := func(retryable bool) (resource.TargetState, *resource.TargetResult, bool) {
+		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"}, retryable
+	}
+	lost := func(err error) (resource.TargetState, *resource.TargetResult, bool) {
+		if class := executorErrorClass(err); class != "" {
+			// Only an unfinished upload may go better next time.
+			return failed(class, errors.Is(err, executor.ErrInstall))
+		}
+		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, targetSpec.HostID, err)
+		return failed("remote_execution_failed", transientFailure(err))
+	}
+	// The upload has its own bound and is not part of the task's timeout.
+	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
+		if ctx.Err() != nil {
+			return "", nil, false
+		}
+		return lost(err)
+	}
+	// Nothing starts for a run cancelled during the upload; the caller records
+	// the cancel.
+	if current, err := a.sink.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
+		return resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"}, false
+	}
+	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
 	// The Operation deadline bounds all attempts of a retried run.
 	if op.Spec.Retry != nil && op.Spec.Deadline != nil {
-		var deadlineCancel context.CancelFunc
-		commandCtx, deadlineCancel = context.WithDeadline(commandCtx, *op.Spec.Deadline)
-		defer deadlineCancel()
+		if timeout = min(timeout, time.Until(*op.Spec.Deadline)); timeout <= 0 {
+			return timedOutResult(false)
+		}
 	}
+	input, err := execInput(op.Spec.Task.Argv())
+	if err != nil {
+		return failed("launch_invalid", false)
+	}
+	// The executor enforces the timeout; the context is the backstop.
+	commandCtx, commandCancel := context.WithTimeout(ctx, timeout+replyGrace)
+	defer commandCancel()
 	watchCtx, stopWatching := context.WithCancel(context.Background())
 	defer stopWatching()
 	go a.sink.WatchCancellation(watchCtx, key, commandCancel)
+	masker, err := a.masker(commandCtx, host, revision, op.ID)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", nil, false
+		}
+		return lost(err)
+	}
+	defer masker.Wipe()
 	started := time.Now()
-	result, runErr := a.deps.Connector.Execute(commandCtx, host, revision, string(op.ID), op.Spec.Task.Argv())
+	reply, runErr := a.deps.Executor.Exec(commandCtx, host, revision, string(op.ID), agentv1.ExecRequest{
+		OperationID: string(op.ID), TargetID: string(targetSpec.HostID), Attempt: attempt, Action: agentv1.ExecActionLaunch,
+		Launch: &agentv1.ExecLaunch{Task: agentv1.TaskExecRun, Input: input, TimeoutSeconds: int((timeout + time.Second - 1) / time.Second)}})
 	a.sink.Metrics.Duration.Observe(time.Since(started).Seconds())
-	timedOut := errors.Is(commandCtx.Err(), context.DeadlineExceeded)
 	if ctx.Err() != nil {
 		return "", nil, false
 	}
 	switch {
-	case runErr != nil && timedOut:
-		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"}, !neverRetried(runErr)
+	case runErr != nil && errors.Is(commandCtx.Err(), context.DeadlineExceeded):
+		return timedOutResult(!neverRetried(runErr))
 	case runErr != nil:
-		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, targetSpec.HostID, runErr)
-		return resource.TargetFailed, &resource.TargetResult{ErrorClass: "remote_execution_failed"}, transientFailure(runErr)
+		return lost(runErr)
+	case reply.Refusal != nil:
+		return failed(refusalClass(reply.Refusal), reply.Refusal.Code == agentv1.RefusalBusy)
+	case reply.TimedOut:
+		return timedOutResult(true)
+	case reply.Cancelled || reply.State != agentv1.ExecStateExited || reply.ExitCode == nil:
+		// The executor stopped the program because the session ended, or
+		// cannot say what happened to it.
+		return failed("remote_execution_failed", false)
 	}
-	code := result.ExitCode
-	stored := &resource.TargetResult{Stdout: result.Stdout, Stderr: result.Stderr, ExitCode: &code}
+	code := *reply.ExitCode
+	stored := &resource.TargetResult{Stdout: attachedOutput(masker, reply.Stdout), Stderr: attachedOutput(masker, reply.Stderr), ExitCode: &code}
 	if code != 0 {
 		return resource.TargetFailed, stored, true
 	}

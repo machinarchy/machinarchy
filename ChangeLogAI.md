@@ -1,5 +1,38 @@
 # ChangeLogAI
 
+## 2026-12-05 — SSH tasks run through the executor; `runner.sh` is gone (Phase 44.3, ADR-075)
+
+- **Changed (breaking):** command runs, detached runs and `system.facts` on SSH hosts use `machinarchy-agent exec --stdio` with a signed request on stdin. `internal/hostaccess/runner` and `internal/hostaccess/collector` (with their tests) and `domain.QuoteArgv` are removed. A failed install or checksum mismatch now fails the target.
+- **Release note:**
+  - argv no longer goes through the login shell: shell builtins and syntax need an explicit shell;
+  - attached output is up to 128 KiB per stream, first 15 KiB plus the tail (was the first 512 KiB); the stored result stays 64 KiB;
+  - programs run with umask `077`, in `HOME`, with the system directories added to `PATH`;
+  - the profile's supervisor `systemd`/`setsid` is ignored; `attached` still refuses detached runs;
+  - SSH runs and facts need Linux amd64/arm64 hosts and `MACHINARCHY_EXECUTOR_DIR`, also for source builds;
+  - new error classes (`executor_*`, `facts_collection_failed`); `runner_*` is gone;
+  - runs started by the old runner are not followed (the database must be recreated anyway; deviates from agent ADR-0006 §6);
+  - the poller uses one SSH session per target;
+  - processes without the agent gateway now load or create the controller signing key;
+  - a detached executor upload is not cut off by a worker stop (bounded, up to 5 minutes).
+- **Owner decision:** SSH `system.facts` uploads the executor, so it now writes to the host; it still works with execution disabled (ADR-057 amendment).
+- **Tests:** client negative tests, a protocol-verifying fake executor for dispatch and end-to-end tests, `TestSystemFactsAreTheSameOverSSHAndAgent` (Linux), `test/systemd` rewritten for the real build.
+- **Docs:** `docs/operations.md`, `docs/runbook.md`, `docs/SECURITY.md`, `docs/architecture.md`, ADR-057, ADR-075, `.env.example`.
+- **Checks run:** with `GOWORK=off`: `make fmt-check tidy-check vet lint build vuln`; `make test-race` with PostgreSQL 15, RabbitMQ and e2e required; `make test-postgres` with `POSTGRES_IMAGE=postgres:15-alpine`; `make smoke`; `make test-ha` (database full run, NATS and RabbitMQ subsets): all pass. `test/systemd/run.sh` with the pinned v0.3.0 build, and the `internal/dispatch` and `internal/hostaccess` tests plus the SSH/agent facts e2e test in a Linux container: pass (run before the last test-timeout and comment edits). `shellcheck test/systemd/run.sh`: pass.
+- **Seen while checking:** two `internal/hostaccess` tests exceeded their 8 s wait under the full race run (wait raised to 1 minute, stand-in build stripped; no assertion changed). One later full run hit the 30 s readiness wait in `TestControllerSigningKeyRotation`; it passed alone, three times in a row and in the next full run, unchanged.
+- **Checks not run:** `test/systemd` is opt-in and not in CI; server image build. `make shellcheck` fails only on the untouched `scripts/dev/setup-local.sh`.
+
+## 2026-12-04 — The SSH dispatcher installs a verified executor on SSH hosts (Phase 44.2, ADR-075 §2)
+
+- **Added:** the server image carries the agent v0.3.0 linux amd64/arm64 builds, pinned by `internal/hostaccess/executor/checksums.txt`; the build and the process (`MACHINARCHY_EXECUTOR_DIR`) refuse a mismatch. Before a command run, the host's platform and checksum are checked and the build uploaded when needed (temporary name, on-host SHA-256, atomic rename, two versions kept).
+- **Added:** `managed_host_executors` and the Host `Executor` condition saying what was installed or why it cannot be.
+- **Changed (breaking):** baseline schema version 16; existing databases must be recreated.
+- **Changed:** protocol module `v0.1.3` (no `NATSUserJWT`, ADR-082 §5); SSH client and test server pass standard input.
+- **Owner decision:** upload before a host's first run, not at the Host check.
+- **Not yet:** runs do not use the executor (44.3), so install failures and a checksum mismatch are logged and recorded but fail no target; `system.facts` triggers no upload. A detached relaunch by the poller does not check again.
+- **Docs:** `docs/operations.md`, `docs/runbook.md`, `docs/SECURITY.md`, `.env.example`.
+- **Checks run:** with `GOWORK=off`: `make fmt-check tidy-check vet lint build vuln`; `make test-race` with PostgreSQL 15, RabbitMQ and e2e required; `make test-postgres` (PostgreSQL 15 image); `make smoke`; server image build, whose two executor builds matched the pinned checksums: all pass.
+- **Checks not run:** the installer against a real Linux host or container with the real agent binary (tests use a stand-in build and a faked `uname` on macOS; a container check was blocked by a tool safety check); running the built image; `make test-ha`; `make shellcheck`.
+
 ## 2026-12-04 — Agent targets are claimed together with their command (Phase 43.3)
 
 - **Fixed:** the controller committed an agent target as `Running` and wrote its command afterwards, so a Control Manager killed in between left it `dispatch_lost` with nothing sent. `DispatchCapabilityTarget` now does both in one transaction, only from `Pending`; a failed write leaves the target `Pending` and it is retried. This closes the HA `capability burst` limitation recorded below. SSH targets are unchanged.

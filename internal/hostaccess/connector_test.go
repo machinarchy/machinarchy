@@ -27,11 +27,11 @@ func (r *testResolver) Resolve(_ context.Context, request secrets.ResolutionRequ
 	return []byte("ssh-test-password"), nil
 }
 
-func TestSSHConnectorVerifiesPinnedHostAndExecutesBoundedArgv(t *testing.T) {
-	server := sshtest.Start(t, sshtest.Options{Password: "ssh-test-password", ExecStreams: func(_ context.Context, command string, stdout, stderr io.Writer) int {
-		_, _ = stdout.Write([]byte("stdout:" + command))
-		_, _ = stderr.Write([]byte("stderr:" + command))
-		return 0
+func TestSSHConnectorRunsTheExecutorCommandOverThePinnedSession(t *testing.T) {
+	server := sshtest.Start(t, sshtest.Options{Password: "ssh-test-password", ExecStreams: func(_ context.Context, command string, stdout, _ io.Writer) int {
+		input, _ := io.ReadAll(stdout.(io.Reader))
+		_, _ = io.WriteString(stdout, "command:"+command+" stdin:"+string(input))
+		return 2 // the executor reports refusals in its output
 	}})
 	resolver := &testResolver{}
 	policy := netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(server.Port)}}
@@ -41,12 +41,9 @@ func TestSSHConnectorVerifiesPinnedHostAndExecutesBoundedArgv(t *testing.T) {
 	}
 	host, revision := testHostAndRevision(t, server.Addr(), server.Fingerprint)
 
-	result, err := connector.Execute(context.Background(), host, revision, "op-ignored-by-test-resolver", []string{"printf", "hello world", "'"})
-	if err != nil {
-		t.Fatalf("Execute(): %v", err)
-	}
-	if !strings.Contains(result.Stdout, "'hello world'") || !strings.Contains(result.Stdout, "'\\''") || !strings.Contains(result.Stderr, "stderr:") {
-		t.Fatalf("remote argv was not safely quoted: %q", result.Stdout)
+	output, err := connector.RunExecutor(context.Background(), host, revision, "op-ignored-by-test-resolver", "fixed", strings.NewReader("request"))
+	if err != nil || output != "command:fixed stdin:request" {
+		t.Fatalf("RunExecutor() = %q, %v", output, err)
 	}
 	if resolver.request.WorkloadID != secrets.WorkloadOperationWorker || resolver.request.OperationID != "op-ignored-by-test-resolver" {
 		t.Fatalf("secret resolution was not operation-bound: %+v", resolver.request)

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/collector"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 	"github.com/machinarchy/machinarchy/pkg/sshclient"
@@ -31,18 +31,10 @@ var (
 	ErrRefused     = errors.New("ssh connection refused")
 )
 
-// HostConnector contains only the capabilities needed by reconciliation and
-// imperative Operations. Implementations can later use an Agent transport.
+// HostConnector contains only the capability reconciliation needs. Tasks run
+// through the executor (RunExecutor, ADR-075).
 type HostConnector interface {
 	Verify(context.Context, *resource.Host, *resource.AccessProfileRevision) error
-	Execute(context.Context, *resource.Host, *resource.AccessProfileRevision, string, []string) (Result, error)
-}
-
-type Result struct {
-	Stdout    string
-	Stderr    string
-	Truncated bool
-	ExitCode  int
 }
 
 type CredentialResolver interface {
@@ -55,11 +47,11 @@ type SSHConnector struct {
 	slots    chan struct{}
 	timeout  time.Duration
 	workload secrets.WorkloadID
-	// keepalive checks the session of Execute; 0 is off.
+	// keepalive checks the session of RunExecutor; 0 is off.
 	keepalive time.Duration
 }
 
-// SetKeepalive makes Execute check its session every interval, so that a
+// SetKeepalive makes RunExecutor check its session every interval, so that a
 // quiet command is not dropped by the network and a dead connection ends. Call
 // it before the connector is used.
 func (c *SSHConnector) SetKeepalive(interval time.Duration) { c.keepalive = interval }
@@ -101,57 +93,6 @@ func (c *SSHConnector) Verify(ctx context.Context, host *resource.Host, profile 
 	return nil
 }
 
-func (c *SSHConnector) Execute(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string, argv []string) (Result, error) {
-	if err := domain.ValidateArgv(argv); err != nil {
-		return Result{}, err
-	}
-	params, cleanup, err := c.params(ctx, host, profile, operationID)
-	if err != nil {
-		return Result{}, err
-	}
-	defer cleanup()
-	params.Keepalive = c.keepalive
-	masker := newOutputMasker([]byte(params.SecretData))
-	defer masker.Wipe()
-	callCtx, cancel := context.WithTimeout(ctx, c.timeout)
-	defer cancel()
-	if err := c.acquire(callCtx); err != nil {
-		return Result{}, err
-	}
-	defer c.release()
-	raw, runErr := sshclient.ExecuteRemoteCommandDetailed(callCtx, params, domain.QuoteArgv(argv))
-	code, exited := sshclient.ExitStatus(runErr)
-	if runErr != nil && !exited {
-		// The stream may have been cut anywhere: none of it is returned.
-		return Result{}, classify(runErr)
-	}
-	return Result{Stdout: maskStream(masker, raw.Stdout, raw.StdoutTruncated), Stderr: maskStream(masker, raw.Stderr, raw.StderrTruncated),
-		Truncated: raw.Truncated || masker.Withholds(), ExitCode: code}, nil
-}
-
-// withheldNotice replaces output that cannot be masked.
-const withheldNotice = "[output not stored: the credential is too long to mask]"
-
-// maskStream masks one captured stream. A cut stream also loses the bytes
-// before the cut that could be the start of a match (ADR-072 §2).
-func maskStream(m *resource.OutputMasker, text string, cut bool) string {
-	if text == "" {
-		return ""
-	}
-	if m.Withholds() {
-		return withheldNotice
-	}
-	if cut {
-		text = strings.TrimSuffix(text, sshclient.TruncationMarker)
-	}
-	data := []byte(text)
-	m.Mask(data)
-	if cut {
-		return string(data[:max(len(data)-m.Edge(), 0)]) + sshclient.TruncationMarker
-	}
-	return string(data)
-}
-
 // OutputMasker resolves the credential of the pinned profile revision and
 // returns the masker for output read from this host. Wipe it after use.
 func (c *SSHConnector) OutputMasker(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (*resource.OutputMasker, error) {
@@ -163,18 +104,19 @@ func (c *SSHConnector) OutputMasker(ctx context.Context, host *resource.Host, pr
 	return newOutputMasker([]byte(params.SecretData)), nil
 }
 
-// RunRunner runs a command built by the runner package and returns its
-// standard output. A non-zero exit is not an error here: the runner reports
-// refusals in its output, and the runner parsers turn them into errors.
-// Only connection-level failures are returned, classified like Execute's.
-// The reply is not masked: the runner's output chunks are encoded, and the
-// caller masks them with OutputMasker.
-func (c *SSHConnector) RunRunner(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string) (string, error) {
+// RunExecutor runs a fixed command of the executor package, with stdin as its
+// standard input, and returns its standard output. A non-zero exit is not an
+// error here: the executor reports refusals in its reply. Only
+// connection-level failures are returned. The reply is not masked: output in
+// it is encoded, and the caller masks it with OutputMasker.
+func (c *SSHConnector) RunExecutor(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string, stdin io.Reader) (string, error) {
 	params, cleanup, err := c.params(ctx, host, profile, operationID)
 	if err != nil {
 		return "", err
 	}
 	defer cleanup()
+	params.Stdin = stdin
+	params.Keepalive = c.keepalive
 	return c.runCommand(ctx, params, command)
 }
 
@@ -191,7 +133,7 @@ func (c *SSHConnector) runCommand(ctx context.Context, params sshclient.DialPara
 		return "", classify(runErr)
 	}
 	if raw.Truncated {
-		return "", fmt.Errorf("%w: runner reply exceeded the output cap", ErrConnection)
+		return "", fmt.Errorf("%w: executor reply exceeded the output cap", ErrConnection)
 	}
 	return raw.Stdout, nil
 }
@@ -290,25 +232,6 @@ func endpointOf(host *resource.Host) (string, int, error) {
 		return "", 0, ErrUnavailable
 	}
 	return address, port, nil
-}
-
-// CollectFacts runs the built-in fact collector on a Host and returns its
-// reply, for collector.Parse. The command is a constant, so this is not
-// command execution on a caller's behalf and takes no argument. Host-key,
-// credential and network checks are Execute's, and the reply is masked.
-func (c *SSHConnector) CollectFacts(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (string, error) {
-	params, cleanup, err := c.params(ctx, host, profile, operationID)
-	if err != nil {
-		return "", err
-	}
-	defer cleanup()
-	masker := newOutputMasker([]byte(params.SecretData))
-	defer masker.Wipe()
-	reply, err := c.runCommand(ctx, params, collector.Command())
-	if err != nil {
-		return "", err
-	}
-	return maskStream(masker, reply, false), nil
 }
 
 // HostKeyScanner reads a host's SSH host keys without authenticating.

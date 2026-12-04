@@ -57,39 +57,6 @@ func TestValidateArgvRejectsUnsafeOrOversizedCommands(t *testing.T) {
 	}
 }
 
-func TestQuoteArgvNeutralizesShellSyntax(t *testing.T) {
-	for _, tc := range []struct {
-		argv []string
-		want string
-	}{
-		{[]string{"uptime"}, `'uptime'`},
-		{[]string{"echo", "hello world"}, `'echo' 'hello world'`},
-		{[]string{"echo", "it's"}, `'echo' 'it'\''s'`},
-		{[]string{"echo", "$(id)", "`id`", "a;b", "*", "~", "$HOME", "a|b", "a&b", `a\b`, `"q"`}, `'echo' '$(id)' '` + "`id`" + `' 'a;b' '*' '~' '$HOME' 'a|b' 'a&b' 'a\b' '"q"'`},
-		{[]string{"printf", ""}, `'printf' ''`},
-		{[]string{"echo", "'; rm -rf / #"}, `'echo' ''\''; rm -rf / #'`},
-	} {
-		if got := QuoteArgv(tc.argv); got != tc.want {
-			t.Errorf("QuoteArgv(%q) = %s, want %s", tc.argv, got, tc.want)
-		}
-	}
-}
-
-// unquote interprets a command line produced by QuoteArgv the way a POSIX shell
-// would, with no expansion of any kind, to prove every argument round-trips.
-func TestQuoteArgvRoundTrips(t *testing.T) {
-	argv := []string{"/bin/echo", "", " ", "a b", "'", "''", "'a'", `\`, `\'`, "$(id)", "`id`", "${IFS}", "a;b", "a&&b", "*", "?", "~", "#", "!", "é", "x'y'z"}
-	got := unquote(t, QuoteArgv(argv))
-	if len(got) != len(argv) {
-		t.Fatalf("round-trip produced %d arguments, want %d: %q", len(got), len(argv), got)
-	}
-	for i := range argv {
-		if got[i] != argv[i] {
-			t.Errorf("argument %d = %q, want %q", i, got[i], argv[i])
-		}
-	}
-}
-
 func TestArgvDigestIsUnambiguous(t *testing.T) {
 	if ArgvDigest([]string{"ab", "c"}) == ArgvDigest([]string{"a", "bc"}) {
 		t.Error("argument boundaries must be part of the digest")
@@ -165,40 +132,4 @@ func TestSanitizeOutput(t *testing.T) {
 	if SanitizeOutput("short", 100) != "short" {
 		t.Error("output within the limit must be unchanged")
 	}
-}
-
-// unquote interprets a command line produced by QuoteArgv the way a POSIX shell
-// would, with no expansion of any kind, to prove every argument round-trips.
-func unquote(t *testing.T, line string) []string {
-	t.Helper()
-	var args []string
-	i := 0
-	for i < len(line) {
-		if line[i] == ' ' {
-			i++
-			continue
-		}
-		var current strings.Builder
-		for i < len(line) && line[i] != ' ' {
-			switch line[i] {
-			case '\'':
-				j := strings.IndexByte(line[i+1:], '\'')
-				if j < 0 {
-					t.Fatalf("unterminated quote in %s", line)
-				}
-				current.WriteString(line[i+1 : i+1+j])
-				i += j + 2
-			case '\\':
-				if i+1 >= len(line) {
-					t.Fatalf("dangling backslash in %s", line)
-				}
-				current.WriteByte(line[i+1])
-				i += 2
-			default:
-				t.Fatalf("unquoted character %q at %d of %s: the quoting leaked", line[i], i, line)
-			}
-		}
-		args = append(args, current.String())
-	}
-	return args
 }
