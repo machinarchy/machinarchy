@@ -5,15 +5,17 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 )
 
 func sampleHosts() []api.Host {
+	checked := time.Date(2026, 12, 4, 12, 0, 0, 0, time.FixedZone("", 2*3600))
 	return []api.Host{
 		{Metadata: api.HostMetadata{ID: "7", Name: "web-01", EnvironmentID: 2}, Spec: api.HostSpec{AccessTarget: api.HostAccessTarget{Endpoint: "10.0.0.7:22"}},
-			Status: api.HostStatus{Phase: "Active", Conditions: []api.Condition{{Type: "Ready", Status: "True", Reason: "SSHVerified"}}}},
+			Status: api.HostStatus{Phase: "Active", Conditions: []api.Condition{{Type: "Ready", Status: "True", Reason: "SSHVerified"}}, LastObservedAt: &checked}},
 		{Metadata: api.HostMetadata{ID: "12", Name: "db"}, Status: api.HostStatus{Phase: "Pending"}},
 	}
 }
@@ -86,10 +88,11 @@ func TestHostTable(t *testing.T) {
 		t.Fatalf("got %d lines, want a header and two rows:\n%s", len(lines), output)
 	}
 
+	checked := strings.Fields(sampleHosts()[0].Status.LastObservedAt.Local().Format("2006-01-02 15:04"))
 	want := [][]string{
-		{"NAME", "ID", "ENVIRONMENT", "ENDPOINT", "PHASE", "READY", "REASON"},
-		{"web-01", "7", "2", "10.0.0.7:22", "Active", "True", "SSHVerified"},
-		{"db", "12", "-", "-", "Pending", "-", "-"},
+		{"NAME", "ID", "ENVIRONMENT", "ENDPOINT", "PHASE", "READY", "REASON", "CHECKED"},
+		{"web-01", "7", "2", "10.0.0.7:22", "Active", "True", "SSHVerified", checked[0], checked[1]},
+		{"db", "12", "-", "-", "Pending", "-", "-", "-"},
 	}
 	for index, line := range lines {
 		got := strings.Fields(line)

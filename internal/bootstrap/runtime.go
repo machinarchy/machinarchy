@@ -440,8 +440,10 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 		return nil, err
 	}
 	hostResync := 5 * time.Minute
+	sshCheck := runtimeconfig.Defaults().Reconciliation.SSHHostCheckInterval()
 	if snap, ok := r.configuration.Snapshot(); ok {
 		hostResync = time.Duration(snap.Revision.Config.Reconciliation.ManagedHostResyncSeconds) * time.Second
+		sshCheck = snap.Revision.Config.Reconciliation.SSHHostCheckInterval()
 	}
 	converger, err := r.newHostReconciler()
 	if err != nil {
@@ -458,6 +460,7 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 		return nil, err
 	}
 	hostController.SetWake(engine.Wake)
+	hostController.SetSSHCheckInterval(sshCheck)
 	hostController.SetProbeStaleness(2 * engineConfig.ResyncInterval)
 	r.prober.SetSink(hostController)
 	hostController.RegisterMetrics(r.metrics)

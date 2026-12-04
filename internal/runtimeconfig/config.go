@@ -60,7 +60,25 @@ type WorkQueue struct {
 type Reconciliation struct {
 	TimeoutSeconds           int `json:"timeoutSeconds"`
 	ManagedHostResyncSeconds int `json:"managedHostResyncSeconds"`
+	// SSHHostCheckSeconds is how often a ready SSH Host is checked again.
+	// 0, as in revisions stored before the setting existed, means the default.
+	SSHHostCheckSeconds int `json:"sshHostCheckSeconds,omitempty"`
 }
+
+const (
+	defaultSSHHostCheckSeconds = 7 * 24 * 60 * 60
+	minSSHHostCheckSeconds     = 300
+	maxSSHHostCheckSeconds     = 30 * 24 * 60 * 60
+)
+
+// SSHHostCheckInterval is the effective interval of SSHHostCheckSeconds.
+func (r Reconciliation) SSHHostCheckInterval() time.Duration {
+	if r.SSHHostCheckSeconds == 0 {
+		return defaultSSHHostCheckSeconds * time.Second
+	}
+	return time.Duration(r.SSHHostCheckSeconds) * time.Second
+}
+
 type SSH struct {
 	ConnectTimeoutSeconds int      `json:"connectTimeoutSeconds"`
 	MaxConcurrent         int      `json:"maxConcurrent"`
@@ -130,7 +148,7 @@ func Defaults() Config {
 	return Config{SchemaVersion: SchemaVersion,
 		ControlManager: ControlManager{Workers: 4, ResyncSeconds: 300},
 		WorkQueue:      WorkQueue{Capacity: 1024, RetryBaseSeconds: 1, RetryMaxSeconds: 300, RatePerSecond: 20},
-		Reconciliation: Reconciliation{TimeoutSeconds: 30, ManagedHostResyncSeconds: 300},
+		Reconciliation: Reconciliation{TimeoutSeconds: 30, ManagedHostResyncSeconds: 300, SSHHostCheckSeconds: defaultSSHHostCheckSeconds},
 		SSH:            SSH{ConnectTimeoutSeconds: 10, MaxConcurrent: 32, AllowedCIDRs: []string{}, DeniedCIDRs: []string{}, AllowedPorts: []int{}, AllowPrivate: false},
 		Operations:     Operations{Enabled: false, Workers: 2, TimeoutSeconds: 300, AllowedPrograms: []string{}},
 		Logging:        Logging{Level: "info"}, Features: Features{SignupEnabled: false}}
@@ -148,6 +166,9 @@ func (c Config) Validate() error {
 	}
 	if c.Reconciliation.TimeoutSeconds < 1 || c.Reconciliation.TimeoutSeconds > 3600 || c.Reconciliation.ManagedHostResyncSeconds < 10 || c.Reconciliation.ManagedHostResyncSeconds > 86400 {
 		return fmt.Errorf("%w: reconciliation values out of bounds", ErrInvalid)
+	}
+	if s := c.Reconciliation.SSHHostCheckSeconds; s != 0 && (s < minSSHHostCheckSeconds || s > maxSSHHostCheckSeconds) {
+		return fmt.Errorf("%w: reconciliation.sshHostCheckSeconds must be between %d and %d", ErrInvalid, minSSHHostCheckSeconds, maxSSHHostCheckSeconds)
 	}
 	if c.SSH.ConnectTimeoutSeconds < 1 || c.SSH.ConnectTimeoutSeconds > 300 || c.SSH.MaxConcurrent < 1 || c.SSH.MaxConcurrent > 10000 {
 		return fmt.Errorf("%w: SSH values out of bounds", ErrInvalid)
@@ -199,7 +220,7 @@ func Classifications() map[string]ApplyClass {
 	return map[string]ApplyClass{
 		"controlManager.workers": RestartRequired, "controlManager.resyncSeconds": RestartRequired,
 		"workQueue.capacity": RestartRequired, "workQueue.retryBaseSeconds": RestartRequired, "workQueue.retryMaxSeconds": RestartRequired, "workQueue.ratePerSecond": RestartRequired,
-		"reconciliation.timeoutSeconds": RestartRequired, "reconciliation.managedHostResyncSeconds": RestartRequired,
+		"reconciliation.timeoutSeconds": RestartRequired, "reconciliation.managedHostResyncSeconds": RestartRequired, "reconciliation.sshHostCheckSeconds": RestartRequired,
 		"ssh.connectTimeoutSeconds": RestartRequired, "ssh.maxConcurrent": RestartRequired,
 		"ssh.allowedCIDRs": HotReloadable, "ssh.deniedCIDRs": HotReloadable, "ssh.allowedPorts": HotReloadable, "ssh.allowPrivate": HotReloadable, "ssh.allowLoopback": HotReloadable,
 		"operations.enabled": HotReloadable, "operations.workers": RestartRequired, "operations.timeoutSeconds": RestartRequired, "operations.allowedPrograms": HotReloadable,

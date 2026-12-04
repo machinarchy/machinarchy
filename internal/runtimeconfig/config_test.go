@@ -1,6 +1,8 @@
 package runtimeconfig
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -35,5 +37,28 @@ func TestSSHAllowedPortsRequireExplicitBoundedUniqueValues(t *testing.T) {
 		if err := config.Validate(); err == nil {
 			t.Errorf("invalid allowed ports %v were accepted", ports)
 		}
+	}
+}
+
+func TestSSHHostCheckSeconds(t *testing.T) {
+	c := Defaults()
+	if got := c.Reconciliation.SSHHostCheckInterval(); got != 7*24*time.Hour {
+		t.Fatalf("default = %v", got)
+	}
+	for seconds, ok := range map[int]bool{-1: false, 0: true, 299: false, 300: true, 2592000: true, 2592001: false} {
+		c.Reconciliation.SSHHostCheckSeconds = seconds
+		if err := c.Validate(); (err == nil) != ok {
+			t.Errorf("sshHostCheckSeconds %d: err = %v", seconds, err)
+		}
+	}
+	// A revision stored before the setting existed keeps its document, and so
+	// its checksum, and means the default.
+	c.Reconciliation.SSHHostCheckSeconds = 0
+	document, err := json.Marshal(c)
+	if err != nil || strings.Contains(string(document), "sshHostCheckSeconds") {
+		t.Fatalf("unset setting is written: %s, %v", document, err)
+	}
+	if fields := RestartFields(c, Defaults()); len(fields) != 0 {
+		t.Fatalf("unset and default differ: %v", fields)
 	}
 }

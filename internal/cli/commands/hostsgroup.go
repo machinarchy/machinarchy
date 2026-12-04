@@ -250,10 +250,10 @@ func listHosts(command *cobra.Command, f *cli.Factory, status, selector, group s
 			address = "-"
 		}
 		rows = append(rows, []string{sanitize.Line(host.Metadata.Name), sanitize.Line(facts.envOf(host)), sanitize.Line(address),
-			facts.howOf(host), plain, sanitize.Line(formatTags(host.Metadata.Labels))})
+			facts.howOf(host), plain, lastCheck(host), sanitize.Line(formatTags(host.Metadata.Labels))})
 	}
 
-	return printer.Table([]string{"NAME", "ENV", "ADDRESS", "HOW", "STATUS", "TAGS"}, rows)
+	return printer.Table([]string{"NAME", "ENV", "ADDRESS", "HOW", "STATUS", "CHECKED", "TAGS"}, rows)
 }
 
 func newHostsShowCommand(f *cli.Factory) *cobra.Command {
@@ -391,6 +391,7 @@ func renderHost(host api.Host, facts *hostFacts, runs []api.OperationSummary, ru
 		statusText += " (" + sanitize.Line(reason) + ")"
 	}
 	line("Status", statusText)
+	line("Last check", lastCheck(host))
 	line("Env", sanitize.Line(facts.envOf(host)))
 	address := host.Spec.AccessTarget.Endpoint
 	if address == "" {
@@ -436,6 +437,16 @@ func renderHost(host api.Host, facts *hostFacts, runs []api.OperationSummary, ru
 	}
 
 	return b.String()
+}
+
+// lastCheck is when the Host was last checked, in local time, or "-".
+func lastCheck(host api.Host) string {
+	at := host.Status.LastObservedAt
+	if at == nil || at.IsZero() {
+		return "-"
+	}
+
+	return at.Local().Format("2006-01-02 15:04")
 }
 
 func valueOrDash(s string) string {

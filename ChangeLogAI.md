@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-04 — Ready SSH Hosts are checked weekly (Phase 42.3)
+
+- **Changed:** a `Ready` SSH Host is re-checked every `reconciliation.sshHostCheckSeconds` (new, default 604800, range 300–2592000, restart required) plus up to a tenth per Host, instead of every `controlManager.resyncSeconds`, to stop needless SSH connections. `ProbeOverdue` for such a Host counts from the due time.
+- **Unchanged:** new or changed Hosts, Access Profile changes and host-key failures on a run are checked at once; Hosts that are not `Ready` retry every `managedHostResyncSeconds`; agent Hosts as before.
+- **API/CLI:** `status.lastObservedAt` (already served) is now read by the CLI and shown as a `CHECKED` column in `hosts` (and after `hosts add`) and as `Last check` in `hosts show`. Stored runtime-config revisions without the setting use the default and keep their checksum.
+- **Limitations:** `Ready` can be up to about 7.7 days old; a rotated secret does not trigger a check; a crash between a recheck event and its result leaves the Host to its interval.
+- **Docs:** `docs/operations.md` (also corrected the `managedHostResyncSeconds` description), `docs/runbook.md`, ADR-074 §4 note.
+- **Checks run:** `make fmt-check tidy-check vet lint`, `make test-race`, store tests on PostgreSQL 15, `make test-ha`, `test/e2e` (RabbitMQ test skipped: no server), `make smoke`, `make vuln`: pass; after the later CLI-only table change, `make fmt-check vet lint`, `go test -race ./internal/cli/...` and `make smoke` again: pass. Not passing: `make shellcheck` fails on the untouched `scripts/dev/setup-local.sh` (SC1128); on PostgreSQL 16 the restore exercise fails because the local `pg_dump` is 15.
+
 ## 2026-12-04 — Smoke test no longer fails on a passing check
 
 - **Fixed:** `scripts/smoke.sh` piped CLI output into `grep -q` under `pipefail`; when `grep` exited at the first match the CLI got SIGPIPE and the check failed (exit 141). The six checks now capture the output first and still require the command to succeed and the pattern to match. This closes the flake noted under Phase 42.2.

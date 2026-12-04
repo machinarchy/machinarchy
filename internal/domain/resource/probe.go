@@ -16,6 +16,9 @@ const (
 	ReasonProbeOverdue = "ProbeOverdue"
 )
 
+// ReasonSSHVerified is the Ready reason of a Host whose last SSH check passed.
+const ReasonSSHVerified = "SSHVerified"
+
 // ProbeRequest asks for one check of a Host. Urgent marks a new or changed
 // Host, checked before periodic re-checks.
 type ProbeRequest struct {

@@ -465,7 +465,9 @@ Most runtime settings apply to every running process at once (SSH policy, allowe
 |---|---|
 | `controlManager.workers`, `controlManager.resyncSeconds` | Control Manager workers; full resync interval |
 | `workQueue.capacity`, `retryBaseSeconds`, `retryMaxSeconds`, `ratePerSecond` | Reconcile queue and its retry and rate limits |
-| `reconciliation.timeoutSeconds`, `managedHostResyncSeconds` | Reconcile budget; per-host resync interval |
+| `reconciliation.timeoutSeconds` | Reconcile and Host check budget |
+| `reconciliation.managedHostResyncSeconds` | How soon a Host that is not `Ready` is checked again |
+| `reconciliation.sshHostCheckSeconds` | How often a `Ready` SSH Host is checked again (default 604800, one week; 300–2592000) |
 | `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | SSH dial timeout; concurrent SSH sessions |
 | `operations.workers`, `operations.timeoutSeconds` | Operation workers and timeout |
 
@@ -953,6 +955,27 @@ changed Host shows `ProbePending` (or `NotObserved`) until then and is probed
 before periodic re-checks, which keep the last result in place. With no result
 for twice `controlManager.resyncSeconds`, both become `Unknown` with reason
 `ProbeOverdue`. One check is bounded by `reconciliation.timeoutSeconds`.
+
+How often a Host is checked again:
+
+| Host | Next check |
+|---|---|
+| `Ready` over SSH (`SSHVerified`) | `reconciliation.sshHostCheckSeconds` after its last check (default one week), plus a fixed share of up to a tenth of that per Host, so checks spread out |
+| `Ready` through its agent | every `controlManager.resyncSeconds`; nothing is sent to the host |
+| Not `Ready` | after `reconciliation.managedHostResyncSeconds` |
+
+A new or changed Host, a changed Access Profile and a host-key failure on a run
+are checked at once. The last check time is `status.lastObservedAt` (the
+`CHECKED` column of `machinarchy hosts`), so restarts do not recheck every Host.
+For a `Ready` SSH Host, `ProbeOverdue` starts twice
+`controlManager.resyncSeconds` after the check was due, not after the last one.
+
+**Limitations.** `Ready` can be as old as the interval: an idle SSH Host that
+became unreachable, changed its key or lost its credential shows late. A run
+still verifies the host key and signs in itself. A rotated secret does not
+trigger a check; use `machinarchy hosts check` (which stores nothing) or lower
+the interval. A Control Manager that crashes between receiving a recheck event
+and finishing the check leaves that Host to its interval.
 
 ### Controller queues
 

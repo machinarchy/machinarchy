@@ -348,12 +348,20 @@ func (e *Engine) Wake(key ResourceKey) {
 	}
 }
 
+// eventAware is a controller that treats a key queued by an event differently
+// from one found by the resync.
+type eventAware interface{ Requested(ResourceKey) }
+
 // enqueue offers key to its controller's queue. A key of an unregistered kind
 // has nothing to run and counts as accepted.
 func (e *Engine) enqueue(key ResourceKey) Admission {
 	r := e.controllers[key.Kind]
 	if r == nil {
 		return QueueAccepted
+	}
+	// Told before the key is queued, so the step it leads to sees it.
+	if aware, ok := r.controller.(eventAware); ok {
+		aware.Requested(key)
 	}
 	admission := r.queue.Add(key)
 	if admission == QueueBackpressured {

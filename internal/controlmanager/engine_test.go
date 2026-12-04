@@ -402,6 +402,13 @@ func TestEngineQuarantinesUnsupportedVersion(t *testing.T) {
 	}
 }
 
+type awareController struct {
+	controllerFunc
+	requested chan ResourceKey
+}
+
+func (a awareController) Requested(key ResourceKey) { a.requested <- key }
+
 type fakeProfileHosts struct{ hosts []resource.HostKey }
 
 func (f fakeProfileHosts) ListHostsByAccessProfile(context.Context, int, resource.ID) ([]resource.HostKey, error) {
@@ -419,10 +426,13 @@ func TestEngineFansOutAccessProfileNotificationToHosts(t *testing.T) {
 	engine := newTestEngine(t, &fakeHostKeys{}, outbox, 1)
 	engine.deps.Profiles = fakeProfileHosts{hosts: []resource.HostKey{{WorkspaceID: 8, ID: hostID}}}
 	reconciled := make(chan ResourceKey, 1)
-	replaceHostController(engine, controllerFunc{name: "capture", kind: HostResourceKind, run: func(_ context.Context, key ResourceKey) (ReconcileResult, error) {
-		reconciled <- key
-		return ReconcileResult{}, nil
-	}})
+	requested := make(chan ResourceKey, 1)
+	registered := engine.controllers[HostResourceKind]
+	registered.controller = awareController{controllerFunc: controllerFunc{name: "capture", kind: HostResourceKind,
+		list: registered.controller.(controllerFunc).list, run: func(_ context.Context, key ResourceKey) (ReconcileResult, error) {
+			reconciled <- key
+			return ReconcileResult{}, nil
+		}}, requested: requested}
 	ctx, cancel := context.WithCancel(context.Background())
 	finished := make(chan error, 1)
 	go func() { finished <- engine.Start(ctx) }()
@@ -430,6 +440,14 @@ func TestEngineFansOutAccessProfileNotificationToHosts(t *testing.T) {
 	case key := <-reconciled:
 		if key.WorkspaceID != 8 || key.ID != string(hostID) {
 			t.Fatalf("reconciled wrong key: %+v", key)
+		}
+		select { // told before the key was queued
+		case told := <-requested:
+			if told != key {
+				t.Fatalf("event reported for %+v, reconciled %+v", told, key)
+			}
+		default:
+			t.Fatal("the controller was not told the key came from an event")
 		}
 	case <-time.After(2 * time.Second):
 		cancel()

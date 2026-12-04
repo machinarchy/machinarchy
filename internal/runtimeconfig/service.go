@@ -110,6 +110,7 @@ func RestartFields(a, b Config) []string {
 	add(a.WorkQueue.RatePerSecond != b.WorkQueue.RatePerSecond, "workQueue.ratePerSecond")
 	add(a.Reconciliation.TimeoutSeconds != b.Reconciliation.TimeoutSeconds, "reconciliation.timeoutSeconds")
 	add(a.Reconciliation.ManagedHostResyncSeconds != b.Reconciliation.ManagedHostResyncSeconds, "reconciliation.managedHostResyncSeconds")
+	add(a.Reconciliation.SSHHostCheckInterval() != b.Reconciliation.SSHHostCheckInterval(), "reconciliation.sshHostCheckSeconds")
 	add(a.SSH.ConnectTimeoutSeconds != b.SSH.ConnectTimeoutSeconds, "ssh.connectTimeoutSeconds")
 	add(a.SSH.MaxConcurrent != b.SSH.MaxConcurrent, "ssh.maxConcurrent")
 	add(a.Operations.Workers != b.Operations.Workers, "operations.workers")

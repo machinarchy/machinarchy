@@ -19,7 +19,7 @@ func hostJSON(id, name string, env int, profile, phase, ready, reason string, la
 	}
 	return fmt.Sprintf(`{"metadata":{"id":%q,"name":%q,"environmentId":%d,"revision":4,"labels":%s},`+
 		`"spec":{"accessProfileId":%q,"accessTarget":{"endpoint":"%s.example:22","trust":["SHA256:trusted"]}},`+
-		`"status":{"phase":%q,"conditions":%s,"observedHostKeys":[{"algorithm":"ssh-ed25519","fingerprint":"SHA256:trusted"},{"algorithm":"ssh-rsa","fingerprint":"SHA256:other"}]}}`,
+		`"status":{"lastObservedAt":"2026-12-04T10:00:00Z","phase":%q,"conditions":%s,"observedHostKeys":[{"algorithm":"ssh-ed25519","fingerprint":"SHA256:trusted"},{"algorithm":"ssh-rsa","fingerprint":"SHA256:other"}]}}`,
 		id, name, env, labels, profile, name, phase, conditions)
 }
 
@@ -163,6 +163,19 @@ func TestHostsListMapsReadiness(t *testing.T) {
 	}
 	if doc := execute(t, nil, "", "--config", config, "hosts", "-o", "json"); !strings.Contains(doc.stdout, `"metadata"`) {
 		t.Fatalf("-o json keeps API names: %+v", doc)
+	}
+}
+
+func TestHostsShowAndListTheLastCheck(t *testing.T) {
+	server := hostsGroupServer(t)
+	config := writeConfig(t, server.URL, "tok")
+	checked := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04")
+
+	if got := execute(t, nil, "", "--config", config, "hosts"); !strings.Contains(got.stdout, "CHECKED") || !strings.Contains(got.stdout, checked) {
+		t.Fatalf("hosts lacks the last check %q:\n%s", checked, got.stdout)
+	}
+	if got := execute(t, nil, "", "--config", config, "hosts", "show", "web-01"); !strings.Contains(got.stdout, "Last check:    "+checked) {
+		t.Fatalf("show lacks the last check %q:\n%s", checked, got.stdout)
 	}
 }
 

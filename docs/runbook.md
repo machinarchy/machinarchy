@@ -120,7 +120,7 @@ fingerprints in the message.
 | --- | --- | --- |
 | `SSHVerified` | SSH connected, the key matched, authentication worked | none |
 | `ProbePending` | the Host or its spec just changed; no check of this version has reported yet | wait; if it stays, see `ProbeOverdue` |
-| `ProbeOverdue` | no check result within twice the resync interval: the probes are stopped, full or stuck | check the Control Manager and `machinarchy_dispatch_slots_in_use{class="probe"}`; raise `MACHINARCHY_HOST_PROBE_SLOTS` |
+| `ProbeOverdue` | no check result within twice the resync interval of when it was expected (for a `Ready` SSH Host, of when its weekly check was due): the probes are stopped, full or stuck | check the Control Manager and `machinarchy_dispatch_slots_in_use{class="probe"}`; raise `MACHINARCHY_HOST_PROBE_SLOTS` |
 | `AccessProfileRequired`, `AccessProfileUnavailable`, `AccessProfileDisabled` | no profile, a missing profile or revision, or a disabled one | bind or enable a profile |
 | `HostKeyTrusting` | `tofu` policy: pinning the keys seen on first contact | none |
 | `HostKeyPendingApproval` | keys scanned, waiting for an owner | `hosts trust NAME` |
