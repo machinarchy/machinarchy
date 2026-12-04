@@ -74,6 +74,7 @@ keyring file, and the agent gateway key and enrollment token.
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
 | `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
 | `MACHINARCHY_HOST_PROBE_SLOTS` | Host checks one Control Manager runs at once, default `16` (1–128). See [dispatcher classes](#dispatcher-classes). |
+| `MACHINARCHY_EXECUTOR_DIR` | Absolute directory of the pinned executor builds; set by the server image, empty turns the upload off. See [executor upload](#executor-upload). |
 | `MACHINARCHY_SSH_*` | Egress policy: private ranges, loopback and all ports are denied unless allowed. |
 | `MACHINARCHY_SSH_HOST_KEY_POLICY` | Host-key trust for profiles without their own policy: `tofu` (development default), `approve` (production default) or `pinned`. See [SSH host keys](#ssh-host-keys). |
 | `MACHINARCHY_AGENT_GATEWAY_*` | See [agent gateway](#agent-gateway). Off unless `MACHINARCHY_AGENT_GATEWAY_ENABLED=true`. |
@@ -837,12 +838,26 @@ A run with `detach: true` (the CLI's `run --detach`, and any run with a timeout 
 - A run may last up to 24 hours (`timeoutSeconds` up to 86400; attached runs keep 900 s).
 - Targets launch `concurrency` at a time, so 200 hosts × a 5-minute command take about 5 minutes.
 
-**Nothing is installed on the host.** Each session sends a small POSIX `sh` script, so the login shell must be POSIX (sh, bash, dash, ash). It keeps one directory per target under `$HOME/.local/state/machinarchy/ops/` (owner-only) holding:
+**The detached supervisor installs nothing** (the [executor upload](#executor-upload) is separate). Each session sends a small POSIX `sh` script, so the login shell must be POSIX (sh, bash, dash, ash). It keeps one directory per target under `$HOME/.local/state/machinarchy/ops/` (owner-only) holding:
 - the command;
 - `stdout` and `stderr`, capped by `ulimit -f` at the profile's `execution.maxOutputFileBytes` (100 MiB by default);
 - the exit status.
 
 A finished target's directory is removed. Leftovers from a crash are swept after 7 days, at the next launch on that host.
+
+### Executor upload
+
+The server image carries the pinned `machinarchy-agent` builds for Linux amd64 and arm64 (ADR-075 §2). Before a command run starts on an SSH host (attached or detached, each attempt of an attached retry), the controller:
+
+1. checks the platform and the SHA-256 of the executor on the host;
+2. if it is missing or differs, uploads it gzipped (about 5 MB) to a temporary name, checks the checksum on the host and renames it;
+3. keeps this build and one older one.
+
+It is stored as `<state root>/executor/machinarchy-agent-<version>-<sha256>` (directory and file mode `0700`); the state root is the profile's `execution.stateRoot`, by default `$HOME/.local/state/machinarchy`. The host needs a POSIX `sh`, `sha256sum`, `gzip` and `mktemp`.
+
+**Runs do not use the executor yet**, so a failed upload only logs a warning and sets the Host's `Executor` condition (see the runbook); a host that cannot hold it will be inventory only once they do. Host checks upload nothing, and `system.facts` does not upload either. A host no run has reached has no `Executor` condition.
+
+The server loads the builds from `MACHINARCHY_EXECUTOR_DIR`, set in the image. A missing build or one that differs from the pinned checksum stops the process at startup. Empty turns the upload off, as in a binary built from source.
 
 **Supervisor**, per Access Profile `execution.supervisor`:
 

@@ -135,6 +135,11 @@ fingerprints in the message.
 | `HostKeyNotTrusted` | `pinned` with no key, or a `ca` host certificate not signed by the CA | set the trusted key or fix the certificate |
 | `HostKeyRejected` | the key check failed without a scan result to approve | rescan, then compare with `hosts trust` |
 | `TargetNotAllowed` | the address policy refused the endpoint | `MACHINARCHY_SSH_ALLOWED_CIDRS` or fix the endpoint |
+| `ExecutorInstalled` | `Executor` condition: a run put the verified executor on the host (see [executor upload](operations.md#executor-upload)) | none |
+| `ExecutorPlatformUnsupported`, `ExecutorCannotRun` | `Executor` condition: not Linux amd64/arm64, or the binary does not start; the host is inventory only | use a supported host |
+| `ExecutorStateDirectoryNoExec`, `ExecutorStateDirectoryUnusable` | `Executor` condition: the state directory is mounted `noexec`, or is not an owner-only directory the login user can create (a symlink or sticky directory is refused) | set the profile's `execution.stateRoot` to a usable path, or fix the directory |
+| `ExecutorToolMissing` | `Executor` condition: `sha256sum`, `gzip` or `mktemp` is missing | install them |
+| `ExecutorProtocolUnsupported` | `Executor` condition: the installed executor speaks a protocol this controller does not | run matching controller and image versions |
 | `AccessNotVerified` | initial state before the first check | none; wait for the first reconcile |
 | `Reachable`, `ConfigurationPresent` | the host answered; its configuration is present (`Reachable` and `Configured` conditions) | none |
 | `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |

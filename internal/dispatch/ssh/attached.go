@@ -58,6 +58,10 @@ func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationK
 		finish(resource.TargetFailed, &resource.TargetResult{ErrorClass: errorClass})
 		return
 	}
+	a.ensureExecutor(ctx, key, host, revision)
+	if ctx.Err() != nil {
+		return
+	}
 	if current, err := a.sink.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
 		cancelled()
 		return
@@ -80,6 +84,7 @@ func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationK
 			case nextAttempt:
 				var again bool
 				if host, revision, again = a.mayRetry(ctx, key, op, targetSpec, attempt+1); again {
+					a.ensureExecutor(ctx, key, host, revision)
 					counted.Store(int64(attempt + 1))
 					continue
 				}

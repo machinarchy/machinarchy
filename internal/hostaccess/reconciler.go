@@ -28,6 +28,18 @@ type HostReconciler struct {
 	// agents reports the agent bound to an agent-connector Host; nil when
 	// the agent gateway is off.
 	agents AgentBindings
+	// executors reads what is known about the executor of SSH Hosts.
+	executors ExecutorRecords
+}
+
+// ExecutorRecords reads the recorded executor of a Host (ADR-075 §2).
+type ExecutorRecords interface {
+	GetHostExecutor(ctx context.Context, workspaceID int, hostID resource.ID) (*resource.HostExecutor, error)
+}
+
+// WithExecutorRecords adds the Executor condition to verified SSH Hosts.
+func WithExecutorRecords(records ExecutorRecords) Option {
+	return func(r *HostReconciler) { r.executors = records }
 }
 
 // AgentBindings finds the agent bound to a managed host (ADR-057).
@@ -155,7 +167,45 @@ func (r *HostReconciler) ReconcileHost(ctx context.Context, host *resource.Host)
 	}
 	conditions[0].Status, conditions[0].Reason = resource.ConditionTrue, "SSHVerified"
 	conditions[1].Status, conditions[1].Reason = resource.ConditionTrue, "Reachable"
+	if condition, ok := r.executorCondition(ctx, host); ok {
+		conditions = append(conditions, condition)
+	}
 	return observation(phase, conditions, nil), nil
+}
+
+// executorCondition says whether the Host holds the executor, or why it
+// cannot (ADR-075 §6). A Host no task has run on, or whose spec changed
+// since, has none. It reads the store only.
+func (r *HostReconciler) executorCondition(ctx context.Context, host *resource.Host) (resource.Condition, bool) {
+	condition := resource.Condition{Type: "Executor", Status: resource.ConditionFalse}
+	if r.executors == nil {
+		return condition, false
+	}
+	record, err := r.executors.GetHostExecutor(ctx, host.Metadata.WorkspaceID, host.Metadata.ID)
+	if err != nil || record.HostGeneration != host.Metadata.Generation {
+		return condition, false
+	}
+	switch record.State {
+	case resource.ExecutorInstalled:
+		condition.Status, condition.Reason = resource.ConditionTrue, "ExecutorInstalled"
+		condition.Message = fmt.Sprintf("executor %s, protocol %d", record.Version, record.Protocol)
+	case resource.ExecutorPlatformUnsupported:
+		condition.Reason, condition.Message = "ExecutorPlatformUnsupported", "inventory only: the executor needs Linux amd64 or arm64"
+	case resource.ExecutorCannotRun:
+		condition.Reason, condition.Message = "ExecutorCannotRun", "inventory only: the host cannot run the executor binary"
+	case resource.ExecutorNoExec:
+		condition.Reason, condition.Message = "ExecutorStateDirectoryNoExec", "inventory only: the state directory is mounted noexec"
+	case resource.ExecutorDirectoryUnusable:
+		condition.Reason, condition.Message = "ExecutorStateDirectoryUnusable", "inventory only: the login user needs an owner-only state directory"
+	case resource.ExecutorToolMissing:
+		condition.Reason, condition.Message = "ExecutorToolMissing", "inventory only: the host needs sha256sum, gzip and mktemp"
+	case resource.ExecutorProtocolUnsupported:
+		condition.Reason = "ExecutorProtocolUnsupported"
+		condition.Message = fmt.Sprintf("executor %s speaks protocol %d, which this controller does not support", record.Version, record.Protocol)
+	default:
+		return condition, false
+	}
+	return condition, true
 }
 
 // reconcileAgentHost: a Host reached through its agent is Ready while the

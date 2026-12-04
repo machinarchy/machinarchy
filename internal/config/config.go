@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -84,6 +85,9 @@ type Config struct {
 	// do not set one: tofu, approve or pinned (AUDIT/10b §2).
 	SSHHostKeyPolicy string
 	Execution        domain.ExecutionPolicy
+	// ExecutorDir holds the pinned executor builds uploaded to SSH Hosts
+	// (MACHINARCHY_EXECUTOR_DIR, ADR-075 §2); empty turns the upload off.
+	ExecutorDir string
 	// HostProbeSlots bounds concurrent Host checks in one Control Manager;
 	// zero takes the default.
 	HostProbeSlots int
@@ -345,6 +349,10 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		return Config{}, fmt.Errorf("MACHINARCHY_HOST_PROBE_SLOTS must be a number from 1 to %d", slots.Max)
 	}
 	cfg.HostProbeSlots = probeSlots
+	cfg.ExecutorDir = strings.TrimSpace(get("MACHINARCHY_EXECUTOR_DIR", ""))
+	if cfg.ExecutorDir != "" && !filepath.IsAbs(cfg.ExecutorDir) {
+		return Config{}, errors.New("MACHINARCHY_EXECUTOR_DIR must be an absolute path")
+	}
 
 	executionEnabled, err := strconv.ParseBool(get("MACHINARCHY_EXECUTION_ENABLED", "false"))
 	if err != nil {

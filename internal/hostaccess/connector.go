@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -175,6 +176,18 @@ func (c *SSHConnector) RunRunner(ctx context.Context, host *resource.Host, profi
 		return "", err
 	}
 	defer cleanup()
+	return c.runCommand(ctx, params, command)
+}
+
+// RunExecutor runs a fixed command of the executor package, with stdin as its
+// standard input, under RunRunner's rules.
+func (c *SSHConnector) RunExecutor(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string, stdin io.Reader) (string, error) {
+	params, cleanup, err := c.params(ctx, host, profile, operationID)
+	if err != nil {
+		return "", err
+	}
+	defer cleanup()
+	params.Stdin = stdin
 	return c.runCommand(ctx, params, command)
 }
 

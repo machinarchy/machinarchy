@@ -18,6 +18,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch"
+	"github.com/machinarchy/machinarchy/internal/dispatch/ssh"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
@@ -60,6 +61,7 @@ var fastPolls = dispatch.PollConfig{MinInterval: 300 * time.Millisecond, MaxInte
 
 type detachedEnv struct {
 	rechecker dispatch.HostRechecker
+	installer ssh.ExecutorInstaller
 	t         *testing.T
 	ctx       context.Context
 	stores    *store.Stores
@@ -199,7 +201,7 @@ func (e *detachedEnv) start(connector hostaccess.HostConnector) {
 	stack, err := operationstest.Start(dispatch.Dependencies{Operations: e.stores.Operations, Hosts: e.stores.ResourceHosts,
 		Profiles: e.stores.ResourceProfiles, Connector: connector, Leases: leases,
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
-		Logger:          testLogger(), Poll: e.poll, Registerer: e.metrics, HostRechecker: e.rechecker}, 4)
+		Logger:          testLogger(), Poll: e.poll, Registerer: e.metrics, HostRechecker: e.rechecker, Executor: e.installer}, 4)
 	if err != nil {
 		e.t.Fatal(err)
 	}

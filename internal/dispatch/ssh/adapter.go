@@ -31,6 +31,8 @@ type Dependencies struct {
 	Leases          resource.LeaseStore
 	HostRechecker   HostRechecker
 	Poll            PollConfig
+	// Executor puts the executor on a Host before a task; nil is off.
+	Executor ExecutorInstaller
 }
 
 // Adapter runs committed SSH targets.

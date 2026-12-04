@@ -26,10 +26,12 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/dispatch/probe"
 	"github.com/machinarchy/machinarchy/internal/dispatch/slots"
+	dispatchssh "github.com/machinarchy/machinarchy/internal/dispatch/ssh"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/factshistory"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 	"github.com/machinarchy/machinarchy/internal/outputretention"
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/secrets"
@@ -84,8 +86,10 @@ type Runtime struct {
 	scheduler *controlmanager.Scheduler
 	// prober checks Hosts for the Host controller (ADR-074 §4); set with the
 	// Control Manager. slotMetrics serve it and the Operation dispatcher.
-	prober      *probe.Prober
-	probeSlots  int
+	prober     *probe.Prober
+	probeSlots int
+	// executorDir holds the pinned executor builds; empty uploads nothing.
+	executorDir string
 	slotMetrics *slots.Metrics
 }
 
@@ -234,7 +238,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gRPC failure", stores.Close()))
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	runtime := &Runtime{probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
+	runtime := &Runtime{executorDir: cfg.ExecutorDir, probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
 	if stores.Engine() == store.EngineSQLite {
@@ -400,6 +404,9 @@ func (r *Runtime) newHostReconciler() (*hostaccess.HostReconciler, error) {
 		return nil, fmt.Errorf("construct managed Host SSH connector: %w", err)
 	}
 	reconcilerOptions := []hostaccess.Option{hostaccess.WithDefaultHostKeyPolicy(resource.HostKeyPolicy(r.hostKeyPolicy))}
+	if records, ok := any(r.stores.ResourceHosts).(resource.HostExecutorRepository); ok {
+		reconcilerOptions = append(reconcilerOptions, hostaccess.WithExecutorRecords(records))
+	}
 	if r.agentGateway != nil {
 		reconcilerOptions = append(reconcilerOptions, hostaccess.WithAgentBindings(r.stores.Agents))
 	}
@@ -563,7 +570,24 @@ func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*dispatch.D
 		operationLeases = nil
 	}
 	var controller *controlmanager.OperationController
-	deps := dispatch.Dependencies{LeaseTTL: targetLease, Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
+	var installer dispatchssh.ExecutorInstaller
+	if r.executorDir != "" {
+		// A build that is not the pinned one stops the process here.
+		release, err := executor.Load(r.executorDir)
+		if err != nil {
+			return nil, fmt.Errorf("load executor builds: %w", err)
+		}
+		records, ok := any(r.stores.ResourceHosts).(resource.HostExecutorRepository)
+		if !ok {
+			return nil, errors.New("host repository does not store executor records")
+		}
+		built, err := executor.NewInstaller(release, connector, records)
+		if err != nil {
+			return nil, err
+		}
+		installer = built
+	}
+	deps := dispatch.Dependencies{Executor: installer, LeaseTTL: targetLease, Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
 		Profiles: r.stores.ResourceProfiles, Connector: connector,
 		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}), Logger: slog.Default(), Leases: operationLeases,
 		Registerer: r.metrics, Slots: r.dispatchSlots(),

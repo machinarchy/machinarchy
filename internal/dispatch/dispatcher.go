@@ -75,6 +75,9 @@ type Dependencies struct {
 	// resource.DetachedTargetRepository and Connector to implement
 	// ssh.RunnerConnector.
 	Poll PollConfig
+	// Executor puts the executor on a Host before a run's SSH task
+	// (ADR-075 §2); nil is off.
+	Executor ssh.ExecutorInstaller
 }
 
 // Dispatcher is the Operation controller's resource.Dispatcher.
@@ -146,7 +149,7 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 	d.sink = &core.Sink{Operations: deps.Operations, Progress: progress, Owner: string(id), LeaseTTL: deps.LeaseTTL,
 		Logger: deps.Logger, Metrics: core.NewMetrics(deps.Registerer), Wake: deps.Wake, Context: base}
 	d.ssh, err = ssh.New(ssh.Dependencies{Sink: d.sink, Hosts: deps.Hosts, Profiles: deps.Profiles, Connector: deps.Connector,
-		ExecutionPolicy: deps.ExecutionPolicy, Leases: deps.Leases, HostRechecker: deps.HostRechecker, Poll: deps.Poll})
+		ExecutionPolicy: deps.ExecutionPolicy, Leases: deps.Leases, HostRechecker: deps.HostRechecker, Poll: deps.Poll, Executor: deps.Executor})
 	if err != nil {
 		stop()
 		return nil, err

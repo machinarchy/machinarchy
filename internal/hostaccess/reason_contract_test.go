@@ -20,6 +20,9 @@ var publishedReasons = []string{
 	"HostKeyTrusting", "Reachable", "SSHVerified", "TargetNotAllowed", "AccessNotVerified",
 	// Reported by the Host controller while no probe result stands (ADR-074).
 	"ProbePending", "ProbeOverdue",
+	// The Executor condition of SSH Hosts (ADR-075).
+	"ExecutorInstalled", "ExecutorPlatformUnsupported", "ExecutorCannotRun", "ExecutorStateDirectoryNoExec",
+	"ExecutorStateDirectoryUnusable", "ExecutorToolMissing", "ExecutorProtocolUnsupported",
 }
 
 // TestHostReasonNamesAreStable fails when a published reason disappears from
@@ -47,7 +50,7 @@ func TestHostReasonNamesAreStable(t *testing.T) {
 		}
 		for _, m := range quoted.FindAllStringSubmatch(line, -1) {
 			switch m[1] {
-			case "Ready", "Configured":
+			case "Ready", "Configured", "Executor":
 				continue // condition types, not reasons
 			}
 			emitted[m[1]] = true

@@ -1,5 +1,17 @@
 # ChangeLogAI
 
+## 2026-12-04 — The SSH dispatcher installs a verified executor on SSH hosts (Phase 44.2, ADR-075 §2)
+
+- **Added:** the server image carries the agent v0.3.0 linux amd64/arm64 builds, pinned by `internal/hostaccess/executor/checksums.txt`; the build and the process (`MACHINARCHY_EXECUTOR_DIR`) refuse a mismatch. Before a command run, the host's platform and checksum are checked and the build uploaded when needed (temporary name, on-host SHA-256, atomic rename, two versions kept).
+- **Added:** `managed_host_executors` and the Host `Executor` condition saying what was installed or why it cannot be.
+- **Changed (breaking):** baseline schema version 16; existing databases must be recreated.
+- **Changed:** protocol module `v0.1.3` (no `NATSUserJWT`, ADR-082 §5); SSH client and test server pass standard input.
+- **Owner decision:** upload before a host's first run, not at the Host check.
+- **Not yet:** runs do not use the executor (44.3), so install failures and a checksum mismatch are logged and recorded but fail no target; `system.facts` triggers no upload. A detached relaunch by the poller does not check again.
+- **Docs:** `docs/operations.md`, `docs/runbook.md`, `docs/SECURITY.md`, `.env.example`.
+- **Checks run:** with `GOWORK=off`: `make fmt-check tidy-check vet lint build vuln`; `make test-race` with PostgreSQL 15, RabbitMQ and e2e required; `make test-postgres` (PostgreSQL 15 image); `make smoke`; server image build, whose two executor builds matched the pinned checksums: all pass.
+- **Checks not run:** the installer against a real Linux host or container with the real agent binary (tests use a stand-in build and a faked `uname` on macOS; a container check was blocked by a tool safety check); running the built image; `make test-ha`; `make shellcheck`.
+
 ## 2026-12-04 — Agent targets are claimed together with their command (Phase 43.3)
 
 - **Fixed:** the controller committed an agent target as `Running` and wrote its command afterwards, so a Control Manager killed in between left it `dispatch_lost` with nothing sent. `DispatchCapabilityTarget` now does both in one transaction, only from `Pending`; a failed write leaves the target `Pending` and it is retried. This closes the HA `capability burst` limitation recorded below. SSH targets are unchanged.

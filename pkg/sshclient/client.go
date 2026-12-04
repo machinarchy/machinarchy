@@ -65,6 +65,8 @@ type DialParams struct {
 	// command runs. The connection is closed when a request cannot be sent or
 	// stays unanswered for keepaliveMissed intervals.
 	Keepalive time.Duration
+	// Stdin, when set, is the command's standard input.
+	Stdin io.Reader
 }
 
 // keepaliveMissed is how many intervals a keepalive may stay unanswered.
@@ -145,6 +147,7 @@ func ExecuteRemoteCommandDetailed(ctx context.Context, params DialParams, comman
 	stderr := &limitedBuffer{limit: maxCommandOutputBytes / 2}
 	session.Stdout = stdout
 	session.Stderr = stderr
+	session.Stdin = params.Stdin
 	err = session.Run(command)
 	result := ExecutionResult{Stdout: stdout.String(), Stderr: stderr.String(), Truncated: stdout.Truncated() || stderr.Truncated(),
 		StdoutTruncated: stdout.Truncated(), StderrTruncated: stderr.Truncated()}

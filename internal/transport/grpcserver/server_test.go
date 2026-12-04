@@ -363,9 +363,6 @@ func TestRegisterRenewStreamAndResult(t *testing.T) {
 	if err := agentv1.Open(e.signer.Public().(ed25519.PublicKey), agentv1.KindRenewResponse, reply, agentv1.MaxControlMessageBytes, &renewed); err != nil || renewed.Error != nil {
 		t.Fatalf("renew: %v %+v", err, renewed.Error)
 	}
-	if renewed.NATSUserJWT != "" {
-		t.Fatal("a broker credential must never reach an agent")
-	}
 	a.leaseID = renewed.Lease.LeaseID
 
 	stream, _ := e.mustOpen(a)

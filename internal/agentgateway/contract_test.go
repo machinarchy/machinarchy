@@ -38,13 +38,7 @@ func TestProtocolGoldenFixtures(t *testing.T) {
 		},
 		"register_response.json": func(raw []byte, controller, _ ed25519.PublicKey) error {
 			var response agentv1.RegisterResponse
-			if err := agentv1.Open(controller, agentv1.KindRegisterResponse, raw, agentv1.MaxControlMessageBytes, &response); err != nil {
-				return err
-			}
-			if response.NATSUserJWT == "" {
-				t.Error("register_response.json should exercise nats_user_jwt")
-			}
-			return nil
+			return agentv1.Open(controller, agentv1.KindRegisterResponse, raw, agentv1.MaxControlMessageBytes, &response)
 		},
 		"renew_response.json": func(raw []byte, controller, _ ed25519.PublicKey) error {
 			var response agentv1.RenewResponse

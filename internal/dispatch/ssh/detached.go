@@ -44,6 +44,13 @@ func (a *Adapter) LaunchDetached(key resource.OperationKey, d resource.Dispatch)
 		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
 		return
 	}
+	if host, revision, errorClass := a.targetAccess(persist, key, d.Target); errorClass == "" && a.deps.Executor != nil {
+		a.ensureExecutor(persist, key, host, revision)
+		if state, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && state == resource.OperationCancelRequested {
+			a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+			return
+		}
+	}
 	a.launchTarget(ctx, connector, key, d.Operation, d.Target, 1)
 	// Until here the poller leaves the target to the launcher.
 	a.sink.ReleaseLease(persist, key, d.Target.HostID, d.Attempt)
