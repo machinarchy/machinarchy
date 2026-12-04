@@ -2712,7 +2712,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Readers see no argv or output.",
+                "description": "Readers see no task input or output.",
                 "produces": [
                     "application/json"
                 ],
@@ -3102,7 +3102,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Arguments and capability input are hidden without runs:execute.",
+                "description": "The task input is hidden without runs:execute.",
                 "produces": [
                     "application/json"
                 ],
@@ -3157,7 +3157,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "A timetable for a run or capability (ADR-073), stored enabled; it runs as the caller. A rule needs maxTargets, and confirmEnvironment must name every protected environment the targets are in.",
+                "description": "A timetable for a task (ADR-073, ADR-081), stored enabled; it runs as the caller. A rule needs maxTargets, and confirmEnvironment must name every protected environment the targets are in.",
                 "consumes": [
                     "application/json"
                 ],
@@ -6198,8 +6198,8 @@
         "managedresource.operationRequest": {
             "type": "object",
             "properties": {
-                "capability": {
-                    "$ref": "#/definitions/resource.CapabilitySpec"
+                "concurrency": {
+                    "type": "integer"
                 },
                 "confirmEnvironment": {
                     "description": "ConfirmEnvironment names every protected environment the targets are in\n(a name or a list); a missing one is refused with 409.",
@@ -6217,11 +6217,14 @@
                         "type": "string"
                     }
                 },
-                "run": {
-                    "$ref": "#/definitions/resource.RunSpec"
+                "retry": {
+                    "$ref": "#/definitions/resource.RetrySpec"
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "task": {
+                    "$ref": "#/definitions/resource.TaskSpec"
                 }
             }
         },
@@ -6295,8 +6298,8 @@
         "managedresource.scheduleRequest": {
             "type": "object",
             "properties": {
-                "capability": {
-                    "$ref": "#/definitions/resource.CapabilitySpec"
+                "concurrency": {
+                    "type": "integer"
                 },
                 "confirmEnvironment": {
                     "type": "array",
@@ -6323,11 +6326,14 @@
                 "name": {
                     "type": "string"
                 },
-                "run": {
-                    "$ref": "#/definitions/resource.RunSpec"
+                "retry": {
+                    "$ref": "#/definitions/resource.RetrySpec"
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "task": {
+                    "$ref": "#/definitions/resource.TaskSpec"
                 },
                 "timetable": {
                     "$ref": "#/definitions/resource.ScheduleTimetable"
@@ -6337,8 +6343,8 @@
         "managedresource.scheduleUpdateRequest": {
             "type": "object",
             "properties": {
-                "capability": {
-                    "$ref": "#/definitions/resource.CapabilitySpec"
+                "concurrency": {
+                    "type": "integer"
                 },
                 "confirmEnvironment": {
                     "type": "array",
@@ -6365,11 +6371,14 @@
                 "maxTargets": {
                     "type": "integer"
                 },
-                "run": {
-                    "$ref": "#/definitions/resource.RunSpec"
+                "retry": {
+                    "$ref": "#/definitions/resource.RetrySpec"
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "task": {
+                    "$ref": "#/definitions/resource.TaskSpec"
                 },
                 "timetable": {
                     "$ref": "#/definitions/resource.ScheduleTimetable"
@@ -6653,23 +6662,6 @@
                 "AuthenticationPassword",
                 "AuthenticationPrivateKey"
             ]
-        },
-        "resource.CapabilitySpec": {
-            "type": "object",
-            "properties": {
-                "input": {
-                    "description": "Input is the capability's JSON input ({} when it takes none).",
-                    "type": "object"
-                },
-                "name": {
-                    "description": "Name is the capability, e.g. runtime.info or service.status.",
-                    "type": "string"
-                },
-                "timeoutSeconds": {
-                    "description": "TimeoutSeconds bounds the call on each agent.",
-                    "type": "integer"
-                }
-            }
         },
         "resource.Capacity": {
             "type": "object",
@@ -7232,9 +7224,6 @@
                     "description": "IdempotencyKey is the submitter's Idempotency-Key (ADR-072), empty\nwhen none was sent.",
                     "type": "string"
                 },
-                "kind": {
-                    "$ref": "#/definitions/resource.OperationKind"
-                },
                 "revision": {
                     "type": "integer"
                 },
@@ -7289,39 +7278,32 @@
                 }
             }
         },
-        "resource.OperationKind": {
-            "type": "string",
-            "enum": [
-                "Run",
-                "Capability"
-            ],
-            "x-enum-varnames": [
-                "OperationKindRun",
-                "OperationKindCapability"
-            ]
-        },
         "resource.OperationSpec": {
             "type": "object",
             "properties": {
-                "capability": {
-                    "$ref": "#/definitions/resource.CapabilitySpec"
+                "concurrency": {
+                    "description": "Concurrency and Retry say how targets are scheduled; the task table\nsays which tasks take them.",
+                    "type": "integer"
                 },
                 "deadline": {
                     "type": "string"
                 },
-                "run": {
-                    "description": "Run (SSH) and Capability (agent) are exclusive; Kind says which.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/resource.RunSpec"
-                        }
-                    ]
+                "retry": {
+                    "$ref": "#/definitions/resource.RetrySpec"
                 },
                 "targets": {
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/resource.OperationTargetSpec"
                     }
+                },
+                "task": {
+                    "description": "Task is what runs on every target (ADR-081).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.TaskSpec"
+                        }
+                    ]
                 }
             }
         },
@@ -7401,9 +7383,6 @@
                 "id": {
                     "type": "string"
                 },
-                "kind": {
-                    "$ref": "#/definitions/resource.OperationKind"
-                },
                 "scheduleId": {
                     "description": "ScheduleID and ScheduledFor are set on an Operation a schedule created.",
                     "type": "string"
@@ -7422,6 +7401,10 @@
                     "additionalProperties": {
                         "type": "integer"
                     }
+                },
+                "task": {
+                    "description": "Task is the task's name.",
+                    "type": "string"
                 }
             }
         },
@@ -7577,35 +7560,6 @@
                 }
             }
         },
-        "resource.RunSpec": {
-            "type": "object",
-            "properties": {
-                "argv": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "concurrency": {
-                    "type": "integer"
-                },
-                "detach": {
-                    "description": "Detach runs the command under a supervisor on each host and ends the\nSSH session right after the launch (AUDIT/10b §1). The timeout may\nthen be up to MaxDetachedTimeoutSeconds; attached runs keep\nMaxAttachedTimeoutSeconds.",
-                    "type": "boolean"
-                },
-                "retry": {
-                    "description": "Retry marks the program as safe to run again, also after an attempt that\nmay have started or finished (ADR-072 §3). Without it a run is never\nretried. Attached runs only.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/resource.RetrySpec"
-                        }
-                    ]
-                },
-                "timeoutSeconds": {
-                    "type": "integer"
-                }
-            }
-        },
         "resource.Schedule": {
             "type": "object",
             "properties": {
@@ -7680,8 +7634,8 @@
         "resource.ScheduleSpec": {
             "type": "object",
             "properties": {
-                "capability": {
-                    "$ref": "#/definitions/resource.CapabilitySpec"
+                "concurrency": {
+                    "type": "integer"
                 },
                 "confirmEnvironment": {
                     "description": "ConfirmEnvironment is the standing confirmation of protected\nenvironments (ADR-073 §6).",
@@ -7703,11 +7657,14 @@
                     "description": "MaxTargets bounds a rule: a firing that matches more Hosts is refused.",
                     "type": "integer"
                 },
-                "run": {
-                    "$ref": "#/definitions/resource.RunSpec"
+                "retry": {
+                    "$ref": "#/definitions/resource.RetrySpec"
                 },
                 "targets": {
                     "$ref": "#/definitions/domain.TargetRule"
+                },
+                "task": {
+                    "$ref": "#/definitions/resource.TaskSpec"
                 },
                 "timetable": {
                     "$ref": "#/definitions/resource.ScheduleTimetable"
@@ -7874,6 +7831,23 @@
                 "TargetCancelled",
                 "TargetInterrupted"
             ]
+        },
+        "resource.TaskSpec": {
+            "type": "object",
+            "properties": {
+                "input": {
+                    "description": "Input is the task's JSON input ({} when it takes none).",
+                    "type": "object"
+                },
+                "name": {
+                    "description": "Name is exec.run or a capability, e.g. service.status.",
+                    "type": "string"
+                },
+                "timeoutSeconds": {
+                    "description": "TimeoutSeconds is the time allowed on each target.",
+                    "type": "integer"
+                }
+            }
         },
         "secret.RewrapCounts": {
             "type": "object",

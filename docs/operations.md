@@ -405,7 +405,8 @@ agent. JetStream must be enabled on the NATS server.
 #### Capability Operations
 
 Agent work is an Operation like an SSH run ([ADR-057](adr/ADR-057-capability-operations.md)):
-`POST /api/v1/managed/operations` with `capability` instead of `run`, or
+`POST /api/v1/managed/operations` with the capability as the task name
+([ADR-081](adr/ADR-081-operations-carry-tasks.md)), or
 
 ```sh
 machinarchy run --on tier=web --do service.status service=nginx.service
@@ -514,7 +515,8 @@ make some runs wait for a second person (ADR-066). Both rules are off unless set
 - `MACHINARCHY_RUN_APPROVAL_PROGRAMS`: comma-separated program names or paths;
   a run whose first argument is one of them (or has that base name) waits.
   No spaces or wildcards. A capability run waits when its exact name is listed
-  (for example `service.control`), read-only or not.
+  (for example `service.control`), read-only or not. Listing `exec.run` holds
+  every program run.
 - `MACHINARCHY_RUN_APPROVAL_TTL` (default `1h`, `1m` to `168h`): a run nobody
   decided in this time is cancelled (state `Cancelled`, approval decision
   `expired`) by the Control Manager, checked every 30 seconds.

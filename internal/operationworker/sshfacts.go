@@ -74,11 +74,11 @@ func (w *Worker) collectSSHTarget(ctx context.Context, key resource.OperationKey
 	case !ok || w.facts == nil:
 		fail("facts_collector_unavailable")
 		return
-	case string(op.Spec.Capability.Input) != "{}":
+	case !op.Spec.Task.EmptyInput():
 		fail("invalid_input")
 		return
 	}
-	callCtx, cancel := context.WithTimeout(ctx, time.Duration(op.Spec.Capability.TimeoutSeconds)*time.Second)
+	callCtx, cancel := context.WithTimeout(ctx, time.Duration(op.Spec.Task.TimeoutSeconds)*time.Second)
 	defer cancel()
 	reply, err := connector.CollectFacts(callCtx, target.host, target.revision, string(op.ID))
 	if ctx.Err() != nil {

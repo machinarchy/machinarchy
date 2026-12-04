@@ -14,7 +14,7 @@ func TestManagedAPISchedules(t *testing.T) {
 	const path = "/managed/schedules"
 	definition := func() map[string]any {
 		return map[string]any{"timetable": map[string]any{"cron": "0 3 * * *", "timeZone": "Europe/Berlin"},
-			"run":     map[string]any{"argv": []string{"echo", "secret-argument"}, "timeoutSeconds": 30, "concurrency": 1},
+			"task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"echo", "secret-argument"}}, "timeoutSeconds": 30}, "concurrency": 1,
 			"targets": map[string]any{"selector": "tier=web"}, "maxTargets": 2}
 	}
 	body := definition()
@@ -34,6 +34,12 @@ func TestManagedAPISchedules(t *testing.T) {
 	hashed := definition()
 	hashed["name"], hashed["expectTargetsHash"] = "hashed", "stale"
 	f.expect(f.do(operator, http.MethodPost, path, hashed), http.StatusConflict, "changed targets")
+	// The former shape and unknown members are refused, never half-accepted.
+	for _, member := range []string{"run", "capability"} {
+		stale := definition()
+		stale["name"], stale[member] = "stale-"+member, map[string]any{"argv": []string{"uptime"}}
+		f.expect(f.do(operator, http.MethodPost, path, stale), http.StatusBadRequest, "create with "+member)
+	}
 
 	for _, ref := range []string{one, path + "/nightly"} {
 		got := f.expect(f.do(reader, http.MethodGet, ref, nil), http.StatusOK, "get "+ref)
@@ -49,6 +55,9 @@ func TestManagedAPISchedules(t *testing.T) {
 	update := definition()
 	update["expectedRevision"] = 1
 	f.expect(f.do(reader, http.MethodPut, one, update), http.StatusForbidden, "reader update")
+	update["run"] = map[string]any{"argv": []string{"uptime"}}
+	f.expect(f.do(operator, http.MethodPut, one, update), http.StatusBadRequest, "update with run")
+	delete(update, "run")
 	f.expect(f.do(operator, http.MethodPut, one, update), http.StatusOK, "update")
 	f.expect(f.do(operator, http.MethodPut, one, update), http.StatusConflict, "stale update")
 	f.expect(f.do(reader, http.MethodPost, one+"/disable", map[string]any{"expectedRevision": 2}), http.StatusForbidden, "reader disable")

@@ -65,10 +65,10 @@ func TestProfileAuthorizerBindsSecretToTrustedWorkloadAndResources(t *testing.T)
 
 func TestProfileAuthorizerBindsOperationsToCapturedRevision(t *testing.T) {
 	fixture := newBindingFixture(t)
-	operation, err := resource.NewRunOperation(fixture.profile.WorkspaceID, resource.ActorRef{UserID: 1}, resource.OperationSpec{
+	operation, err := resource.NewOperation(fixture.profile.WorkspaceID, resource.ActorRef{UserID: 1}, resource.OperationSpec{
 		Targets: []resource.OperationTargetSpec{{HostID: fixture.host.Metadata.ID, HostGeneration: fixture.host.Metadata.Generation,
 			DisplayName: fixture.host.Metadata.Name, AccessProfileID: fixture.profile.ID, AccessProfileRevision: 1}},
-		Run: &resource.RunSpec{Argv: []string{"true"}, TimeoutSeconds: 30, Concurrency: 1},
+		Task: resource.ExecTask([]string{"true"}, false, 30), Concurrency: 1,
 	}, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -138,10 +138,10 @@ func (f *targetFixture) GetOperationTarget(_ context.Context, workspace int, ope
 
 func TestProfileAuthorizerSingleRowTargetRead(t *testing.T) {
 	fixture := &targetFixture{bindingFixture: newBindingFixture(t)}
-	operation, err := resource.NewRunOperation(fixture.profile.WorkspaceID, resource.ActorRef{UserID: 1}, resource.OperationSpec{
+	operation, err := resource.NewOperation(fixture.profile.WorkspaceID, resource.ActorRef{UserID: 1}, resource.OperationSpec{
 		Targets: []resource.OperationTargetSpec{{HostID: fixture.host.Metadata.ID, HostGeneration: fixture.host.Metadata.Generation,
 			DisplayName: fixture.host.Metadata.Name, AccessProfileID: fixture.profile.ID, AccessProfileRevision: 1}},
-		Run: &resource.RunSpec{Argv: []string{"true"}, TimeoutSeconds: 30, Concurrency: 1},
+		Task: resource.ExecTask([]string{"true"}, false, 30), Concurrency: 1,
 	}, time.Now())
 	if err != nil {
 		t.Fatal(err)

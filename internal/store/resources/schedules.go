@@ -233,20 +233,11 @@ func (s *Store) appendScheduleEvent(ctx context.Context, tx *sql.Tx, schedule *r
 }
 
 // auditSchedule records the name, revision, principal and a checksum of the
-// definition. Arguments and capability input are left out of the checksum: a
+// definition. The task input is left out of the checksum: a
 // hash of a short secret can be guessed.
 func (s *Store) auditSchedule(ctx context.Context, tx *sql.Tx, action string, schedule *resource.Schedule) error {
 	definition := schedule.Spec
-	if definition.Run != nil {
-		run := *definition.Run
-		run.Argv = nil
-		definition.Run = &run
-	}
-	if definition.Capability != nil {
-		capability := *definition.Capability
-		capability.Input = nil
-		definition.Capability = &capability
-	}
+	definition.Task = definition.Task.Redacted()
 	document, err := json.Marshal(definition)
 	if err != nil {
 		return fmt.Errorf("encode schedule checksum: %w", err)

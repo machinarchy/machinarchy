@@ -28,7 +28,7 @@ import (
 type runRequest struct {
 	rule api.TargetRule
 	run  *api.RunSpec
-	do   *api.CapabilitySpec
+	do   *api.TaskSpec
 
 	// title starts the preview line: "Run on" or "Run again on".
 	title string
@@ -330,7 +330,7 @@ func confirmRun(f *cli.Factory, r *runRequest, set *api.TargetSet, protected []s
 // case where it is not known whether the run exists: it says so, never
 // resubmits and shows how to check.
 func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *runRequest, set *api.TargetSet) (*api.Operation, error) {
-	input := api.OperationInput{Targets: r.rule, ExpectTargetsHash: set.TargetsHash, Run: r.run, Capability: r.do, IdempotencyKey: r.idempotencyKey}
+	input := api.OperationInput{Targets: r.rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.run, r.do), IdempotencyKey: r.idempotencyKey}
 	op, err := client.SubmitOperation(command.Context(), input)
 	if err == nil {
 		if err := checkOperation(op, "POST /api/v1/managed/operations"); err != nil {
@@ -340,7 +340,7 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *run
 			writeLine(f.Streams.ErrOut, "Warning: the server ignored --idempotency-key. The run was created; sending it again would run it again.")
 		}
 
-		if r.run != nil && r.run.Retry != nil && (op.Spec.Run == nil || op.Spec.Run.Retry == nil) {
+		if r.run != nil && r.run.Retry != nil && op.Spec.Retry == nil {
 			writeLine(f.Streams.ErrOut, "Warning: the server ignored --retry. The run was created and runs once.")
 		}
 

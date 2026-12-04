@@ -102,20 +102,21 @@ func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 func showPending(f *cli.Factory, op *api.Operation) {
 	out := f.Streams.ErrOut
 	short := shortRunID(op.ID)
+	run, capability := op.Spec.Program(), op.Spec.Capability()
 	switch {
-	case op.Spec.Run != nil && len(op.Spec.Run.Argv) > 0:
-		writeLine(out, fmt.Sprintf("Run %s waits for approval: %s", short, sanitize.Line(strings.Join(op.Spec.Run.Argv, " "))))
-	case op.Spec.Capability != nil && op.Spec.Capability.Name != "":
-		writeLine(out, fmt.Sprintf("Run %s waits for approval: capability %s", short, sanitize.Line(op.Spec.Capability.Name)))
+	case run != nil && len(run.Argv) > 0:
+		writeLine(out, fmt.Sprintf("Run %s waits for approval: %s", short, sanitize.Line(strings.Join(run.Argv, " "))))
+	case capability != nil:
+		writeLine(out, fmt.Sprintf("Run %s waits for approval: capability %s", short, sanitize.Line(capability.Name)))
 		// The input says what the capability does (which service, which action).
-		if input := string(op.Spec.Capability.Input); input != "" && input != "{}" {
+		if input := string(capability.Input); input != "" && input != "{}" {
 			writeLine(out, "Input: "+sanitize.Line(input))
 		}
 	default:
 		writeLine(out, fmt.Sprintf("Run %s waits for approval.", short))
 	}
-	if op.Spec.Run != nil && op.Spec.Run.Retry != nil {
-		writeLine(out, fmt.Sprintf("Retry: a failed host is tried up to %d times in all.", op.Spec.Run.Retry.MaxAttempts))
+	if op.Spec.Retry != nil {
+		writeLine(out, fmt.Sprintf("Retry: a failed host is tried up to %d times in all.", op.Spec.Retry.MaxAttempts))
 	}
 	names := make([]string, len(op.Status.Targets))
 	for i, target := range op.Status.Targets {

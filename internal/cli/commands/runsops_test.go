@@ -55,7 +55,7 @@ func TestRunRetryFailed(t *testing.T) {
 		t.Fatalf("retry = %+v", got)
 	}
 	sent := fake.submits[0]
-	if includeNames(sent.Targets) != "web-09,web-10,web-11" || strings.Join(sent.Run.Argv, " ") != "systemctl is-active nginx" || sent.ExpectTargetsHash == "" {
+	if includeNames(sent.Targets) != "web-09,web-10,web-11" || strings.Join(sent.Program().Argv, " ") != "systemctl is-active nginx" || sent.ExpectTargetsHash == "" {
 		t.Fatalf("retry submitted %+v", sent)
 	}
 	for _, want := range []string{
@@ -541,9 +541,9 @@ func TestRunCapability(t *testing.T) {
 		t.Fatalf("capability = %+v", got)
 	}
 	sent := fake.submits[0]
-	if sent.Run != nil || sent.Capability == nil || sent.Capability.Name != "service.status" || string(sent.Capability.Input) != `{"service":"nginx"}` ||
-		sent.Capability.TimeoutSeconds != 60 || sent.ExpectTargetsHash == "" {
-		t.Fatalf("submitted %+v capability %+v", sent, sent.Capability)
+	if sent.Concurrency != 0 || sent.Task.Name != "service.status" || string(sent.Task.Input) != `{"service":"nginx"}` ||
+		sent.Task.TimeoutSeconds != 60 || sent.ExpectTargetsHash == "" {
+		t.Fatalf("submitted %+v capability %+v", sent, sent.Task)
 	}
 	if !strings.Contains(got.stderr, "Command   --do service.status") {
 		t.Errorf("preview:\n%s", got.stderr)
@@ -551,12 +551,12 @@ func TestRunCapability(t *testing.T) {
 
 	fake = newRunFake(fleet("db", 2, 1)...)
 	runCLI(t, fake, runCfg{}, "run", "--on", "db-01", "--yes", "--do", "service.control", "--input-json", `{"service":"nginx.service","action":"restart","force":true}`, "--timeout", "30s")
-	if c := fake.submits[0].Capability; string(c.Input) != `{"service":"nginx.service","action":"restart","force":true}` || c.TimeoutSeconds != 30 {
+	if c := fake.submits[0].Task; string(c.Input) != `{"service":"nginx.service","action":"restart","force":true}` || c.TimeoutSeconds != 30 {
 		t.Fatalf("input-json = %+v", c)
 	}
 	fake = newRunFake(fleet("db", 2, 1)...)
 	runCLI(t, fake, runCfg{}, "run", "--on", "db-01", "--yes", "--do", "runtime.info")
-	if c := fake.submits[0].Capability; c.Input != nil {
+	if c := fake.submits[0].Task; c.Input != nil {
 		t.Fatalf("no inputs must send none: %s", c.Input)
 	}
 

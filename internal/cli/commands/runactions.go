@@ -85,7 +85,7 @@ func retryFailed(command *cobra.Command, f *cli.Factory, client api.Client, id s
 	// The command is read from the old run; the server shows it to operators
 	// and owners only.
 	original := op.Spec
-	if (original.Run == nil || len(original.Run.Argv) == 0) && (original.Capability == nil || original.Capability.Name == "") {
+	if run := original.Program(); (run == nil || len(run.Argv) == 0) && original.Capability() == nil {
 		return clierr.Detailed(clierr.ExitAuth, fmt.Errorf("the command of run %s is not shown to your role, so it cannot be run again", short),
 			"readers can see states and exit codes, not commands", "ask an operator or an owner to run it")
 	}
@@ -178,10 +178,9 @@ func nothingToRetry(command *cobra.Command, op *api.Operation, plan retryPlan) e
 // applyTo fills a request's program or capability from an old run, with the
 // flags the person gave this time on top.
 func (o runOptions) applyTo(request *runRequest, original api.OperationSpec, hosts int) error {
-	switch {
-	case original.Run != nil && len(original.Run.Argv) > 0:
-		spec := *original.Run
-		spec.Argv = slices.Clone(original.Run.Argv)
+	switch run := original.Program(); {
+	case run != nil && len(run.Argv) > 0:
+		spec := *run
 		spec.Retry = nil // --retry-failed never marks a run safe to repeat by itself.
 		if o.timeoutSet {
 			spec.TimeoutSeconds = o.timeoutSeconds
@@ -195,8 +194,8 @@ func (o runOptions) applyTo(request *runRequest, original api.OperationSpec, hos
 		spec.Concurrency = o.concurrencyFor(spec.Detach, hosts, spec.Concurrency)
 		request.run = &spec
 	default:
-		spec := *original.Capability
-		spec.Input = slices.Clone(original.Capability.Input)
+		spec := *original.Capability()
+		spec.Input = slices.Clone(spec.Input)
 		if o.timeoutSet {
 			spec.TimeoutSeconds = o.timeoutSeconds
 		}

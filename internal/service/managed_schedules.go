@@ -40,20 +40,20 @@ func (s *ManagedResourceService) checkSchedule(ctx context.Context, principal do
 	if spec.Targets == nil && expectTargetsHash != "" {
 		return fmt.Errorf("%w: expectTargetsHash requires targets", domain.ErrInvalidInput)
 	}
-	connectors := []resource.ConnectorKind{resource.ConnectorSSH}
-	if spec.Run != nil {
-		if err := domain.ValidateArgv(spec.Run.Argv); err != nil {
+	definition, err := spec.Task.Definition()
+	if err != nil {
+		return err
+	}
+	if definition.ExecutionPolicy {
+		if err := domain.ValidateArgv(spec.Task.Argv()); err != nil {
 			return err
 		}
-		if err := s.policy().Check(spec.Run.Argv); err != nil {
-			return err
-		}
-	} else {
-		connectors = capabilityConnectors(spec.Capability.Name)
+	}
+	if err := spec.Task.CheckPolicy(s.policy()); err != nil {
+		return err
 	}
 	ids := spec.HostIDs
 	if spec.Targets != nil {
-		var err error
 		if ids, err = s.ruleHosts(ctx, principal, *spec.Targets, expectTargetsHash); err != nil {
 			return err
 		}
@@ -62,28 +62,24 @@ func (s *ManagedResourceService) checkSchedule(ctx context.Context, principal do
 		}
 	}
 	// Only the schedule's stored confirmation counts, as at a firing.
-	targets, err := s.operationTargets(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal.WorkspaceID, ids, connectors...)
+	targets, err := s.operationTargets(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal.WorkspaceID, ids, definition.Connectors...)
 	if err != nil {
 		return err
 	}
-	// An Operation built and dropped applies the run and capability bounds.
-	operation := resource.OperationSpec{Targets: targets, Run: spec.Run, Capability: spec.Capability}
-	if spec.Run != nil {
-		_, err = resource.NewRunOperation(principal.WorkspaceID, actorOf(principal), operation, time.Now().UTC())
-		return err
-	}
-	capability := *spec.Capability
-	operation.Capability = &capability
-	_, err = resource.NewCapabilityOperation(principal.WorkspaceID, actorOf(principal), operation, time.Now().UTC())
+	// An Operation built and dropped applies the task bounds.
+	_, err = resource.NewOperation(principal.WorkspaceID, actorOf(principal),
+		resource.OperationSpec{Targets: targets, Task: spec.Task, Concurrency: spec.Concurrency, Retry: spec.Retry}, time.Now().UTC())
 	return err
 }
 
 // prepareSchedule applies the defaults a submission would.
 func prepareSchedule(spec *resource.ScheduleSpec) error {
-	if spec.Capability != nil && spec.Capability.TimeoutSeconds == 0 {
-		capability := *spec.Capability
-		capability.TimeoutSeconds = resource.DefaultCapabilityTimeoutSecs
-		spec.Capability = &capability
+	if spec.Task.Name != "" {
+		task, err := spec.Task.Normalized()
+		if err != nil {
+			return err
+		}
+		spec.Task = task
 	}
 	return spec.Normalize()
 }
@@ -264,20 +260,11 @@ func (s *ManagedResourceService) ListSchedules(ctx context.Context, principal do
 	return page, nil
 }
 
-// redactSchedule hides arguments and capability input from callers that cannot
-// execute runs, as for Operations (AUDIT S-04).
+// redactSchedule hides the task input from callers that cannot execute runs,
+// as for Operations (AUDIT S-04).
 func redactSchedule(principal domain.Principal, schedule *resource.Schedule) {
 	if principal.Role.Allows(domain.PermissionRunsExecute) {
 		return
 	}
-	if schedule.Spec.Run != nil {
-		run := *schedule.Spec.Run
-		run.Argv = nil
-		schedule.Spec.Run = &run
-	}
-	if schedule.Spec.Capability != nil {
-		capability := *schedule.Spec.Capability
-		capability.Input = nil
-		schedule.Spec.Capability = &capability
-	}
+	schedule.Spec.Task = schedule.Spec.Task.Redacted()
 }

@@ -36,8 +36,8 @@ func testOperationOutputExpiry(t *testing.T, f *fixture) {
 	exit := 3
 	// run creates an Operation whose target holds output; finishedAt nil leaves it running.
 	run := func(finishedAt *time.Time) resource.ID {
-		op, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
-			Targets: []resource.OperationTargetSpec{target}, Run: &resource.RunSpec{Argv: []string{"env"}, TimeoutSeconds: 30, Concurrency: 1}}, now)
+		op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
+			Targets: []resource.OperationTargetSpec{target}, Task: resource.ExecTask([]string{"env"}, false, 30), Concurrency: 1}, now)
 		if err != nil {
 			t.Fatal(err)
 		}

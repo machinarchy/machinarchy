@@ -137,43 +137,22 @@ type TargetSet struct {
 	Groups []string `json:"groups,omitempty" yaml:"groups,omitempty"`
 }
 
-type RunSpec struct {
-	Argv           []string `json:"argv" yaml:"argv"`
-	TimeoutSeconds int      `json:"timeoutSeconds" yaml:"timeoutSeconds"`
-	Concurrency    int      `json:"concurrency" yaml:"concurrency"`
-	// Detach runs the command under a supervisor on each host; the SSH
-	// session ends after the launch (timeouts up to 24 h).
-	Detach bool `json:"detach,omitempty" yaml:"detach,omitempty"`
-	// Retry says the program is safe to run again (ADR-072).
-	Retry *RetrySpec `json:"retry,omitempty" yaml:"retry,omitempty"`
-}
-
 // RetrySpec bounds the attempts on each host of an attached run.
 type RetrySpec struct {
 	MaxAttempts    int `json:"maxAttempts" yaml:"maxAttempts"`
 	BackoffSeconds int `json:"backoffSeconds" yaml:"backoffSeconds"`
 }
 
-// OperationInput submits a run on a rule, bound to a previewed target set.
+// OperationInput submits a task on a rule, bound to a previewed target set.
 type OperationInput struct {
 	Targets           TargetRule `json:"targets"`
 	ExpectTargetsHash string     `json:"expectTargetsHash,omitempty"`
-	// Run (a program over SSH) and Capability (an agent capability) are
-	// exclusive.
-	Run        *RunSpec        `json:"run,omitempty"`
-	Capability *CapabilitySpec `json:"capability,omitempty"`
+	Work
 	// ConfirmEnvironment lists the protected environments the user confirmed
 	// (set by the client); the server refuses a run that misses one.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
 	// IdempotencyKey is sent as a header (ADR-072); empty sends none.
 	IdempotencyKey string `json:"-"`
-}
-
-// CapabilitySpec is an agent capability call (ADR-057).
-type CapabilitySpec struct {
-	Name           string          `json:"name" yaml:"name"`
-	Input          json.RawMessage `json:"input,omitempty" yaml:"input,omitempty"`
-	TimeoutSeconds int             `json:"timeoutSeconds" yaml:"timeoutSeconds"`
 }
 
 type Operation struct {
@@ -186,8 +165,7 @@ type Operation struct {
 }
 
 type OperationSpec struct {
-	Run        *RunSpec        `json:"run,omitempty" yaml:"run,omitempty"`
-	Capability *CapabilitySpec `json:"capability,omitempty" yaml:"capability,omitempty"`
+	Work `yaml:",inline"`
 }
 
 // OperationApproval is the approval record of a run that needed one.
@@ -257,6 +235,7 @@ type TargetResult struct {
 // OperationSummary is the list view of an Operation (no argv or output).
 type OperationSummary struct {
 	ID              string         `json:"id" yaml:"id"`
+	Task            string         `json:"task" yaml:"task"`
 	State           string         `json:"state" yaml:"state"`
 	CancelRequested bool           `json:"cancelRequested,omitempty" yaml:"cancelRequested,omitempty"`
 	CreatedAt       time.Time      `json:"createdAt" yaml:"createdAt"`

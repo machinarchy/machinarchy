@@ -193,11 +193,11 @@ func commandText(argv []string) string {
 
 // specText is what a run did, for a list: the program or the capability.
 func specText(spec api.OperationSpec) string {
-	switch {
-	case spec.Run != nil && len(spec.Run.Argv) > 0:
-		return commandText(spec.Run.Argv)
-	case spec.Capability != nil && spec.Capability.Name != "":
-		return "--do " + sanitize.Line(spec.Capability.Name)
+	if run := spec.Program(); run != nil && len(run.Argv) > 0 {
+		return commandText(run.Argv)
+	}
+	if capability := spec.Capability(); capability != nil {
+		return "--do " + sanitize.Line(capability.Name)
 	}
 
 	return ""
@@ -205,11 +205,8 @@ func specText(spec api.OperationSpec) string {
 
 // timeoutLabel is the per-host limit of a run, for "timed out after 60 s".
 func timeoutLabel(spec api.OperationSpec) string {
-	switch {
-	case spec.Run != nil && spec.Run.TimeoutSeconds > 0:
-		return humanSeconds(spec.Run.TimeoutSeconds)
-	case spec.Capability != nil && spec.Capability.TimeoutSeconds > 0:
-		return humanSeconds(spec.Capability.TimeoutSeconds)
+	if spec.Task.TimeoutSeconds > 0 {
+		return humanSeconds(spec.Task.TimeoutSeconds)
 	}
 
 	return ""

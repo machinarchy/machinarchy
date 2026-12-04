@@ -27,7 +27,7 @@ func (w *Worker) resultPackages(ctx context.Context, c resource.AgentCommand, re
 	if err != nil {
 		return nil, fmt.Errorf("read the Operation of a packages result: %w", err)
 	}
-	if op.Spec.Capability == nil || op.Spec.Capability.Name != agentv1.CapabilitySystemPackages {
+	if op.Spec.Task.Name != agentv1.CapabilitySystemPackages {
 		return nil, nil
 	}
 	packages, err := decodeHostPackages(c, result.Output)

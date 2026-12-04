@@ -204,9 +204,9 @@ func testResourceOperation(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	hostID := host.Metadata.ID
-	op, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
+	op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
 		Targets: []resource.OperationTargetSpec{{HostID: hostID, HostGeneration: host.Metadata.Generation, DisplayName: "target", AccessProfileID: profile.ID, AccessProfileRevision: profileRevision.Revision}},
-		Run:     &resource.RunSpec{Argv: []string{"/usr/bin/printf", "hello"}, TimeoutSeconds: 30, Concurrency: 1},
+		Task:    resource.ExecTask([]string{"/usr/bin/printf", "hello"}, false, 30), Concurrency: 1,
 	}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -222,7 +222,7 @@ func testResourceOperation(t *testing.T, f *fixture) {
 		t.Fatal("Operation spec was persisted without encryption")
 	}
 	loaded, err := f.stores.Operations.GetOperation(ctx, workspaceID, op.ID)
-	if err != nil || loaded.Spec.Run.Argv[0] != "/usr/bin/printf" {
+	if err != nil || loaded.Spec.Task.Argv()[0] != "/usr/bin/printf" {
 		t.Fatalf("GetOperation = %+v, %v", loaded, err)
 	}
 	if err := loaded.Start(now.Add(time.Second)); err != nil {
@@ -497,8 +497,8 @@ func testOperationTargetWrites(t *testing.T, f *fixture) {
 		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 			DisplayName: host.Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: profileRevision.Revision})
 	}
-	op, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
-		Targets: targets, Run: &resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: 30, Concurrency: 1}}, now)
+	op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
+		Targets: targets, Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 1}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -666,10 +666,10 @@ func testResourceListing(t *testing.T, f *fixture) {
 	// Operations: newest first, cursor pages, host filter and target counts.
 	var ops []*resource.Operation
 	for i := range 3 {
-		op, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
+		op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{
 			Targets: []resource.OperationTargetSpec{{HostID: hosts[i].Metadata.ID, HostGeneration: hosts[i].Metadata.Generation,
 				DisplayName: hosts[i].Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: revision.Revision}},
-			Run: &resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: 30, Concurrency: 1}}, now.Add(time.Duration(i)*time.Second))
+			Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 1}, now.Add(time.Duration(i)*time.Second))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -799,8 +799,8 @@ func testDetachedTargets(t *testing.T, f *fixture) {
 		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 			DisplayName: host.Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: profileRevision.Revision})
 	}
-	op, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{Targets: targets,
-		Run: &resource.RunSpec{Argv: []string{"sleep", "3600"}, TimeoutSeconds: 7200, Concurrency: 2, Detach: true}}, now)
+	op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{Targets: targets,
+		Task: resource.ExecTask([]string{"sleep", "3600"}, true, 7200), Concurrency: 2}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -919,8 +919,8 @@ func testOperationReadConsistency(t *testing.T, f *fixture) {
 			DisplayName: host.Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: revision.Revision})
 	}
 	for round := range 40 {
-		op, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{Targets: targets,
-			Run: &resource.RunSpec{Argv: []string{"true"}, TimeoutSeconds: 30, Concurrency: 3}}, now)
+		op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, resource.OperationSpec{Targets: targets,
+			Task: resource.ExecTask([]string{"true"}, false, 30), Concurrency: 3}, now)
 		if err != nil {
 			t.Fatal(err)
 		}

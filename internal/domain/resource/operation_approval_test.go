@@ -9,8 +9,8 @@ import (
 func approvalOperation(t *testing.T) *Operation {
 	t.Helper()
 	host, _ := NewResourceID()
-	op, err := NewRunOperation(1, ActorRef{UserID: 7}, OperationSpec{Targets: []OperationTargetSpec{{HostID: host, HostGeneration: 1, DisplayName: "web-1"}},
-		Run: &RunSpec{Argv: []string{"reboot"}, TimeoutSeconds: 30, Concurrency: 1}}, time.Now())
+	op, err := NewOperation(1, ActorRef{UserID: 7}, OperationSpec{Targets: []OperationTargetSpec{{HostID: host, HostGeneration: 1, DisplayName: "web-1"}},
+		Task: ExecTask([]string{"reboot"}, false, 30), Concurrency: 1}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

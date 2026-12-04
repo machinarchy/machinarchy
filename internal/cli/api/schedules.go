@@ -32,16 +32,15 @@ type ScheduleTimetable struct {
 	StartingDeadlineSeconds int    `json:"startingDeadlineSeconds,omitempty" yaml:"startingDeadlineSeconds,omitempty"`
 }
 
-// ScheduleSpec is the definition a caller writes: run or capability, and
-// hostIds or targets.
+// ScheduleSpec is the definition a caller writes: a task, and hostIds or
+// targets.
 type ScheduleSpec struct {
 	Description string            `json:"description,omitempty" yaml:"description,omitempty"`
 	Timetable   ScheduleTimetable `json:"timetable" yaml:"timetable"`
-	Run         *RunSpec          `json:"run,omitempty" yaml:"run,omitempty"`
-	Capability  *CapabilitySpec   `json:"capability,omitempty" yaml:"capability,omitempty"`
-	HostIDs     []string          `json:"hostIds,omitempty" yaml:"hostIds,omitempty"`
-	Targets     *TargetRule       `json:"targets,omitempty" yaml:"targets,omitempty"`
-	MaxTargets  int               `json:"maxTargets,omitempty" yaml:"maxTargets,omitempty"`
+	Work        `yaml:",inline"`
+	HostIDs     []string    `json:"hostIds,omitempty" yaml:"hostIds,omitempty"`
+	Targets     *TargetRule `json:"targets,omitempty" yaml:"targets,omitempty"`
+	MaxTargets  int         `json:"maxTargets,omitempty" yaml:"maxTargets,omitempty"`
 	// ConfirmEnvironment is the standing confirmation of protected
 	// environments; the client sends what the user confirmed.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty" yaml:"confirmEnvironment,omitempty"`

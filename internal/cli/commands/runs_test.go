@@ -70,9 +70,9 @@ func TestRunPartialFailure(t *testing.T) {
 
 	// The run is bound to the previewed hosts.
 	sent := fake.submits[0]
-	if sent.ExpectTargetsHash == "" || sent.Targets.Selector != "tier=web" || strings.Join(sent.Run.Argv, " ") != "systemctl is-active nginx" ||
-		sent.Run.Detach || sent.Run.Concurrency != 5 || sent.Run.TimeoutSeconds != 60 {
-		t.Fatalf("submitted %+v run %+v", sent, sent.Run)
+	if sent.ExpectTargetsHash == "" || sent.Targets.Selector != "tier=web" || strings.Join(sent.Program().Argv, " ") != "systemctl is-active nginx" ||
+		sent.Program().Detach || sent.Program().Concurrency != 5 || sent.Program().TimeoutSeconds != 60 {
+		t.Fatalf("submitted %+v run %+v", sent, sent.Program())
 	}
 }
 
@@ -353,15 +353,15 @@ func TestRunDetachedAndLong(t *testing.T) {
 
 			continue
 		}
-		if run := fake.submits[0].Run; !run.Detach {
+		if run := fake.submits[0].Program(); !run.Detach {
 			t.Errorf("%s: submitted attached: %+v", name, run)
 		}
 	}
 
 	fake := newRunFake(fleet("web", 3, 1)...)
 	got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--timeout", "20m", "--", "backup.sh")
-	if !strings.Contains(got.stdout, "This run is long, so it runs detached") || fake.submits[0].Run.Concurrency != 3 || fake.submits[0].Run.TimeoutSeconds != 1200 {
-		t.Fatalf("long run = %+v %+v", got, fake.submits[0].Run)
+	if !strings.Contains(got.stdout, "This run is long, so it runs detached") || fake.submits[0].Concurrency != 3 || fake.submits[0].Task.TimeoutSeconds != 1200 {
+		t.Fatalf("long run = %+v %+v", got, fake.submits[0].Program())
 	}
 
 	for _, args := range [][]string{

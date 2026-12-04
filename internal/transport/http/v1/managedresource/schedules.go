@@ -15,8 +15,9 @@ import (
 type scheduleDefinition struct {
 	Description string                     `json:"description,omitempty"`
 	Timetable   resource.ScheduleTimetable `json:"timetable"`
-	Run         *resource.RunSpec          `json:"run,omitempty"`
-	Capability  *resource.CapabilitySpec   `json:"capability,omitempty"`
+	Task        resource.TaskSpec          `json:"task"`
+	Concurrency int                        `json:"concurrency,omitempty"`
+	Retry       *resource.RetrySpec        `json:"retry,omitempty"`
 	HostIDs     []resource.ID              `json:"hostIds,omitempty"`
 	Targets     *domain.TargetRule         `json:"targets,omitempty"`
 	MaxTargets  int                        `json:"maxTargets,omitempty"`
@@ -26,7 +27,7 @@ type scheduleDefinition struct {
 }
 
 func (d scheduleDefinition) spec() resource.ScheduleSpec {
-	return resource.ScheduleSpec{Description: d.Description, Timetable: d.Timetable, Run: d.Run, Capability: d.Capability,
+	return resource.ScheduleSpec{Description: d.Description, Timetable: d.Timetable, Task: d.Task, Concurrency: d.Concurrency, Retry: d.Retry,
 		HostIDs: d.HostIDs, Targets: d.Targets, MaxTargets: d.MaxTargets, ConfirmEnvironment: d.ConfirmEnvironment}
 }
 
@@ -51,7 +52,7 @@ type scheduleDisableRequest struct {
 }
 
 // @Summary List schedules
-// @Description Arguments and capability input are hidden without runs:execute.
+// @Description The task input is hidden without runs:execute.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth
@@ -70,7 +71,7 @@ func (h *Handler) ListSchedules(c echo.Context) error {
 }
 
 // @Summary Create a schedule
-// @Description A timetable for a run or capability (ADR-073), stored enabled; it runs as the caller. A rule needs maxTargets, and confirmEnvironment must name every protected environment the targets are in.
+// @Description A timetable for a task (ADR-073, ADR-081), stored enabled; it runs as the caller. A rule needs maxTargets, and confirmEnvironment must name every protected environment the targets are in.
 // @Tags Managed
 // @Produce json
 // @Accept json
@@ -85,7 +86,7 @@ func (h *Handler) ListSchedules(c echo.Context) error {
 // @Router /api/v1/managed/schedules [post]
 func (h *Handler) CreateSchedule(c echo.Context) error {
 	var request scheduleRequest
-	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
+	return call(c, http.StatusCreated, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
 		return h.service.CreateSchedule(ctx, p, request.Name, request.spec(), request.ExpectTargetsHash)
 	})
 }
@@ -125,7 +126,7 @@ func (h *Handler) GetSchedule(c echo.Context) error {
 func (h *Handler) UpdateSchedule(c echo.Context) error {
 	var id resource.ID
 	var request scheduleUpdateRequest
-	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
+	return call(c, http.StatusOK, all(pathID(c, &id), bindStrict(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
 		return h.service.UpdateSchedule(ctx, p, id, request.ExpectedRevision, request.spec(), request.ExpectTargetsHash)
 	})
 }

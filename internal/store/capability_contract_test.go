@@ -118,8 +118,8 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 			DisplayName: host.Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: revision.Revision})
 	}
-	op, err := resource.NewCapabilityOperation(ws, resource.ActorRef{UserID: owner.ID}, resource.OperationSpec{Targets: targets,
-		Capability: &resource.CapabilitySpec{Name: "service.status", Input: json.RawMessage(`{"service":"nginx.service"}`), TimeoutSeconds: 30}}, now)
+	op, err := resource.NewOperation(ws, resource.ActorRef{UserID: owner.ID}, resource.OperationSpec{Targets: targets,
+		Task: resource.TaskSpec{Name: "service.status", Input: json.RawMessage(`{"service":"nginx.service"}`), TimeoutSeconds: 30}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +147,7 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 		t.Fatal("a target was dispatched twice")
 	}
 	stored, err := f.stores.Operations.GetOperation(ctx, ws, op.ID)
-	if err != nil || stored.Kind != resource.OperationKindCapability || stored.Spec.Capability == nil ||
-		stored.Spec.Capability.Name != "service.status" || string(stored.Spec.Capability.Input) != `{"service":"nginx.service"}` ||
+	if err != nil || stored.Spec.Task.Name != "service.status" || string(stored.Spec.Task.Input) != `{"service":"nginx.service"}` ||
 		stored.Status.Targets[0].State != resource.TargetRunning || stored.Status.Targets[1].State != resource.TargetPending {
 		t.Fatalf("stored capability Operation = %+v, %v", stored, err)
 	}
@@ -306,8 +305,8 @@ func testBindingEpoch(t *testing.T, f *fixture, capabilities resource.Capability
 		if err != nil {
 			t.Fatal(err)
 		}
-		next, err := resource.NewCapabilityOperation(base.WorkspaceID, op.CreatedBy, resource.OperationSpec{
-			Targets: []resource.OperationTargetSpec{op.Spec.Targets[1]}, Capability: op.Spec.Capability}, time.Now())
+		next, err := resource.NewOperation(base.WorkspaceID, op.CreatedBy, resource.OperationSpec{
+			Targets: []resource.OperationTargetSpec{op.Spec.Targets[1]}, Task: op.Spec.Task}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

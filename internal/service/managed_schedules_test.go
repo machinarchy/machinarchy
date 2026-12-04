@@ -12,7 +12,7 @@ import (
 
 func scheduleSpec(argv []string, hosts ...resource.ID) resource.ScheduleSpec {
 	return resource.ScheduleSpec{Timetable: resource.ScheduleTimetable{Cron: "0 3 * * *"},
-		Run: &resource.RunSpec{Argv: argv, TimeoutSeconds: 30, Concurrency: 1}, HostIDs: hosts}
+		Task: resource.ExecTask(argv, false, 30), Concurrency: 1, HostIDs: hosts}
 }
 
 func TestSchedulePermissionsAndPrincipal(t *testing.T) {
@@ -52,14 +52,14 @@ func TestSchedulePermissionsAndPrincipal(t *testing.T) {
 	}
 
 	read, err := s.GetSchedule(ctx, f.reader, "nightly")
-	if err != nil || read.Spec.Run.Argv != nil {
+	if err != nil || read.Spec.Task.Argv() != nil {
 		t.Fatalf("reader get = %+v, %v; arguments must be hidden", read, err)
 	}
 	page, err := s.ListSchedules(ctx, f.reader, "", 10)
-	if err != nil || len(page.Items) != 1 || page.Items[0].Spec.Run.Argv != nil {
+	if err != nil || len(page.Items) != 1 || page.Items[0].Spec.Task.Argv() != nil {
 		t.Fatalf("reader list = %+v, %v", page, err)
 	}
-	if full, err := s.GetSchedule(ctx, f.operator, "nightly"); err != nil || len(full.Spec.Run.Argv) != 2 {
+	if full, err := s.GetSchedule(ctx, f.operator, "nightly"); err != nil || len(full.Spec.Task.Argv()) != 2 {
 		t.Fatalf("operator get = %+v, %v", full, err)
 	}
 
@@ -140,13 +140,13 @@ func TestScheduleDefinitionIsChecked(t *testing.T) {
 	}
 	refused("unknown host", scheduleSpec([]string{"uptime"}, unknown), "", resource.ErrHostNotFound)
 	slow := scheduleSpec([]string{"uptime"}, ids...)
-	slow.Run.TimeoutSeconds = 0
+	slow.Task.TimeoutSeconds = 0
 	refused("run bounds", slow, "", resource.ErrInvalidResource)
 	never := scheduleSpec([]string{"uptime"}, ids...)
 	never.Timetable.Cron = "0 0 30 2 *"
 	refused("never occurs", never, "", domain.ErrInvalidInput)
 	capability := scheduleSpec(nil, ids...)
-	capability.Run, capability.Capability = nil, &resource.CapabilitySpec{Name: "service.status"}
+	capability.Task, capability.Concurrency = resource.TaskSpec{Name: "service.status"}, 0
 	refused("capability on SSH hosts", capability, "", domain.ErrInvalidInput)
 
 	f.execution.Store(&domain.ExecutionPolicy{})
@@ -217,9 +217,9 @@ func TestScheduleCapabilityRoundTrip(t *testing.T) {
 	s := f.service
 	ids := approvalHosts(t, f, 1)
 	spec := scheduleSpec(nil, ids...)
-	spec.Run, spec.Capability = nil, &resource.CapabilitySpec{Name: "system.facts"}
+	spec.Task, spec.Concurrency = resource.TaskSpec{Name: "system.facts"}, 0
 	created, err := s.CreateSchedule(ctx, f.owner, "facts", spec, "")
-	if err != nil || created.Spec.Capability.TimeoutSeconds != resource.DefaultCapabilityTimeoutSecs {
+	if err != nil || created.Spec.Task.TimeoutSeconds != resource.DefaultTaskTimeoutSeconds {
 		t.Fatalf("create = %+v, %v", created, err)
 	}
 	if _, err := s.DisableSchedule(ctx, f.owner, created.ID, 1); err != nil {

@@ -12,34 +12,36 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-// SubmitRequest is what an idempotency key stands for: the run or capability
-// and the Hosts as the caller named them. The previewed targets hash and
-// environment confirmations are not part of it (ADR-072 §1).
+// SubmitRequest is what an idempotency key stands for: the task, how it is
+// scheduled and the Hosts as the caller named them. The previewed targets hash
+// and environment confirmations are not part of it (ADR-072 §1).
 type SubmitRequest struct {
-	HostIDs    []resource.ID            `json:"hostIds,omitempty"`
-	Targets    *domain.TargetRule       `json:"targets,omitempty"`
-	Run        *resource.RunSpec        `json:"run,omitempty"`
-	Capability *resource.CapabilitySpec `json:"capability,omitempty"`
+	HostIDs []resource.ID      `json:"hostIds,omitempty"`
+	Targets *domain.TargetRule `json:"targets,omitempty"`
+	TaskRequest
 }
 
 func (r SubmitRequest) fingerprint() ([]byte, error) {
 	r.HostIDs = slices.Clone(r.HostIDs)
 	slices.Sort(r.HostIDs)
-	if r.Capability != nil && len(r.Capability.Input) > 0 {
+	// A default left out and given are the same request; a task that cannot be
+	// normalized is refused by the submission itself.
+	if task, err := r.Task.Normalized(); err == nil {
+		r.Task = task
+	}
+	if len(r.Task.Input) > 0 {
 		// Re-encode so that spacing and member order do not matter.
-		decoder := json.NewDecoder(bytes.NewReader(r.Capability.Input))
+		decoder := json.NewDecoder(bytes.NewReader(r.Task.Input))
 		decoder.UseNumber()
 		var input any
 		if err := decoder.Decode(&input); err != nil {
-			return nil, fmt.Errorf("%w: capability input is not JSON", domain.ErrInvalidInput)
+			return nil, fmt.Errorf("%w: task input is not JSON", domain.ErrInvalidInput)
 		}
 		encoded, err := json.Marshal(input)
 		if err != nil {
-			return nil, fmt.Errorf("encode capability input: %w", err)
+			return nil, fmt.Errorf("encode task input: %w", err)
 		}
-		capability := *r.Capability
-		capability.Input = encoded
-		r.Capability = &capability
+		r.Task.Input = encoded
 	}
 	return json.Marshal(r)
 }

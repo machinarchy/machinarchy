@@ -84,10 +84,10 @@ func testHostsDueForFacts(t *testing.T, f *fixture) {
 	operation := func(name string, actor resource.ActorRef, createdAt time.Time, finished bool, capability ...string) {
 		t.Helper()
 		host := hosts[name]
-		op, err := resource.NewCapabilityOperation(ws, actor, resource.OperationSpec{
+		op, err := resource.NewOperation(ws, actor, resource.OperationSpec{
 			Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 				DisplayName: host.Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: revision.Revision}},
-			Capability: &resource.CapabilitySpec{Name: append(capability, "system.facts")[0], TimeoutSeconds: 30}}, createdAt)
+			Task: resource.TaskSpec{Name: append(capability, "system.facts")[0], TimeoutSeconds: 30}}, createdAt)
 		if err != nil {
 			t.Fatal(err)
 		}

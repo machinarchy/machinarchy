@@ -18,7 +18,7 @@ func TestSubmitRequestFingerprint(t *testing.T) {
 		return out
 	}
 	capability := func(input string) SubmitRequest {
-		return SubmitRequest{HostIDs: []resource.ID{"b", "a"}, Capability: &resource.CapabilitySpec{Name: "service.status", Input: json.RawMessage(input)}}
+		return SubmitRequest{HostIDs: []resource.ID{"b", "a"}, Task: resource.TaskSpec{Name: "service.status", Input: json.RawMessage(input)}}
 	}
 	first := capability(`{"service":"nginx","n":12345678901234567890}`)
 	if !bytes.Equal(of(first), of(capability(`{ "n": 12345678901234567890, "service": "nginx" }`))) {

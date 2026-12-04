@@ -85,8 +85,8 @@ func (e *env) submitRetry(retry *resource.RetrySpec, timeout int, deadline *time
 		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 			DisplayName: name, AccessProfileID: e.profile.ID, AccessProfileRevision: e.rev.Revision})
 	}
-	op, err := resource.NewRunOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets, Deadline: deadline,
-		Run: &resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: timeout, Concurrency: 20, Retry: retry}}, time.Now())
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets, Deadline: deadline,
+		Task: resource.ExecTask([]string{"uptime"}, false, timeout), Concurrency: 20, Retry: retry}, time.Now())
 	if err != nil {
 		e.t.Fatal(err)
 	}

@@ -641,12 +641,12 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 		return err
 	}
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operations (
-		id, workspace_id, kind, state, revision, actor_user_id, actor_token_id, spec_encrypted,
-		cancel_asked, conditions, created_at, started_at, finished_at, capability, idempotency_key, request_sealed, schedule_id, scheduled_for, owner_kind, owner_id
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
-		string(operation.Kind), string(operation.Status.State), operation.Revision, operation.CreatedBy.UserID,
+		id, workspace_id, task_name, state, revision, actor_user_id, actor_token_id, spec_encrypted,
+		cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, request_sealed, schedule_id, scheduled_for, owner_kind, owner_id
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
+		operation.Spec.Task.Name, string(operation.Status.State), operation.Revision, operation.CreatedBy.UserID,
 		operation.CreatedBy.APITokenID, sealed.spec, s.dialect.Bool(operation.Status.CancelAsked),
-		sealed.conditions, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt), capabilityName(operation),
+		sealed.conditions, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt),
 		operation.IdempotencyKey, sealed.request, string(operation.ScheduleID), scheduledForText(operation.ScheduledFor),
 		operation.OwnerKind, string(operation.OwnerID))
 	if err != nil {
@@ -671,7 +671,7 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 			return fmt.Errorf("insert Operation target: %w", err)
 		}
 	}
-	details := map[string]string{"kind": string(operation.Kind)}
+	details := map[string]string{"task": operation.Spec.Task.Name}
 	if operation.Status.State == resource.OperationPendingApproval {
 		if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operation_approvals (operation_id, expires_at) VALUES (?, ?)`),
 			string(operation.ID), sqlx.Time(operation.Status.Approval.ExpiresAt)); err != nil {
@@ -919,14 +919,14 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	}
 	defer sqlx.Rollback(tx, s.logger, "Operation read")
 	var operation resource.Operation
-	var kind, state, encrypted, conditionsText string
+	var state, encrypted, conditionsText string
 	var cancelAsked bool
 	var created, scheduledFor string
 	var started, finished sql.NullString
-	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, kind, state, revision,
+	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, state, revision,
 		actor_user_id, actor_token_id, spec_encrypted, cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, schedule_id, scheduled_for, owner_kind, owner_id
 		FROM operations WHERE workspace_id = ? AND id = ?`), workspaceID, string(id)).Scan(
-		&operation.ID, &operation.WorkspaceID, &kind, &state, &operation.Revision,
+		&operation.ID, &operation.WorkspaceID, &state, &operation.Revision,
 		&operation.CreatedBy.UserID, &operation.CreatedBy.APITokenID, &encrypted, &cancelAsked, &conditionsText,
 		&created, &started, &finished, &operation.IdempotencyKey, &operation.ScheduleID, &scheduledFor,
 		&operation.OwnerKind, &operation.OwnerID)
@@ -949,7 +949,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	if err := decodeJSON(conditionsText, &operation.Status.Conditions); err != nil {
 		return nil, err
 	}
-	operation.Kind, operation.Status.State, operation.Status.CancelAsked = resource.OperationKind(kind), resource.OperationState(state), cancelAsked
+	operation.Status.State, operation.Status.CancelAsked = resource.OperationState(state), cancelAsked
 	if operation.Status.Approval, err = s.readApproval(ctx, tx, operation.ID); err != nil {
 		return nil, err
 	}
@@ -1212,14 +1212,6 @@ func labelConditions(workspaceID int, constraints []domain.LabelConstraint) (str
 		args = append(args, subArgs...)
 	}
 	return sql.String(), args
-}
-
-// capabilityName is the operations.capability column of an Operation.
-func capabilityName(operation *resource.Operation) string {
-	if operation.Spec.Capability == nil {
-		return ""
-	}
-	return operation.Spec.Capability.Name
 }
 
 func placeholders(n int) string {

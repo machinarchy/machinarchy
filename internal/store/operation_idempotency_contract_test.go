@@ -33,10 +33,10 @@ func testOperationIdempotencyKeys(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	operation := func(user int, key string) *resource.Operation {
-		op, err := resource.NewRunOperation(workspaceID, resource.ActorRef{UserID: user}, resource.OperationSpec{
+		op, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: user}, resource.OperationSpec{
 			Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation, DisplayName: "keys-host",
 				AccessProfileID: profile.ID, AccessProfileRevision: revision.Revision}},
-			Run: &resource.RunSpec{Argv: []string{"uptime"}, TimeoutSeconds: 30, Concurrency: 1}}, now)
+			Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 1}, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -116,7 +116,7 @@ func testOperationIdempotencyKeys(t *testing.T, f *fixture) {
 func testOperationAttempts(t *testing.T, f *fixture, op *resource.Operation) {
 	t.Helper()
 	ctx := context.Background()
-	op.Spec.Run.Retry = &resource.RetrySpec{MaxAttempts: 3, BackoffSeconds: 1}
+	op.Spec.Retry = &resource.RetrySpec{MaxAttempts: 3, BackoffSeconds: 1}
 	if err := f.stores.Operations.CreateOperation(ctx, op); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func testOperationAttempts(t *testing.T, f *fixture, op *resource.Operation) {
 		t.Fatalf("unbounded attempts = %v", err)
 	}
 	loaded, err := f.stores.Operations.GetOperation(ctx, op.WorkspaceID, op.ID)
-	if err != nil || loaded.Status.Targets[0].Attempts != 2 || loaded.Spec.Run.Retry == nil || *loaded.Spec.Run.Retry != *op.Spec.Run.Retry {
+	if err != nil || loaded.Status.Targets[0].Attempts != 2 || loaded.Spec.Retry == nil || *loaded.Spec.Retry != *op.Spec.Retry {
 		t.Fatalf("loaded = %+v, %v", loaded, err)
 	}
 	revision = loaded.Revision

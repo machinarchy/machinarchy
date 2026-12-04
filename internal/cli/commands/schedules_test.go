@@ -13,12 +13,12 @@ import (
 const (
 	nightlySchedule = `{"id":"s1","name":"nightly","spec":{"description":"nigh\u001b[31mtly",` +
 		`"timetable":{"cron":"0 3 * * *","timeZone":"UTC","startingDeadlineSeconds":300},` +
-		`"run":{"argv":["/opt/backup.sh"],"timeoutSeconds":60,"concurrency":5,"retry":{"maxAttempts":3,"backoffSeconds":5}},` +
+		`"task":{"name":"exec.run","input":{"argv":["/opt/backup.sh"]},"timeoutSeconds":60},"concurrency":5,"retry":{"maxAttempts":3,"backoffSeconds":5},` +
 		`"targets":{"selector":"tier=web"},"maxTargets":5},"enabled":true,"runsAs":{"userId":7,"apiTokenId":9},` +
 		`"status":{"nextFireAt":"2026-12-04T03:00:00Z","lastFiring":{"scheduledFor":"2026-12-03T03:00:00Z","outcome":"refused","reason":"too_many\u001b[2J_targets"}},` +
 		`"revision":4,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T10:00:00Z"}`
 	pinnedSchedule = `{"id":"s2","name":"pinned","spec":{"timetable":{"cron":"*/15 * * * *","timeZone":"UTC"},` +
-		`"run":{"argv":null,"timeoutSeconds":60,"concurrency":1},"hostIds":["h1"]},"enabled":false,"runsAs":{"userId":7},` +
+		`"task":{"name":"exec.run","input":{},"timeoutSeconds":60},"concurrency":1,"hostIds":["h1"]},"enabled":false,"runsAs":{"userId":7},` +
 		`"status":{"suspendedReason":"access_lost"},"revision":2,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-01T10:00:00Z"}`
 )
 
@@ -94,8 +94,9 @@ func scheduleCLI(t *testing.T, server *apiServer, args ...string) result {
 type createBody struct {
 	Name               string         `json:"name"`
 	Timetable          map[string]any `json:"timetable"`
-	Run                map[string]any `json:"run"`
-	Capability         map[string]any `json:"capability"`
+	Task               map[string]any `json:"task"`
+	Concurrency        float64        `json:"concurrency"`
+	Retry              map[string]any `json:"retry"`
 	HostIDs            []string       `json:"hostIds"`
 	Targets            map[string]any `json:"targets"`
 	MaxTargets         int            `json:"maxTargets"`
@@ -153,7 +154,7 @@ func TestScheduleCreate(t *testing.T) {
 	}
 	sent := sentCreate(t, server)
 	if sent.Name != "nightly" || sent.Targets["selector"] != "environment=staging,tier=web" || sent.MaxTargets != 5 || sent.ExpectTargetsHash != "abc" ||
-		sent.HostIDs != nil || sent.ConfirmEnvironment != nil || sent.Run["timeoutSeconds"] != 60.0 || sent.Run["concurrency"] != 5.0 || sent.Run["retry"] != nil {
+		sent.HostIDs != nil || sent.ConfirmEnvironment != nil || sent.Task["name"] != "exec.run" || sent.Task["timeoutSeconds"] != 60.0 || sent.Concurrency != 5 || sent.Retry != nil {
 		t.Fatalf("sent %+v", sent)
 	}
 	if !strings.Contains(got.stderr, "at most 5 hosts") || !strings.Contains(got.stderr, "API token") || !strings.Contains(got.stdout, "Next run: 2026-12-04 03:00 UTC") {
@@ -166,7 +167,7 @@ func TestScheduleCreate(t *testing.T) {
 	if got.code != 0 {
 		t.Fatalf("create names = %+v", got)
 	}
-	if sent = sentCreate(t, server); !slices.Equal(sent.HostIDs, []string{"h1"}) || sent.Targets != nil || sent.ExpectTargetsHash != "" || sent.Capability["name"] != "system.facts" || sent.Run != nil {
+	if sent = sentCreate(t, server); !slices.Equal(sent.HostIDs, []string{"h1"}) || sent.Targets != nil || sent.ExpectTargetsHash != "" || sent.Task["name"] != "system.facts" || sent.Concurrency != 0 {
 		t.Fatalf("sent %+v", sent)
 	}
 

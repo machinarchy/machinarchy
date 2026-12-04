@@ -54,8 +54,12 @@ func hostToken(t *testing.T, client *api, hostID, hostname string) string {
 }
 
 type operationView struct {
-	ID     string `json:"id"`
-	Kind   string `json:"kind"`
+	ID   string `json:"id"`
+	Spec struct {
+		Task struct {
+			Name string `json:"name"`
+		} `json:"task"`
+	} `json:"spec"`
 	Status struct {
 		State   string `json:"state"`
 		Targets []struct {
@@ -88,7 +92,7 @@ func submitCapability(t *testing.T, client *api, capability string, hostIDs ...s
 	t.Helper()
 	var op operationView
 	if status := client.do(t, http.MethodPost, "/api/v1/managed/operations", map[string]any{"hostIds": hostIDs,
-		"capability": map[string]any{"name": capability, "timeoutSeconds": 20}}, &op); status != http.StatusAccepted || op.Kind != "Capability" {
+		"task": map[string]any{"name": capability, "timeoutSeconds": 20}}, &op); status != http.StatusAccepted || op.Spec.Task.Name != capability {
 		t.Fatalf("submit %s: %d %+v", capability, status, op)
 	}
 	return op.ID

@@ -133,7 +133,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 		return e == nil && condition(current, "Ready") == resource.ConditionTrue
 	})
 
-	op, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, resource.RunSpec{Argv: []string{"printf", "phase-h"}, TimeoutSeconds: 20, Concurrency: 1})
+	op, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, service.TaskRequest{Task: resource.ExecTask([]string{"printf", "phase-h"}, false, 20), Concurrency: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +164,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if completed.Status.State != resource.OperationSucceeded || completed.Status.Targets[0].Result == nil || !strings.Contains(completed.Status.Targets[0].Result.Stdout, "phase-h") {
 		t.Fatalf("Operation result was not persisted: %+v", completed.Status)
 	}
-	slow, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, resource.RunSpec{Argv: []string{"slow"}, TimeoutSeconds: 20, Concurrency: 1})
+	slow, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, service.TaskRequest{Task: resource.ExecTask([]string{"slow"}, false, 20), Concurrency: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 		current, e := stores.Operations.GetOperation(ctx, workspace, slow.ID)
 		return e == nil && current.Status.State == resource.OperationSucceeded
 	})
-	cancelled, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, resource.RunSpec{Argv: []string{"hold"}, TimeoutSeconds: 20, Concurrency: 1})
+	cancelled, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, service.TaskRequest{Task: resource.ExecTask([]string{"hold"}, false, 20), Concurrency: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,9 +195,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 
 	// Simulate a process crash after the remote execution began. Startup must
 	// mark the result uncertain instead of replaying a potentially non-idempotent command.
-	interrupted, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, resource.RunSpec{
-		Argv: []string{"should-not-replay"}, TimeoutSeconds: 20, Concurrency: 1,
-	})
+	interrupted, err := application.SubmitOperation(ctx, owner, []resource.ID{host.Metadata.ID}, service.TaskRequest{Task: resource.ExecTask([]string{"should-not-replay"}, false, 20), Concurrency: 1})
 	if err != nil {
 		t.Fatal(err)
 	}

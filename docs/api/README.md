@@ -15,9 +15,29 @@ make api-docs   # regenerate both files (needs swag, see ../development/prerequi
 - For a guided tour of the API through the CLI, see
   [the CLI user guide](../cli/user-full-guide.md).
 
+## Operations
+
+An Operation does one task on every target
+([ADR-081](../adr/ADR-081-operations-carry-tasks.md)). Submit and schedule
+bodies take `task`, and for `exec.run` also `concurrency` and `retry`:
+
+```json
+{"hostIds": ["…"], "task": {"name": "exec.run", "input": {"argv": ["uptime"]}, "timeoutSeconds": 30}, "concurrency": 5}
+```
+
+- `exec.run` runs a program over SSH. `input` is `{"argv": […], "detach": false}`;
+  `timeoutSeconds` and `concurrency` (1 to 20) are required.
+- Any other name is an agent capability. `input` is its JSON object,
+  `timeoutSeconds` defaults to 60, and `concurrency` and `retry` are refused.
+  Unknown names under `exec.` and `config.` are refused.
+- These endpoints refuse unknown members with 400, including the former `run`,
+  `capability` and `kind`.
+- Replies carry the same fields under `spec`; list entries carry `task` (the
+  name). Without `runs:execute`, `argv` and capability input are absent.
+
 ## Schedules
 
-`/api/v1/managed/schedules` stores a run or capability with a timetable
+`/api/v1/managed/schedules` stores a task with a timetable
 ([ADR-073](../adr/ADR-073-scheduled-runs.md)). The Control Manager creates an
 Operation for each due time; see
 [Scheduled runs](../operations.md#scheduled-runs). A schedule's
@@ -26,8 +46,8 @@ Operation for each due time; see
 schedule created carry `scheduleId` and `scheduledFor`.
 
 - A definition has `timetable` (`cron` with five fields, `timeZone`, default
-  `UTC`, `startingDeadlineSeconds`, default 300), exactly one of `run` and
-  `capability`, and exactly one of `hostIds` and `targets`. A rule needs
+  `UTC`, `startingDeadlineSeconds`, default 300), a `task` (with `concurrency`
+  and `retry` as on submit), and exactly one of `hostIds` and `targets`. A rule needs
   `maxTargets` (1 to 200).
 - Create, update and enable check the definition as a submission would, against
   the Hosts it selects now, and make the caller the principal (`runsAs`).
@@ -37,7 +57,8 @@ schedule created carry `scheduleId` and `scheduledFor`.
   arguments and capability input without `runs:execute`.
 - Update, enable and disable take `expectedRevision`, delete takes `revision`.
   Disable checks permission and revision only.
-- Run `run.timeoutSeconds` and `run.concurrency` must be given, as on submit.
+- For `exec.run`, `task.timeoutSeconds` and `concurrency` must be given, as on
+  submit.
 
 ## Targeting host groups
 
@@ -68,11 +89,11 @@ lost or unreachable never gets those last bytes (shown as not read). Limits:
 
 ## Opt-in retry
 
-`run.retry` is `{"maxAttempts": 2..5, "backoffSeconds": 1..300}`
+`retry` is `{"maxAttempts": 2..5, "backoffSeconds": 1..300}`
 ([ADR-072](../adr/ADR-072-run-idempotency-masking-and-retry.md)). Sending it says
 the program is safe to run again, **also after an attempt that may have started
 or finished**. Without it nothing is ever retried. It applies to attached SSH
-runs; with `detach` it is a 400, and capability runs have none.
+runs of `exec.run`; with `detach`, or on any other task, it is a 400.
 
 - Retried: connection refused, connector at capacity, connection failure,
   timeout, non-zero exit.
@@ -84,7 +105,7 @@ runs; with `detach` it is a 400, and capability runs have none.
   Operation deadline. One approval covers all attempts.
 - Each target returns `attempts`; its result is the last attempt's.
 - A server or worker without this feature runs the program once: require
-  `spec.run.retry` in the reply.
+  `spec.retry` in the reply.
 
 ## Idempotent submits
 
@@ -93,8 +114,8 @@ to 128 characters of `A-Z a-z 0-9 . _ : -`
 ([ADR-072](../adr/ADR-072-run-idempotency-masking-and-retry.md)). The key belongs
 to one user in the workspace and lasts as long as the Operation.
 
-- Repeating the key with the same `run` or `capability`, `hostIds` (any order)
-  and `targets` returns the first Operation, in its current state, with 202.
+- Repeating the key with the same `task` (input spacing and member order do not
+  matter), `concurrency`, `retry`, `hostIds` (any order) and `targets` returns the first Operation, in its current state, with 202.
   Nothing is resolved, checked against policy or run again.
 - The same key with a different request is 409 `idempotency_key_reused`.
 - A refused submit does not use the key up. `expectTargetsHash` and

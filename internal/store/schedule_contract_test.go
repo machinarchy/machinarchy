@@ -18,7 +18,7 @@ import (
 func newSchedule(t *testing.T, workspaceID int, name, argument string) *resource.Schedule {
 	t.Helper()
 	schedule, err := resource.NewSchedule(workspaceID, name, resource.ScheduleSpec{
-		Timetable: resource.ScheduleTimetable{Cron: "0 3 * * *"}, Run: &resource.RunSpec{Argv: []string{"echo", argument}},
+		Timetable: resource.ScheduleTimetable{Cron: "0 3 * * *"}, Task: resource.ExecTask([]string{"echo", argument}, false, 0),
 		Targets: &domain.TargetRule{Selector: "tier=web"}, MaxTargets: 3,
 	}, resource.ActorRef{UserID: 7, APITokenID: 9}, time.Now())
 	if err != nil {
@@ -46,7 +46,7 @@ func testSchedules(t *testing.T, f *fixture) {
 	}
 	for _, ref := range []string{"nightly", string(schedule.ID)} {
 		got, err := repository.GetSchedule(ctx, workspace, ref)
-		if err != nil || got.ID != schedule.ID || !got.Enabled || got.RunsAs != schedule.RunsAs || got.Spec.Run.Argv[1] != "secret-argument" ||
+		if err != nil || got.ID != schedule.ID || !got.Enabled || got.RunsAs != schedule.RunsAs || got.Spec.Task.Argv()[1] != "secret-argument" ||
 			got.Spec.MaxTargets != 3 || got.Status.NextFireAt == nil || !got.Status.NextFireAt.Equal(next) {
 			t.Fatalf("get %q = %+v, %v", ref, got, err)
 		}
