@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0](https://github.com/machinarchy/machinarchy/compare/v0.2.7...v0.3.0) (2026-12-04)
+
+
+### ⚠ BREAKING CHANGES
+
+* databases from 0.2.7 or earlier are refused and must be recreated.
+
+### Bug Fixes
+
+* run all control loops on one generic engine (40) ([#65](https://github.com/machinarchy/machinarchy/issues/65)) ([ef4a881](https://github.com/machinarchy/machinarchy/commit/ef4a8813d07eb4e0dc55f7899972f11c70d719a1))
+
 ## [0.2.7](https://github.com/machinarchy/machinarchy/compare/v0.2.6...v0.2.7) (2026-12-03)
 
 
