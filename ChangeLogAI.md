@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-04 — ADR-081 accepted (Phase 41.2)
+
+- **Changed:** the owner accepted ADR-081 as proposed; its status and index row say so. Documentation only.
+- **Checks run:** none applicable.
+
 ## 2026-12-04 — ADR-081 proposed: Operations carry tasks (Phase 41.1)
 
 - **Added:** `docs/adr/ADR-081-operations-carry-tasks.md` and its index row. It proposes one `task {name, input, timeoutSeconds}` per Operation and one task table for allow list and approval, with the old `run`/`capability` shapes removed.

@@ -1,6 +1,6 @@
 # ADR-081: Operations carry tasks
 
-**Status:** Proposed (roadmap 41.1). Nothing here is implemented
+**Status:** Accepted 2026-12-04 (owner, as proposed; roadmap 41.2). Proposed in roadmap 41.1. Nothing here is implemented
 **Date:** 2026-12-04
 **Amends:** ADR-033 (what an Operation stores), ADR-057 (§1–§2: `Capability` kind and spec union), ADR-066 (§3: approval rules apply per task) and ADR-069 (§3, same rules in one table); also the request shapes of ADR-072 (§1, §3) and ADR-073 (§1)
 **Background:** `docs/architecture-review-cm.md` finding F3, Option B, §6–§8 and §10
@@ -88,7 +88,9 @@ Operation and target states, results, output limits, masking, retention and expo
 - **Rules as a configurable policy file:** rejected; the table is code, and operators keep the existing settings.
 - **Apply the execution setting to every task that is not read-only:** safer, but `service.control` would stop working on installations that never enabled execution. It changes behaviour, so it needs its own decision.
 
-## Questions for the owner (proposed answers are written above)
+## Owner decisions (2026-12-04)
+
+The three questions were answered yes, as written above.
 
 1. Keep the execution setting limited to `exec.run`, so `service.control` stays ungated by it?
 2. Rename `run --capability` to `run --task` with no alias?
