@@ -3,6 +3,7 @@
 ## 2026-12-04 — ADR-082 proposed: Agent delivery port (Phase 43.1)
 
 - **Added:** `docs/adr/ADR-082-agent-delivery-port.md` and its index row. It proposes an `AgentDelivery` port with a `database` engine by default and NATS/RabbitMQ as an optional engine, removal of the per-agent NATS credential and agent-facing subjects, and removal of the `memory` engine.
+- **Revised after review:** the gateway records sends and acknowledgements with both engines, so expiry outcomes match; at most 5 sends, then `undeliverable`, so a stuck command no longer blocks the queue; binding check at delivery with both engines; one engine across replicas enforced at startup; result acknowledgements in their own `agent_result_acks` table; delivery metrics and alerts.
 - **Status:** proposed, awaiting the owner (43.2), with three questions at the end of the ADR. Documentation only; nothing is implemented (43.3).
 - **Checks run:** `make fmt`; relative links in the changed ADR files resolve. Go tests not run (no code changed).
 
