@@ -633,8 +633,8 @@ func (s *Store) sealOperation(ctx context.Context, operation *resource.Operation
 	return sealedOperation{spec: encrypted, conditions: conditionsJSON, request: sealedRequest}, nil
 }
 
-// insertOperation writes a new Operation, its audit event and its worker
-// notification inside tx.
+// insertOperation writes a new Operation, its audit event and its Control
+// Manager notification inside tx.
 func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *resource.Operation, sealed sealedOperation) error {
 	var err error
 	if err = s.validateOperationTargets(ctx, tx, operation); err != nil {
@@ -703,8 +703,8 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 		return fmt.Errorf("append Operation outbox event: %w", err)
 	}
 	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO outbox_deliveries(event_id,consumer_group,attempts,available_at_ns) VALUES(?,?,0,?)`),
-		string(eventID), eventing.ConsumerOperationWorker, operation.CreatedAt.UTC().UnixNano()); err != nil {
-		return fmt.Errorf("schedule Operation worker notification: %w", err)
+		string(eventID), eventing.ConsumerControlManager, operation.CreatedAt.UTC().UnixNano()); err != nil {
+		return fmt.Errorf("schedule Operation notification: %w", err)
 	}
 	return nil
 }
@@ -852,30 +852,6 @@ func (s *Store) ListQueuedOperations(ctx context.Context, limit int) ([]resource
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate queued Operation keys: %w", err)
-	}
-	return keys, nil
-}
-
-func (s *Store) ListRunningOperations(ctx context.Context, limit int) ([]resource.OperationKey, error) {
-	if limit < 1 || limit > 500 {
-		limit = 100
-	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT workspace_id,id FROM operations WHERE state IN (?,?) ORDER BY started_at,id LIMIT ?`),
-		string(resource.OperationRunning), string(resource.OperationCancelRequested), limit)
-	if err != nil {
-		return nil, fmt.Errorf("list running Operations: %w", err)
-	}
-	defer sqlx.CloseRows(rows, s.logger, "query running Operations")
-	keys := make([]resource.OperationKey, 0, limit)
-	for rows.Next() {
-		var key resource.OperationKey
-		if err = rows.Scan(&key.WorkspaceID, &key.ID); err != nil {
-			return nil, err
-		}
-		keys = append(keys, key)
-	}
-	if err = rows.Err(); err != nil {
-		return nil, err
 	}
 	return keys, nil
 }

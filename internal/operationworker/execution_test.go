@@ -17,6 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/operationworker"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
 // scriptedConnector answers by host name: "ok" succeeds, "fail" exits 2,
@@ -106,23 +107,14 @@ func (e *env) submit(timeout int, names ...string) *resource.Operation {
 
 func (e *env) run() (*operationworker.Worker, func()) {
 	e.t.Helper()
-	queue := e.stores.Operations.(resource.OperationQueueRepository)
-	worker, err := operationworker.New(operationworker.Dependencies{Operations: e.stores.Operations, Queue: queue,
-		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Outbox: e.stores.Outbox, Connector: scriptedConnector{},
+	stack, err := operationstest.Start(operationworker.Dependencies{Operations: e.stores.Operations,
+		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: scriptedConnector{},
 		ExecutionPolicy: func() domain.ExecutionPolicy { return e.policy }, HostRechecker: e.rechecker,
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}, 2)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan error, 1)
-	go func() { done <- worker.Start(ctx) }()
-	return worker, func() {
-		cancel()
-		if err := <-done; err != nil {
-			e.t.Errorf("worker stopped with %v", err)
-		}
-	}
+	return stack.Worker, stack.Stop
 }
 
 func (e *env) await(id resource.ID, state resource.OperationState) *resource.Operation {

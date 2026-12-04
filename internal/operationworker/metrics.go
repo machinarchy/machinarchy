@@ -28,7 +28,7 @@ func newWorkerMetrics(registerer prometheus.Registerer) *workerMetrics {
 		duration: prometheus.NewHistogram(prometheus.HistogramOpts{Namespace: "machinarchy", Subsystem: "operationworker",
 			Name: "target_duration_seconds", Help: "Time to run a command on one host.", Buckets: prometheus.ExponentialBuckets(0.05, 2.5, 10)}),
 		panics: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "operationworker",
-			Name: "panics_total", Help: "Operations stopped by a recovered panic."}),
+			Name: "panics_total", Help: "Panics recovered in dispatch, relay and polling."}),
 	}
 	m.launches = prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "operationworker",
 		Name: "detached_launches_total", Help: "Detached launches: confirmed, unconfirmed (the reply was lost; the poller decides), failed."}, []string{"outcome"})

@@ -53,7 +53,7 @@ func RunControlManager(ctx context.Context, cfg config.Config) error {
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct control manager operations server: %w", err)
 		}
-		operations, err := runtime.NewOperationWorker()
+		operations, err := runtime.NewOperationWorker(engine)
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct Operation worker: %w", err)
 		}
@@ -77,7 +77,7 @@ func RunMonolith(ctx context.Context, cfg config.Config) error {
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct API server: %w", err)
 		}
-		operations, err := runtime.NewOperationWorker()
+		operations, err := runtime.NewOperationWorker(engine)
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct Operation worker: %w", err)
 		}

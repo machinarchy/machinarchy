@@ -1,5 +1,6 @@
-// Package operationworker executes immutable, persisted Operations independently
-// from Host reconciliation.
+// Package operationworker dispatches the target attempts of Operations: it
+// does their remote work and reports the outcomes. The lifecycle belongs to
+// the Operation controller (ADR-074).
 package operationworker
 
 import (
@@ -10,30 +11,36 @@ import (
 	"math/rand/v2"
 	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
 
 type Dependencies struct {
+	// Operations must also implement resource.DispatchRepository.
 	Operations resource.OperationStore
-	Queue      resource.OperationQueueRepository
 	Hosts      resource.HostRepository
 	Profiles   interface {
 		GetAccessProfile(context.Context, int, resource.ID) (*resource.AccessProfile, error)
 		GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error)
 	}
-	Outbox          eventing.OutboxStore
 	Connector       hostaccess.HostConnector
 	ExecutionPolicy func() domain.ExecutionPolicy
-	Leases          resource.LeaseStore
-	Recovery        resource.OperationRecoveryRepository
-	Logger          *slog.Logger
+	// Leases coordinates detached pollers between replicas; nil for one.
+	Leases resource.LeaseStore
+	Logger *slog.Logger
+	// Wake, when set, asks the controller to look at an Operation again;
+	// Settle runs its step for what a stopping worker interrupted.
+	Wake   func(resource.OperationKey)
+	Settle func(context.Context, resource.OperationKey)
+	// LeaseTTL is the target lease, renewed every quarter of it (default 2
+	// minutes). It must match the controller's.
+	LeaseTTL time.Duration
 	// Registerer receives the worker's metrics; nil leaves them unexported.
 	Registerer prometheus.Registerer
 	// Agents and AgentBindings run capability Operations (ADR-057); both
@@ -91,18 +98,26 @@ type Worker struct {
 	metrics *workerMetrics
 	deps    Dependencies
 	workers int
-	queue   chan resource.OperationKey
 	mu      sync.Mutex
-	pending map[resource.OperationKey]struct{}
 	// rechecked is when each Host was last queued for a recheck.
 	rechecked map[resource.ID]time.Time
-	active    map[resource.OperationKey]context.CancelFunc
 	owner     string
+	progress  resource.DispatchRepository
+	leaseTTL  time.Duration
+	// base ends when the worker stops; remote work derives from it.
+	base     context.Context
+	stopBase context.CancelFunc
+	// busy counts the reserved targets of each Operation; slots waits for
+	// them. unsettled lists Operations with targets that ended while the
+	// worker was stopping.
+	busy      map[resource.ID]int
+	slots     sync.WaitGroup
+	stopping  bool
+	unsettled map[resource.OperationKey]bool
+	// factsSlots bounds concurrent SSH fact collections.
+	factsSlots chan struct{}
 	// detached persists detached-execution progress; nil disables it.
 	detached resource.DetachedTargetRepository
-	// settled lists detached Operations with every target launched, so the
-	// recovery scan does not reload them on every tick.
-	settled map[resource.OperationKey]bool
 	// capabilities stores agent commands; nil when Operations does not
 	// implement it. relayWake nudges the command relay.
 	capabilities resource.CapabilityRepository
@@ -115,8 +130,12 @@ type Worker struct {
 }
 
 func New(deps Dependencies, workers int) (*Worker, error) {
-	if deps.Operations == nil || deps.Queue == nil || deps.Hosts == nil || deps.Profiles == nil || deps.Outbox == nil || deps.Connector == nil || deps.ExecutionPolicy == nil || workers < 1 || workers > 128 {
-		return nil, errors.New("operation worker requires persistence, outbox, connector, policy, and bounded workers")
+	if deps.Operations == nil || deps.Hosts == nil || deps.Profiles == nil || deps.Connector == nil || deps.ExecutionPolicy == nil || workers < 1 || workers > 128 {
+		return nil, errors.New("operation worker requires persistence, connector, policy, and bounded workers")
+	}
+	progress, ok := deps.Operations.(resource.DispatchRepository)
+	if !ok {
+		return nil, errors.New("operation worker requires dispatch persistence")
 	}
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
@@ -124,39 +143,33 @@ func New(deps Dependencies, workers int) (*Worker, error) {
 	if deps.CapabilityResultGrace <= 0 {
 		deps.CapabilityResultGrace = defaultCapabilityResultGrace
 	}
+	if deps.LeaseTTL <= 0 {
+		deps.LeaseTTL = 2 * time.Minute
+	}
 	id, err := resource.NewResourceID()
 	if err != nil {
 		return nil, fmt.Errorf("generate Operation worker identity: %w", err)
 	}
-	w := &Worker{metrics: newWorkerMetrics(deps.Registerer), deps: deps, workers: workers, queue: make(chan resource.OperationKey, workers*16), pending: make(map[resource.OperationKey]struct{}), active: make(map[resource.OperationKey]context.CancelFunc), owner: string(id),
-		settled: map[resource.OperationKey]bool{}}
+	w := &Worker{metrics: newWorkerMetrics(deps.Registerer), deps: deps, workers: workers, owner: string(id), progress: progress,
+		leaseTTL: deps.LeaseTTL, busy: map[resource.ID]int{}, unsettled: map[resource.OperationKey]bool{},
+		factsSlots: make(chan struct{}, sshFactsConcurrency), relayWake: make(chan struct{}, 1)}
+	w.base, w.stopBase = context.WithCancel(context.Background())
 	w.detached, _ = deps.Operations.(resource.DetachedTargetRepository)
 	w.capabilities, _ = deps.Operations.(resource.CapabilityRepository)
 	w.facts, _ = deps.Operations.(resource.HostFactsRepository)
 	w.attempts, _ = deps.Operations.(resource.TargetAttemptRepository)
-	w.relayWake = make(chan struct{}, 1)
 	return w, nil
 }
 
-// Start runs a bounded pool and a durable level-triggered scan. Outbox events
-// lower scheduling latency; the database scan recovers missed notifications.
+// Start runs the detached poller and the agent command relay until ctx ends,
+// then stops taking attempts, interrupts attached work and waits for it.
 func (w *Worker) Start(ctx context.Context) error {
 	if w == nil || ctx == nil {
 		return errors.New("operation worker and context are required")
 	}
-	// owner_id is what this worker writes as owner_id in resource_leases.
+	// owner_id is what this worker writes as the owner of target and poll
+	// leases.
 	w.deps.Logger.Info("operation worker started", "owner_id", w.owner, "workers", w.workers)
-	if w.deps.Recovery != nil {
-		if err := w.recoverRunning(ctx); err != nil {
-			return fmt.Errorf("recover interrupted Operations: %w", err)
-		}
-	}
-	if err := w.schedule(ctx); err != nil {
-		if errors.Is(err, context.Canceled) && ctx.Err() != nil {
-			return nil
-		}
-		return fmt.Errorf("initial Operation scheduling: %w", err)
-	}
 	var wg sync.WaitGroup
 	if connector, ok := w.deps.Connector.(RunnerConnector); ok && w.detached != nil {
 		wg.Add(1)
@@ -166,218 +179,36 @@ func (w *Worker) Start(ctx context.Context) error {
 		wg.Add(1)
 		go func() { defer wg.Done(); w.runCapabilityRelay(ctx) }()
 	}
-	wg.Add(1)
-	go func() { defer wg.Done(); w.runApprovalExpiry(ctx) }()
-	for i := 0; i < w.workers; i++ {
-		wg.Add(1)
-		go func() { defer wg.Done(); w.runWorker(ctx) }()
+	<-ctx.Done()
+	w.mu.Lock()
+	w.stopping = true
+	for id := range w.busy {
+		w.deps.Logger.Info("stopping with targets in flight", "operation_id", id)
 	}
-	ticker := time.NewTicker(500 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			wg.Wait()
-			return nil
-		case <-ticker.C:
-			if err := w.schedule(ctx); err != nil && !errors.Is(err, context.Canceled) {
-				w.deps.Logger.Warn("Operation scheduling scan failed", "error", err)
-			}
-		}
-	}
-}
-
-// recoverRunning makes uncertain executions terminal. A remote command may
-// have completed before a worker crashed, so recovery must never replay it.
-func (w *Worker) recoverRunning(ctx context.Context) error {
-	keys, err := w.deps.Recovery.ListRunningOperations(ctx, 500)
-	if err != nil {
-		return err
-	}
-	for _, key := range keys {
-		w.mu.Lock()
-		_, active := w.active[key]
-		settled := w.settled[key]
-		w.mu.Unlock()
-		if active || settled {
-			continue
-		}
-		// A detached or capability Operation keeps running on its hosts
-		// across restarts: it is never interrupted. Targets not launched or
-		// dispatched yet are resumed.
-		if op, err := w.deps.Operations.GetOperation(ctx, key.WorkspaceID, key.ID); err == nil &&
-			(op.Spec.Task.Detached() || !op.Spec.Task.IsCommand()) {
-			if detachedResumeNeeded(op) {
-				w.enqueue(ctx, key)
-			} else {
-				w.mu.Lock()
-				w.settled[key] = true
-				w.mu.Unlock()
-			}
-			continue
-		}
-		fenced := ctx
-		var lease resource.Lease
-		if w.deps.Leases != nil {
-			var acquired bool
-			lease, acquired, err = w.deps.Leases.AcquireResourceLease(ctx, resource.Lease{Kind: "operation", WorkspaceID: key.WorkspaceID, ID: string(key.ID), Owner: w.owner}, time.Now(), 2*time.Minute)
-			if err != nil {
-				return err
-			}
-			if !acquired {
-				continue // A live worker owns this Operation.
-			}
-			fenced = resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: "operation", WorkspaceID: key.WorkspaceID, ID: string(key.ID), Token: lease.Token})
-		}
-		op, loadErr := w.deps.Operations.GetOperation(ctx, key.WorkspaceID, key.ID)
-		if loadErr == nil && (op.Status.State == resource.OperationRunning || op.Status.State == resource.OperationCancelRequested) {
-			state, reason := resource.OperationInterrupted, "worker_restarted"
-			if op.Status.State == resource.OperationCancelRequested {
-				state, reason = resource.OperationCancelled, "cancelled_during_worker_restart"
-			}
-			if updateErr := w.finishWithoutExecution(fenced, op, state, reason); updateErr != nil {
-				if w.deps.Leases != nil {
-					if err := w.deps.Leases.ReleaseResourceLease(ctx, lease); err != nil {
-						slog.Warn("failed to release resource lease",
-							"lease_id", lease.ID,
-							"error", err,
-						)
-					}
-				}
-				return updateErr
-			}
-		}
-		if loadErr != nil && !errors.Is(loadErr, resource.ErrOperationNotFound) {
-			return loadErr
-		}
-		if w.deps.Leases != nil {
-			if releaseErr := w.deps.Leases.ReleaseResourceLease(ctx, lease); releaseErr != nil {
-				return releaseErr
-			}
-		}
-	}
+	w.mu.Unlock()
+	w.stopBase()
+	w.slots.Wait()
+	wg.Wait()
+	w.settle()
 	return nil
 }
 
-func (w *Worker) schedule(ctx context.Context) error {
-	if w.deps.Recovery != nil {
-		if err := w.recoverRunning(ctx); err != nil {
-			return err
-		}
+// settle finishes what the stop interrupted, if the database still answers.
+func (w *Worker) settle() {
+	if w.deps.Settle == nil {
+		return
 	}
-	claimed, err := w.deps.Outbox.Claim(ctx, eventing.ConsumerOperationWorker, w.owner, time.Now().UTC(), 30*time.Second, 64)
-	if err != nil {
-		return err
+	w.mu.Lock()
+	keys := make([]resource.OperationKey, 0, len(w.unsettled))
+	for key := range w.unsettled {
+		keys = append(keys, key)
 	}
-	for _, delivery := range claimed {
-		e := delivery.Envelope
-		if err = e.Validate(); err != nil || e.Type != eventing.OperationCreated {
-			if quarantineErr := w.deps.Outbox.Quarantine(ctx, eventing.ConsumerOperationWorker, w.owner, e.ID, time.Now(), "invalid_operation_notification"); quarantineErr != nil {
-				return quarantineErr
-			}
-			continue
-		}
-		key := resource.OperationKey{WorkspaceID: e.WorkspaceID, ID: e.Subject.ID}
-		if !w.enqueue(ctx, key) {
-			if err = w.deps.Outbox.Retry(ctx, eventing.ConsumerOperationWorker, w.owner, e.ID, time.Now().Add(time.Second), "operation_queue_full"); err != nil {
-				return err
-			}
-			continue
-		}
-		if err = w.deps.Outbox.Acknowledge(ctx, eventing.ConsumerOperationWorker, w.owner, e.ID, time.Now()); err != nil {
-			return err
-		}
-	}
-	keys, err := w.deps.Queue.ListQueuedOperations(ctx, 200)
-	if err != nil {
-		return err
-	}
+	w.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	for _, key := range keys {
-		w.enqueue(ctx, key)
+		w.deps.Settle(ctx, key)
 	}
-	return nil
-}
-
-func (w *Worker) enqueue(ctx context.Context, key resource.OperationKey) bool {
-	w.mu.Lock()
-	if _, ok := w.pending[key]; ok {
-		w.mu.Unlock()
-		return true
-	}
-	w.pending[key] = struct{}{}
-	w.mu.Unlock()
-	select {
-	case w.queue <- key:
-		return true
-	case <-ctx.Done():
-		w.mu.Lock()
-		delete(w.pending, key)
-		w.mu.Unlock()
-		return false
-	default:
-		w.mu.Lock()
-		delete(w.pending, key)
-		w.mu.Unlock()
-		return false
-	}
-}
-
-func (w *Worker) runWorker(ctx context.Context) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case key := <-w.queue:
-			w.safeExecute(ctx, key)
-			w.mu.Lock()
-			delete(w.pending, key)
-			w.mu.Unlock()
-		}
-	}
-}
-
-func (w *Worker) Cancel(ctx context.Context, workspace int, id resource.ID) (*resource.Operation, error) {
-	var op *resource.Operation
-	for attempt := 0; attempt < 8; attempt++ {
-		var err error
-		op, err = w.deps.Operations.GetOperation(ctx, workspace, id)
-		if err != nil {
-			return nil, err
-		}
-		if op.Status.CancelAsked {
-			break
-		}
-		expected := op.Revision
-		if err = op.RequestCancel(time.Now()); err != nil {
-			return nil, err
-		}
-		if err = w.deps.Operations.UpdateOperation(ctx, op, expected); err == nil {
-			break
-		}
-		if !errors.Is(err, resource.ErrConflict) {
-			return nil, err
-		}
-		op = nil
-	}
-	if op == nil {
-		return nil, resource.ErrConflict
-	}
-	key := resource.OperationKey{WorkspaceID: workspace, ID: id}
-	if !op.Spec.Task.IsCommand() && op.Status.State == resource.OperationCancelRequested && w.capabilityReady() {
-		// Running targets get operation.cancel; their final state comes from
-		// the agent's result.
-		if _, err := w.capabilities.AddCancelCommands(ctx, workspace, id, time.Now().UTC(), w.deps.Agents.CommandLifetime()); err != nil {
-			w.deps.Logger.Warn("record capability cancel commands failed", "operation_id", id, "error", err)
-		}
-		w.nudgeRelay()
-	}
-	w.mu.Lock()
-	cancel := w.active[key]
-	w.mu.Unlock()
-	if cancel != nil {
-		cancel()
-	}
-	return op, nil
 }
 
 // isolateTargetPanic is deferred first in a goroutine that runs one target
@@ -397,213 +228,55 @@ func (w *Worker) isolateTargetPanic(ctx context.Context, key resource.OperationK
 	w.completeTarget(context.WithoutCancel(ctx), key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "worker_panic"})
 }
 
-// safeExecute isolates a panic in one Operation (AUDIT Q-04): it is logged
-// with its stack, the Operation is finished as Interrupted with reason
-// worker_panic (like a crash during execution: a command may already have
-// run, so it is never retried), and the worker keeps serving other work.
-// Without this, one panic would terminate the whole process, including the
-// API in monolith mode.
-func (w *Worker) safeExecute(ctx context.Context, key resource.OperationKey) {
-	w.metrics.inProgress.Inc()
-	defer w.metrics.inProgress.Dec()
-	defer func() {
-		recovered := recover()
-		if recovered == nil {
-			return
-		}
-		w.metrics.panics.Inc()
-		w.deps.Logger.Error("Operation execution panicked", "operation_id", key.ID, "panic", fmt.Sprint(recovered), "stack", string(debug.Stack()))
-		persistCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		op, err := w.deps.Operations.GetOperation(persistCtx, key.WorkspaceID, key.ID)
-		if err != nil {
-			w.deps.Logger.Error("cannot load Operation after panic", "operation_id", key.ID, "error", err)
-			return
-		}
-		if err := w.finishWithoutExecution(persistCtx, op, resource.OperationInterrupted, "worker_panic"); err != nil {
-			w.deps.Logger.Error("cannot record Operation failure after panic", "operation_id", key.ID, "error", err)
-		}
-	}()
-	w.execute(ctx, key)
-}
-
-func (w *Worker) execute(parent context.Context, key resource.OperationKey) {
-	ctx, cancel := context.WithCancel(parent)
-	defer cancel()
-	w.mu.Lock()
-	w.active[key] = cancel
-	w.mu.Unlock()
-	defer func() { w.mu.Lock(); delete(w.active, key); w.mu.Unlock() }()
-	var lease resource.Lease
-	if w.deps.Leases != nil {
-		var acquired bool
-		var err error
-		lease, acquired, err = w.deps.Leases.AcquireResourceLease(ctx, resource.Lease{Kind: "operation", WorkspaceID: key.WorkspaceID, ID: string(key.ID), Owner: w.owner}, time.Now(), 2*time.Minute)
-		if err != nil || !acquired {
-			return
-		}
-		ctx = resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: "operation", WorkspaceID: key.WorkspaceID, ID: string(key.ID), Token: lease.Token})
-		leaseStop := make(chan struct{})
-		leaseDone := make(chan struct{})
-		go w.renewLease(ctx, lease, cancel, leaseStop, leaseDone)
-		defer func() {
-			close(leaseStop)
-			<-leaseDone
-			releaseCtx, releaseCancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer releaseCancel()
-			if err := w.deps.Leases.ReleaseResourceLease(releaseCtx, lease); err != nil {
-				w.deps.Logger.Warn("release Operation lease failed", "error", err)
-			}
-		}()
-	}
-	op, err := w.deps.Operations.GetOperation(ctx, key.WorkspaceID, key.ID)
-	if err != nil {
-		return
-	}
-	if !op.Spec.Task.IsCommand() {
-		w.executeCapability(ctx, key, op)
-		return
-	}
-	if (op.Status.State == resource.OperationRunning || op.Status.State == resource.OperationCancelRequested) && detachedResumeNeeded(op) {
-		if err := op.Spec.Task.CheckPolicy(w.deps.ExecutionPolicy()); err != nil && op.Status.State == resource.OperationRunning {
-			for _, target := range op.Status.Targets {
-				if target.State == resource.TargetPending {
-					w.completeTarget(ctx, key, target.Spec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "execution_denied"})
-				}
-			}
-			w.finishDetachedIfDone(context.WithoutCancel(ctx), key)
-			return
-		}
-		w.launchDetached(ctx, key, op)
-		w.markSettled(key)
-		return
-	}
-	if op.Status.State != resource.OperationQueued {
-		return
-	}
-	if w.expireIfPastDeadline(ctx, op) {
-		return
-	}
-	expected := op.Revision
-	if err = op.Start(time.Now()); err != nil {
-		return
-	}
-	if err = w.deps.Operations.UpdateOperation(ctx, op, expected); err != nil {
-		return
-	}
-	if err = op.Spec.Task.CheckPolicy(w.deps.ExecutionPolicy()); err != nil {
-		for _, target := range op.Spec.Targets {
-			w.completeTarget(ctx, key, target.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "execution_denied"})
-		}
-		latest, loadErr := w.deps.Operations.GetOperation(ctx, key.WorkspaceID, key.ID)
-		if loadErr == nil {
-			if err := w.finishWithoutExecution(context.WithoutCancel(ctx), latest, resource.OperationFailed, "execution_denied"); err != nil {
-				slog.Error("failed to finish failed operation", "error", err)
-			}
-		}
-		return
-	}
-	if op.Spec.Task.Detached() {
-		w.launchDetached(ctx, key, op)
-		w.markSettled(key)
-		return
-	}
-	w.runAttached(ctx, key, op)
-}
-
-// attachedStop is why an attached Operation stops launching targets.
-type attachedStop struct {
-	state  resource.OperationState // "" when the Operation is left as it is
-	reason string
-}
-
-// runAttached runs an attached Operation's targets, spec.concurrency at a
-// time (D-10). Before each launch it checks the deadline, cancellation and
-// the worker's context; once one of them stops the Operation, no new target
-// starts, running ones finish (cancellation closes their sessions), and the
-// Operation is finished only after all of them returned.
-func (w *Worker) runAttached(ctx context.Context, key resource.OperationKey, op *resource.Operation) {
-	slots := make(chan struct{}, max(1, op.Spec.Concurrency))
-	var wg sync.WaitGroup
-	var stop *attachedStop
-	for _, targetSpec := range op.Spec.Targets {
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-		}
-		if stop = w.attachedStopReason(ctx, key, op); stop != nil {
-			if ctx.Err() == nil {
-				<-slots
-			}
-			break
-		}
-		wg.Add(1)
-		go func(targetSpec resource.OperationTargetSpec) {
-			defer wg.Done()
-			defer func() { <-slots }()
-			defer w.isolateTargetPanic(ctx, key, targetSpec.HostID)
-			w.runAttachedTarget(ctx, key, op, targetSpec)
-		}(targetSpec)
-	}
-	wg.Wait()
-	finishCtx := context.WithoutCancel(ctx)
-	if stop == nil && ctx.Err() != nil {
-		stop = &attachedStop{state: resource.OperationInterrupted, reason: "worker_stopped"}
-	}
-	if stop != nil {
-		if stop.state == "" {
-			return
-		}
-		latest, err := w.deps.Operations.GetOperation(finishCtx, key.WorkspaceID, key.ID)
-		if err == nil {
-			if err := w.finishWithoutExecution(finishCtx, latest, stop.state, stop.reason); err != nil {
-				w.deps.Logger.Error("finish stopped Operation failed", "operation_id", key.ID, "reason", stop.reason, "error", err)
-			}
-		}
-		return
-	}
-	if err := w.finishResults(finishCtx, key); err != nil {
-		w.deps.Logger.Warn("persist Operation completion failed", "error", err)
+// runAttached runs one committed attempt of an attached run, and the
+// further attempts a run marked with retry allows.
+func (w *Worker) runAttached(key resource.OperationKey, d resource.Dispatch) {
+	var attempt atomic.Int64
+	attempt.Store(int64(d.Attempt))
+	current := func() int { return int(attempt.Load()) }
+	ctx, release := w.lease(key, d.Target.HostID, current)
+	defer release()
+	w.runAttachedTarget(ctx, key, d.Operation, d.Target, &attempt)
+	if w.base.Err() != nil {
+		// Stopping: whatever ran is unknown. A recorded outcome stays.
+		w.report(context.WithoutCancel(ctx), key, d.Target.HostID, current(), resource.TargetInterrupted,
+			&resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped})
 	}
 }
 
-// attachedStopReason reports whether the next target must not start.
-func (w *Worker) attachedStopReason(ctx context.Context, key resource.OperationKey, op *resource.Operation) *attachedStop {
-	if ctx.Err() != nil {
-		return &attachedStop{state: resource.OperationInterrupted, reason: "worker_stopped"}
+// attachedStopped reports whether no further attempt may start.
+func (w *Worker) attachedStopped(ctx context.Context, key resource.OperationKey, op *resource.Operation) bool {
+	if ctx.Err() != nil || (op.Spec.Deadline != nil && !time.Now().Before(*op.Spec.Deadline)) {
+		return true
 	}
-	if op.Spec.Deadline != nil && !time.Now().Before(*op.Spec.Deadline) {
-		return &attachedStop{state: resource.OperationTimedOut, reason: "operation_deadline_exceeded"}
-	}
-	current, err := w.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
+	state, err := w.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
 	if err != nil {
 		w.deps.Logger.Warn("read Operation state failed", "operation_id", key.ID, "error", err)
-		return &attachedStop{}
+		return true
 	}
-	switch current {
-	case resource.OperationCancelRequested:
-		return &attachedStop{state: resource.OperationCancelled, reason: "cancelled"}
-	case resource.OperationRunning:
-		return nil
-	default:
-		return &attachedStop{}
-	}
+	return state != resource.OperationRunning
 }
 
 // runAttachedTarget runs the command on one host and records the outcome. A
 // run marked with retry (ADR-072 §3) may try again, up to its bounds; any other
 // run executes once. When the worker stops mid-command or between attempts,
 // the target is left for runAttached to finish as Interrupted.
-func (w *Worker) runAttachedTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec) {
+func (w *Worker) runAttachedTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
+	counted *atomic.Int64) {
+	finish := func(state resource.TargetState, result *resource.TargetResult) {
+		w.report(context.WithoutCancel(ctx), key, targetSpec.HostID, int(counted.Load()), state, result)
+	}
+	cancelled := func() { finish(resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"}) }
 	host, revision, errorClass := w.targetAccess(ctx, key, targetSpec)
-	if errorClass != "" {
-		w.completeTarget(ctx, key, targetSpec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: errorClass})
+	if ctx.Err() != nil {
 		return
 	}
-	if err := w.deps.Operations.UpdateOperationTarget(ctx, key.WorkspaceID, key.ID, targetSpec.HostID, resource.TargetRunning, nil); err != nil {
-		if !errors.Is(err, resource.ErrOperationFinished) {
-			w.deps.Logger.Warn("start Operation target failed", "operation_id", key.ID, "host_id", targetSpec.HostID, "error", err)
-		}
+	if errorClass != "" {
+		finish(resource.TargetFailed, &resource.TargetResult{ErrorClass: errorClass})
+		return
+	}
+	if current, err := w.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
+		cancelled()
 		return
 	}
 	retry := op.Spec.Retry
@@ -616,7 +289,7 @@ func (w *Worker) runAttachedTarget(ctx context.Context, key resource.OperationKe
 			return
 		}
 		if current, err := w.deps.Operations.GetOperationState(context.WithoutCancel(ctx), key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
-			w.completeCancelled(ctx, key, targetSpec.HostID)
+			cancelled()
 			return
 		}
 		if retry != nil && retryable && attempt < retry.MaxAttempts {
@@ -624,30 +297,27 @@ func (w *Worker) runAttachedTarget(ctx context.Context, key resource.OperationKe
 			case nextAttempt:
 				var again bool
 				if host, revision, again = w.mayRetry(ctx, key, op, targetSpec, attempt+1); again {
+					counted.Store(int64(attempt + 1))
 					continue
 				}
 				if ctx.Err() != nil {
 					return
 				}
 				if current, err := w.deps.Operations.GetOperationState(context.WithoutCancel(ctx), key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
-					w.completeCancelled(ctx, key, targetSpec.HostID)
+					cancelled()
 					return
 				}
 			case cancelledWhileWaiting:
-				w.completeCancelled(ctx, key, targetSpec.HostID)
+				cancelled()
 				return
 			case workerStopped:
 				return
 			case deadlineReached:
 			}
 		}
-		w.completeTarget(context.WithoutCancel(ctx), key, targetSpec.HostID, state, stored)
+		finish(state, stored)
 		return
 	}
-}
-
-func (w *Worker) completeCancelled(ctx context.Context, key resource.OperationKey, hostID resource.ID) {
-	w.completeTarget(context.WithoutCancel(ctx), key, hostID, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
 }
 
 // targetAccess loads what a target needs to connect, as pinned at submit. A
@@ -761,7 +431,7 @@ func (w *Worker) waitForAttempt(ctx context.Context, key resource.OperationKey, 
 // changed during the wait, and counts the attempt.
 func (w *Worker) mayRetry(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
 	attempt int) (*resource.Host, *resource.AccessProfileRevision, bool) {
-	if w.attachedStopReason(ctx, key, op) != nil || op.Spec.Task.CheckPolicy(w.deps.ExecutionPolicy()) != nil {
+	if w.attachedStopped(ctx, key, op) || op.Spec.Task.CheckPolicy(w.deps.ExecutionPolicy()) != nil {
 		return nil, nil, false
 	}
 	host, revision, errorClass := w.targetAccess(ctx, key, targetSpec)
@@ -790,54 +460,6 @@ func (w *Worker) recordAttempt(ctx context.Context, key resource.OperationKey, h
 	return err == nil
 }
 
-// expireIfPastDeadline finishes a queued Operation as TimedOut when its
-// deadline passed before it started, and reports whether it did.
-func (w *Worker) expireIfPastDeadline(ctx context.Context, op *resource.Operation) bool {
-	if op.Spec.Deadline == nil || time.Now().Before(*op.Spec.Deadline) {
-		return false
-	}
-	expected := op.Revision
-	if op.Finish(resource.OperationTimedOut, time.Now()) == nil {
-		if err := w.deps.Operations.UpdateOperation(ctx, op, expected); err != nil {
-			w.deps.Logger.Warn("persist expired Operation failed", "error", err)
-		}
-	}
-	return true
-}
-
-// markSettled records that a detached Operation has no target left to
-// launch, unless some are still Pending (the worker stopped part-way).
-func (w *Worker) markSettled(key resource.OperationKey) {
-	op, err := w.deps.Operations.GetOperation(context.Background(), key.WorkspaceID, key.ID)
-	if err != nil || detachedResumeNeeded(op) {
-		return
-	}
-	w.mu.Lock()
-	w.settled[key] = true
-	w.mu.Unlock()
-}
-
-func (w *Worker) renewLease(ctx context.Context, lease resource.Lease, cancel context.CancelFunc, stop <-chan struct{}, done chan<- struct{}) {
-	defer close(done)
-	ticker := time.NewTicker(30 * time.Second)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-stop:
-			return
-		case <-ctx.Done():
-			return
-		case now := <-ticker.C:
-			renewed, ok, err := w.deps.Leases.RenewResourceLease(ctx, lease, now, 2*time.Minute)
-			if err != nil || !ok {
-				cancel() // Stop remote execution as soon as ownership is uncertain.
-				return
-			}
-			lease = renewed
-		}
-	}
-}
-
 func (w *Worker) watchCancellation(ctx context.Context, key resource.OperationKey, cancel context.CancelFunc) {
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
@@ -861,18 +483,29 @@ func (w *Worker) watchCancellation(ctx context.Context, key resource.OperationKe
 // retried with jittered backoff, and a result that still cannot be stored is
 // logged with its real error. A terminal target or Operation is final.
 func (w *Worker) completeTarget(ctx context.Context, key resource.OperationKey, hostID resource.ID, state resource.TargetState, result *resource.TargetResult) {
+	w.report(ctx, key, hostID, 0, state, result)
+}
+
+// report is completeTarget for one attempt (0: any): the outcome of an
+// earlier attempt is refused.
+func (w *Worker) report(ctx context.Context, key resource.OperationKey, hostID resource.ID, attempt int, state resource.TargetState, result *resource.TargetResult) {
 	delay := 50 * time.Millisecond
-	for attempt := 1; ; attempt++ {
-		err := w.deps.Operations.UpdateOperationTarget(ctx, key.WorkspaceID, key.ID, hostID, state, result)
+	for try := 1; ; try++ {
+		var err error
+		if attempt == 0 {
+			err = w.deps.Operations.UpdateOperationTarget(ctx, key.WorkspaceID, key.ID, hostID, state, result)
+		} else {
+			err = w.progress.CompleteTargetAttempt(ctx, key.WorkspaceID, key.ID, hostID, attempt, state, result)
+		}
 		if err == nil {
 			w.metrics.targets.WithLabelValues(string(state)).Inc()
 		}
 		if err == nil || errors.Is(err, resource.ErrOperationFinished) || errors.Is(err, resource.ErrOperationNotFound) {
 			return
 		}
-		if attempt == 6 || ctx.Err() != nil {
+		if try == 6 || ctx.Err() != nil {
 			w.deps.Logger.Error("persist Operation target result failed", "operation_id", key.ID, "host_id", hostID,
-				"target_state", state, "attempts", attempt, "error", err)
+				"target_state", state, "attempts", try, "error", err)
 			return
 		}
 		timer := time.NewTimer(delay/2 + time.Duration(rand.Int64N(int64(delay)))) // #nosec G404 -- retry jitter only
@@ -882,96 +515,5 @@ func (w *Worker) completeTarget(ctx context.Context, key resource.OperationKey, 
 		case <-timer.C:
 		}
 		delay *= 2
-	}
-}
-func (w *Worker) finishResults(ctx context.Context, key resource.OperationKey) error {
-	for attempt := 0; attempt < 8; attempt++ {
-		op, err := w.deps.Operations.GetOperation(ctx, key.WorkspaceID, key.ID)
-		if err != nil {
-			return err
-		}
-		if op.IsTerminal() {
-			return nil
-		}
-		if op.Status.State == resource.OperationCancelRequested {
-			return w.finishWithoutExecution(ctx, op, resource.OperationCancelled, "cancelled")
-		}
-		succeeded, failed := 0, 0
-		for _, target := range op.Status.Targets {
-			if target.State == resource.TargetSucceeded {
-				succeeded++
-			} else {
-				failed++
-			}
-		}
-		final := resource.OperationSucceeded
-		if succeeded == 0 {
-			final = resource.OperationFailed
-		} else if failed > 0 {
-			final = resource.OperationPartiallySucceeded
-		}
-		expected := op.Revision
-		if err = op.Finish(final, time.Now()); err != nil {
-			return err
-		}
-		if err = w.deps.Operations.UpdateOperation(ctx, op, expected); err == nil {
-			return nil
-		}
-		if !errors.Is(err, resource.ErrConflict) {
-			return err
-		}
-	}
-	return resource.ErrConflict
-}
-
-func (w *Worker) finishWithoutExecution(ctx context.Context, op *resource.Operation, state resource.OperationState, reason string) error {
-	for attempt := 0; attempt < 8; attempt++ {
-		latest, err := w.deps.Operations.GetOperation(ctx, op.WorkspaceID, op.ID)
-		if err != nil {
-			return err
-		}
-		if latest.IsTerminal() {
-			return nil
-		}
-		if latest.Status.State == resource.OperationCancelRequested {
-			state, reason = resource.OperationCancelled, "cancelled"
-		}
-		expected := latest.Revision
-		if err = latest.Finish(state, time.Now()); err != nil {
-			return err
-		}
-		latest.Status.Conditions = []resource.Condition{{Type: "Execution", Status: resource.ConditionFalse, Reason: reason, ObservedGeneration: latest.Revision, LastTransitionTime: time.Now().UTC()}}
-		if err = w.deps.Operations.UpdateOperation(ctx, latest, expected); err == nil {
-			return nil
-		}
-		if !errors.Is(err, resource.ErrConflict) {
-			w.deps.Logger.Warn("persist Operation terminal state failed", "error", err)
-			return err
-		}
-	}
-	return resource.ErrConflict
-}
-
-// approvalExpiryInterval is how often pending runs past their approval
-// window are cancelled (ADR-066).
-const approvalExpiryInterval = 30 * time.Second
-
-// runApprovalExpiry cancels runs nobody approved in time. It is idempotent,
-// so every worker may do it.
-func (w *Worker) runApprovalExpiry(ctx context.Context) {
-	ticker := time.NewTicker(approvalExpiryInterval)
-	defer ticker.Stop()
-	for {
-		expired, err := resource.ExpireApprovals(ctx, w.deps.Operations, time.Now().UTC(), 100)
-		if err != nil && ctx.Err() == nil {
-			w.deps.Logger.Warn("expire pending run approvals failed", "error", err)
-		} else if expired > 0 {
-			w.deps.Logger.Info("pending runs cancelled: approval window closed", "runs", expired)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
 	}
 }

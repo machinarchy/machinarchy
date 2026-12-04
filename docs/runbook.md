@@ -44,7 +44,10 @@ in [operations](operations.md#metrics).
 - Reason `worker_stopped`: the process stopped while a command ran. The
   command may or may not have run on the host; Machinarchy never replays it.
   Check the host, then submit again if needed.
-- Reason `worker_panic`: a bug. `machinarchy_operationworker_panics_total`
+- Reason `dispatch_lost`: the Control Manager running the target crashed or lost
+  the database for 2 minutes. The command may or may not have run, and it is
+  never dispatched again. Check the host, then submit again if needed.
+- Target error `worker_panic`: a bug. `machinarchy_operationworker_panics_total`
   increased and the log has the stack under `stack`. File it with the log.
 
 ## A detached target is Lost

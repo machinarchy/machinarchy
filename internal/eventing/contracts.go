@@ -14,11 +14,10 @@ import (
 )
 
 const (
-	ConsumerControlManager  = "control-manager"
-	ConsumerOperationWorker = "operation-worker"
-	MaxEventPayloadBytes    = 64 << 10
-	AccessProfileChanged    = "machinarchy.access-profile.changed"
-	OperationCreated        = "machinarchy.operation.created"
+	ConsumerControlManager = "control-manager"
+	MaxEventPayloadBytes   = 64 << 10
+	AccessProfileChanged   = "machinarchy.access-profile.changed"
+	OperationCreated       = "machinarchy.operation.created"
 	// OperationFinished is published once, with the transition of an
 	// Operation to a final state.
 	OperationFinished = "machinarchy.operation.finished"

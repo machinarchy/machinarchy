@@ -11,44 +11,30 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
 
-// panickingStore panics on the first GetOperation (simulating a bug inside one
-// Operation's execution) and behaves like a store afterwards.
+// panickingStore panics while a target is set up (simulating a bug outside
+// the connector) and records the outcome the worker then reports.
 type panickingStore struct {
 	resource.OperationStore
-	mu      sync.Mutex
-	op      *resource.Operation
-	loads   int
-	updated *resource.Operation
+	resource.DispatchRepository
+	mu     sync.Mutex
+	state  resource.TargetState
+	result *resource.TargetResult
 }
 
-func (p *panickingStore) GetOperation(context.Context, int, resource.ID) (*resource.Operation, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.loads++
-	if p.loads == 1 {
-		panic("store bug")
-	}
-	copied := *p.op
-	return &copied, nil
+func (p *panickingStore) GetOperationState(context.Context, int, resource.ID) (resource.OperationState, error) {
+	panic("store bug")
 }
 
-func (p *panickingStore) UpdateOperation(_ context.Context, op *resource.Operation, expected uint64) error {
+func (p *panickingStore) UpdateOperationTarget(_ context.Context, _ int, _, _ resource.ID, state resource.TargetState, result *resource.TargetResult) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if expected != p.op.Revision {
-		return resource.ErrConflict
-	}
-	p.op, p.updated = op, op
+	p.state, p.result = state, result
 	return nil
 }
 
-type stubQueue struct {
-	resource.OperationQueueRepository
-}
 type stubHosts struct{ resource.HostRepository }
 type stubProfiles struct{}
 
@@ -60,50 +46,51 @@ func (stubProfiles) GetAccessProfileRevision(context.Context, int, resource.ID, 
 	return nil, resource.ErrAccessProfileNotFound
 }
 
-type stubOutbox struct{ eventing.OutboxStore }
 type stubConnector struct{ hostaccess.HostConnector }
 
-// TestPanicInOneOperationIsIsolated covers AUDIT Q-04: a panic while executing
-// one Operation must not take the process down; the Operation is finished as
-// Interrupted (reason worker_panic) and never retried.
-func TestPanicInOneOperationIsIsolated(t *testing.T) {
+// TestPanicInADispatchIsIsolated covers AUDIT Q-04: a panic while one target
+// is dispatched must not take the process down; the target fails as
+// worker_panic, is never retried and its capacity is freed.
+func TestPanicInADispatchIsIsolated(t *testing.T) {
 	hostID, err := resource.NewResourceID()
 	if err != nil {
 		t.Fatal(err)
 	}
 	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
 		Targets: []resource.OperationTargetSpec{{HostID: hostID, HostGeneration: 1, DisplayName: "web-1"}},
-		Task:    resource.ExecTask([]string{"uptime"}, false, 10), Concurrency: 1,
+		Task:    resource.TaskSpec{Name: "runtime.info", TimeoutSeconds: 10},
 	}, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := &panickingStore{op: op}
+	store := &panickingStore{}
+	woken := make(chan struct{}, 1)
 	worker, err := New(Dependencies{
-		Operations: store, Queue: stubQueue{}, Hosts: stubHosts{}, Profiles: stubProfiles{}, Outbox: stubOutbox{},
+		Operations: store, Hosts: stubHosts{}, Profiles: stubProfiles{},
 		Connector: stubConnector{}, ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} },
-		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Wake: func(resource.OperationKey) { woken <- struct{}{} },
 	}, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	worker.safeExecute(context.Background(), resource.OperationKey{WorkspaceID: 1, ID: op.ID}) // must not panic
-
-	if store.updated == nil || store.updated.Status.State != resource.OperationInterrupted {
-		t.Fatalf("Operation after panic = %+v, want Interrupted", store.updated)
+	slot, ok := worker.Reserve(op)
+	if !ok {
+		t.Fatal("no capacity")
 	}
-	if store.updated.Status.Targets[0].State != resource.TargetInterrupted {
-		t.Fatalf("target after panic = %s, want Interrupted", store.updated.Status.Targets[0].State)
+	slot.Start(resource.Dispatch{Operation: op, Target: op.Spec.Targets[0], Attempt: 1})
+	select {
+	case <-woken: // must not panic the process
+	case <-time.After(5 * time.Second):
+		t.Fatal("the controller was not woken")
 	}
-	if len(store.updated.Status.Conditions) == 0 || store.updated.Status.Conditions[0].Reason != "worker_panic" {
-		t.Fatalf("conditions = %+v, want reason worker_panic", store.updated.Status.Conditions)
+	worker.slots.Wait()
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.state != resource.TargetFailed || store.result == nil || store.result.ErrorClass != "worker_panic" {
+		t.Fatalf("target after panic = %s %+v", store.state, store.result)
 	}
-	worker.mu.Lock()
-	active := len(worker.active)
-	worker.mu.Unlock()
-	if active != 0 {
-		t.Fatalf("panicking Operation left %d active entries", active)
+	if len(worker.busy) != 0 {
+		t.Fatalf("panicking dispatch left %d busy entries", len(worker.busy))
 	}
 }
 

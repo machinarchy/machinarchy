@@ -19,6 +19,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
@@ -112,17 +113,12 @@ func TestSSHSystemFacts(t *testing.T) {
 	}
 	// No agent gateway: SSH collection does not need one.
 	startWorker := func() (stop func()) {
-		worker, err := operationworker.New(operationworker.Dependencies{Operations: stores.Operations,
-			Queue: stores.Operations.(resource.OperationQueueRepository), Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
-			Outbox: stores.Outbox, Connector: connector, ExecutionPolicy: disabled,
-			Recovery: stores.Operations.(resource.OperationRecoveryRepository)}, 2)
+		stack, err := operationstest.Start(operationworker.Dependencies{Operations: stores.Operations,
+			Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles, Connector: connector, ExecutionPolicy: disabled}, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
-		workerCtx, stopWorker := context.WithCancel(ctx)
-		done := make(chan struct{})
-		go func() { defer close(done); _ = worker.Start(workerCtx) }()
-		stop = func() { stopWorker(); <-done }
+		stop = stack.Stop
 		t.Cleanup(stop)
 		return stop
 	}
@@ -187,18 +183,25 @@ func TestSSHSystemFacts(t *testing.T) {
 	}
 	waitForOperation(ctx, t, stores, 1, id, resource.OperationCancelled)
 
-	// A worker that stops mid-collection leaves the target to the next one.
+	// A worker that stops mid-collection ends the target: it was dispatched,
+	// so it is never collected again (ADR-074 §3). A new submit collects.
 	execs = server.Execs()
 	id = submit("", web)
 	waitFor(t, func() bool { return server.Execs() > execs })
 	stop()
 	interrupted, err := stores.Operations.GetOperation(ctx, 1, id)
-	if err != nil || interrupted.IsTerminal() || interrupted.Status.Targets[0].State != resource.TargetPending {
+	if err != nil || !interrupted.IsTerminal() || interrupted.Status.Targets[0].State != resource.TargetInterrupted ||
+		interrupted.Status.Targets[0].Result == nil || interrupted.Status.Targets[0].Result.ErrorClass != resource.ErrorClassWorkerStopped {
 		t.Fatalf("after the worker stopped: %+v, %v", interrupted, err)
 	}
+	execs = server.Execs()
 	mode.Store(replyShell)
 	startWorker()
-	got := finished(id)
+	time.Sleep(2 * time.Second)
+	if server.Execs() != execs {
+		t.Fatal("an interrupted collection was run again")
+	}
+	got := finished(submit("", web))
 	if got.State != resource.TargetSucceeded || got.Result == nil || !strings.Contains(got.Result.Output, `"architecture":"`+runtime.GOARCH+`"`) {
 		t.Fatalf("target = %s %+v", got.State, got.Result)
 	}

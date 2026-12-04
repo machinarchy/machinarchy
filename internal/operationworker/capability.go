@@ -17,8 +17,8 @@ import (
 // Operation model as SSH runs. Dispatch writes one durable command per
 // target; a relay publishes it to the agent (PubAck-gated, Nats-Msg-Id =
 // command ID); results are stored before the gateway acknowledges them; a
-// target with no result by its due time becomes Lost. Like detached runs,
-// capability Operations survive a controller restart.
+// target with no result by its due time becomes Lost. Once a command is
+// stored, the target survives a controller restart.
 
 // AgentTransport publishes signed commands to agents (the agent gateway).
 type AgentTransport interface {
@@ -45,113 +45,80 @@ func (w *Worker) capabilityReady() bool {
 	return w.capabilities != nil && w.deps.Agents != nil && w.deps.AgentBindings != nil
 }
 
-// executeCapability starts a queued capability Operation and dispatches its
-// pending targets; on a running one (resumed after a restart) it dispatches
-// what is still pending.
-func (w *Worker) executeCapability(ctx context.Context, key resource.OperationKey, op *resource.Operation) {
-	if op.Status.State == resource.OperationQueued {
-		if w.expireIfPastDeadline(ctx, op) {
-			return
-		}
-		expected := op.Revision
-		if err := op.Start(time.Now()); err != nil {
-			return
-		}
-		if err := w.deps.Operations.UpdateOperation(ctx, op, expected); err != nil {
-			return
-		}
+// dispatchTask runs one committed target of a task other than a program: an
+// agent command, or a fact collection over SSH.
+func (w *Worker) dispatchTask(key resource.OperationKey, d resource.Dispatch) {
+	// Nothing here is cut off by a stop: the target is already committed.
+	ctx := context.WithoutCancel(w.base)
+	op, target, hostID := d.Operation, d.Target, d.Target.HostID
+	fail := func(class string) {
+		w.report(ctx, key, hostID, d.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 	}
-	if op.Status.State != resource.OperationRunning && op.Status.State != resource.OperationCancelRequested {
+	current, err := w.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
+	if err != nil {
+		w.deps.Logger.Warn("read Operation state failed", "operation_id", key.ID, "error", err)
+		return // never sent: it ends as dispatch_lost
+	}
+	if current == resource.OperationCancelRequested {
+		w.report(ctx, key, hostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
 		return
 	}
-	w.dispatchCapability(ctx, key, op)
-	w.markSettled(key)
-	w.finishDetachedIfDone(context.WithoutCancel(ctx), key)
-}
-
-func (w *Worker) dispatchCapability(ctx context.Context, key resource.OperationKey, op *resource.Operation) {
-	fail := func(hostID resource.ID, class string) {
-		w.completeTarget(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
+	host, err := w.deps.Hosts.GetHost(ctx, key.WorkspaceID, hostID)
+	if err != nil || host.Metadata.Generation != target.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
+		fail("host_snapshot_stale")
+		return
 	}
-	// SSH Hosts are collected after the agent commands are out, so a slow
-	// Host delays none of them.
-	var overSSH []sshFactsTarget
-	for _, target := range op.Status.Targets {
-		if target.State != resource.TargetPending {
-			continue
-		}
-		hostID := target.Spec.HostID
-		if ctx.Err() != nil {
-			return // resumed by the next worker; nothing was sent for this target
-		}
-		current, err := w.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
-		if err != nil {
-			return
-		}
-		if current == resource.OperationCancelRequested {
-			w.completeTarget(ctx, key, hostID, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
-			continue
-		}
-		if current != resource.OperationRunning {
-			return
-		}
-		host, err := w.deps.Hosts.GetHost(ctx, key.WorkspaceID, hostID)
-		if err != nil || host.Metadata.Generation != target.Spec.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
-			fail(hostID, "host_snapshot_stale")
-			continue
-		}
-		revision, err := w.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, target.Spec.AccessProfileID, target.Spec.AccessProfileRevision)
-		if err != nil || !revision.Spec.Enabled {
-			fail(hostID, "access_profile_unavailable")
-			continue
-		}
-		if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == agentv1.CapabilitySystemFacts {
-			overSSH = append(overSSH, sshFactsTarget{host: host, revision: revision})
-			continue
-		}
-		if revision.Spec.Connector != resource.ConnectorAgent {
-			fail(hostID, "not_an_agent_host")
-			continue
-		}
-		if !w.capabilityReady() {
-			fail(hostID, "agent_gateway_unavailable")
-			continue
-		}
-		agent, err := w.deps.AgentBindings.HostAgent(ctx, key.WorkspaceID, string(hostID))
-		if errors.Is(err, resource.ErrHostNotBound) {
-			fail(hostID, "agent_not_bound")
-			continue
-		}
-		if err != nil {
-			w.deps.Logger.Warn("read host agent binding failed", "operation_id", key.ID, "host_id", hostID, "error", err)
-			return
-		}
-		commandID, err := resources.NewAgentCommandID()
-		if err != nil {
-			return
-		}
-		agentOperationID, err := resources.NewAgentOperationID()
-		if err != nil {
-			return
-		}
-		now := time.Now().UTC()
-		lifetime := w.deps.Agents.CommandLifetime()
-		timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
-		err = w.capabilities.DispatchCapabilityTarget(ctx, resource.AgentCommand{
-			CommandID: commandID, OperationID: key.ID, HostID: hostID, WorkspaceID: key.WorkspaceID, AgentID: agent.ID, BindingEpoch: agent.BindingEpoch,
-			AgentOperationID: agentOperationID, Type: resource.AgentCommandRequest, CreatedAt: now,
-			ExpiresAt: now.Add(lifetime), ResultDueAt: now.Add(lifetime + timeout + w.deps.CapabilityResultGrace),
-		})
-		if errors.Is(err, resource.ErrOperationFinished) {
-			return
-		}
-		if err != nil {
-			w.deps.Logger.Warn("dispatch capability target failed", "operation_id", key.ID, "host_id", hostID, "error", err)
-			return
-		}
-		w.nudgeRelay()
+	revision, err := w.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, target.AccessProfileID, target.AccessProfileRevision)
+	if err != nil || !revision.Spec.Enabled {
+		fail("access_profile_unavailable")
+		return
 	}
-	w.collectSSHFacts(ctx, key, op, overSSH)
+	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == agentv1.CapabilitySystemFacts {
+		w.collectSSHFacts(key, d, host, revision)
+		return
+	}
+	if revision.Spec.Connector != resource.ConnectorAgent {
+		fail("not_an_agent_host")
+		return
+	}
+	if !w.capabilityReady() {
+		fail("agent_gateway_unavailable")
+		return
+	}
+	agent, err := w.deps.AgentBindings.HostAgent(ctx, key.WorkspaceID, string(hostID))
+	if errors.Is(err, resource.ErrHostNotBound) {
+		fail("agent_not_bound")
+		return
+	}
+	if err != nil {
+		w.deps.Logger.Warn("read host agent binding failed", "operation_id", key.ID, "host_id", hostID, "error", err)
+		return
+	}
+	commandID, err := resources.NewAgentCommandID()
+	if err != nil {
+		return
+	}
+	agentOperationID, err := resources.NewAgentOperationID()
+	if err != nil {
+		return
+	}
+	now := time.Now().UTC()
+	lifetime := w.deps.Agents.CommandLifetime()
+	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
+	err = w.capabilities.DispatchCapabilityTarget(ctx, resource.AgentCommand{
+		CommandID: commandID, OperationID: key.ID, HostID: hostID, WorkspaceID: key.WorkspaceID, AgentID: agent.ID, BindingEpoch: agent.BindingEpoch,
+		AgentOperationID: agentOperationID, Type: resource.AgentCommandRequest, CreatedAt: now,
+		ExpiresAt: now.Add(lifetime), ResultDueAt: now.Add(lifetime + timeout + w.deps.CapabilityResultGrace),
+	})
+	if errors.Is(err, resource.ErrOperationFinished) {
+		return
+	}
+	if err != nil {
+		w.deps.Logger.Warn("dispatch capability target failed", "operation_id", key.ID, "host_id", hostID, "error", err)
+		return
+	}
+	w.releaseLease(ctx, key, hostID, d.Attempt)
+	w.nudgeRelay()
 }
 
 // nudgeRelay wakes the relay so a new command goes out at once.
@@ -209,7 +176,7 @@ func (w *Worker) relayOnce(ctx context.Context) {
 			// Never published while the agent would still accept it.
 			if err := w.capabilities.ExpireAgentCommand(ctx, c.CommandID); err == nil && c.Type == resource.AgentCommandRequest {
 				w.completeTarget(ctx, key, c.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "agent_command_undelivered"})
-				w.finishDetachedIfDone(ctx, key)
+				w.wake(key)
 			}
 			continue
 		}
@@ -226,7 +193,7 @@ func (w *Worker) relayOnce(ctx context.Context) {
 			if !current {
 				if err := w.capabilities.ExpireAgentCommand(ctx, c.CommandID); err == nil {
 					w.completeTarget(ctx, key, c.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "assignment_superseded"})
-					w.finishDetachedIfDone(ctx, key)
+					w.wake(key)
 				}
 				continue
 			}
@@ -273,12 +240,12 @@ func (w *Worker) settleOverdue(ctx context.Context) {
 	for _, c := range overdue {
 		key := resource.OperationKey{WorkspaceID: c.WorkspaceID, ID: c.OperationID}
 		w.completeTarget(ctx, key, c.HostID, resource.TargetLost, &resource.TargetResult{ErrorClass: "no_result"})
-		w.finishDetachedIfDone(ctx, key)
+		w.wake(key)
 	}
 }
 
 // HandleAgentResult stores an agent's result for its capability target and
-// finishes the Operation when every target is final. The gateway acknowledges
+// wakes the Operation controller. The gateway acknowledges
 // a terminal result to the agent only after this returns nil (ADR-057).
 func (w *Worker) HandleAgentResult(ctx context.Context, result agentv1.Result) error {
 	if w.capabilities == nil {
@@ -317,7 +284,7 @@ func (w *Worker) HandleAgentResult(ctx context.Context, result agentv1.Result) e
 		w.deps.Logger.Warn("agent result refused: the host binding was replaced or the agent revoked",
 			"agent_id", result.AgentID, "operation_id", c.OperationID, "host_id", c.HostID)
 	}
-	w.finishDetachedIfDone(ctx, key)
+	w.wake(key)
 	return nil
 }
 

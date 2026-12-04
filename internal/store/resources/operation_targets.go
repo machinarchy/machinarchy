@@ -100,10 +100,13 @@ func (s *Store) SetTargetAttempts(ctx context.Context, workspaceID int, operatio
 			return err
 		}
 	}
-	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET attempts = ?
-		WHERE operation_id = ? AND host_id = ? AND state = ?
+	// A further attempt follows the one before it, so a stale caller cannot
+	// count one twice; the dispatch attempt moves with it.
+	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET attempts = ?,
+		dispatch_attempt = CASE WHEN dispatch_attempt = 0 THEN 0 ELSE ? END
+		WHERE operation_id = ? AND host_id = ? AND state = ? AND dispatch_attempt IN (0, ?, ?)
 		AND EXISTS (SELECT 1 FROM operations WHERE id = ? AND workspace_id = ? AND state = ?)`),
-		attempts, string(operationID), string(hostID), string(resource.TargetRunning),
+		attempts, attempts, string(operationID), string(hostID), string(resource.TargetRunning), max(attempts-1, 1), max(attempts-1, 1),
 		string(operationID), workspaceID, string(resource.OperationRunning))
 	if err != nil {
 		return fmt.Errorf("record Operation target attempt: %w", err)

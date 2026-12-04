@@ -1,5 +1,6 @@
 // Package controlmanager runs the level-triggered, edge-driven resource
-// reconciliation pipeline. Imperative Operations use a separate worker path.
+// reconciliation pipeline. The Operation lifecycle is one of its controllers
+// (ADR-074 §3); remote work belongs to dispatchers.
 package controlmanager
 
 import (
@@ -329,6 +330,21 @@ func (e *Engine) Start(ctx context.Context) error {
 func (e *Engine) shutdownQueues() {
 	for _, r := range e.controllers {
 		r.queue.Shutdown()
+	}
+}
+
+// Wake queues one key of a registered controller at once, for a caller in
+// this process that changed what a step reads. Before Start it does nothing:
+// the startup resync finds the key.
+func (e *Engine) Wake(key ResourceKey) {
+	e.mu.Lock()
+	var queue *ResourceQueue
+	if r := e.controllers[key.Kind]; r != nil {
+		queue = r.queue
+	}
+	e.mu.Unlock()
+	if queue != nil {
+		queue.Add(key) // a full queue drops it: the resync finds it again
 	}
 }
 

@@ -227,7 +227,7 @@ func (p *poller) pollHost(ctx context.Context, host hostKey, targets []resource.
 		}
 	}
 	for opKey := range finished {
-		p.w.finishDetachedIfDone(context.WithoutCancel(ctx), opKey)
+		p.w.wake(opKey)
 	}
 }
 

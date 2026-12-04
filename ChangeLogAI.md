@@ -1,5 +1,16 @@
 # ChangeLogAI
 
+## 2026-12-04 — Operations are dispatched by a controller, at most once (Phase 42.1, ADR-074)
+
+- **Breaking, storage:** the baseline is now `000014_baseline.up.sql` (`operation_targets` gains `dispatch_attempt`, `dispatch_owner`, `dispatch_lease_ns`); existing databases must be recreated.
+- **Changed:** a new `operation` controller on the engine owns the lifecycle (start, approval expiry, deadline, cancel, finish). It commits each target `Running` before the operation worker, now a dispatcher only, sends anything. The worker's own recovery, scheduling and Operation queue are gone.
+- **Behaviour:** a `Running` target is never dispatched again, SSH `system.facts` included (owner decision; ADR-057 amended). A lost dispatcher's targets end `Interrupted` (`dispatch_lost`) once their 2-minute lease expires; a stop ends them `worker_stopped`. A panic in a dispatch fails that target (`worker_panic`) instead of interrupting the Operation. A detached launch handle is recorded before the command is sent. A result of a superseded attempt is refused.
+- **Tests:** added crash-point, two-replica, stale-attempt, external-target, cancel, deadline, policy and approval-expiry tests. Rewritten for the new behaviour: the worker panic test, the SSH facts restart test (no re-collection), the end-to-end crash simulation (no re-execution) and the HA attached-run kill. Detached tests now wait for a confirmed launch handle.
+- **Known cost:** each active Operation is stepped about once a second, which takes and releases a lease on PostgreSQL.
+- **Docs:** operations, runbook and architecture describe the new recovery behaviour.
+- **Not included:** configurable lease and SSH keepalive, and less frequent SSH status checks, are planned only.
+- **Checks run:** `make fmt`, `go build ./...`, `go vet ./...`, `golangci-lint run ./...` (0 issues), `go test -race -count=1 ./...` with PostgreSQL 15 and RabbitMQ 4.1 required and the agent end-to-end test required, and `make vuln` passed. `make test-ha`: every scenario passed except the attached-run kill, whose new assertion looked up the wrong key; after that one-line fix the Control Manager kill scenarios were rerun and passed (the other scenarios were not rerun). Not run: smoke script, benchmarks, standalone `gosec`.
+
 ## 2026-12-04 — Operations carry tasks (Phase 41.3, ADR-081)
 
 - **Breaking, API:** submit and schedule bodies and `spec` use `task {name, input, timeoutSeconds}`, `concurrency` and `retry`; `run`, `capability` and `kind` are removed (list entries carry `task`). Programs are the task `exec.run` with input `{argv, detach}`. These endpoints now refuse unknown members (400) and non-JSON content types (415). CLI commands and flags are unchanged; `-o json|yaml` follows the API.

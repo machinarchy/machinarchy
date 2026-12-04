@@ -18,6 +18,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
@@ -141,18 +142,13 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	queue, ok := stores.Operations.(resource.OperationQueueRepository)
-	if !ok {
-		t.Fatal("operation store does not expose durable queue scans")
-	}
-	worker, err := operationworker.New(operationworker.Dependencies{Operations: stores.Operations, Queue: queue, Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
-		Outbox: stores.Outbox, Connector: opConnector, ExecutionPolicy: func() domain.ExecutionPolicy { return policy }}, 1)
+	opDeps := operationworker.Dependencies{Operations: stores.Operations, Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
+		Connector: opConnector, ExecutionPolicy: func() domain.ExecutionPolicy { return policy }}
+	stack, err := operationstest.Start(opDeps, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	workerCtx, stopWorker := context.WithCancel(ctx)
-	workerDone := make(chan error, 1)
-	go func() { workerDone <- worker.Start(workerCtx) }()
+	t.Cleanup(stack.Stop)
 	waitFor(t, func() bool {
 		current, e := stores.Operations.GetOperation(ctx, workspace, op.ID)
 		return e == nil && current.IsTerminal()
@@ -188,10 +184,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForOperation(ctx, t, stores, workspace, cancelled.ID, resource.OperationCancelled)
-	stopWorker()
-	if err = <-workerDone; err != nil {
-		t.Fatal(err)
-	}
+	stack.Stop()
 
 	// Simulate a process crash after the remote execution began. Startup must
 	// mark the result uncertain instead of replaying a potentially non-idempotent command.
@@ -205,25 +198,27 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err = stores.Operations.UpdateOperation(ctx, interrupted, interrupted.Revision-1); err != nil {
 		t.Fatal(err)
 	}
-	recovery, ok := stores.Operations.(resource.OperationRecoveryRepository)
+	// The dispatch was committed and its lease then expired with no result.
+	progress, ok := stores.Operations.(resource.DispatchRepository)
 	if !ok {
-		t.Fatal("operation store does not expose running-operation recovery")
+		t.Fatal("operation store does not support dispatch")
 	}
-	recoveryWorker, err := operationworker.New(operationworker.Dependencies{Operations: stores.Operations, Queue: queue, Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
-		Outbox: stores.Outbox, Connector: opConnector, ExecutionPolicy: func() domain.ExecutionPolicy { return policy }, Recovery: recovery}, 1)
+	if err = progress.StartTargetDispatch(ctx, workspace, interrupted.ID, host.Metadata.ID, "crashed", time.Now().Add(-time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	execs := server.Execs()
+	recovered, err := operationstest.Start(opDeps, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	recoveryCtx, stopRecovery := context.WithCancel(ctx)
-	recoveryDone := make(chan error, 1)
-	go func() { recoveryDone <- recoveryWorker.Start(recoveryCtx) }()
+	t.Cleanup(recovered.Stop)
 	waitFor(t, func() bool {
 		current, e := stores.Operations.GetOperation(ctx, workspace, interrupted.ID)
 		return e == nil && current.Status.State == resource.OperationInterrupted
 	})
-	stopRecovery()
-	if err = <-recoveryDone; err != nil {
-		t.Fatal(err)
+	recovered.Stop()
+	if server.Execs() != execs {
+		t.Fatalf("a lost dispatch was run again: %d commands, want %d", server.Execs(), execs)
 	}
 	latestHost, err := stores.ResourceHosts.GetHost(ctx, workspace, host.Metadata.ID)
 	if err != nil {

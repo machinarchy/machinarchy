@@ -490,10 +490,14 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 		Registerer: r.metrics, Logger: slog.Default()})
 }
 
-// NewOperationWorker constructs the independently bounded imperative execution
-// pool. It shares persistence with the Control Manager but not its queue.
-func (r *Runtime) NewOperationWorker() (*operationworker.Worker, error) {
-	if r == nil || r.stores == nil || r.stores.Operations == nil || r.stores.ResourceHosts == nil || r.stores.ResourceProfiles == nil || r.stores.Outbox == nil {
+// NewOperationWorker constructs the dispatcher of Operation targets and
+// registers the Operation controller that feeds it with engine, which must
+// not have started.
+func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*operationworker.Worker, error) {
+	if engine == nil {
+		return nil, errors.New("a Control Manager engine is required for Operation execution")
+	}
+	if r == nil || r.stores == nil || r.stores.Operations == nil || r.stores.ResourceHosts == nil || r.stores.ResourceProfiles == nil {
 		return nil, errors.New("runtime is not initialized for Operation execution")
 	}
 	concurrency := defaultSSHConcurrency
@@ -507,22 +511,27 @@ func (r *Runtime) NewOperationWorker() (*operationworker.Worker, error) {
 	if err != nil {
 		return nil, fmt.Errorf("construct Operation SSH connector: %w", err)
 	}
-	queue, ok := r.stores.Operations.(resource.OperationQueueRepository)
+	operationStore, ok := r.stores.Operations.(interface {
+		resource.OperationStore
+		resource.DispatchRepository
+		resource.OperationApprovalRepository
+	})
 	if !ok {
-		return nil, errors.New("operation repository does not support durable queue discovery")
-	}
-	recovery, ok := r.stores.Operations.(resource.OperationRecoveryRepository)
-	if !ok {
-		return nil, errors.New("operation repository does not support startup recovery")
+		return nil, errors.New("operation repository does not support dispatch")
 	}
 	operationLeases := r.stores.ResourceLeases
 	if r.stores.Engine() == store.EngineSQLite {
 		operationLeases = nil
 	}
-	deps := operationworker.Dependencies{Operations: r.stores.Operations, Queue: queue, Hosts: r.stores.ResourceHosts,
-		Profiles: r.stores.ResourceProfiles, Outbox: r.stores.Outbox, Connector: connector,
+	var controller *controlmanager.OperationController
+	deps := operationworker.Dependencies{Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
+		Profiles: r.stores.ResourceProfiles, Connector: connector,
 		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}), Logger: slog.Default(), Leases: operationLeases,
-		Recovery: recovery, Registerer: r.metrics}
+		Registerer: r.metrics,
+		Wake: func(key resource.OperationKey) {
+			engine.Wake(controlmanager.ResourceKey{Kind: controlmanager.OperationResourceKind, WorkspaceID: key.WorkspaceID, ID: string(key.ID)})
+		},
+		Settle: func(ctx context.Context, key resource.OperationKey) { controller.Settle(ctx, key) }}
 	if rechecker, ok := any(r.stores.ResourceHosts).(operationworker.HostRechecker); ok {
 		deps.HostRechecker = rechecker
 	}
@@ -533,6 +542,14 @@ func (r *Runtime) NewOperationWorker() (*operationworker.Worker, error) {
 	}
 	worker, err := operationworker.New(deps, workers)
 	if err != nil {
+		return nil, err
+	}
+	controller, err = controlmanager.NewOperationController(controlmanager.OperationControllerDependencies{
+		Operations: operationStore, Dispatcher: worker, ExecutionPolicy: deps.ExecutionPolicy, Logger: slog.Default()})
+	if err != nil {
+		return nil, fmt.Errorf("construct Operation controller: %w", err)
+	}
+	if err := engine.Register(controller, controller.Settings()); err != nil {
 		return nil, err
 	}
 	if r.agentGateway != nil {

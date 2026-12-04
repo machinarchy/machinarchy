@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -25,6 +24,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
@@ -192,25 +192,19 @@ func (e *detachedEnv) start(connector hostaccess.HostConnector) {
 	if connector == nil {
 		connector = e.connector.(hostaccess.HostConnector)
 	}
-	queue := e.stores.Operations.(resource.OperationQueueRepository)
-	recovery := e.stores.Operations.(resource.OperationRecoveryRepository)
 	var leases resource.LeaseStore
 	if e.stores.Engine() == store.EnginePostgres {
 		leases = e.stores.ResourceLeases // as in production: several workers coordinate
 	}
-	worker, err := operationworker.New(operationworker.Dependencies{Operations: e.stores.Operations, Queue: queue, Hosts: e.stores.ResourceHosts,
-		Profiles: e.stores.ResourceProfiles, Outbox: e.stores.Outbox, Connector: connector, Recovery: recovery, Leases: leases,
+	stack, err := operationstest.Start(operationworker.Dependencies{Operations: e.stores.Operations, Hosts: e.stores.ResourceHosts,
+		Profiles: e.stores.ResourceProfiles, Connector: connector, Leases: leases,
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
 		Logger:          testLogger(), Poll: e.poll, Registerer: e.metrics, HostRechecker: e.rechecker}, 4)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(e.ctx)
-	done := make(chan struct{})
-	go func() { defer close(done); _ = worker.Start(ctx) }()
-	e.worker = worker
-	var once sync.Once
-	e.stop = func() { once.Do(func() { cancel(); <-done }) }
+	e.worker = stack.Worker
+	e.stop = stack.Stop
 	e.t.Cleanup(e.stop)
 }
 
@@ -252,6 +246,17 @@ func allTargets(state resource.TargetState) func(*resource.Operation) bool {
 		}
 		return true
 	}
+}
+
+// allLaunched: a target is Running from its dispatch on; a confirmed handle
+// says the launch itself is done.
+func allLaunched(op *resource.Operation) bool {
+	for _, target := range op.Status.Targets {
+		if target.State != resource.TargetRunning || target.Launch == nil || !target.Launch.Confirmed() {
+			return false
+		}
+	}
+	return true
 }
 
 func targetStates(op *resource.Operation) map[resource.TargetState]int {
@@ -456,7 +461,7 @@ func TestDetachedTimeoutEnforcedByThePoller(t *testing.T) {
 	host := e.hosts(1)[0]
 	seconds, pattern := sleepFor(t, 3)
 	id := e.submit([]*resource.Host{host}, 600, 1, "sleep", seconds)
-	op := e.waitFor("a running target", 90*time.Second, allTargets(resource.TargetRunning), id)
+	op := e.waitFor("a running target", 90*time.Second, allLaunched, id)
 	handle := *op.Status.Targets[0].Launch
 	handle.Deadline = time.Now().Add(-time.Minute)
 	if err := e.stores.Operations.(resource.DetachedTargetRepository).RecordTargetLaunch(e.ctx, 1, id, host.Metadata.ID, handle); err != nil {
@@ -475,7 +480,7 @@ func TestDetachedLostWhenTheSupervisorDies(t *testing.T) {
 	e.start(nil)
 	seconds, _ := sleepFor(t, 4)
 	id := e.submit(e.hosts(1), 600, 1, "sleep", seconds)
-	e.waitFor("a running target", 90*time.Second, allTargets(resource.TargetRunning), id)
+	e.waitFor("a running target", 90*time.Second, allLaunched, id)
 	dirs := e.stateDirs()
 	if len(dirs) != 1 {
 		t.Fatalf("state directories = %v", dirs)
@@ -507,7 +512,7 @@ func TestDetachedUnreachableHostBecomesLost(t *testing.T) {
 	host := e.hosts(1)[0]
 	seconds, _ := sleepFor(t, 5)
 	id := e.submit([]*resource.Host{host}, 600, 1, "sleep", seconds)
-	op := e.waitFor("a running target", 90*time.Second, allTargets(resource.TargetRunning), id)
+	op := e.waitFor("a running target", 90*time.Second, allLaunched, id)
 	e.server.Close()
 	handle := *op.Status.Targets[0].Launch
 	handle.Deadline = time.Now().Add(-time.Minute) // past deadline + grace

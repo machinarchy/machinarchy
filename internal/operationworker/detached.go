@@ -3,7 +3,6 @@ package operationworker
 import (
 	"context"
 	"errors"
-	"sync"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -12,8 +11,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/hostaccess/runner"
 )
 
-// Detached execution (AUDIT/10b §1.3). The launcher starts each target with
-// one short SSH session and records a launch handle; the poller (poller.go)
+// Detached execution (AUDIT/10b §1.3). The launcher records a launch handle
+// and starts the target with one short SSH session; the poller (poller.go)
 // follows the command to its end. A worker slot is held only while a
 // target launches.
 
@@ -27,74 +26,32 @@ type RunnerConnector interface {
 
 const launchCallTimeout = 60 * time.Second
 
-// launchDetached launches every Pending target of a Running detached
-// Operation, spec.concurrency at a time. It also resumes an Operation
-// whose launcher stopped part-way: a target whose launch reached the host
-// but was never recorded is adopted by the runner's mkdir lock, not started
-// twice.
-func (w *Worker) launchDetached(ctx context.Context, key resource.OperationKey, op *resource.Operation) {
-	persist := context.WithoutCancel(ctx)
+// launchDetached launches one committed target. A stop does not cut it off:
+// the launch is bounded and the target is already committed.
+func (w *Worker) launchDetached(key resource.OperationKey, d resource.Dispatch) {
+	persist := context.WithoutCancel(w.base)
 	connector, ok := w.deps.Connector.(RunnerConnector)
 	if !ok || w.detached == nil {
-		for _, target := range op.Status.Targets {
-			if target.State == resource.TargetPending {
-				w.completeTarget(persist, key, target.Spec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "detached_unsupported"})
-			}
-		}
-		w.finishDetachedIfDone(persist, key)
+		w.report(persist, key, d.Target.HostID, d.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: "detached_unsupported"})
 		return
 	}
-	slots := make(chan struct{}, op.Spec.Concurrency)
-	var wg sync.WaitGroup
-	for _, target := range op.Status.Targets {
-		if target.State != resource.TargetPending {
-			continue
-		}
-		state, err := w.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
-		if err != nil || ctx.Err() != nil || state == resource.OperationCancelRequested {
-			break // the rest stay Pending and are settled below
-		}
-		if op.Spec.Deadline != nil && !time.Now().Before(*op.Spec.Deadline) {
-			w.completeTarget(persist, key, target.Spec.HostID, resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "operation_deadline_exceeded"})
-			continue
-		}
-		select {
-		case slots <- struct{}{}:
-		case <-ctx.Done():
-		}
-		if ctx.Err() != nil {
-			break
-		}
-		wg.Add(1)
-		go func(spec resource.OperationTargetSpec) {
-			defer wg.Done()
-			defer func() { <-slots }()
-			defer w.isolateTargetPanic(ctx, key, spec.HostID)
-			w.launchTarget(ctx, connector, key, op, spec, 1)
-		}(target.Spec)
-	}
-	wg.Wait()
-	// Targets still Pending: the Operation was cancelled (they never start),
-	// or this worker is stopping (another resume launches them).
+	ctx, release := w.lease(key, d.Target.HostID, func() int { return d.Attempt })
+	defer release()
+	// The lease ends only with the worker or when it cannot be kept; the
+	// launch itself runs to its own timeout.
+	ctx = context.WithoutCancel(ctx)
 	if state, err := w.deps.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && state == resource.OperationCancelRequested {
-		latest, err := w.deps.Operations.GetOperation(persist, key.WorkspaceID, key.ID)
-		if err == nil {
-			for _, target := range latest.Status.Targets {
-				if target.State == resource.TargetPending {
-					w.completeTarget(persist, key, target.Spec.HostID, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
-				}
-			}
-		}
+		w.report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+		return
 	}
-	w.finishDetachedIfDone(persist, key)
+	w.launchTarget(ctx, connector, key, d.Operation, d.Target, 1)
+	// Until here the poller leaves the target to the launcher.
+	w.releaseLease(persist, key, d.Target.HostID, d.Attempt)
 }
 
 func (w *Worker) launchTarget(ctx context.Context, connector RunnerConnector, key resource.OperationKey, op *resource.Operation, spec resource.OperationTargetSpec, attempt int) {
 	persist := context.WithoutCancel(ctx)
 	fail := func(class string) {
-		if ctx.Err() != nil {
-			return // this worker is stopping: the target stays Pending for a resume
-		}
 		w.metrics.launches.WithLabelValues("failed").Inc()
 		w.completeTarget(persist, key, spec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 	}
@@ -144,6 +101,12 @@ func (w *Worker) launchTarget(ctx context.Context, connector RunnerConnector, ke
 		return
 	}
 	handle := resource.LaunchHandle{Root: settings.StateRoot, Endpoint: host.Spec.AccessTarget.Endpoint, LaunchedAt: now, Deadline: deadline, Attempt: attempt}
+	// The unconfirmed handle is committed before anything is sent: a crash
+	// from here on leaves the poller to find out, and the target is never
+	// started a second time.
+	if !w.recordLaunch(persist, key, spec.HostID, handle) {
+		return
+	}
 	// A launch already sent is not cut off when this worker stops or the
 	// Operation is cancelled: killing it half-way leaves its outcome unknown.
 	// It finishes (normally in about a second), and the poller then cancels
@@ -201,54 +164,23 @@ func notLaunched(err error) (string, bool) {
 	return "", false
 }
 
-// recordLaunch persists a launch handle, retrying transient errors. If it
-// still fails the target stays Pending and a resume adopts the command.
-func (w *Worker) recordLaunch(ctx context.Context, key resource.OperationKey, hostID resource.ID, handle resource.LaunchHandle) {
+// recordLaunch persists a launch handle, retrying transient errors, and
+// reports whether it is stored.
+func (w *Worker) recordLaunch(ctx context.Context, key resource.OperationKey, hostID resource.ID, handle resource.LaunchHandle) bool {
 	delay := 100 * time.Millisecond
 	for attempt := 1; ; attempt++ {
 		err := w.detached.RecordTargetLaunch(ctx, key.WorkspaceID, key.ID, hostID, handle)
-		if err == nil || errors.Is(err, resource.ErrOperationFinished) || errors.Is(err, resource.ErrOperationNotFound) {
-			return
+		if err == nil {
+			return true
+		}
+		if errors.Is(err, resource.ErrOperationFinished) || errors.Is(err, resource.ErrOperationNotFound) {
+			return false
 		}
 		if attempt == 6 {
-			w.deps.Logger.Error("record detached launch failed; a resume will adopt it", "operation_id", key.ID, "host_id", hostID, "error", err)
-			return
+			w.deps.Logger.Error("record detached launch failed", "operation_id", key.ID, "host_id", hostID, "error", err)
+			return false
 		}
 		time.Sleep(delay)
 		delay *= 2
 	}
-}
-
-// finishDetachedIfDone finishes the Operation once every target is terminal.
-func (w *Worker) finishDetachedIfDone(ctx context.Context, key resource.OperationKey) {
-	op, err := w.deps.Operations.GetOperation(ctx, key.WorkspaceID, key.ID)
-	if err != nil || op.IsTerminal() {
-		return
-	}
-	for _, target := range op.Status.Targets {
-		if resource.TargetProgress(target.State) < 2 {
-			return
-		}
-	}
-	if err := w.finishResults(ctx, key); err != nil {
-		w.deps.Logger.Warn("finish detached Operation failed", "operation_id", key.ID, "error", err)
-		return
-	}
-	w.mu.Lock()
-	delete(w.settled, key)
-	w.mu.Unlock()
-}
-
-// detachedResumeNeeded reports whether a Running detached or capability
-// Operation still has targets to launch or dispatch.
-func detachedResumeNeeded(op *resource.Operation) bool {
-	if op.Spec.Task.IsCommand() && !op.Spec.Task.Detached() {
-		return false
-	}
-	for _, target := range op.Status.Targets {
-		if target.State == resource.TargetPending {
-			return true
-		}
-	}
-	return false
 }

@@ -35,12 +35,12 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 - **Managed Host** (`managed_hosts`): name, labels, environment, desired presence, Access Profile binding, endpoint and trusted host keys; observed phase and conditions written by the Host controller. Revisions guard every write.
 - **Access Profile** (`access_profiles`, immutable revisions): connector, username, authentication method and a version-pinned SecretRef. Binding a host to a profile, or changing a bound host's endpoint or trust, needs the workspace owner.
 - **Host Group** (`host_groups`, `host_group_includes`; ADR-071): a saved selector and/or included groups of the same workspace. Managed through the API; target rules and the Host list resolve membership on each request, never storing it. Writes are serialized per workspace and refuse cycles and exceeded bounds.
-- **Operation** (`operations`, `operation_targets`): an immutable spec holding one task (`exec.run` with argv and no shell, or an agent capability; ADR-081) with per-target state. Targets record their results with single-row forward-only writes. Cancellation is recorded and observed by the worker; uncertain executions become `Interrupted` on restart and are never replayed.
+- **Operation** (`operations`, `operation_targets`): an immutable spec holding one task (`exec.run` with argv and no shell, or an agent capability; ADR-081) with per-target state. Targets record their results with single-row forward-only writes. Cancellation is recorded and observed by the worker; the Operation controller dispatches each target attempt at most once, so uncertain executions become `Interrupted` and are never replayed (ADR-074).
 - **Selectors** (`domain.Selector`): `key=value`, `!=`, `in`, `notin`, `key`, `!key` with `*`/`?` globs. For hosts, `id`, `name`, `environment`, `phase`, `presence` and `profile` are built in; `facts.*` keys read stored Host facts, including `facts.custom.<key>` (an unknown value satisfies no `!=`/`notin`); anything else is a label. `POST /managed/operations/preview` resolves a rule and returns a targets hash that a submission can require.
 
 ## Persistence
 
-- One schema baseline file per dialect (`store/migrations/*/000013_baseline.up.sql`). During development a schema change edits it and raises its version number (ADR-055); a database that records any other version is refused and must be recreated.
+- One schema baseline file per dialect (`store/migrations/*/000014_baseline.up.sql`). During development a schema change edits it and raises its version number (ADR-055); a database that records any other version is refused and must be recreated.
 - `managed_host_facts` keeps the latest facts of each host from a `system.facts` run: reported by its agent, or, on SSH hosts, read by the built-in collector (`internal/hostaccess/collector`; ADR-057 amendment) (a JSON document, so new fields need no migration; its lists are bounded on ingest). They are observations apart from the Host resource: never desired state, and removed with the Host.
 - `managed_host_fact_history` keeps the changes of those facts, written in the same transaction, at most 100 entries per host; `MACHINARCHY_FACTS_HISTORY_RETENTION` prunes by age (`internal/factshistory`). It is not used by selectors.
 - `managed_host_inventories` and `managed_host_packages` keep the latest package inventory of an agent host from `system.packages` (ADR-070): one header and one row per package, replaced in one transaction, no history. `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` runs the same refresh controller as below for it; `operations.task_name` tells the two refreshes' earlier runs apart.
@@ -58,7 +58,7 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 ## Operations
 
 - One shutdown budget (`MACHINARCHY_SHUTDOWN_TIMEOUT`, default 25s) covers HTTP drain, worker drain and runtime close; keep it below the orchestrator's grace period.
-- Panics in background work are isolated: an Operation that panics finishes `Interrupted` with reason `worker_panic`.
+- Panics in background work are isolated: a target whose dispatch panics fails with `worker_panic` and its siblings continue.
 - `make smoke` runs the CLI end to end against a fresh monolith.
 
 ## Known limitations

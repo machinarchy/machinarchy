@@ -143,21 +143,30 @@ func killControlManager(t *testing.T, topo *topology) {
 	t.Run("attached SSH run", func(t *testing.T) {
 		id := topo.submit(map[string]any{"hostIds": topo.sshHosts[:4], "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "30"}}, "timeoutSeconds": 120}, "concurrency": 4})
 		waitFor(t, time.Minute, "every target running", func() bool { return allRunning(topo.operation(id)) })
-		owner, token, expires := topo.leaseOwner("operation", id)
+		owners := topo.dispatchOwners(id)
+		var owner string
+		for _, o := range owners {
+			owner = o
+			break
+		}
 		victim := topo.cmByOwner(owner)
 		if victim < 0 {
-			t.Fatalf("Operation lease owner %q is no Control Manager", owner)
+			t.Fatalf("target dispatch owner %q is no Control Manager", owner)
 		}
 		killed := time.Now()
 		topo.cm[victim].kill()
-		t.Logf("killed %s owning the Operation (fencing token %d, lease expires in %s)", topo.cm[victim].name, token, time.Until(expires).Round(time.Second))
+		t.Logf("killed %s, dispatcher of targets in %v", topo.cm[victim].name, owners)
 		op := topo.waitTerminal(id, 5*time.Minute)
 		t.Logf("attached Operation finished %s %v, %s after the kill", op.Status.State, op.states(), time.Since(killed).Round(time.Second))
-		if op.states()["Running"] > 0 {
-			t.Errorf("targets left Running: %v", op.states())
+		// The lost targets are never run again: the survivor reports them
+		// Interrupted once their leases run out.
+		if op.Status.State != "Interrupted" || op.states()["Running"] > 0 || op.states()["Interrupted/dispatch_lost"] == 0 {
+			t.Errorf("attached Operation after its dispatcher was killed: %s %v", op.Status.State, op.states())
 		}
-		if newOwner, newToken, _ := topo.leaseOwner("operation", id); newOwner != "" && newOwner != owner && newToken <= token {
-			t.Errorf("the survivor took the lease with token %d, not above %d: fencing broken", newToken, token)
+		for host, after := range topo.dispatchOwners(id) {
+			if after != owners[host] {
+				t.Errorf("target %s was dispatched again: owner %q, was %q", host, after, owners[host])
+			}
 		}
 		topo.restartCM(t, victim)
 	})
