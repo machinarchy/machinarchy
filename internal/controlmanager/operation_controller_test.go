@@ -50,6 +50,9 @@ func (f *fakeDispatcher) Reserve(*resource.Operation) (resource.DispatchSlot, bo
 	return f, true
 }
 func (f *fakeDispatcher) Release() {}
+func (f *fakeDispatcher) Enqueue(context.Context, *resource.Operation, resource.OperationTargetSpec) (bool, error) {
+	return false, nil
+}
 func (f *fakeDispatcher) Start(d resource.Dispatch) {
 	f.mu.Lock()
 	f.started = append(f.started, d)

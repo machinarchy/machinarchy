@@ -277,7 +277,8 @@ func (c *OperationController) failPending(ctx context.Context, op *resource.Oper
 }
 
 // dispatch commits as many pending targets as the Operation's concurrency
-// and the dispatcher's capacity allow, and hands each over after its commit.
+// and the dispatcher's capacity allow, and hands each over after its commit;
+// agent targets are committed with their command and need no handover.
 func (c *OperationController) dispatch(ctx context.Context, op *resource.Operation, state resource.DispatchState, n targetCount) error {
 	free := n.pending
 	if op.Spec.Concurrency > 0 {
@@ -298,8 +299,11 @@ func (c *OperationController) dispatch(ctx context.Context, op *resource.Operati
 		if !ok {
 			return nil
 		}
-		err := c.deps.Operations.StartTargetDispatch(ctx, op.WorkspaceID, op.ID, target.HostID,
-			c.deps.Dispatcher.DispatcherID(), c.now().Add(c.deps.LeaseTTL))
+		queued, err := c.deps.Dispatcher.Enqueue(ctx, op, target)
+		if err == nil && !queued {
+			err = c.deps.Operations.StartTargetDispatch(ctx, op.WorkspaceID, op.ID, target.HostID,
+				c.deps.Dispatcher.DispatcherID(), c.now().Add(c.deps.LeaseTTL))
+		}
 		if err != nil {
 			// Not committed, or not known to be: nothing is handed over. A
 			// commit whose reply was lost ends as dispatch_lost.
@@ -309,7 +313,11 @@ func (c *OperationController) dispatch(ctx context.Context, op *resource.Operati
 			}
 			return fmt.Errorf("dispatch target: %w", err)
 		}
-		slot.Start(resource.Dispatch{Operation: op, Target: target, Attempt: 1})
+		if queued {
+			slot.Release()
+		} else {
+			slot.Start(resource.Dispatch{Operation: op, Target: target, Attempt: 1})
+		}
 		free--
 	}
 	return nil

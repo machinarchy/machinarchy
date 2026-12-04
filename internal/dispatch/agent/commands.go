@@ -40,50 +40,35 @@ func (a *Adapter) Ready() bool {
 	return a.capabilities != nil && a.deps.Transport != nil && a.deps.Bindings != nil
 }
 
-// Dispatch records the command of one committed target; the gateway delivers
-// it.
-func (a *Adapter) Dispatch(ctx context.Context, key resource.OperationKey, d resource.Dispatch) {
-	op, hostID := d.Operation, d.Target.HostID
-	fail := func(class string) {
-		a.sink.Report(ctx, key, hostID, d.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
-	}
-	if !a.Ready() {
-		fail("agent_gateway_unavailable")
-		return
-	}
+// Enqueue stores the command of one Pending target, which makes it Running in
+// the same transaction; the gateway delivers it. A host without an agent
+// fails the target.
+func (a *Adapter) Enqueue(ctx context.Context, op *resource.Operation, hostID resource.ID) error {
+	key := resource.OperationKey{WorkspaceID: op.WorkspaceID, ID: op.ID}
 	agent, err := a.deps.Bindings.HostAgent(ctx, key.WorkspaceID, string(hostID))
 	if errors.Is(err, resource.ErrHostNotBound) {
-		fail("agent_not_bound")
-		return
+		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "agent_not_bound"})
+		return nil
 	}
 	if err != nil {
-		a.sink.Logger.Warn("read host agent binding failed", "operation_id", key.ID, "host_id", hostID, "error", err)
-		return
+		return fmt.Errorf("read host agent binding: %w", err)
 	}
 	commandID, err := resources.NewAgentCommandID()
 	if err != nil {
-		return
+		return err
 	}
 	agentOperationID, err := resources.NewAgentOperationID()
 	if err != nil {
-		return
+		return err
 	}
 	now := time.Now().UTC()
 	lifetime := a.deps.Transport.CommandLifetime()
 	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
-	err = a.capabilities.DispatchCapabilityTarget(ctx, resource.AgentCommand{
+	return a.capabilities.DispatchCapabilityTarget(ctx, resource.AgentCommand{
 		CommandID: commandID, OperationID: key.ID, HostID: hostID, WorkspaceID: key.WorkspaceID, AgentID: agent.ID, BindingEpoch: agent.BindingEpoch,
 		AgentOperationID: agentOperationID, Type: resource.AgentCommandRequest, CreatedAt: now,
 		ExpiresAt: now.Add(lifetime), ResultDueAt: now.Add(lifetime + timeout + a.deps.ResultGrace),
 	})
-	if errors.Is(err, resource.ErrOperationFinished) {
-		return
-	}
-	if err != nil {
-		a.sink.Logger.Warn("dispatch capability target failed", "operation_id", key.ID, "host_id", hostID, "error", err)
-		return
-	}
-	a.sink.ReleaseLease(ctx, key, hostID, d.Attempt)
 }
 
 // RunSweep settles commands that must not be delivered any more and overdue

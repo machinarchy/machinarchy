@@ -95,9 +95,9 @@ const ErrorClassStaleAssignment = "stale_assignment"
 // CapabilityRepository persists agent commands and capability targets.
 type CapabilityRepository interface {
 	// DispatchCapabilityTarget records the request command and moves the
-	// target (Pending, or Running as the controller left it) to Running, in
-	// one transaction, while the Operation is active and the target has no
-	// request yet. ErrOperationFinished otherwise.
+	// Pending target to Running with attempt 1 and no lease, in one
+	// transaction, while the Operation is Running. ErrOperationFinished
+	// otherwise.
 	DispatchCapabilityTarget(ctx context.Context, command AgentCommand) error
 	// AddCancelCommands records a cancel command for every Running target
 	// of a capability Operation that has a request command.

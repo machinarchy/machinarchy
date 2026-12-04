@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-04 — Agent targets are claimed together with their command (Phase 43.3)
+
+- **Fixed:** the controller committed an agent target as `Running` and wrote its command afterwards, so a Control Manager killed in between left it `dispatch_lost` with nothing sent. `DispatchCapabilityTarget` now does both in one transaction, only from `Pending`; a failed write leaves the target `Pending` and it is retried. This closes the HA `capability burst` limitation recorded below. SSH targets are unchanged.
+- **Design change (owner):** amends ADR-074 §3 for agent targets; `resource.Dispatcher` gains `Enqueue`.
+- **Tests:** `TestCapabilityTargetIsClaimedWithItsCommand` (failed before the change).
+- **Docs:** ADR-074, ADR-082 implementation notes, `docs/operations.md`.
+- **Checks run:** `make fmt-check tidy-check vet lint build vuln`, `make test-race` (PostgreSQL 15, RabbitMQ, e2e required), `make test-postgres` (PostgreSQL 15 image), `make smoke` and `make test-ha` (database full run; NATS and RabbitMQ subsets): all pass. `make shellcheck` not rerun (no script changed since).
+
 ## 2026-12-04 — Agent commands are delivered from the database by default (Phase 43.3, ADR-082)
 
 - **Changed (breaking):** the gateway delivers command rows through `internal/delivery`: the `database` engine by default (head claim, `LISTEN/NOTIFY` on PostgreSQL, 2 s poll), or `nats`/`rabbitmq` as an optional relay of row IDs. At most 5 sends, then `undeliverable`. Result acknowledgements are rows too (`agent_result_acks`). Delivery metrics `machinarchy_agent_delivery_*`; replicas with different engines refuse to run together.

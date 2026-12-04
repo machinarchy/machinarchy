@@ -147,4 +147,5 @@ The three questions were answered yes, as written above.
 - **One command in flight per agent across replicas** needs help from the broker: the NATS consumer has `MaxAckPending: 1`; RabbitMQ agent queues are declared `x-single-active-consumer` and consumed with prefetch 1. The contract suite found that both would otherwise let a second replica send the next command first.
 - **A command at the send cap** is skipped at once by a broker engine (its message is dropped and the next one follows); the `database` engine keeps it at the head until the dispatcher's sweep settles it.
 - Replica engines are recorded in their own table, `agent_delivery_replicas`; a replica counts as running for one minute after its last heartbeat.
+- **An agent target is claimed with its command** (amends ADR-074 §3, owner 2026-12-04): one transaction stores the command and moves the target `Pending` → `Running`, with attempt 1 and no lease. Before, the controller committed `Running` first, and a replica killed in between ended the target `dispatch_lost` with nothing ever sent. SSH targets keep commit-then-hand-over.
 - The tables are in baseline version 15.

@@ -297,11 +297,53 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 		fail("not_an_agent_host")
 		return
 	}
+	// Enqueue takes every agent target it can serve.
 	if !d.agent.Ready() {
 		fail("agent_gateway_unavailable")
 		return
 	}
-	d.agent.Dispatch(ctx, key, dispatch)
+	fail("host_snapshot_stale") // the Host changed since Enqueue looked
+}
+
+// Enqueue implements resource.Dispatcher for agent targets. A target it
+// cannot serve for a lasting reason is left to run, which reports why.
+func (d *Dispatcher) Enqueue(ctx context.Context, op *resource.Operation, target resource.OperationTargetSpec) (queued bool, err error) {
+	if op.Spec.Task.IsCommand() || !d.agent.Ready() {
+		return false, nil
+	}
+	revision, err := d.deps.Profiles.GetAccessProfileRevision(ctx, op.WorkspaceID, target.AccessProfileID, target.AccessProfileRevision)
+	if errors.Is(err, resource.ErrAccessProfileNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read Access Profile: %w", err)
+	}
+	if !revision.Spec.Enabled || revision.Spec.Connector != resource.ConnectorAgent {
+		return false, nil
+	}
+	host, err := d.deps.Hosts.GetHost(ctx, op.WorkspaceID, target.HostID)
+	if errors.Is(err, resource.ErrHostNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read Host: %w", err)
+	}
+	if host.Metadata.Generation != target.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
+		return false, nil
+	}
+	key := resource.OperationKey{WorkspaceID: op.WorkspaceID, ID: op.ID}
+	defer d.sink.WakeOperation(key)
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			d.sink.Panic("Operation target panicked", recovered, "operation_id", key.ID, "host_id", target.HostID)
+			d.sink.Complete(context.WithoutCancel(ctx), key, target.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "worker_panic"})
+			queued, err = true, nil
+		}
+	}()
+	if err := d.agent.Enqueue(ctx, op, target.HostID); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // CancelOperation implements resource.Dispatcher. Attached targets and fact

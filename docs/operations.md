@@ -41,7 +41,7 @@ The resync interval is `controlManager.resyncSeconds` (default 300). It is a res
 
 `ssh.keepaliveSeconds` (default 0, off; 10–300) sends a keepalive on the SSH session of an attached run this often, for networks (NAT, firewalls) that drop quiet connections during long commands. If one cannot be sent, or stays unanswered for three intervals, the session is closed and the target fails like any other lost connection (`remote_execution_failed`); the command may still be running on the host. Host checks, detached launches and polls, facts collection and agent connections send none.
 
-A target is dispatched at most once: the Operation controller commits it as `Running` before anything is sent, and a `Running` target is never handed out again. This holds for every task, SSH `system.facts` included: after a crash or a stop, submit again if the result is still needed. The one exception is a run marked with `retry`, whose own dispatcher makes the further attempts.
+A target is dispatched at most once: the Operation controller commits it as `Running` before anything is sent, and a `Running` target is never handed out again. An agent target becomes `Running` in the same transaction that stores its command, so a Control Manager crash does not strand it: it stays `Pending` for another replica, or its command is delivered. This holds for every task, SSH `system.facts` included: after a crash or a stop, submit again if the result is still needed. The one exception is a run marked with `retry`, whose own dispatcher makes the further attempts.
 
 ## Configuration
 
