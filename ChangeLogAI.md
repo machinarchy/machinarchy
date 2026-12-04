@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-04 — ADR-081 proposed: Operations carry tasks (Phase 41.1)
+
+- **Added:** `docs/adr/ADR-081-operations-carry-tasks.md` and its index row. It proposes one `task {name, input, timeoutSeconds}` per Operation and one task table for allow list and approval, with the old `run`/`capability` shapes removed.
+- **Status:** proposed, awaiting the owner (41.2). Documentation only; nothing is implemented (41.3).
+- **Checks run:** relative links in the changed ADR files resolve. No code changed; Go tests not run.
+
 ## 2026-12-04 — Schedules and refreshes run as engine controllers (Phase 40.3)
 
 - **Changed:** the schedule sweep and the fact and package refresh loops are controllers of the one engine (ADR-074 §5): `schedule` (one key per enabled schedule, requeued for its next firing, at most 5 minutes ahead), `facts-refresh` and `packages-refresh` (one key per workspace with Hosts, stepped once a minute). Their own goroutines and leases (`schedule-firing`, `*-refresh`) are gone; the engine's per-key and resync leases replace them. They now appear in the per-controller metrics.
