@@ -21,7 +21,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/broker/memory"
+	"github.com/machinarchy/machinarchy/internal/delivery/database"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/transport/grpcserver"
 )
@@ -134,6 +134,7 @@ type env struct {
 	conn    *grpc.ClientConn
 	logs    *syncBuffer
 	signer  ed25519.PrivateKey
+	rows    *rows
 }
 
 type syncBuffer struct {
@@ -154,7 +155,12 @@ func newEnv(t *testing.T, mutate func(*grpcserver.Config)) *env {
 	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	st := newStore()
 	signer := seedKey(1)
-	gw, err := agentgateway.New(st, agentgateway.Config{Broker: memory.New(), Signer: signer, EnrollmentToken: sharedToken,
+	queue := &rows{}
+	engine, err := database.New(database.Config{Rows: queue, Backstop: 50 * time.Millisecond, Logger: logger})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gw, err := agentgateway.New(st, agentgateway.Config{Delivery: engine, Commands: queue, Signer: signer, EnrollmentToken: sharedToken,
 		LeaseTTL: 20 * time.Second, Heartbeat: 5 * time.Second, Logger: logger, Registerer: prometheus.NewRegistry()})
 	if err != nil {
 		t.Fatal(err)
@@ -191,7 +197,7 @@ func newEnv(t *testing.T, mutate func(*grpcserver.Config)) *env {
 		cancel()
 		<-done
 	})
-	return &env{t: t, store: st, gateway: gw, server: srv, conn: conn, logs: logs, signer: signer}
+	return &env{t: t, store: st, gateway: gw, server: srv, conn: conn, logs: logs, signer: signer, rows: queue}
 }
 
 func (e *env) unary(method string, payload []byte) ([]byte, error) {
@@ -322,16 +328,13 @@ func ack(t *testing.T, stream grpc.ClientStream, id string) {
 	}
 }
 
+// publish queues a request command for the agent.
 func (e *env) publish(agentID, operation string) string {
 	e.t.Helper()
 	now := time.Now().UTC()
 	id := "cmd-" + operation
-	err := e.gateway.PublishCommand(context.Background(), agentv1.Command{CommandID: id, AgentID: agentID, Type: agentv1.CommandOperationRequest,
-		IssuedAt: now, ExpiresAt: now.Add(time.Minute), OperationID: operation, Capability: agentv1.CapabilityRuntimeInfo,
-		Input: json.RawMessage(`{}`), TimeoutMillis: 1000})
-	if err != nil {
-		e.t.Fatal(err)
-	}
+	e.rows.add(resource.AgentCommand{CommandID: id, AgentID: agentID, Type: resource.AgentCommandRequest,
+		AgentOperationID: operation, CreatedAt: now, ExpiresAt: now.Add(time.Minute)})
 	return id
 }
 

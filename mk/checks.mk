@@ -45,8 +45,13 @@ test-race: ## Run Go tests with the race detector (requires CGO)
 test-postgres: ## Run PostgreSQL integration tests (needs MACHINARCHY_TEST_POSTGRES_URL or DATABASE_URL)
 	bash scripts/db/test-postgres.sh
 
-test-ha: ## Run the multi-replica HA scenarios (needs Docker and ../machinarchy-agent; takes several minutes)
+test-ha: ## Run the multi-replica HA scenarios on every delivery engine (needs Docker and ../machinarchy-agent; takes several minutes)
 	MACHINARCHY_HA=1 $(GO) test -v -count=1 -timeout 40m ./test/ha/
+	@for engine in nats rabbitmq; do \
+		echo "HA delivery through $$engine"; \
+		MACHINARCHY_HA=1 MACHINARCHY_HA_ENGINE=$$engine $(GO) test -v -count=1 -timeout 30m ./test/ha/ \
+			-run '^TestHighAvailability$$/^(baseline|gateways_share_agent_traffic|kill_a_Control_Manager_mid-Operation|partition_the_broker)$$' || exit 1; \
+	done
 
 coverage: ## Run race tests and write COVERAGE_FILE (coverage.out); prints the total
 	$(GO) test -race -count=1 -covermode=atomic -coverprofile="$(COVERAGE_FILE)" ./...

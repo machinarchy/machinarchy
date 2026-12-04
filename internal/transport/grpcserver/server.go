@@ -1,6 +1,6 @@
 // Package server is the agent-facing gRPC service of the agent gateway
 // (ADR-059). Agents reach the controller only through it: they never see the
-// internal bus and hold no broker credential.
+// delivery engine and hold no broker credential.
 //
 // Message bodies are the signed agentv1 envelopes, carried as opaque bytes
 // (see codec.go), so authenticity does not depend on the transport. Methods:

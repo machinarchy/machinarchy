@@ -40,7 +40,6 @@ func runContract(t *testing.T, independentConsumer bool) {
 				name, _ := rabbitmq.CommandQueue(id)
 				_, _ = ch.QueueDelete(name, false, false, false)
 			}
-			_, _ = ch.QueueDelete(rabbitmq.ResultQueue, false, false, false)
 		}
 		reset()
 		t.Cleanup(reset)
@@ -51,15 +50,6 @@ func runContract(t *testing.T, independentConsumer bool) {
 		}
 		h := &brokertest.Harness{
 			Broker: b,
-			SendResult: func(agentID string, payload []byte) {
-				key, err := rabbitmq.ResultRoutingKey(agentID)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err := ch.PublishWithContext(context.Background(), rabbitmq.ResultExchange, key, false, false, amqp.Publishing{Body: payload}); err != nil {
-					t.Fatal(err)
-				}
-			},
 		}
 		if independentConsumer {
 			h.Next = func(agentID string, wait time.Duration) (brokertest.Delivery, bool) {
@@ -71,21 +61,21 @@ func runContract(t *testing.T, independentConsumer bool) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				deadline := time.Now().Add(wait)
-				for {
-					msg, ok, err := c.Get(name, false)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if ok {
-						settle := func(f func() error) func() { return func() { _ = f(); _ = c.Close() } }
-						return brokertest.Delivery{Payload: msg.Body, Ack: settle(func() error { return msg.Ack(false) }), Nack: settle(func() error { return msg.Nack(false, true) })}, true
-					}
-					if time.Now().After(deadline) {
-						_ = c.Close()
-						return brokertest.Delivery{}, false
-					}
-					time.Sleep(20 * time.Millisecond)
+				// A consumer of its own, as another controller would be.
+				if err := c.Qos(1, 0, false); err != nil {
+					t.Fatal(err)
+				}
+				messages, err := c.Consume(name, "", false, false, false, false, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				select {
+				case msg := <-messages:
+					settle := func(f func() error) func() { return func() { _ = f(); _ = c.Close() } }
+					return brokertest.Delivery{Payload: msg.Body, Ack: settle(func() error { return msg.Ack(false) }), Nack: settle(func() error { return msg.Nack(false, true) })}, true
+				case <-time.After(wait):
+					_ = c.Close()
+					return brokertest.Delivery{}, false
 				}
 			}
 		} else {
@@ -118,7 +108,7 @@ func TestErrors(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := b.Serve(ctx, broker.Handlers{}); err == nil {
+	if err := b.Serve(ctx); err == nil {
 		t.Fatal("Serve with an unreachable broker must fail")
 	}
 }

@@ -2,6 +2,7 @@
 
 **Status:** Accepted (owner approved 2026-11-26)
 **Date:** 2026-11-26
+**Amended by:** [ADR-082](ADR-082-agent-delivery-port.md) (2026-12-04): see its §1, §4, §5 and §7
 
 ## Context
 

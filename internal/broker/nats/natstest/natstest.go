@@ -24,10 +24,7 @@ type Server struct {
 	Account string
 	// Signer is a signing key of Account (what the controller holds).
 	Signer nkeys.KeyPair
-	// SignerSeed is Signer's seed, for writing a key file.
-	SignerSeed []byte
-
-	dir string
+	dir    string
 }
 
 // Start runs the server until the test ends.
@@ -85,16 +82,12 @@ func Start(t testing.TB) *Server {
 		t.Fatal("NATS server did not start")
 	}
 	t.Cleanup(ns.Shutdown)
-	seed, err := signer.Seed()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return &Server{URL: ns.ClientURL(), Account: accountPublic, Signer: signer, SignerSeed: seed, dir: t.TempDir()}
+	return &Server{URL: ns.ClientURL(), Account: accountPublic, Signer: signer, dir: t.TempDir()}
 }
 
 // ControllerCredentials writes a creds file for the controller with the given
-// permissions (nats.ControllerPermissions) and permission to answer
-// requests, and returns its path.
+// permissions (nats.ControllerPermissions) and permission to respond, which
+// acknowledging needs, and returns its path.
 func (s *Server) ControllerCredentials(t testing.TB, permissions agentv1.Permissions) string {
 	t.Helper()
 	return s.credentials(t, "controller", &permissions, true)
@@ -106,16 +99,6 @@ func (s *Server) BootstrapCredentials(t testing.TB) string {
 	t.Helper()
 	permissions := agentv1.BootstrapPermissions()
 	return s.credentials(t, "bootstrap", &permissions, false)
-}
-
-// SignerFile writes the account signing key seed to a 0600 file.
-func (s *Server) SignerFile(t testing.TB) string {
-	t.Helper()
-	path := filepath.Join(s.dir, "account-signing.nk")
-	if err := os.WriteFile(path, s.SignerSeed, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
 }
 
 func (s *Server) credentials(t testing.TB, name string, permissions *agentv1.Permissions, allowResponses bool) string {

@@ -2,6 +2,7 @@
 
 **Status:** Accepted, 2026-11-28 (owner approved wording; step 11.1). Implemented (commits ca63916, a32aa94, 5aaad9d).
 **Date:** 2026-11-28
+**Amended by:** [ADR-082](ADR-082-agent-delivery-port.md) (2026-12-04): see its §1, §4, §5 and §7
 **Builds on:** ADR-059 (agents reach the controller only through the gateway; the broker is an internal, swappable detail)
 
 ## Context

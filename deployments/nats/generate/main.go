@@ -1,18 +1,12 @@
-// Command generate creates a NATS operator-mode setup for machinarchy and its
-// agents (AUDIT M-10): an operator, a system account, the MACHINARCHY account
-// with JetStream and a signing key, and two users:
-//
-//   - controller: the agent gateway, with nats.ControllerPermissions (internal/broker/nats);
-//   - bootstrap: the shared credential agents use before enrolment, with
-//     agentv1.BootstrapPermissions.
-//
-// Enrolled agents get their own short-lived user JWTs from the gateway, signed
-// with the account signing key, so they need no file from this tool beyond
-// bootstrap.creds.
+// Command generate creates a NATS operator-mode setup for machinarchy: an
+// operator, a system account, the MACHINARCHY account with JetStream and a
+// signing key, and one user, the controller, with nats.ControllerPermissions
+// (internal/broker/nats). Only controller processes use the broker; agents get
+// no broker credential (ADR-082).
 //
 //	go run ./deployments/nats/generate -out ./nats-auth
 //
-// Teams that manage NATS with nsc can create the same accounts and users with
+// Teams that manage NATS with nsc can create the same account and user with
 // the permissions listed in docs/operations.md instead.
 package main
 
@@ -86,12 +80,7 @@ func run(out, accountName string) error {
 		return err
 	}
 
-	controller := natsbus.ControllerPermissions()
-	bootstrap := agentv1.BootstrapPermissions()
-	if err := s.user("controller", accountKey, signer, controller, true); err != nil {
-		return err
-	}
-	if err := s.user("bootstrap", accountKey, signer, bootstrap, false); err != nil {
+	if err := s.user("controller", accountKey, signer, natsbus.ControllerPermissions()); err != nil {
 		return err
 	}
 
@@ -105,17 +94,15 @@ func run(out, accountName string) error {
 	s.files["nats-server.conf"] = []byte(serverConfig(operatorJWT, system, map[string]string{system: systemJWT, accountKey: accountJWT}))
 	s.files["machinarchy.env"] = []byte(strings.Join([]string{
 		"# machinarchy (agent gateway). Paths are relative to this directory; make them absolute.",
-		"MACHINARCHY_BROKER_NATS_ACCOUNT=" + accountKey,
-		"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE=keys/account-signing.nk",
+		"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
+		"MACHINARCHY_BROKER_ENGINE=nats",
 		"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE=controller.creds",
 		"",
 	}, "\n"))
-	s.files["agent.env"] = []byte("# every agent host (only until it has enrolled, and to recover an expired JWT)\n" +
-		"MACHINARCHY_AGENT_NATS_CREDENTIALS_FILE=bootstrap.creds\n")
 	if err := s.write(); err != nil {
 		return err
 	}
-	fmt.Printf("Wrote %s. Account %s.\nKeep keys/operator.nk offline; keys/account-signing.nk goes to machinarchy only.\n", out, accountKey)
+	fmt.Printf("Wrote %s. Account %s.\nGive machinarchy controller.creds only; keep everything under keys/ offline.\n", out, accountKey)
 	return nil
 }
 
@@ -152,7 +139,7 @@ func (s *setup) account(operator nkeys.KeyPair, name string, jetStream bool, sig
 	return public, encoded, nil
 }
 
-func (s *setup) user(name, account string, signer nkeys.KeyPair, permissions agentv1.Permissions, allowResponses bool) error {
+func (s *setup) user(name, account string, signer nkeys.KeyPair, permissions agentv1.Permissions) error {
 	key, err := nkeys.CreateUser()
 	if err != nil {
 		return err
@@ -166,9 +153,9 @@ func (s *setup) user(name, account string, signer nkeys.KeyPair, permissions age
 	claims.IssuerAccount = account
 	claims.Pub.Allow.Add(permissions.Publish...)
 	claims.Sub.Allow.Add(permissions.Subscribe...)
-	if allowResponses {
-		claims.Resp = &jwt.ResponsePermission{MaxMsgs: 1, Expires: time.Minute}
-	}
+	// JetStream acknowledgements go to the reply subject of the fetched
+	// message; without this the server refuses them.
+	claims.Resp = &jwt.ResponsePermission{MaxMsgs: 1, Expires: time.Minute}
 	encoded, err := claims.Encode(signer)
 	if err != nil {
 		return err
@@ -206,7 +193,8 @@ jetstream {
   store_dir: "/data/jetstream"
 }
 
-# Production: agents and machinarchy must connect with tls://.
+# Production: machinarchy must connect with tls://. Do not expose the broker
+# to agent hosts.
 # tls {
 #   cert_file: "/etc/nats/tls/server.crt"
 #   key_file:  "/etc/nats/tls/server.key"

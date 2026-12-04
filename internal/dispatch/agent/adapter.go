@@ -1,5 +1,6 @@
 // Package agent dispatches targets to host agents: it records their commands,
-// publishes them and stores the results (ADR-057, ADR-074 §4).
+// settles the ones that are never delivered and stores the results (ADR-057,
+// ADR-074 §4, ADR-082).
 package agent
 
 import (
@@ -26,9 +27,8 @@ type Adapter struct {
 	deps Dependencies
 	sink *core.Sink
 	// capabilities stores agent commands; nil when Operations does not
-	// implement it. relayWake nudges the command relay.
+	// implement it.
 	capabilities resource.CapabilityRepository
-	relayWake    chan struct{}
 	// facts stores what hosts report about themselves; nil when Operations
 	// does not implement it.
 	facts resource.HostFactsRepository
@@ -42,7 +42,7 @@ func New(deps Dependencies) (*Adapter, error) {
 	if deps.ResultGrace <= 0 {
 		deps.ResultGrace = defaultCapabilityResultGrace
 	}
-	a := &Adapter{deps: deps, sink: deps.Sink, relayWake: make(chan struct{}, 1)}
+	a := &Adapter{deps: deps, sink: deps.Sink}
 	a.capabilities, _ = deps.Sink.Operations.(resource.CapabilityRepository)
 	a.facts, _ = deps.Sink.Operations.(resource.HostFactsRepository)
 	return a, nil

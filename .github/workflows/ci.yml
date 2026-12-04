@@ -224,8 +224,8 @@ jobs:
         run: make fuzz FUZZTIME=15s
 
   ha:
-    name: HA scenarios (PostgreSQL, NATS, two replicas)
-    # About 10 minutes, so not on pull requests: they run once the change is on
+    name: HA scenarios (PostgreSQL, two replicas, every delivery engine)
+    # About 30 minutes, so not on pull requests: they run once the change is on
     # main, beta or alpha. Run `make test-ha` locally to check before merging.
     # The release commit is skipped too: its code was tested on the push before.
     if: >-

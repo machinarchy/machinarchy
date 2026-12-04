@@ -36,7 +36,7 @@ Planned direction (owner, 2026-12-01): the default workspace stays, and the abil
 ### Verified capabilities
 
 - Separate API, control-manager, monolith, and CLI entry points exist; the agent is a separate repository reached through the agent gateway.
-- Echo HTTP API, JWT authentication, SQLite and PostgreSQL adapters, versioned SQL migrations, NATS JetStream event plumbing, a selectable message broker (`MACHINARCHY_BROKER_ENGINE`: `nats`, `rabbitmq`, `memory`; ADR-062; RabbitMQ is tested against a live server in CI: contract, `amqps` and agent end-to-end, ADR-065), health endpoints, Prometheus metrics, and OpenTelemetry HTTP/NATS instrumentation exist.
+- Echo HTTP API, JWT authentication, SQLite and PostgreSQL adapters, versioned SQL migrations, NATS JetStream event plumbing, agent command delivery from the database by default or through an optional broker (`MACHINARCHY_BROKER_ENGINE`: `nats`, `rabbitmq`; ADR-062, ADR-082; RabbitMQ is tested against a live server in CI: contract, `amqps` and agent end-to-end, ADR-065), health endpoints, Prometheus metrics, and OpenTelemetry HTTP/NATS instrumentation exist.
 - SSH host keys follow the `tofu`, `approve`, `pinned` or `ca` policy and fail closed on a mismatch. The SSH client uses the Go SSH library, applies timeouts/cancellation, and caps captured command output.
 - SSH operations have a process-local concurrency limit. Host credentials are encrypted by the storage adapters and omitted from ordinary host JSON responses.
 - Environments, managed Host list/create/update/delete, Operation history, and CLI context configuration are present.

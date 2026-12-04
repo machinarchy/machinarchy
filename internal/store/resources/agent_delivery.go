@@ -1,0 +1,410 @@
+package resources
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+)
+
+var _ resource.AgentDeliveryRepository = (*Store)(nil)
+
+// AgentCommandChannel is the PostgreSQL channel that carries the ID of an
+// agent with a newly queued command. It carries nothing else.
+const AgentCommandChannel = "machinarchy_agent_commands"
+
+const agentAckColumns = `ack_id, agent_id, agent_operation_id, state, attempts, next_attempt_at_ns,
+	created_at_ns, expires_at_ns, sends, sent_at_ns`
+
+func scanResultAck(row interface{ Scan(...any) error }) (resource.AgentCommand, error) {
+	c := resource.AgentCommand{Type: resource.AgentCommandResultAck}
+	var state string
+	var next, created, expires, sent int64
+	if err := row.Scan(&c.CommandID, &c.AgentID, &c.AgentOperationID, &state, &c.Attempts, &next, &created, &expires,
+		&c.Sends, &sent); err != nil {
+		return c, err
+	}
+	c.State = resource.AgentCommandState(state)
+	c.NextAttemptAt, c.CreatedAt, c.ExpiresAt = time.Unix(0, next).UTC(), time.Unix(0, created).UTC(), time.Unix(0, expires).UTC()
+	if sent > 0 {
+		c.SentAt = time.Unix(0, sent).UTC()
+	}
+	return c, nil
+}
+
+// agentQueue names the table and ID column that hold a command's row.
+func agentQueue(t resource.AgentCommandType) (table, id string) {
+	if t == resource.AgentCommandResultAck {
+		return "agent_result_acks", "ack_id"
+	}
+	return "operation_agent_commands", "command_id"
+}
+
+// after returns now, or just after earlier when the clock that wrote earlier
+// is ahead: a cancel must never be ordered before its request.
+func after(now, earlier time.Time) time.Time {
+	if now.After(earlier) {
+		return now
+	}
+	return earlier.Add(time.Nanosecond)
+}
+
+// notifyAgentQueued wakes other replicas when tx commits. SQLite has one
+// control manager, which agentQueued reaches.
+func (s *Store) notifyAgentQueued(ctx context.Context, tx *sql.Tx, agentID string) error {
+	if s.dialect != sqlx.PostgreSQL {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT pg_notify($1, $2)`, AgentCommandChannel, agentID); err != nil {
+		return fmt.Errorf("notify agent command: %w", err)
+	}
+	return nil
+}
+
+// agentQueued tells this process about a committed command.
+func (s *Store) agentQueued(agentID string) {
+	if f := s.onAgentQueued.Load(); f != nil {
+		(*f)(agentID)
+	}
+}
+
+// OnAgentCommandQueued implements resource.AgentDeliveryRepository.
+func (s *Store) OnAgentCommandQueued(f func(agentID string)) { s.onAgentQueued.Store(&f) }
+
+// AddResultAck implements resource.AgentDeliveryRepository.
+func (s *Store) AddResultAck(ctx context.Context, c resource.AgentCommand) error {
+	if c.CommandID == "" || c.AgentID == "" || c.AgentOperationID == "" || c.Type != resource.AgentCommandResultAck || c.ExpiresAt.IsZero() {
+		return fmt.Errorf("%w: a complete result acknowledgement is required", resource.ErrInvalidResource)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin result acknowledgement: %w", err)
+	}
+	defer sqlx.Rollback(tx, s.logger, "result acknowledgement")
+	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO agent_result_acks (`+agentAckColumns+`)
+		VALUES (?, ?, ?, ?, 0, ?, ?, ?, 0, 0)`), c.CommandID, c.AgentID, c.AgentOperationID, string(resource.AgentCommandPending),
+		c.CreatedAt.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano()); err != nil {
+		return fmt.Errorf("record result acknowledgement: %w", err)
+	}
+	if err := s.notifyAgentQueued(ctx, tx, c.AgentID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit result acknowledgement: %w", err)
+	}
+	s.agentQueued(c.AgentID)
+	return nil
+}
+
+// GetQueuedAgentCommand implements resource.AgentDeliveryRepository.
+func (s *Store) GetQueuedAgentCommand(ctx context.Context, agentID, id string) (resource.AgentCommand, error) {
+	c, err := scanAgentCommand(s.db.QueryRowContext(ctx, s.bind(`SELECT `+agentCommandColumns+` FROM operation_agent_commands
+		WHERE command_id = ? AND agent_id = ? AND state IN (?, ?)`), id, agentID,
+		string(resource.AgentCommandPending), string(resource.AgentCommandPublished)))
+	if errors.Is(err, sql.ErrNoRows) {
+		c, err = scanResultAck(s.db.QueryRowContext(ctx, s.bind(`SELECT `+agentAckColumns+` FROM agent_result_acks
+			WHERE ack_id = ? AND agent_id = ?`), id, agentID))
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return resource.AgentCommand{}, resource.ErrAgentCommandNotFound
+	}
+	if err != nil {
+		return resource.AgentCommand{}, fmt.Errorf("read queued agent command: %w", err)
+	}
+	return c, nil
+}
+
+// RecordAgentSend implements resource.AgentDeliveryRepository.
+func (s *Store) RecordAgentSend(ctx context.Context, c resource.AgentCommand, now time.Time) (bool, error) {
+	table, id := agentQueue(c.Type)
+	// #nosec G202 -- table and column are constants chosen by agentQueue.
+	return s.changed(ctx, `UPDATE `+table+` SET sends = sends + 1, sent_at_ns = ?
+		WHERE `+id+` = ? AND agent_id = ? AND state IN (?, ?) AND expires_at_ns > ? AND sends < ?`,
+		now.UnixNano(), c.CommandID, c.AgentID, string(resource.AgentCommandPending), string(resource.AgentCommandPublished),
+		now.UnixNano(), resource.MaxAgentSends)
+}
+
+// MarkAgentCommandDelivered implements resource.AgentDeliveryRepository.
+func (s *Store) MarkAgentCommandDelivered(ctx context.Context, c resource.AgentCommand, now time.Time) error {
+	if c.Type == resource.AgentCommandResultAck {
+		_, err := s.changed(ctx, `DELETE FROM agent_result_acks WHERE ack_id = ? AND agent_id = ?`, c.CommandID, c.AgentID)
+		return err
+	}
+	_, err := s.changed(ctx, `UPDATE operation_agent_commands SET state = ?, delivered_at_ns = ?
+		WHERE command_id = ? AND agent_id = ? AND state IN (?, ?)`, string(resource.AgentCommandDelivered), now.UnixNano(),
+		c.CommandID, c.AgentID, string(resource.AgentCommandPending), string(resource.AgentCommandPublished))
+	return err
+}
+
+func (s *Store) changed(ctx context.Context, query string, args ...any) (bool, error) {
+	updated, err := s.db.ExecContext(ctx, s.bind(query), args...)
+	if err != nil {
+		return false, fmt.Errorf("update agent command: %w", err)
+	}
+	n, err := updated.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("update agent command: %w", err)
+	}
+	return n > 0, nil
+}
+
+// ClaimNextAgentCommand implements resource.AgentDeliveryRepository. Only the
+// head of the queue is claimed: skipping a claimed head would deliver the
+// next command first.
+func (s *Store) ClaimNextAgentCommand(ctx context.Context, agentID, replica string, now, until time.Time) (string, bool, error) {
+	var id, kind string
+	var created int64
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT id, kind, created_at_ns FROM (
+			SELECT command_id AS id, type AS kind, created_at_ns FROM operation_agent_commands
+				WHERE agent_id = ? AND state = ? AND expires_at_ns > ?
+			UNION ALL
+			SELECT ack_id AS id, 'result.ack' AS kind, created_at_ns FROM agent_result_acks
+				WHERE agent_id = ? AND state = ? AND expires_at_ns > ?
+		) AS queue ORDER BY created_at_ns, id LIMIT 1`),
+		agentID, string(resource.AgentCommandPending), now.UnixNano(),
+		agentID, string(resource.AgentCommandPending), now.UnixNano()).Scan(&id, &kind, &created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("find next agent command: %w", err)
+	}
+	table, column := agentQueue(resource.AgentCommandType(kind))
+	// #nosec G202 -- table and column are constants chosen by agentQueue.
+	claimed, err := s.changed(ctx, `UPDATE `+table+` SET claimed_by = ?, claim_until_ns = ?
+		WHERE `+column+` = ? AND state = ? AND claim_until_ns <= ?`,
+		replica, until.UnixNano(), id, string(resource.AgentCommandPending), now.UnixNano())
+	if err != nil || !claimed {
+		return "", false, err
+	}
+	return id, true, nil
+}
+
+// ReleaseAgentClaim implements resource.AgentDeliveryRepository.
+func (s *Store) ReleaseAgentClaim(ctx context.Context, id, replica string) error {
+	for _, query := range []string{
+		`UPDATE operation_agent_commands SET claim_until_ns = 0 WHERE command_id = ? AND claimed_by = ?`,
+		`UPDATE agent_result_acks SET claim_until_ns = 0 WHERE ack_id = ? AND claimed_by = ?`,
+	} {
+		released, err := s.changed(ctx, query, id, replica)
+		if err != nil || released {
+			return err
+		}
+	}
+	return nil
+}
+
+// AgentsWithQueuedCommands implements resource.AgentDeliveryRepository.
+func (s *Store) AgentsWithQueuedCommands(ctx context.Context, agentIDs []string, now time.Time) ([]string, error) {
+	if len(agentIDs) == 0 {
+		return nil, nil
+	}
+	// PostgreSQL takes one array parameter, SQLite a placeholder each.
+	match, ids := "= ANY(?)", []any{agentIDs}
+	if s.dialect != sqlx.PostgreSQL {
+		match = "IN (?" + strings.Repeat(", ?", len(agentIDs)-1) + ")"
+		ids = ids[:0]
+		for _, id := range agentIDs {
+			ids = append(ids, id)
+		}
+	}
+	var args []any
+	for range 2 {
+		args = append(args, ids...)
+		args = append(args, string(resource.AgentCommandPending), now.UnixNano())
+	}
+	// #nosec G202 -- match holds only placeholders.
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT agent_id FROM operation_agent_commands
+		WHERE agent_id `+match+` AND state = ? AND expires_at_ns > ?
+		UNION SELECT agent_id FROM agent_result_acks
+		WHERE agent_id `+match+` AND state = ? AND expires_at_ns > ?`), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list agents with queued commands: %w", err)
+	}
+	defer sqlx.CloseRows(rows, s.logger, "list agents with queued commands")
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan agent ID: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ListDueAgentCommands implements resource.AgentDeliveryRepository. Commands
+// and acknowledgements come in creation order, and a row waiting for a retry
+// holds back the agent's later ones, so the agent's queue keeps its order.
+func (s *Store) ListDueAgentCommands(ctx context.Context, now time.Time, limit int) ([]resource.AgentCommand, error) {
+	const unblocked = ` AND NOT EXISTS (SELECT 1 FROM operation_agent_commands x WHERE x.agent_id = q.agent_id AND x.state = ?
+			AND x.next_attempt_at_ns > ? AND x.expires_at_ns > ? AND x.created_at_ns < q.created_at_ns)
+		AND NOT EXISTS (SELECT 1 FROM agent_result_acks y WHERE y.agent_id = q.agent_id AND y.state = ?
+			AND y.next_attempt_at_ns > ? AND y.expires_at_ns > ? AND y.created_at_ns < q.created_at_ns)`
+	pending, at := string(resource.AgentCommandPending), now.UnixNano()
+	args := []any{pending, at, at, pending, at, at, pending, at, at, limit}
+	commands, err := s.listAgentCommands(ctx, `SELECT `+agentCommandColumns+` FROM operation_agent_commands q
+		WHERE state = ? AND next_attempt_at_ns <= ? AND expires_at_ns > ?`+unblocked+`
+		ORDER BY created_at_ns, command_id LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	acks, err := s.listResultAcks(ctx, `SELECT `+agentAckColumns+` FROM agent_result_acks q
+		WHERE state = ? AND next_attempt_at_ns <= ? AND expires_at_ns > ?`+unblocked+`
+		ORDER BY created_at_ns, ack_id LIMIT ?`, args...)
+	if err != nil {
+		return nil, err
+	}
+	due := append(commands, acks...)
+	slices.SortStableFunc(due, func(a, b resource.AgentCommand) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	return due, nil
+}
+
+func (s *Store) listResultAcks(ctx context.Context, query string, args ...any) ([]resource.AgentCommand, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(query), args...)
+	if err != nil {
+		return nil, fmt.Errorf("list result acknowledgements: %w", err)
+	}
+	defer sqlx.CloseRows(rows, s.logger, "list result acknowledgements")
+	var acks []resource.AgentCommand
+	for rows.Next() {
+		c, err := scanResultAck(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan result acknowledgement: %w", err)
+		}
+		acks = append(acks, c)
+	}
+	return acks, rows.Err()
+}
+
+// MarkAgentCommandPublished implements resource.AgentDeliveryRepository.
+func (s *Store) MarkAgentCommandPublished(ctx context.Context, c resource.AgentCommand, now time.Time) error {
+	if c.Type == resource.AgentCommandResultAck {
+		return s.updateAgentCommand(ctx, `UPDATE agent_result_acks SET state = ?, attempts = attempts + 1
+			WHERE ack_id = ? AND state = ?`, string(resource.AgentCommandPublished), c.CommandID, string(resource.AgentCommandPending))
+	}
+	return s.updateAgentCommand(ctx, `UPDATE operation_agent_commands SET state = ?, attempts = attempts + 1, published_at_ns = ?
+		WHERE command_id = ? AND state = ?`, string(resource.AgentCommandPublished), now.UnixNano(), c.CommandID, string(resource.AgentCommandPending))
+}
+
+// RetryAgentCommand implements resource.AgentDeliveryRepository.
+func (s *Store) RetryAgentCommand(ctx context.Context, c resource.AgentCommand, next time.Time) error {
+	table, id := agentQueue(c.Type)
+	// #nosec G202 -- table and column are constants chosen by agentQueue.
+	return s.updateAgentCommand(ctx, `UPDATE `+table+` SET attempts = attempts + 1, next_attempt_at_ns = ?
+		WHERE `+id+` = ? AND state = ?`, next.UnixNano(), c.CommandID, string(resource.AgentCommandPending))
+}
+
+func (s *Store) updateAgentCommand(ctx context.Context, query string, args ...any) error {
+	changed, err := s.changed(ctx, query, args...)
+	if err == nil && !changed {
+		return resource.ErrAgentCommandNotFound
+	}
+	return err
+}
+
+// ListUnsettledAgentCommands implements resource.CapabilityRepository.
+func (s *Store) ListUnsettledAgentCommands(ctx context.Context, now time.Time, limit int) ([]resource.AgentCommand, error) {
+	unanswered := now.Add(-resource.AgentAckTimeout).UnixNano()
+	commands, err := s.listAgentCommands(ctx, `SELECT `+prefixed("c.", agentCommandColumns)+` FROM operation_agent_commands c
+		WHERE c.state IN (?, ?) AND (c.expires_at_ns <= ?
+			OR (c.sends >= ? AND c.sent_at_ns <= ?)
+			OR (c.type = ? AND c.binding_ns <> 0 AND NOT EXISTS (SELECT 1 FROM agent_host_bindings b JOIN agents a ON a.id = b.agent_id
+				WHERE b.workspace_id = c.workspace_id AND b.host_id = c.host_id AND b.agent_id = c.agent_id
+				AND b.bound_at_ns = c.binding_ns AND a.revoked_at IS NULL)))
+		ORDER BY c.created_at_ns, c.command_id LIMIT ?`,
+		string(resource.AgentCommandPending), string(resource.AgentCommandPublished), now.UnixNano(),
+		resource.MaxAgentSends, unanswered, string(resource.AgentCommandRequest), limit)
+	if err != nil {
+		return nil, err
+	}
+	acks, err := s.listResultAcks(ctx, `SELECT `+agentAckColumns+` FROM agent_result_acks
+		WHERE expires_at_ns <= ? OR (sends >= ? AND sent_at_ns <= ?) ORDER BY created_at_ns, ack_id LIMIT ?`,
+		now.UnixNano(), resource.MaxAgentSends, unanswered, limit)
+	if err != nil {
+		return nil, err
+	}
+	return append(commands, acks...), nil
+}
+
+// SettleAgentCommand implements resource.CapabilityRepository.
+func (s *Store) SettleAgentCommand(ctx context.Context, c resource.AgentCommand, state resource.AgentCommandState) (bool, error) {
+	if c.Type == resource.AgentCommandResultAck {
+		return s.changed(ctx, `DELETE FROM agent_result_acks WHERE ack_id = ? AND sends = ?`, c.CommandID, c.Sends)
+	}
+	if state != resource.AgentCommandExpired && state != resource.AgentCommandUndeliverable {
+		return false, fmt.Errorf("%w: %q does not settle a command", resource.ErrInvalidResource, state)
+	}
+	return s.changed(ctx, `UPDATE operation_agent_commands SET state = ? WHERE command_id = ? AND state IN (?, ?) AND sends = ?`,
+		string(state), c.CommandID, string(resource.AgentCommandPending), string(resource.AgentCommandPublished), c.Sends)
+}
+
+// AgentQueueStats implements resource.AgentDeliveryRepository.
+func (s *Store) AgentQueueStats(ctx context.Context, now time.Time) (commands, acks resource.AgentQueueStats, err error) {
+	for table, stats := range map[string]*resource.AgentQueueStats{"operation_agent_commands": &commands, "agent_result_acks": &acks} {
+		var oldest sql.NullInt64
+		// #nosec G202 -- table is one of two constants.
+		if err = s.db.QueryRowContext(ctx, s.bind(`SELECT count(*), min(CASE WHEN a.lease_expires_at > ? AND a.revoked_at IS NULL
+				THEN q.created_at_ns END)
+			FROM `+table+` q LEFT JOIN agents a ON a.id = q.agent_id WHERE q.state IN (?, ?)`),
+			sqlx.Time(now), string(resource.AgentCommandPending), string(resource.AgentCommandPublished)).
+			Scan(&stats.Queued, &oldest); err != nil {
+			return commands, acks, fmt.Errorf("read agent queue statistics: %w", err)
+		}
+		if oldest.Valid {
+			stats.Oldest = max(now.Sub(time.Unix(0, oldest.Int64)), 0)
+		}
+	}
+	return commands, acks, nil
+}
+
+// deliveryLock serializes replica registration on PostgreSQL.
+const deliveryLock = 0x6d61636864656c76
+
+// RegisterDeliveryReplica implements resource.AgentDeliveryRepository.
+func (s *Store) RegisterDeliveryReplica(ctx context.Context, replica, engine string, now, liveSince time.Time) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin delivery registration: %w", err)
+	}
+	defer sqlx.Rollback(tx, s.logger, "delivery registration")
+	if s.dialect == sqlx.PostgreSQL {
+		// Two replicas starting together must see each other.
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(deliveryLock)); err != nil {
+			return fmt.Errorf("lock delivery registration: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM agent_delivery_replicas WHERE heartbeat_ns < ?`), liveSince.UnixNano()); err != nil {
+		return fmt.Errorf("forget stopped delivery replicas: %w", err)
+	}
+	var other string
+	err = tx.QueryRowContext(ctx, s.bind(`SELECT engine FROM agent_delivery_replicas WHERE replica_id <> ? AND engine <> ? LIMIT 1`),
+		replica, engine).Scan(&other)
+	switch {
+	case err == nil:
+		return fmt.Errorf("%w: it uses %q, this one %q", resource.ErrDeliveryEngineMismatch, strings.TrimSpace(other), engine)
+	case !errors.Is(err, sql.ErrNoRows):
+		return fmt.Errorf("read delivery replicas: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO agent_delivery_replicas (replica_id, engine, heartbeat_ns) VALUES (?, ?, ?)
+		ON CONFLICT (replica_id) DO UPDATE SET engine = excluded.engine, heartbeat_ns = excluded.heartbeat_ns`),
+		replica, engine, now.UnixNano()); err != nil {
+		return fmt.Errorf("record delivery replica: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit delivery registration: %w", err)
+	}
+	return nil
+}
+
+// RemoveDeliveryReplica implements resource.AgentDeliveryRepository.
+func (s *Store) RemoveDeliveryReplica(ctx context.Context, replica string) error {
+	_, err := s.changed(ctx, `DELETE FROM agent_delivery_replicas WHERE replica_id = ?`, replica)
+	return err
+}

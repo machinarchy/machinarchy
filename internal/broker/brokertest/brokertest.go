@@ -4,7 +4,6 @@ package brokertest
 import (
 	"bytes"
 	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -24,22 +23,15 @@ type Harness struct {
 	// Next pulls the agent's next command, or reports false after wait. When
 	// nil the suite uses Broker.Next, which the gateway streams to agents.
 	Next func(agentID string, wait time.Duration) (Delivery, bool)
-	// SendResult makes the transport deliver payload as sent by agentID.
-	SendResult func(agentID string, payload []byte)
 	// RedeliversOnTimeout is true when the adapter can be made to redeliver an
 	// unacknowledged command within a test.
 	RedeliversOnTimeout bool
 }
 
-type results struct {
-	mu   sync.Mutex
-	list []string
-}
-
 // Run executes the contract against a fresh harness from newHarness.
 func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 	t.Helper()
-	start := func(t *testing.T) (*Harness, *results) {
+	start := func(t *testing.T) *Harness {
 		t.Helper()
 		h := newHarness(t)
 		if h.Next == nil { // consume through the adapter's own Broker.Next
@@ -51,16 +43,9 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 				return Delivery{Payload: d.Payload, Ack: d.Ack, Nack: d.Nack}, ok
 			}
 		}
-		got := &results{}
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
-		go func() {
-			done <- h.Broker.Serve(ctx, broker.Handlers{Result: func(_ context.Context, agentID string, payload []byte) {
-				got.mu.Lock()
-				got.list = append(got.list, agentID+":"+string(payload))
-				got.mu.Unlock()
-			}})
-		}()
+		go func() { done <- h.Broker.Serve(ctx) }()
 		t.Cleanup(func() {
 			cancel()
 			if err := <-done; err != nil {
@@ -74,7 +59,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
-		return h, got
+		return h
 	}
 	ctx := context.Background()
 	publish := func(t *testing.T, h *Harness, agent, id, body string) {
@@ -102,13 +87,13 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 	}
 
 	t.Run("ready after serve", func(t *testing.T) {
-		h, _ := start(t)
+		h := start(t)
 		if !h.Broker.Ready() {
 			t.Fatal("not ready")
 		}
 	})
 	t.Run("queue holds commands while the agent is away and keeps order", func(t *testing.T) {
-		h, _ := start(t)
+		h := start(t)
 		if err := h.Broker.EnsureAgent(ctx, "agent-a"); err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +106,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 		none(t, h, "agent-a")
 	})
 	t.Run("an agent never receives another agent's commands", func(t *testing.T) {
-		h, _ := start(t)
+		h := start(t)
 		for _, id := range []string{"agent-a", "agent-b"} {
 			if err := h.Broker.EnsureAgent(ctx, id); err != nil {
 				t.Fatal(err)
@@ -132,7 +117,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 		expect(t, h, "agent-a", "for-a").Ack()
 	})
 	t.Run("publishing the same message ID twice stores it once", func(t *testing.T) {
-		h, _ := start(t)
+		h := start(t)
 		if err := h.Broker.EnsureAgent(ctx, "agent-a"); err != nil {
 			t.Fatal(err)
 		}
@@ -142,7 +127,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 		none(t, h, "agent-a")
 	})
 	t.Run("a rejected command is redelivered, an acknowledged one is not", func(t *testing.T) {
-		h, _ := start(t)
+		h := start(t)
 		if err := h.Broker.EnsureAgent(ctx, "agent-a"); err != nil {
 			t.Fatal(err)
 		}
@@ -153,8 +138,20 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 		expect(t, h, "agent-a", "second").Ack()
 		none(t, h, "agent-a")
 	})
+	t.Run("nothing overtakes a command that is not yet acknowledged", func(t *testing.T) {
+		h := start(t)
+		if err := h.Broker.EnsureAgent(ctx, "agent-a"); err != nil {
+			t.Fatal(err)
+		}
+		publish(t, h, "agent-a", "c1", "first")
+		publish(t, h, "agent-a", "c2", "second")
+		held := expect(t, h, "agent-a", "first")
+		none(t, h, "agent-a")
+		held.Ack()
+		expect(t, h, "agent-a", "second").Ack()
+	})
 	t.Run("an unacknowledged command is redelivered after the ack wait", func(t *testing.T) {
-		h, _ := start(t)
+		h := start(t)
 		if !h.RedeliversOnTimeout {
 			t.Skip("adapter ack wait is fixed at 30s")
 		}
@@ -166,22 +163,5 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 			t.Fatal("no first delivery")
 		}
 		expect(t, h, "agent-a", "lost").Ack()
-	})
-	t.Run("results reach the handler with the authenticated agent", func(t *testing.T) {
-		h, got := start(t)
-		h.SendResult("agent-a", []byte("done"))
-		deadline := time.Now().Add(5 * time.Second)
-		for {
-			got.mu.Lock()
-			list := append([]string(nil), got.list...)
-			got.mu.Unlock()
-			if len(list) == 1 && list[0] == "agent-a:done" {
-				return
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("results = %v", list)
-			}
-			time.Sleep(10 * time.Millisecond)
-		}
 	})
 }

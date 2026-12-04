@@ -113,15 +113,10 @@ func TestSupersededRequestIsNotPublished(t *testing.T) {
 	e.storeBound = true
 	host := e.host("web", "")
 	e.enrol(host, 1)
-	e.agents.down = true // dispatched, but every publish is refused
+	e.agents.setDown(true) // dispatched while the agent is away
 	id := e.submit(30, host)
 	e.start()
-	// Rebind between publish attempts: the next one is a backoff away.
-	e.waitFor("a refused publish", func() bool {
-		var attempts int
-		err := e.stores.DB.QueryRowContext(e.ctx, `SELECT attempts FROM operation_agent_commands`).Scan(&attempts)
-		return err == nil && attempts > 0
-	})
+	e.waitFor("a dispatched target", func() bool { return target(e.op(id), host).State == resource.TargetRunning })
 	e.enrol(host, 2)
 	e.agents.setDown(false)
 	if got := target(e.waitTerminal(id), host); got.State != resource.TargetFailed || errorClass(got) != "assignment_superseded" {
@@ -139,7 +134,7 @@ func TestRestartBeforePublishPublishesTheCommand(t *testing.T) {
 	e.storeBound = true
 	host := e.host("web", "")
 	e.enrol(host, 1)
-	e.agents.down = true
+	e.agents.setDown(true)
 	id := e.submit(30, host)
 	e.start()
 	e.waitFor("a dispatched target", func() bool { return target(e.op(id), host).State == resource.TargetRunning })
@@ -154,8 +149,8 @@ func TestRestartBeforePublishPublishesTheCommand(t *testing.T) {
 	}
 }
 
-// Restart after the publish but before it was marked: the command is sent
-// again with the same ID, which JetStream and the agent's ledger drop.
+// Restart before the agent's acknowledgement was recorded: the command is
+// sent again with the same ID, which the agent's ledger drops.
 func TestRestartBeforePublishMarkResendsTheSameCommand(t *testing.T) {
 	t.Parallel()
 	e := newCapabilityEnv(t)
@@ -166,7 +161,7 @@ func TestRestartBeforePublishMarkResendsTheSameCommand(t *testing.T) {
 	e.start()
 	first := e.waitRequests(1)[0]
 	e.stop()
-	if _, err := e.stores.DB.ExecContext(e.ctx, `UPDATE operation_agent_commands SET state = 'pending', published_at_ns = 0`); err != nil {
+	if _, err := e.stores.DB.ExecContext(e.ctx, `UPDATE operation_agent_commands SET state = 'pending', delivered_at_ns = 0`); err != nil {
 		t.Fatal(err)
 	}
 	e.start()

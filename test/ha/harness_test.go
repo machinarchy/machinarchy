@@ -1,5 +1,5 @@
 // Package ha verifies the multi-replica design under failure (AUDIT/10
-// Phase 20, D-16): PostgreSQL, NATS in operator mode, two API replicas behind
+// Phase 20, D-16): PostgreSQL, two API replicas behind
 // a load balancer, two Control Managers and several agents, all real
 // binaries. Faults are injected by killing processes, restarting PostgreSQL
 // and cutting a Control Manager's NATS connection.
@@ -40,6 +40,8 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	amqp "github.com/rabbitmq/amqp091-go"
 
 	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
@@ -206,7 +208,7 @@ func freePort(t *testing.T) int {
 
 // cutProxy forwards TCP to target until it is cut: Cut closes every open
 // connection and refuses new ones; Heal accepts again. One per Control
-// Manager in front of NATS, to partition a single replica.
+// Manager in front of the broker, to partition a single replica.
 type cutProxy struct {
 	target   string
 	listener net.Listener
@@ -246,7 +248,7 @@ func newCutProxy(t *testing.T, target string) *cutProxy {
 	return p
 }
 
-func (p *cutProxy) URL() string { return "nats://" + p.listener.Addr().String() }
+func (p *cutProxy) Addr() string { return p.listener.Addr().String() }
 
 func (p *cutProxy) track(conns ...net.Conn) {
 	p.mu.Lock()
@@ -481,6 +483,7 @@ func (o operation) states() map[string]int {
 // ---- topology ----
 
 type topology struct {
+	engine   string // MACHINARCHY_HA_ENGINE; empty: the database
 	t        *testing.T
 	work     string
 	pgURL    string
@@ -550,9 +553,21 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 		ports = append(ports, fmt.Sprint(server.Port))
 	}
 
-	ns := natstest.Start(t)
-	controllerCreds := ns.ControllerCredentials(t, natsbus.ControllerPermissions())
-	signer := ns.SignerFile(t)
+	// The delivery engine (ADR-082): the database, or a broker each Control
+	// Manager reaches through a proxy of its own.
+	topo.engine = os.Getenv("MACHINARCHY_HA_ENGINE")
+	var brokerAddr, controllerCreds string
+	switch topo.engine {
+	case "":
+	case "nats":
+		ns := natstest.Start(t)
+		brokerAddr = strings.TrimPrefix(ns.URL, "nats://")
+		controllerCreds = ns.ControllerCredentials(t, natsbus.ControllerPermissions())
+	case "rabbitmq":
+		brokerAddr = startRabbitMQ(t)
+	default:
+		t.Fatalf("MACHINARCHY_HA_ENGINE=%q: want empty, nats or rabbitmq", topo.engine)
+	}
 	seed := make([]byte, 32)
 	if _, err := rand.Read(seed); err != nil {
 		t.Fatal(err)
@@ -584,22 +599,28 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 	}
 	var grpcAddrs []string
 	for i := range 2 {
-		proxy := newCutProxy(t, strings.TrimPrefix(ns.URL, "nats://"))
+		var brokerEnv []string
+		if topo.engine != "" {
+			proxy := newCutProxy(t, brokerAddr)
+			topo.cmProxy = append(topo.cmProxy, proxy)
+			brokerEnv = []string{"MACHINARCHY_BROKER_ENGINE=" + topo.engine}
+			if topo.engine == "nats" {
+				brokerEnv = append(brokerEnv, "MACHINARCHY_BROKER_NATS_URL=nats://"+proxy.Addr(),
+					"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE="+controllerCreds)
+			} else {
+				brokerEnv = append(brokerEnv, "MACHINARCHY_BROKER_RABBITMQ_URL=amqp://"+proxy.Addr())
+			}
+		}
 		port := freePort(t)
-		topo.cmProxy = append(topo.cmProxy, proxy)
 		topo.cmPorts = append(topo.cmPorts, port)
 		grpcPort := freePort(t)
 		grpcAddrs = append(grpcAddrs, fmt.Sprintf("127.0.0.1:%d", grpcPort))
 		topo.cm = append(topo.cm, &process{name: fmt.Sprintf("cm-%d", i+1), binary: cmBinary, dir: work,
-			env: append(append([]string{}, common...),
+			env: append(append(append([]string{}, common...), brokerEnv...),
 				fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
 				fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=127.0.0.1:%d", grpcPort),
-				"MACHINARCHY_BROKER_ENGINE=nats",
-				"MACHINARCHY_BROKER_NATS_URL="+proxy.URL(),
+				"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
 				"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE="+keyFile,
-				"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE="+controllerCreds,
-				"MACHINARCHY_BROKER_NATS_ACCOUNT="+ns.Account,
-				"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE="+signer,
 				"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=20s",
 				"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
 			)})
@@ -900,6 +921,32 @@ func startPostgres(t *testing.T) (string, string) {
 		return db.PingContext(ctx) == nil
 	})
 	return url, name
+}
+
+// startRabbitMQ runs a throwaway RabbitMQ and returns its AMQP address.
+func startRabbitMQ(t *testing.T) string {
+	t.Helper()
+	image := os.Getenv("MACHINARCHY_HA_AMQP_IMAGE")
+	if image == "" {
+		image = "rabbitmq:4.1-management-alpine"
+	}
+	name := "machinarchy-ha-mq-" + randomHex(t, 4)
+	addr := fmt.Sprintf("127.0.0.1:%d", freePort(t))
+	// The test account is guest on a throwaway container: lift the
+	// loopback-only restriction so the host can reach it.
+	if out, err := exec.Command("docker", "run", "-d", "--name", name,
+		"-e", "RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS=-rabbit loopback_users []", "-p", addr+":5672", image).CombinedOutput(); err != nil {
+		t.Fatalf("start RabbitMQ container: %v\n%s", err, out)
+	}
+	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", "-v", name).Run() })
+	waitFor(t, 2*time.Minute, "RabbitMQ to accept connections", func() bool {
+		conn, err := amqp.Dial("amqp://guest:guest@" + addr + "/")
+		if err != nil {
+			return false
+		}
+		return conn.Close() == nil
+	})
+	return addr
 }
 
 // serverLatency is an Operation's created-to-finished time as the server

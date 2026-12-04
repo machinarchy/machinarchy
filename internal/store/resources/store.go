@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -30,6 +31,8 @@ type Store struct {
 	cipher      *DataCipher
 	appendAudit auditAppender
 	logger      *slog.Logger
+	// onAgentQueued is told about commands this process queued (ADR-082).
+	onAgentQueued atomic.Pointer[func(string)]
 }
 
 func New(db *sql.DB, dialect sqlx.Dialect, cipher *DataCipher, logger *slog.Logger,

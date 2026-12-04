@@ -1,6 +1,7 @@
-// Package e2e runs real machinarchy and machinarchy-agent binaries against
-// an embedded NATS server (controller side) and drives them through the
-// public HTTP API. Agents connect to the controller's gRPC gateway (ADR-059).
+// Package e2e runs real machinarchy and machinarchy-agent binaries and drives
+// them through the public HTTP API. Agents connect to the controller's gRPC
+// gateway (ADR-059), which delivers from the database or through NATS or
+// RabbitMQ (ADR-082).
 //
 // The agent is built from the sibling checkout ../machinarchy-agent, or from
 // MACHINARCHY_AGENT_SOURCE. Without it the test is skipped, unless
@@ -34,6 +35,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq/rabbitmqtest"
+	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
 )
 
 func required() bool { return os.Getenv("MACHINARCHY_E2E_REQUIRED") == "1" }
@@ -256,22 +258,35 @@ type agentList struct {
 	} `json:"items"`
 }
 
+// databaseEnv selects the database of a test installation: a fresh schema on
+// MACHINARCHY_TEST_POSTGRES_URL when set (as in CI), else SQLite in work.
+func databaseEnv(t *testing.T, work string) []string {
+	t.Helper()
+	if os.Getenv("MACHINARCHY_TEST_POSTGRES_URL") == "" && os.Getenv("MACHINARCHY_REQUIRE_POSTGRES_TESTS") == "" {
+		return []string{"MACHINARCHY_DATABASE_PATH=" + filepath.Join(work, "data", "machinarchy.db")}
+	}
+	return []string{"MACHINARCHY_DATABASE_ENGINE=postgres", "MACHINARCHY_DATABASE_URL=" + pgtest.URL(t)}
+}
+
 // TestAgentEnrolsAndRunsCapabilitiesThroughMachinarchy is the end-to-end path
 // of AUDIT/04 M-1 to M-8 and ADR-057: per-host enrolment, lease renewal, a
 // capability Operation over two agents with signed commands and verified
-// results, revocation and graceful shutdown of every process.
+// results, revocation and graceful shutdown of every process. Commands are
+// delivered from the database, with no broker (ADR-082).
 func TestAgentEnrolsAndRunsCapabilitiesThroughMachinarchy(t *testing.T) {
+	runAgentEndToEnd(t, func(*testing.T) []string { return nil })
+}
+
+// TestAgentEnrolsAndRunsCapabilitiesOnNATS is the same path through NATS.
+func TestAgentEnrolsAndRunsCapabilitiesOnNATS(t *testing.T) {
 	runAgentEndToEnd(t, func(t *testing.T) []string {
 		// NATS in operator mode, as deployments/nats/generate sets it up: the
-		// gateway has the controller permissions, agents start with the
-		// bootstrap credential and receive their own JWT (AUDIT M-10).
+		// controller holds the only credential.
 		ns := natstest.Start(t)
 		return []string{
 			"MACHINARCHY_BROKER_ENGINE=nats",
 			"MACHINARCHY_BROKER_NATS_URL=" + ns.URL,
 			"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE=" + ns.ControllerCredentials(t, natsbus.ControllerPermissions()),
-			"MACHINARCHY_BROKER_NATS_ACCOUNT=" + ns.Account,
-			"MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE=" + ns.SignerFile(t),
 		}
 	})
 }
@@ -324,7 +339,7 @@ func runAgentEndToEnd(t *testing.T, brokerEnv func(t *testing.T) []string) {
 		"MACHINARCHY_ENVIRONMENT=development",
 		fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
 		fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=127.0.0.1:%d", grpcPort),
-		"MACHINARCHY_DATABASE_PATH=" + filepath.Join(work, "data", "machinarchy.db"),
+		"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
 		"MACHINARCHY_OPERATOR_TOKEN=" + randomText(t, 24),
 		"MACHINARCHY_ENCRYPTION_SECRET=" + randomText(t, 24),
 		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-admin-password",
@@ -332,6 +347,7 @@ func runAgentEndToEnd(t *testing.T, brokerEnv func(t *testing.T) []string) {
 		"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=12s",
 		"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
 	}
+	env = append(env, databaseEnv(t, work)...)
 	server := start(t, monolith, append(env, brokerEnv(t)...), filepath.Join(work, "server.log"))
 	client := &api{base: fmt.Sprintf("http://127.0.0.1:%d", port)}
 	defer func() {

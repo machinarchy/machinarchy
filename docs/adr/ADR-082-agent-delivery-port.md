@@ -1,6 +1,6 @@
 # ADR-082: Agent commands are delivered through a port; the database is the default engine
 
-**Status:** Accepted 2026-12-04 (owner, as revised; roadmap 43.2). Proposed in roadmap 43.1. Nothing is implemented
+**Status:** Implemented 2026-12-04 (roadmap 43.3), except deleting the `NATSUserJWT` protocol field (§5). Accepted 2026-12-04 (owner, as revised; roadmap 43.2). Proposed in roadmap 43.1
 **Date:** 2026-12-04
 **Amends:** ADR-059 (the `Bus`, its guarantees and the per-agent credential), ADR-062 (what the engine setting means and the NATS production rules), ADR-065 (what CI runs)
 **Consistent with:** ADR-018, ADR-049 (a broker only on measured need), ADR-044 (bounded metric labels), ADR-079 (secret values never enter the database or a broker)
@@ -140,3 +140,11 @@ The three questions were answered yes, as written above.
 1. Turn the gateway on with the new `MACHINARCHY_AGENT_GATEWAY_ENABLED` (§4)?
 2. Remove the `memory` engine (§4)?
 3. Leave deleting `NATSUserJWT` to the next protocol release (§5)?
+
+## Implementation notes (2026-12-04)
+
+- **The broker carries row IDs only**, not signed commands: the gateway reads, checks and signs the row at delivery with both engines, so task input never reaches a broker and one signing path exists. `delivery/brokered` relays; `internal/broker` stays the adapter interface.
+- **One command in flight per agent across replicas** needs help from the broker: the NATS consumer has `MaxAckPending: 1`; RabbitMQ agent queues are declared `x-single-active-consumer` and consumed with prefetch 1. The contract suite found that both would otherwise let a second replica send the next command first.
+- **A command at the send cap** is skipped at once by a broker engine (its message is dropped and the next one follows); the `database` engine keeps it at the head until the dispatcher's sweep settles it.
+- Replica engines are recorded in their own table, `agent_delivery_replicas`; a replica counts as running for one minute after its last heartbeat.
+- The tables are in baseline version 15.

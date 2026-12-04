@@ -15,7 +15,9 @@ import (
 
 // TestHighAvailability runs the Phase 20 scenarios in order on one topology:
 // 3 SSH servers with 2 hosts each, 3 agents, 2 API replicas, 2 Control
-// Managers, PostgreSQL and NATS. Each scenario logs what it observed;
+// Managers and PostgreSQL. Commands are delivered from the database, or
+// through the broker MACHINARCHY_HA_ENGINE names (nats or rabbitmq, ADR-082).
+// Each scenario logs what it observed;
 // AUDIT/20-ha.md records the results.
 func TestHighAvailability(t *testing.T) {
 	enabled(t)
@@ -27,7 +29,7 @@ func TestHighAvailability(t *testing.T) {
 	t.Run("gateways share agent traffic", func(t *testing.T) { gatewaysShareTraffic(t, topo) })
 	t.Run("kill a Control Manager mid-Operation", func(t *testing.T) { killControlManager(t, topo) })
 	t.Run("restart PostgreSQL", func(t *testing.T) { restartPostgres(t, topo) })
-	t.Run("partition NATS", func(t *testing.T) { partitionNATS(t, topo) })
+	t.Run("partition the broker", func(t *testing.T) { partitionBroker(t, topo) })
 	t.Run("SIGTERM during an outbox burst", func(t *testing.T) { sigtermDuringOutboxBurst(t, topo) })
 	t.Run("SIGKILL during an outbox burst", func(t *testing.T) { sigkillDuringOutboxBurst(t, topo) })
 	t.Run("load profile", func(t *testing.T) { loadProfile(t, topo) })
@@ -262,9 +264,12 @@ func apiPort(p *process) int {
 	return 0
 }
 
-// partitionNATS: one Control Manager loses NATS for 30 s. Agents and the
-// other gateway keep working, and the cut-off replica rejoins.
-func partitionNATS(t *testing.T, topo *topology) {
+// partitionBroker: one Control Manager loses the broker for 30 s. Agents and
+// the other gateway keep working, and the cut-off replica rejoins.
+func partitionBroker(t *testing.T, topo *topology) {
+	if topo.engine == "" {
+		t.Skip("commands are delivered from the database: there is no broker to cut off")
+	}
 	const renewals = "machinarchy_agent_gateway_lease_renewals_total"
 	before := []float64{topo.metric(topo.cmPorts[0], renewals), topo.metric(topo.cmPorts[1], renewals)}
 	t.Logf("lease renewals answered before the partition: cm-1 %.0f, cm-2 %.0f", before[0], before[1])
@@ -281,7 +286,7 @@ func partitionNATS(t *testing.T, topo *topology) {
 			t.Errorf("capability Operation during the partition: %s %v", op.Status.State, op.states())
 		}
 	}
-	t.Logf("cm-1 readiness while cut off from NATS: %v", ready(topo.cmPorts[0]))
+	t.Logf("cm-1 readiness while cut off from the broker: %v", ready(topo.cmPorts[0]))
 	time.Sleep(time.Until(cut.Add(30 * time.Second)))
 	topo.cmProxy[0].Heal()
 	// An agent's gateway stream stays on the replica it connected to (ADR-059),

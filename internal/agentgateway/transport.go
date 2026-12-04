@@ -7,13 +7,12 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
-	"github.com/machinarchy/machinarchy/internal/broker"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-// This file is the surface the agent-facing transport (internal/agentgateway/
-// server, ADR-059) uses. The transport authenticates the caller; the broker is
-// never exposed to it beyond Next.
+// This file is the surface the agent-facing transport
+// (internal/transport/grpcserver, ADR-059) uses. The transport authenticates
+// the caller; delivery is never exposed to it beyond NextCommand.
 
 // ErrNotAuthorized reports a request whose signature, agent or lease does not
 // check out. Callers answer it without detail.
@@ -66,7 +65,7 @@ func (g *Gateway) ReceiveResult(ctx context.Context, data []byte, cert ClientCer
 	if allow != nil && !allow(result.AgentID) {
 		return ErrRateLimited
 	}
-	g.processResult(result.AgentID, data)
+	g.processResult(result)
 	return nil
 }
 
@@ -102,11 +101,6 @@ func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert Clie
 func (g *Gateway) StreamValid(ctx context.Context, agentID string) bool {
 	_, err := g.liveAgent(ctx, agentID)
 	return err == nil
-}
-
-// NextCommand returns the agent's next queued command, waiting up to wait.
-func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Duration) (broker.Delivery, bool, error) {
-	return g.broker.Next(ctx, agentID, wait)
 }
 
 // ControllerPublicKey is the key agents pin.

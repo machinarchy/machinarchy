@@ -1,5 +1,21 @@
 # ChangeLogAI
 
+## 2026-12-04 — Agent commands are delivered from the database by default (Phase 43.3, ADR-082)
+
+- **Changed (breaking):** the gateway delivers command rows through `internal/delivery`: the `database` engine by default (head claim, `LISTEN/NOTIFY` on PostgreSQL, 2 s poll), or `nats`/`rabbitmq` as an optional relay of row IDs. At most 5 sends, then `undeliverable`. Result acknowledgements are rows too (`agent_result_acks`). Delivery metrics `machinarchy_agent_delivery_*`; replicas with different engines refuse to run together.
+- **Configuration:** `MACHINARCHY_AGENT_GATEWAY_ENABLED=true` now turns the gateway on. The `memory` engine and the per-agent NATS credential settings are removed and refused. Production NATS needs the controller's own credential. `deployments/nats/generate` writes only that credential.
+- **Removed:** the NATS user JWT issuer, the register/renew broker handlers, agent-facing subjects and the broker result path.
+- **Schema:** baseline version 15; existing databases must be recreated.
+- **Beyond the ADR text:** brokers carry row IDs, not signed commands; NATS `MaxAckPending: 1` and RabbitMQ single active consumer keep one command in flight per agent across replicas (the new contract suite showed it was not kept).
+- **Fixed during verification:** dropping the agent credentials had also removed "allow responses" from the controller's NATS user (generator and test server), so every acknowledgement was refused and each agent got only its first command. Restored, covered by new tests, and the NATS adapter now waits for the server to confirm an ack, so a refusal is logged.
+- **Behaviour:** an unacknowledged request that was never sent fails `agent_command_undelivered`; one that was sent waits for its result and ends `Lost`.
+- **Not done:** the `NATSUserJWT` protocol field stays until an agent-repository release; the controller no longer sets it. PgBouncer transaction pooling costs delivery latency (documented, not tested). Alert thresholds are documented; no alert rules ship.
+- **Tests:** delivery contract and negative tests on SQLite, PostgreSQL, NATS and RabbitMQ; store queue and replica tests; relay retry and panic tests (moved from the dispatcher); agent e2e on all three engines; HA full run on the database engine and a subset through each broker.
+- **Docs:** `docs/operations.md`, `docs/runbook.md`, `docs/architecture.md`, `docs/SECURITY.md`, `docs/ROADMAP.md`, `README.md`, `CONTRIBUTING.md`, `.env.example`, ADR-082 and index.
+- **Checks run:** `make fmt-check tidy-check vet lint build vuln`: pass. `make test-race` with PostgreSQL 15, RabbitMQ and e2e required: pass. `make test-postgres` with `POSTGRES_IMAGE=postgres:15-alpine`: pass (on the default 16 image the restore exercise cannot run with the local `pg_dump` 15). `make smoke`: pass. `make shellcheck`: fails only on the untouched `scripts/dev/setup-local.sh`.
+- **HA:** database engine, full run: pass (an earlier run failed `capability burst`). NATS and RabbitMQ subsets: baseline, shared gateways, SSH kills and broker partition pass; `capability burst` **fails** on both.
+- **Known limitation:** `capability burst` kills a Control Manager right after submitting. A kill between committing a target as `Running` and writing its command row ends the target `dispatch_lost` (ADR-074 allows this; the test expects success). The same failure reproduces on `main`, so it predates this change. Test and dispatch are unchanged; this needs an owner decision.
+
 ## 2026-12-04 — ADR-082 accepted (Phase 43.2)
 
 - **Changed:** the owner accepted ADR-082 as revised, answering yes to its three questions; its status and index row say so. Documentation only; nothing is implemented (43.3).

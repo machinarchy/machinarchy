@@ -344,7 +344,7 @@ func (d *Dispatcher) Cancel(ctx context.Context, workspace int, id resource.ID) 
 	return nil, resource.ErrConflict
 }
 
-// Start runs the detached poller and the agent command relay until ctx ends,
+// Start runs the detached poller and the agent command sweep until ctx ends,
 // then stops taking attempts, interrupts attached work and waits for it.
 func (d *Dispatcher) Start(ctx context.Context) error {
 	if d == nil || ctx == nil {
@@ -359,7 +359,7 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	go func() { defer wg.Done(); d.ssh.Poll(ctx) }()
 	if d.agent.Ready() {
 		wg.Add(1)
-		go func() { defer wg.Done(); d.agent.RunRelay(ctx) }()
+		go func() { defer wg.Done(); d.agent.RunSweep(ctx) }()
 	}
 	<-ctx.Done()
 	d.mu.Lock()

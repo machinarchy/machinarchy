@@ -11,8 +11,12 @@ in [operations](operations.md#metrics).
 | `load configuration: ... MACHINARCHY_...` | A setting is missing or invalid. | Fix the named setting; secrets must come from the environment or `0600` files. |
 | `must have permissions 0700 or stricter` | The SQLite directory is group- or world-readable. | `chmod 700` the directory (in containers, mount a volume the image initialises, or `chown 65532 && chmod 700` it). |
 | `incompatible schema version` / `ErrIncompatibleSchema` | The database was created by an older migration chain. | Development: delete the SQLite file or drop the PostgreSQL database. Restore a backup if data matters. |
-| `production requires TLS to NATS` | Agent gateway with `nats://` in production. | Use `tls://` or set `MACHINARCHY_BROKER_NATS_CA_FILE`. |
-| `connect agent gateway to NATS` | NATS unreachable or credentials wrong. | Check the URL, the credentials file and network policy. The process will not start without the gateway once configured; unset `_NATS_URL` to run without agents. |
+| `production requires TLS to NATS` | NATS delivery with `nats://` in production. | Use `tls://` or set `MACHINARCHY_BROKER_NATS_CA_FILE`. |
+| `production requires the controller's own NATS credential` | NATS delivery without one. | Set `MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`, or the client certificate pair. |
+| `was removed: agents get no broker credential` | A setting of the old per-agent NATS credential. | Unset it. |
+| `MACHINARCHY_BROKER_ENGINE is set but the agent gateway is off` | Upgraded configuration. | Set `MACHINARCHY_AGENT_GATEWAY_ENABLED=true`, or unset the engine. |
+| `another control manager uses a different agent delivery engine` | Replicas disagree on `MACHINARCHY_BROKER_ENGINE`. | Give all the same value. To change it, stop every replica first; a stopped one that did not shut down cleanly counts for a minute. |
+| `connect agent gateway to NATS` | NATS unreachable or credentials wrong. | Check the URL, the credentials file and network policy. The process will not start without the gateway once configured; unset `MACHINARCHY_BROKER_ENGINE` to deliver from the database. |
 | `provision agent command stream` | JetStream disabled or the stream exists with incompatible settings. | Enable JetStream (`-js`); inspect `nats stream info MACHINARCHY_AGENT_COMMANDS`. |
 | `sslmode=verify-full` | Production PostgreSQL URL without full TLS verification. | Fix the URL and CA. |
 
@@ -25,8 +29,10 @@ in [operations](operations.md#metrics).
   health. The process recovers on its own once the database is back.
 - **control-manager**: startup recovery has not finished or the engine
   stopped. Look for `Control Manager startup resync failed` and its `error`.
-- **agent-gateway**: the NATS connection is down (`agent gateway disconnected
-  from NATS`). The client reconnects indefinitely; check NATS.
+- **agent-gateway**: commands cannot be delivered. With database delivery the
+  poll query fails (`poll agent commands failed`): check the database. With a
+  broker the connection is down (`agent gateway disconnected from NATS`, or the
+  RabbitMQ equivalent); the client reconnects, check the broker.
 
 ## Operations stay Queued
 
@@ -154,12 +160,29 @@ or a broken credential).
 | Symptom | Check | Fix |
 |---|---|---|
 | Agent not listed after start | Agent log `controller rejected enrollment` (exit 78); gateway metric `registrations_total{outcome="rejected"}`. | The token is unknown, already used, expired, revoked, or bound to another hostname. Check `GET /api/v1/agents/enrollment-tokens`, then issue a new one. |
-| `registrations_total{outcome="invalid"}` rising | Messages failed signature or schema checks. | A misconfigured or hostile client. Check NATS ACLs. |
+| `registrations_total{outcome="invalid"}` rising | Messages failed signature or schema checks. | A misconfigured or hostile client. Check what reaches the gRPC listener. |
 | Agent listed but `connected: false` | Lease expired: no renewals arrive. | Agent down or partitioned; on the agent host `machinarchy-agent --healthcheck` exits 1 with the expiry time. |
 | Agent stops after a renewal with exit code 78; if restarted it is refused (`enrollment_rejected`), gateway metric `registrations_total{outcome="revoked"}` | An owner revoked it; revoked keys are never re-admitted. | Intended. The systemd unit does not restart on 78; under compose, stop the service. To re-admit the host, delete its state file (a new key is generated) and let it enrol again. |
 | Invoke returns 503 | This process does not run the gateway, or the agent has no live lease. | Call a monolith/Control Manager; check `connected`. |
 | Invoke returns 504 | The agent did not answer within the timeout. | Check the agent log for the operation ID; results that arrive later are ignored. |
 | Result `rejected` / `capability_unavailable` | The agent does not offer that capability. | Only `runtime.info`, `system.facts` and opt-in `service.*` exist. |
+
+## Agent commands are not delivered
+
+**Alert: oldest queued command too old** (`machinarchy_agent_delivery_oldest_seconds`
+above 150, the 30 s acknowledgement timeout times the 5-send cap). An agent with
+a live lease has not taken its commands. Check that the agent's stream is open
+(agent log), that `agent-gateway` is ready on the Control Managers, and
+`agent_delivery_sends_total`: rising sends mean the agent receives but does not
+acknowledge; no sends mean delivery itself is stuck. On PostgreSQL a lost
+`LISTEN` connection (`database notification listener failed`) only adds up to
+2 s.
+
+**Alert: undeliverable command** (any increase of
+`machinarchy_agent_delivery_undeliverable_total`). A command was sent 5 times
+without an acknowledgement and was given up; the commands behind it continue.
+The target waits for a result and ends `Lost` (`no_result`) without one, so
+check the host before running it again, then the agent log and version.
 
 ## Shutdown takes too long or is killed
 
