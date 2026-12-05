@@ -538,8 +538,9 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	f.member(t, "alice", domain.RoleOwner)
 	before := countMigrations(t, f)
-	if before != 1 {
-		t.Fatalf("applied migrations = %d, want the one baseline", before)
+	shipped, err := filepath.Glob(filepath.Join("migrations", "sqlite", "*.up.sql"))
+	if err != nil || before == 0 || before != len(shipped) {
+		t.Fatalf("applied migrations = %d, want the %d shipped (%v)", before, len(shipped), err)
 	}
 	if err := f.stores.Close(); err != nil {
 		t.Fatal(err)

@@ -1253,17 +1253,15 @@ No label carries a host, user, account, workspace, token, command, address or er
 
 ## Upgrades and schema
 
-The schema is one baseline file per dialect (`internal/store/migrations`),
-applied at startup. **While the project is in development there are no
-in-place upgrades across a schema change** (ADR-055): a change edits the
-baseline and raises the version number in its name, and the process refuses a
-database at any other version (`ErrIncompatibleSchema`). Such a database must
-be recreated (delete the SQLite file, or drop and recreate the PostgreSQL
-database). The current version is 15 (agent delivery, ADR-082). Version 11
-folded in the former migrations 2-10, so every database from release 0.2.7 or
-earlier, or at version 11, must be recreated. Back
-it up first if anything in it matters, and stop all old replicas before
-starting the new build.
+The schema is a baseline (`000017_baseline.up.sql`) followed by numbered
+migrations, one set per dialect (`internal/store/migrations`), applied at
+startup (ADR-055). A database at version 17 or later is upgraded in place. One
+at an earlier version, which includes every database from release 0.7.0 or
+earlier, is refused (`ErrIncompatibleSchema`) and must be recreated (delete the
+SQLite file, or drop and recreate the PostgreSQL database). There is no
+downgrade: a build refuses a database that records a migration it does not
+ship. Back up before any upgrade, and stop all old replicas before starting the
+new build.
 
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
 (10 minutes by default), separately from `MACHINARCHY_DATABASE_CONNECT_TIMEOUT`.

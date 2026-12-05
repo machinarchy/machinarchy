@@ -23,3 +23,13 @@ Two host models existed side by side: the SSH-shaped legacy `hosts`/`jobs`/`runs
 - The project is still in development, although 0.2.x releases exist. Schema changes go into the baseline; no additive migrations are added until the owner ends this stage. Releases do not upgrade earlier databases.
 - Each baseline change raises the version number in its file name (`000011_baseline.up.sql` folds in the former migrations 2-10). The migrator tracks only version numbers, so without a new number an older database would be accepted with tables or columns missing.
 
+
+## Amendment, 2026-12-05 (owner decision)
+
+Replaces the amendment of 2026-12-04.
+
+- Baseline `000017` is frozen. A schema change adds a numbered migration (`000018_<name>.up.sql` and up) for both SQLite and PostgreSQL; shipped migration files are never edited, renumbered or folded together.
+- A database at version 17 or later is upgraded in place at startup. A database at an earlier version is still refused and must be recreated.
+- There is no downgrade: a build refuses a database that records a migration it does not ship.
+- A schema change is a breaking change only when it removes or reshapes something an operator or client relies on, not because it changes the schema.
+- This does not by itself promise the expand/contract rolling upgrades of ADR-052.

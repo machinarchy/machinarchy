@@ -72,7 +72,7 @@ This implementation is not a full collaborative organization system. Invitations
 
 ### Existing databases
 
-The schema is a single baseline per dialect. A database created by the earlier migration chain (with legacy `hosts`, `jobs` and `runs` tables and per-account workspaces) is refused at startup and must be recreated; there is no data migration while the project is in development. Take a backup first if anything in it matters.
+The schema starts from one baseline per dialect, followed by numbered migrations. A database older than the baseline (including one with legacy `hosts`, `jobs` and `runs` tables and per-account workspaces) is refused at startup and must be recreated; there is no data migration for it. Take a backup first if anything in it matters.
 
 Do not rely on hidden UI controls, unguessable IDs, or disabling signup as the authorization boundary. Repository scoping remains authoritative even when the CLI or UI hides resources.
 

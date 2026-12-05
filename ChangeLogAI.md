@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-05 — Schema changes are numbered migrations again (ADR-055)
+
+- **Changed (owner decision):** baseline 000017 is frozen; later schema changes add `000018_*.up.sql` and up for both dialects instead of editing the baseline. Databases at 17 or later upgrade in place; earlier ones are still refused.
+- Updated the ADR, `docs/architecture.md`, `docs/operations.md`, `docs/SECURITY.md`, the migrator's refusal message, and the idempotency test, which now expects every shipped migration.
+- **Checks run:** `go test ./internal/store/...` (SQLite), `make test-postgres` (PostgreSQL 15), `make fmt-check vet lint`. The full suite, race detector, security checks and HA were not run. Upgrade from 000017 to a later migration is not tested yet, as none exists.
+
 ## 2026-12-05 — One audit trail (Phase 45.2, ADR-083)
 
 - **Changed (breaking):** runtime-configuration and Secret Store changes are written to the hash-chained `audit_events` (default workspace) in the transaction of the change, so `audit verify`, export, prune and anchors cover them. `management_audit_events` is removed.
