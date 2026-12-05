@@ -1,6 +1,6 @@
 # ADR-083: One audit trail; configuration and secret changes join the chain
 
-**Status:** Accepted 2026-12-05 (owner, as revised). Proposed in roadmap 45.1. Nothing is implemented
+**Status:** Accepted 2026-12-05 (owner, as revised). Proposed in roadmap 45.1. Implemented 2026-12-05 (roadmap 45.2)
 **Date:** 2026-12-05
 **Amends:** ADR-040 (what the chain covers), ADR-061 §7 and ADR-063 §7 (both leave management audit events out)
 **Background:** `docs/architecture-review-cm.md` finding F9, §7 step R7

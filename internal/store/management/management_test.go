@@ -17,6 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/store/accounts"
 	"github.com/machinarchy/machinarchy/internal/store/management"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
 	"github.com/machinarchy/machinarchy/internal/store/sqlx"
@@ -43,7 +44,11 @@ func openFixture(t *testing.T, path string) fixture {
 	if err = store.NewMigrator(db, store.EngineSQLite, nil).Up(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	repo, err := management.New(db, sqlx.SQLite, slog.Default())
+	audit, err := accounts.New(db, sqlx.SQLite, slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := management.New(db, sqlx.SQLite, slog.Default(), audit.AppendAudit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,6 +103,13 @@ func TestConfigurationRevisionsConflictValidationHistoryAndOutbox(t *testing.T) 
 	if snap, ok := manager.Current(); !ok || snap.Revision.Revision != 3 {
 		t.Fatalf("snapshot not advanced: %+v ok=%v", snap, ok)
 	}
+	var details string
+	if err = f.db.QueryRow(`SELECT details FROM audit_events WHERE action='runtime_config.published' ORDER BY id DESC LIMIT 1`).Scan(&details); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(details, `"restored_from":"1"`) || strings.Contains(details, "revert") {
+		t.Fatalf("rollback audit details = %s", details)
+	}
 }
 
 func TestFailedSnapshotApplyKeepsLastGoodAndProcessRestartReloads(t *testing.T) {
@@ -119,7 +131,7 @@ func TestFailedSnapshotApplyKeepsLastGoodAndProcessRestartReloads(t *testing.T) 
 	first, _ := manager.Current()
 	changed := first.Revision.Config
 	changed.Features.SignupEnabled = true
-	if _, err = f.repo.Publish(ctx, 1, changed, 1, "enable signup"); err != nil {
+	if _, err = f.repo.Publish(ctx, 1, changed, 1, "enable signup", 0); err != nil {
 		t.Fatal(err)
 	}
 	shouldFail = true
@@ -169,7 +181,7 @@ func TestMissedConfigWakeupIsRecoveredFromOutboxAndPeriodicCheck(t *testing.T) {
 	go func() { _ = manager.Run(ctx, time.Hour) }()
 	candidate := runtimeconfig.Defaults()
 	candidate.Features.SignupEnabled = true
-	if _, err = f.repo.Publish(ctx, 1, candidate, 4, "missed notification simulation"); err != nil {
+	if _, err = f.repo.Publish(ctx, 1, candidate, 4, "missed notification simulation", 0); err != nil {
 		t.Fatal(err)
 	}
 	deadline := time.Now().Add(3 * time.Second)

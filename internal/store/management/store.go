@@ -20,20 +20,27 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/sqlx"
 )
 
+// auditAppender records an event on the workspace's hash chain inside tx.
+type auditAppender func(context.Context, *sql.Tx, domain.AuditEvent) error
+
 type Store struct {
-	db      *sql.DB
-	dialect sqlx.Dialect
-	logger  *slog.Logger
+	db          *sql.DB
+	dialect     sqlx.Dialect
+	logger      *slog.Logger
+	appendAudit auditAppender
 }
 
-func New(db *sql.DB, d sqlx.Dialect, logger *slog.Logger) (*Store, error) {
-	if db == nil || !d.Valid() {
-		return nil, errors.New("management store requires SQL database and supported dialect")
+// New returns a store whose changes are audited by appendAudit, in the same
+// transaction as the change (ADR-083).
+func New(db *sql.DB, d sqlx.Dialect, logger *slog.Logger,
+	appendAudit func(context.Context, *sql.Tx, domain.AuditEvent) error) (*Store, error) {
+	if db == nil || !d.Valid() || appendAudit == nil {
+		return nil, errors.New("management store requires SQL database, supported dialect and audit appender")
 	}
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Store{db: db, dialect: d, logger: logger}, nil
+	return &Store{db: db, dialect: d, logger: logger, appendAudit: appendAudit}, nil
 }
 func (s *Store) bind(q string) string { return s.dialect.Bind(q) }
 func ts(t time.Time) string           { return sqlx.Time(t) }
@@ -78,6 +85,10 @@ func (s *Store) Seed(ctx context.Context, c runtimeconfig.Config) (runtimeconfig
 	if _, err = tx.ExecContext(ctx, s.bind("INSERT INTO runtime_config_head(id,revision) VALUES(1,1)")); err != nil {
 		return runtimeconfig.Revision{}, err
 	}
+	if err = s.audit(domain.WithAuditActor(ctx, domain.AuditActor{Source: "bootstrap"}), tx, 0,
+		domain.AuditRuntimeConfigSeeded, domain.AuditTargetRuntimeConfig, "1", revisionDetails(1, c.SchemaVersion, sum)); err != nil {
+		return runtimeconfig.Revision{}, err
+	}
 	if err = tx.Commit(); err != nil {
 		return runtimeconfig.Revision{}, err
 	}
@@ -120,7 +131,7 @@ func (s *Store) ListRevisions(ctx context.Context, limit int, before uint64) ([]
 	}
 	return out, rows.Err()
 }
-func (s *Store) Publish(ctx context.Context, expected uint64, c runtimeconfig.Config, actor int, note string) (runtimeconfig.Revision, error) {
+func (s *Store) Publish(ctx context.Context, expected uint64, c runtimeconfig.Config, actor int, note string, restoredFrom uint64) (runtimeconfig.Revision, error) {
 	if err := c.Validate(); err != nil {
 		return runtimeconfig.Revision{}, err
 	}
@@ -170,7 +181,11 @@ func (s *Store) Publish(ctx context.Context, expected uint64, c runtimeconfig.Co
 	if n != 1 {
 		return runtimeconfig.Revision{}, runtimeconfig.ErrConflict
 	}
-	if err = s.audit(ctx, tx, actor, "runtime_config.published", "runtime_config", fmt.Sprint(next), map[string]any{"revision": next, "schemaVersion": c.SchemaVersion, "checksum": sum}); err != nil {
+	details := revisionDetails(next, c.SchemaVersion, sum)
+	if restoredFrom > 0 {
+		details["restored_from"] = fmt.Sprint(restoredFrom)
+	}
+	if err = s.audit(ctx, tx, actor, domain.AuditRuntimeConfigPublished, domain.AuditTargetRuntimeConfig, fmt.Sprint(next), details); err != nil {
 		return runtimeconfig.Revision{}, err
 	}
 	if err = s.configEvent(ctx, tx, next, now, actor); err != nil {
@@ -261,13 +276,22 @@ func scanRevision(row scanner, r *runtimeconfig.Revision) error {
 	r.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
 	return nil
 }
-func (s *Store) audit(ctx context.Context, tx *sql.Tx, actor int, action, targetType, target string, details map[string]any) error {
-	b, err := json.Marshal(details)
-	if err != nil {
-		return err
-	}
-	_, err = tx.ExecContext(ctx, s.bind("INSERT INTO management_audit_events(occurred_at,actor_user_id,action,target_type,target_id,details) VALUES(?,?,?,?,?,?)"), ts(time.Now()), actor, action, targetType, target, string(b))
-	return err
+
+// audit appends to the chain of the default workspace, because runtime
+// configuration and secrets are installation-wide (ADR-083). actor is kept only
+// when ctx carries none. Details must never hold secret values, key material,
+// secret names or change notes.
+func (s *Store) audit(ctx context.Context, tx *sql.Tx, actor int, action, targetType, target string, details map[string]string) error {
+	return s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, ActorUserID: actor,
+		Action: action, TargetType: targetType, TargetID: target, Details: details})
+}
+
+func revisionDetails(revision uint64, schemaVersion any, checksum string) map[string]string {
+	return map[string]string{"revision": fmt.Sprint(revision), "schema_version": fmt.Sprint(schemaVersion), "checksum": checksum}
+}
+
+func versionDetails(version uint64) map[string]string {
+	return map[string]string{"version": fmt.Sprint(version)}
 }
 
 func (s *Store) CreateSecret(ctx context.Context, m secrets.Metadata, v secrets.StoredVersion) error {
@@ -282,7 +306,8 @@ func (s *Store) CreateSecret(ctx context.Context, m secrets.Metadata, v secrets.
 	if err = s.insertSecretVersion(ctx, tx, v); err != nil {
 		return err
 	}
-	if err = s.audit(ctx, tx, v.CreatedBy, "secret.created", "secret", m.ID, map[string]any{"version": v.Ref.Version}); err != nil {
+	if err = s.audit(ctx, tx, v.CreatedBy, domain.AuditSecretCreated, domain.AuditTargetSecret, m.ID,
+		map[string]string{"version": fmt.Sprint(v.Ref.Version), "purpose": string(m.Purpose)}); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -308,7 +333,7 @@ func (s *Store) AppendSecretVersion(ctx context.Context, id string, expected uin
 	if err = s.insertSecretVersion(ctx, tx, v); err != nil {
 		return err
 	}
-	if err = s.audit(ctx, tx, v.CreatedBy, "secret.rotated", "secret", id, map[string]any{"version": v.Ref.Version}); err != nil {
+	if err = s.audit(ctx, tx, v.CreatedBy, domain.AuditSecretRotated, domain.AuditTargetSecret, id, versionDetails(v.Ref.Version)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -435,7 +460,7 @@ func (s *Store) RetireSecretVersion(ctx context.Context, ref secrets.Ref, actor 
 	if n != 1 {
 		return secrets.ErrNotFound
 	}
-	if err = s.audit(ctx, tx, actor, domain.AuditSecretVersionRetired, "secret", ref.ID, map[string]any{"version": ref.Version}); err != nil {
+	if err = s.audit(ctx, tx, actor, domain.AuditSecretVersionRetired, domain.AuditTargetSecret, ref.ID, versionDetails(ref.Version)); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -458,7 +483,7 @@ func (s *Store) RetireSecret(ctx context.Context, id string, actor int) error {
 	if n != 1 {
 		return secrets.ErrNotFound
 	}
-	if err = s.audit(ctx, tx, actor, "secret.retired", "secret", id, map[string]any{}); err != nil {
+	if err = s.audit(ctx, tx, actor, domain.AuditSecretRetired, domain.AuditTargetSecret, id, nil); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -505,8 +530,8 @@ func (s *Store) RewrapDEK(ctx context.Context, ref secrets.Ref, oldKeyID, newKey
 	if affected != 1 {
 		return secrets.ErrConflict
 	}
-	if err = s.audit(ctx, tx, actor, "secret.dek_rewrapped", "secret", ref.ID, map[string]any{
-		"version": ref.Version, "oldKeyId": oldKeyID, "newKeyId": newKeyID,
+	if err = s.audit(ctx, tx, actor, domain.AuditSecretDEKRewrapped, domain.AuditTargetSecret, ref.ID, map[string]string{
+		"version": fmt.Sprint(ref.Version), "old_key_id": oldKeyID, "new_key_id": newKeyID,
 	}); err != nil {
 		return err
 	}

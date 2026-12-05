@@ -349,17 +349,6 @@ CREATE TABLE secret_versions (
     PRIMARY KEY (secret_id, version)
 );
 CREATE INDEX idx_secret_versions_created ON secret_versions(secret_id, created_at DESC);
-CREATE TABLE management_audit_events (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    occurred_at TEXT NOT NULL,
-    actor_user_id INTEGER NOT NULL DEFAULT 0,
-    action TEXT NOT NULL,
-    target_type TEXT NOT NULL,
-    target_id TEXT NOT NULL DEFAULT '',
-    details TEXT NOT NULL DEFAULT '{}'
-);
-CREATE INDEX idx_management_audit_target ON management_audit_events(target_type, target_id, id DESC);
-
 -- Access Profiles.
 CREATE TABLE access_profiles (
     id TEXT PRIMARY KEY,
