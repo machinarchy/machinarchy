@@ -1,8 +1,8 @@
 # ChangeLogAI
 
-## 2026-12-05 — ADR-083 proposed: one audit trail (Phase 45.1)
+## 2026-12-05 — ADR-083 accepted: one audit trail (Phase 45.1)
 
-- **Added (docs only, not implemented):** `docs/adr/ADR-083-one-audit-trail.md` proposes writing runtime-configuration and Secret Store events to the chained `audit_events` and removing `management_audit_events`; ADR index updated. Awaits owner acceptance.
+- **Added (docs only, not implemented):** `docs/adr/ADR-083-one-audit-trail.md` proposes writing runtime-configuration and Secret Store events to the chained `audit_events` and removing `management_audit_events`; ADR index updated. Accepted by the owner on 2026-12-05 as revised.
 - **Revised after review against the code:** adds a `runtime_config.seeded` event, `restored_from` on rollbacks and `purpose` on `secret.created`; states that anchors need no change, that the upgrade recreates the whole database, and which contract tests prove it.
 - **Checks run:** relative links in the changed docs. No Go tests (no code change).
 
