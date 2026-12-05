@@ -95,6 +95,14 @@ const (
 	AuditOperationApproved        = "operation.approved"
 	AuditOperationRejected        = "operation.rejected"
 	AuditOperationApprovalExpired = "operation.approval_expired"
+	// Runtime-configuration and Secret Store changes (ADR-083). Details carry
+	// revisions, versions, checksums, key IDs and purposes only.
+	AuditRuntimeConfigSeeded    = "runtime_config.seeded"
+	AuditRuntimeConfigPublished = "runtime_config.published"
+	AuditSecretCreated          = "secret.created"       //nolint:gosec // an action name, not a credential
+	AuditSecretRotated          = "secret.rotated"       //nolint:gosec // an action name, not a credential
+	AuditSecretRetired          = "secret.retired"       //nolint:gosec // an action name, not a credential
+	AuditSecretDEKRewrapped     = "secret.dek_rewrapped" // #nosec G101 -- an action name, not a credential
 	// AuditSecretVersionRetired records one secret version retired (ADR-064).
 	AuditSecretVersionRetired = "secret.version_retired"
 	AuditAPITokenCreated      = "api_token.created"
@@ -120,21 +128,23 @@ const (
 	AuditOperationCreated   = "operation.created"
 	AuditOperationUpdated   = "operation.updated"
 
-	AuditTargetUser         = "user"
-	AuditTargetPermission   = "permission"
-	AuditTargetTrail        = "audit_trail"
-	AuditTargetInvitation   = "member_invitation"
-	AuditTargetEnvironment  = "environment"
-	AuditTargetHost         = "host"
-	AuditTargetResourceHost = "resource_host"
-	AuditTargetHostGroup    = "host_group"
-	AuditTargetSchedule     = "schedule"
-	AuditTargetAPIToken     = "api_token"
-	AuditTargetRun          = "run"
-	AuditTargetOperation    = "operation"
-	AuditTargetAgent        = "agent"
-	AuditTargetEnrollment   = "agent_enrollment_token"
-	AuditTargetSigningKey   = "agent_signing_key"
+	AuditTargetUser          = "user"
+	AuditTargetPermission    = "permission"
+	AuditTargetTrail         = "audit_trail"
+	AuditTargetInvitation    = "member_invitation"
+	AuditTargetEnvironment   = "environment"
+	AuditTargetHost          = "host"
+	AuditTargetResourceHost  = "resource_host"
+	AuditTargetHostGroup     = "host_group"
+	AuditTargetSchedule      = "schedule"
+	AuditTargetAPIToken      = "api_token"
+	AuditTargetRun           = "run"
+	AuditTargetOperation     = "operation"
+	AuditTargetAgent         = "agent"
+	AuditTargetEnrollment    = "agent_enrollment_token"
+	AuditTargetSigningKey    = "agent_signing_key"
+	AuditTargetRuntimeConfig = "runtime_config"
+	AuditTargetSecret        = "secret" //nolint:gosec // a target type, not a credential
 
 	AuditOutcomeSuccess = "success"
 	// AuditOutcomeDenied records a refused attempt, such as a login in

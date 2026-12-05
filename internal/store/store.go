@@ -212,7 +212,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	if stores.Agents, err = agents.New(db, dialect, accountStore.AppendAudit, slog.Default()); err != nil {
 		return fail(err)
 	}
-	managementStore, err := management.New(db, dialect, slog.Default())
+	managementStore, err := management.New(db, dialect, slog.Default(), accountStore.AppendAudit)
 	if err != nil {
 		return fail(fmt.Errorf("initialize configuration and Secret Store repositories: %w", err))
 	}

@@ -67,6 +67,10 @@ func (s *Service) Status(ctx context.Context) ([]ProcessStatus, error) {
 	return statuses, nil
 }
 func (s *Service) Publish(ctx context.Context, actor domain.Principal, expected uint64, c Config, note string) (Revision, error) {
+	return s.publish(ctx, actor, expected, c, note, 0)
+}
+
+func (s *Service) publish(ctx context.Context, actor domain.Principal, expected uint64, c Config, note string, restoredFrom uint64) (Revision, error) {
 	if err := authorize(actor); err != nil {
 		return Revision{}, err
 	}
@@ -82,7 +86,7 @@ func (s *Service) Publish(ctx context.Context, actor domain.Principal, expected 
 	}
 	// A change to a restart-required setting is stored like any other; it
 	// takes effect when each process next starts (Status shows which have not).
-	r, err := s.repo.Publish(ctx, expected, c, actor.UserID, note)
+	r, err := s.repo.Publish(ctx, expected, c, actor.UserID, note, restoredFrom)
 	if err != nil {
 		return Revision{}, err
 	}
@@ -127,7 +131,7 @@ func (s *Service) Rollback(ctx context.Context, actor domain.Principal, expected
 	if err != nil {
 		return Revision{}, err
 	}
-	return s.Publish(ctx, actor, expected, previous.Config, "rollback to revision "+itoa(target)+": "+note)
+	return s.publish(ctx, actor, expected, previous.Config, "rollback to revision "+itoa(target)+": "+note, target)
 }
 func (s *Service) Snapshot() (Snapshot, bool) { return s.snapshots.Current() }
 func (s *Service) Watch(ctx context.Context, interval time.Duration) error {

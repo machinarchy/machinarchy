@@ -165,7 +165,9 @@ type Repository interface {
 	Current(context.Context) (Revision, error)
 	GetRevision(context.Context, uint64) (Revision, error)
 	ListRevisions(context.Context, int, uint64) ([]Revision, error)
-	Publish(context.Context, uint64, Config, int, string) (Revision, error)
+	// Publish stores the next revision. restoredFrom is the revision a rollback
+	// copied, or zero.
+	Publish(ctx context.Context, expected uint64, c Config, actor int, note string, restoredFrom uint64) (Revision, error)
 	RecordProcessStatus(context.Context, ProcessStatus) error
 	ProcessStatuses(context.Context, time.Time) ([]ProcessStatus, error)
 	ConfigChangedAfter(context.Context, uint64) (bool, error)

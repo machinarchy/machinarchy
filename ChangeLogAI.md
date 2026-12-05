@@ -1,5 +1,19 @@
 # ChangeLogAI
 
+## 2026-12-05 — One audit trail (Phase 45.2, ADR-083)
+
+- **Changed (breaking):** runtime-configuration and Secret Store changes are written to the hash-chained `audit_events` (default workspace) in the transaction of the change, so `audit verify`, export, prune and anchors cover them. `management_audit_events` is removed.
+- **Added:** `runtime_config.seeded` event, `restored_from` on rollbacks, `purpose` on `secret.created`; detail keys are `schema_version`, `old_key_id`, `new_key_id`. `management.New` takes the audit appender; `runtimeconfig.Repository.Publish` takes the restored revision. `docs/SECURITY.md`, `docs/architecture.md` and the ADR updated.
+- **Release note:** the schema baseline is now 000017; existing databases are refused and must be recreated. Copy out `management_audit_events` first if you need it.
+- **Tests:** contract tests for the events, their contents, tamper detection and rollback on a refused event.
+- **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln smoke` pass; the race run included store contract tests on PostgreSQL 15 and `test/e2e`. `make gosec` reports 5 findings and `make shellcheck` 1 (SC1128), all in lines this change does not touch. HA scenarios (`make test-ha`) not run.
+
+## 2026-12-05 — ADR-083 accepted: one audit trail (Phase 45.1)
+
+- **Added (docs only, not implemented):** `docs/adr/ADR-083-one-audit-trail.md` proposes writing runtime-configuration and Secret Store events to the chained `audit_events` and removing `management_audit_events`; ADR index updated. Accepted by the owner on 2026-12-05 as revised.
+- **Revised after review against the code:** adds a `runtime_config.seeded` event, `restored_from` on rollbacks and `purpose` on `secret.created`; states that anchors need no change, that the upgrade recreates the whole database, and which contract tests prove it.
+- **Checks run:** relative links in the changed docs. No Go tests (no code change).
+
 ## 2026-12-05 — SSH tasks run through the executor; `runner.sh` is gone (Phase 44.3, ADR-075)
 
 - **Changed (breaking):** command runs, detached runs and `system.facts` on SSH hosts use `machinarchy-agent exec --stdio` with a signed request on stdin. `internal/hostaccess/runner` and `internal/hostaccess/collector` (with their tests) and `domain.QuoteArgv` are removed. A failed install or checksum mismatch now fails the target.

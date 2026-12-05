@@ -213,6 +213,8 @@ var contractTests = []struct {
 	{"audit prune refuses a broken chain", testAuditPruneRefusesABrokenChain},
 	{"audit detects a tampered checkpoint", testAuditDetectsATamperedCheckpoint},
 	{"audit prune racing appends keeps one chain", testAuditPruneRacesAppends},
+	{"configuration and secret changes join the audit chain", testManagementAudit},
+	{"a refused audit event undoes the configuration or secret change", testManagementAuditFailureRollsBack},
 	{"environments", testEnvironments},
 	{"API tokens", testAPITokens},
 	{"migrations are idempotent", testMigrationsIdempotent},
