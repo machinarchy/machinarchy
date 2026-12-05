@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.8.0](https://github.com/machinarchy/machinarchy/compare/v0.7.0...v0.8.0) (2026-12-05)
+
+
+### ⚠ BREAKING CHANGES
+
+* management_audit_events is removed and the schema baseline is now 000017; existing databases are refused and must be recreated.
+
+### Features
+
+* record configuration and secret changes in the audit chain (45) ([#75](https://github.com/machinarchy/machinarchy/issues/75)) ([749ad83](https://github.com/machinarchy/machinarchy/commit/749ad83c1e7a616358ee8577cc0b8ea1f7b2fe0b))
+
 ## [0.7.0](https://github.com/machinarchy/machinarchy/compare/v0.6.0...v0.7.0) (2026-12-04)
 
 
