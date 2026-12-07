@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -42,7 +43,7 @@ type ConfigurationRevision struct {
 	Number          uint64 `json:"number"`
 	// Document is the canonical form; SHA256 is its digest in hexadecimal
 	// (ADR-077 §4). It holds secret references, never values.
-	Document  json.RawMessage `json:"document"`
+	Document  json.RawMessage `json:"document,omitempty" swaggertype:"object"`
 	SHA256    string          `json:"sha256"`
 	CreatedAt time.Time       `json:"createdAt"`
 	CreatedBy int             `json:"createdBy"`
@@ -73,6 +74,13 @@ type ConfigAssignment struct {
 	CreatedBy       int       `json:"createdBy"`
 	// UpdatedBy is who last created or changed it (ADR-078 §3).
 	UpdatedBy int `json:"updatedBy"`
+	// UpdatedByTokenID is the API token of that write, 0 for a session, so
+	// that a later Operation cannot act with more than the editor held.
+	UpdatedByTokenID int `json:"updatedByTokenId,omitempty"`
+	// AcceptanceRequired lists accepted Hosts that are gone or whose
+	// connector, endpoint, trust material or agent binding changed since
+	// (ADR-079 §2). It is computed when one assignment is read, never stored.
+	AcceptanceRequired []ID `json:"acceptanceRequired,omitempty"`
 	// AcceptedHosts are the exact Hosts an owner accepted for a revision with
 	// secret references (ADR-079 §2). Empty otherwise.
 	AcceptedHosts []AcceptedHost `json:"acceptedHosts,omitempty"`
@@ -170,12 +178,14 @@ func (s *ConfigAssignmentSpec) Validate() error {
 	switch {
 	case s.ConfigurationID.Validate() != nil:
 		return fmt.Errorf("%w: an assignment needs a configuration ID", domain.ErrInvalidInput)
-	case s.Revision < 1:
+	case s.Revision < 1 || s.Revision > math.MaxInt64: // the stores keep a signed number
 		return fmt.Errorf("%w: an assignment pins a revision number", domain.ErrInvalidInput)
 	case s.Mode != ModeDetect:
 		return fmt.Errorf("%w: the only supported mode is %q", domain.ErrInvalidInput, ModeDetect)
 	case s.MaxTargets < 1 || s.MaxTargets > MaxOperationTargets:
 		return fmt.Errorf("%w: an assignment needs maxTargets from 1 to %d", domain.ErrInvalidInput, MaxOperationTargets)
+	case len(s.ConfirmEnvironment) > maxConfirmedNames:
+		return fmt.Errorf("%w: confirmEnvironment holds at most %d names", domain.ErrInvalidInput, maxConfirmedNames)
 	}
 	return s.Targets.Validate()
 }

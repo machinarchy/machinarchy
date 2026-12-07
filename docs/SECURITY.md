@@ -92,6 +92,24 @@ Agents are authenticated by signed messages. A TLS client certificate for the sa
 
 An agent result is stored only while the host binding its command was issued under is current and the agent is not revoked (ADR-069), so a replaced or revoked machine cannot report output or facts for the host. It does not stop an already published command from running there until it expires.
 
+## Configurations and config assignments
+
+`/api/v1/managed/configurations` and `/api/v1/managed/config-assignments` store desired state (ADR-076 to ADR-079). Nothing observes or changes a Host from it yet, and `enforce` is refused.
+
+| Action | Needs |
+|---|---|
+| Read Configurations and revisions | `inventory:read` |
+| Read assignments | `inventory:read`, `operations:read` |
+| Create, publish or delete a Configuration | `inventory:write` |
+| Create, change or delete an assignment | `inventory:write`, `runs:execute` |
+| Publish a revision with a secret reference; create or change an assignment that has or gets one | the above and an owner session (no API token) |
+
+- A reference names a version of a secret with purpose `configuration-item`; other purposes are refused. Revisions hold references, never values. A secret typed as ordinary content cannot be detected, and every reader of the Configuration sees it.
+- An assignment is checked as the rule matches at the write: 1 to `maxTargets` Hosts, never truncated, with every protected environment among them named in its stored `confirmEnvironment`.
+- For a revision with secret references the write needs `expectTargetsHash` from a target preview, and stores those Hosts with a digest of their connector, endpoint, trust material and agent binding. Reading one assignment lists in `acceptanceRequired` the accepted Hosts that are gone or whose digest changed; replacing the assignment accepts again. No value is resolved or sent yet, so this record is not enforced at dispatch.
+- The last editor and API token are stored, and each write is audited in the same transaction without the document.
+- Retiring a secret version does not check whether a revision refers to it.
+
 ## Member administration
 
 `GET /api/v1/members` and `PUT /api/v1/members/{id}/role` require a human owner session: the routes use the `members:manage` permission (owner only) plus the same human-session guard as token management, and the service repeats both checks, so API tokens can never list or change roles. Roles are `owner`, `operator`, and `reader`. The target must already be a member of the caller's workspace, and the workspace comes from the authenticated principal, never from the request. A workspace cannot be left without an owner: the store enforces this atomically with the update (a single guarded statement in SQLite, a transaction that locks the owner rows in PostgreSQL), so two owners demoting each other concurrently cannot both succeed. Role changes apply on the member's next request, and API tokens never exceed the current membership role. Each change is logged as a structured `audit` event with actor, target, previous role, and new role.

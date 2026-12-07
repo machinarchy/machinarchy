@@ -90,7 +90,14 @@ var matrix = map[string]access{
 	"DELETE /api/v1/managed/schedules/{id}":       writers,
 	"POST /api/v1/managed/schedules/{id}/enable":  writers,
 	"POST /api/v1/managed/schedules/{id}/disable": writers,
-	"GET /api/v1/managed/groups":                  readers, "GET /api/v1/managed/groups/{id}": readers,
+	"GET /api/v1/managed/configurations":          readers, "GET /api/v1/managed/configurations/{id}": readers,
+	"GET /api/v1/managed/configurations/{id}/revisions": readers, "GET /api/v1/managed/configurations/{id}/revisions/{number}": readers,
+	"POST /api/v1/managed/configurations": writers, "POST /api/v1/managed/configurations/{id}/revisions": writers,
+	"DELETE /api/v1/managed/configurations/{id}": writers,
+	"GET /api/v1/managed/config-assignments":     readers, "GET /api/v1/managed/config-assignments/{id}": readers,
+	"POST /api/v1/managed/config-assignments": writers, "PUT /api/v1/managed/config-assignments/{id}": writers,
+	"DELETE /api/v1/managed/config-assignments/{id}": writers,
+	"GET /api/v1/managed/groups":                     readers, "GET /api/v1/managed/groups/{id}": readers,
 	"POST /api/v1/managed/groups": writers, "PUT /api/v1/managed/groups/{id}": writers,
 	"DELETE /api/v1/managed/groups/{id}": writers,
 	"GET /api/v1/managed/operations":     readers, "GET /api/v1/managed/operations/{id}": readers,
@@ -282,6 +289,8 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"/api/v1/managed/groups/{id}":          group.ID,
 		// Likewise a schedule that does not exist.
 		"/api/v1/managed/schedules/{id}":              string(missingOperation),
+		"/api/v1/managed/configurations/{id}":         string(missingOperation),
+		"/api/v1/managed/config-assignments/{id}":     string(missingOperation),
 		"/api/v1/members/{id}":                        fmt.Sprint(operatorID),
 		"/api/v1/runtime-config/revisions/{revision}": "1",
 	}
@@ -292,7 +301,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 				path = strings.Replace(path, "{revision}", id, 1)
 			}
 		}
-		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{version}", "1", "{hostId}", host.Metadata.ID).Replace(path)
+		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{version}", "1", "{number}", "1", "{hostId}", host.Metadata.ID).Replace(path)
 	}
 	// Bodies that pass validation where it is cheap, so a 400 cannot mask a
 	// missing authorization check.
@@ -311,9 +320,11 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"POST /api/v1/managed/schedules/{id}/enable":  map[string]any{"expectedRevision": 1},
 		"POST /api/v1/managed/schedules/{id}/disable": map[string]any{"expectedRevision": 1},
 		"POST /api/v1/managed/operations/preview":     map[string]any{"selector": "tier=web"},
-		"POST /api/v1/managed/access-profiles":        map[string]any{"name": "matrix-other", "spec": profileSpec},
-		"POST /api/v1/agents/enrollment-tokens":       map[string]any{},
-		"PUT /api/v1/members/{id}/role":               map[string]string{"role": "operator"},
+		"POST /api/v1/managed/configurations": map[string]any{"name": "matrix-config",
+			"document": "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: motd\n    type: file\n    spec: {path: /etc/motd, content: x}\n"},
+		"POST /api/v1/managed/access-profiles":  map[string]any{"name": "matrix-other", "spec": profileSpec},
+		"POST /api/v1/agents/enrollment-tokens": map[string]any{},
+		"PUT /api/v1/members/{id}/role":         map[string]string{"role": "operator"},
 		// Authorized callers reach validation (400): no password changes.
 		"POST /api/v1/me/password": map[string]string{"currentPassword": "x", "newPassword": "short"},
 	}
@@ -371,6 +382,12 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 			target := resolve(path)
 			if route == "DELETE /api/v1/managed/hosts/{id}" || route == "DELETE /api/v1/managed/groups/{id}" || route == "DELETE /api/v1/managed/schedules/{id}" {
 				target += "?revision=1"
+			}
+			switch route {
+			case "DELETE /api/v1/managed/configurations/{id}":
+				target += "?revision=1"
+			case "DELETE /api/v1/managed/config-assignments/{id}":
+				target += "?resourceVersion=1"
 			}
 			if route == "DELETE /api/v1/members/{id}" {
 				target = fmt.Sprintf("/api/v1/members/%d", removableID)

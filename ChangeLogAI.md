@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-07 — Configurations and assignments are managed over the API (Phase 47.4, ADR-076, ADR-078, ADR-079)
+
+- **Added:** `/api/v1/managed/configurations` (with immutable revisions) and `/api/v1/managed/config-assignments`, `detect` mode only, with the access rules listed in `docs/SECURITY.md`; secret purpose `configuration-item`; accepted Hosts and `acceptanceRequired` for secret-bearing assignments.
+- **Changed:** the unreleased migration `000019_configurations` also stores the last editor's API token (`updated_by_token`). A development database that already applied the earlier `000019` must be recreated.
+- **Limitations:** no observation, plan, apply or secret resolution; accepted Hosts are not enforced anywhere yet. No CLI (47.5), including for creating `configuration-item` secrets. Retiring a secret version does not check revisions that refer to it.
+- **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln smoke` pass with `GOWORK=off`; on PostgreSQL 15, the store and service packages and the route authorization matrix pass, with negative tests per role, token and foreign workspace. `test-ha` and `test/e2e` against real agents not run.
+
 ## 2026-12-07 — Configurations and assignments are stored (Phase 47.3, ADR-076)
 
 - **Added:** migration `000019_configurations` for both dialects (`configurations`, `configuration_revisions`, `config_assignments`) and a workspace-scoped repository. Database triggers refuse updates to a revision; a Configuration with an assignment cannot be deleted. Every write is audited with names, numbers and the document digest, never content.

@@ -13,6 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
 )
 
 type denyResolution struct{}
@@ -33,13 +34,24 @@ type managedFixture struct {
 
 func newManagedFixture(t *testing.T) *managedFixture {
 	t.Helper()
-	dir := t.TempDir()
-	if err := os.Chmod(dir, 0o700); err != nil {
-		t.Fatal(err)
+	return newManagedFixtureOn(t, store.EngineSQLite)
+}
+
+// newManagedFixtureOn builds the fixture on one engine.
+func newManagedFixtureOn(t *testing.T, engine string) *managedFixture {
+	t.Helper()
+	config := store.Config{Engine: engine, EncryptionSecret: "managed-flow-test-key-material-long-enough"}
+	if engine == store.EnginePostgres {
+		config.PostgresURL, config.MaxOpenConns, config.MaxIdleConns = pgtest.URL(t), 8, 8
+	} else {
+		dir := t.TempDir()
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		config.SQLitePath = filepath.Join(dir, "m.db")
 	}
 	ctx := context.Background()
-	stores, err := store.Open(ctx, store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "m.db"),
-		EncryptionSecret: "managed-flow-test-key-material-long-enough"})
+	stores, err := store.Open(ctx, config)
 	if err != nil {
 		t.Fatal(err)
 	}

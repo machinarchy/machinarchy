@@ -479,6 +479,69 @@ definitions:
       error:
         type: string
     type: object
+  managedresource.assignmentRequest:
+    properties:
+      configurationId:
+        type: string
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      expectTargetsHash:
+        description: |-
+          ExpectTargetsHash, from a preview, binds the rule to the reviewed Hosts.
+          Required when the revision has secret references.
+        type: string
+      maxTargets:
+        type: integer
+      mode:
+        type: string
+      name:
+        type: string
+      revision:
+        type: integer
+      targets:
+        $ref: '#/definitions/domain.TargetRule'
+    type: object
+  managedresource.assignmentUpdateRequest:
+    properties:
+      configurationId:
+        type: string
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      expectTargetsHash:
+        description: |-
+          ExpectTargetsHash, from a preview, binds the rule to the reviewed Hosts.
+          Required when the revision has secret references.
+        type: string
+      expectedResourceVersion:
+        type: integer
+      maxTargets:
+        type: integer
+      mode:
+        type: string
+      revision:
+        type: integer
+      targets:
+        $ref: '#/definitions/domain.TargetRule'
+    type: object
+  managedresource.configurationRequest:
+    properties:
+      document:
+        type: string
+      name:
+        type: string
+    type: object
+  managedresource.configurationRevisionRequest:
+    properties:
+      document:
+        type: string
+      expectedRevision:
+        description: ExpectedRevision is the latest revision the caller saw.
+        type: integer
+    type: object
   managedresource.groupRequest:
     properties:
       description:
@@ -797,6 +860,13 @@ definitions:
         example: operator
         type: string
     type: object
+  resource.AcceptedHost:
+    properties:
+      binding:
+        type: string
+      hostId:
+        type: string
+    type: object
   resource.AccessProfile:
     properties:
       createdAt:
@@ -909,6 +979,103 @@ definitions:
     - ConditionTrue
     - ConditionFalse
     - ConditionUnknown
+  resource.ConfigAssignment:
+    properties:
+      acceptanceRequired:
+        description: |-
+          AcceptanceRequired lists accepted Hosts that are gone or whose
+          connector, endpoint, trust material or agent binding changed since
+          (ADR-079 §2). It is computed when one assignment is read, never stored.
+        items:
+          type: string
+        type: array
+      acceptedHosts:
+        description: |-
+          AcceptedHosts are the exact Hosts an owner accepted for a revision with
+          secret references (ADR-079 §2). Empty otherwise.
+        items:
+          $ref: '#/definitions/resource.AcceptedHost'
+        type: array
+      configurationId:
+        type: string
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      id:
+        type: string
+      maxTargets:
+        description: 'MaxTargets bounds the rule: a larger match is refused, never
+          truncated.'
+        type: integer
+      mode:
+        type: string
+      name:
+        type: string
+      resourceVersion:
+        description: |-
+          ResourceVersion guards concurrent changes; Revision is the pinned
+          Configuration revision.
+        type: integer
+      revision:
+        type: integer
+      targets:
+        $ref: '#/definitions/domain.TargetRule'
+      updatedAt:
+        type: string
+      updatedBy:
+        description: UpdatedBy is who last created or changed it (ADR-078 §3).
+        type: integer
+      updatedByTokenId:
+        description: |-
+          UpdatedByTokenID is the API token of that write, 0 for a session, so
+          that a later Operation cannot act with more than the editor held.
+        type: integer
+      workspaceId:
+        type: integer
+    type: object
+  resource.Configuration:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      id:
+        type: string
+      latestRevision:
+        description: |-
+          LatestRevision is the highest published number. Nothing follows it: an
+          assignment pins a number (ADR-076 rule 3).
+        type: integer
+      name:
+        type: string
+      workspaceId:
+        type: integer
+    type: object
+  resource.ConfigurationRevision:
+    properties:
+      configurationId:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      document:
+        description: |-
+          Document is the canonical form; SHA256 is its digest in hexadecimal
+          (ADR-077 §4). It holds secret references, never values.
+        type: object
+      number:
+        type: integer
+      sha256:
+        type: string
+      workspaceId:
+        type: integer
+    type: object
   resource.ConnectorKind:
     enum:
     - ssh
@@ -1485,6 +1652,33 @@ definitions:
       nextCursor:
         type: string
     type: object
+  resource.Page-resource_ConfigAssignment:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.ConfigAssignment'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_Configuration:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.Configuration'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_ConfigurationRevision:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.ConfigurationRevision'
+        type: array
+      nextCursor:
+        type: string
+    type: object
   resource.Page-resource_Host:
     properties:
       items:
@@ -1713,6 +1907,7 @@ definitions:
     type: object
   resource.TargetState:
     enum:
+    - Lost
     - Pending
     - Running
     - Succeeded
@@ -1720,9 +1915,9 @@ definitions:
     - TimedOut
     - Cancelled
     - Interrupted
-    - Lost
     type: string
     x-enum-varnames:
+    - TargetLost
     - TargetPending
     - TargetRunning
     - TargetSucceeded
@@ -1730,7 +1925,6 @@ definitions:
     - TargetTimedOut
     - TargetCancelled
     - TargetInterrupted
-    - TargetLost
   resource.TaskSpec:
     properties:
       input:
@@ -2813,6 +3007,497 @@ paths:
       security:
       - BearerAuth: []
       summary: Pin an Access Profile to another version of its secret
+      tags:
+      - Managed
+  /api/v1/managed/config-assignments:
+    get:
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_ConfigAssignment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List config assignments
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: Pins a revision to a target rule in detect mode (ADR-078); enforce
+        is refused. The rule must match 1 to maxTargets hosts now and confirmEnvironment
+        must name every protected environment among them. A revision with secret references
+        needs an owner session and expectTargetsHash, and the matched hosts are recorded
+        as accepted.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.assignmentRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.ConfigAssignment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Create a config assignment
+      tags:
+      - Managed
+  /api/v1/managed/config-assignments/{id}:
+    delete:
+      parameters:
+      - description: Assignment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Expected resource version
+        in: query
+        name: resourceVersion
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Delete a config assignment
+      tags:
+      - Managed
+    get:
+      description: acceptanceRequired lists accepted hosts that are gone or whose
+        connector, endpoint, trust or agent binding changed.
+      parameters:
+      - description: Assignment ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.ConfigAssignment'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a config assignment
+      tags:
+      - Managed
+    put:
+      consumes:
+      - application/json
+      description: The name is immutable and the caller becomes the last editor. The
+        same checks as a create apply; replacing a revision with secret references
+        also needs an owner session.
+      parameters:
+      - description: Assignment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.assignmentUpdateRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.ConfigAssignment'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Replace a config assignment
+      tags:
+      - Managed
+  /api/v1/managed/configurations:
+    get:
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_Configuration'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List configurations
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: Stores the document, YAML or JSON text, as revision 1 (ADR-076,
+        ADR-077). Nothing happens on any host. A document with secret references needs
+        an owner session.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configurationRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.Configuration'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Create a configuration
+      tags:
+      - Managed
+  /api/v1/managed/configurations/{id}:
+    delete:
+      description: Refused with 409 while an assignment uses it.
+      parameters:
+      - description: Configuration ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Latest revision
+        in: query
+        name: revision
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Delete a configuration and its revisions
+      tags:
+      - Managed
+    get:
+      parameters:
+      - description: Configuration ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Configuration'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a configuration
+      tags:
+      - Managed
+  /api/v1/managed/configurations/{id}/revisions:
+    get:
+      description: Without their documents.
+      parameters:
+      - description: Configuration ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: integer
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_ConfigurationRevision'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List the revisions of a configuration
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: Revisions are immutable and no assignment moves to a new one by
+        itself. A stale expectedRevision is refused with 409; a document with secret
+        references needs an owner session.
+      parameters:
+      - description: Configuration ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configurationRevisionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.ConfigurationRevision'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Publish a revision
+      tags:
+      - Managed
+  /api/v1/managed/configurations/{id}/revisions/{number}:
+    get:
+      parameters:
+      - description: Configuration ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Revision number
+        in: path
+        name: number
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.ConfigurationRevision'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a revision with its canonical document
       tags:
       - Managed
   /api/v1/managed/groups:

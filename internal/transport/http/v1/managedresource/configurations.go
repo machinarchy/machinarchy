@@ -1,0 +1,310 @@
+package managedresource
+
+import (
+	"context"
+	"net/http"
+	"strconv"
+
+	"github.com/labstack/echo/v4"
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// configurationRequest carries the document as YAML or JSON text (ADR-077).
+type configurationRequest struct {
+	Name     string `json:"name"`
+	Document string `json:"document"`
+}
+
+type configurationRevisionRequest struct {
+	// ExpectedRevision is the latest revision the caller saw.
+	ExpectedRevision uint64 `json:"expectedRevision"`
+	Document         string `json:"document"`
+}
+
+// assignmentDefinition is a Config Assignment as a caller writes it. Its
+// confirmEnvironment is stored as the standing confirmation.
+type assignmentDefinition struct {
+	ConfigurationID resource.ID       `json:"configurationId"`
+	Revision        uint64            `json:"revision"`
+	Mode            string            `json:"mode,omitempty"`
+	Targets         domain.TargetRule `json:"targets"`
+	MaxTargets      int               `json:"maxTargets"`
+	// ExpectTargetsHash, from a preview, binds the rule to the reviewed Hosts.
+	// Required when the revision has secret references.
+	ExpectTargetsHash  string                    `json:"expectTargetsHash,omitempty"`
+	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
+}
+
+func (d assignmentDefinition) spec() resource.ConfigAssignmentSpec {
+	return resource.ConfigAssignmentSpec{ConfigurationID: d.ConfigurationID, Revision: d.Revision, Mode: d.Mode,
+		Targets: d.Targets, MaxTargets: d.MaxTargets, ConfirmEnvironment: d.ConfirmEnvironment}
+}
+
+type assignmentRequest struct {
+	Name string `json:"name"`
+	assignmentDefinition
+}
+
+// assignmentUpdateRequest replaces the whole definition; the name is immutable.
+type assignmentUpdateRequest struct {
+	ExpectedResourceVersion uint64 `json:"expectedResourceVersion"`
+	assignmentDefinition
+}
+
+func queryUint(c echo.Context, name string, target *uint64) func() error {
+	return func() (err error) {
+		if raw := c.QueryParam(name); raw != "" {
+			*target, err = strconv.ParseUint(raw, 10, 63)
+		}
+		return err
+	}
+}
+
+// @Summary List configurations
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param cursor query string false "nextCursor of the previous page"
+// @Param limit query int false "Page size, at most 500"
+// @Success 200 {object} resource.Page[resource.Configuration]
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Router /api/v1/managed/configurations [get]
+func (h *Handler) ListConfigurations(c echo.Context) error {
+	var limit int
+	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.Configuration], error) {
+		return h.service.ListConfigurations(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+	})
+}
+
+// @Summary Create a configuration
+// @Description Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param request body configurationRequest true "Request"
+// @Success 201 {object} resource.Configuration
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/configurations [post]
+func (h *Handler) CreateConfiguration(c echo.Context) error {
+	var request configurationRequest
+	return call(c, http.StatusCreated, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
+		return h.service.CreateConfiguration(ctx, p, request.Name, []byte(request.Document))
+	})
+}
+
+// @Summary Get a configuration
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Configuration ID or name"
+// @Success 200 {object} resource.Configuration
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/configurations/{id} [get]
+func (h *Handler) GetConfiguration(c echo.Context) error {
+	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
+		return h.service.GetConfiguration(ctx, p, c.Param("id"))
+	})
+}
+
+// @Summary Delete a configuration and its revisions
+// @Description Refused with 409 while an assignment uses it.
+// @Tags Managed
+// @Security BearerAuth
+// @Param id path string true "Configuration ID"
+// @Param revision query int true "Latest revision"
+// @Success 204
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/configurations/{id} [delete]
+func (h *Handler) DeleteConfiguration(c echo.Context) error {
+	var id resource.ID
+	var revision uint64
+	return call(c, http.StatusNoContent, all(pathID(c, &id), func() (err error) {
+		revision, err = strconv.ParseUint(c.QueryParam("revision"), 10, 64)
+		return err
+	}), func(ctx context.Context, p domain.Principal) (struct{}, error) {
+		return struct{}{}, h.service.DeleteConfiguration(ctx, p, id, revision)
+	})
+}
+
+// @Summary List the revisions of a configuration
+// @Description Without their documents.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Configuration ID or name"
+// @Param cursor query int false "nextCursor of the previous page"
+// @Param limit query int false "Page size, at most 500"
+// @Success 200 {object} resource.Page[resource.ConfigurationRevision]
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/configurations/{id}/revisions [get]
+func (h *Handler) ListConfigurationRevisions(c echo.Context) error {
+	var limit int
+	var after uint64
+	return call(c, http.StatusOK, all(queryInt(c, "limit", &limit), queryUint(c, "cursor", &after)),
+		func(ctx context.Context, p domain.Principal) (*resource.Page[resource.ConfigurationRevision], error) {
+			return h.service.ListConfigurationRevisions(ctx, p, c.Param("id"), after, limit)
+		})
+}
+
+// @Summary Publish a revision
+// @Description Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param id path string true "Configuration ID"
+// @Param request body configurationRevisionRequest true "Request"
+// @Success 201 {object} resource.ConfigurationRevision
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/configurations/{id}/revisions [post]
+func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
+	var id resource.ID
+	var request configurationRevisionRequest
+	return call(c, http.StatusCreated, all(pathID(c, &id), bindStrict(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.ConfigurationRevision, error) {
+		return h.service.PublishConfigurationRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document))
+	})
+}
+
+// @Summary Get a revision with its canonical document
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Configuration ID or name"
+// @Param number path int true "Revision number"
+// @Success 200 {object} resource.ConfigurationRevision
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/configurations/{id}/revisions/{number} [get]
+func (h *Handler) GetConfigurationRevision(c echo.Context) error {
+	var number uint64
+	return call(c, http.StatusOK, func() (err error) {
+		number, err = strconv.ParseUint(c.Param("number"), 10, 63)
+		return err
+	}, func(ctx context.Context, p domain.Principal) (*resource.ConfigurationRevision, error) {
+		return h.service.GetConfigurationRevision(ctx, p, c.Param("id"), number)
+	})
+}
+
+// @Summary List config assignments
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param cursor query string false "nextCursor of the previous page"
+// @Param limit query int false "Page size, at most 500"
+// @Success 200 {object} resource.Page[resource.ConfigAssignment]
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments [get]
+func (h *Handler) ListConfigAssignments(c echo.Context) error {
+	var limit int
+	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.ConfigAssignment], error) {
+		return h.service.ListConfigAssignments(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+	})
+}
+
+// @Summary Create a config assignment
+// @Description Pins a revision to a target rule in detect mode (ADR-078); enforce is refused. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param request body assignmentRequest true "Request"
+// @Success 201 {object} resource.ConfigAssignment
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments [post]
+func (h *Handler) CreateConfigAssignment(c echo.Context) error {
+	var request assignmentRequest
+	return call(c, http.StatusCreated, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
+		return h.service.CreateConfigAssignment(ctx, p, request.Name, request.spec(), request.ExpectTargetsHash)
+	})
+}
+
+// @Summary Get a config assignment
+// @Description acceptanceRequired lists accepted hosts that are gone or whose connector, endpoint, trust or agent binding changed.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Assignment ID or name"
+// @Success 200 {object} resource.ConfigAssignment
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id} [get]
+func (h *Handler) GetConfigAssignment(c echo.Context) error {
+	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
+		return h.service.GetConfigAssignment(ctx, p, c.Param("id"))
+	})
+}
+
+// @Summary Replace a config assignment
+// @Description The name is immutable and the caller becomes the last editor. The same checks as a create apply; replacing a revision with secret references also needs an owner session.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param id path string true "Assignment ID"
+// @Param request body assignmentUpdateRequest true "Request"
+// @Success 200 {object} resource.ConfigAssignment
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id} [put]
+func (h *Handler) UpdateConfigAssignment(c echo.Context) error {
+	var id resource.ID
+	var request assignmentUpdateRequest
+	return call(c, http.StatusOK, all(pathID(c, &id), bindStrict(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
+		return h.service.UpdateConfigAssignment(ctx, p, id, request.ExpectedResourceVersion, request.spec(), request.ExpectTargetsHash)
+	})
+}
+
+// @Summary Delete a config assignment
+// @Tags Managed
+// @Security BearerAuth
+// @Param id path string true "Assignment ID"
+// @Param resourceVersion query int true "Expected resource version"
+// @Success 204
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id} [delete]
+func (h *Handler) DeleteConfigAssignment(c echo.Context) error {
+	var id resource.ID
+	var version uint64
+	return call(c, http.StatusNoContent, all(pathID(c, &id), func() (err error) {
+		version, err = strconv.ParseUint(c.QueryParam("resourceVersion"), 10, 64)
+		return err
+	}), func(ctx context.Context, p domain.Principal) (struct{}, error) {
+		return struct{}{}, h.service.DeleteConfigAssignment(ctx, p, id, version)
+	})
+}

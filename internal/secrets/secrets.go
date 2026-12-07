@@ -132,6 +132,9 @@ const (
 	PurposeSSHCredential Purpose = "ssh-credential" // #nosec G101 -- purpose identifier, not credential material
 	PurposeOperation     Purpose = "operation"
 	PurposeConfiguration Purpose = "runtime-configuration"
+	// PurposeConfigurationItem is the only purpose a Configuration item may
+	// refer to (ADR-079 §1).
+	PurposeConfigurationItem Purpose = "configuration-item"
 	// PurposeAgentSigning holds a controller signing seed for the agent
 	// gateway (AUDIT M-3). It is a system purpose: only the controller
 	// creates and reads these secrets (CreateSystem, ResolveSystem); the
@@ -526,7 +529,7 @@ func validateInput(in Input) error {
 	return nil
 }
 func validPurpose(p Purpose) bool {
-	return p == PurposeSSHCredential || p == PurposeOperation || p == PurposeConfiguration
+	return p == PurposeSSHCredential || p == PurposeOperation || p == PurposeConfiguration || p == PurposeConfigurationItem
 }
 func aadFor(id string, v uint64, keyID string, purpose Purpose) string {
 	return fmt.Sprintf("machinarchy/secret/v1/%s/%d/%s/%s", id, v, keyID, purpose)

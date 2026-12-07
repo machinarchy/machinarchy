@@ -48,6 +48,7 @@ CREATE TABLE config_assignments (
     updated_at TEXT NOT NULL,
     created_by BIGINT NOT NULL,
     updated_by BIGINT NOT NULL,
+    updated_by_token BIGINT NOT NULL,
     UNIQUE (workspace_id, name),
     FOREIGN KEY (workspace_id, configuration_id, revision)
         REFERENCES configuration_revisions(workspace_id, configuration_id, number)

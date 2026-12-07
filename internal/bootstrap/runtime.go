@@ -688,6 +688,7 @@ func (r *Runtime) NewAPIServer(
 		return nil, err
 	}
 	managedResources.UseHostChecker(hostChecker)
+	managedResources.UseAgentBindings(r.stores.Agents)
 	invitations, err := newInvitationService(r.stores, cfg)
 	if err != nil {
 		return nil, err

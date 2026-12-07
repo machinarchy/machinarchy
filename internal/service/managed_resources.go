@@ -36,6 +36,10 @@ type ManagedResourceService struct {
 	groups       resource.HostGroupRepository    // nil when the store keeps none
 	schedules    resource.ScheduleRepository     // nil when the store keeps none
 	identities   ScheduleIdentities              // set where schedules fire
+	// configurations is nil when the store keeps none; agentBindings is needed
+	// to accept agent Hosts for secret-bearing assignments.
+	configurations resource.ConfigurationRepository
+	agentBindings  AgentBindings
 }
 
 type SecretReferenceReader interface {
@@ -53,6 +57,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.packages, _ = hosts.(resource.HostPackagesRepository)
 	service.groups, _ = hosts.(resource.HostGroupRepository)
 	service.schedules, _ = operations.(resource.ScheduleRepository)
+	service.configurations, _ = hosts.(resource.ConfigurationRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}
