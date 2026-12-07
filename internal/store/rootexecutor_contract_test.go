@@ -71,7 +71,9 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	// Undo everything after the baseline, as a database of release 0.8.0 is.
-	for _, statement := range []string{`DROP TABLE managed_host_root_executors`, `DELETE FROM schema_migrations WHERE version > 17`} {
+	for _, statement := range []string{`DROP TABLE config_assignments`, `DROP TABLE configuration_revisions`, `DROP TABLE configurations`,
+		postgresOnly(f, `DROP FUNCTION configuration_revisions_immutable()`),
+		`DROP TABLE managed_host_root_executors`, `DELETE FROM schema_migrations WHERE version > 17`} {
 		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
@@ -87,4 +89,15 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 	if _, err := upgraded.ResourceHosts.(resource.HostRootExecutorRepository).GetHostRootExecutor(ctx, 1, host.Metadata.ID); !errors.Is(err, resource.ErrHostRootExecutorNotFound) {
 		t.Fatalf("the new table = %v", err)
 	}
+	if list, err := upgraded.ResourceHosts.(resource.ConfigurationRepository).ListConfigurations(ctx, 1, "", 10); err != nil || len(list) != 0 {
+		t.Fatalf("the configuration tables = %+v, %v", list, err)
+	}
+}
+
+// postgresOnly returns statement on PostgreSQL and a no-op elsewhere.
+func postgresOnly(f *fixture, statement string) string {
+	if f.engine == store.EnginePostgres {
+		return statement
+	}
+	return `SELECT 1`
 }

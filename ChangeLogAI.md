@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-07 — Configurations and assignments are stored (Phase 47.3, ADR-076)
+
+- **Added:** migration `000019_configurations` for both dialects (`configurations`, `configuration_revisions`, `config_assignments`) and a workspace-scoped repository. Database triggers refuse updates to a revision; a Configuration with an assignment cannot be deleted. Every write is audited with names, numbers and the document digest, never content.
+- **Limitations:** nothing exposes this yet (47.4, 47.5); authorization is not checked in the store. Documents, including inline content, are stored unencrypted. The number of Configurations, revisions and assignments is not bounded.
+- **Checks run:** new contract tests and the extended upgrade-from-baseline test on SQLite and PostgreSQL 15 (`make test-postgres`); `make fmt-check tidy-check vet build lint test-race vuln` pass with `GOWORK=off`. `test-ha`, `smoke` and `gosec` not run.
+
 ## 2026-12-07 — Configuration documents are parsed and canonicalized (Phase 47.2, ADR-076, ADR-077)
 
 - **Added:** domain types for Configurations, revisions and assignments; strict YAML/JSON parsing with the ADR-077 bounds (no anchors, aliases, merge keys, tags, duplicate keys or second document), RFC 8785 canonical form with SHA-256, refusal of two items with one target key, and the list of secret references. Errors name items, fields and codes, never values. The assignment mode is `detect` only.
