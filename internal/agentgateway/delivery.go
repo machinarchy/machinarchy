@@ -150,6 +150,11 @@ func (g *Gateway) prepare(ctx context.Context, agentID, id string) (resource.Age
 			return row, nil, errNotSendable
 		}
 		command.Capability, command.Input, command.TimeoutMillis = task.Name, task.Input, int64(task.TimeoutSeconds)*1000
+		// The task table alone decides; the agent only forwards a privileged
+		// command to the Host's root executor service (ADR-075 §4).
+		if task.Privileged() {
+			command.Privileged, command.HostID = true, string(row.HostID)
+		}
 	}
 	payload, err := agentv1.SealWith(g.signer(), agentv1.KindCommand, &command)
 	if err != nil {

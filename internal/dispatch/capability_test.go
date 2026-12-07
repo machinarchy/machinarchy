@@ -151,6 +151,8 @@ type capabilityEnv struct {
 	// storeBound reads bindings from the agent store instead of bindings.
 	storeBound bool
 	enrolments int
+	// executor replaces the scripted SSH executor when set.
+	executor ssh.Executor
 }
 
 func newCapabilityEnv(t *testing.T) *capabilityEnv {
@@ -247,6 +249,9 @@ func (e *capabilityEnv) sshConnector() hostaccess.HostConnector {
 
 // sshExecutor answers SSH runs for a scripted connector.
 func (e *capabilityEnv) sshExecutor() ssh.Executor {
+	if e.executor != nil {
+		return e.executor
+	}
 	if program, ok := e.connector.(executortest.Program); ok {
 		return executortest.Scripted{Program: program}
 	}

@@ -2,6 +2,7 @@ package secrets
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -174,4 +175,68 @@ func TestProfileAuthorizerSingleRowTargetRead(t *testing.T) {
 	if fixture.fullReads != 0 {
 		t.Fatalf("the full Operation was read %d times", fixture.fullReads)
 	}
+}
+
+// A profile that is not the Host's own is released only to the Operation
+// worker, for an approved executor.prepare that names it (ADR-075 §4.4).
+func TestProfileAuthorizerElevation(t *testing.T) {
+	fixture := newBindingFixture(t)
+	own, err := resource.NewResourceID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture.host.Spec.AccessProfileID = own // the fixture's profile is the sudo one
+	input, err := json.Marshal(resource.PrepareInput{Profile: fixture.profile.ID, Allow: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepare := resource.TaskSpec{Name: resource.TaskExecutorPrepare, Input: input, TimeoutSeconds: 30}
+	spec := resource.OperationSpec{Targets: []resource.OperationTargetSpec{{HostID: fixture.host.Metadata.ID,
+		HostGeneration: fixture.host.Metadata.Generation, DisplayName: fixture.host.Metadata.Name,
+		AccessProfileID: fixture.profile.ID, AccessProfileRevision: 1}}, Task: prepare}
+	operation, err := resource.NewOperation(fixture.profile.WorkspaceID, resource.ActorRef{UserID: 1}, spec, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := operation.RequireApproval(time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	fixture.operation = operation
+	request := ResolutionRequest{WorkloadID: WorkloadOperationWorker, Ref: Ref{ID: "ssh-secret", Version: 3}, Purpose: PurposeSSHCredential,
+		WorkspaceID: fixture.profile.WorkspaceID, AccessProfileID: string(fixture.profile.ID), AccessProfileRevision: 1,
+		HostID: string(fixture.host.Metadata.ID), OperationID: string(operation.ID)}
+	authorize := func(workload WorkloadID, request ResolutionRequest) error {
+		authorizer, err := NewProfileAuthorizer(fixture, workload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.WorkloadID = workload
+		return authorizer.AuthorizeSecretResolution(context.Background(), request)
+	}
+	denied := func(name string, workload WorkloadID, request ResolutionRequest) {
+		t.Helper()
+		if err := authorize(workload, request); !errors.Is(err, ErrUnauthorized) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	denied("waiting for approval", WorkloadOperationWorker, request)
+	operation.Status.State = resource.OperationQueued
+	operation.Status.Approval.Decision, operation.Status.Approval.DecidedByUserID = resource.ApprovalApproved, 1
+	denied("approved by the initiator", WorkloadOperationWorker, request)
+	operation.Status.Approval.DecidedByUserID = 2
+	if err := authorize(WorkloadOperationWorker, request); err != nil {
+		t.Fatalf("approved prepare denied: %v", err)
+	}
+	denied("control manager", WorkloadControlManager, request)
+	other := request
+	other.OperationID = string(own)
+	denied("unknown operation", WorkloadOperationWorker, other)
+	operation.Spec.Task = resource.ExecTask([]string{"true"}, false, 30)
+	denied("another task", WorkloadOperationWorker, request)
+	operation.Spec.Task = prepare
+	operation.Spec.Task.Input = json.RawMessage(`{"profile":"` + string(own) + `","allow":[]}`)
+	denied("another profile named", WorkloadOperationWorker, request)
+	operation.Spec.Task = prepare
+	operation.Status.State = resource.OperationSucceeded
+	denied("finished", WorkloadOperationWorker, request)
 }

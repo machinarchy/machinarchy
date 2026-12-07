@@ -1,0 +1,154 @@
+package ssh
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/hostaccess"
+	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
+)
+
+// A privileged task is marked in the signed request; the uploaded executor
+// forwards it to the Host's root executor service and never runs it itself
+// (ADR-075 §4). The service's allow list is the Host's veto, so the execution
+// policy does not apply. It is sent once and never retried.
+
+// errorClassOutcomeUnknown matches what an agent's unknown result is stored as.
+const errorClassOutcomeUnknown = "outcome_unknown"
+
+// RunPrivileged runs one committed privileged target.
+func (a *Adapter) RunPrivileged(key resource.OperationKey, d resource.Dispatch, host *resource.Host, revision *resource.AccessProfileRevision) {
+	ctx, release := a.sink.Lease(key, d.Target.HostID, func() int { return d.Attempt })
+	defer release()
+	callCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go a.sink.WatchCancellation(callCtx, key, cancel)
+	sent := false
+	state, result := resource.TargetState(""), (*resource.TargetResult)(nil)
+	select {
+	case a.factsSlots <- struct{}{}:
+		defer func() { <-a.factsSlots }()
+		state, result, sent = a.runPrivilegedTarget(callCtx, key, d, host, revision)
+	case <-callCtx.Done():
+	}
+	persist := context.WithoutCancel(ctx)
+	report := func(state resource.TargetState, result *resource.TargetResult) {
+		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, state, result)
+	}
+	switch {
+	case state != "":
+		report(state, result)
+	case a.sink.Base().Err() != nil:
+		report(resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped})
+	case sent:
+		// Cancelled after the request left: it may have run.
+		report(resource.TargetInterrupted, &resource.TargetResult{ErrorClass: errorClassOutcomeUnknown})
+	default:
+		if current, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
+			report(resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+		}
+	}
+}
+
+// runPrivilegedTarget returns no state when ctx ended before an outcome; sent
+// says the request may have reached the Host.
+func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.OperationKey, d resource.Dispatch, host *resource.Host,
+	revision *resource.AccessProfileRevision) (state resource.TargetState, result *resource.TargetResult, sent bool) {
+	op, hostID := d.Operation, host.Metadata.ID
+	ended := func(state resource.TargetState, class string) (resource.TargetState, *resource.TargetResult, bool) {
+		return state, &resource.TargetResult{ErrorClass: class}, sent
+	}
+	if !op.Spec.Task.EmptyInput() {
+		return ended(resource.TargetFailed, "invalid_input")
+	}
+	// Nothing of the task has been sent yet.
+	notSent := func(err error) (resource.TargetState, *resource.TargetResult, bool) {
+		if ctx.Err() != nil {
+			return "", nil, false
+		}
+		if class := executorErrorClass(err); class != "" {
+			return ended(resource.TargetFailed, class)
+		}
+		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
+		return ended(resource.TargetFailed, connectionErrorClass(err))
+	}
+	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
+		return notSent(err)
+	}
+	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
+	callCtx, cancel := context.WithTimeout(ctx, timeout+replyGrace)
+	defer cancel()
+	masker, err := a.masker(callCtx, host, revision, op.ID)
+	if err != nil {
+		return notSent(err)
+	}
+	defer masker.Wipe()
+	if ctx.Err() != nil {
+		return "", nil, false
+	}
+	sent = true
+	reply, err := a.deps.Executor.Exec(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
+		OperationID: string(op.ID), TargetID: string(hostID), Attempt: max(d.Attempt, 1), Action: agentv1.ExecActionLaunch, Privileged: true,
+		Launch: &agentv1.ExecLaunch{Task: op.Spec.Task.Name, Input: json.RawMessage(`{}`), TimeoutSeconds: op.Spec.Task.TimeoutSeconds}})
+	if ctx.Err() != nil {
+		return "", nil, true
+	}
+	switch {
+	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
+		return ended(resource.TargetTimedOut, "timeout")
+	case err != nil && executorErrorClass(err) != "":
+		return ended(resource.TargetFailed, executorErrorClass(err))
+	case err != nil && refusedBeforeSending(err):
+		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
+		return ended(resource.TargetFailed, connectionErrorClass(err))
+	case err != nil:
+		if !errors.Is(err, executor.ErrNoReply) {
+			a.sink.Logger.Warn("privileged task has no reply", "operation_id", key.ID, "host_id", hostID, "error", err)
+		}
+		return ended(resource.TargetInterrupted, errorClassOutcomeUnknown)
+	case reply.Refusal != nil:
+		a.recordRootExecutor(ctx, key, d.Target, reply.Refusal.Code, "")
+		// The same class an agent Host reports.
+		return ended(resource.TargetFailed, reply.Refusal.Code)
+	case reply.TimedOut:
+		return ended(resource.TargetTimedOut, "timeout")
+	case reply.Cancelled || reply.State != agentv1.ExecStateExited || reply.ExitCode == nil:
+		return ended(resource.TargetInterrupted, errorClassOutcomeUnknown)
+	case *reply.ExitCode != 0:
+		return ended(resource.TargetFailed, agentv1.CodeExecutionFailed)
+	case masker.Withholds():
+		return ended(resource.TargetFailed, "output_withheld")
+	}
+	output := append([]byte(nil), reply.Output...)
+	masker.Mask(output)
+	a.recordRootExecutor(ctx, key, d.Target, "", resource.RootExecutorVersion(output))
+	return resource.TargetSucceeded, &resource.TargetResult{Output: string(output)}, sent
+}
+
+// refusedBeforeSending reports a connection failure that cannot have carried
+// the request.
+func refusedBeforeSending(err error) bool {
+	return errors.Is(err, hostaccess.ErrHostKey) || errors.Is(err, hostaccess.ErrAuth) || errors.Is(err, hostaccess.ErrRefused) ||
+		errors.Is(err, hostaccess.ErrUnavailable) || errors.Is(err, hostaccess.ErrCapacity) ||
+		errors.Is(err, domain.ErrTargetNotAllowed) || errors.Is(err, domain.ErrInvalidInput)
+}
+
+// recordRootExecutor keeps what the outcome told about the service, for the
+// Host's RootExecutor condition. A failure to keep it does not fail the task.
+func (a *Adapter) recordRootExecutor(ctx context.Context, key resource.OperationKey, target resource.OperationTargetSpec, code, version string) {
+	changed, err := a.sink.RecordRootExecutor(context.WithoutCancel(ctx), key.WorkspaceID, target, code, version)
+	if err != nil {
+		a.sink.Logger.Warn("record Host root executor failed", "host_id", target.HostID, "error", err)
+	}
+	if changed && a.deps.HostRechecker != nil {
+		if err := a.deps.HostRechecker.RequestHostRecheck(context.WithoutCancel(ctx), key.WorkspaceID, target.HostID, "root-executor-changed"); err != nil {
+			a.sink.Logger.Warn("queue Host recheck after a root executor change failed", "host_id", target.HostID, "error", err)
+		}
+	}
+}

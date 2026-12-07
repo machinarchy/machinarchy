@@ -302,6 +302,13 @@ func (o *Operation) Approve(by int, now time.Time) error {
 	return nil
 }
 
+// ApprovedBySecondPerson says someone other than the initiator approved the run.
+func (o *Operation) ApprovedBySecondPerson() bool {
+	approval := o.Status.Approval
+	return approval != nil && approval.Decision == ApprovalApproved && approval.DecidedByUserID > 0 &&
+		approval.DecidedByUserID != o.CreatedBy.UserID
+}
+
 // Reject cancels a pending run; nothing has run.
 func (o *Operation) Reject(by int, now time.Time) error {
 	if err := o.decide(by, now, ApprovalRejected); err != nil {

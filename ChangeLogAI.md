@@ -1,5 +1,47 @@
 # ChangeLogAI
 
+## 2026-12-07 — Install the root executor service over SSH (Phase 46.3, ADR-075 §4.4)
+
+- **Added:** the owner-only `executor.prepare` task and `machinarchy hosts prepare` install, update or remove the root executor service on SSH hosts with a separate access entry that has `sudo`. It always waits for a second owner, cannot be scheduled or retried, and writes an `executor.prepare` audit event before changing a host.
+- **Security change:** the credential authorizer now releases a profile that is not the Host's own, only for an approved `executor.prepare` that names it (ADR-054 amended). The store accepts such a target only while it waits for approval.
+- **Differences from the plan:** the CLI flag is `--access`, not `--profile` (CLI wording rules); the root steps are one fixed script under `sudo -n sh -c`.
+- **Known limitations:** needs systemd and two owners; the unit files are copies of agent 0.4.0's; the access entry with `sudo` is not restricted to this task; after a signing key rotation the task must be run again.
+- **Checks run:** new unit, service, store, authorizer and dispatch negative tests; `make fmt-check vet lint tidy-check test-race vuln`; store, service and dispatch tests on PostgreSQL 15; `test/e2e` including the opt-in systemd containers (real `sudo` install, change and removal, and a login without `sudo`; the agent built from the sibling checkout, not the pinned release; Docker Desktop only). `make gosec` has 5 findings, none in the new files. `test-ha`, `shellcheck`, image builds and a host without systemd (unit test only) not run.
+
+## 2026-12-07 — Replicas starting together seed the runtime configuration once
+
+- **Fixed:** API replicas starting together on an empty database could all create runtime configuration revision 1; the losers exited with a duplicate-key error. They now take the stored revision, and `runtime_config.seeded` is audited once. This made `make test-ha` fail before it reached a scenario.
+- **Checks run:** new concurrent-seed test on PostgreSQL 15 (failed before the fix, passes after); `fmt-check`, `vet`, `lint`, `test-race`; `test-postgres` (PostgreSQL 15); `test-ha` (all scenarios on all three engines). Run on `HEAD` plus this change only, with `GOWORK=off`. E2E and security scans not run.
+
+## 2026-12-07 — arm64 images contain arm64 binaries
+
+- **Fixed:** `Dockerfile` gave `TARGETOS` and `TARGETARCH` defaults, which overrode the platform being built, so the `linux/arm64` server and CLI images held an amd64 binary. The defaults are gone.
+- **Known limitations:** images already published are not repaired; a new release is needed. No CI check inspects the architecture of a built image. Publishing now compiles once per platform, so it takes longer.
+- **Checks run:** local `docker buildx build` of `server` and `cli` for `linux/amd64` and `linux/arm64`, and without `--platform`; `file` shows the matching architecture, and the arm64 server binary starts under emulation. Published images not inspected; multi-platform push not run.
+
+## 2026-12-07 — Faster CI from pull request to release
+
+- **Changed:** `images` runs beside `verify` instead of after it (release still needs `verify`, `security` and `images`). HA scenarios run as one job per delivery engine; `make test-ha` takes `HA_ENGINES` and still runs all three by default.
+- **Changed:** Go module and build caches move from `setup-go` to `actions/cache` (pinned by SHA): restored with fallback keys, saved only by pushes. Measured before: any `go.sum` change started cold, and the repository held 13 GB of caches against a 10 GB quota.
+- **Removed:** QEMU setup in `template-docker.yml`; no build step runs under emulation. `.github/WORKFLOWS.md` updated.
+- **Known limitations:** time savings are estimates from past runs until the workflows run on GitHub. Published `arm64` images contain an amd64 binary (`Dockerfile` sets `ARG TARGETARCH=amd64`); found here, fixed in the entry above.
+- **Checks run:** both workflow files parse as YAML; `make test-ha GO=echo` selects the same three commands as before and rejects an unknown engine. `actionlint` (not installed), the workflows themselves, `make test-ha` and Go tests (no Go change) not run.
+
+## 2026-12-07 — Privileged tasks reach the root executor service (Phase 46.2, ADR-075 §4)
+
+- **Added:** the `executor.probe` task, marked privileged in the task table, runs only in a host's root executor service over both transports. SSH sends a privileged signed request; the gateway signs privileged agent commands with the host ID. Agents older than 0.4.0 get nothing (`agent_version_unsupported`). `executor.` is now a reserved task prefix.
+- **Added:** typed target failures (`privileged_executor_missing`, `privileged_executor_denied`, `task_not_allowed_on_host`), the `RootExecutor` Host condition, and migration `000018_host_root_executors` for both dialects (upgraded in place from 000017).
+- **Changed:** the agent protocol is `v0.1.4` and the pinned executor `v0.4.0`.
+- **Docs:** trust model in `docs/SECURITY.md`; install and allow-list guidance in `docs/operations.md`; runbook errors and reasons; ADR-075 notes.
+- **Limitations:** `hosts prepare` (46.3), `executor.upgrade` and privileged `exec.run` are not offered. The condition changes only when a privileged task runs.
+- **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln smoke` pass (race run included `test/e2e`); `make test-postgres` passes on PostgreSQL 15 (on 16 the restore exercise fails because the local `pg_dump` is 15). `MACHINARCHY_E2E_ROOT_EXECUTOR=1` systemd container test passes on Docker Desktop (amd64): probe over SSH and agent, and the missing, denied, not-allowed, bad-signature and wrong-target refusals. Replayed and expired requests are covered here only as result mapping, not against the real service. `make gosec` (5 findings) and `make shellcheck` (SC1128) fail as before. **`make test-ha` fails as committed:** two API replicas race to seed the runtime configuration (`runtime_config_revisions_pkey`), also at d18e777 before this change. It passes for all three delivery engines on a scratch copy with a temporary retry of that seeding, which is not committed.
+
+## 2026-12-05 — Schema changes are numbered migrations again (ADR-055)
+
+- **Changed (owner decision):** baseline 000017 is frozen; later schema changes add `000018_*.up.sql` and up for both dialects instead of editing the baseline. Databases at 17 or later upgrade in place; earlier ones are still refused.
+- Updated the ADR, `docs/architecture.md`, `docs/operations.md`, `docs/SECURITY.md`, the migrator's refusal message, and the idempotency test, which now expects every shipped migration.
+- **Checks run:** `go test ./internal/store/...` (SQLite), `make test-postgres` (PostgreSQL 15), `make fmt-check vet lint`. The full suite, race detector, security checks and HA were not run. Upgrade from 000017 to a later migration is not tested yet, as none exists.
+
 ## 2026-12-05 — One audit trail (Phase 45.2, ADR-083)
 
 - **Changed (breaking):** runtime-configuration and Secret Store changes are written to the hash-chained `audit_events` (default workspace) in the transaction of the change, so `audit verify`, export, prune and anchors cover them. `management_audit_events` is removed.

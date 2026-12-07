@@ -19,7 +19,7 @@ import (
 //go:embed migrations/*
 var storageModule embed.FS
 
-// ErrIncompatibleSchema reports a database created before the schema baseline.
+// ErrIncompatibleSchema reports a database at a schema version this build does not ship.
 var ErrIncompatibleSchema = errors.New("the database was created by an incompatible schema version")
 
 // Migrator handles database schema migrations for different database engines.
@@ -107,13 +107,12 @@ func (m *Migrator) Up(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// A version this binary does not ship means the database was built by an
-	// older migration chain; the schema was squashed into one baseline during
-	// development (AUDIT/05 B8c), so such a database must be recreated.
+	// A version this binary does not ship means the database is older than the
+	// baseline or was upgraded by a newer build (ADR-055). Neither can be used.
 	for version := range applied {
 		if _, known := migrationFiles[version]; !known {
 			return fmt.Errorf("%w: it records schema version %d, which this release does not ship; "+
-				"the migrations were squashed into one baseline, so delete the SQLite file or drop the PostgreSQL database and start again",
+				"use the newer build that wrote it, or, if it predates the schema baseline, delete the SQLite file or drop the PostgreSQL database and start again",
 				ErrIncompatibleSchema, version)
 		}
 	}

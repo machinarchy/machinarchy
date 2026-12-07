@@ -449,7 +449,8 @@ machinarchy run --on tier=web --do service.status service=nginx.service
 ```
 
 It needs the same permission as a run, every target must be on an `agent`
-profile (and a run's targets on an `ssh` profile), and the capability input
+profile (and a run's targets on an `ssh` profile; `system.facts` and
+[`executor.probe`](#privileged-tasks) run on both), and the capability input
 is hidden from readers like a run's argv. Each target gets one durable
 command, delivered as described in [command delivery](#command-delivery). Results are stored before
 the agent's result is acknowledged, so a controller restart in the middle of
@@ -873,6 +874,83 @@ A missing build or one that differs from the pinned checksum stops the process
 at startup. Empty (the default of a binary built from source) means SSH command
 and facts runs fail with `executor_unavailable`.
 
+### Privileged tasks
+
+A privileged task runs only in the host's **root executor service** (ADR-075 §4,
+agent 0.4.0): systemd Linux amd64 or arm64. The controller marks the task in its
+signed request; the resident agent, or the uploaded executor over SSH, forwards
+it to `/run/machinarchy/executor.sock` and never runs it itself. Which tasks are
+privileged is fixed by task name. Today there is one: `executor.probe`, which
+writes the command ID to `/var/lib/machinarchy-executor/probe` as root and
+returns the service's version. Use it to check an installation:
+
+```sh
+machinarchy run --on tier=web --do executor.probe
+```
+
+It needs the same permission and approval as any task that changes a host. It
+is sent once and never retried.
+
+**Install**, once per host, as root:
+- agent hosts: the agent's `install.sh --privileged --host-id ID` (see the agent
+  repository's systemd guide); it adds the agent's user to `machinarchy-exec`;
+- SSH hosts: [`hosts prepare`](#preparing-an-ssh-host), or the same files from
+  your own tooling with the login user added to `machinarchy-exec`.
+
+`ID` is the host's ID in the controller. The service trusts the keys in
+`/etc/machinarchy/executor/trusted-keys`; update it when the
+[signing key is rotated](#rotating-the-controller-signing-key), or privileged
+tasks fail with `bad_signature`.
+
+**Allow list.** `/etc/machinarchy/executor/allow` holds one task name per line
+and is empty after installation: the service runs nothing until the host owner
+adds a name. Add only what the host needs. `executor.probe` is harmless;
+`exec.run` allows any command as root and the controller does not submit it as
+privileged; leave `executor.upgrade` off unless the root executor may be
+replaced remotely.
+
+#### Preparing an SSH host
+
+`hosts prepare` installs the service over SSH without the agent (ADR-075 §4.4):
+
+```sh
+machinarchy hosts prepare web-01 --access sudo-admin --allow executor.probe
+machinarchy run ID --approve   # another owner
+```
+
+`--access` names a second SSH access entry whose login can run `sudo -n`
+(passwordless `sudo` for `sh`, which is full root). It must not be the host's own
+entry. The host's own login needs no `sudo`; it only joins `machinarchy-exec`.
+The host's pinned SSH keys apply to both. The task, `executor.prepare`:
+
+- is submitted by an owner and **always** waits for another owner, whatever the
+  approval settings say, so a workspace with one owner cannot use it;
+- cannot be scheduled or retried;
+- sends the pinned build straight into a root-owned directory, checks its
+  SHA-256 there, then writes the host ID, the controller's current public key,
+  the allow list and the unit files, and enables the socket;
+- **replaces** the allow list on every run (`--allow ''` allows nothing), and
+  upgrades the build and key at the same time. Run it again after a signing key
+  rotation;
+- with `--remove`, stops and deletes the service and takes the login out of
+  `machinarchy-exec`. The task ledger in `/var/lib/machinarchy-executor` and the
+  group are kept;
+- refuses a host that has the `machinarchy-agent` unit: use the agent's
+  installer there;
+- records an `executor.prepare` audit event (host, version, key fingerprint,
+  allow list, login user, requester, approver) before it changes anything.
+
+Needs systemd, Linux amd64 or arm64, and `sudo`; `su` and `doas` are not
+supported. A failure before the root step changes nothing. One during it can
+leave some files written; the socket is enabled last, and running the task again
+completes the change. Error classes are in the
+[runbook](runbook.md#privileged-task-errors).
+
+**Host condition.** `RootExecutor` shows what the last privileged task found
+(present with its version, missing or denied). Host checks send nothing
+privileged, so a host no privileged task has run on has no such condition, and
+the condition is not updated by installing or removing the service.
+
 **How a command runs.** The controller sends one signed request on the
 session's stdin; no argument you typed is on the SSH command line. The program
 is started with `execve`, **without a shell**: shell syntax and builtins need
@@ -1253,17 +1331,15 @@ No label carries a host, user, account, workspace, token, command, address or er
 
 ## Upgrades and schema
 
-The schema is one baseline file per dialect (`internal/store/migrations`),
-applied at startup. **While the project is in development there are no
-in-place upgrades across a schema change** (ADR-055): a change edits the
-baseline and raises the version number in its name, and the process refuses a
-database at any other version (`ErrIncompatibleSchema`). Such a database must
-be recreated (delete the SQLite file, or drop and recreate the PostgreSQL
-database). The current version is 15 (agent delivery, ADR-082). Version 11
-folded in the former migrations 2-10, so every database from release 0.2.7 or
-earlier, or at version 11, must be recreated. Back
-it up first if anything in it matters, and stop all old replicas before
-starting the new build.
+The schema is a baseline (`000017_baseline.up.sql`) followed by numbered
+migrations, one set per dialect (`internal/store/migrations`), applied at
+startup (ADR-055). A database at version 17 or later is upgraded in place. One
+at an earlier version, which includes every database from release 0.7.0 or
+earlier, is refused (`ErrIncompatibleSchema`) and must be recreated (delete the
+SQLite file, or drop and recreate the PostgreSQL database). There is no
+downgrade: a build refuses a database that records a migration it does not
+ship. Back up before any upgrade, and stop all old replicas before starting the
+new build.
 
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
 (10 minutes by default), separately from `MACHINARCHY_DATABASE_CONNECT_TIMEOUT`.

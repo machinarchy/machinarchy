@@ -148,9 +148,8 @@ jobs:
           path: machinarchy
           persist-credentials: false
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-
+      # No QEMU: every RUN in the Dockerfile is on $BUILDPLATFORM, and the
+      # per-platform stages only COPY.
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 

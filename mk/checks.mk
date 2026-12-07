@@ -45,12 +45,19 @@ test-race: ## Run Go tests with the race detector (requires CGO)
 test-postgres: ## Run PostgreSQL integration tests (needs MACHINARCHY_TEST_POSTGRES_URL or DATABASE_URL)
 	bash scripts/db/test-postgres.sh
 
-test-ha: ## Run the multi-replica HA scenarios on every delivery engine (needs Docker and ../machinarchy-agent; takes several minutes)
-	MACHINARCHY_HA=1 $(GO) test -v -count=1 -timeout 40m ./test/ha/
-	@for engine in nats rabbitmq; do \
+# database runs every scenario; nats and rabbitmq the delivery ones. CI runs one
+# engine per job.
+HA_ENGINES ?= database nats rabbitmq
+
+test-ha: ## Run the multi-replica HA scenarios on HA_ENGINES (needs Docker and ../machinarchy-agent; takes about 25 minutes for all three)
+	@for engine in $(HA_ENGINES); do \
 		echo "HA delivery through $$engine"; \
-		MACHINARCHY_HA=1 MACHINARCHY_HA_ENGINE=$$engine $(GO) test -v -count=1 -timeout 30m ./test/ha/ \
-			-run '^TestHighAvailability$$/^(baseline|gateways_share_agent_traffic|kill_a_Control_Manager_mid-Operation|partition_the_broker)$$' || exit 1; \
+		case "$$engine" in \
+		database) MACHINARCHY_HA=1 $(GO) test -v -count=1 -timeout 40m ./test/ha/ || exit 1 ;; \
+		nats|rabbitmq) MACHINARCHY_HA=1 MACHINARCHY_HA_ENGINE=$$engine $(GO) test -v -count=1 -timeout 30m ./test/ha/ \
+			-run '^TestHighAvailability$$/^(baseline|gateways_share_agent_traffic|kill_a_Control_Manager_mid-Operation|partition_the_broker)$$' || exit 1 ;; \
+		*) echo "Unknown HA engine '$$engine' (database, nats or rabbitmq)" >&2; exit 1 ;; \
+		esac; \
 	done
 
 coverage: ## Run race tests and write COVERAGE_FILE (coverage.out); prints the total

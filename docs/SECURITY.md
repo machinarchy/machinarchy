@@ -72,7 +72,7 @@ This implementation is not a full collaborative organization system. Invitations
 
 ### Existing databases
 
-The schema is a single baseline per dialect. A database created by the earlier migration chain (with legacy `hosts`, `jobs` and `runs` tables and per-account workspaces) is refused at startup and must be recreated; there is no data migration while the project is in development. Take a backup first if anything in it matters.
+The schema starts from one baseline per dialect, followed by numbered migrations. A database older than the baseline (including one with legacy `hosts`, `jobs` and `runs` tables and per-account workspaces) is refused at startup and must be recreated; there is no data migration for it. Take a backup first if anything in it matters.
 
 Do not rely on hidden UI controls, unguessable IDs, or disabling signup as the authorization boundary. Repository scoping remains authoritative even when the CLI or UI hides resources.
 
@@ -158,6 +158,50 @@ It guards against accidental disclosure only. Limits:
 ## Package inventory
 
 `system.packages` (ADR-070) is read-only, so the run approval target count does not hold it. The inventory is the host's claim: at most 200 KiB and 5000 packages are accepted, names and versions are bounded, control characters refused, and a rejected report is neither stored nor logged. It is a detailed picture of a host (it shows which versions are installed, so what may be vulnerable) and is read with the permission that reads the host. The same list, cut to the run output bound, is also part of the run's output.
+
+## Privileged tasks
+
+**Trust model (ADR-075 §4).** On a host with the root executor service, **the
+controller's signing key is root for every task the host allows**. Whoever holds
+that key, or controls the controller, can run those tasks as root on every such
+host; with `exec.run` in an allow list that is any command. Protect the key and
+the controller accordingly.
+
+- The host's allow list is a local veto the controller cannot override. It is
+  empty after installation.
+- The service verifies each request with its own root-owned key and host-ID
+  files, never with anything the caller sends, and refuses expired, replayed and
+  wrongly addressed requests. Whoever controls the agent's user or an SSH login
+  in `machinarchy-exec` can submit requests, delay them and read what they carry,
+  but cannot forge, replay or redirect them.
+- The controller marks a task privileged by its name only; input cannot raise
+  it. A privileged request never runs unprivileged: an older executor refuses it,
+  and an older agent is not sent it.
+- The agent unit keeps `NoNewPrivileges=true`; no `sudo` or setuid program is
+  involved.
+- **Logging in over SSH as root is weaker.** The uploaded executor then runs
+  ordinary tasks as root with no host-side key or allow list, so the account's
+  credential and the controller are trusted completely. Prefer an unprivileged
+  login plus the service.
+- Replies are the host's claim, as for other tasks. The `RootExecutor` condition
+  is derived from them.
+
+**`executor.prepare` uses `sudo` once (ADR-075 §4.4).** It runs a fixed script as
+root over SSH with a separate access entry, so that login is root on the hosts it
+is prepared for, and an owner who can submit and another who approves can install
+the service with any allow list.
+
+- Owner only, always approved by a second owner. The submission service, the
+  store, the credential authorizer and the dispatcher each check it.
+- The credential authorizer releases an Access Profile that is not the Host's own
+  only to the Operation worker, for a running, approved `executor.prepare` that
+  names that profile and captured that Host generation.
+- Only validated task names, the host ID, the login user name and the
+  controller's public key reach the command line. The build is read from standard
+  input into a root-owned file and checksummed there.
+- The audit event holds no credential. The host's `sudo` log shows the script,
+  which holds no secret.
+- The access entry itself is not limited to this task: do not bind hosts to it.
 
 ## SSH fact collection
 

@@ -112,5 +112,19 @@ R6 in stage R, after R4 (ADR-074). It needs agent-repository work first: `exec -
 - §1: argv no longer passes through a shell. The dispatcher sends fixed commands; the request, with the argv, travels on stdin.
 - §5: `runner.sh` is removed. Unlike agent ADR-0006 §6, the controller does not keep it to follow runs the runner launched: baseline schema 16 already requires a new database, so there are none to follow.
 - §3: replies are bounded and framed but unsigned.
-- §4 (privileged executor) is not implemented.
+- §4 (privileged executor) is not implemented. *(As of 44.3; see below.)*
 
+## Implementation notes (2026-12-07, roadmap 46.2)
+
+- Agent 0.4.0 provides the root service (agent ADR-0007). The controller marks `executor.probe`, the only privileged task it offers, and routes it over both transports. `executor.upgrade` and privileged `exec.run` have no submit path: names under `executor.` are reserved like those of ADR-081 §2.
+- A third refusal, `privileged_executor_denied`, exists besides the two of §4.2.
+- The Host's `RootExecutor` condition comes from the outcomes of privileged tasks, not from a check of its own: probes send nothing privileged. It is stored in `managed_host_root_executors` (migration 000018).
+- §4.4 `hosts prepare` is not implemented. *(As of 46.2; see below.)*
+
+## Implementation notes (2026-12-07, roadmap 46.3)
+
+- §4.4 is the `executor.prepare` task (`machinarchy hosts prepare`). The `sudo` login is an Access Profile named in the task input; the target snapshot captures its revision.
+- "Fixed `sudo` commands" are one fixed script run by `sudo -n sh -c`, so the login needs `sudo` rights for `sh`. The build travels on its standard input, never through a file the login can change.
+- This amends ADR-054: besides the Host's own profile, the Operation worker may resolve the profile an approved `executor.prepare` names for that Host.
+- A Host with the agent unit is refused; the agent's installer owns the service there.
+- The unit files are copies of the pinned agent release's; they must be updated with the pin.

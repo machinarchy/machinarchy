@@ -366,9 +366,17 @@ func (s *ManagedResourceService) newOperation(ctx context.Context, principal dom
 	if err = task.CheckPolicy(s.policy()); err != nil {
 		return nil, err
 	}
+	if definition.Elevation && principal.Role != domain.RoleOwner {
+		return nil, domain.ErrPermissionDenied
+	}
 	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, definition.Connectors...)
 	if err != nil {
 		return nil, err
+	}
+	if definition.Elevation {
+		if err = s.elevateTargets(ctx, principal.WorkspaceID, task, targets); err != nil {
+			return nil, err
+		}
 	}
 	operation, err := resource.NewOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
 		resource.OperationSpec{Targets: targets, Task: task, Concurrency: request.Concurrency, Retry: request.Retry}, time.Now().UTC())
@@ -376,7 +384,11 @@ func (s *ManagedResourceService) newOperation(ctx context.Context, principal dom
 		return nil, err
 	}
 	if task.NeedsApproval(s.approval, len(targets)) {
-		if err = operation.RequireApproval(time.Now().UTC().Add(s.approval.TTL)); err != nil {
+		ttl := s.approval.TTL
+		if ttl <= 0 {
+			ttl = time.Hour
+		}
+		if err = operation.RequireApproval(time.Now().UTC().Add(ttl)); err != nil {
 			return nil, err
 		}
 	}
@@ -427,6 +439,36 @@ func (s *ManagedResourceService) operationTargets(ctx context.Context, workspace
 		return nil, err
 	}
 	return targets, nil
+}
+
+// elevateTargets replaces each target's Access Profile with the one the task
+// names, which must be an enabled SSH profile that is not the Host's own.
+func (s *ManagedResourceService) elevateTargets(ctx context.Context, workspaceID int, task resource.TaskSpec, targets []resource.OperationTargetSpec) error {
+	input, err := task.PrepareInput()
+	if err != nil {
+		return err
+	}
+	profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, input.Profile)
+	if err != nil {
+		return err
+	}
+	if profile.DeletedAt != nil {
+		return resource.ErrAccessProfileNotFound
+	}
+	revision, err := s.profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision)
+	if err != nil {
+		return err
+	}
+	if !revision.Spec.Enabled || revision.Spec.Connector != resource.ConnectorSSH {
+		return fmt.Errorf("%w: the sudo profile must be an enabled SSH Access Profile", domain.ErrInvalidInput)
+	}
+	for i := range targets {
+		if targets[i].AccessProfileID == profile.ID {
+			return fmt.Errorf("%w: host %s already uses that Access Profile; the sudo profile must be a separate one", domain.ErrInvalidInput, targets[i].DisplayName)
+		}
+		targets[i].AccessProfileID, targets[i].AccessProfileRevision = profile.ID, profile.CurrentRevision
+	}
+	return nil
 }
 
 func (s *ManagedResourceService) SubmitOperationForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,

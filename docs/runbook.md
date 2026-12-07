@@ -93,6 +93,39 @@ was started unless stated.
 | `facts_collection_failed` | The executor ran but could not collect facts |
 | `remote_execution_failed` | A command run: the connection or executor failed. The command may or may not have run |
 
+## Privileged task errors
+
+Target error classes of [privileged tasks](operations.md#privileged-tasks), the
+same on SSH and agent hosts. Nothing was run unless stated.
+
+| Error class | Cause and fix |
+|---|---|
+| `privileged_executor_missing` | The host has no root executor service |
+| `privileged_executor_denied` | The agent or login user is not in `machinarchy-exec` |
+| `task_not_allowed_on_host` | The host's `/etc/machinarchy/executor/allow` does not name the task |
+| `bad_signature` | The service's `trusted-keys` lacks the controller's current key |
+| `wrong_target` | The service's `host-id` is not this host's ID |
+| `expired`, `clock_skew`, `replayed` | The host's clock is wrong, or the request was seen before |
+| `agent_version_unsupported` | The agent is older than 0.4.0; upgrade it |
+| `execution_failed` | The service ran the task and it failed (the state of the host is whatever the task left) |
+
+`executor.prepare` ([preparing an SSH host](operations.md#preparing-an-ssh-host)):
+
+| Error class | Cause and fix |
+|---|---|
+| `sudo_unavailable` | The `--access` login cannot run `sudo -n`; nothing changed |
+| `systemd_unavailable` | The host does not run systemd; nothing changed |
+| `login_user_unknown` | The host's own login does not exist there; nothing changed |
+| `login_user_unsupported` | The host's own login name is not a plain lowercase Unix name; nothing changed |
+| `agent_installed` | The host has the agent; use its `install.sh --privileged` |
+| `executor_checksum_mismatch` | The build arrived damaged and was discarded; run again |
+| `executor_unsupported` | Platform, a required tool or the build cannot run there |
+| `prepare_failed` | A root step failed and some files may be written; fix the host and run again |
+| `outcome_unknown` | The connection ended during the root step; run again |
+| `audit_failed` | The audit event could not be written; nothing changed |
+| `approval_missing` | No second person approved the run; nothing changed |
+| `outcome_unknown` | No reply: the task may or may not have run. Check the host before repeating it |
+
 ## A target is TimedOut or Failed
 
 `GET /api/v1/managed/operations/{id}` (operator or owner) shows each target:
@@ -159,6 +192,9 @@ fingerprints in the message.
 | `ExecutorStateDirectoryNoExec`, `ExecutorStateDirectoryUnusable` | `Executor` condition: the state directory is mounted `noexec`, or is not an owner-only directory the login user can create (a symlink or sticky directory is refused) | set the profile's `execution.stateRoot` to a usable path, or fix the directory |
 | `ExecutorToolMissing` | `Executor` condition: `sha256sum`, `gzip` or `mktemp` is missing | install them |
 | `ExecutorProtocolUnsupported` | `Executor` condition: the installed executor speaks a protocol this controller does not | run matching controller and image versions |
+| `RootExecutorPresent` | `RootExecutor` condition: the last privileged task reached the [root executor service](operations.md#privileged-tasks) | none |
+| `RootExecutorMissing` | `RootExecutor` condition: the last privileged task found no service on the host | install it, then run `executor.probe` again |
+| `RootExecutorDenied` | `RootExecutor` condition: the agent or login user may not use the service | add it to the `machinarchy-exec` group and restart its session or service |
 | `AccessNotVerified` | initial state before the first check | none; wait for the first reconcile |
 | `Reachable`, `ConfigurationPresent` | the host answered; its configuration is present (`Reachable` and `Configured` conditions) | none |
 | `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |

@@ -151,7 +151,7 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 		return nil, err
 	}
 	d.agent, err = agent.New(agent.Dependencies{Sink: d.sink, Transport: deps.Agents, Bindings: deps.AgentBindings,
-		ResultGrace: deps.CapabilityResultGrace})
+		ResultGrace: deps.CapabilityResultGrace, HostRechecker: deps.HostRechecker})
 	if err != nil {
 		stop()
 		return nil, err
@@ -261,7 +261,7 @@ func (d *Dispatcher) run(key resource.OperationKey, dispatch resource.Dispatch) 
 }
 
 // runTask runs one committed target of a task other than a program: an agent
-// command, or a fact collection over SSH.
+// command, or a fact collection or privileged task over SSH.
 func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispatch) {
 	// Nothing here is cut off by a stop: the target is already committed.
 	ctx := context.WithoutCancel(d.sink.Base())
@@ -288,8 +288,16 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 		fail("access_profile_unavailable")
 		return
 	}
+	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == resource.TaskExecutorPrepare {
+		d.ssh.PrepareExecutor(key, dispatch, host, revision)
+		return
+	}
 	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == agentv1.CapabilitySystemFacts {
 		d.ssh.CollectFacts(key, dispatch, host, revision)
+		return
+	}
+	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Privileged() {
+		d.ssh.RunPrivileged(key, dispatch, host, revision)
 		return
 	}
 	if revision.Spec.Connector != resource.ConnectorAgent {

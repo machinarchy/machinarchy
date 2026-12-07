@@ -11,7 +11,7 @@ import (
 )
 
 func TestTaskTableEntries(t *testing.T) {
-	for _, name := range []string{TaskExecRun, "system.facts", "runtime.info", "service.status", "system.packages", "service.control", "future.thing"} {
+	for _, name := range []string{TaskExecRun, "system.facts", "runtime.info", "service.status", "system.packages", "service.control", "executor.probe", "future.thing"} {
 		d, err := (TaskSpec{Name: name}).Definition()
 		if err != nil || len(d.Connectors) == 0 || d.MaxTimeoutSeconds <= 0 {
 			t.Errorf("%s: %+v, %v", name, d, err)
@@ -19,6 +19,28 @@ func TestTaskTableEntries(t *testing.T) {
 		// Only the program run over SSH is under the execution policy.
 		if isRun := name == TaskExecRun; d.Command != isRun || d.ExecutionPolicy != isRun || d.Concurrency != isRun || d.Retry != isRun {
 			t.Errorf("%s: %+v", name, d)
+		}
+	}
+}
+
+// Privilege is a property of the task name, never of its input, and only the
+// controller's own table grants it (ADR-075 §4).
+func TestPrivilegedTasks(t *testing.T) {
+	for name, want := range map[string]bool{
+		TaskExecRun: false, "system.facts": false, "service.control": false, "future.thing": false, "executor.probe": true,
+	} {
+		task := TaskSpec{Name: name, Input: json.RawMessage(`{"privileged":true}`)}
+		if task.Privileged() != want {
+			t.Errorf("%s: privileged = %v", name, !want)
+		}
+	}
+	probe, err := (TaskSpec{Name: "executor.probe"}).Definition()
+	if err != nil || probe.ReadOnly || probe.Command || probe.Retry || probe.Concurrency {
+		t.Fatalf("executor.probe: %+v, %v", probe, err)
+	}
+	for _, name := range []string{"executor.upgrade", "executor.anything"} {
+		if _, err := (TaskSpec{Name: name}).Definition(); !errors.Is(err, ErrInvalidResource) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
@@ -107,5 +129,54 @@ func TestTaskRedaction(t *testing.T) {
 	other := TaskSpec{Name: "service.control", Input: json.RawMessage(`{"token":"s"}`), TimeoutSeconds: 5}.Redacted()
 	if other.Input != nil || other.Name != "service.control" {
 		t.Errorf("redacted capability = %+v", other)
+	}
+}
+
+// executor.prepare is held for approval whatever the settings say, takes only
+// task names for the root-owned allow list and has no scheduling options.
+func TestExecutorPrepareTask(t *testing.T) {
+	profile, err := NewResourceID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := func(input string) TaskSpec {
+		return TaskSpec{Name: TaskExecutorPrepare, Input: json.RawMessage(strings.ReplaceAll(input, "P", string(profile))), TimeoutSeconds: 60}
+	}
+	d, err := task(`{}`).Definition()
+	if err != nil || !d.Elevation || d.Privileged || d.ReadOnly || d.Retry || d.Concurrency || d.ExecutionPolicy {
+		t.Fatalf("%+v, %v", d, err)
+	}
+	if !task(`{}`).NeedsApproval(domain.RunApprovalPolicy{}, 1) {
+		t.Fatal("not held for approval")
+	}
+	got, err := task(`{"profile":"P","allow":["system.facts","executor.probe","system.facts"]}`).Normalized()
+	if want := `{"profile":"` + string(profile) + `","allow":["executor.probe","system.facts"]}`; err != nil || string(got.Input) != want {
+		t.Fatalf("%s, %v", got.Input, err)
+	}
+	if err := got.validate(0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := got.validate(0, &RetrySpec{MaxAttempts: 2, BackoffSeconds: 5}); !errors.Is(err, ErrInvalidResource) {
+		t.Fatalf("retry: %v", err)
+	}
+	for name, input := range map[string]string{
+		"no profile":        `{"allow":[]}`,
+		"bad profile":       `{"profile":"../x","allow":[]}`,
+		"no allow list":     `{"profile":"P"}`,
+		"null allow list":   `{"profile":"P","allow":null}`,
+		"remove with allow": `{"profile":"P","allow":["executor.probe"],"remove":true}`,
+		"new line":          `{"profile":"P","allow":["a\nexec.run"]}`,
+		"comment":           `{"profile":"P","allow":["# x"]}`,
+		"shell":             `{"profile":"P","allow":["$(id)"]}`,
+		"itself":            `{"profile":"P","allow":["executor.prepare"]}`,
+		"unknown member":    `{"profile":"P","allow":[],"sudo":"x"}`,
+		"trailing":          `{"profile":"P","allow":[]}{}`,
+	} {
+		if _, err := task(input).Normalized(); !errors.Is(err, ErrInvalidResource) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := task(`{"profile":"P","remove":true}`).Normalized(); err != nil {
+		t.Fatalf("remove: %v", err)
 	}
 }

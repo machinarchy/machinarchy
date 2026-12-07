@@ -111,3 +111,5 @@ This ADR requires a scoped Secret Store resolver and Access Profile persistence 
 ## Implementation status
 
 This ADR is approved for implementation as of 2026-11-12. The current implementation supports SSH password and private-key credentials through version-pinned SecretRefs. Private-key passphrases, alternate connectors, cross-workspace sharing, legacy Host migration, and automatic replay of uncertain Operations are outside this milestone.
+
+**Amendment (2026-12-07, ADR-075 §4.4).** The Operation worker may also resolve the credential of a profile that is not the Host's own, only while it runs an `executor.prepare` that a second owner approved, that names this profile and whose target captured this Host, generation and profile revision.
