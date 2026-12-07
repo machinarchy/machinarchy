@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/machinarchy/machinarchy/compare/v0.10.0...v0.11.0) (2026-12-07)
+
+
+### Features
+
+* run configuration tasks over SSH and the agent ([#86](https://github.com/machinarchy/machinarchy/issues/86)) ([33cbe39](https://github.com/machinarchy/machinarchy/commit/33cbe39a4bdc3eb31e1e2e8b65ab1fb8eeabf03a))
+
 ## [0.10.0](https://github.com/machinarchy/machinarchy/compare/v0.9.0...v0.10.0) (2026-12-07)
 
 
