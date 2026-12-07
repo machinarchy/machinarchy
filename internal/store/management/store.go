@@ -79,8 +79,21 @@ func (s *Store) Seed(ctx context.Context, c runtimeconfig.Config) (runtimeconfig
 		return runtimeconfig.Revision{}, err
 	}
 	now := time.Now().UTC()
-	if _, err = tx.ExecContext(ctx, s.bind("INSERT INTO runtime_config_revisions(revision,schema_version,document,checksum,created_at,created_by,change_note) VALUES(1,?,?,?,?,0,'bootstrap defaults')"), c.SchemaVersion, string(doc), sum, ts(now)); err != nil {
+	// Replicas starting together all find no head. The insert waits for the
+	// first one to commit and then does nothing for the others.
+	inserted, err := tx.ExecContext(ctx, s.bind("INSERT INTO runtime_config_revisions(revision,schema_version,document,checksum,created_at,created_by,change_note) VALUES(1,?,?,?,?,0,'bootstrap defaults') ON CONFLICT (revision) DO NOTHING"), c.SchemaVersion, string(doc), sum, ts(now))
+	if err != nil {
 		return runtimeconfig.Revision{}, err
+	}
+	rows, err := inserted.RowsAffected()
+	if err != nil {
+		return runtimeconfig.Revision{}, err
+	}
+	if rows == 0 {
+		if err := tx.Rollback(); err != nil {
+			return runtimeconfig.Revision{}, err
+		}
+		return s.Current(ctx)
 	}
 	if _, err = tx.ExecContext(ctx, s.bind("INSERT INTO runtime_config_head(id,revision) VALUES(1,1)")); err != nil {
 		return runtimeconfig.Revision{}, err

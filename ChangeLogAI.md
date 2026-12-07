@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-07 — Replicas starting together seed the runtime configuration once
+
+- **Fixed:** API replicas starting together on an empty database could all create runtime configuration revision 1; the losers exited with a duplicate-key error. They now take the stored revision, and `runtime_config.seeded` is audited once. This made `make test-ha` fail before it reached a scenario.
+- **Checks run:** new concurrent-seed test on PostgreSQL 15 (failed before the fix, passes after); `fmt-check`, `vet`, `lint`, `test-race`; `test-postgres` (PostgreSQL 15); `test-ha` (all scenarios on all three engines). Run on `HEAD` plus this change only, with `GOWORK=off`. E2E and security scans not run.
+
 ## 2026-12-07 — Privileged tasks reach the root executor service (Phase 46.2, ADR-075 §4)
 
 - **Added:** the `executor.probe` task, marked privileged in the task table, runs only in a host's root executor service over both transports. SSH sends a privileged signed request; the gateway signs privileged agent commands with the host ID. Agents older than 0.4.0 get nothing (`agent_version_unsupported`). `executor.` is now a reserved task prefix.
