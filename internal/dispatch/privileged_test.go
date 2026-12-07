@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -180,4 +181,82 @@ func TestPrivilegedTaskOverAgentRecordsTheRootExecutor(t *testing.T) {
 	if state, version := e.rootExecutor(web); state != resource.RootExecutorPresent || version != "v0.4.0" {
 		t.Fatalf("record %q %q", state, version)
 	}
+}
+
+func configInput() string {
+	return `{"fingerprintKey":"` + strings.Repeat("A", 43) + `=","items":[{"id":"motd","type":"file","spec":{"path":"/etc/motd","content":"x"}}]}`
+}
+
+func (e *capabilityEnv) submitObserve(profile resource.ID, revision uint64, host *resource.Host) resource.ID {
+	e.t.Helper()
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
+		Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
+			DisplayName: host.Metadata.Name, AccessProfileID: profile, AccessProfileRevision: revision}},
+		Task: resource.TaskSpec{Name: agentv1.TaskConfigObserve, Input: json.RawMessage(configInput()), TimeoutSeconds: 10}}, time.Now())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.stores.Operations.CreateOperation(e.ctx, op); err != nil {
+		e.t.Fatal(err)
+	}
+	return op.ID
+}
+
+// Both transports send a configuration task's stored input unchanged
+// (ADR-076).
+func TestConfigurationTaskSendsItsInput(t *testing.T) {
+	t.Parallel()
+	const output = `{"items":[{"id":"motd","type":"file","status":"drifted","hostMayHaveChanged":false}]}`
+	t.Run("ssh", func(t *testing.T) {
+		t.Parallel()
+		e := newCapabilityEnv(t)
+		zero := 0
+		fake := &answeringExecutor{reply: agentv1.ExecReply{State: agentv1.ExecStateExited, ExitCode: &zero, Output: json.RawMessage(output)}}
+		e.executor = fake
+		profile, revision, err := resource.NewAccessProfile(1, "ssh", "", resource.AccessProfileSpec{Connector: resource.ConnectorSSH,
+			Username: "deploy", Authentication: resource.AuthenticationPassword, Enabled: true,
+			Credential: resource.SecretReference{ID: "secret-1", Version: 1}}, 1, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.stores.ResourceProfiles.CreateAccessProfile(e.ctx, profile, revision); err != nil {
+			t.Fatal(err)
+		}
+		e.profile = profile
+		host := e.host("ssh-host", "")
+		id := e.submitObserve(profile.ID, revision.Revision, host)
+		e.start()
+		got := target(e.waitTerminal(id), host)
+		if got.State != resource.TargetSucceeded || got.Result.Output != output {
+			t.Fatalf("target %+v %+v", got, got.Result)
+		}
+		e.stop()
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		if len(fake.requests) != 1 || !fake.requests[0].Privileged || fake.requests[0].Launch.Task != agentv1.TaskConfigObserve ||
+			string(fake.requests[0].Launch.Input) != configInput() {
+			t.Fatalf("requests %+v", fake.requests)
+		}
+	})
+	t.Run("agent", func(t *testing.T) {
+		t.Parallel()
+		e := newCapabilityEnv(t)
+		web := e.host("web", "agent-web")
+		e.start()
+		id := e.submitObserve(e.profile.ID, e.revision.Revision, web)
+		request := e.waitRequests(1)[0]
+		// The gateway marks it privileged (internal/agentgateway).
+		if request.Capability != agentv1.TaskConfigObserve || string(request.Input) != configInput() {
+			t.Fatalf("command %+v", request)
+		}
+		if err := e.result(request, agentv1.StatusRejected, agentv1.CodePrivilegedExecutorMissing, ""); err != nil {
+			t.Fatal(err)
+		}
+		if got := target(e.waitTerminal(id), web); errorClass(got) != "privileged_executor_missing" {
+			t.Fatalf("target %+v", got)
+		}
+		if state, _ := e.rootExecutor(web); state != resource.RootExecutorMissing {
+			t.Fatalf("record %q", state)
+		}
+	})
 }

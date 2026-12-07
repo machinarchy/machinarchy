@@ -64,8 +64,13 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	ended := func(state resource.TargetState, class string) (resource.TargetState, *resource.TargetResult, bool) {
 		return state, &resource.TargetResult{ErrorClass: class}, sent
 	}
-	if !op.Spec.Task.EmptyInput() {
+	definition, err := op.Spec.Task.Definition()
+	if err != nil || (!definition.ConfigItems && !op.Spec.Task.EmptyInput()) {
 		return ended(resource.TargetFailed, "invalid_input")
+	}
+	input := json.RawMessage(`{}`)
+	if definition.ConfigItems {
+		input = op.Spec.Task.Input
 	}
 	// Nothing of the task has been sent yet.
 	notSent := func(err error) (resource.TargetState, *resource.TargetResult, bool) {
@@ -95,7 +100,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	sent = true
 	reply, err := a.deps.Executor.Exec(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
 		OperationID: string(op.ID), TargetID: string(hostID), Attempt: max(d.Attempt, 1), Action: agentv1.ExecActionLaunch, Privileged: true,
-		Launch: &agentv1.ExecLaunch{Task: op.Spec.Task.Name, Input: json.RawMessage(`{}`), TimeoutSeconds: op.Spec.Task.TimeoutSeconds}})
+		Launch: &agentv1.ExecLaunch{Task: op.Spec.Task.Name, Input: input, TimeoutSeconds: op.Spec.Task.TimeoutSeconds}})
 	if ctx.Err() != nil {
 		return "", nil, true
 	}

@@ -93,7 +93,7 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	}
 	checksums := ""
 	for _, arch := range []string{"amd64", "arm64"} {
-		name := "machinarchy-agent_v0.4.0_linux_" + arch
+		name := "machinarchy-agent_v0.6.0_linux_" + arch
 		secretFile(t, executors, name, string(data))
 		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name)
 	}
@@ -245,6 +245,8 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 		h.sh(t, "echo executor.probe >>/etc/machinarchy/executor/allow")
 	}
 	expect("executor.probe", "Succeeded", "")
+	both := runCapability(t, client, "executor.probe", sshID, agentID)
+	testConfigTasks(t, client, env, both.ID, sshID, agentID, overSSH, overAgent)
 	for _, h := range []rootExecutorHost{overSSH, overAgent} {
 		if got := h.sh(t, "stat -c '%U %a' /var/lib/machinarchy-executor/probe"); !strings.HasPrefix(got, "root ") {
 			t.Fatalf("probe file: %s", got)

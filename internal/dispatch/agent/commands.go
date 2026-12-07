@@ -53,7 +53,7 @@ func (a *Adapter) Enqueue(ctx context.Context, op *resource.Operation, hostID re
 	if err != nil {
 		return fmt.Errorf("read host agent binding: %w", err)
 	}
-	if op.Spec.Task.Privileged() && !forwardsPrivileged(agent.AgentVersion) {
+	if op.Spec.Task.Privileged() && !forwardsPrivileged(op.Spec.Task.Name, agent.AgentVersion) {
 		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: errorClassAgentTooOld})
 		return nil
 	}

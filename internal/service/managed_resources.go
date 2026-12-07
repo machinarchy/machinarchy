@@ -362,6 +362,9 @@ func (s *ManagedResourceService) newOperation(ctx context.Context, principal dom
 	if err != nil {
 		return nil, err
 	}
+	if definition.Internal {
+		return nil, errInternalTask(task.Name)
+	}
 	// A bad command is reported as such, before the policy refuses it.
 	if definition.ExecutionPolicy {
 		if err = domain.ValidateArgv(task.Argv()); err != nil {
@@ -398,6 +401,12 @@ func (s *ManagedResourceService) newOperation(ctx context.Context, principal dom
 		}
 	}
 	return operation, nil
+}
+
+// errInternalTask refuses a submitted or scheduled task that only the
+// controller creates.
+func errInternalTask(name string) error {
+	return fmt.Errorf("%w: %s cannot be submitted", resource.ErrInvalidResource, name)
 }
 
 // operationTargets snapshots the hosts and their current Access Profile
