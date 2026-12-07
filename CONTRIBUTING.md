@@ -2,7 +2,7 @@
 
 ## Before changing code
 
-Read [the architecture notes](docs/architecture.md) and inspect the existing interfaces and migrations before adding dependencies or widening a package API. Keep HTTP concerns in `internal/transport/http`, use cases in `internal/service`, domain contracts in `internal/domain`, and infrastructure adapters in their existing packages.
+Read [the architecture notes](docs/architecture.md) and inspect the existing interfaces and migrations before adding dependencies or widening a package API. The [code map](internal/README.md) says what each `internal/` folder is for. Keep HTTP concerns in `internal/transport/http`, use cases in `internal/service`, domain contracts in `internal/domain`, and infrastructure adapters in their existing packages.
 
 ## Change workflow
 

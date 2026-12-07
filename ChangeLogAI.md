@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — Code map for `internal/` (Phase 63.1)
+
+- **Added:** `internal/README.md`: one row per top-level folder (what it is, what to go there for) and the tested dependency rules; linked from `README.md` and `CONTRIBUTING.md`. A new test in `internal/architecture_test.go` fails when a folder has no row.
+- **Limitations:** the test checks that a row exists, not that its text is still true, and does not report rows for removed folders.
+- **Checks run:** with `GOWORK=off`: `make fmt lint`, `go vet ./internal/`, `go test ./internal/ ./internal/agentgateway/ ./internal/cli/`; the new test was seen to fail with a row removed; relative links in the three Markdown files resolve. The full suite was not run.
+
 ## 2026-12-08 — Configuration tasks run over SSH and the agent (Phase 49.1, ADR-076, ADR-078, ADR-081)
 
 - **Changed:** pinned executor is agent v0.6.0 and the protocol module `v0.1.6`. The checksums are the release asset digests GitHub reports.

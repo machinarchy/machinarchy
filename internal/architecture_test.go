@@ -4,6 +4,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -148,6 +149,29 @@ func TestControllersImportNoAdapterOrTransport(t *testing.T) {
 			if to, ok := strings.CutPrefix(imported, modulePrefix); ok && !controllerMayImport(to) {
 				t.Errorf("%s imports internal/%s: controllers do no remote I/O", file, to)
 			}
+		}
+	}
+}
+
+// TestCodeMapListsEveryFolder keeps README.md complete: one table row per
+// top-level folder.
+func TestCodeMapListsEveryFolder(t *testing.T) {
+	codeMap, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || strings.HasPrefix(name, ".") {
+			continue
+		}
+		row := "\n| [`" + name + "/`](" + name + "/) |"
+		if !strings.Contains(string(codeMap), row) {
+			t.Errorf("internal/README.md has no row for %q", name)
 		}
 	}
 }
