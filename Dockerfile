@@ -35,7 +35,7 @@ ENV BUILDINFO=github.com/machinarchy/machinarchy/internal/buildinfo
 
 # The pinned executor builds uploaded to SSH hosts (ADR-075 §2): exactly the
 # files of the agent release named in checksums.txt, refused on any mismatch.
-FROM --platform=$BUILDPLATFORM golang@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS executors
+FROM --platform=$BUILDPLATFORM golang@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS executors
 WORKDIR /executors
 COPY internal/hostaccess/executor/checksums.txt /tmp/checksums.txt
 RUN while read -r _ name; do \
