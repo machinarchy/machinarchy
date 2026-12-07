@@ -27,7 +27,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 )
 
-const version = "v0.3.0"
+const version = "v0.4.0"
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {

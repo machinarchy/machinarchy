@@ -449,7 +449,8 @@ machinarchy run --on tier=web --do service.status service=nginx.service
 ```
 
 It needs the same permission as a run, every target must be on an `agent`
-profile (and a run's targets on an `ssh` profile), and the capability input
+profile (and a run's targets on an `ssh` profile; `system.facts` and
+[`executor.probe`](#privileged-tasks) run on both), and the capability input
 is hidden from readers like a run's argv. Each target gets one durable
 command, delivered as described in [command delivery](#command-delivery). Results are stored before
 the agent's result is acknowledged, so a controller restart in the middle of
@@ -872,6 +873,47 @@ The server loads the builds from `MACHINARCHY_EXECUTOR_DIR`, set in the image.
 A missing build or one that differs from the pinned checksum stops the process
 at startup. Empty (the default of a binary built from source) means SSH command
 and facts runs fail with `executor_unavailable`.
+
+### Privileged tasks
+
+A privileged task runs only in the host's **root executor service** (ADR-075 §4,
+agent 0.4.0): systemd Linux amd64 or arm64. The controller marks the task in its
+signed request; the resident agent, or the uploaded executor over SSH, forwards
+it to `/run/machinarchy/executor.sock` and never runs it itself. Which tasks are
+privileged is fixed by task name. Today there is one: `executor.probe`, which
+writes the command ID to `/var/lib/machinarchy-executor/probe` as root and
+returns the service's version. Use it to check an installation:
+
+```sh
+machinarchy run --on tier=web --do executor.probe
+```
+
+It needs the same permission and approval as any task that changes a host. It
+is sent once and never retried.
+
+**Install**, once per host, as root:
+- agent hosts: the agent's `install.sh --privileged --host-id ID` (see the agent
+  repository's systemd guide); it adds the agent's user to `machinarchy-exec`;
+- SSH hosts: the same files from your own tooling, and add the login user to
+  `machinarchy-exec`. Installing from Machinarchy (`hosts prepare`) is planned,
+  not available.
+
+`ID` is the host's ID in the controller. The service trusts the keys in
+`/etc/machinarchy/executor/trusted-keys`; update it when the
+[signing key is rotated](#rotating-the-controller-signing-key), or privileged
+tasks fail with `bad_signature`.
+
+**Allow list.** `/etc/machinarchy/executor/allow` holds one task name per line
+and is empty after installation: the service runs nothing until the host owner
+adds a name. Add only what the host needs. `executor.probe` is harmless;
+`exec.run` allows any command as root and the controller does not submit it as
+privileged; leave `executor.upgrade` off unless the root executor may be
+replaced remotely.
+
+**Host condition.** `RootExecutor` shows what the last privileged task found
+(present with its version, missing or denied). Host checks send nothing
+privileged, so a host no privileged task has run on has no such condition, and
+the condition is not updated by installing or removing the service.
 
 **How a command runs.** The controller sends one signed request on the
 session's stdin; no argument you typed is on the SSH command line. The program

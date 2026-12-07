@@ -1,0 +1,300 @@
+package e2e
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// rootExecutorHost is one systemd container with sshd and the agent's files.
+type rootExecutorHost struct{ id string }
+
+func docker(t *testing.T, arguments ...string) string {
+	t.Helper()
+	output, err := exec.Command("docker", arguments...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker %s: %v\n%s", strings.Join(arguments, " "), err, output)
+	}
+	return strings.TrimSpace(string(output))
+}
+
+func (h rootExecutorHost) sh(t *testing.T, script string) string {
+	t.Helper()
+	return docker(t, "exec", h.id, "sh", "-ec", script)
+}
+
+func startRootExecutorHost(t *testing.T, image string) rootExecutorHost {
+	t.Helper()
+	// systemd as PID 1 needs a privileged container.
+	h := rootExecutorHost{docker(t, "run", "-d", "--privileged", "--tmpfs", "/run", "--tmpfs", "/run/lock",
+		"--add-host", "host.docker.internal:host-gateway", "-p", "127.0.0.1::22", image)}
+	t.Cleanup(func() { docker(t, "rm", "-f", "-v", h.id) })
+	waitFor(t, 60*time.Second, "systemd in the container", func() bool {
+		return exec.Command("docker", "exec", h.id, "systemctl", "is-active", "--quiet", "multi-user.target").Run() == nil
+	})
+	return h
+}
+
+// install puts the root executor on the host with the agent's own installer.
+func (h rootExecutorHost) install(t *testing.T, hostID, controllerKey string) {
+	t.Helper()
+	h.sh(t, fmt.Sprintf("/opt/agent/scripts/install-systemd.sh --binary /opt/agent/machinarchy-agent --privileged --host-id %s --controller-key %s",
+		hostID, controllerKey))
+}
+
+// ADR-075 §4 against real systemd services: a privileged task writes a
+// root-owned file on an SSH host and on an agent host, and each refusal has its
+// reason. It runs privileged containers, so it is off unless asked for with
+// MACHINARCHY_E2E_ROOT_EXECUTOR=1. Tried on Docker Desktop for macOS only.
+func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
+	if os.Getenv("MACHINARCHY_E2E_ROOT_EXECUTOR") != "1" {
+		t.Skip("set MACHINARCHY_E2E_ROOT_EXECUTOR=1 to run the systemd containers")
+	}
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	agentDir := agentSource(t)
+	work := t.TempDir()
+	if err := os.Chmod(work, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	// The Linux agent, in the image and as the executor the server pins.
+	contextDir := filepath.Join(work, "image")
+	if err := os.CopyFS(filepath.Join(contextDir, "scripts"), os.DirFS(filepath.Join(agentDir, "scripts"))); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(contextDir, "deployments", "systemd"), os.DirFS(filepath.Join(agentDir, "deployments", "systemd"))); err != nil {
+		t.Fatal(err)
+	}
+	agentBinary := filepath.Join(contextDir, "machinarchy-agent")
+	build := exec.Command("go", "build", "-o", agentBinary, "./cmd/machinarchy-agent")
+	build.Dir, build.Env = agentDir, append(os.Environ(), "CGO_ENABLED=0", "GOOS=linux", "GOARCH="+runtime.GOARCH)
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build the Linux agent: %v\n%s", err, output)
+	}
+	data, err := os.ReadFile(agentBinary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executors := filepath.Join(work, "executors")
+	if err := os.Mkdir(executors, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	checksums := ""
+	for _, arch := range []string{"amd64", "arm64"} {
+		name := "machinarchy-agent_v0.4.0_linux_" + arch
+		secretFile(t, executors, name, string(data))
+		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name)
+	}
+	overlay, err := json.Marshal(map[string]any{"Replace": map[string]string{
+		filepath.Join(root, "internal", "hostaccess", "executor", "checksums.txt"): secretFile(t, work, "checksums.txt", checksums)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	monolith := filepath.Join(work, "machinarchy-monolith")
+	if err := goBuild(root, "build", "-overlay="+secretFile(t, work, "overlay.json", string(overlay)), "-o", monolith, "./cmd/monolith"); err != nil {
+		t.Fatal(err)
+	}
+	const image = "machinarchy-root-executor-test:local"
+	docker(t, "build", "-q", "-t", image, "-f", filepath.Join(root, "deployments", "testing", "root-executor.Dockerfile"), contextDir)
+	overSSH, overAgent := startRootExecutorHost(t, image), startRootExecutorHost(t, image)
+
+	sshAddr := strings.Split(docker(t, "port", overSSH.id, "22/tcp"), "\n")[0]
+	_, sshPort, err := net.SplitHostPort(sshAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	password := randomText(t, 16)
+	overSSH.sh(t, "useradd -m deploy && echo 'deploy:"+password+"' | chpasswd")
+	// The client may negotiate any of the host's key types.
+	fingerprints := strings.Fields(overSSH.sh(t, "for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $key; done | cut -d' ' -f2"))
+
+	port, grpcPort := freePort(t), freePort(t)
+	// Docker Desktop reaches the host's loopback; a Linux engine does not.
+	grpcHost := "127.0.0.1"
+	if runtime.GOOS == "linux" {
+		grpcHost = "0.0.0.0"
+	}
+	env := append([]string{
+		"MACHINARCHY_ENVIRONMENT=development",
+		fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
+		fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=%s:%d", grpcHost, grpcPort),
+		"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
+		"MACHINARCHY_OPERATOR_TOKEN=" + randomText(t, 24),
+		"MACHINARCHY_ENCRYPTION_SECRET=" + randomText(t, 24),
+		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-admin-password",
+		"MACHINARCHY_EXECUTOR_DIR=" + executors,
+		"MACHINARCHY_SSH_ALLOW_LOOPBACK=true",
+		"MACHINARCHY_SSH_ALLOWED_PORTS=" + sshPort,
+	}, databaseEnv(t, work)...)
+	process := start(t, monolith, env, filepath.Join(work, "server.log"))
+	defer func() {
+		if t.Failed() {
+			process.dump(t)
+		}
+	}()
+	client := &api{base: fmt.Sprintf("http://127.0.0.1:%d", port)}
+	waitFor(t, 30*time.Second, "machinarchy readiness", func() bool {
+		var ready map[string]any
+		return client.do(t, http.MethodGet, "/healthz/ready", nil, &ready) == http.StatusOK
+	})
+	var login struct {
+		Token string `json:"token"`
+	}
+	if status := client.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "admin", "password": "e2e-admin-password"}, &login); status != http.StatusOK {
+		t.Fatalf("login status %d", status)
+	}
+	client.token = login.Token
+	var key struct {
+		PublicKey string `json:"publicKey"`
+	}
+	if status := client.do(t, http.MethodGet, "/api/v1/agents/controller-key", nil, &key); status != http.StatusOK {
+		t.Fatalf("controller key: %d", status)
+	}
+
+	var secret struct {
+		ID             string `json:"id"`
+		CurrentVersion uint64 `json:"currentVersion"`
+	}
+	if status := client.do(t, http.MethodPost, "/api/v1/secrets", map[string]any{"name": "ssh", "purpose": "ssh-credential", "value": password}, &secret); status != http.StatusCreated {
+		t.Fatalf("create secret: %d", status)
+	}
+	var profile struct {
+		ID string `json:"id"`
+	}
+	if status := client.do(t, http.MethodPost, "/api/v1/managed/access-profiles", map[string]any{"name": "ssh", "spec": map[string]any{
+		"connectorKind": "ssh", "username": "deploy", "authenticationMethod": "password", "enabled": true,
+		"credential": map[string]any{"id": secret.ID, "version": secret.CurrentVersion}}}, &profile); status != http.StatusCreated {
+		t.Fatalf("create SSH Access Profile: %d", status)
+	}
+	var created struct {
+		Metadata struct {
+			ID string `json:"id"`
+		} `json:"metadata"`
+	}
+	if status := client.do(t, http.MethodPost, "/api/v1/managed/hosts", map[string]any{"name": "over-ssh", "spec": map[string]any{
+		"accessProfileId": profile.ID, "accessTarget": map[string]any{"endpoint": sshAddr, "trust": fingerprints}}}, &created); status != http.StatusCreated {
+		t.Fatalf("create SSH host: %d", status)
+	}
+	sshID := created.Metadata.ID
+	agentID := agentHost(t, client, agentProfile(t, client), "over-agent")
+
+	// expect runs a task on both hosts and requires the same outcome of each.
+	expect := func(task, state, class string) {
+		t.Helper()
+		op := runCapability(t, client, task, sshID, agentID)
+		for name, id := range map[string]string{"SSH": sshID, "agent": agentID} {
+			gotState, output, gotClass := op.target(id)
+			if gotState != state || gotClass != class {
+				t.Fatalf("%s on the %s host: %s %s %q, want %s %s", task, name, gotState, gotClass, output, state, class)
+			}
+		}
+	}
+
+	// The agent host: the agent and the root executor, then enrolment.
+	overAgent.install(t, agentID, key.PublicKey)
+	hostname := overAgent.sh(t, "hostname")
+	overAgent.sh(t, fmt.Sprintf(`printf '%%s\n' MACHINARCHY_ENVIRONMENT=development MACHINARCHY_AGENT_SERVER_URL=http://host.docker.internal:%d \
+		MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=%s MACHINARCHY_AGENT_ENROLLMENT_TOKEN=%s >/etc/machinarchy-agent/agent.env
+		systemctl enable --now machinarchy-agent`, grpcPort, key.PublicKey, hostToken(t, client, agentID, hostname)))
+	waitFor(t, 30*time.Second, "agent enrolment", func() bool {
+		var agents agentList
+		return client.do(t, http.MethodGet, "/api/v1/agents", nil, &agents) == http.StatusOK && len(agents.Items) == 1 && agents.Items[0].Connected
+	})
+	if got := overAgent.sh(t, "systemctl show machinarchy-agent -p NoNewPrivileges --value"); got != "yes" {
+		t.Fatalf("the installed agent unit has NoNewPrivileges=%s", got)
+	}
+
+	// A host without the service, here the SSH host before installing.
+	op := runCapability(t, client, "executor.probe", sshID)
+	if state, _, class := op.target(sshID); state != "Failed" || class != "privileged_executor_missing" {
+		t.Fatalf("no service: %s %s", state, class)
+	}
+	// Installed, but the login user is not in the group.
+	overSSH.install(t, sshID, key.PublicKey)
+	op = runCapability(t, client, "executor.probe", sshID)
+	if state, _, class := op.target(sshID); state != "Failed" || class != "privileged_executor_denied" {
+		t.Fatalf("outside the group: %s %s", state, class)
+	}
+	overSSH.sh(t, "usermod -aG machinarchy-exec deploy")
+
+	// The empty allow list is the host's veto; nothing was written.
+	expect("executor.probe", "Failed", "task_not_allowed_on_host")
+	for _, h := range []rootExecutorHost{overSSH, overAgent} {
+		h.sh(t, "test ! -e /var/lib/machinarchy-executor/probe")
+		h.sh(t, "echo executor.probe >>/etc/machinarchy/executor/allow")
+	}
+	expect("executor.probe", "Succeeded", "")
+	for _, h := range []rootExecutorHost{overSSH, overAgent} {
+		if got := h.sh(t, "stat -c '%U %a' /var/lib/machinarchy-executor/probe"); !strings.HasPrefix(got, "root ") {
+			t.Fatalf("probe file: %s", got)
+		}
+	}
+
+	// An unprivileged task never reaches the socket.
+	instances := func(h rootExecutorHost) string {
+		return h.sh(t, "systemctl show machinarchy-executor.socket -p NAccepted --value")
+	}
+	before := []string{instances(overSSH), instances(overAgent)}
+	for _, count := range before {
+		if count == "" || count == "0" {
+			t.Fatalf("accepted connections are not counted: %q", before)
+		}
+	}
+	// Both Hosts report the service and its version.
+	for _, id := range []string{sshID, agentID} {
+		waitFor(t, 30*time.Second, "the RootExecutor condition of "+id, func() bool {
+			var host struct {
+				Status struct {
+					Conditions []struct{ Type, Status, Reason, Message string } `json:"conditions"`
+				} `json:"status"`
+			}
+			if client.do(t, http.MethodGet, "/api/v1/managed/hosts/"+id, nil, &host) != http.StatusOK {
+				return false
+			}
+			for _, c := range host.Status.Conditions {
+				if c.Type == "RootExecutor" {
+					return c.Status == "True" && c.Reason == "RootExecutorPresent" && strings.HasPrefix(c.Message, "root executor ")
+				}
+			}
+			return false
+		})
+	}
+	expect("system.facts", "Succeeded", "")
+	if after := []string{instances(overSSH), instances(overAgent)}; after[0] != before[0] || after[1] != before[1] {
+		t.Fatalf("system.facts reached the root executor: %v -> %v", before, after)
+	}
+
+	// The agent outside the group is refused like the SSH login before.
+	overAgent.sh(t, "gpasswd -d machagent machinarchy-exec && systemctl restart machinarchy-agent")
+	op = runCapability(t, client, "executor.probe", agentID)
+	if state, _, class := op.target(agentID); state != "Failed" || class != "privileged_executor_denied" {
+		t.Fatalf("agent outside the group: %s %s", state, class)
+	}
+	overAgent.sh(t, "usermod -aG machinarchy-exec machagent && systemctl restart machinarchy-agent")
+
+	// A signature the host does not trust, and a request for another host.
+	other := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	for _, h := range []rootExecutorHost{overSSH, overAgent} {
+		h.sh(t, "rm /var/lib/machinarchy-executor/probe; cp -p /etc/machinarchy/executor/trusted-keys /root/trusted-keys; echo "+other+" >/etc/machinarchy/executor/trusted-keys")
+	}
+	expect("executor.probe", "Failed", "bad_signature")
+	for _, h := range []rootExecutorHost{overSSH, overAgent} {
+		h.sh(t, "cp -p /root/trusted-keys /etc/machinarchy/executor/trusted-keys; echo another-host >/etc/machinarchy/executor/host-id")
+	}
+	expect("executor.probe", "Failed", "wrong_target")
+	for _, h := range []rootExecutorHost{overSSH, overAgent} {
+		h.sh(t, "test ! -e /var/lib/machinarchy-executor/probe")
+	}
+}

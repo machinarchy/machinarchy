@@ -47,6 +47,8 @@ type installation struct {
 	broker  func(t *testing.T) broker.Broker // nil: the database engine
 	stores  *store.Stores                    // used by the test itself
 	agents  int
+	// task is what request dispatches; service.status when unset.
+	task *resource.TaskSpec
 }
 
 type replica struct {
@@ -307,7 +309,7 @@ func (i *installation) request(r *replica, enrol func(hostID string) string) (st
 	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
 		Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 			DisplayName: host.Metadata.Name, AccessProfileID: profile.ID, AccessProfileRevision: revision.Revision}},
-		Task: resource.TaskSpec{Name: "service.status", Input: json.RawMessage(`{"service":"nginx.service"}`), TimeoutSeconds: 30}}, now)
+		Task: i.requestTask()}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,6 +330,38 @@ func (i *installation) request(r *replica, enrol func(hostID string) string) (st
 		t.Fatal(err)
 	}
 	return string(host.Metadata.ID), command
+}
+
+func (i *installation) requestTask() resource.TaskSpec {
+	if i.task != nil {
+		return *i.task
+	}
+	return resource.TaskSpec{Name: "service.status", Input: json.RawMessage(`{"service":"nginx.service"}`), TimeoutSeconds: 30}
+}
+
+// Only a privileged task is signed as privileged, with the Host it is for
+// (ADR-075 §4).
+func TestCommandsAreMarkedPrivilegedByTheTaskTable(t *testing.T) {
+	for name, task := range map[string]resource.TaskSpec{
+		"privileged":   {Name: agentv1.TaskExecutorProbe, Input: json.RawMessage(`{}`), TimeoutSeconds: 30},
+		"unprivileged": {Name: "service.status", Input: json.RawMessage(`{"privileged":true}`), TimeoutSeconds: 30},
+	} {
+		t.Run(name, func(t *testing.T) {
+			i := sqliteInstallation(t, delivery.Database)
+			i.task = &task
+			r := i.start(options{})
+			var agentID string
+			hostID, command := i.request(r, func(hostID string) string {
+				agentID = i.register(r, i.hostToken(r, hostID))
+				return agentID
+			})
+			got := expect(t, r, agentID, command.CommandID).command
+			want := name == "privileged"
+			if got.Privileged != want || (got.HostID != "") != want || (want && got.HostID != hostID) {
+				t.Fatalf("command privileged=%v host=%q", got.Privileged, got.HostID)
+			}
+		})
+	}
 }
 
 func (i *installation) hostToken(r *replica, hostID string) string {

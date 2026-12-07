@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-07 — Privileged tasks reach the root executor service (Phase 46.2, ADR-075 §4)
+
+- **Added:** the `executor.probe` task, marked privileged in the task table, runs only in a host's root executor service over both transports. SSH sends a privileged signed request; the gateway signs privileged agent commands with the host ID. Agents older than 0.4.0 get nothing (`agent_version_unsupported`). `executor.` is now a reserved task prefix.
+- **Added:** typed target failures (`privileged_executor_missing`, `privileged_executor_denied`, `task_not_allowed_on_host`), the `RootExecutor` Host condition, and migration `000018_host_root_executors` for both dialects (upgraded in place from 000017).
+- **Changed:** the agent protocol is `v0.1.4` and the pinned executor `v0.4.0`.
+- **Docs:** trust model in `docs/SECURITY.md`; install and allow-list guidance in `docs/operations.md`; runbook errors and reasons; ADR-075 notes.
+- **Limitations:** `hosts prepare` (46.3), `executor.upgrade` and privileged `exec.run` are not offered. The condition changes only when a privileged task runs.
+- **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln smoke` pass (race run included `test/e2e`); `make test-postgres` passes on PostgreSQL 15 (on 16 the restore exercise fails because the local `pg_dump` is 15). `MACHINARCHY_E2E_ROOT_EXECUTOR=1` systemd container test passes on Docker Desktop (amd64): probe over SSH and agent, and the missing, denied, not-allowed, bad-signature and wrong-target refusals. Replayed and expired requests are covered here only as result mapping, not against the real service. `make gosec` (5 findings) and `make shellcheck` (SC1128) fail as before. **`make test-ha` fails as committed:** two API replicas race to seed the runtime configuration (`runtime_config_revisions_pkey`), also at d18e777 before this change. It passes for all three delivery engines on a scratch copy with a temporary retry of that seeding, which is not committed.
+
 ## 2026-12-05 — Schema changes are numbered migrations again (ADR-055)
 
 - **Changed (owner decision):** baseline 000017 is frozen; later schema changes add `000018_*.up.sql` and up for both dialects instead of editing the baseline. Databases at 17 or later upgrade in place; earlier ones are still refused.

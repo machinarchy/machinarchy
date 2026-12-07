@@ -187,6 +187,8 @@ var contractTests = []struct {
 	{"agent delivery replicas", testDeliveryReplicas},
 	{"host facts", testHostFacts},
 	{"host executor", testHostExecutor},
+	{"host root executor", testHostRootExecutor},
+	{"upgrade from the baseline", testUpgradeFromBaseline},
 	{"host facts history", testHostFactsHistory},
 	{"hosts due for facts", testHostsDueForFacts},
 	{"host recheck request", testHostRecheck},

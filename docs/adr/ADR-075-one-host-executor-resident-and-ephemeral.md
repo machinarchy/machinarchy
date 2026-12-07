@@ -112,5 +112,12 @@ R6 in stage R, after R4 (ADR-074). It needs agent-repository work first: `exec -
 - §1: argv no longer passes through a shell. The dispatcher sends fixed commands; the request, with the argv, travels on stdin.
 - §5: `runner.sh` is removed. Unlike agent ADR-0006 §6, the controller does not keep it to follow runs the runner launched: baseline schema 16 already requires a new database, so there are none to follow.
 - §3: replies are bounded and framed but unsigned.
-- §4 (privileged executor) is not implemented.
+- §4 (privileged executor) is not implemented. *(As of 44.3; see below.)*
+
+## Implementation notes (2026-12-07, roadmap 46.2)
+
+- Agent 0.4.0 provides the root service (agent ADR-0007). The controller marks `executor.probe`, the only privileged task it offers, and routes it over both transports. `executor.upgrade` and privileged `exec.run` have no submit path: names under `executor.` are reserved like those of ADR-081 §2.
+- A third refusal, `privileged_executor_denied`, exists besides the two of §4.2.
+- The Host's `RootExecutor` condition comes from the outcomes of privileged tasks, not from a check of its own: probes send nothing privileged. It is stored in `managed_host_root_executors` (migration 000018).
+- §4.4 `hosts prepare` is not implemented.
 

@@ -159,6 +159,33 @@ It guards against accidental disclosure only. Limits:
 
 `system.packages` (ADR-070) is read-only, so the run approval target count does not hold it. The inventory is the host's claim: at most 200 KiB and 5000 packages are accepted, names and versions are bounded, control characters refused, and a rejected report is neither stored nor logged. It is a detailed picture of a host (it shows which versions are installed, so what may be vulnerable) and is read with the permission that reads the host. The same list, cut to the run output bound, is also part of the run's output.
 
+## Privileged tasks
+
+**Trust model (ADR-075 §4).** On a host with the root executor service, **the
+controller's signing key is root for every task the host allows**. Whoever holds
+that key, or controls the controller, can run those tasks as root on every such
+host; with `exec.run` in an allow list that is any command. Protect the key and
+the controller accordingly.
+
+- The host's allow list is a local veto the controller cannot override. It is
+  empty after installation.
+- The service verifies each request with its own root-owned key and host-ID
+  files, never with anything the caller sends, and refuses expired, replayed and
+  wrongly addressed requests. Whoever controls the agent's user or an SSH login
+  in `machinarchy-exec` can submit requests, delay them and read what they carry,
+  but cannot forge, replay or redirect them.
+- The controller marks a task privileged by its name only; input cannot raise
+  it. A privileged request never runs unprivileged: an older executor refuses it,
+  and an older agent is not sent it.
+- The agent unit keeps `NoNewPrivileges=true`; no `sudo` or setuid program is
+  involved.
+- **Logging in over SSH as root is weaker.** The uploaded executor then runs
+  ordinary tasks as root with no host-side key or allow list, so the account's
+  credential and the controller are trusted completely. Prefer an unprivileged
+  login plus the service.
+- Replies are the host's claim, as for other tasks. The `RootExecutor` condition
+  is derived from them.
+
 ## SSH fact collection
 
 `system.facts` on an SSH host runs through the same executor and provider as on an agent host and works with execution disabled (ADR-057, amendment). It takes no argument or input, so a caller chooses only the hosts, never what runs. **It writes to the host:** a missing executor build is uploaded into the account's state directory, and the executor records a ledger entry and a log line (owner decision, 2026-12-04). Submitting it needs `runs:execute`; with `MACHINARCHY_FACTS_REFRESH_SSH` the Control Manager also submits it for every SSH host. Network policy, host keys and the credential authorizer apply as above. The reply is the host's claim: it is bounded, strictly decoded and validated, and rejected replies are neither stored nor logged. It also reads `/etc/machinarchy/facts.d/*.facts` as data (ADR-070), only from a root-owned directory and regular files not writable by group or others. Custom facts are visible to everyone who can read the host and must not hold secrets. Residual risk: a host can misreport its facts and so join or leave a `facts.` selection.

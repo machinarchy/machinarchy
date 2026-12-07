@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -20,6 +21,11 @@ type Dependencies struct {
 	// ResultGrace is added to a command's lifetime and timeout before a
 	// target without a result becomes Lost (default 2 minutes).
 	ResultGrace time.Duration
+	// HostRechecker, when set, is asked to reconcile a Host whose
+	// RootExecutor record changed.
+	HostRechecker interface {
+		RequestHostRecheck(ctx context.Context, workspaceID int, id resource.ID, reason string) error
+	}
 }
 
 // Adapter runs committed agent targets.

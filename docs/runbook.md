@@ -93,6 +93,23 @@ was started unless stated.
 | `facts_collection_failed` | The executor ran but could not collect facts |
 | `remote_execution_failed` | A command run: the connection or executor failed. The command may or may not have run |
 
+## Privileged task errors
+
+Target error classes of [privileged tasks](operations.md#privileged-tasks), the
+same on SSH and agent hosts. Nothing was run unless stated.
+
+| Error class | Cause and fix |
+|---|---|
+| `privileged_executor_missing` | The host has no root executor service |
+| `privileged_executor_denied` | The agent or login user is not in `machinarchy-exec` |
+| `task_not_allowed_on_host` | The host's `/etc/machinarchy/executor/allow` does not name the task |
+| `bad_signature` | The service's `trusted-keys` lacks the controller's current key |
+| `wrong_target` | The service's `host-id` is not this host's ID |
+| `expired`, `clock_skew`, `replayed` | The host's clock is wrong, or the request was seen before |
+| `agent_version_unsupported` | The agent is older than 0.4.0; upgrade it |
+| `execution_failed` | The service ran the task and it failed (the state of the host is whatever the task left) |
+| `outcome_unknown` | No reply: the task may or may not have run. Check the host before repeating it |
+
 ## A target is TimedOut or Failed
 
 `GET /api/v1/managed/operations/{id}` (operator or owner) shows each target:
@@ -159,6 +176,9 @@ fingerprints in the message.
 | `ExecutorStateDirectoryNoExec`, `ExecutorStateDirectoryUnusable` | `Executor` condition: the state directory is mounted `noexec`, or is not an owner-only directory the login user can create (a symlink or sticky directory is refused) | set the profile's `execution.stateRoot` to a usable path, or fix the directory |
 | `ExecutorToolMissing` | `Executor` condition: `sha256sum`, `gzip` or `mktemp` is missing | install them |
 | `ExecutorProtocolUnsupported` | `Executor` condition: the installed executor speaks a protocol this controller does not | run matching controller and image versions |
+| `RootExecutorPresent` | `RootExecutor` condition: the last privileged task reached the [root executor service](operations.md#privileged-tasks) | none |
+| `RootExecutorMissing` | `RootExecutor` condition: the last privileged task found no service on the host | install it, then run `executor.probe` again |
+| `RootExecutorDenied` | `RootExecutor` condition: the agent or login user may not use the service | add it to the `machinarchy-exec` group and restart its session or service |
 | `AccessNotVerified` | initial state before the first check | none; wait for the first reconcile |
 | `Reachable`, `ConfigurationPresent` | the host answered; its configuration is present (`Reachable` and `Configured` conditions) | none |
 | `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |

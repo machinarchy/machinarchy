@@ -53,6 +53,10 @@ func (a *Adapter) Enqueue(ctx context.Context, op *resource.Operation, hostID re
 	if err != nil {
 		return fmt.Errorf("read host agent binding: %w", err)
 	}
+	if op.Spec.Task.Privileged() && !forwardsPrivileged(agent.AgentVersion) {
+		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: errorClassAgentTooOld})
+		return nil
+	}
 	commandID, err := resources.NewAgentCommandID()
 	if err != nil {
 		return err
@@ -207,6 +211,8 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 	if stale {
 		a.sink.Logger.Warn("agent result refused: the host binding was replaced or the agent revoked",
 			"agent_id", result.AgentID, "operation_id", c.OperationID, "host_id", c.HostID)
+	} else if err == nil {
+		a.recordResultRootExecutor(ctx, c, result)
 	}
 	a.sink.WakeOperation(key)
 	return nil

@@ -31,7 +31,7 @@ const (
 
 // reservedTaskPrefixes hold names only the task table may define, so a name
 // under them is never taken for an unknown agent capability.
-var reservedTaskPrefixes = []string{"exec.", "config."}
+var reservedTaskPrefixes = []string{"exec.", "config.", "executor."}
 
 // TaskSpec is what an Operation does on every target.
 type TaskSpec struct {
@@ -64,6 +64,9 @@ type TaskDefinition struct {
 	ExecutionPolicy bool
 	// ReadOnly tasks are not held by the approval target count.
 	ReadOnly bool
+	// Privileged tasks run only in the Host's root executor service
+	// (ADR-075 §4). It is a property of the name, never of the input.
+	Privileged bool
 	// DefaultTimeoutSeconds is used when none is given; 0 requires one.
 	DefaultTimeoutSeconds int
 	MaxTimeoutSeconds     int
@@ -96,6 +99,11 @@ func taskDefinition(name string) (TaskDefinition, error) {
 		return capabilityDefinition(true, ConnectorAgent), nil
 	case agentv1.CapabilityServiceControl:
 		return capabilityDefinition(false, ConnectorAgent), nil
+	case agentv1.TaskExecutorProbe:
+		// Writes a root-owned file, so it counts for approval.
+		definition := capabilityDefinition(false, ConnectorAgent, ConnectorSSH)
+		definition.Privileged = true
+		return definition, nil
 	}
 	if !validTaskName(name) {
 		return TaskDefinition{}, fmt.Errorf("%w: task name must be lowercase words joined by dots, e.g. service.status", ErrInvalidResource)
@@ -118,6 +126,12 @@ func validTaskName(name string) bool {
 		}
 	}
 	return true
+}
+
+// Privileged says the task runs only in the Host's root executor service.
+func (t TaskSpec) Privileged() bool {
+	definition, err := t.Definition()
+	return err == nil && definition.Privileged
 }
 
 // Definition returns the rules of the task.

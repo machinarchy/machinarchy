@@ -411,6 +411,9 @@ func (r *Runtime) newHostReconciler() (*hostaccess.HostReconciler, error) {
 	if records, ok := any(r.stores.ResourceHosts).(resource.HostExecutorRepository); ok {
 		reconcilerOptions = append(reconcilerOptions, hostaccess.WithExecutorRecords(records))
 	}
+	if records, ok := any(r.stores.ResourceHosts).(resource.HostRootExecutorRepository); ok {
+		reconcilerOptions = append(reconcilerOptions, hostaccess.WithRootExecutorRecords(records))
+	}
 	if r.agentGateway != nil {
 		reconcilerOptions = append(reconcilerOptions, hostaccess.WithAgentBindings(r.stores.Agents))
 	}

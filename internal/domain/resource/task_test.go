@@ -11,7 +11,7 @@ import (
 )
 
 func TestTaskTableEntries(t *testing.T) {
-	for _, name := range []string{TaskExecRun, "system.facts", "runtime.info", "service.status", "system.packages", "service.control", "future.thing"} {
+	for _, name := range []string{TaskExecRun, "system.facts", "runtime.info", "service.status", "system.packages", "service.control", "executor.probe", "future.thing"} {
 		d, err := (TaskSpec{Name: name}).Definition()
 		if err != nil || len(d.Connectors) == 0 || d.MaxTimeoutSeconds <= 0 {
 			t.Errorf("%s: %+v, %v", name, d, err)
@@ -19,6 +19,28 @@ func TestTaskTableEntries(t *testing.T) {
 		// Only the program run over SSH is under the execution policy.
 		if isRun := name == TaskExecRun; d.Command != isRun || d.ExecutionPolicy != isRun || d.Concurrency != isRun || d.Retry != isRun {
 			t.Errorf("%s: %+v", name, d)
+		}
+	}
+}
+
+// Privilege is a property of the task name, never of its input, and only the
+// controller's own table grants it (ADR-075 §4).
+func TestPrivilegedTasks(t *testing.T) {
+	for name, want := range map[string]bool{
+		TaskExecRun: false, "system.facts": false, "service.control": false, "future.thing": false, "executor.probe": true,
+	} {
+		task := TaskSpec{Name: name, Input: json.RawMessage(`{"privileged":true}`)}
+		if task.Privileged() != want {
+			t.Errorf("%s: privileged = %v", name, !want)
+		}
+	}
+	probe, err := (TaskSpec{Name: "executor.probe"}).Definition()
+	if err != nil || probe.ReadOnly || probe.Command || probe.Retry || probe.Concurrency {
+		t.Fatalf("executor.probe: %+v, %v", probe, err)
+	}
+	for _, name := range []string{"executor.upgrade", "executor.anything"} {
+		if _, err := (TaskSpec{Name: name}).Definition(); !errors.Is(err, ErrInvalidResource) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

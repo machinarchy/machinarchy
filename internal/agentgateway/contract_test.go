@@ -3,6 +3,7 @@ package agentgateway
 import (
 	"bytes"
 	"crypto/ed25519"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -35,6 +36,16 @@ func TestProtocolGoldenFixtures(t *testing.T) {
 		"command.json": func(raw []byte, controller, _ ed25519.PublicKey) error {
 			var cmd agentv1.Command
 			return agentv1.Open(controller, agentv1.KindCommand, raw, agentv1.MaxCommandMessageBytes, &cmd)
+		},
+		"privileged_command.json": func(raw []byte, controller, _ ed25519.PublicKey) error {
+			var cmd agentv1.Command
+			if err := agentv1.Open(controller, agentv1.KindCommand, raw, agentv1.MaxCommandMessageBytes, &cmd); err != nil {
+				return err
+			}
+			if !cmd.Privileged || cmd.HostID == "" {
+				return errors.New("not a privileged command")
+			}
+			return nil
 		},
 		"register_response.json": func(raw []byte, controller, _ ed25519.PublicKey) error {
 			var response agentv1.RegisterResponse

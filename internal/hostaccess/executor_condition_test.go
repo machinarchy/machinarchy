@@ -40,3 +40,36 @@ func TestExecutorCondition(t *testing.T) {
 		}
 	}
 }
+
+type rootExecutorRecords struct{ record *resource.HostRootExecutor }
+
+func (r rootExecutorRecords) GetHostRootExecutor(context.Context, int, resource.ID) (*resource.HostRootExecutor, error) {
+	if r.record == nil {
+		return nil, resource.ErrHostRootExecutorNotFound
+	}
+	return r.record, nil
+}
+
+func TestRootExecutorCondition(t *testing.T) {
+	host, _ := testHostAndRevision(t, "127.0.0.1:22", "SHA256:x")
+	record := func(state resource.RootExecutorState, generation uint64) *resource.HostRootExecutor {
+		return &resource.HostRootExecutor{State: state, HostGeneration: generation, Version: "v0.4.0", CheckedAt: time.Now()}
+	}
+	for name, tc := range map[string]struct {
+		record *resource.HostRootExecutor
+		status resource.ConditionStatus
+		reason string
+	}{
+		"none":           {},
+		"old generation": {record: record(resource.RootExecutorPresent, host.Metadata.Generation+1)},
+		"present":        {record(resource.RootExecutorPresent, 1), resource.ConditionTrue, "RootExecutorPresent"},
+		"missing":        {record(resource.RootExecutorMissing, 1), resource.ConditionFalse, "RootExecutorMissing"},
+		"denied":         {record(resource.RootExecutorDenied, 1), resource.ConditionFalse, "RootExecutorDenied"},
+	} {
+		reconciler := &HostReconciler{rootExecutors: rootExecutorRecords{tc.record}}
+		condition, ok := reconciler.rootExecutorCondition(context.Background(), host)
+		if ok != (tc.reason != "") || (ok && (condition.Status != tc.status || condition.Reason != tc.reason || condition.Message == "")) {
+			t.Errorf("%s: %+v %v", name, condition, ok)
+		}
+	}
+}

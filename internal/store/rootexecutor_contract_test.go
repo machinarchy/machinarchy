@@ -1,0 +1,90 @@
+package store_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/store"
+)
+
+func testHostRootExecutor(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	repository := f.stores.ResourceHosts.(resource.HostRootExecutorRepository)
+	host, err := resource.NewHost(1, 0, "root-executor", nil, resource.HostSpec{}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	id := host.Metadata.ID
+	if _, err := repository.GetHostRootExecutor(ctx, 1, id); !errors.Is(err, resource.ErrHostRootExecutorNotFound) {
+		t.Fatalf("new Host = %v", err)
+	}
+	record := resource.HostRootExecutor{WorkspaceID: 1, HostID: id, HostGeneration: 1, State: resource.RootExecutorPresent,
+		Version: "v0.4.0", CheckedAt: time.Now().UTC()}
+	save := func(r resource.HostRootExecutor, want bool) {
+		t.Helper()
+		if changed, err := repository.SaveHostRootExecutor(ctx, r); err != nil || changed != want {
+			t.Fatalf("save %+v = %v, %v; want %v", r, changed, err, want)
+		}
+	}
+	save(record, true)
+	save(record, false)
+	unversioned := record
+	unversioned.Version = ""
+	save(unversioned, false)
+	got, err := repository.GetHostRootExecutor(ctx, 1, id)
+	if err != nil || got.Version != "v0.4.0" || got.State != resource.RootExecutorPresent || !got.CheckedAt.Equal(record.CheckedAt) {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
+	unversioned.State = resource.RootExecutorMissing
+	save(unversioned, true)
+	if got, err = repository.GetHostRootExecutor(ctx, 1, id); err != nil || got.Version != "" || got.State != resource.RootExecutorMissing {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
+	if _, err := repository.GetHostRootExecutor(ctx, 2, id); !errors.Is(err, resource.ErrHostRootExecutorNotFound) {
+		t.Fatalf("another workspace = %v", err)
+	}
+	other := record
+	other.WorkspaceID = 2
+	save(other, false)
+	bad := record
+	bad.State = "other"
+	if _, err := repository.SaveHostRootExecutor(ctx, bad); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Fatalf("unknown state = %v", err)
+	}
+}
+
+// A database at the frozen baseline is upgraded in place and keeps its rows
+// (ADR-055).
+func testUpgradeFromBaseline(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	host, err := resource.NewHost(1, 0, "kept-over-upgrade", nil, resource.HostSpec{}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	// Undo everything after the baseline, as a database of release 0.8.0 is.
+	for _, statement := range []string{`DROP TABLE managed_host_root_executors`, `DELETE FROM schema_migrations WHERE version > 17`} {
+		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
+			t.Fatalf("%s: %v", statement, err)
+		}
+	}
+	upgraded, err := store.Open(ctx, f.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = upgraded.Close() }()
+	if _, err := upgraded.ResourceHosts.GetHost(ctx, 1, host.Metadata.ID); err != nil {
+		t.Fatalf("Host after the upgrade: %v", err)
+	}
+	if _, err := upgraded.ResourceHosts.(resource.HostRootExecutorRepository).GetHostRootExecutor(ctx, 1, host.Metadata.ID); !errors.Is(err, resource.ErrHostRootExecutorNotFound) {
+		t.Fatalf("the new table = %v", err)
+	}
+}

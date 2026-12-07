@@ -30,6 +30,8 @@ type HostReconciler struct {
 	agents AgentBindings
 	// executors reads what is known about the executor of SSH Hosts.
 	executors ExecutorRecords
+	// rootExecutors reads what is known about the root executor service.
+	rootExecutors RootExecutorRecords
 }
 
 // ExecutorRecords reads the recorded executor of a Host (ADR-075 §2).
@@ -40,6 +42,17 @@ type ExecutorRecords interface {
 // WithExecutorRecords adds the Executor condition to verified SSH Hosts.
 func WithExecutorRecords(records ExecutorRecords) Option {
 	return func(r *HostReconciler) { r.executors = records }
+}
+
+// RootExecutorRecords reads the recorded root executor of a Host (ADR-075 §4).
+type RootExecutorRecords interface {
+	GetHostRootExecutor(ctx context.Context, workspaceID int, hostID resource.ID) (*resource.HostRootExecutor, error)
+}
+
+// WithRootExecutorRecords adds the RootExecutor condition to Ready Hosts that
+// a privileged task has run on.
+func WithRootExecutorRecords(records RootExecutorRecords) Option {
+	return func(r *HostReconciler) { r.rootExecutors = records }
 }
 
 // AgentBindings finds the agent bound to a managed host (ADR-057).
@@ -170,7 +183,38 @@ func (r *HostReconciler) ReconcileHost(ctx context.Context, host *resource.Host)
 	if condition, ok := r.executorCondition(ctx, host); ok {
 		conditions = append(conditions, condition)
 	}
+	if condition, ok := r.rootExecutorCondition(ctx, host); ok {
+		conditions = append(conditions, condition)
+	}
 	return observation(phase, conditions, nil), nil
+}
+
+// rootExecutorCondition says what the last privileged task found on the Host.
+// A Host none has run on, or whose spec changed since, has none. It reads the
+// store only: probes send nothing privileged.
+func (r *HostReconciler) rootExecutorCondition(ctx context.Context, host *resource.Host) (resource.Condition, bool) {
+	condition := resource.Condition{Type: "RootExecutor", Status: resource.ConditionFalse}
+	if r.rootExecutors == nil {
+		return condition, false
+	}
+	record, err := r.rootExecutors.GetHostRootExecutor(ctx, host.Metadata.WorkspaceID, host.Metadata.ID)
+	if err != nil || record.HostGeneration != host.Metadata.Generation {
+		return condition, false
+	}
+	switch record.State {
+	case resource.RootExecutorPresent:
+		condition.Status, condition.Reason = resource.ConditionTrue, "RootExecutorPresent"
+		if record.Version != "" {
+			condition.Message = "root executor " + record.Version
+		}
+	case resource.RootExecutorMissing:
+		condition.Reason, condition.Message = "RootExecutorMissing", "privileged tasks are refused: the host has no root executor service"
+	case resource.RootExecutorDenied:
+		condition.Reason, condition.Message = "RootExecutorDenied", "privileged tasks are refused: the user is not in the machinarchy-exec group"
+	default:
+		return condition, false
+	}
+	return condition, true
 }
 
 // executorCondition says whether the Host holds the executor, or why it
@@ -230,6 +274,9 @@ func (r *HostReconciler) reconcileAgentHost(ctx context.Context, host *resource.
 	default:
 		conditions[0].Status, conditions[0].Reason, conditions[0].Message = resource.ConditionTrue, "AgentConnected", "agent "+agent.ID
 		conditions[1].Status, conditions[1].Reason = resource.ConditionTrue, "AgentConnected"
+		if condition, ok := r.rootExecutorCondition(ctx, host); ok {
+			conditions = append(conditions, condition)
+		}
 	}
 	return observation(phase, conditions, nil)
 }
