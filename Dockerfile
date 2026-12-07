@@ -13,8 +13,9 @@
 
 # golang:1.27.4-alpine
 FROM --platform=$BUILDPLATFORM golang@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS build
-ARG TARGETOS=linux
-ARG TARGETARCH=amd64
+# No defaults: a default overrides the value BuildKit sets for each platform.
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src/machinarchy
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download && go mod verify

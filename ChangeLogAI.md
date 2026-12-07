@@ -5,6 +5,20 @@
 - **Fixed:** API replicas starting together on an empty database could all create runtime configuration revision 1; the losers exited with a duplicate-key error. They now take the stored revision, and `runtime_config.seeded` is audited once. This made `make test-ha` fail before it reached a scenario.
 - **Checks run:** new concurrent-seed test on PostgreSQL 15 (failed before the fix, passes after); `fmt-check`, `vet`, `lint`, `test-race`; `test-postgres` (PostgreSQL 15); `test-ha` (all scenarios on all three engines). Run on `HEAD` plus this change only, with `GOWORK=off`. E2E and security scans not run.
 
+## 2026-12-07 — arm64 images contain arm64 binaries
+
+- **Fixed:** `Dockerfile` gave `TARGETOS` and `TARGETARCH` defaults, which overrode the platform being built, so the `linux/arm64` server and CLI images held an amd64 binary. The defaults are gone.
+- **Known limitations:** images already published are not repaired; a new release is needed. No CI check inspects the architecture of a built image. Publishing now compiles once per platform, so it takes longer.
+- **Checks run:** local `docker buildx build` of `server` and `cli` for `linux/amd64` and `linux/arm64`, and without `--platform`; `file` shows the matching architecture, and the arm64 server binary starts under emulation. Published images not inspected; multi-platform push not run.
+
+## 2026-12-07 — Faster CI from pull request to release
+
+- **Changed:** `images` runs beside `verify` instead of after it (release still needs `verify`, `security` and `images`). HA scenarios run as one job per delivery engine; `make test-ha` takes `HA_ENGINES` and still runs all three by default.
+- **Changed:** Go module and build caches move from `setup-go` to `actions/cache` (pinned by SHA): restored with fallback keys, saved only by pushes. Measured before: any `go.sum` change started cold, and the repository held 13 GB of caches against a 10 GB quota.
+- **Removed:** QEMU setup in `template-docker.yml`; no build step runs under emulation. `.github/WORKFLOWS.md` updated.
+- **Known limitations:** time savings are estimates from past runs until the workflows run on GitHub. Published `arm64` images contain an amd64 binary (`Dockerfile` sets `ARG TARGETARCH=amd64`); found here, fixed in the entry above.
+- **Checks run:** both workflow files parse as YAML; `make test-ha GO=echo` selects the same three commands as before and rejects an unknown engine. `actionlint` (not installed), the workflows themselves, `make test-ha` and Go tests (no Go change) not run.
+
 ## 2026-12-07 — Privileged tasks reach the root executor service (Phase 46.2, ADR-075 §4)
 
 - **Added:** the `executor.probe` task, marked privileged in the task table, runs only in a host's root executor service over both transports. SSH sends a privileged signed request; the gateway signs privileged agent commands with the host ID. Agents older than 0.4.0 get nothing (`agent_version_unsupported`). `executor.` is now a reserved task prefix.

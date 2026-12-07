@@ -49,7 +49,8 @@ beside `machinarchy/`.
     golangci-lint (`make lint`, same rules), so there is no separate gosec
     step; `make gosec` stays for local use with a gosec built by the current
     Go.
-  - `ha`: `make test-ha`, on pushes only, not on pull requests or the release
+  - `ha`: `make test-ha`, one job per delivery engine (`HA_ENGINES=database`,
+    `nats`, `rabbitmq`), on pushes only, not on pull requests or the release
     commit. It does not gate releases, so check it after merging.
   - Release Please pull requests skip every job; the jobs above except `ha`
     run on the merge, before publishing. Tags trigger nothing.
@@ -62,11 +63,16 @@ beside `machinarchy/`.
     `docs/SECURITY.md`. Any other file runs all three, as does a failed
     detection. Pushes always run everything. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it.
-  - `images`: builds the api, controlmanager, monolith, CLI and agent images;
-    the monolith must turn healthy and exit 0 on `docker stop`.
+  - `images`: runs beside `verify`; builds the api, controlmanager, monolith,
+    CLI and agent images; the monolith must turn healthy and exit 0 on `docker stop`.
   - On `main`, `beta` and `alpha`, after all three: Release Please for that
     branch's channel (see "Release channels"), then one published, scanned and
     signed image per server process.
+- Go caches: `verify` and `security` each keep the module and build caches under
+  `go-v1-<job>-...` keys (`actions/cache`). Every push to `main`, `beta` or
+  `alpha` saves them; pull requests and `ha` only restore, falling back to the
+  newest older cache when `go.sum` changed. Raise `v1` in `ci.yml` to start
+  clean, for example if the module cache has grown too large.
 - `release.yml` is reusable and runs Release Please after the CI checks pass.
   `dry_run: true` skips Release Please and all release mutations.
 - `template-docker.yml` always builds unless `[docker skip]` is present in the

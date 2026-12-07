@@ -139,13 +139,26 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: machinarchy/go.mod
-          cache: true
-          cache-dependency-path: |
-            machinarchy/go.sum
-            machinarchy-agent/go.sum
+          cache: false
+
+      # Not setup-go's cache: it has no fallback, so any go.sum change started
+      # cold, and it never refreshes an existing key. Only pushes save, which
+      # keeps pull request copies out of the 10 GB repository quota.
+      - name: Restore Go caches
+        id: gocache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-
+            go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       - name: Modules are tidy and verified
         run: make tidy-check
@@ -184,6 +197,15 @@ jobs:
       - name: Lint (golangci-lint, includes gosec rules)
         run: make lint
 
+      - name: Save Go caches
+        if: github.event_name == 'push' && steps.gocache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
   security:
     name: govulncheck, fuzz smoke
     needs: changes
@@ -206,11 +228,23 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: machinarchy/go.mod
-          cache: true
-          cache-dependency-path: machinarchy/go.sum
+          cache: false
+
+      - name: Restore Go caches
+        id: gocache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-v1-security-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-v1-security-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum') }}-
+            go-v1-security-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
@@ -223,16 +257,30 @@ jobs:
       - name: Fuzz parsers (short)
         run: make fuzz FUZZTIME=15s
 
+      - name: Save Go caches
+        if: github.event_name == 'push' && steps.gocache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
   ha:
-    name: HA scenarios (PostgreSQL, two replicas, every delivery engine)
-    # About 30 minutes, so not on pull requests: they run once the change is on
-    # main, beta or alpha. Run `make test-ha` locally to check before merging.
+    name: HA scenarios (PostgreSQL, two replicas, ${{ matrix.engine }} delivery)
+    # About 25 minutes of scenarios, one job per delivery engine (about 9), so
+    # not on pull requests: they run once the change is on main, beta or alpha.
+    # Run `make test-ha` locally to check before merging.
     # The release commit is skipped too: its code was tested on the push before.
     if: >-
       github.event_name == 'push' &&
       !startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name))
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [database, nats, rabbitmq]
     defaults:
       run:
         working-directory: machinarchy
@@ -253,23 +301,39 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: machinarchy/go.mod
-          cache: true
-          cache-dependency-path: |
-            machinarchy/go.sum
-            machinarchy-agent/go.sum
+          cache: false
+
+      # Read only: verify saves this cache.
+      - name: Restore Go caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-
+            go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       # The harness builds the real binaries and runs its own PostgreSQL
       # container (restarted mid-run), so it needs Docker, not a service.
       - name: HA scenarios
-        run: make test-ha
+        run: make test-ha HA_ENGINES=${{ matrix.engine }}
 
   images:
     name: Container images (build and health-check)
-    needs: verify
-    if: ${{ !cancelled() && needs.verify.result == 'success' }}
+    # Runs beside verify, not after it; the release still needs both.
+    needs: changes
+    if: >-
+      !cancelled() &&
+      needs.changes.outputs.docs_only != 'true' &&
+      (github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name != github.repository ||
+      !startsWith(github.head_ref, 'release-please--'))
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout machinarchy
