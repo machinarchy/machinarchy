@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/machinarchy/machinarchy/compare/v0.8.0...v0.9.0) (2026-12-07)
+
+
+### Features
+
+* add privileged tasks and hosts prepare for the root executor service ([#81](https://github.com/machinarchy/machinarchy/issues/81)) ([ca3e24b](https://github.com/machinarchy/machinarchy/commit/ca3e24bec5129a04da7261c0c7c75f46311a25ba))
+
 ## [0.8.0](https://github.com/machinarchy/machinarchy/compare/v0.7.0...v0.8.0) (2026-12-05)
 
 
