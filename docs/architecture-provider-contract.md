@@ -24,8 +24,8 @@ Rules:
 1. Only properties named in `spec`, or given a documented default, are managed. Others are neither compared nor changed.
 2. The **fingerprint** is an HMAC-SHA-256 over the type, target key and observed managed properties. The controller makes a random key for each plan and sends it, with the planned fingerprints, in the apply. The key is stored only in the encrypted task input and never shown.
 3. **What leaves the host.** Observations stay in the executor. Results name the differing properties and, for metadata such as mode or owner, the old and new values. For content, a result says only that it differs: never the observed text, its size or a digest. Otherwise a plan could reveal or confirm the content of files only root can read.
-4. `apply` observes again first. If the fingerprint differs from the planned one, it returns `stale_plan` and changes nothing.
-5. `apply` is idempotent: with an empty diff it changes nothing and returns `unchanged`. After a change it observes again; a remaining difference is `verification_failed`.
+4. `apply` observes again first. If there is a difference and the fingerprint differs from the planned one, it returns `stale_plan` and changes nothing.
+5. `apply` is idempotent: with an empty diff it changes nothing and returns `unchanged`, whatever the planned fingerprint, so applying the same plan twice is not a failure (amended 2026-12-07, owner). After a change it observes again; a remaining difference is `verification_failed`.
 6. Each method honours cancellation and the task deadline. A change is atomic where the platform allows; a type documents where it is not.
 7. No shell. A provider that must run a program uses a fixed path and argv.
 8. A provider never touches the executor's own binaries, keys, allow list, ledger or state, whatever the item says (`not_allowed`).

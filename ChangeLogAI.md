@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-07 — Provider contract: nothing to change is `unchanged` (Phase 48.1)
+
+- **Changed (owner decision):** `docs/architecture-provider-contract.md` §2: `stale_plan` applies only when something would be written; an empty diff returns `unchanged` whatever the planned fingerprint. Rule 4 as written failed a second apply of the same plan, against rule 5 and vision D5's exit check.
+- **Elsewhere:** the agent repository implements this (its ADR-0008, branch `ai/p48-file-provider`, not released). The controller has no provider code.
+- **Checks run:** `git diff --check`. No code change, so no tests run.
+
 ## 2026-12-07 — CLI for configurations and assignments (Phase 47.5, ADR-076, ADR-078, ADR-079)
 
 - **Added:** `machinarchy configs` (list, show, revisions, create, publish, delete) and `machinarchy assignments` (list, show, create, update, delete), documented in `docs/cli/commands.md`; `secret create --purpose configuration-item`.
