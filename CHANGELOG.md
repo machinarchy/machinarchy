@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/machinarchy/machinarchy/compare/v0.9.0...v0.10.0) (2026-12-07)
+
+
+### Features
+
+* store and manage configurations and assignments ([#84](https://github.com/machinarchy/machinarchy/issues/84)) ([3fb8fe0](https://github.com/machinarchy/machinarchy/commit/3fb8fe00993c61d6a3f26299f75b2ff1f475a11f))
+
 ## [0.9.0](https://github.com/machinarchy/machinarchy/compare/v0.8.0...v0.9.0) (2026-12-07)
 
 
