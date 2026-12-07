@@ -21,8 +21,11 @@ on:
         description: "Release Git tag"
         value: ${{ jobs.release.outputs.new_release_tag }}
     secrets:
-      MY_GITHUB_TOKEN:
-        description: "PAT or GitHub App token used by Release Please"
+      RELEASE_APP_CLIENT_ID:
+        description: "Client ID of the GitHub App Release Please acts as"
+        required: true
+      RELEASE_APP_PRIVATE_KEY:
+        description: "Private key of that GitHub App"
         required: true
 
 permissions:
@@ -36,8 +39,8 @@ jobs:
   release:
     name: Evaluate and create release with Release Please
     runs-on: ubuntu-24.04
-    # Write operations use the explicit MY_GITHUB_TOKEN secret. Keep the
-    # automatically generated GITHUB_TOKEN read-only.
+    # Write operations use the release App's token. Keep the automatically
+    # generated GITHUB_TOKEN read-only.
     permissions:
       contents: read
     outputs:
@@ -72,12 +75,25 @@ jobs:
           echo "channel=$channel" >> "$GITHUB_OUTPUT"
           echo "::notice::Release channel: $channel (branch $BRANCH)"
 
+      # GitHub signs commits an App makes through the API, so release pull
+      # requests satisfy the verified-signature rule. A personal token does not.
+      - name: Create the release App token
+        id: app_token
+        if: ${{ !inputs.dry_run }}
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
       - name: Run Release Please
         id: release_please
         if: ${{ !inputs.dry_run }}
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ secrets.MY_GITHUB_TOKEN }}
+          token: ${{ steps.app_token.outputs.token }}
           config-file: .github/release-please/config.${{ steps.channel.outputs.channel }}.json
           manifest-file: .github/release-please/manifest.${{ steps.channel.outputs.channel }}.json
           target-branch: ${{ github.ref_name }}
@@ -93,7 +109,7 @@ jobs:
         !inputs.dry_run &&
         needs.release.outputs.new_release_published == 'true'
       }}
-    # gh uses MY_GITHUB_TOKEN for release edits/uploads; checkout only needs
+    # gh uses the release App's token for edits and uploads; checkout only needs
     # read. The attestation step signs with the job's OIDC token and stores
     # the attestation, so it needs id-token and attestations write; the
     # caller (ci.yml) must grant the same, a reusable workflow cannot exceed it.
@@ -256,9 +272,18 @@ jobs:
             printf '\n%s\n' "$RELEASE_BODY"
           } >> CUSTOM_RELEASE_NOTES.md
 
+      # A token ends with its job, so this one gets its own.
+      - name: Create the release App token
+        id: upload_token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+
       - name: Update GitHub Release notes
         env:
-          GH_TOKEN: ${{ secrets.MY_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.upload_token.outputs.token }}
           RELEASE_TAG: ${{ needs.release.outputs.new_release_tag }}
         run: |
           set -euo pipefail
@@ -269,7 +294,7 @@ jobs:
 
       - name: Upload binaries and checksums
         env:
-          GH_TOKEN: ${{ secrets.MY_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.upload_token.outputs.token }}
           RELEASE_TAG: ${{ needs.release.outputs.new_release_tag }}
         run: |
           set -euo pipefail

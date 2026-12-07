@@ -25,9 +25,11 @@ git config --global user.signingkey ~/.ssh/id_ed25519.pub
 git config --global commit.gpgsign true
 ```
 
-Release Please pull requests arrive unsigned, because the workflow's token does
-not sign. Re-sign the release commit just before merging; a later push to the
-target branch rewrites it unsigned again:
+Release Please acts as a GitHub App, so GitHub signs its commits
+([setup](.github/WORKFLOWS.md#required-repository-secrets)). If a release pull
+request still shows an unsigned commit, for example one created before the App
+was set up, re-sign it just before merging; a later push to the target branch
+can rewrite it:
 
 ```sh
 git fetch origin
