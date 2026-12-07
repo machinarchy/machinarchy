@@ -44,6 +44,9 @@ func (s *ManagedResourceService) checkSchedule(ctx context.Context, principal do
 	if err != nil {
 		return err
 	}
+	if definition.Elevation {
+		return fmt.Errorf("%w: %s cannot be scheduled", domain.ErrInvalidInput, spec.Task.Name)
+	}
 	if definition.ExecutionPolicy {
 		if err := domain.ValidateArgv(spec.Task.Argv()); err != nil {
 			return err

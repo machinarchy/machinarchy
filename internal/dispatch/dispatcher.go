@@ -288,6 +288,10 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 		fail("access_profile_unavailable")
 		return
 	}
+	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == resource.TaskExecutorPrepare {
+		d.ssh.PrepareExecutor(key, dispatch, host, revision)
+		return
+	}
 	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == agentv1.CapabilitySystemFacts {
 		d.ssh.CollectFacts(key, dispatch, host, revision)
 		return

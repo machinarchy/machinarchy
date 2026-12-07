@@ -131,3 +131,52 @@ func TestTaskRedaction(t *testing.T) {
 		t.Errorf("redacted capability = %+v", other)
 	}
 }
+
+// executor.prepare is held for approval whatever the settings say, takes only
+// task names for the root-owned allow list and has no scheduling options.
+func TestExecutorPrepareTask(t *testing.T) {
+	profile, err := NewResourceID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := func(input string) TaskSpec {
+		return TaskSpec{Name: TaskExecutorPrepare, Input: json.RawMessage(strings.ReplaceAll(input, "P", string(profile))), TimeoutSeconds: 60}
+	}
+	d, err := task(`{}`).Definition()
+	if err != nil || !d.Elevation || d.Privileged || d.ReadOnly || d.Retry || d.Concurrency || d.ExecutionPolicy {
+		t.Fatalf("%+v, %v", d, err)
+	}
+	if !task(`{}`).NeedsApproval(domain.RunApprovalPolicy{}, 1) {
+		t.Fatal("not held for approval")
+	}
+	got, err := task(`{"profile":"P","allow":["system.facts","executor.probe","system.facts"]}`).Normalized()
+	if want := `{"profile":"` + string(profile) + `","allow":["executor.probe","system.facts"]}`; err != nil || string(got.Input) != want {
+		t.Fatalf("%s, %v", got.Input, err)
+	}
+	if err := got.validate(0, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := got.validate(0, &RetrySpec{MaxAttempts: 2, BackoffSeconds: 5}); !errors.Is(err, ErrInvalidResource) {
+		t.Fatalf("retry: %v", err)
+	}
+	for name, input := range map[string]string{
+		"no profile":        `{"allow":[]}`,
+		"bad profile":       `{"profile":"../x","allow":[]}`,
+		"no allow list":     `{"profile":"P"}`,
+		"null allow list":   `{"profile":"P","allow":null}`,
+		"remove with allow": `{"profile":"P","allow":["executor.probe"],"remove":true}`,
+		"new line":          `{"profile":"P","allow":["a\nexec.run"]}`,
+		"comment":           `{"profile":"P","allow":["# x"]}`,
+		"shell":             `{"profile":"P","allow":["$(id)"]}`,
+		"itself":            `{"profile":"P","allow":["executor.prepare"]}`,
+		"unknown member":    `{"profile":"P","allow":[],"sudo":"x"}`,
+		"trailing":          `{"profile":"P","allow":[]}{}`,
+	} {
+		if _, err := task(input).Normalized(); !errors.Is(err, ErrInvalidResource) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := task(`{"profile":"P","remove":true}`).Normalized(); err != nil {
+		t.Fatalf("remove: %v", err)
+	}
+}

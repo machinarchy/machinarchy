@@ -1,0 +1,19 @@
+# Installed only by `install.sh --privileged` (ADR-0007). Members of
+# machinarchy-exec can submit signed tasks; the service decides what runs.
+[Unit]
+Description=Machinarchy root executor socket
+Documentation=https://github.com/machinarchy/machinarchy-agent
+
+[Socket]
+ListenStream=/run/machinarchy/executor.sock
+SocketUser=root
+SocketGroup=machinarchy-exec
+SocketMode=0660
+DirectoryMode=0755
+RemoveOnStop=true
+# One service instance per connection, a bounded number of them.
+Accept=yes
+MaxConnections=8
+
+[Install]
+WantedBy=sockets.target

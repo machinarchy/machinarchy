@@ -894,9 +894,8 @@ is sent once and never retried.
 **Install**, once per host, as root:
 - agent hosts: the agent's `install.sh --privileged --host-id ID` (see the agent
   repository's systemd guide); it adds the agent's user to `machinarchy-exec`;
-- SSH hosts: the same files from your own tooling, and add the login user to
-  `machinarchy-exec`. Installing from Machinarchy (`hosts prepare`) is planned,
-  not available.
+- SSH hosts: [`hosts prepare`](#preparing-an-ssh-host), or the same files from
+  your own tooling with the login user added to `machinarchy-exec`.
 
 `ID` is the host's ID in the controller. The service trusts the keys in
 `/etc/machinarchy/executor/trusted-keys`; update it when the
@@ -909,6 +908,43 @@ adds a name. Add only what the host needs. `executor.probe` is harmless;
 `exec.run` allows any command as root and the controller does not submit it as
 privileged; leave `executor.upgrade` off unless the root executor may be
 replaced remotely.
+
+#### Preparing an SSH host
+
+`hosts prepare` installs the service over SSH without the agent (ADR-075 §4.4):
+
+```sh
+machinarchy hosts prepare web-01 --access sudo-admin --allow executor.probe
+machinarchy run ID --approve   # another owner
+```
+
+`--access` names a second SSH access entry whose login can run `sudo -n`
+(passwordless `sudo` for `sh`, which is full root). It must not be the host's own
+entry. The host's own login needs no `sudo`; it only joins `machinarchy-exec`.
+The host's pinned SSH keys apply to both. The task, `executor.prepare`:
+
+- is submitted by an owner and **always** waits for another owner, whatever the
+  approval settings say, so a workspace with one owner cannot use it;
+- cannot be scheduled or retried;
+- sends the pinned build straight into a root-owned directory, checks its
+  SHA-256 there, then writes the host ID, the controller's current public key,
+  the allow list and the unit files, and enables the socket;
+- **replaces** the allow list on every run (`--allow ''` allows nothing), and
+  upgrades the build and key at the same time. Run it again after a signing key
+  rotation;
+- with `--remove`, stops and deletes the service and takes the login out of
+  `machinarchy-exec`. The task ledger in `/var/lib/machinarchy-executor` and the
+  group are kept;
+- refuses a host that has the `machinarchy-agent` unit: use the agent's
+  installer there;
+- records an `executor.prepare` audit event (host, version, key fingerprint,
+  allow list, login user, requester, approver) before it changes anything.
+
+Needs systemd, Linux amd64 or arm64, and `sudo`; `su` and `doas` are not
+supported. A failure before the root step changes nothing. One during it can
+leave some files written; the socket is enabled last, and running the task again
+completes the change. Error classes are in the
+[runbook](runbook.md#privileged-task-errors).
 
 **Host condition.** `RootExecutor` shows what the last privileged task found
 (present with its version, missing or denied). Host checks send nothing

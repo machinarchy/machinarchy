@@ -95,6 +95,9 @@ const (
 	AuditOperationApproved        = "operation.approved"
 	AuditOperationRejected        = "operation.rejected"
 	AuditOperationApprovalExpired = "operation.approval_expired"
+	// AuditExecutorPrepare records what an approved executor.prepare run is
+	// about to change as root (ADR-075 §4.4); no credential is recorded.
+	AuditExecutorPrepare = "executor.prepare"
 	// Runtime-configuration and Secret Store changes (ADR-083). Details carry
 	// revisions, versions, checksums, key IDs and purposes only.
 	AuditRuntimeConfigSeeded    = "runtime_config.seeded"

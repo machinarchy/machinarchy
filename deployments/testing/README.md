@@ -79,7 +79,7 @@ on Docker Desktop for macOS only. Results are in `docs/operations.md`.
 
 `MACHINARCHY_E2E_ROOT_EXECUTOR=1 go test ./test/e2e -run RootExecutorService`
 builds `root-executor.Dockerfile` with the sibling `../machinarchy-agent`
-checkout, runs two **privileged** systemd containers (an SSH host and an agent
-host), installs the root executor with the agent's installer and removes the
-containers afterwards. It is not part of `make test` or CI. Tried on Docker
+checkout, runs three **privileged** systemd containers (an SSH host and an agent
+host with the root executor from the agent's installer, and an SSH host the
+server prepares with `executor.prepare`) and removes them afterwards. It is not part of `make test` or CI. Tried on Docker
 Desktop for macOS only.

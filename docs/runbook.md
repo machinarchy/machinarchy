@@ -108,6 +108,22 @@ same on SSH and agent hosts. Nothing was run unless stated.
 | `expired`, `clock_skew`, `replayed` | The host's clock is wrong, or the request was seen before |
 | `agent_version_unsupported` | The agent is older than 0.4.0; upgrade it |
 | `execution_failed` | The service ran the task and it failed (the state of the host is whatever the task left) |
+
+`executor.prepare` ([preparing an SSH host](operations.md#preparing-an-ssh-host)):
+
+| Error class | Cause and fix |
+|---|---|
+| `sudo_unavailable` | The `--access` login cannot run `sudo -n`; nothing changed |
+| `systemd_unavailable` | The host does not run systemd; nothing changed |
+| `login_user_unknown` | The host's own login does not exist there; nothing changed |
+| `login_user_unsupported` | The host's own login name is not a plain lowercase Unix name; nothing changed |
+| `agent_installed` | The host has the agent; use its `install.sh --privileged` |
+| `executor_checksum_mismatch` | The build arrived damaged and was discarded; run again |
+| `executor_unsupported` | Platform, a required tool or the build cannot run there |
+| `prepare_failed` | A root step failed and some files may be written; fix the host and run again |
+| `outcome_unknown` | The connection ended during the root step; run again |
+| `audit_failed` | The audit event could not be written; nothing changed |
+| `approval_missing` | No second person approved the run; nothing changed |
 | `outcome_unknown` | No reply: the task may or may not have run. Check the host before repeating it |
 
 ## A target is TimedOut or Failed

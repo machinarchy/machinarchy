@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-07 — Install the root executor service over SSH (Phase 46.3, ADR-075 §4.4)
+
+- **Added:** the owner-only `executor.prepare` task and `machinarchy hosts prepare` install, update or remove the root executor service on SSH hosts with a separate access entry that has `sudo`. It always waits for a second owner, cannot be scheduled or retried, and writes an `executor.prepare` audit event before changing a host.
+- **Security change:** the credential authorizer now releases a profile that is not the Host's own, only for an approved `executor.prepare` that names it (ADR-054 amended). The store accepts such a target only while it waits for approval.
+- **Differences from the plan:** the CLI flag is `--access`, not `--profile` (CLI wording rules); the root steps are one fixed script under `sudo -n sh -c`.
+- **Known limitations:** needs systemd and two owners; the unit files are copies of agent 0.4.0's; the access entry with `sudo` is not restricted to this task; after a signing key rotation the task must be run again.
+- **Checks run:** new unit, service, store, authorizer and dispatch negative tests; `make fmt-check vet lint tidy-check test-race vuln`; store, service and dispatch tests on PostgreSQL 15; `test/e2e` including the opt-in systemd containers (real `sudo` install, change and removal, and a login without `sudo`; the agent built from the sibling checkout, not the pinned release; Docker Desktop only). `make gosec` has 5 findings, none in the new files. `test-ha`, `shellcheck`, image builds and a host without systemd (unit test only) not run.
+
 ## 2026-12-07 — Replicas starting together seed the runtime configuration once
 
 - **Fixed:** API replicas starting together on an empty database could all create runtime configuration revision 1; the losers exited with a duplicate-key error. They now take the stored revision, and `runtime_config.seeded` is audited once. This made `make test-ha` fail before it reached a scenario.

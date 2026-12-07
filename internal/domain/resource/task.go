@@ -76,6 +76,10 @@ type TaskDefinition struct {
 	Concurrency bool
 	// Retry says an attached Operation may be marked for retry.
 	Retry bool
+	// Elevation tasks log in with an Access Profile named in their input, not
+	// the Host's own. Only an owner may submit one, a second owner always
+	// approves it and it cannot be scheduled (ADR-075 §4.4).
+	Elevation bool
 }
 
 func capabilityDefinition(readOnly bool, connectors ...ConnectorKind) TaskDefinition {
@@ -104,6 +108,9 @@ func taskDefinition(name string) (TaskDefinition, error) {
 		definition := capabilityDefinition(false, ConnectorAgent, ConnectorSSH)
 		definition.Privileged = true
 		return definition, nil
+	case TaskExecutorPrepare:
+		return TaskDefinition{Connectors: []ConnectorKind{ConnectorSSH}, Elevation: true,
+			DefaultTimeoutSeconds: defaultPrepareTimeoutSeconds, MaxTimeoutSeconds: maxPrepareTimeoutSeconds}, nil
 	}
 	if !validTaskName(name) {
 		return TaskDefinition{}, fmt.Errorf("%w: task name must be lowercase words joined by dots, e.g. service.status", ErrInvalidResource)
@@ -193,7 +200,8 @@ func (t TaskSpec) ApprovalNames() []string {
 // person (ADR-066, ADR-081 §2).
 func (t TaskSpec) NeedsApproval(policy domain.RunApprovalPolicy, targets int) bool {
 	definition, err := t.Definition()
-	return policy.Required(t.ApprovalNames(), targets, err == nil && definition.ReadOnly)
+	// No setting turns approval off for an elevation task.
+	return (err == nil && definition.Elevation) || policy.Required(t.ApprovalNames(), targets, err == nil && definition.ReadOnly)
 }
 
 // CheckPolicy applies the execution setting and allow list to the tasks they
@@ -235,6 +243,14 @@ func (t TaskSpec) Normalized() (TaskSpec, error) {
 			return t, err
 		}
 		out.Input = ExecTask(input.Argv, input.Detach, 0).Input
+	} else if definition.Elevation {
+		input, err := decodePrepareInput(out.Input)
+		if err != nil {
+			return t, err
+		}
+		if out.Input, err = json.Marshal(input); err != nil {
+			return t, fmt.Errorf("encode %s input: %w", t.Name, err)
+		}
 	} else if len(out.Input) == 0 {
 		out.Input = json.RawMessage(`{}`)
 	}
@@ -278,6 +294,10 @@ func (t TaskSpec) validate(concurrency int, retry *RetrySpec) error {
 		}
 		if detached = input.Detach; detached {
 			maxTimeout = definition.MaxDetachedTimeoutSeconds
+		}
+	} else if definition.Elevation {
+		if _, err := decodePrepareInput(t.Input); err != nil {
+			return err
 		}
 	} else if len(t.Input) > MaxTaskInputBytes || !json.Valid(t.Input) || (len(t.Input) > 0 && t.Input[0] != '{') {
 		return fmt.Errorf("%w: task input must be a JSON object of at most %d bytes", ErrInvalidResource, MaxTaskInputBytes)

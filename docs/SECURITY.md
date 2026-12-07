@@ -186,6 +186,23 @@ the controller accordingly.
 - Replies are the host's claim, as for other tasks. The `RootExecutor` condition
   is derived from them.
 
+**`executor.prepare` uses `sudo` once (ADR-075 §4.4).** It runs a fixed script as
+root over SSH with a separate access entry, so that login is root on the hosts it
+is prepared for, and an owner who can submit and another who approves can install
+the service with any allow list.
+
+- Owner only, always approved by a second owner. The submission service, the
+  store, the credential authorizer and the dispatcher each check it.
+- The credential authorizer releases an Access Profile that is not the Host's own
+  only to the Operation worker, for a running, approved `executor.prepare` that
+  names that profile and captured that Host generation.
+- Only validated task names, the host ID, the login user name and the
+  controller's public key reach the command line. The build is read from standard
+  input into a root-owned file and checksummed there.
+- The audit event holds no credential. The host's `sudo` log shows the script,
+  which holds no secret.
+- The access entry itself is not limited to this task: do not bind hosts to it.
+
 ## SSH fact collection
 
 `system.facts` on an SSH host runs through the same executor and provider as on an agent host and works with execution disabled (ADR-057, amendment). It takes no argument or input, so a caller chooses only the hosts, never what runs. **It writes to the host:** a missing executor build is uploaded into the account's state directory, and the executor records a ledger entry and a log line (owner decision, 2026-12-04). Submitting it needs `runs:execute`; with `MACHINARCHY_FACTS_REFRESH_SSH` the Control Manager also submits it for every SSH host. Network policy, host keys and the credential authorizer apply as above. The reply is the host's claim: it is bounded, strictly decoded and validated, and rejected replies are neither stored nor logged. It also reads `/etc/machinarchy/facts.d/*.facts` as data (ADR-070), only from a root-owned directory and regular files not writable by group or others. Custom facts are visible to everyone who can read the host and must not hold secrets. Residual risk: a host can misreport its facts and so join or leave a `facts.` selection.

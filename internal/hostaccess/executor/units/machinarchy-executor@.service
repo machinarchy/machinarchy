@@ -1,0 +1,25 @@
+# One signed task as root, per connection to machinarchy-executor.socket
+# (ADR-0007). Hardening is deliberately limited: allowed tasks administer the
+# host, so there is no ProtectSystem and no NoNewPrivileges.
+[Unit]
+Description=Machinarchy root executor
+Documentation=https://github.com/machinarchy/machinarchy-agent
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/usr/local/libexec/machinarchy/executor executor --socket-activated
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+# Above the longest attached run (1 h) and its stop grace.
+RuntimeMaxSec=3700
+TimeoutStopSec=20s
+StateDirectory=machinarchy-executor
+StateDirectoryMode=0700
+UMask=0077
+ProtectHome=true
+PrivateTmp=true
+ProtectClock=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true

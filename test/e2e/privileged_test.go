@@ -109,6 +109,13 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	const image = "machinarchy-root-executor-test:local"
 	docker(t, "build", "-q", "-t", image, "-f", filepath.Join(root, "deployments", "testing", "root-executor.Dockerfile"), contextDir)
 	overSSH, overAgent := startRootExecutorHost(t, image), startRootExecutorHost(t, image)
+	// A third host is prepared by the server itself (ADR-075 §4.4).
+	prepared := startRootExecutorHost(t, image)
+	preparedAddr := strings.Split(docker(t, "port", prepared.id, "22/tcp"), "\n")[0]
+	_, preparedPort, err := net.SplitHostPort(preparedAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	sshAddr := strings.Split(docker(t, "port", overSSH.id, "22/tcp"), "\n")[0]
 	_, sshPort, err := net.SplitHostPort(sshAddr)
@@ -136,7 +143,7 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-admin-password",
 		"MACHINARCHY_EXECUTOR_DIR=" + executors,
 		"MACHINARCHY_SSH_ALLOW_LOOPBACK=true",
-		"MACHINARCHY_SSH_ALLOWED_PORTS=" + sshPort,
+		"MACHINARCHY_SSH_ALLOWED_PORTS=" + sshPort + "," + preparedPort,
 	}, databaseEnv(t, work)...)
 	process := start(t, monolith, env, filepath.Join(work, "server.log"))
 	defer func() {
@@ -201,6 +208,8 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 			}
 		}
 	}
+
+	testPrepare(t, client, prepared, preparedAddr)
 
 	// The agent host: the agent and the root executor, then enrolment.
 	overAgent.install(t, agentID, key.PublicKey)
@@ -297,4 +306,113 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	for _, h := range []rootExecutorHost{overSSH, overAgent} {
 		h.sh(t, "test ! -e /var/lib/machinarchy-executor/probe")
 	}
+}
+
+// testPrepare installs, changes and removes the root executor of a host with
+// executor.prepare: a sudo login changes the host, and the normal login, which
+// has no sudo, then uses the service.
+func testPrepare(t *testing.T, client *api, host rootExecutorHost, address string) {
+	t.Helper()
+	login, admin := randomText(t, 16), randomText(t, 16)
+	host.sh(t, "useradd -m app && echo 'app:"+login+"' | chpasswd && useradd -m admin && echo 'admin:"+admin+"' | chpasswd")
+	host.sh(t, "echo 'admin ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/admin && chmod 0440 /etc/sudoers.d/admin")
+	fingerprints := strings.Fields(host.sh(t, "for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $key; done | cut -d' ' -f2"))
+	profile := func(name, user, password string) string {
+		var secret struct {
+			ID             string `json:"id"`
+			CurrentVersion uint64 `json:"currentVersion"`
+		}
+		if status := client.do(t, http.MethodPost, "/api/v1/secrets", map[string]any{"name": name, "purpose": "ssh-credential", "value": password}, &secret); status != http.StatusCreated {
+			t.Fatalf("create secret: %d", status)
+		}
+		var created struct {
+			ID string `json:"id"`
+		}
+		if status := client.do(t, http.MethodPost, "/api/v1/managed/access-profiles", map[string]any{"name": name, "spec": map[string]any{
+			"connectorKind": "ssh", "username": user, "authenticationMethod": "password", "enabled": true,
+			"credential": map[string]any{"id": secret.ID, "version": secret.CurrentVersion}}}, &created); status != http.StatusCreated {
+			t.Fatalf("create Access Profile %s: %d", name, status)
+		}
+		return created.ID
+	}
+	own, sudo, noSudo := profile("app", "app", login), profile("admin", "admin", admin), profile("app-again", "app", login)
+	var created struct {
+		Metadata struct {
+			ID string `json:"id"`
+		} `json:"metadata"`
+	}
+	if status := client.do(t, http.MethodPost, "/api/v1/managed/hosts", map[string]any{"name": "prepared", "spec": map[string]any{
+		"accessProfileId": own, "accessTarget": map[string]any{"endpoint": address, "trust": fingerprints}}}, &created); status != http.StatusCreated {
+		t.Fatalf("create host: %d", status)
+	}
+	id := created.Metadata.ID
+
+	// A second owner approves.
+	var link struct {
+		ID    int    `json:"id"`
+		Token string `json:"token"`
+	}
+	if status := client.do(t, http.MethodPost, "/api/v1/members", map[string]any{"username": "second", "role": "operator"}, &link); status != http.StatusCreated {
+		t.Fatalf("add member: %d", status)
+	}
+	password := randomText(t, 24)
+	anonymous := &api{base: client.base}
+	if status := anonymous.do(t, http.MethodPost, "/api/auth/invitations/accept", map[string]any{"token": link.Token, "username": "second", "password": password}, nil); status >= 300 || status == 0 {
+		t.Fatalf("accept invitation: %d", status)
+	}
+	if status := client.do(t, http.MethodPut, fmt.Sprintf("/api/v1/members/%d/role", link.ID), map[string]any{"role": "owner"}, nil); status != http.StatusOK {
+		t.Fatalf("make owner: %d", status)
+	}
+	var session struct {
+		Token string `json:"token"`
+	}
+	if status := anonymous.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "second", "password": password}, &session); status != http.StatusOK {
+		t.Fatalf("second login: %d", status)
+	}
+	second := &api{base: client.base, token: session.Token}
+
+	prepare := func(input map[string]any, state, class string) {
+		t.Helper()
+		var op operationView
+		if status := client.do(t, http.MethodPost, "/api/v1/managed/operations", map[string]any{"hostIds": []string{id},
+			"task": map[string]any{"name": "executor.prepare", "input": input}}, &op); status != http.StatusAccepted || op.Status.State != "PendingApproval" {
+			t.Fatalf("submit executor.prepare: %d %+v", status, op)
+		}
+		path := "/api/v1/managed/operations/" + op.ID + "/approve"
+		if status := client.do(t, http.MethodPost, path, nil, nil); status != http.StatusForbidden {
+			t.Fatalf("self-approval: %d", status)
+		}
+		if status := second.do(t, http.MethodPost, path, nil, nil); status != http.StatusOK {
+			t.Fatalf("approval: %d", status)
+		}
+		got := waitOperation(t, client, op.ID)
+		if gotState, output, gotClass := got.target(id); gotState != state || gotClass != class {
+			t.Fatalf("executor.prepare %v: %s %s %q, want %s %s", input, gotState, gotClass, output, state, class)
+		}
+	}
+	probe := func(state, class string) {
+		t.Helper()
+		op := runCapability(t, client, "executor.probe", id)
+		if gotState, _, gotClass := op.target(id); gotState != state || gotClass != class {
+			t.Fatalf("probe: %s %s, want %s %s", gotState, gotClass, state, class)
+		}
+	}
+	untouched := "test ! -e /etc/machinarchy && test ! -e /usr/local/libexec/machinarchy && ! getent group machinarchy-exec"
+
+	// A login without sudo changes nothing.
+	prepare(map[string]any{"profile": noSudo, "allow": []string{"executor.probe"}}, "Failed", "sudo_unavailable")
+	host.sh(t, untouched)
+
+	prepare(map[string]any{"profile": sudo, "allow": []string{"executor.probe"}}, "Succeeded", "")
+	probe("Succeeded", "")
+	host.sh(t, "test \"$(stat -c '%U %a' /usr/local/libexec/machinarchy/executor)\" = 'root 755'")
+	host.sh(t, "id -nG app | grep -qw machinarchy-exec && ! id -nG app | grep -qw sudo && systemctl is-enabled machinarchy-executor.socket")
+
+	// Running again replaces the allow list.
+	prepare(map[string]any{"profile": sudo, "allow": []string{}}, "Succeeded", "")
+	probe("Failed", "task_not_allowed_on_host")
+
+	prepare(map[string]any{"profile": sudo, "remove": true}, "Succeeded", "")
+	probe("Failed", "privileged_executor_missing")
+	host.sh(t, "test ! -e /etc/machinarchy && test ! -e /usr/local/libexec/machinarchy && ! id -nG app | grep -qw machinarchy-exec")
 }

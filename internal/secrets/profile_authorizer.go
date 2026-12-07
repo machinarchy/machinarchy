@@ -49,8 +49,11 @@ func (a *ProfileAuthorizer) AuthorizeSecretResolution(ctx context.Context, req R
 		return ErrUnauthorized
 	}
 	host, err := a.reader.GetHost(ctx, req.WorkspaceID, hostID)
-	if err != nil || host.Spec.Presence != resource.PresenceManaged || host.Spec.AccessProfileID != profileID {
+	if err != nil || host.Spec.Presence != resource.PresenceManaged {
 		return ErrUnauthorized
+	}
+	if host.Spec.AccessProfileID != profileID {
+		return a.authorizeElevation(ctx, req, profile, host)
 	}
 	if req.WorkloadID == WorkloadControlManager {
 		if req.OperationID != "" || profile.CurrentRevision != req.AccessProfileRevision ||
@@ -86,6 +89,38 @@ func (a *ProfileAuthorizer) AuthorizeSecretResolution(ctx context.Context, req R
 	}
 	for _, target := range operation.Spec.Targets {
 		if matches(target) {
+			return nil
+		}
+	}
+	return ErrUnauthorized
+}
+
+// authorizeElevation allows a profile that is not the Host's own in one case:
+// the Operation worker running an executor.prepare that a second owner approved
+// and that names this profile for this Host (ADR-075 §4.4).
+func (a *ProfileAuthorizer) authorizeElevation(ctx context.Context, req ResolutionRequest, profile *resource.AccessProfile, host *resource.Host) error {
+	if req.WorkloadID != WorkloadOperationWorker {
+		return ErrUnauthorized
+	}
+	operationID, err := resource.ParseResourceID(req.OperationID)
+	if err != nil {
+		return ErrUnauthorized
+	}
+	current, err := a.reader.GetAccessProfileRevision(ctx, req.WorkspaceID, profile.ID, profile.CurrentRevision)
+	if err != nil || !current.Spec.Enabled {
+		return ErrUnauthorized
+	}
+	operation, err := a.reader.GetOperation(ctx, req.WorkspaceID, operationID)
+	if err != nil || operation.IsTerminal() || !operation.ApprovedBySecondPerson() {
+		return ErrUnauthorized
+	}
+	input, err := operation.Spec.Task.PrepareInput()
+	if err != nil || input.Profile != profile.ID {
+		return ErrUnauthorized
+	}
+	for _, target := range operation.Spec.Targets {
+		if target.HostID == host.Metadata.ID && target.HostGeneration == host.Metadata.Generation &&
+			target.AccessProfileID == profile.ID && target.AccessProfileRevision == req.AccessProfileRevision {
 			return nil
 		}
 	}

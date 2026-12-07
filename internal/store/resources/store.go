@@ -819,7 +819,20 @@ func (s *Store) validateOperationTargets(ctx context.Context, tx *sql.Tx, operat
 			}
 			return fmt.Errorf("read Operation target Host: %w", err)
 		}
-		if generation != target.HostGeneration || resource.DesiredPresence(presence) != resource.PresenceManaged || resource.ID(profileID) != target.AccessProfileID || target.AccessProfileID == "" {
+		bound := resource.ID(profileID) == target.AccessProfileID
+		if operation.Spec.Task.Name == resource.TaskExecutorPrepare {
+			// It logs in with another profile, named in its input, and is
+			// stored only while it waits for approval.
+			input, err := operation.Spec.Task.PrepareInput()
+			if err != nil {
+				return err
+			}
+			if operation.Status.State != resource.OperationPendingApproval {
+				return fmt.Errorf("%w: %s needs approval", resource.ErrInvalidResource, resource.TaskExecutorPrepare)
+			}
+			bound = !bound && profileID != "" && input.Profile == target.AccessProfileID
+		}
+		if generation != target.HostGeneration || resource.DesiredPresence(presence) != resource.PresenceManaged || !bound || target.AccessProfileID == "" {
 			return fmt.Errorf("%w: Operation target Host snapshot is stale or unconfigured", resource.ErrInvalidResource)
 		}
 		profileQuery := `SELECT current_revision FROM access_profiles WHERE workspace_id=? AND id=? AND deleted_at IS NULL`

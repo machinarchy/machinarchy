@@ -100,7 +100,7 @@ func NewHostsCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().StringVarP(&selector, "tagged", "l", "", "Only hosts with these tags, for example tier=web")
 	command.Flags().StringVar(&group, "group", "", "Only hosts of this group")
 	registerGroupFlagCompletion(command, f, "group")
-	command.AddCommand(newHostsGroupsCommand(f), newHostsAddCommand(f), newHostsImportCommand(f), newHostsShowCommand(f), newHostsPackagesCommand(f), newHostsTagCommand(f), newHostsMoveCommand(f), newHostsTrustCommand(f), newHostsCheckCommand(f), newHostsEnrollCommand(f), newHostsAgentTokensCommand(f), newHostsRevokeAgentCommand(f), newHostsRemoveCommand(f))
+	command.AddCommand(newHostsGroupsCommand(f), newHostsAddCommand(f), newHostsImportCommand(f), newHostsShowCommand(f), newHostsPackagesCommand(f), newHostsTagCommand(f), newHostsMoveCommand(f), newHostsTrustCommand(f), newHostsCheckCommand(f), newHostsPrepareCommand(f), newHostsEnrollCommand(f), newHostsAgentTokensCommand(f), newHostsRevokeAgentCommand(f), newHostsRemoveCommand(f))
 	completeChildren(command, completeHostNames(f), "show", "tag", "move", "trust", "check", "enroll", "revoke-agent", "remove")
 
 	return command
