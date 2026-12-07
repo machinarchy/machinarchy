@@ -420,6 +420,11 @@ func (f *Factory) ResolveTarget() (config.Target, error) {
 	return f.config.Resolve(f.creds, need, f.Now())
 }
 
+// RequireOwner makes the running command act as the workspace owner from here
+// on, as AnnotationOwner does, for a command that needs the owner only for some
+// of what it can send.
+func (f *Factory) RequireOwner() { f.needsOwner = true }
+
 // ClientFor constructs the API client for an explicit target, such as the
 // credential a login has just received and not yet saved.
 func (f *Factory) ClientFor(target config.Target) (api.Client, error) {

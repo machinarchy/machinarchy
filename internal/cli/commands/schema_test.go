@@ -133,7 +133,14 @@ func schemaCases(t *testing.T) []schemaCase {
 
 	schedulesConfig := writeConfig(t, schedulesServer(t).URL, "tok")
 
+	configsConfig := writeConfig(t, configsServer(t).URL, "tok")
+
 	return []schemaCase{
+		{"configs", api(configsConfig, "configs"), true},
+		{"configs-show", api(configsConfig, "configs", "show", "motd"), true},
+		{"configs-revisions", api(configsConfig, "configs", "revisions", "motd"), true},
+		{"assignments", api(configsConfig, "assignments"), true},
+		{"assignments-show", api(configsConfig, "assignments", "show", "keys"), true},
 		{"schedules", api(schedulesConfig, "schedules"), true},
 		{"schedules-show", api(schedulesConfig, "schedules", "show", "nightly"), true},
 		{"members", func(t *testing.T, format string) string {

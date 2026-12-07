@@ -310,6 +310,31 @@ machinarchy schedules delete check                         # past runs stay
 
 **Whom it runs as.** Whoever last created, changed or enabled it. With an API token (for example the device token that `login` saves to stay signed in) the schedule is suspended when the token expires or is revoked; `enable` lifts a suspension. Readers can list and show, without the arguments. A server older than schedules answers "this server has no scheduled runs" (exit 6).
 
+## Configurations and assignments
+
+A configuration is a named list of immutable revisions of a desired state document ([ADR-076](../adr/ADR-076-configurations-items-and-assignments.md), [ADR-077](../adr/ADR-077-yaml-configuration-with-versioned-schema.md)). An assignment pins one revision to hosts. This release only stores them: nothing observes or changes a host.
+
+```sh
+machinarchy configs                                        # NAME REVISION CREATED (-q: names)
+machinarchy configs create motd --file motd.yaml           # YAML or JSON; --file - reads standard input
+machinarchy configs publish motd --file motd.yaml          # a new revision; assignments do not move
+machinarchy configs revisions motd
+machinarchy configs show motd --revision 1                 # default the latest
+machinarchy configs delete motd                            # refused while an assignment uses it
+machinarchy assignments                                    # NAME CONFIG REVISION MODE TARGETS MAX
+machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10
+machinarchy assignments show web-motd
+machinarchy assignments update web-motd --revision 2       # what you do not name stays
+machinarchy assignments update web-motd --accept           # owner: accept changed hosts again
+machinarchy assignments delete web-motd
+```
+
+**Hosts.** `--on`, `--except` and `--group` work as in `run`. The rule is stored, with the active env as part of it, and `--max-targets` (1 to 200) is required: a larger match is refused, never cut short. `create` and `update` show the hosts and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`); if the hosts change meanwhile, nothing is saved. The only mode is `detect`.
+
+**Secret content.** Create the secret with `machinarchy secret create NAME --value-stdin --purpose configuration-item` and refer to it from the document. Publishing such a document, and writing an assignment that pins or replaces one, sends the owner's login session, never an API token; `assignments` then accepts the exact hosts shown. When a host's connector, endpoint, trust or agent changes, `assignments show` lists it under `Re-accept`.
+
+**Permissions.** Reading configurations needs `inventory:read` (assignments also `operations:read`); publishing needs `inventory:write`; writing an assignment also `runs:execute`.
+
 ## `version`
 
 ```sh
@@ -336,7 +361,7 @@ machinarchy config show -o json
 
 ## Output compatibility (`-o json`, `-o yaml`)
 
-Scripts may rely on the data output. The promise is: **keys are added, never renamed, removed or retyped** within a major version, and key names are the API's own names. The same command on the same data prints the same bytes (stable key and list order). `-o yaml` has the same names and types as `-o json`, but may leave out an empty optional value (for example a zero `lastSeenAt` that JSON prints). The key paths and types of these outputs are pinned by golden files in `internal/cli/commands/testdata/schema/`: `hosts`, `hosts show`, `hosts groups`, `hosts groups show`, `schedules`, `schedules show`, `envs`, `access`, `access show`, `tokens`, `whoami`, `run`, `run ID`, the home screen and `version`. A change that removes or retypes a pinned key fails `TestOutputSchemas`; adding keys does not. To record added keys, run `go test ./internal/cli/commands -run TestOutputSchemas -update` and review the diff. Outputs not pinned yet: `config show`, `hosts add`, `hosts enroll`, `tokens create`, `secret` and `runtime-config` commands.
+Scripts may rely on the data output. The promise is: **keys are added, never renamed, removed or retyped** within a major version, and key names are the API's own names. The same command on the same data prints the same bytes (stable key and list order). `-o yaml` has the same names and types as `-o json`, but may leave out an empty optional value (for example a zero `lastSeenAt` that JSON prints). The key paths and types of these outputs are pinned by golden files in `internal/cli/commands/testdata/schema/`: `hosts`, `hosts show`, `hosts groups`, `hosts groups show`, `schedules`, `schedules show`, `configs`, `configs show`, `configs revisions`, `assignments`, `assignments show`, `envs`, `access`, `access show`, `tokens`, `whoami`, `run`, `run ID`, the home screen and `version`. A change that removes or retypes a pinned key fails `TestOutputSchemas`; adding keys does not. To record added keys, run `go test ./internal/cli/commands -run TestOutputSchemas -update` and review the diff. Outputs not pinned yet: `config show`, `hosts add`, `hosts enroll`, `tokens create`, `secret` and `runtime-config` commands.
 
 ## Command groups
 

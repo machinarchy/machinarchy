@@ -193,19 +193,31 @@ func printDocument(printer *output.Printer, raw json.RawMessage) error {
 	}
 	return printer.Document(value)
 }
+
+// Secret purposes the CLI can create: for access entries, and for the content
+// of a configuration item (ADR-079).
+const (
+	purposeSSHCredential     = "ssh-credential" // #nosec G101 -- purpose name, not a credential
+	purposeConfigurationItem = "configuration-item"
+)
+
 func newSecretCreate(f *cli.Factory) *cobra.Command {
-	var description string
+	var description, purpose string
 	var stdin bool
 	c := &cobra.Command{Use: "create NAME --value-stdin", Short: "Create an encrypted secret version from stdin", Args: cobra.ExactArgs(1),
-		Example: "  machinarchy secret create db-password --value-stdin --description 'database login'", RunE: func(cmd *cobra.Command, args []string) error {
+		Example: "  machinarchy secret create db-password --value-stdin --description 'database login'\n" +
+			"  machinarchy secret create tls-key --value-stdin --purpose configuration-item", RunE: func(cmd *cobra.Command, args []string) error {
 			if !stdin {
 				return clierr.Usagef("--value-stdin is required; secret values are not accepted as flags")
+			}
+			if purpose != purposeSSHCredential && purpose != purposeConfigurationItem {
+				return clierr.Usagef("--purpose must be %s or %s", purposeSSHCredential, purposeConfigurationItem)
 			}
 			value, e := readSecretInput(cmd)
 			if e != nil {
 				return e
 			}
-			doc, err := json.Marshal(map[string]string{"name": args[0], "description": description, "purpose": "ssh-credential", "value": value})
+			doc, err := json.Marshal(map[string]string{"name": args[0], "description": description, "purpose": purpose, "value": value})
 			if err != nil {
 				return err
 			}
@@ -236,6 +248,8 @@ func newSecretCreate(f *cli.Factory) *cobra.Command {
 		}}
 	c.Flags().StringVar(&description, "description", "", "Non-secret description")
 	c.Flags().BoolVar(&stdin, "value-stdin", false, "Read secret value from stdin")
+	c.Flags().StringVar(&purpose, "purpose", purposeSSHCredential,
+		"What may use it: "+purposeSSHCredential+" (access entries) or "+purposeConfigurationItem+" (configurations)")
 	return c
 }
 func newSecretVersions(f *cli.Factory) *cobra.Command {

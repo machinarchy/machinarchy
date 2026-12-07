@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-07 — CLI for configurations and assignments (Phase 47.5, ADR-076, ADR-078, ADR-079)
+
+- **Added:** `machinarchy configs` (list, show, revisions, create, publish, delete) and `machinarchy assignments` (list, show, create, update, delete), documented in `docs/cli/commands.md`; `secret create --purpose configuration-item`.
+- **Behavior:** assignment writes preview the hosts, confirm protected envs and bind the rule to the preview. A write involving a secret reference sends the owner's login session; the server enforces it.
+- **Changed:** the run preview omits an empty `Limits` line.
+- **Limitations:** nothing observes or changes a host yet. `assignments create` always needs `--max-targets`, also for named hosts. The CLI tests use a fake API; the CLI is not tested against a real server.
+- **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln smoke` pass with `GOWORK=off` (`tidy-check` and `build` ran before a last test-only edit); on PostgreSQL 15, `internal/store/...`, `internal/service` and `internal/bootstrap` pass. `gosec` on `internal/cli` reports four G304 findings in files this step did not change. `test-ha` and `test/e2e` not run.
+
 ## 2026-12-07 — Configurations and assignments are managed over the API (Phase 47.4, ADR-076, ADR-078, ADR-079)
 
 - **Added:** `/api/v1/managed/configurations` (with immutable revisions) and `/api/v1/managed/config-assignments`, `detect` mode only, with the access rules listed in `docs/SECURITY.md`; secret purpose `configuration-item`; accepted Hosts and `acceptanceRequired` for secret-bearing assignments.

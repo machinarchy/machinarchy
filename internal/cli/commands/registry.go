@@ -27,6 +27,8 @@ func DefaultGroups() []cli.CommandGroup {
 			Commands: []cli.CommandBuilder{
 				owner(NewAccessCommand, "add", "remove"),
 				NewSchedulesCommand,
+				NewConfigsCommand,
+				NewAssignmentsCommand,
 				NewEnvsCommand,
 				NewTokensCommand,
 				NewMembersCommand,
