@@ -400,9 +400,10 @@ jobs:
       id-token: write
       attestations: write
     secrets:
-      # A PAT or GitHub App token, not GITHUB_TOKEN, so Release Please's
-      # PR/tag events can trigger downstream workflows.
-      MY_GITHUB_TOKEN: ${{ secrets.MY_GITHUB_TOKEN }}
+      # Releases act as a GitHub App: GitHub signs its commits, and its events
+      # can trigger other workflows, unlike GITHUB_TOKEN's.
+      RELEASE_APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+      RELEASE_APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
 
   docker-production-delivery:
     name: Publish, scan, and sign ${{ matrix.command }} image

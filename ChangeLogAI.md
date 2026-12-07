@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-07 — Release Please commits through a GitHub App
+
+- **Changed:** `release.yml` runs Release Please with a short-lived GitHub App token (`actions/create-github-app-token`, pinned by SHA) instead of `MY_GITHUB_TOKEN`, so GitHub can sign the release commit. The release-notes edit and asset upload use a second App token limited to contents; `MY_GITHUB_TOKEN` is no longer used.
+- **Required before merging:** the App and the `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY` secrets (`.github/WORKFLOWS.md`).
+- **Known limitations:** not verified until a release run on `main` produces a commit that GitHub shows as verified.
+- **Checks run:** both workflow files parse as YAML. `actionlint` (not installed), the workflows themselves and Go tests (no Go change) not run.
+
 ## 2026-12-07 — Install the root executor service over SSH (Phase 46.3, ADR-075 §4.4)
 
 - **Added:** the owner-only `executor.prepare` task and `machinarchy hosts prepare` install, update or remove the root executor service on SSH hosts with a separate access entry that has `sudo`. It always waits for a second owner, cannot be scheduled or retried, and writes an `executor.prepare` audit event before changing a host.

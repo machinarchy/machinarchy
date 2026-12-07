@@ -1,21 +1,23 @@
 # GitHub Actions setup
 
-## Required repository secret
+## Required repository secrets
 
-Create an Actions secret named `MY_GITHUB_TOKEN`. Use a fine-grained PAT or a
-GitHub App installation token with access to this repository and these
-repository permissions:
+Releases act as a GitHub App: Release Please opens and updates release PRs and
+publishes the tag and release, and `gh` edits the release and uploads its
+assets. GitHub signs the commits an App makes through the API, and the branch
+rules require verified signatures. No personal access token is used, and the
+job-scoped `GITHUB_TOKEN` remains read-only.
 
-- Contents: Read and write
-- Issues: Read and write
-- Pull requests: Read and write
+1. Create a GitHub App in the organization, without a webhook, with repository
+   permissions Contents, Issues and Pull requests: Read and write.
+2. Install it on this repository.
+3. Add the Actions secrets `RELEASE_APP_CLIENT_ID` (the App's client ID) and
+   `RELEASE_APP_PRIVATE_KEY` (a private key generated for the App, whole PEM
+   file).
 
-The secret token is used by Release Please to open/update release PRs and
-publish a tag/release, and by `gh` to upload release assets. The job-scoped
-`GITHUB_TOKEN` remains read-only. Do not substitute `${{ github.token }}` here
-if you expect the release-created tag or PR events to start other workflows:
-events created by `GITHUB_TOKEN` generally do not trigger subsequent workflow
-runs.
+Without both secrets the release job fails and no release pull request is
+updated. Do not substitute `${{ github.token }}`: events it creates generally do
+not trigger other workflow runs.
 
 The production Docker pipeline uses `GITHUB_TOKEN` for GHCR. Ensure the
 repository has `packages: write` permission available and, if the GHCR package
