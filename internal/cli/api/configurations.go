@@ -1,0 +1,199 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+)
+
+// ConfigurationClient is the Configurations and Config Assignments surface of
+// the managed API (ADR-076). A server that predates them answers with 404.
+type ConfigurationClient interface {
+	ListConfigurations(ctx context.Context, cursor string) (Page[Configuration], error)
+	// GetConfiguration finds a Configuration by ID or name.
+	GetConfiguration(ctx context.Context, ref string) (*Configuration, error)
+	CreateConfiguration(ctx context.Context, name, document string) (*Configuration, error)
+	DeleteConfiguration(ctx context.Context, id string, latest uint64) error
+	ListConfigurationRevisions(ctx context.Context, ref, cursor string) (Page[ConfigurationRevision], error)
+	GetConfigurationRevision(ctx context.Context, ref string, number uint64) (*ConfigurationRevision, error)
+	// PublishConfigurationRevision adds the revision after latest, the highest
+	// the caller saw.
+	PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string) (*ConfigurationRevision, error)
+
+	ListConfigAssignments(ctx context.Context, cursor string) (Page[ConfigAssignment], error)
+	// GetConfigAssignment finds an assignment by ID or name.
+	GetConfigAssignment(ctx context.Context, ref string) (*ConfigAssignment, error)
+	// CreateConfigAssignment and UpdateConfigAssignment bind the rule to the
+	// previewed hosts with expectTargetsHash.
+	CreateConfigAssignment(ctx context.Context, name string, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
+	UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
+	DeleteConfigAssignment(ctx context.Context, id string, version uint64) error
+}
+
+var _ ConfigurationClient = (*HTTPClient)(nil)
+
+// Configuration is a named list of immutable revisions.
+type Configuration struct {
+	ID             string    `json:"id" yaml:"id"`
+	Name           string    `json:"name" yaml:"name"`
+	LatestRevision uint64    `json:"latestRevision" yaml:"latestRevision"`
+	CreatedAt      time.Time `json:"createdAt" yaml:"createdAt"`
+	CreatedBy      int       `json:"createdBy" yaml:"createdBy"`
+}
+
+// ConfigurationRevision is one version; lists leave Document out.
+type ConfigurationRevision struct {
+	ConfigurationID string    `json:"configurationId" yaml:"configurationId"`
+	Number          uint64    `json:"number" yaml:"number"`
+	Document        any       `json:"document,omitempty" yaml:"document,omitempty"`
+	SHA256          string    `json:"sha256" yaml:"sha256"`
+	CreatedAt       time.Time `json:"createdAt" yaml:"createdAt"`
+	CreatedBy       int       `json:"createdBy" yaml:"createdBy"`
+}
+
+// ConfigAssignmentSpec pins one revision to a target rule.
+type ConfigAssignmentSpec struct {
+	ConfigurationID string     `json:"configurationId" yaml:"configurationId"`
+	Revision        uint64     `json:"revision" yaml:"revision"`
+	Mode            string     `json:"mode,omitempty" yaml:"mode,omitempty"`
+	Targets         TargetRule `json:"targets" yaml:"targets"`
+	MaxTargets      int        `json:"maxTargets" yaml:"maxTargets"`
+	// ConfirmEnvironment is the standing confirmation of protected
+	// environments; the client sends what the user confirmed.
+	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty" yaml:"confirmEnvironment,omitempty"`
+}
+
+// AcceptedHost is a host an owner accepted for secret content.
+type AcceptedHost struct {
+	HostID  string `json:"hostId" yaml:"hostId"`
+	Binding string `json:"binding" yaml:"binding"`
+}
+
+type ConfigAssignment struct {
+	ID                   string `json:"id" yaml:"id"`
+	Name                 string `json:"name" yaml:"name"`
+	ConfigAssignmentSpec `yaml:",inline"`
+	ResourceVersion      uint64         `json:"resourceVersion" yaml:"resourceVersion"`
+	CreatedAt            time.Time      `json:"createdAt" yaml:"createdAt"`
+	UpdatedAt            time.Time      `json:"updatedAt" yaml:"updatedAt"`
+	CreatedBy            int            `json:"createdBy" yaml:"createdBy"`
+	UpdatedBy            int            `json:"updatedBy" yaml:"updatedBy"`
+	UpdatedByTokenID     int            `json:"updatedByTokenId,omitempty" yaml:"updatedByTokenId,omitempty"`
+	AcceptanceRequired   []string       `json:"acceptanceRequired,omitempty" yaml:"acceptanceRequired,omitempty"`
+	AcceptedHosts        []AcceptedHost `json:"acceptedHosts,omitempty" yaml:"acceptedHosts,omitempty"`
+}
+
+func cursorPath(path, cursor string) string {
+	values := url.Values{}
+	if cursor != "" {
+		values.Set("cursor", cursor)
+	}
+	return withQuery(path, values)
+}
+
+func (c *HTTPClient) ListConfigurations(ctx context.Context, cursor string) (Page[Configuration], error) {
+	var page Page[Configuration]
+	err := c.get(ctx, cursorPath(managedPath("configurations"), cursor), &page)
+	return page, err
+}
+
+func (c *HTTPClient) GetConfiguration(ctx context.Context, ref string) (*Configuration, error) {
+	var configuration Configuration
+	if err := c.get(ctx, managedPath("configurations", ref), &configuration); err != nil {
+		return nil, err
+	}
+	return &configuration, nil
+}
+
+func (c *HTTPClient) CreateConfiguration(ctx context.Context, name, document string) (*Configuration, error) {
+	body := struct {
+		Name     string `json:"name"`
+		Document string `json:"document"`
+	}{name, document}
+	var configuration Configuration
+	if err := c.request(ctx, http.MethodPost, managedPath("configurations"), body, &configuration); err != nil {
+		return nil, err
+	}
+	return &configuration, nil
+}
+
+func (c *HTTPClient) DeleteConfiguration(ctx context.Context, id string, latest uint64) error {
+	values := url.Values{"revision": {strconv.FormatUint(latest, 10)}}
+	return c.request(ctx, http.MethodDelete, withQuery(managedPath("configurations", id), values), nil, nil)
+}
+
+func (c *HTTPClient) ListConfigurationRevisions(ctx context.Context, ref, cursor string) (Page[ConfigurationRevision], error) {
+	var page Page[ConfigurationRevision]
+	err := c.get(ctx, cursorPath(managedPath("configurations", ref, "revisions"), cursor), &page)
+	return page, err
+}
+
+func (c *HTTPClient) GetConfigurationRevision(ctx context.Context, ref string, number uint64) (*ConfigurationRevision, error) {
+	var revision ConfigurationRevision
+	if err := c.get(ctx, managedPath("configurations", ref, "revisions", strconv.FormatUint(number, 10)), &revision); err != nil {
+		return nil, err
+	}
+	return &revision, nil
+}
+
+func (c *HTTPClient) PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string) (*ConfigurationRevision, error) {
+	body := struct {
+		ExpectedRevision uint64 `json:"expectedRevision"`
+		Document         string `json:"document"`
+	}{latest, document}
+	var revision ConfigurationRevision
+	if err := c.request(ctx, http.MethodPost, managedPath("configurations", id, "revisions"), body, &revision); err != nil {
+		return nil, err
+	}
+	return &revision, nil
+}
+
+func (c *HTTPClient) ListConfigAssignments(ctx context.Context, cursor string) (Page[ConfigAssignment], error) {
+	var page Page[ConfigAssignment]
+	err := c.get(ctx, cursorPath(managedPath("config-assignments"), cursor), &page)
+	return page, err
+}
+
+func (c *HTTPClient) GetConfigAssignment(ctx context.Context, ref string) (*ConfigAssignment, error) {
+	var assignment ConfigAssignment
+	if err := c.get(ctx, managedPath("config-assignments", ref), &assignment); err != nil {
+		return nil, err
+	}
+	return &assignment, nil
+}
+
+// configAssignmentBody is a definition as it is written.
+type configAssignmentBody struct {
+	Name                    string `json:"name,omitempty"`
+	ExpectedResourceVersion uint64 `json:"expectedResourceVersion,omitempty"`
+	ConfigAssignmentSpec
+	ExpectTargetsHash string `json:"expectTargetsHash,omitempty"`
+}
+
+func (c *HTTPClient) writeConfigAssignment(ctx context.Context, method, path string, body configAssignmentBody) (*ConfigAssignment, error) {
+	body.ConfirmEnvironment = c.confirmedEnvs()
+	var assignment ConfigAssignment
+	if err := c.request(ctx, method, path, body, &assignment); err != nil {
+		return nil, err
+	}
+	return &assignment, nil
+}
+
+func (c *HTTPClient) CreateConfigAssignment(ctx context.Context, name string, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error) {
+	return c.writeConfigAssignment(ctx, http.MethodPost, managedPath("config-assignments"),
+		configAssignmentBody{Name: name, ConfigAssignmentSpec: spec, ExpectTargetsHash: expectTargetsHash})
+}
+
+// UpdateConfigAssignment replaces the whole definition at the given resource
+// version.
+func (c *HTTPClient) UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error) {
+	return c.writeConfigAssignment(ctx, http.MethodPut, managedPath("config-assignments", id),
+		configAssignmentBody{ExpectedResourceVersion: version, ConfigAssignmentSpec: spec, ExpectTargetsHash: expectTargetsHash})
+}
+
+func (c *HTTPClient) DeleteConfigAssignment(ctx context.Context, id string, version uint64) error {
+	values := url.Values{"resourceVersion": {strconv.FormatUint(version, 10)}}
+	return c.request(ctx, http.MethodDelete, withQuery(managedPath("config-assignments", id), values), nil, nil)
+}

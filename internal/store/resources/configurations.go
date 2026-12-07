@@ -1,0 +1,408 @@
+package resources
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strconv"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+)
+
+const (
+	configurationColumns    = `id,workspace_id,name,latest_revision,created_at,created_by`
+	revisionColumns         = `workspace_id,configuration_id,number,document,sha256,created_at,created_by`
+	configAssignmentColumns = `id,workspace_id,name,configuration_id,revision,mode,targets,max_targets,confirm_environment,accepted_hosts,resource_version,created_at,updated_at,created_by,updated_by,updated_by_token`
+)
+
+// inTx runs write in one transaction.
+func (s *Store) inTx(ctx context.Context, what string, write func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin %s: %w", what, err)
+	}
+	defer sqlx.Rollback(tx, s.logger, what)
+	if err := write(tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// lockConfiguration holds the Configuration's row until commit, so that an
+// assignment write and a delete cannot interleave.
+func (s *Store) lockConfiguration(ctx context.Context, tx *sql.Tx, workspaceID int, id resource.ID) error {
+	result, err := tx.ExecContext(ctx, s.bind(`UPDATE configurations SET latest_revision=latest_revision WHERE workspace_id=? AND id=?`), workspaceID, string(id))
+	if err != nil {
+		return fmt.Errorf("lock configuration: %w", err)
+	}
+	return sqlx.RowsAffected(result, resource.ErrConfigurationNotFound)
+}
+
+func (s *Store) CreateConfiguration(ctx context.Context, configuration *resource.Configuration, first *resource.ConfigurationRevision) error {
+	if configuration == nil || first == nil || configuration.ID.Validate() != nil || configuration.WorkspaceID <= 0 ||
+		first.ConfigurationID != configuration.ID || first.WorkspaceID != configuration.WorkspaceID || first.Number != 1 || configuration.LatestRevision != 1 {
+		return fmt.Errorf("%w: invalid configuration", resource.ErrInvalidResource)
+	}
+	return s.inTx(ctx, "configuration creation", func(tx *sql.Tx) error {
+		// #nosec G202 -- configurationColumns is a constant.
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configurations(`+configurationColumns+`) VALUES(?,?,?,?,?,?)`),
+			string(configuration.ID), configuration.WorkspaceID, configuration.Name, configuration.LatestRevision,
+			sqlx.Time(configuration.CreatedAt), configuration.CreatedBy); err != nil {
+			if sqlx.IsUniqueViolation(err) {
+				return resource.ErrAlreadyExists
+			}
+			return fmt.Errorf("insert configuration: %w", err)
+		}
+		if err := s.insertRevision(ctx, tx, first); err != nil {
+			return err
+		}
+		return s.auditConfiguration(ctx, tx, domain.AuditConfigurationCreated, configuration.Name, first)
+	})
+}
+
+func (s *Store) PublishConfigurationRevision(ctx context.Context, revision *resource.ConfigurationRevision) error {
+	if revision == nil || revision.ConfigurationID.Validate() != nil || revision.Number < 2 {
+		return fmt.Errorf("%w: invalid configuration revision", resource.ErrInvalidResource)
+	}
+	return s.inTx(ctx, "configuration publish", func(tx *sql.Tx) error {
+		if err := s.lockConfiguration(ctx, tx, revision.WorkspaceID, revision.ConfigurationID); err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE configurations SET latest_revision=? WHERE workspace_id=? AND id=? AND latest_revision=?`),
+			revision.Number, revision.WorkspaceID, string(revision.ConfigurationID), revision.Number-1)
+		if err != nil {
+			return fmt.Errorf("update configuration: %w", err)
+		}
+		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		if err := s.insertRevision(ctx, tx, revision); err != nil {
+			return err
+		}
+		var name string
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT name FROM configurations WHERE workspace_id=? AND id=?`),
+			revision.WorkspaceID, string(revision.ConfigurationID)).Scan(&name); err != nil {
+			return fmt.Errorf("read configuration name: %w", err)
+		}
+		return s.auditConfiguration(ctx, tx, domain.AuditConfigurationPublished, name, revision)
+	})
+}
+
+func (s *Store) insertRevision(ctx context.Context, tx *sql.Tx, revision *resource.ConfigurationRevision) error {
+	// #nosec G202 -- revisionColumns is a constant.
+	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configuration_revisions(`+revisionColumns+`) VALUES(?,?,?,?,?,?,?)`),
+		revision.WorkspaceID, string(revision.ConfigurationID), revision.Number, string(revision.Document), revision.SHA256,
+		sqlx.Time(revision.CreatedAt), revision.CreatedBy); err != nil {
+		return fmt.Errorf("insert configuration revision: %w", err)
+	}
+	return nil
+}
+
+// auditConfiguration records the name, revision and digest, never the document.
+func (s *Store) auditConfiguration(ctx context.Context, tx *sql.Tx, action, name string, revision *resource.ConfigurationRevision) error {
+	return s.audit(ctx, tx, revision.WorkspaceID, action, domain.AuditTargetConfiguration, string(revision.ConfigurationID), map[string]string{
+		"name": name, "revision": strconv.FormatUint(revision.Number, 10), "checksum": revision.SHA256})
+}
+
+func (s *Store) GetConfiguration(ctx context.Context, workspaceID int, ref string) (*resource.Configuration, error) {
+	where, value := `workspace_id=? AND name=?`, ref
+	if id, err := resource.ParseResourceID(ref); err == nil {
+		where, value = `workspace_id=? AND id=?`, string(id)
+	}
+	found, err := s.queryConfigurations(ctx, where, workspaceID, value)
+	if err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		return nil, resource.ErrConfigurationNotFound
+	}
+	return &found[0], nil
+}
+
+func (s *Store) ListConfigurations(ctx context.Context, workspaceID int, after resource.ID, limit int) ([]resource.Configuration, error) {
+	return s.queryConfigurations(ctx, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
+}
+
+func (s *Store) queryConfigurations(ctx context.Context, where string, args ...any) ([]resource.Configuration, error) {
+	// #nosec G202 -- where is one of the constant clauses above; values are bound.
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+configurationColumns+` FROM configurations WHERE `+where), args...)
+	if err != nil {
+		return nil, fmt.Errorf("query configurations: %w", err)
+	}
+	defer sqlx.CloseRows(rows, s.logger, "query configurations")
+	found := []resource.Configuration{}
+	for rows.Next() {
+		var item resource.Configuration
+		var created string
+		if err := rows.Scan(&item.ID, &item.WorkspaceID, &item.Name, &item.LatestRevision, &created, &item.CreatedBy); err != nil {
+			return nil, fmt.Errorf("read configuration: %w", err)
+		}
+		if item.CreatedAt, err = sqlx.ParseTime(created); err != nil {
+			return nil, err
+		}
+		found = append(found, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate configurations: %w", err)
+	}
+	return found, nil
+}
+
+func (s *Store) GetConfigurationRevision(ctx context.Context, workspaceID int, configurationID resource.ID, number uint64) (*resource.ConfigurationRevision, error) {
+	found, err := s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND number=?`, workspaceID, string(configurationID), number)
+	if err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		return nil, resource.ErrConfigurationRevisionNotFound
+	}
+	return &found[0], nil
+}
+
+func (s *Store) ListConfigurationRevisions(ctx context.Context, workspaceID int, configurationID resource.ID, after uint64, limit int) ([]resource.ConfigurationRevision, error) {
+	return s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND number>? ORDER BY number LIMIT ?`,
+		workspaceID, string(configurationID), after, resource.PageLimit(limit))
+}
+
+func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) ([]resource.ConfigurationRevision, error) {
+	// #nosec G202 -- where is one of the constant clauses above; values are bound.
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+revisionColumns+` FROM configuration_revisions WHERE `+where), args...)
+	if err != nil {
+		return nil, fmt.Errorf("query configuration revisions: %w", err)
+	}
+	defer sqlx.CloseRows(rows, s.logger, "query configuration revisions")
+	found := []resource.ConfigurationRevision{}
+	for rows.Next() {
+		var item resource.ConfigurationRevision
+		var document, created string
+		if err := rows.Scan(&item.WorkspaceID, &item.ConfigurationID, &item.Number, &document, &item.SHA256, &created, &item.CreatedBy); err != nil {
+			return nil, fmt.Errorf("read configuration revision: %w", err)
+		}
+		item.Document = []byte(document)
+		if item.CreatedAt, err = sqlx.ParseTime(created); err != nil {
+			return nil, err
+		}
+		found = append(found, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate configuration revisions: %w", err)
+	}
+	return found, nil
+}
+
+func (s *Store) DeleteConfiguration(ctx context.Context, workspaceID int, id resource.ID, expected uint64) error {
+	return s.inTx(ctx, "configuration delete", func(tx *sql.Tx) error {
+		if err := s.lockConfiguration(ctx, tx, workspaceID, id); err != nil {
+			return err
+		}
+		last := resource.ConfigurationRevision{WorkspaceID: workspaceID, ConfigurationID: id}
+		var name string
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT c.name,r.number,r.sha256 FROM configurations c
+			JOIN configuration_revisions r ON r.workspace_id=c.workspace_id AND r.configuration_id=c.id AND r.number=c.latest_revision
+			WHERE c.workspace_id=? AND c.id=?`), workspaceID, string(id)).Scan(&name, &last.Number, &last.SHA256); err != nil {
+			return fmt.Errorf("read configuration: %w", err)
+		}
+		if last.Number != expected {
+			return resource.ErrConflict
+		}
+		var used int
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_assignments WHERE workspace_id=? AND configuration_id=?`),
+			workspaceID, string(id)).Scan(&used); err != nil {
+			return fmt.Errorf("count config assignments: %w", err)
+		}
+		if used > 0 {
+			return resource.ErrConfigurationInUse
+		}
+		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM configurations WHERE workspace_id=? AND id=?`), workspaceID, string(id)); err != nil {
+			return fmt.Errorf("delete configuration: %w", err)
+		}
+		return s.auditConfiguration(ctx, tx, domain.AuditConfigurationDeleted, name, &last)
+	})
+}
+
+// assignmentValues checks an assignment's spec and encodes its JSON columns.
+func assignmentValues(assignment *resource.ConfigAssignment) (targets, confirmed, accepted string, err error) {
+	if assignment == nil || assignment.ID.Validate() != nil || assignment.WorkspaceID <= 0 {
+		return "", "", "", fmt.Errorf("%w: invalid config assignment", resource.ErrInvalidResource)
+	}
+	if err = assignment.Validate(); err != nil {
+		return "", "", "", err
+	}
+	if targets, err = encodeJSON(assignment.Targets); err != nil {
+		return "", "", "", err
+	}
+	if confirmed, err = encodeJSON(assignment.ConfirmEnvironment); err != nil {
+		return "", "", "", err
+	}
+	accepted, err = encodeJSON(assignment.AcceptedHosts)
+	return targets, confirmed, accepted, err
+}
+
+// pinRevision locks the Configuration and requires the revision to exist.
+func (s *Store) pinRevision(ctx context.Context, tx *sql.Tx, assignment *resource.ConfigAssignment) error {
+	if err := s.lockConfiguration(ctx, tx, assignment.WorkspaceID, assignment.ConfigurationID); err != nil {
+		return err
+	}
+	var found int
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM configuration_revisions WHERE workspace_id=? AND configuration_id=? AND number=?`),
+		assignment.WorkspaceID, string(assignment.ConfigurationID), assignment.Revision).Scan(&found); err != nil {
+		return fmt.Errorf("read configuration revision: %w", err)
+	}
+	if found == 0 {
+		return resource.ErrConfigurationRevisionNotFound
+	}
+	return nil
+}
+
+func (s *Store) CreateConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment) error {
+	targets, confirmed, accepted, err := assignmentValues(assignment)
+	if err != nil {
+		return err
+	}
+	return s.inTx(ctx, "config assignment creation", func(tx *sql.Tx) error {
+		if err := s.pinRevision(ctx, tx, assignment); err != nil {
+			return err
+		}
+		// #nosec G202 -- configAssignmentColumns is a constant.
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_assignments(`+configAssignmentColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
+			string(assignment.ID), assignment.WorkspaceID, assignment.Name, string(assignment.ConfigurationID), assignment.Revision,
+			assignment.Mode, targets, assignment.MaxTargets, confirmed, accepted, assignment.ResourceVersion,
+			sqlx.Time(assignment.CreatedAt), sqlx.Time(assignment.UpdatedAt), assignment.CreatedBy, assignment.UpdatedBy, assignment.UpdatedByTokenID); err != nil {
+			if sqlx.IsUniqueViolation(err) {
+				return resource.ErrAlreadyExists
+			}
+			return fmt.Errorf("insert config assignment: %w", err)
+		}
+		return s.auditAssignment(ctx, tx, domain.AuditConfigAssignmentCreated, assignment)
+	})
+}
+
+// UpdateConfigAssignment writes assignment over the one at expected and sets its
+// resource version. The name and creation fields are not changed.
+func (s *Store) UpdateConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, expected uint64) error {
+	targets, confirmed, accepted, err := assignmentValues(assignment)
+	if err != nil {
+		return err
+	}
+	var stored resource.ConfigAssignment
+	err = s.inTx(ctx, "config assignment update", func(tx *sql.Tx) error {
+		if err := s.pinRevision(ctx, tx, assignment); err != nil {
+			return err
+		}
+		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, assignment.WorkspaceID, string(assignment.ID))
+		if err != nil {
+			return err
+		}
+		if len(current) == 0 {
+			return resource.ErrConfigAssignmentNotFound
+		}
+		stored = *assignment
+		stored.Name, stored.CreatedAt, stored.CreatedBy = current[0].Name, current[0].CreatedAt, current[0].CreatedBy
+		stored.ResourceVersion = expected + 1
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET configuration_id=?,revision=?,mode=?,targets=?,max_targets=?,
+			confirm_environment=?,accepted_hosts=?,resource_version=?,updated_at=?,updated_by=?,updated_by_token=? WHERE workspace_id=? AND id=? AND resource_version=?`),
+			string(stored.ConfigurationID), stored.Revision, stored.Mode, targets, stored.MaxTargets, confirmed, accepted,
+			stored.ResourceVersion, sqlx.Time(stored.UpdatedAt), stored.UpdatedBy, stored.UpdatedByTokenID, stored.WorkspaceID, string(stored.ID), expected)
+		if err != nil {
+			return fmt.Errorf("update config assignment: %w", err)
+		}
+		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		return s.auditAssignment(ctx, tx, domain.AuditConfigAssignmentUpdated, &stored)
+	})
+	if err != nil {
+		return err
+	}
+	*assignment = stored
+	return nil
+}
+
+func (s *Store) DeleteConfigAssignment(ctx context.Context, workspaceID int, id resource.ID, expected uint64) error {
+	return s.inTx(ctx, "config assignment delete", func(tx *sql.Tx) error {
+		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, workspaceID, string(id))
+		if err != nil {
+			return err
+		}
+		if len(current) == 0 {
+			return resource.ErrConfigAssignmentNotFound
+		}
+		result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM config_assignments WHERE workspace_id=? AND id=? AND resource_version=?`),
+			workspaceID, string(id), expected)
+		if err != nil {
+			return fmt.Errorf("delete config assignment: %w", err)
+		}
+		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		return s.auditAssignment(ctx, tx, domain.AuditConfigAssignmentDeleted, &current[0])
+	})
+}
+
+func (s *Store) auditAssignment(ctx context.Context, tx *sql.Tx, action string, assignment *resource.ConfigAssignment) error {
+	return s.audit(ctx, tx, assignment.WorkspaceID, action, domain.AuditTargetAssignment, string(assignment.ID), map[string]string{
+		"name": assignment.Name, "configuration_id": string(assignment.ConfigurationID),
+		"revision": strconv.FormatUint(assignment.Revision, 10), "mode": assignment.Mode,
+		"max_targets": strconv.Itoa(assignment.MaxTargets), "accepted_hosts": strconv.Itoa(len(assignment.AcceptedHosts))})
+}
+
+func (s *Store) GetConfigAssignment(ctx context.Context, workspaceID int, ref string) (*resource.ConfigAssignment, error) {
+	where, value := `workspace_id=? AND name=?`, ref
+	if id, err := resource.ParseResourceID(ref); err == nil {
+		where, value = `workspace_id=? AND id=?`, string(id)
+	}
+	found, err := s.queryAssignments(ctx, s.db, where, workspaceID, value)
+	if err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		return nil, resource.ErrConfigAssignmentNotFound
+	}
+	return &found[0], nil
+}
+
+func (s *Store) ListConfigAssignments(ctx context.Context, workspaceID int, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+	return s.queryAssignments(ctx, s.db, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
+}
+
+func (s *Store) queryAssignments(ctx context.Context, q rowsQueryer, where string, args ...any) ([]resource.ConfigAssignment, error) {
+	// #nosec G202 -- where is one of the constant clauses above; values are bound.
+	rows, err := q.QueryContext(ctx, s.bind(`SELECT `+configAssignmentColumns+` FROM config_assignments WHERE `+where), args...)
+	if err != nil {
+		return nil, fmt.Errorf("query config assignments: %w", err)
+	}
+	defer sqlx.CloseRows(rows, s.logger, "query config assignments")
+	found := []resource.ConfigAssignment{}
+	for rows.Next() {
+		var item resource.ConfigAssignment
+		var targets, confirmed, accepted, created, updated string
+		if err := rows.Scan(&item.ID, &item.WorkspaceID, &item.Name, &item.ConfigurationID, &item.Revision, &item.Mode, &targets,
+			&item.MaxTargets, &confirmed, &accepted, &item.ResourceVersion, &created, &updated, &item.CreatedBy, &item.UpdatedBy, &item.UpdatedByTokenID); err != nil {
+			return nil, fmt.Errorf("read config assignment: %w", err)
+		}
+		if err := decodeJSON(targets, &item.Targets); err != nil {
+			return nil, err
+		}
+		if err := decodeJSON(confirmed, &item.ConfirmEnvironment); err != nil {
+			return nil, err
+		}
+		if err := decodeJSON(accepted, &item.AcceptedHosts); err != nil {
+			return nil, err
+		}
+		if item.CreatedAt, err = sqlx.ParseTime(created); err != nil {
+			return nil, err
+		}
+		if item.UpdatedAt, err = sqlx.ParseTime(updated); err != nil {
+			return nil, err
+		}
+		found = append(found, item)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate config assignments: %w", err)
+	}
+	return found, nil
+}
+
+var _ resource.ConfigurationRepository = (*Store)(nil)

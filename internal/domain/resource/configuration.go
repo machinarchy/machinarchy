@@ -1,0 +1,191 @@
+package resource
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+)
+
+// ModeDetect observes and records drift without changing a Host (ADR-078 §1).
+// It is the only mode offered: enforce is not implemented.
+const ModeDetect = "detect"
+
+var (
+	ErrConfigurationNotFound         = errors.New("configuration not found")
+	ErrConfigurationRevisionNotFound = errors.New("configuration revision not found")
+	// ErrConfigurationInUse refuses deleting a Configuration an assignment
+	// pins.
+	ErrConfigurationInUse       = errors.New("a config assignment uses this configuration")
+	ErrConfigAssignmentNotFound = errors.New("config assignment not found")
+)
+
+// Configuration is a named list of immutable numbered revisions (ADR-076).
+type Configuration struct {
+	ID          ID     `json:"id"`
+	WorkspaceID int    `json:"workspaceId"`
+	Name        string `json:"name"`
+	// LatestRevision is the highest published number. Nothing follows it: an
+	// assignment pins a number (ADR-076 rule 3).
+	LatestRevision uint64    `json:"latestRevision"`
+	CreatedAt      time.Time `json:"createdAt"`
+	CreatedBy      int       `json:"createdBy"`
+}
+
+// ConfigurationRevision is one version of a Configuration. It is never edited.
+type ConfigurationRevision struct {
+	ConfigurationID ID     `json:"configurationId"`
+	WorkspaceID     int    `json:"workspaceId"`
+	Number          uint64 `json:"number"`
+	// Document is the canonical form; SHA256 is its digest in hexadecimal
+	// (ADR-077 §4). It holds secret references, never values.
+	Document  json.RawMessage `json:"document,omitempty" swaggertype:"object"`
+	SHA256    string          `json:"sha256"`
+	CreatedAt time.Time       `json:"createdAt"`
+	CreatedBy int             `json:"createdBy"`
+}
+
+// ConfigAssignmentSpec binds one Configuration revision to a target rule.
+type ConfigAssignmentSpec struct {
+	ConfigurationID ID                `json:"configurationId"`
+	Revision        uint64            `json:"revision"`
+	Mode            string            `json:"mode,omitempty"`
+	Targets         domain.TargetRule `json:"targets"`
+	// MaxTargets bounds the rule: a larger match is refused, never truncated.
+	MaxTargets         int      `json:"maxTargets"`
+	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
+}
+
+// ConfigAssignment is a stored assignment.
+type ConfigAssignment struct {
+	ID          ID     `json:"id"`
+	WorkspaceID int    `json:"workspaceId"`
+	Name        string `json:"name"`
+	ConfigAssignmentSpec
+	// ResourceVersion guards concurrent changes; Revision is the pinned
+	// Configuration revision.
+	ResourceVersion uint64    `json:"resourceVersion"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+	CreatedBy       int       `json:"createdBy"`
+	// UpdatedBy is who last created or changed it (ADR-078 §3).
+	UpdatedBy int `json:"updatedBy"`
+	// UpdatedByTokenID is the API token of that write, 0 for a session, so
+	// that a later Operation cannot act with more than the editor held.
+	UpdatedByTokenID int `json:"updatedByTokenId,omitempty"`
+	// AcceptanceRequired lists accepted Hosts that are gone or whose
+	// connector, endpoint, trust material or agent binding changed since
+	// (ADR-079 §2). It is computed when one assignment is read, never stored.
+	AcceptanceRequired []ID `json:"acceptanceRequired,omitempty"`
+	// AcceptedHosts are the exact Hosts an owner accepted for a revision with
+	// secret references (ADR-079 §2). Empty otherwise.
+	AcceptedHosts []AcceptedHost `json:"acceptedHosts,omitempty"`
+}
+
+// AcceptedHost is one accepted Host. Binding identifies its connector,
+// endpoint, trust material and agent binding at the time of acceptance.
+type AcceptedHost struct {
+	HostID  ID     `json:"hostId"`
+	Binding string `json:"binding"`
+}
+
+// ConfigurationRepository stores Configurations, their immutable revisions and
+// the assignments that pin them. Every write is audited.
+type ConfigurationRepository interface {
+	// CreateConfiguration stores a Configuration with its first revision.
+	CreateConfiguration(ctx context.Context, configuration *Configuration, first *ConfigurationRevision) error
+	// PublishConfigurationRevision adds the revision numbered one above the
+	// latest; revision.Number says which. A stale number is ErrConflict.
+	PublishConfigurationRevision(ctx context.Context, revision *ConfigurationRevision) error
+	// GetConfiguration finds a Configuration by ID or name.
+	GetConfiguration(ctx context.Context, workspaceID int, ref string) (*Configuration, error)
+	// ListConfigurations returns Configurations ordered by ID, after the given ID.
+	ListConfigurations(ctx context.Context, workspaceID int, after ID, limit int) ([]Configuration, error)
+	GetConfigurationRevision(ctx context.Context, workspaceID int, configurationID ID, number uint64) (*ConfigurationRevision, error)
+	// ListConfigurationRevisions returns revisions by number, after the given one.
+	ListConfigurationRevisions(ctx context.Context, workspaceID int, configurationID ID, after uint64, limit int) ([]ConfigurationRevision, error)
+	// DeleteConfiguration removes a Configuration and its revisions, if its
+	// latest revision is expected and no assignment uses it.
+	DeleteConfiguration(ctx context.Context, workspaceID int, id ID, expected uint64) error
+
+	CreateConfigAssignment(ctx context.Context, assignment *ConfigAssignment) error
+	// GetConfigAssignment finds an assignment by ID or name.
+	GetConfigAssignment(ctx context.Context, workspaceID int, ref string) (*ConfigAssignment, error)
+	ListConfigAssignments(ctx context.Context, workspaceID int, after ID, limit int) ([]ConfigAssignment, error)
+	// UpdateConfigAssignment replaces the spec, accepted Hosts and last editor
+	// of the assignment at resource version expected.
+	UpdateConfigAssignment(ctx context.Context, assignment *ConfigAssignment, expected uint64) error
+	DeleteConfigAssignment(ctx context.Context, workspaceID int, id ID, expected uint64) error
+}
+
+// NewConfiguration builds a Configuration and its first revision.
+func NewConfiguration(workspaceID int, name string, parsed *ParsedConfiguration, actor int, now time.Time) (*Configuration, *ConfigurationRevision, error) {
+	if err := ValidateConfigurationName(name); err != nil {
+		return nil, nil, err
+	}
+	id, err := NewResourceID()
+	if err != nil {
+		return nil, nil, err
+	}
+	configuration := &Configuration{ID: id, WorkspaceID: workspaceID, Name: name, LatestRevision: 1, CreatedAt: now.UTC(), CreatedBy: actor}
+	return configuration, NewConfigurationRevision(workspaceID, id, 1, parsed, actor, now), nil
+}
+
+// NewConfigurationRevision builds one revision from a parsed document.
+func NewConfigurationRevision(workspaceID int, configurationID ID, number uint64, parsed *ParsedConfiguration, actor int, now time.Time) *ConfigurationRevision {
+	return &ConfigurationRevision{ConfigurationID: configurationID, WorkspaceID: workspaceID, Number: number,
+		Document: parsed.Canonical, SHA256: parsed.SHA256, CreatedAt: now.UTC(), CreatedBy: actor}
+}
+
+// NewConfigAssignment builds an assignment from a spec it validates.
+func NewConfigAssignment(workspaceID int, name string, spec ConfigAssignmentSpec, actor int, now time.Time) (*ConfigAssignment, error) {
+	if err := ValidateConfigurationName(name); err != nil {
+		return nil, err
+	}
+	if err := spec.Validate(); err != nil {
+		return nil, err
+	}
+	id, err := NewResourceID()
+	if err != nil {
+		return nil, err
+	}
+	return &ConfigAssignment{ID: id, WorkspaceID: workspaceID, Name: name, ConfigAssignmentSpec: spec, ResourceVersion: 1,
+		CreatedAt: now.UTC(), UpdatedAt: now.UTC(), CreatedBy: actor, UpdatedBy: actor}, nil
+}
+
+// ValidateConfigurationName applies the Host Group name rule to Configuration
+// and assignment names (ADR-076 rule 1).
+func ValidateConfigurationName(name string) error {
+	if len(name) > maxGroupName || !groupNamePattern.MatchString(name) {
+		return fmt.Errorf("%w: a name is 1 to %d characters of a-z, 0-9, '_', '.' and '-', starting and ending with a letter or digit", domain.ErrInvalidInput, maxGroupName)
+	}
+	if _, err := ParseResourceID(name); err == nil {
+		return fmt.Errorf("%w: a name cannot have the form of a resource ID", domain.ErrInvalidInput)
+	}
+	return nil
+}
+
+// Validate checks the spec and fills an omitted mode. It does not check that
+// the revision or any target exists.
+func (s *ConfigAssignmentSpec) Validate() error {
+	if s.Mode == "" {
+		s.Mode = ModeDetect
+	}
+	switch {
+	case s.ConfigurationID.Validate() != nil:
+		return fmt.Errorf("%w: an assignment needs a configuration ID", domain.ErrInvalidInput)
+	case s.Revision < 1 || s.Revision > math.MaxInt64: // the stores keep a signed number
+		return fmt.Errorf("%w: an assignment pins a revision number", domain.ErrInvalidInput)
+	case s.Mode != ModeDetect:
+		return fmt.Errorf("%w: the only supported mode is %q", domain.ErrInvalidInput, ModeDetect)
+	case s.MaxTargets < 1 || s.MaxTargets > MaxOperationTargets:
+		return fmt.Errorf("%w: an assignment needs maxTargets from 1 to %d", domain.ErrInvalidInput, MaxOperationTargets)
+	case len(s.ConfirmEnvironment) > maxConfirmedNames:
+		return fmt.Errorf("%w: confirmEnvironment holds at most %d names", domain.ErrInvalidInput, maxConfirmedNames)
+	}
+	return s.Targets.Validate()
+}

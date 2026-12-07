@@ -223,6 +223,8 @@ var contractTests = []struct {
 	{"host package inventory is replaced whole", testHostPackages},
 	{"agents", testAgents},
 	{"host groups", testHostGroups},
+	{"configurations", testConfigurations},
+	{"config assignments", testConfigAssignments},
 	{"concurrent host group writes form no cycle", testHostGroupCycleRace},
 	{"host groups in target rules", testHostGroupTargets},
 	{"schedules", testSchedules},

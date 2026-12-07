@@ -122,6 +122,7 @@ func call[T any](c echo.Context, status int, parse func() error, run func(contex
 			Status: http.StatusConflict, Code: httperr.CodeProtectedEnvironment, Message: ""},
 			httperr.Mapping{Target: service.ErrAccessProfileOwnerRequired,
 				Status: http.StatusForbidden, Code: httperr.CodePermissionDenied, Message: "workspace owner permission is required"},
+			httperr.Map(service.ErrSecretConfigurationOwnerRequired, http.StatusForbidden, service.ErrSecretConfigurationOwnerRequired.Error()),
 			httperr.Map(service.ErrCredentialRotationUnsupported, http.StatusBadRequest, service.ErrCredentialRotationUnsupported.Error()),
 			httperr.Map(service.ErrHostCheckInProgress, http.StatusConflict, service.ErrHostCheckInProgress.Error()),
 			httperr.Map(service.ErrHostCheckUnavailable, http.StatusServiceUnavailable, service.ErrHostCheckUnavailable.Error()))

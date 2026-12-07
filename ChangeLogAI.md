@@ -1,5 +1,33 @@
 # ChangeLogAI
 
+## 2026-12-07 — CLI for configurations and assignments (Phase 47.5, ADR-076, ADR-078, ADR-079)
+
+- **Added:** `machinarchy configs` (list, show, revisions, create, publish, delete) and `machinarchy assignments` (list, show, create, update, delete), documented in `docs/cli/commands.md`; `secret create --purpose configuration-item`.
+- **Behavior:** assignment writes preview the hosts, confirm protected envs and bind the rule to the preview. A write involving a secret reference sends the owner's login session; the server enforces it.
+- **Changed:** the run preview omits an empty `Limits` line.
+- **Limitations:** nothing observes or changes a host yet. `assignments create` always needs `--max-targets`, also for named hosts. The CLI tests use a fake API; the CLI is not tested against a real server.
+- **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln smoke` pass with `GOWORK=off` (`tidy-check` and `build` ran before a last test-only edit); on PostgreSQL 15, `internal/store/...`, `internal/service` and `internal/bootstrap` pass. `gosec` on `internal/cli` reports four G304 findings in files this step did not change. `test-ha` and `test/e2e` not run.
+
+## 2026-12-07 — Configurations and assignments are managed over the API (Phase 47.4, ADR-076, ADR-078, ADR-079)
+
+- **Added:** `/api/v1/managed/configurations` (with immutable revisions) and `/api/v1/managed/config-assignments`, `detect` mode only, with the access rules listed in `docs/SECURITY.md`; secret purpose `configuration-item`; accepted Hosts and `acceptanceRequired` for secret-bearing assignments.
+- **Changed:** the unreleased migration `000019_configurations` also stores the last editor's API token (`updated_by_token`). A development database that already applied the earlier `000019` must be recreated.
+- **Limitations:** no observation, plan, apply or secret resolution; accepted Hosts are not enforced anywhere yet. No CLI (47.5), including for creating `configuration-item` secrets. Retiring a secret version does not check revisions that refer to it.
+- **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln smoke` pass with `GOWORK=off`; on PostgreSQL 15, the store and service packages and the route authorization matrix pass, with negative tests per role, token and foreign workspace. `test-ha` and `test/e2e` against real agents not run.
+
+## 2026-12-07 — Configurations and assignments are stored (Phase 47.3, ADR-076)
+
+- **Added:** migration `000019_configurations` for both dialects (`configurations`, `configuration_revisions`, `config_assignments`) and a workspace-scoped repository. Database triggers refuse updates to a revision; a Configuration with an assignment cannot be deleted. Every write is audited with names, numbers and the document digest, never content.
+- **Limitations:** nothing exposes this yet (47.4, 47.5); authorization is not checked in the store. Documents, including inline content, are stored unencrypted. The number of Configurations, revisions and assignments is not bounded.
+- **Checks run:** new contract tests and the extended upgrade-from-baseline test on SQLite and PostgreSQL 15 (`make test-postgres`); `make fmt-check tidy-check vet build lint test-race vuln` pass with `GOWORK=off`. `test-ha`, `smoke` and `gosec` not run.
+
+## 2026-12-07 — Configuration documents are parsed and canonicalized (Phase 47.2, ADR-076, ADR-077)
+
+- **Added:** domain types for Configurations, revisions and assignments; strict YAML/JSON parsing with the ADR-077 bounds (no anchors, aliases, merge keys, tags, duplicate keys or second document), RFC 8785 canonical form with SHA-256, refusal of two items with one target key, and the list of secret references. Errors name items, fields and codes, never values. The assignment mode is `detect` only.
+- **Changed:** the agent protocol module is `v0.1.5` (`config/v1` types); the parser is tested against its fixtures and added to `make fuzz`.
+- **Limitations:** nothing stores or exposes these yet (47.3–47.5). Conflicts between assignments belong to planning (Phase 50).
+- **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln` pass with `GOWORK=off`; the new fuzz target ran 90 s without failure. `test-postgres` (no store change), `test-ha`, `smoke` and `gosec` not run.
+
 ## 2026-12-07 — Release Please commits through a GitHub App
 
 - **Changed:** `release.yml` runs Release Please with a short-lived GitHub App token (`actions/create-github-app-token`, pinned by SHA) instead of `MY_GITHUB_TOKEN`, so GitHub can sign the release commit. The release-notes edit and asset upload use a second App token limited to contents; `MY_GITHUB_TOKEN` is no longer used.

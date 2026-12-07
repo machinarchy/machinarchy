@@ -1,0 +1,7 @@
+$ array
+$[] object
+$[].createdAt string
+$[].createdBy number
+$[].id string
+$[].latestRevision number
+$[].name string

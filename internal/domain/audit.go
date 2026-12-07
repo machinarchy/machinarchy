@@ -70,6 +70,14 @@ const (
 	AuditHostGroupCreated = "host_group.created"
 	AuditHostGroupUpdated = "host_group.updated"
 	AuditHostGroupDeleted = "host_group.deleted"
+
+	AuditConfigurationCreated   = "configuration.created"
+	AuditConfigurationPublished = "configuration.published"
+	AuditConfigurationDeleted   = "configuration.deleted"
+
+	AuditConfigAssignmentCreated = "config_assignment.created"
+	AuditConfigAssignmentUpdated = "config_assignment.updated"
+	AuditConfigAssignmentDeleted = "config_assignment.deleted"
 	// Schedule changes (ADR-073 §8). Details carry the name, revision and a
 	// checksum of the definition, never arguments.
 	AuditScheduleCreated  = "schedule.created"
@@ -139,6 +147,8 @@ const (
 	AuditTargetHost          = "host"
 	AuditTargetResourceHost  = "resource_host"
 	AuditTargetHostGroup     = "host_group"
+	AuditTargetConfiguration = "configuration"
+	AuditTargetAssignment    = "config_assignment"
 	AuditTargetSchedule      = "schedule"
 	AuditTargetAPIToken      = "api_token"
 	AuditTargetRun           = "run"

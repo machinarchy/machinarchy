@@ -1,0 +1,451 @@
+package service
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/secrets"
+)
+
+// Configurations and Config Assignments (ADR-076 §7, ADR-078 §3, ADR-079 §2).
+// Reading a Configuration needs inventory:read, and an assignment also
+// operations:read. Publishing and deleting a Configuration need
+// inventory:write, every assignment write also runs:execute. A write that
+// involves a secret reference needs an owner's session. The store audits every
+// write. Nothing here observes or changes a Host.
+
+// ErrSecretConfigurationOwnerRequired refuses publishing or assigning a secret
+// reference without an owner's session.
+var ErrSecretConfigurationOwnerRequired = errors.New("a workspace owner session is required for a configuration with secret references")
+
+var (
+	errNoConfigurations  = fmt.Errorf("%w: this server stores no configurations", domain.ErrInvalidInput)
+	errSecretUnavailable = fmt.Errorf("%w: a referenced secret version is unavailable; refer to a version of a secret with purpose %q",
+		domain.ErrInvalidInput, secrets.PurposeConfigurationItem)
+)
+
+// AgentBindings finds the agent bound to a Host.
+type AgentBindings interface {
+	HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error)
+}
+
+// UseAgentBindings lets acceptance cover which agent serves a Host.
+func (s *ManagedResourceService) UseAgentBindings(bindings AgentBindings) {
+	s.agentBindings = bindings
+}
+
+// authorizeConfigurations authorizes before anything is read, so a caller
+// without permission learns nothing.
+func (s *ManagedResourceService) authorizeConfigurations(principal domain.Principal, permissions ...domain.Permission) error {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 {
+		return domain.ErrPermissionDenied
+	}
+	for _, permission := range permissions {
+		if !principal.Role.Allows(permission) {
+			return domain.ErrPermissionDenied
+		}
+	}
+	if s.configurations == nil {
+		return errNoConfigurations
+	}
+	return nil
+}
+
+func authorizeSecretConfiguration(principal domain.Principal) error {
+	if principal.Role != domain.RoleOwner || principal.APITokenID != 0 {
+		return ErrSecretConfigurationOwnerRequired
+	}
+	return nil
+}
+
+// parseForPublish parses a submitted document and checks that the caller may
+// publish it and that every secret it refers to may be referred to.
+func (s *ManagedResourceService) parseForPublish(ctx context.Context, principal domain.Principal, document []byte) (*resource.ParsedConfiguration, error) {
+	parsed, err := resource.ParseConfigurationDocument(document)
+	if err != nil {
+		return nil, err
+	}
+	if len(parsed.SecretRefs) == 0 {
+		return parsed, nil
+	}
+	if err := authorizeSecretConfiguration(principal); err != nil {
+		return nil, err
+	}
+	for _, ref := range parsed.SecretRefs {
+		if err := s.checkItemSecret(ctx, principal, ref); err != nil {
+			return nil, err
+		}
+	}
+	return parsed, nil
+}
+
+func (s *ManagedResourceService) checkItemSecret(ctx context.Context, principal domain.Principal, ref configv1.SecretRef) error {
+	if s.secretReader == nil {
+		return errors.New("configuration secret validation is unavailable")
+	}
+	metadata, err := s.secretReader.Describe(ctx, principal, ref.ID)
+	if errors.Is(err, secrets.ErrNotFound) {
+		return errSecretUnavailable
+	}
+	if err != nil {
+		return fmt.Errorf("describe referenced secret: %w", err)
+	}
+	if metadata.Purpose != secrets.PurposeConfigurationItem || metadata.RetiredAt != nil {
+		return errSecretUnavailable
+	}
+	versions, err := s.secretReader.Versions(ctx, principal, ref.ID)
+	if err != nil {
+		return fmt.Errorf("list referenced secret versions: %w", err)
+	}
+	for _, version := range versions {
+		// #nosec G115 -- the protocol refuses a version below 1.
+		if version.Ref.Version == uint64(ref.Version) && version.RetiredAt == nil {
+			return nil
+		}
+	}
+	return errSecretUnavailable
+}
+
+// CreateConfiguration stores a Configuration with its first revision.
+func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, principal domain.Principal, name string, document []byte) (*resource.Configuration, error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+		return nil, err
+	}
+	parsed, err := s.parseForPublish(ctx, principal, document)
+	if err != nil {
+		return nil, err
+	}
+	configuration, first, err := resource.NewConfiguration(principal.WorkspaceID, name, parsed, principal.UserID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.configurations.CreateConfiguration(ctx, configuration, first); err != nil {
+		return nil, err
+	}
+	return configuration, nil
+}
+
+// PublishConfigurationRevision adds the revision after expected, the latest the
+// caller saw. No Host is affected until an assignment is moved to it.
+func (s *ManagedResourceService) PublishConfigurationRevision(ctx context.Context, principal domain.Principal, id resource.ID,
+	expected uint64, document []byte) (*resource.ConfigurationRevision, error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+		return nil, err
+	}
+	configuration, err := s.configurations.GetConfiguration(ctx, principal.WorkspaceID, string(id))
+	if err != nil {
+		return nil, err
+	}
+	if expected != configuration.LatestRevision {
+		return nil, resource.ErrConflict
+	}
+	parsed, err := s.parseForPublish(ctx, principal, document)
+	if err != nil {
+		return nil, err
+	}
+	revision := resource.NewConfigurationRevision(principal.WorkspaceID, configuration.ID, expected+1, parsed, principal.UserID, time.Now().UTC())
+	if err := s.configurations.PublishConfigurationRevision(ctx, revision); err != nil {
+		return nil, err
+	}
+	return revision, nil
+}
+
+// DeleteConfiguration removes a Configuration that no assignment uses.
+func (s *ManagedResourceService) DeleteConfiguration(ctx context.Context, principal domain.Principal, id resource.ID, latest uint64) error {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+		return err
+	}
+	return s.configurations.DeleteConfiguration(ctx, principal.WorkspaceID, id, latest)
+}
+
+// GetConfiguration finds a Configuration by ID or name.
+func (s *ManagedResourceService) GetConfiguration(ctx context.Context, principal domain.Principal, ref string) (*resource.Configuration, error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead); err != nil {
+		return nil, err
+	}
+	return s.configurations.GetConfiguration(ctx, principal.WorkspaceID, ref)
+}
+
+func (s *ManagedResourceService) ListConfigurations(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Configuration], error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead); err != nil {
+		return nil, err
+	}
+	limit = resource.PageLimit(limit)
+	found, err := s.configurations.ListConfigurations(ctx, principal.WorkspaceID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	page := &resource.Page[resource.Configuration]{Items: found}
+	if len(found) == limit {
+		page.NextCursor = string(found[len(found)-1].ID)
+	}
+	return page, nil
+}
+
+// GetConfigurationRevision returns one revision of the Configuration ref names.
+func (s *ManagedResourceService) GetConfigurationRevision(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.ConfigurationRevision, error) {
+	configuration, err := s.GetConfiguration(ctx, principal, ref)
+	if err != nil {
+		return nil, err
+	}
+	return s.configurations.GetConfigurationRevision(ctx, principal.WorkspaceID, configuration.ID, number)
+}
+
+// ListConfigurationRevisions lists revisions without their documents.
+func (s *ManagedResourceService) ListConfigurationRevisions(ctx context.Context, principal domain.Principal, ref string,
+	after uint64, limit int) (*resource.Page[resource.ConfigurationRevision], error) {
+	configuration, err := s.GetConfiguration(ctx, principal, ref)
+	if err != nil {
+		return nil, err
+	}
+	limit = resource.PageLimit(limit)
+	found, err := s.configurations.ListConfigurationRevisions(ctx, principal.WorkspaceID, configuration.ID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	for i := range found {
+		found[i].Document = nil
+	}
+	page := &resource.Page[resource.ConfigurationRevision]{Items: found}
+	if len(found) == limit {
+		page.NextCursor = fmt.Sprint(found[len(found)-1].Number)
+	}
+	return page, nil
+}
+
+// hasSecrets reports whether a stored revision refers to a secret. A revision
+// that cannot be read is an error, never taken as free of secrets.
+func (s *ManagedResourceService) hasSecrets(ctx context.Context, workspaceID int, configurationID resource.ID, number uint64) (bool, error) {
+	revision, err := s.configurations.GetConfigurationRevision(ctx, workspaceID, configurationID, number)
+	if err != nil {
+		return false, err
+	}
+	parsed, err := resource.ParseConfigurationDocument(revision.Document)
+	if err != nil {
+		return false, errors.New("read stored configuration revision")
+	}
+	return len(parsed.SecretRefs) > 0, nil
+}
+
+// checkAssignment resolves the rule as it matches now, refuses a match above
+// maxTargets or in an unconfirmed protected environment, and returns the Hosts
+// to record as accepted: none unless the revision, or the one it replaces,
+// refers to a secret.
+func (s *ManagedResourceService) checkAssignment(ctx context.Context, principal domain.Principal, spec resource.ConfigAssignmentSpec,
+	replacesSecrets bool, expectTargetsHash string) ([]resource.AcceptedHost, error) {
+	secretBearing, err := s.hasSecrets(ctx, principal.WorkspaceID, spec.ConfigurationID, spec.Revision)
+	if err != nil {
+		return nil, err
+	}
+	if secretBearing || replacesSecrets {
+		if err := authorizeSecretConfiguration(principal); err != nil {
+			return nil, err
+		}
+	}
+	// An owner accepts exact Hosts, so they must say which ones they reviewed.
+	if secretBearing && expectTargetsHash == "" {
+		return nil, fmt.Errorf("%w: a revision with secret references needs expectTargetsHash from a target preview", domain.ErrInvalidInput)
+	}
+	set, err := s.resolveTargets(ctx, principal.WorkspaceID, spec.Targets)
+	if err != nil {
+		return nil, err
+	}
+	if expectTargetsHash != "" && expectTargetsHash != set.TargetsHash {
+		return nil, resource.ErrTargetsChanged
+	}
+	switch {
+	case len(set.Matched) == 0:
+		return nil, fmt.Errorf("%w: the target rule matches no hosts", domain.ErrInvalidInput)
+	case len(set.Matched) > spec.MaxTargets:
+		return nil, fmt.Errorf("%w: the rule matches %d hosts, more than maxTargets %d", domain.ErrInvalidInput, len(set.Matched), spec.MaxTargets)
+	}
+	environments := make([]int, len(set.Matched))
+	for i := range set.Matched {
+		environments[i] = set.Matched[i].Metadata.EnvironmentID
+	}
+	// Only the assignment's stored confirmation counts.
+	if err := s.guardEnvironments(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal.WorkspaceID, environments...); err != nil {
+		return nil, err
+	}
+	if !secretBearing {
+		return nil, nil
+	}
+	accepted := make([]resource.AcceptedHost, len(set.Matched))
+	for i := range set.Matched {
+		binding, err := s.hostBinding(ctx, &set.Matched[i])
+		if err != nil {
+			return nil, err
+		}
+		accepted[i] = resource.AcceptedHost{HostID: set.Matched[i].Metadata.ID, Binding: binding}
+	}
+	return accepted, nil
+}
+
+// hostBinding digests what decides where a value sent to a Host ends up: its
+// connector, endpoint, trust material and agent binding (ADR-079 §2).
+func (s *ManagedResourceService) hostBinding(ctx context.Context, host *resource.Host) (string, error) {
+	workspaceID := host.Metadata.WorkspaceID
+	material := struct {
+		Profile     resource.ID
+		Connector   resource.ConnectorKind
+		Endpoint    string
+		Trust       []string
+		HostKeys    resource.HostKeyPolicy
+		Authorities []string
+		Agent       string
+		AgentEpoch  int64
+	}{Profile: host.Spec.AccessProfileID, Endpoint: host.Spec.AccessTarget.Endpoint, Trust: slices.Sorted(slices.Values(host.Spec.AccessTarget.Trust))}
+	if host.Spec.AccessProfileID != "" {
+		profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, host.Spec.AccessProfileID)
+		if err != nil && !errors.Is(err, resource.ErrAccessProfileNotFound) {
+			return "", err
+		}
+		if err == nil {
+			revision, err := s.profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision)
+			if err != nil {
+				return "", err
+			}
+			material.Connector, material.HostKeys = revision.Spec.Connector, revision.Spec.HostKeyPolicy
+			material.Authorities = slices.Sorted(slices.Values(revision.Spec.HostCertificateAuthorities))
+		}
+	}
+	if material.Connector == resource.ConnectorAgent {
+		if s.agentBindings == nil {
+			return "", fmt.Errorf("%w: this server cannot accept agent hosts", domain.ErrInvalidInput)
+		}
+		agent, err := s.agentBindings.HostAgent(ctx, workspaceID, string(host.Metadata.ID))
+		if err != nil && !errors.Is(err, resource.ErrHostNotBound) {
+			return "", err
+		}
+		if err == nil {
+			material.Agent, material.AgentEpoch = agent.ID, agent.BindingEpoch
+		}
+	}
+	encoded, err := json.Marshal(material)
+	if err != nil {
+		return "", err
+	}
+	digest := sha256.Sum256(encoded)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+// CreateConfigAssignment pins a revision to a target rule. expectTargetsHash,
+// from a preview, binds the rule to the reviewed Hosts; a revision with secret
+// references requires it.
+func (s *ManagedResourceService) CreateConfigAssignment(ctx context.Context, principal domain.Principal, name string,
+	spec resource.ConfigAssignmentSpec, expectTargetsHash string) (*resource.ConfigAssignment, error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+		return nil, err
+	}
+	assignment, err := resource.NewConfigAssignment(principal.WorkspaceID, name, spec, principal.UserID, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	assignment.UpdatedByTokenID = principal.APITokenID
+	if assignment.AcceptedHosts, err = s.checkAssignment(ctx, principal, assignment.ConfigAssignmentSpec, false, expectTargetsHash); err != nil {
+		return nil, err
+	}
+	if err := s.configurations.CreateConfigAssignment(ctx, assignment); err != nil {
+		return nil, err
+	}
+	return assignment, nil
+}
+
+// UpdateConfigAssignment replaces the spec and makes the caller the last
+// editor. For a revision with secret references it is also how an owner accepts
+// the Hosts again.
+func (s *ManagedResourceService) UpdateConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64,
+	spec resource.ConfigAssignmentSpec, expectTargetsHash string) (*resource.ConfigAssignment, error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+		return nil, err
+	}
+	if err := spec.Validate(); err != nil {
+		return nil, err
+	}
+	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, string(id))
+	if err != nil {
+		return nil, err
+	}
+	if assignment.ResourceVersion != expected {
+		return nil, resource.ErrConflict
+	}
+	replacesSecrets, err := s.hasSecrets(ctx, principal.WorkspaceID, assignment.ConfigurationID, assignment.Revision)
+	if err != nil {
+		return nil, err
+	}
+	accepted, err := s.checkAssignment(ctx, principal, spec, replacesSecrets, expectTargetsHash)
+	if err != nil {
+		return nil, err
+	}
+	assignment.ConfigAssignmentSpec, assignment.AcceptedHosts = spec, accepted
+	assignment.UpdatedAt, assignment.UpdatedBy, assignment.UpdatedByTokenID = time.Now().UTC(), principal.UserID, principal.APITokenID
+	if err := s.configurations.UpdateConfigAssignment(ctx, assignment, expected); err != nil {
+		return nil, err
+	}
+	return assignment, nil
+}
+
+// DeleteConfigAssignment removes an assignment. It changes no Host and takes
+// access away, so it needs no owner.
+func (s *ManagedResourceService) DeleteConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+		return err
+	}
+	return s.configurations.DeleteConfigAssignment(ctx, principal.WorkspaceID, id, expected)
+}
+
+// GetConfigAssignment finds an assignment by ID or name and reports which
+// accepted Hosts need acceptance again.
+func (s *ManagedResourceService) GetConfigAssignment(ctx context.Context, principal domain.Principal, ref string) (*resource.ConfigAssignment, error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+		return nil, err
+	}
+	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
+	if err != nil {
+		return nil, err
+	}
+	for _, accepted := range assignment.AcceptedHosts {
+		host, err := s.hosts.GetHost(ctx, principal.WorkspaceID, accepted.HostID)
+		if errors.Is(err, resource.ErrHostNotFound) {
+			assignment.AcceptanceRequired = append(assignment.AcceptanceRequired, accepted.HostID)
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		binding, err := s.hostBinding(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		if binding != accepted.Binding {
+			assignment.AcceptanceRequired = append(assignment.AcceptanceRequired, accepted.HostID)
+		}
+	}
+	return assignment, nil
+}
+
+func (s *ManagedResourceService) ListConfigAssignments(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.ConfigAssignment], error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+		return nil, err
+	}
+	limit = resource.PageLimit(limit)
+	found, err := s.configurations.ListConfigAssignments(ctx, principal.WorkspaceID, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	page := &resource.Page[resource.ConfigAssignment]{Items: found}
+	if len(found) == limit {
+		page.NextCursor = string(found[len(found)-1].ID)
+	}
+	return page, nil
+}

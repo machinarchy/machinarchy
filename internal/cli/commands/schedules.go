@@ -538,7 +538,24 @@ func (o *scheduleFlags) retarget(ctx context.Context, command *cobra.Command, cl
 	if flags.Changed("on") && strings.TrimSpace(o.run.on) == "" {
 		return none, 0, clierr.Usagef("--on needs a target")
 	}
-	plan, err := target.Parse(o.run.on, o.run.except, renv.scope.env, o.run.hostGroups...)
+	rule, envTotal, err := targetRule(ctx, client, renv, o.run.on, o.run.except, o.run.hostGroups)
+	if err != nil {
+		return none, 0, err
+	}
+	if o.pin || (len(rule.Groups) == 0 && rule.Selector == "" && !rule.All) {
+		spec.Targets, spec.MaxTargets, spec.HostIDs = nil, 0, nil // filled from the preview
+	} else {
+		spec.Targets, spec.HostIDs = &rule, nil
+	}
+
+	return rule, envTotal, nil
+}
+
+// targetRule reads --on, --group and --except in the active env into a rule. It
+// also returns how many hosts the env has.
+func targetRule(ctx context.Context, client api.Client, renv runEnv, on, except string, groups []string) (api.TargetRule, int, error) {
+	var none api.TargetRule
+	plan, err := target.Parse(on, except, renv.scope.env, groups...)
 	if err != nil {
 		return none, 0, err
 	}
@@ -557,11 +574,6 @@ func (o *scheduleFlags) retarget(ctx context.Context, command *cobra.Command, cl
 	rule, err := plan.Rule(names)
 	if err != nil {
 		return none, 0, err
-	}
-	if o.pin || (len(rule.Groups) == 0 && rule.Selector == "" && !rule.All) {
-		spec.Targets, spec.MaxTargets, spec.HostIDs = nil, 0, nil // filled from the preview
-	} else {
-		spec.Targets, spec.HostIDs = &rule, nil
 	}
 
 	return rule, envTotal, nil

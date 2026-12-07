@@ -1,0 +1,74 @@
+package managedresource_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+)
+
+func TestManagedAPIConfigurations(t *testing.T) {
+	f := newAPI(t)
+	const operator, reader = domain.RoleOperator, domain.RoleReader
+	const path, assignments = "/managed/configurations", "/managed/config-assignments"
+	document := "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: motd\n    type: file\n    spec: {path: /etc/motd, content: hello}\n"
+	body := map[string]any{"name": "motd", "document": document}
+
+	f.expect(f.do("", http.MethodGet, path, nil), http.StatusUnauthorized, "anonymous list")
+	f.expect(f.do(reader, http.MethodPost, path, body), http.StatusForbidden, "reader create")
+	bad := f.expect(f.do(operator, http.MethodPost, path, map[string]any{"name": "bad",
+		"document": "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: a\n    type: file\n    spec: {path: relative-secret-value, content: x}\n"}), http.StatusBadRequest, "bad path")
+	if strings.Contains(bad.raw, "relative-secret-value") {
+		t.Fatalf("an error echoes a value: %s", bad.raw)
+	}
+	f.expect(f.do(operator, http.MethodPost, path, map[string]any{"name": "motd", "document": document, "extra": 1}), http.StatusBadRequest, "unknown member")
+	created := f.expect(f.do(operator, http.MethodPost, path, body), http.StatusCreated, "create")
+	one := path + "/" + created.body["id"].(string)
+	f.expect(f.do(operator, http.MethodPost, path, body), http.StatusConflict, "duplicate name")
+	f.expect(f.do(reader, http.MethodGet, path+"/motd", nil), http.StatusOK, "get by name")
+	if got := f.expect(f.do(reader, http.MethodGet, path, nil), http.StatusOK, "list"); len(items(got)) != 1 {
+		t.Fatalf("list = %s", got.raw)
+	}
+	publish := map[string]any{"expectedRevision": 1, "document": document}
+	f.expect(f.do(reader, http.MethodPost, one+"/revisions", publish), http.StatusForbidden, "reader publish")
+	f.expect(f.do(operator, http.MethodPost, one+"/revisions", publish), http.StatusCreated, "publish")
+	f.expect(f.do(operator, http.MethodPost, one+"/revisions", publish), http.StatusConflict, "stale publish")
+	if got := f.expect(f.do(reader, http.MethodGet, one+"/revisions?cursor=1", nil), http.StatusOK, "revisions"); len(items(got)) != 1 || strings.Contains(got.raw, "/etc/motd") {
+		t.Fatalf("revisions = %s", got.raw)
+	}
+	if got := f.expect(f.do(reader, http.MethodGet, path+"/motd/revisions/2", nil), http.StatusOK, "revision"); got.body["document"] == nil || got.body["sha256"] == "" {
+		t.Fatalf("revision = %s", got.raw)
+	}
+	f.expect(f.do(reader, http.MethodGet, one+"/revisions/3", nil), http.StatusNotFound, "unknown revision")
+	f.expect(f.do(reader, http.MethodGet, one+"/revisions/x", nil), http.StatusBadRequest, "bad revision number")
+
+	assignment := map[string]any{"name": "web", "configurationId": created.body["id"], "revision": 2,
+		"targets": map[string]any{"selector": "tier=web"}, "maxTargets": 2}
+	f.expect(f.do(reader, http.MethodPost, assignments, assignment), http.StatusForbidden, "reader assign")
+	assignment["mode"] = "enforce"
+	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "enforce")
+	delete(assignment, "mode")
+	assignment["revision"] = uint64(1) << 63
+	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "revision out of range")
+	assignment["revision"] = 2
+	assigned := f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusCreated, "assign")
+	if assigned.body["mode"] != "detect" {
+		t.Fatalf("assignment = %s", assigned.raw)
+	}
+	two := assignments + "/" + assigned.body["id"].(string)
+	f.expect(f.do(reader, http.MethodGet, assignments+"/web", nil), http.StatusOK, "get assignment")
+	if got := f.expect(f.do(reader, http.MethodGet, assignments, nil), http.StatusOK, "list assignments"); len(items(got)) != 1 {
+		t.Fatalf("assignments = %s", got.raw)
+	}
+	delete(assignment, "name")
+	assignment["expectedResourceVersion"] = 1
+	f.expect(f.do(operator, http.MethodPut, two, assignment), http.StatusOK, "update")
+	f.expect(f.do(operator, http.MethodPut, two, assignment), http.StatusConflict, "stale update")
+	f.expect(f.do(operator, http.MethodDelete, one+"?revision=2", nil), http.StatusConflict, "configuration in use")
+	f.expect(f.do(reader, http.MethodDelete, two+"?resourceVersion=2", nil), http.StatusForbidden, "reader delete assignment")
+	f.expect(f.do(operator, http.MethodDelete, two, nil), http.StatusBadRequest, "delete without a version")
+	f.expect(f.do(operator, http.MethodDelete, two+"?resourceVersion=2", nil), http.StatusNoContent, "delete assignment")
+	f.expect(f.do(operator, http.MethodDelete, one+"?revision=2", nil), http.StatusNoContent, "delete")
+	f.expect(f.do(reader, http.MethodGet, one, nil), http.StatusNotFound, "deleted")
+}

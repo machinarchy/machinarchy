@@ -1,0 +1,7 @@
+$ array
+$[] object
+$[].configurationId string
+$[].createdAt string
+$[].createdBy number
+$[].number number
+$[].sha256 string

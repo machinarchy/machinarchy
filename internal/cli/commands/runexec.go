@@ -234,7 +234,9 @@ func showPreview(f *cli.Factory, s scope, r *runRequest, set *api.TargetSet, ind
 	if strings.Contains(hosts, "no env ") {
 		_, _ = fmt.Fprintln(out, "            no env: hosts that are not in any environment")
 	}
-	_, _ = fmt.Fprintf(out, "  Limits    %s\n", limitsLine(r))
+	if limits := limitsLine(r); limits != "" {
+		_, _ = fmt.Fprintf(out, "  Limits    %s\n", limits)
+	}
 }
 
 // hostsLine says how many hosts of what the run reaches.
