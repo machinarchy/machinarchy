@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-07 — Configuration documents are parsed and canonicalized (Phase 47.2, ADR-076, ADR-077)
+
+- **Added:** domain types for Configurations, revisions and assignments; strict YAML/JSON parsing with the ADR-077 bounds (no anchors, aliases, merge keys, tags, duplicate keys or second document), RFC 8785 canonical form with SHA-256, refusal of two items with one target key, and the list of secret references. Errors name items, fields and codes, never values. The assignment mode is `detect` only.
+- **Changed:** the agent protocol module is `v0.1.5` (`config/v1` types); the parser is tested against its fixtures and added to `make fuzz`.
+- **Limitations:** nothing stores or exposes these yet (47.3–47.5). Conflicts between assignments belong to planning (Phase 50).
+- **Checks run:** `make fmt-check tidy-check vet build lint test-race vuln` pass with `GOWORK=off`; the new fuzz target ran 90 s without failure. `test-postgres` (no store change), `test-ha`, `smoke` and `gosec` not run.
+
 ## 2026-12-07 — Release Please commits through a GitHub App
 
 - **Changed:** `release.yml` runs Release Please with a short-lived GitHub App token (`actions/create-github-app-token`, pinned by SHA) instead of `MY_GITHUB_TOKEN`, so GitHub can sign the release commit. The release-notes edit and asset upload use a second App token limited to contents; `MY_GITHUB_TOKEN` is no longer used.
