@@ -1,5 +1,18 @@
 # ChangeLogAI
 
+## 2026-12-08 — Configuration tasks run over SSH and the agent (Phase 49.1, ADR-076, ADR-078, ADR-081)
+
+- **Changed:** pinned executor is agent v0.6.0 and the protocol module `v0.1.6`. The checksums are the release asset digests GitHub reports.
+- **Added:** `config.observe` and `config.apply` in the task table: privileged, SSH and agent, input checked as `configv1.TaskInput` (at most 64 KiB encoded). Only the controller may create them; submissions and schedules are refused. The SSH dispatcher sends their input; an agent older than 0.6.0 fails the target with the existing too-old class; their results update the `RootExecutor` condition on both transports.
+- **Limitations:** nothing in the controller creates these tasks yet (50.1). `hosts prepare` cannot write the scope lines they need. SSH hosts prepared with an older root executor must be prepared again. An agent whose output limit is set below 64 KiB can fail a result that succeeds over SSH.
+- **Checks run:** with `GOWORK=off`: `make fmt-check tidy-check vet build lint vuln smoke test-race`; `make test-postgres` (`POSTGRES_IMAGE=postgres:15-alpine`); `make test-ha` (database, NATS, RabbitMQ); `test/e2e` with `MACHINARCHY_E2E_ROOT_EXECUTOR=1` against agent v0.6.0 source, and the Linux-only SSH/agent facts test in a Linux container — all pass; the RabbitMQ agent e2e test was skipped. An earlier `test-race` run failed once in `TestDetachedPollHostKeyFailureQueuesAHostRecheck`; it then passed 20 times alone and in the full rerun, so it is treated as flaky and left unchanged. `gosec` reports five findings, all in files this change does not touch.
+
+## 2026-12-07 — Provider contract: nothing to change is `unchanged` (Phase 48.1)
+
+- **Changed (owner decision):** `docs/architecture-provider-contract.md` §2: `stale_plan` applies only when something would be written; an empty diff returns `unchanged` whatever the planned fingerprint. Rule 4 as written failed a second apply of the same plan, against rule 5 and vision D5's exit check.
+- **Elsewhere:** the agent repository implements this (its ADR-0008, branch `ai/p48-file-provider`, not released). The controller has no provider code.
+- **Checks run:** `git diff --check`. No code change, so no tests run.
+
 ## 2026-12-07 — CLI for configurations and assignments (Phase 47.5, ADR-076, ADR-078, ADR-079)
 
 - **Added:** `machinarchy configs` (list, show, revisions, create, publish, delete) and `machinarchy assignments` (list, show, create, update, delete), documented in `docs/cli/commands.md`; `secret create --purpose configuration-item`.

@@ -11,7 +11,7 @@ import (
 )
 
 func TestTaskTableEntries(t *testing.T) {
-	for _, name := range []string{TaskExecRun, "system.facts", "runtime.info", "service.status", "system.packages", "service.control", "executor.probe", "future.thing"} {
+	for _, name := range []string{TaskExecRun, "system.facts", "runtime.info", "service.status", "system.packages", "service.control", "executor.probe", "config.observe", "config.apply", "future.thing"} {
 		d, err := (TaskSpec{Name: name}).Definition()
 		if err != nil || len(d.Connectors) == 0 || d.MaxTimeoutSeconds <= 0 {
 			t.Errorf("%s: %+v, %v", name, d, err)
@@ -27,7 +27,7 @@ func TestTaskTableEntries(t *testing.T) {
 // controller's own table grants it (ADR-075 §4).
 func TestPrivilegedTasks(t *testing.T) {
 	for name, want := range map[string]bool{
-		TaskExecRun: false, "system.facts": false, "service.control": false, "future.thing": false, "executor.probe": true,
+		TaskExecRun: false, "system.facts": false, "service.control": false, "future.thing": false, "executor.probe": true, "config.observe": true, "config.apply": true,
 	} {
 		task := TaskSpec{Name: name, Input: json.RawMessage(`{"privileged":true}`)}
 		if task.Privileged() != want {
@@ -178,5 +178,55 @@ func TestExecutorPrepareTask(t *testing.T) {
 	}
 	if _, err := task(`{"profile":"P","remove":true}`).Normalized(); err != nil {
 		t.Fatalf("remove: %v", err)
+	}
+}
+
+// Configuration tasks are the controller's own, take a configv1.TaskInput and
+// are bounded by what both transports carry (ADR-078 §2).
+func TestConfigurationTasks(t *testing.T) {
+	for name, readOnly := range map[string]bool{"config.observe": true, "config.apply": false} {
+		d, err := (TaskSpec{Name: name}).Definition()
+		if err != nil || !d.Internal || !d.Privileged || !d.ConfigItems || d.ReadOnly != readOnly || d.Retry || d.Command {
+			t.Fatalf("%s: %+v, %v", name, d, err)
+		}
+	}
+	if _, err := (TaskSpec{Name: "config.other"}).Definition(); !errors.Is(err, ErrInvalidResource) {
+		t.Fatalf("config.other: %v", err)
+	}
+	hostID, err := NewResourceID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	build := func(name, input string) (*Operation, error) {
+		return NewOperation(1, ActorRef{UserID: 1}, OperationSpec{
+			Targets: []OperationTargetSpec{{HostID: hostID, HostGeneration: 1, DisplayName: "web-1"}},
+			Task:    TaskSpec{Name: name, Input: json.RawMessage(input)}}, time.Now())
+	}
+	key := `"fingerprintKey":"` + strings.Repeat("A", 43) + `="`
+	item := func(id, extra, content string) string {
+		return `{"id":"` + id + `","type":"file","spec":{"path":"/etc/` + id + `","content":"` + content + `"}` + extra + `}`
+	}
+	input := func(items ...string) string { return `{` + key + `,"items":[` + strings.Join(items, ",") + `]}` }
+	fingerprint := `,"fingerprint":"sha256:` + strings.Repeat("a", 64) + `"`
+	if _, err := build("config.observe", input(item("a", "", "x"))); err != nil {
+		t.Fatalf("observe: %v", err)
+	}
+	if _, err := build("config.apply", input(item("a", fingerprint, "x"))); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	large := strings.Repeat("a", 30<<10)
+	for label, tc := range map[string][2]string{
+		"no input":                  {"config.observe", ``},
+		"empty object":              {"config.observe", `{}`},
+		"not JSON":                  {"config.observe", `{`},
+		"observe with fingerprint":  {"config.observe", input(item("a", fingerprint, "x"))},
+		"apply without fingerprint": {"config.apply", input(item("a", "", "x"))},
+		"over the transport bound":  {"config.observe", input(item("a", "", large), item("b", "", large), item("c", "", large))},
+		// Each < is sent as six bytes, which the bound counts.
+		"over the bound once encoded": {"config.observe", input(item("a", "", strings.Repeat("<", 12<<10)))},
+	} {
+		if _, err := build(tc[0], tc[1]); !errors.Is(err, ErrInvalidResource) {
+			t.Errorf("%s: %v", label, err)
+		}
 	}
 }

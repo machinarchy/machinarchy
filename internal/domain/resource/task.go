@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	agentv1 "github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
@@ -80,6 +81,11 @@ type TaskDefinition struct {
 	// the Host's own. Only an owner may submit one, a second owner always
 	// approves it and it cannot be scheduled (ADR-075 §4.4).
 	Elevation bool
+	// Internal tasks are created by the controller only: no submission or
+	// schedule may name one (ADR-081 §2).
+	Internal bool
+	// ConfigItems says the input is a configv1.TaskInput.
+	ConfigItems bool
 }
 
 func capabilityDefinition(readOnly bool, connectors ...ConnectorKind) TaskDefinition {
@@ -107,6 +113,11 @@ func taskDefinition(name string) (TaskDefinition, error) {
 		// Writes a root-owned file, so it counts for approval.
 		definition := capabilityDefinition(false, ConnectorAgent, ConnectorSSH)
 		definition.Privileged = true
+		return definition, nil
+	case agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
+		// The Host's allow list also scopes what they may touch (ADR-078 §2).
+		definition := capabilityDefinition(name == agentv1.TaskConfigObserve, ConnectorAgent, ConnectorSSH)
+		definition.Privileged, definition.Internal, definition.ConfigItems = true, true, true
 		return definition, nil
 	case TaskExecutorPrepare:
 		return TaskDefinition{Connectors: []ConnectorKind{ConnectorSSH}, Elevation: true,
@@ -251,6 +262,12 @@ func (t TaskSpec) Normalized() (TaskSpec, error) {
 		if out.Input, err = json.Marshal(input); err != nil {
 			return t, fmt.Errorf("encode %s input: %w", t.Name, err)
 		}
+	} else if definition.ConfigItems {
+		// The encoding both transports send, so the size checked is the size
+		// sent. An input that is not JSON is left for validation to refuse.
+		if encoded, err := json.Marshal(out.Input); err == nil && len(out.Input) > 0 {
+			out.Input = encoded
+		}
 	} else if len(out.Input) == 0 {
 		out.Input = json.RawMessage(`{}`)
 	}
@@ -272,6 +289,18 @@ func decodeExecInput(raw json.RawMessage) (ExecRunInput, error) {
 		return ExecRunInput{}, invalid
 	}
 	return input, nil
+}
+
+// validateConfigInput refuses what the executor would refuse as a whole, and
+// an input neither transport can carry. The error names no content.
+func validateConfigInput(name string, input json.RawMessage) error {
+	if len(input) > agentv1.MaxOperationInput {
+		return fmt.Errorf("%w: %s input exceeds %d bytes", ErrInvalidResource, name, agentv1.MaxOperationInput)
+	}
+	if _, err := configv1.DecodeTaskInput(input, name == agentv1.TaskConfigApply); err != nil {
+		return fmt.Errorf("%w: invalid %s input", ErrInvalidResource, name)
+	}
+	return nil
 }
 
 // validate checks the task and the scheduling options of an Operation.
@@ -297,6 +326,10 @@ func (t TaskSpec) validate(concurrency int, retry *RetrySpec) error {
 		}
 	} else if definition.Elevation {
 		if _, err := decodePrepareInput(t.Input); err != nil {
+			return err
+		}
+	} else if definition.ConfigItems {
+		if err := validateConfigInput(t.Name, t.Input); err != nil {
 			return err
 		}
 	} else if len(t.Input) > MaxTaskInputBytes || !json.Valid(t.Input) || (len(t.Input) > 0 && t.Input[0] != '{') {

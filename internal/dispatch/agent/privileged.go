@@ -16,17 +16,22 @@ import (
 // a result, so none is sent.
 const errorClassAgentTooOld = "agent_version_unsupported"
 
-// forwardsPrivileged reports whether an agent of this version knows privileged
-// commands (agent 0.4.0). A version that is not a release number is a
-// development build and is trusted: an old one never runs the task either.
-func forwardsPrivileged(version string) bool {
+// forwardsPrivileged reports whether an agent of this version forwards the
+// privileged task: configuration tasks need agent 0.6.0, the others 0.4.0. A
+// version that is not a release number is a development build and is trusted:
+// an old one never runs the task either.
+func forwardsPrivileged(task, version string) bool {
+	minimum := 4
+	if task == agentv1.TaskConfigObserve || task == agentv1.TaskConfigApply {
+		minimum = 6
+	}
 	parts := strings.SplitN(strings.TrimPrefix(version, "v"), ".", 3)
 	if len(parts) != 3 {
 		return true
 	}
 	major, majorErr := strconv.Atoi(parts[0])
 	minor, minorErr := strconv.Atoi(parts[1])
-	return majorErr != nil || minorErr != nil || major > 0 || minor >= 4
+	return majorErr != nil || minorErr != nil || major > 0 || minor >= minimum
 }
 
 // recordResultRootExecutor keeps what a privileged result told about the
@@ -34,8 +39,12 @@ func forwardsPrivileged(version string) bool {
 func (a *Adapter) recordResultRootExecutor(ctx context.Context, c resource.AgentCommand, result agentv1.Result) {
 	// The result's capability is the agent's claim: it only avoids loading the
 	// Operation for every other result.
-	if result.Capability != agentv1.TaskExecutorProbe ||
-		(result.Status != agentv1.StatusSucceeded && result.Status != agentv1.StatusRejected) {
+	switch result.Capability {
+	case agentv1.TaskExecutorProbe, agentv1.TaskConfigObserve, agentv1.TaskConfigApply:
+	default:
+		return
+	}
+	if result.Status != agentv1.StatusSucceeded && result.Status != agentv1.StatusRejected {
 		return
 	}
 	code, version := result.Code, ""

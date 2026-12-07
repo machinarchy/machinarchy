@@ -880,9 +880,12 @@ A privileged task runs only in the host's **root executor service** (ADR-075 §4
 agent 0.4.0): systemd Linux amd64 or arm64. The controller marks the task in its
 signed request; the resident agent, or the uploaded executor over SSH, forwards
 it to `/run/machinarchy/executor.sock` and never runs it itself. Which tasks are
-privileged is fixed by task name. Today there is one: `executor.probe`, which
-writes the command ID to `/var/lib/machinarchy-executor/probe` as root and
-returns the service's version. Use it to check an installation:
+privileged is fixed by task name. The one you can submit is `executor.probe`,
+which writes the command ID to `/var/lib/machinarchy-executor/probe` as root and
+returns the service's version. `config.observe` and `config.apply` are also
+privileged, but only the controller may create them, and nothing does yet; they
+need agent 0.6.0 and a root executor of that version. Use the probe to check an
+installation:
 
 ```sh
 machinarchy run --on tier=web --do executor.probe
@@ -907,7 +910,9 @@ and is empty after installation: the service runs nothing until the host owner
 adds a name. Add only what the host needs. `executor.probe` is harmless;
 `exec.run` allows any command as root and the controller does not submit it as
 privileged; leave `executor.upgrade` off unless the root executor may be
-replaced remotely.
+replaced remotely. Configuration tasks take scope lines instead of a bare name
+(`config.apply file /etc/myapp/`, see the agent repository's systemd guide).
+`hosts prepare` cannot write such lines and replaces the list on every run.
 
 #### Preparing an SSH host
 

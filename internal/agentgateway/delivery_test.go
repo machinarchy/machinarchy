@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -343,7 +344,9 @@ func (i *installation) requestTask() resource.TaskSpec {
 // (ADR-075 §4).
 func TestCommandsAreMarkedPrivilegedByTheTaskTable(t *testing.T) {
 	for name, task := range map[string]resource.TaskSpec{
-		"privileged":   {Name: agentv1.TaskExecutorProbe, Input: json.RawMessage(`{}`), TimeoutSeconds: 30},
+		"privileged": {Name: agentv1.TaskExecutorProbe, Input: json.RawMessage(`{}`), TimeoutSeconds: 30},
+		"configuration": {Name: agentv1.TaskConfigObserve, TimeoutSeconds: 30, Input: json.RawMessage(`{"fingerprintKey":"` +
+			strings.Repeat("A", 43) + `=","items":[{"id":"motd","type":"file","spec":{"path":"/etc/motd","content":"x"}}]}`)},
 		"unprivileged": {Name: "service.status", Input: json.RawMessage(`{"privileged":true}`), TimeoutSeconds: 30},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -356,7 +359,7 @@ func TestCommandsAreMarkedPrivilegedByTheTaskTable(t *testing.T) {
 				return agentID
 			})
 			got := expect(t, r, agentID, command.CommandID).command
-			want := name == "privileged"
+			want := name != "unprivileged"
 			if got.Privileged != want || (got.HostID != "") != want || (want && got.HostID != hostID) {
 				t.Fatalf("command privileged=%v host=%q", got.Privileged, got.HostID)
 			}
