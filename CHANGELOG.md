@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/machinarchy/machinarchy/compare/v0.13.0...v0.14.0) (2026-12-08)
+
+
+### Features
+
+* accept directory items and pin agent 0.8.0 ([#95](https://github.com/machinarchy/machinarchy/issues/95)) ([728e3bf](https://github.com/machinarchy/machinarchy/commit/728e3bfde19eaf79fae6e35032ae64f67a4883bd))
+
 ## [0.13.0](https://github.com/machinarchy/machinarchy/compare/v0.12.0...v0.13.0) (2026-12-08)
 
 
