@@ -312,7 +312,7 @@ machinarchy schedules delete check                         # past runs stay
 
 ## Configurations and assignments
 
-A configuration is a named list of immutable revisions of a desired state document ([ADR-076](../adr/ADR-076-configurations-items-and-assignments.md), [ADR-077](../adr/ADR-077-yaml-configuration-with-versioned-schema.md)). An assignment pins one revision to hosts. This release only stores them: nothing observes or changes a host.
+A configuration is a named list of immutable revisions of a desired state document ([ADR-076](../adr/ADR-076-configurations-items-and-assignments.md), [ADR-077](../adr/ADR-077-yaml-configuration-with-versioned-schema.md)). An assignment pins one revision to hosts. Nothing changes a host from them. The CLI only stores them; a [plan](#planning-an-assignment), which observes hosts, is requested through the API.
 
 ```sh
 machinarchy configs                                        # NAME REVISION CREATED (-q: names)
@@ -334,6 +334,24 @@ machinarchy assignments delete web-motd
 **Secret content.** Create the secret with `machinarchy secret create NAME --value-stdin --purpose configuration-item` and refer to it from the document. Publishing such a document, and writing an assignment that pins or replaces one, sends the owner's login session, never an API token; `assignments` then accepts the exact hosts shown. When a host's connector, endpoint, trust or agent changes, `assignments show` lists it under `Re-accept`.
 
 **Permissions.** Reading configurations needs `inventory:read` (assignments also `operations:read`); publishing needs `inventory:write`; writing an assignment also `runs:execute`.
+
+### Planning an assignment
+
+There is no CLI command yet. `POST /api/v1/managed/config-assignments/{id or name}/plans` runs `config.observe` on the hosts the assignment matches now and changes none of them. It needs `inventory:write` and `runs:execute`; read the result with `GET /api/v1/managed/config-plans/{id}` until `state` is no longer `pending`.
+
+| Field | Meaning |
+|---|---|
+| `state` | `pending`, `complete`, or `expired` once output retention has cleared a result |
+| `hash` | Digest of the whole result, set on a complete plan; apply is not implemented yet |
+| `hosts[].state` | `pending`, `observed`, or `failed` with `errorClass` (for example `task_not_allowed_on_host`) |
+| `hosts[].items[].status` | `compliant`, `drifted`, `failed` or `not_run` |
+
+- Each host needs the [root executor service](../operator/execution.md) and lines in its allow list for the paths, such as `config.observe file /etc/myapp/`.
+- An item whose target another assignment also manages on that host is `not_run` with error `conflict`, names that assignment and is not sent to the host.
+- `changes`, error messages, fingerprints and `hash` also need `runs:execute`. File content never leaves the host.
+- A protected environment that the assignment has not confirmed refuses the plan. An approval list naming `config.observe` holds it until another owner approves.
+- One plan per assignment runs at a time. Deleting an assignment deletes its plans; the Operations stay.
+- A revision with secret references cannot be planned yet.
 
 ## `version`
 

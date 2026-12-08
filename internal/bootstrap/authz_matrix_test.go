@@ -97,7 +97,9 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/config-assignments":     readers, "GET /api/v1/managed/config-assignments/{id}": readers,
 	"POST /api/v1/managed/config-assignments": writers, "PUT /api/v1/managed/config-assignments/{id}": writers,
 	"DELETE /api/v1/managed/config-assignments/{id}": writers,
-	"GET /api/v1/managed/groups":                     readers, "GET /api/v1/managed/groups/{id}": readers,
+	// A plan observes hosts as root, so it also needs runs:execute.
+	"POST /api/v1/managed/config-assignments/{id}/plans": writers, "GET /api/v1/managed/config-plans/{id}": readers,
+	"GET /api/v1/managed/groups": readers, "GET /api/v1/managed/groups/{id}": readers,
 	"POST /api/v1/managed/groups": writers, "PUT /api/v1/managed/groups/{id}": writers,
 	"DELETE /api/v1/managed/groups/{id}": writers,
 	"GET /api/v1/managed/operations":     readers, "GET /api/v1/managed/operations/{id}": readers,
@@ -291,6 +293,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"/api/v1/managed/schedules/{id}":              string(missingOperation),
 		"/api/v1/managed/configurations/{id}":         string(missingOperation),
 		"/api/v1/managed/config-assignments/{id}":     string(missingOperation),
+		"/api/v1/managed/config-plans/{id}":           string(missingOperation),
 		"/api/v1/members/{id}":                        fmt.Sprint(operatorID),
 		"/api/v1/runtime-config/revisions/{revision}": "1",
 	}

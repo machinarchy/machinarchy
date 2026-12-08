@@ -1,0 +1,88 @@
+package resources
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+)
+
+func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan, operations []*resource.Operation) error {
+	if plan == nil || plan.ID.Validate() != nil || plan.WorkspaceID <= 0 || plan.AssignmentID.Validate() != nil {
+		return fmt.Errorf("%w: invalid config plan", resource.ErrInvalidResource)
+	}
+	body, err := encodeJSON(plan)
+	if err != nil {
+		return err
+	}
+	// Sealed before the transaction: SQLite has one writer.
+	sealed := make([]sealedOperation, len(operations))
+	for i, operation := range operations {
+		if operation == nil || operation.WorkspaceID != plan.WorkspaceID {
+			return fmt.Errorf("%w: a plan's Operations are of its workspace", resource.ErrInvalidResource)
+		}
+		if sealed[i], err = s.sealOperation(ctx, operation); err != nil {
+			return err
+		}
+	}
+	return s.inTx(ctx, "config plan creation", func(tx *sql.Tx) error {
+		// Holds the assignment's row until commit, so that two requests cannot
+		// both find no plan running.
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
+			plan.WorkspaceID, string(plan.AssignmentID), plan.AssignmentVersion)
+		if err != nil {
+			return fmt.Errorf("lock config assignment: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		var running int
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_plans p
+			JOIN config_plan_operations po ON po.plan_id=p.id JOIN operations o ON o.id=po.operation_id
+			WHERE p.workspace_id=? AND p.assignment_id=? AND o.state IN (?,?,?,?)`),
+			plan.WorkspaceID, string(plan.AssignmentID), string(resource.OperationPendingApproval), string(resource.OperationQueued),
+			string(resource.OperationRunning), string(resource.OperationCancelRequested)).Scan(&running); err != nil {
+			return fmt.Errorf("find running config plans: %w", err)
+		}
+		if running > 0 {
+			return resource.ErrConfigPlanInProgress
+		}
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_plans(id,workspace_id,assignment_id,body,created_at) VALUES(?,?,?,?,?)`),
+			string(plan.ID), plan.WorkspaceID, string(plan.AssignmentID), body, sqldialect.Time(plan.CreatedAt)); err != nil {
+			return fmt.Errorf("insert config plan: %w", err)
+		}
+		for i, operation := range operations {
+			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_plan_operations(plan_id,operation_id) VALUES(?,?)`),
+				string(plan.ID), string(operation.ID)); err != nil {
+				return fmt.Errorf("insert config plan Operation: %w", err)
+			}
+		}
+		return s.audit(ctx, tx, plan.WorkspaceID, domain.AuditConfigAssignmentPlanned, domain.AuditTargetAssignment, string(plan.AssignmentID), map[string]string{
+			"plan_id": string(plan.ID), "revision": strconv.FormatUint(plan.Revision, 10),
+			"hosts": strconv.Itoa(len(plan.Hosts)), "operations": strconv.Itoa(len(operations))})
+	})
+}
+
+func (s *Store) GetConfigPlan(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
+	var body string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT body FROM config_plans WHERE workspace_id=? AND id=?`), workspaceID, string(id)).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, resource.ErrConfigPlanNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read config plan: %w", err)
+	}
+	var plan resource.ConfigPlan
+	if err := decodeJSON(body, &plan); err != nil {
+		return nil, err
+	}
+	return &plan, nil
+}

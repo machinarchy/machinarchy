@@ -1748,6 +1748,128 @@
                 }
             }
         },
+        "/api/v1/managed/config-assignments/{id}/plans": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Observes the Hosts the assignment matches now with config.observe; no Host is changed. Needs inventory:write and runs:execute, and uses the assignment's stored environment confirmations. The plan starts as pending: read it until its state changes. Refused with 409 while an earlier plan of the assignment is unfinished. A revision with secret references cannot be planned yet.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Plan a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigPlanView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-plans/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Per Host and item statuses and error classes. Changes, messages, fingerprints and the plan hash also need runs:execute. The hash is set once every Host has finished.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get a config plan",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Plan ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigPlanView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/configurations": {
             "get": {
                 "security": [
@@ -7631,6 +7753,23 @@
                 }
             }
         },
+        "resource.ConfigPlanConflict": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "type": "string"
+                },
+                "assignmentName": {
+                    "type": "string"
+                },
+                "itemId": {
+                    "type": "string"
+                },
+                "otherItemId": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.Configuration": {
             "type": "object",
             "properties": {
@@ -8974,6 +9113,116 @@
                 },
                 "validateOnly": {
                     "type": "boolean"
+                }
+            }
+        },
+        "service.ConfigPlanHostView": {
+            "type": "object",
+            "properties": {
+                "errorClass": {
+                    "type": "string"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigPlanItemView"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "operationId": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigPlanItemView": {
+            "type": "object",
+            "properties": {
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                },
+                "conflicts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPlanConflict"
+                    }
+                },
+                "error": {
+                    "type": "object"
+                },
+                "fingerprint": {
+                    "description": "Fingerprint binds an apply to what was observed.",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "compliant",
+                        "drifted",
+                        "failed",
+                        "not_run"
+                    ]
+                },
+                "truncated": {
+                    "type": "boolean"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigPlanView": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "type": "string"
+                },
+                "assignmentVersion": {
+                    "type": "integer"
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "documentSha256": {
+                    "type": "string"
+                },
+                "hash": {
+                    "description": "Hash covers every Host's results. It is set on a complete plan, for\ncallers who see the changes.",
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigPlanHostView"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "state": {
+                    "type": "string"
                 }
             }
         },

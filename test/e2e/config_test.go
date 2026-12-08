@@ -12,6 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
 )
 
@@ -111,6 +112,8 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		h.sh(t, "install -d -m 0755 /etc/myapp; printf '%s\n' 'config.observe file /etc/myapp/' 'config.apply file /etc/myapp/' >>/etc/machinarchy/executor/allow")
 	}
 
+	testConfigPlan(t, client, sshID, agentID, hosts...)
+
 	planned := run(agentv1.TaskConfigObserve, items)
 	require(planned, configv1.StatusDrifted)
 	for _, h := range hosts {
@@ -128,4 +131,40 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 	}
 	require(run(agentv1.TaskConfigApply, apply), configv1.StatusUnchanged)
 	require(run(agentv1.TaskConfigObserve, items), configv1.StatusCompliant)
+}
+
+// testConfigPlan plans an assignment through the API and requires the same
+// per-item results of both hosts, with nothing written to either (ADR-078 §1).
+func testConfigPlan(t *testing.T, client *api, sshID, agentID string, hosts ...rootExecutorHost) {
+	t.Helper()
+	var configuration, assignment struct{ ID string }
+	call := func(method, path string, body any, want int, out any) {
+		t.Helper()
+		if got := client.do(t, method, "/api/v1/managed/"+path, body, out); got != want {
+			t.Fatalf("%s %s: status %d, want %d", method, path, got, want)
+		}
+	}
+	call("POST", "configurations", map[string]any{"name": "e2e-plan", "document": "apiVersion: " + configv1.APIVersion +
+		"\nitems:\n  - id: app\n    type: file\n    spec:\n      path: /etc/myapp/planned.conf\n      content: " + configContent + "\n"}, 201, &configuration)
+	call("POST", "config-assignments", map[string]any{"name": "e2e-plan", "configurationId": configuration.ID,
+		"revision": 1, "targets": map[string]any{"include": []string{sshID, agentID}}, "maxTargets": 2}, 201, &assignment)
+	var plan service.ConfigPlanView
+	call("POST", "config-assignments/"+assignment.ID+"/plans", nil, 201, &plan)
+	for deadline := time.Now().Add(time.Minute); plan.State == service.ConfigPlanPending; time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("plan stayed pending: %+v", plan)
+		}
+		call("GET", "config-plans/"+string(plan.ID), nil, 200, &plan)
+	}
+	if plan.State != service.ConfigPlanComplete || plan.Hash == "" || len(plan.Hosts) != 2 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	for _, host := range plan.Hosts {
+		if host.State != service.ConfigHostObserved || len(host.Items) != 1 || host.Items[0].Status != configv1.StatusDrifted {
+			t.Fatalf("planned host = %+v", host)
+		}
+	}
+	for _, h := range hosts {
+		h.sh(t, "test ! -e /etc/myapp/planned.conf")
+	}
 }

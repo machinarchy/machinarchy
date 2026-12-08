@@ -19,7 +19,7 @@ import (
 )
 
 // The `assignments` commands pin a Configuration revision to hosts in detect
-// mode (ADR-078). Nothing observes or changes a host yet.
+// mode (ADR-078). They change no host; planning is only in the API so far.
 
 // assignmentFlags are the definition flags of create and update.
 type assignmentFlags struct {

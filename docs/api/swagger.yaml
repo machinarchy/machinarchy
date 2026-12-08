@@ -1038,6 +1038,17 @@ definitions:
       workspaceId:
         type: integer
     type: object
+  resource.ConfigPlanConflict:
+    properties:
+      assignmentId:
+        type: string
+      assignmentName:
+        type: string
+      itemId:
+        type: string
+      otherItemId:
+        type: string
+    type: object
   resource.Configuration:
     properties:
       createdAt:
@@ -2014,6 +2025,82 @@ definitions:
         type: array
       validateOnly:
         type: boolean
+    type: object
+  service.ConfigPlanHostView:
+    properties:
+      errorClass:
+        type: string
+      hostId:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/service.ConfigPlanItemView'
+        type: array
+      name:
+        type: string
+      operationId:
+        type: string
+      state:
+        type: string
+    type: object
+  service.ConfigPlanItemView:
+    properties:
+      changes:
+        items:
+          type: object
+        type: array
+      conflicts:
+        items:
+          $ref: '#/definitions/resource.ConfigPlanConflict'
+        type: array
+      error:
+        type: object
+      fingerprint:
+        description: Fingerprint binds an apply to what was observed.
+        type: string
+      id:
+        type: string
+      status:
+        enum:
+        - compliant
+        - drifted
+        - failed
+        - not_run
+        type: string
+      truncated:
+        type: boolean
+      type:
+        type: string
+    type: object
+  service.ConfigPlanView:
+    properties:
+      assignmentId:
+        type: string
+      assignmentVersion:
+        type: integer
+      configurationId:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/resource.ActorRef'
+      documentSha256:
+        type: string
+      hash:
+        description: |-
+          Hash covers every Host's results. It is set on a complete plan, for
+          callers who see the changes.
+        type: string
+      hosts:
+        items:
+          $ref: '#/definitions/service.ConfigPlanHostView'
+        type: array
+      id:
+        type: string
+      revision:
+        type: integer
+      state:
+        type: string
     type: object
   service.HostCheck:
     properties:
@@ -3213,6 +3300,90 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace a config assignment
+      tags:
+      - Managed
+  /api/v1/managed/config-assignments/{id}/plans:
+    post:
+      description: 'Observes the Hosts the assignment matches now with config.observe;
+        no Host is changed. Needs inventory:write and runs:execute, and uses the assignment''s
+        stored environment confirmations. The plan starts as pending: read it until
+        its state changes. Refused with 409 while an earlier plan of the assignment
+        is unfinished. A revision with secret references cannot be planned yet.'
+      parameters:
+      - description: Assignment ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/service.ConfigPlanView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Plan a config assignment
+      tags:
+      - Managed
+  /api/v1/managed/config-plans/{id}:
+    get:
+      description: Per Host and item statuses and error classes. Changes, messages,
+        fingerprints and the plan hash also need runs:execute. The hash is set once
+        every Host has finished.
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigPlanView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a config plan
       tags:
       - Managed
   /api/v1/managed/configurations:

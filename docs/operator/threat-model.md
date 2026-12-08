@@ -94,7 +94,7 @@ An agent result is stored only while the host binding its command was issued und
 
 ## Configurations and config assignments
 
-`/api/v1/managed/configurations` and `/api/v1/managed/config-assignments` store desired state (ADR-076 to ADR-079). Nothing observes or changes a Host from it yet, and `enforce` is refused.
+`/api/v1/managed/configurations` and `/api/v1/managed/config-assignments` store desired state (ADR-076 to ADR-079). A requested plan observes Hosts with `config.observe`; nothing changes a Host from it yet, and `enforce` is refused. The plan's fingerprint key is stored only in the encrypted task input and is removed from every Operation response. A result from a Host is accepted only if it answers exactly the items asked. Secret-bearing revisions cannot be planned.
 
 | Action | Needs |
 |---|---|
@@ -102,6 +102,8 @@ An agent result is stored only while the host binding its command was issued und
 | Read assignments | `inventory:read`, `operations:read` |
 | Create, publish or delete a Configuration | `inventory:write` |
 | Create, change or delete an assignment | `inventory:write`, `runs:execute` |
+| Request a plan | `inventory:write`, `runs:execute` |
+| Read a plan's statuses | `inventory:read`, `operations:read`; changes, messages and the plan hash also `runs:execute` |
 | Publish a revision with a secret reference; create or change an assignment that has or gets one | the above and an owner session (no API token) |
 
 - A reference names a version of a secret with purpose `configuration-item`; other purposes are refused. Revisions hold references, never values. A secret typed as ordinary content cannot be detected, and every reader of the Configuration sees it.

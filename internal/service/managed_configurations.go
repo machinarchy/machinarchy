@@ -22,7 +22,8 @@ import (
 // operations:read. Publishing and deleting a Configuration need
 // inventory:write, every assignment write also runs:execute. A write that
 // involves a secret reference needs an owner's session. The store audits every
-// write. Nothing here observes or changes a Host.
+// write. Nothing here observes or changes a Host; plans are in
+// managed_config_plans.go.
 
 // ErrSecretConfigurationOwnerRequired refuses publishing or assigning a secret
 // reference without an owner's session.

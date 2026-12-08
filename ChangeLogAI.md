@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-08 — Plan a config assignment (Phase 50.1)
+
+- **Added:** `POST /api/v1/managed/config-assignments/{id}/plans` observes the matched Hosts with `config.observe`, and `GET /api/v1/managed/config-plans/{id}` returns per-Host, per-item results with a hash over them (ADR-076 §5, ADR-078 §3). Items another assignment also manages on a Host are reported as `conflict` and not sent. Reading changes, messages and the hash needs `runs:execute`.
+- **Database:** migration 000020 (`config_plans`, `config_plan_operations`) for SQLite and PostgreSQL. New audit action `config_assignment.planned`.
+- **Security:** the plan's fingerprint key is removed from every Operation response; Host results that do not answer exactly what was asked are `invalid_result`.
+- **Limitations:** no CLI command; apply is not implemented; revisions with secret references are refused until Phase 50.3; plans are kept until their assignment is deleted; no plan runs on an interval.
+- **Checks run:** with `GOWORK=off`: `make fmt-check tidy-check vet lint vuln` pass; `go test -race ./...` with PostgreSQL 16 passes after adding the two routes to the authorization matrix (that package rerun), except `TestRestoreExercise/postgres`, which cannot run here because the local `pg_dump` is 15; `make test-postgres` (store packages, restore exercise included) passes on PostgreSQL 15; the e2e suite passes, including the plan over SSH and agent hosts in systemd containers (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`). The RabbitMQ and SSH system-facts e2e tests skipped; `make test-ha`, fuzz, images and smoke were not run. `gosec` on `internal/service` and `internal/store` reports nothing.
+
 ## 2026-12-08 — Clearer package names (Phase 64.2)
 
 - **Changed:** pure renames under `internal/`: `config` → `bootconfig`, `cli/config` → `cli/profile`, `store/sqlx` → `store/sqldialect`, `transport/grpcserver` → `transport/grpc`. Imports, code map, architecture test, `make fuzz` targets and current docs updated. No behaviour change.

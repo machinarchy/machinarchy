@@ -47,6 +47,8 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.GET("/config-assignments/:id", h.GetConfigAssignment)
 	g.PUT("/config-assignments/:id", h.UpdateConfigAssignment)
 	g.DELETE("/config-assignments/:id", h.DeleteConfigAssignment)
+	g.POST("/config-assignments/:id/plans", h.PlanConfigAssignment)
+	g.GET("/config-plans/:id", h.GetConfigPlan)
 	g.GET("/operations", h.ListOperations)
 	g.POST("/operations", h.SubmitOperation)
 	g.POST("/operations/preview", h.PreviewOperation)
