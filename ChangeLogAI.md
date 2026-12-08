@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — Settings page: two settings with no effect
+
+- **Fixed:** `docs/operator/settings.md` now says `operations.workers` and `operations.timeoutSeconds` have no effect, and that `controlManager.workers` sets how many Operations a process runs at once.
+- **Known limitation:** both settings are still accepted and reported as restart-required. Removing or wiring them in is not planned.
+- **Checks run:** `go test ./docs/` passes. The finding comes from reading the code, not from a running instance.
+
 ## 2026-12-08 — One name for the dispatcher (Phase 64.1)
 
 - **Changed:** "Operation worker" is now "dispatcher" in identifiers (`bootstrap.NewDispatcher`, `secrets.WorkloadDispatcher`), comments, error messages and current docs. No behaviour change.
