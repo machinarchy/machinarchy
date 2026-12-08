@@ -1,6 +1,6 @@
 # ADR-067: Machinarchy becomes a configuration-management platform built on the existing resource model
 
-**Status:** Accepted, 2026-12-01 (owner; target architecture is Option B of `docs/architecture-review-cm.md`)
+**Status:** Accepted, 2026-12-01 (owner; target architecture is Option B of `docs/history/architecture-review-cm.md`)
 **Date:** 2026-12-01
 **Changes:** the product direction in `docs/ROADMAP.md` ("SSH-first … avoid … introducing a new DSL"; Phase 7 "optional agents … only for demonstrated product needs")
 **Builds on:** ADR-013 (control loop), ADR-028/ADR-031 (transport-neutral capabilities), ADR-033/ADR-057 (Operations), ADR-038 (purpose-bound secrets), ADR-066 (approval)
@@ -25,7 +25,7 @@ Facts that shape the decision:
 ## Decision
 
 1. **Direction.** Machinarchy's product goal is configuration management: declared configuration, plan, apply, drift detection, convergence and safe rollouts, for hosts reached over SSH or the agent. `docs/product-vision.md` holds the direction and phase order. `docs/ROADMAP.md` remains the record of shipped status.
-2. **No second engine.** CM is built as new managed-resource kinds (a versioned `Configuration` with typed items, and a `ConfigAssignment` that binds a revision to a selector). They are reconciled by the existing control loop and applied through Operations: as a new Operation kind, or, if Option B of [`architecture-review-cm.md`](../architecture-review-cm.md) is accepted, as `config.observe`/`config.apply` tasks with no new kind. Preview hashes, approval (ADR-066), audit and leases are reused.
+2. **No second engine.** CM is built as new managed-resource kinds (a versioned `Configuration` with typed items, and a `ConfigAssignment` that binds a revision to a selector). They are reconciled by the existing control loop and applied through Operations: as a new Operation kind, or, if Option B of [`architecture-review-cm.md`](../history/architecture-review-cm.md) is accepted, as `config.observe`/`config.apply` tasks with no new kind. Preview hashes, approval (ADR-066), audit and leases are reused.
 3. **Transport parity is required.** An item type ships only when it behaves the same over SSH and the agent. Capability or `run` asymmetries are not accepted for CM item types.
 4. **Safety rules are unchanged.** No shell-script providers, no execution on register or import, plan before apply, and secrets only as references.
 5. **Gate.** CM engine work does not start until (a) `docs/product-vision.md` stage A (verify the foundation) and stage B (finish the host platform) meet their exit checks, and (b) separate ADRs accept decisions D1–D5, D9 and D10 from that document. D1–D5 cover reconciliation ownership, the SSH executor, naming, format and enforcement modes; D9 and D10 cover secrets and offline behavior.

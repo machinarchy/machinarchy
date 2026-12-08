@@ -145,12 +145,12 @@ Phases are grouped into **stages** (A–I) and labelled `A1`, `A2`, … so they 
 
 | Phase | Scope | Exit check | Depends on |
 |---|---|---|---|
-| **C1 — Execution model** | ADRs for D1 (who reconciles) and D2 (how items run over SSH without a shell); proposed answer: Option B in [`architecture-review-cm.md`](architecture-review-cm.md) | Both ADRs accepted | Stage B |
+| **C1 — Execution model** | ADRs for D1 (who reconciles) and D2 (how items run over SSH without a shell); proposed answer: Option B in [`architecture-review-cm.md`](history/architecture-review-cm.md) | Both ADRs accepted | Stage B |
 | **C2 — Configuration model** | ADRs for D3 (naming), D4 (format), D5 (enforcement modes), D9 (secrets), D10 (offline agent); the provider contract (`validate`, `observe`, `diff`, `apply`, typed results and error classes); a one-page example | ADRs accepted; the example can be reviewed by someone outside the project | C1 |
 
 ### Stage R — Reshape the core (Option B, accepted 2026-12-01)
 
-[`architecture-review-cm.md`](architecture-review-cm.md) recommends one host executor (resident agent or ephemeral over SSH), Operations that carry generic tasks, one reconcile engine, and agent delivery through the database instead of a broker. Option B was accepted on 2026-12-01 (review §10); C1 now means writing and accepting those ADRs, and these steps run between stages C and D. Details and exit checks are in §7 of the review.
+[`architecture-review-cm.md`](history/architecture-review-cm.md) recommends one host executor (resident agent or ephemeral over SSH), Operations that carry generic tasks, one reconcile engine, and agent delivery through the database instead of a broker. Option B was accepted on 2026-12-01 (review §10); C1 now means writing and accepting those ADRs, and these steps run between stages C and D. Details and exit checks are in §7 of the review.
 
 | Phase | Scope | Exit check | Depends on |
 |---|---|---|---|

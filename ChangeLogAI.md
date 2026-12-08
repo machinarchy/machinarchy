@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-08 — History documents moved to `docs/history/` (Phase 63.6)
+
+- **Changed:** `docs/archive/` is now `docs/history/archive/` and `docs/architecture-review-cm.md` is in `docs/history/`, so current docs are not mixed with old records. `docs/history/README.md` says the folder is frozen. Links, one code comment and the CI documentation-only list follow.
+- **Changed:** `docs/architecture.md` no longer sends readers to `AUDIT/`, which is not in the repository.
+- **Added:** one line in `CONTRIBUTING.md` on `CHANGELOG.md` and `ChangeLogAI.md`.
+- **Not done:** `AUDIT/` was planned to move too; it is untracked and excluded locally, and the owner chose to keep it out of the repository. `AUDIT` ids in comments and docs are unchanged.
+- **Note for release notes:** external links to the old paths no longer work.
+- **Limitations:** links in `docs/history/archive/` that were already broken (`decisions/…`, one absolute local path) are left as they were.
+- **Checks run:** a one-off link check of tracked Markdown (no link broken by this change); `rg` finds no old path outside the history folder and this log. As the last step of the phase, with `GOWORK=off`: `make tidy-check fmt-check vet build lint smoke vuln` and `go test -race -count=1 ./...` passed. Not run: `make test-ha`, `make fuzz`, `make images`, and the CI workflow itself.
+
 ## 2026-12-08 — Comment rule and five package comments (Phase 63.5)
 
 - **Added:** a "Comments" section in `CONTRIBUTING.md`: plain words first, ADR and AUDIT ids only as "see".

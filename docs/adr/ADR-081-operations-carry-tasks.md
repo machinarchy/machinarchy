@@ -3,7 +3,7 @@
 **Status:** Accepted 2026-12-04 (owner, as proposed; roadmap 41.2). Proposed in roadmap 41.1. Implemented in roadmap 41.3
 **Date:** 2026-12-04
 **Amends:** ADR-033 (what an Operation stores), ADR-057 (§1–§2: `Capability` kind and spec union), ADR-066 (§3: approval rules apply per task) and ADR-069 (§3, same rules in one table); also the request shapes of ADR-072 (§1, §3) and ADR-073 (§1)
-**Background:** `docs/architecture-review-cm.md` finding F3, Option B, §6–§8 and §10
+**Background:** `docs/history/architecture-review-cm.md` finding F3, Option B, §6–§8 and §10
 
 ## Context
 

@@ -12,7 +12,7 @@ Read [the architecture notes](docs/architecture.md) and inspect the existing int
 4. Format Go code with `gofmt` and run the relevant checks below.
 5. Document configuration changes in `.env.example` and the README or operations guide.
 6. If you move, rename or change the behaviour of a step named in a [walkthrough](docs/flows/README.md), update that page in the same change: whoever changes the step owns its description.
-7. Update [`ChangeLogAI.md`](ChangeLogAI.md) in the same change for every modification, feature, fix, or documentation/configuration update. Record only checks that were actually run and distinguish implemented work from planned work.
+7. Update [`ChangeLogAI.md`](ChangeLogAI.md) in the same change for every modification, feature, fix, or documentation/configuration update. Record only checks that were actually run and distinguish implemented work from planned work. It is the per-change log; [`CHANGELOG.md`](CHANGELOG.md) holds the release notes, which Release Please writes (never edit it by hand).
 
 ## Signed commits
 
