@@ -2,6 +2,7 @@
 
 - **Status:** Accepted on recommended defaults when Phase 5 was authorized
 - **Date:** 2026-11-11
+- **Superseded by:** [ADR-059](ADR-059-agent-gateway-transport.md), [ADR-062](ADR-062-broker-engine-selection.md)
 - **Amends:** ADR 007's proposed NATS adoption timing, if accepted
 
 ## Context

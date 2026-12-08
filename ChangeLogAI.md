@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-08 — Documentation matched to the code (Phase 66.4)
+
+- **Fixed:** the ADR index no longer says PostgreSQL `LISTEN/NOTIFY` is missing (ADR-007; it wakes agent command delivery) or that nothing of ADR-075–079 is implemented. `pkg/readme.md` no longer claims the packages are independent of `internal`.
+- **Changed:** the ADR index defines one set of status words, and superseded ADRs link their replacements. `product-vision.md` §2 drops its dated status table in favour of `status.md`; the "last synced" date is gone from `status.md`.
+- **Added:** a note in `docs/embed.go` on why it lives in `docs/`; `pkg/` and `internal/transport/http/v1/` readmes list their folders.
+- **Limitations:** status lines inside ADR files were not rewritten, and other index rows were not re-audited against the code.
+- **Checks run:** `make fmt`, `go build ./...`, `go test` for `./internal/`, `./internal/transport/...` and `./pkg/...` passed; relative link paths in tracked Markdown (not `docs/history/`) resolve, apart from three regex patterns in code spans that the script misreads. Anchors, the full suite, race and security checks not run.
+
 ## 2026-12-08 — Operator guide split into pages (Phase 66.3)
 
 - **Changed:** `docs/operator/operations.md` is now `deploy.md`, `settings.md`, `agents.md`, `execution.md`, `observability.md` and `maintenance.md`, indexed by `docs/operator/README.md`. Sections moved whole; agent headings are one level higher; cross-page references became links. References elsewhere (docs, `.env.example`, Compose files, Go comments) were updated.

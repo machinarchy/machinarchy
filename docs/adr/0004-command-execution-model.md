@@ -2,6 +2,7 @@
 
 - **Status:** Accepted; implemented but not yet verified by an executed test run
 - **Date:** 2026-10-29
+- **Superseded by:** [ADR-055](ADR-055-managed-model-only-and-schema-baseline.md)
 
 ## Context
 

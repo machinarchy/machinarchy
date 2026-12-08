@@ -41,36 +41,9 @@ The first supported profile is **up to ~500 hosts per installation**: one contro
 
 ---
 
-## 2. Where we are (2026-12-01)
+## 2. Where we are
 
-Legend: **Done** = shipped and described in `status.md`/ADRs. **Partial** = exists with known gaps. **Missing** = not built.
-
-| Capability | State | Evidence / gap |
-|---|---|---|
-| Host inventory, labels, environments | Done | Managed Host (ADR-009, ADR-055), keyset pagination |
-| Bulk import (API batch, YAML/CSV, preview) | Done | `hosts import`; resumable async import not built |
-| Targeting by selector | Done | `domain.Selector` over built-in fields, labels and `facts.` keys |
-| Host facts (OS, CPU, packages…) | **Partly** | `system.facts` results are stored, shown, refreshed and selectable (`facts.` keys) for agent hosts and, with fewer fields, SSH hosts, with a bounded history of changes; operator-defined custom facts included; agent hosts report a package inventory, stored, shown and selectable by package |
-| SSH connectivity and trust | Done | Host-key policies, `hosts trust`, `hosts check`, egress policy, DNS-safe dial |
-| Agent connectivity | Partial | Gateway over gRPC (ADR-059), enrolment and per-host binding (ADR-057). Open in ADR-050: mTLS, assignment epochs. The agent is at 0.0.1 with 4 capabilities |
-| SSH/agent parity | **Missing** | `run` (argv) is SSH-only and capabilities are agent-only (ADR-057 §2). Switching a host's transport changes what you can do with it |
-| Remote execution as Operations | Done | argv without a shell, program allow list, concurrency, cancellation, restart recovery, export |
-| Run output streaming and history | Done | `run ID --follow`, run list and export |
-| Agent version and capability reporting, revocation, leases | Done | Reported at registration (`internal/agentgateway`); heartbeat leases and revocation (ADR-050) |
-| Run retries, duplicate-request protection | **Missing** | Runs are never retried (deliberately); no idempotency key on submissions |
-| Secret masking in run output | **Missing** | Output is encrypted at rest and can expire (ADR-066) but is not masked (AUDIT S-04) |
-| Named groups | **Done** | Saved selectors and nested groups, API and CLI ([ADR-071](../adr/ADR-071-named-host-groups.md)) |
-| Scheduled runs | **Missing** | Only ad-hoc runs |
-| Preview-bound targets and approval | Done | targets hash, `runs:approve` (ADR-066). Agent capability runs are not held for approval |
-| Secrets | Partial | Envelope-encrypted store, version-pinned references, manual rotation (ADR-064). No external secret managers |
-| Audit | Partial | Hash chain, denials, external anchors (ADR-063). Unknown-account logins are logged, not audited |
-| Desired vs observed state | Partial | Host presence and conditions with a level-triggered reconcile loop (ADR-013). Nothing for packages, files or services |
-| Declarative configuration | **Missing** | No configuration kind, item providers, plan or apply |
-| Drift detection and convergence | **Missing** | — |
-| Rollout strategies (batches, canary, health gates) | **Missing** | Only per-Operation concurrency |
-| Brokers | Done (more than needed?) | NATS, RabbitMQ and memory engines (ADR-062); see decision D8 |
-| HA | Partial | Fenced PostgreSQL leases (ADR-048), `test/ha` harness; a startup lock stops two managers on one SQLite file on one machine (ADR-047) |
-| Verification of the above | **Weak** | Phases 2–15 not re-verified (`PLAN.md`); PostgreSQL contract suite never observed passing; benchmarks only on SQLite with a fake connector; 51 commits not merged to `main` |
+[`status.md`](status.md) records what has shipped. This document keeps no status table of its own, so the two cannot disagree. The gaps that shaped the phases below were assessed against the code on 2026-12-01.
 
 ---
 
@@ -274,7 +247,7 @@ Set targets only after a baseline exists (stages A–B):
 
 ## Appendix — coverage of the earlier draft
 
-Every checklist item and section of `tmp/feature-roadmap.md` (128 checklist items) and where it lives now. "Done" means shipped (§2).
+Every checklist item and section of `tmp/feature-roadmap.md` (128 checklist items) and where it lives now. "Done" means shipped as of 2026-12-01.
 
 | Draft section | Items | Here |
 |---|---|---|

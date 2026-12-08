@@ -1,4 +1,8 @@
 // Package docs embeds the generated API specification for serving at runtime.
+//
+// It is the one Go package among the documentation: go:embed cannot reach
+// outside its own directory, so the file that serves api/swagger.json has to
+// sit above api/.
 package docs
 
 import (
