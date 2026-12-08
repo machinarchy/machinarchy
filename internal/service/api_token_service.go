@@ -1,4 +1,7 @@
-// Package service implements the domain.APITokenService interface for managing API tokens.
+// Package service holds the use cases behind the API: signing in, members and
+// invitations, API tokens, the audit log, and managing Hosts, Operations,
+// schedules, groups and Configurations. It checks permissions and rules, then
+// reads or writes through the interfaces in domain. It knows nothing of HTTP.
 package service
 
 import (

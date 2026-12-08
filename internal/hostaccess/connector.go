@@ -1,5 +1,8 @@
-// Package hostaccess adapts connector-neutral managed Host resources to the
-// existing Go-native SSH client.
+// Package hostaccess is how the controller reaches a managed Host over SSH. It
+// resolves the credential for one connection, refuses a host whose key is not
+// trusted or whose address the network policy forbids, and masks secrets in
+// output. It also holds the Host check that proves a Host can be logged in to,
+// or that its agent is alive, without changing anything on it.
 package hostaccess
 
 import (

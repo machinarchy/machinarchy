@@ -1,6 +1,11 @@
-// Package controlmanager runs the level-triggered, edge-driven resource
-// reconciliation pipeline. The Operation lifecycle is one of its controllers
-// (ADR-074 §3); remote work belongs to dispatchers.
+// Package controlmanager runs the controllers: background loops that compare
+// what should be true with what is recorded and take the next step. There are
+// controllers for Hosts, Operations, schedules and keeping Host facts fresh. A
+// change wakes its controller, and a periodic rescan catches anything missed,
+// so a step must be safe to repeat. Controllers do no remote work: they ask
+// probes and dispatchers for it.
+//
+// See ADR-074.
 package controlmanager
 
 import (

@@ -1,7 +1,10 @@
-// Package dispatch executes the target attempts of Operations: it reserves
-// slots per work class and hands each committed attempt to the SSH or the
-// agent adapter. The lifecycle belongs to the Operation controller
-// (ADR-074).
+// Package dispatch does the remote work of Operations. The Operation controller
+// decides that a target may run and commits that decision; this package then
+// runs it once, over SSH or through the Host's agent, and records what
+// happened. It limits how much runs at a time, separately for each kind of
+// work. Deciding when an Operation starts or ends is not done here.
+//
+// See ADR-074.
 package dispatch
 
 import (

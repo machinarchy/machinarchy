@@ -72,6 +72,15 @@ Install `golangci-lint` and the Swaggo CLI before using the corresponding target
 
 `make smoke` builds the binaries and drives the CLI against a fresh monolith (`scripts/smoke.sh`). `make checksums` builds release binaries and writes `bin/checksums.txt`; `scripts/release/checksums_test.sh` tests the script. After changing a route, run `make api-docs`; a test fails if the generated spec misses a registered route.
 
+## Comments
+
+Write for someone who has not read the design documents.
+
+- Say in plain words what the code does or why, first. A comment must make sense without opening anything else.
+- Put ADR and AUDIT numbers after that, only as a pointer: "See ADR-074." Never use one in place of the explanation.
+- Every package has a comment saying what it is for and, where a reader might assume otherwise, what it does not do (a test checks that one exists).
+- Terms with a specific meaning are in the [glossary](docs/glossary.md); use them as defined there.
+
 ## API and security guidelines
 
 - Pass the request context into all downstream calls.

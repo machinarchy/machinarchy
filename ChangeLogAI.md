@@ -1,9 +1,16 @@
 # ChangeLogAI
 
+## 2026-12-08 — Comment rule and five package comments (Phase 63.5)
+
+- **Added:** a "Comments" section in `CONTRIBUTING.md`: plain words first, ADR and AUDIT ids only as "see".
+- **Changed:** the package comments of `dispatch`, `controlmanager`, `hostaccess`, `agentgateway` and `service` follow it. The `agentgateway` one was out of date (it described a shared token, JetStream only and no Operation integration), and the `service` one named only API tokens. Comments only; no behaviour change.
+- **Limitations:** other comments in the code were not rewritten; the rule's wording is not checked automatically.
+- **Checks run:** with `GOWORK=off`: `make fmt lint`, `go build ./...`, `go test ./internal/`, `go vet` of the five packages. `make api-docs` was run repeatedly and left `docs/api` unchanged or only reordered `resource.TargetState` (6 of 8 runs); that is not part of this change and nothing in `docs/api` was committed. The full suite was not run.
+
 ## 2026-12-08 — A comment on every `internal/` package (Phase 63.4)
 
 - **Added:** plain-words package comments for `internal`, `auditanchor/job`, `domain/resource`, `store/postgres` and the `runtime-config` and `secrets` HTTP packages; a test in `internal/architecture_test.go` fails for a package without one. `domain/resource` was missing from the plan's list; `fakeexecutor`, which was on it, already had a comment.
-- **Note:** the `domain/resource` comment sits in `access_profile.go`: a new `doc.go` there reordered an enum in the generated API docs. No behaviour or API docs change.
+- **Note:** the `domain/resource` comment sits in `access_profile.go`. The reason first given here (that a new `doc.go` reordered an enum in the generated API docs) was wrong: `make api-docs` reorders `resource.TargetState` at random between runs (found in 63.5). No behaviour or API docs change.
 - **Checks run:** with `GOWORK=off`: `make fmt lint api-docs` (no change to `docs/api`), `go build ./...`, `go vet ./internal/...`, `go test` of `./internal/`, `domain`, `auditanchor`, `store/postgres` and `transport` packages; the new test was seen to fail with a comment removed. The full suite was not run.
 
 ## 2026-12-08 — Walkthroughs of a command run and an agent capability run (Phase 63.3)
