@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/machinarchy/machinarchy/compare/v0.11.0...v0.12.0) (2026-12-08)
+
+
+### Features
+
+* plan config assignments, including secret references, on SSH and agent hosts ([#91](https://github.com/machinarchy/machinarchy/issues/91)) ([1c10b2c](https://github.com/machinarchy/machinarchy/commit/1c10b2c96c9752c6c2965011a8383daa6a62477d))
+
 ## [0.11.0](https://github.com/machinarchy/machinarchy/compare/v0.10.0...v0.11.0) (2026-12-07)
 
 
