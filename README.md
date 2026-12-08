@@ -11,6 +11,15 @@ runs shell-free commands on them as audited Operations, and talks to
 > the Secret Store and a minimal agent gateway are implemented. Existing
 > databases may need to be recreated between development releases.
 
+## Start here
+
+All documentation is listed in the [documentation index](docs/README.md), with
+an entry point for each reader:
+
+- using the CLI or API: [user pages](docs/README.md#user);
+- deploying and looking after a server: [operator pages](docs/README.md#operator);
+- changing the code: [developer pages](docs/README.md#developer), with a reading order.
+
 ## Architecture
 
 ```text

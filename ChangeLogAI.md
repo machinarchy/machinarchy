@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — Documentation index (Phase 66.1)
+
+- **Added:** `docs/README.md` lists the documentation under user, operator, developer and product headings, with a reading order for newcomers; `README.md` has a "Start here" section that links to it.
+- **Limitations:** no page was moved, split or rewritten (planned: 66.2–66.4). No automated link check yet (planned: 66.5).
+- **Checks run:** a script confirmed that relative links and anchors in `docs/README.md` and `README.md` resolve. No code changed; Go tests not run.
+
 ## 2026-12-08 — Stable `make api-docs` output
 
 - **Fixed:** `TargetLost` is now declared in the `TargetState` const block (`operation.go`), not in `detached.go`. Swag collects enum values file by file in an unfixed order, so a type split across files could reorder between runs. `docs/api/swagger.{json,yaml}` now list `Lost` last. No behavior change.
