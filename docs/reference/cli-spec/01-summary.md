@@ -94,12 +94,14 @@ The audit was delivered in the working conversation, not as a file; the findings
 
 | File | Content |
 |---|---|
-| `02-commands.md` | Command tree and per-command contracts. |
-| `03-ux.md` | Home screen, onboarding transcripts, runs, Ctrl+C. |
-| `04-security.md` | Threat model and destructive-operation standard. |
-| `05-architecture.md` | Packages, credential store, dependencies. |
-| `06-api-matrix.md` | CLI to API mapping and controller work. |
-| `07-brand.md` | Glossary, messages, palette, scorecard. |
-| `08-migration.md` | Old to new commands. |
-| `09-acceptance-tests.md` | Test cases. Written, not run. |
-| `10-roadmap.md` | Milestones M1-M6. |
+| [`02-commands.md`](02-commands.md) | Command tree and per-command contracts. |
+| [`03-ux.md`](03-ux.md) | Home screen, onboarding transcripts, runs, Ctrl+C. |
+| [`04-security.md`](04-security.md) | Threat model and destructive-operation standard. |
+| [`05-architecture.md`](05-architecture.md) | Packages, credential store, dependencies. |
+| [`06-api-matrix.md`](06-api-matrix.md) | CLI to API mapping and controller work. |
+| [`07-brand.md`](07-brand.md) | Glossary, messages, palette, scorecard. |
+| [`08-migration.md`](08-migration.md) | Old to new commands. |
+| [`09-acceptance-tests.md`](09-acceptance-tests.md) | Test cases. Written, not run. |
+| [`10-roadmap.md`](10-roadmap.md) | Milestones M1-M6. |
+
+Notes written while building it: [M1](M1-notes.md), [M2](M2-notes.md), [M3](M3-notes.md), [M4](M4-notes.md), [M5](M5-notes.md), [M6](M6-notes.md), [usability protocol](M6-usability-protocol.md), [usability session](M6-usability.md), [final review](M7-review.md).

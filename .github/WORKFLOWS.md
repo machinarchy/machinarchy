@@ -63,7 +63,11 @@ beside `machinarchy/`.
     `docs/developer/`, `docs/product/` and `docs/operator/` except
     `runbook.md`. Any other file runs all three, as does a failed
     detection. Pushes always run everything. Before adding a path to the list
-    in `ci.yml`, check that no test or build step reads it.
+    in `ci.yml`, check that no test or build step reads it; the link check
+    reads all Markdown and has its own job.
+  - `docs`: only on those documentation-only pull requests, runs
+    `go test ./docs/` (broken relative links and anchors, and pages that
+    `docs/README.md` does not lead to). Otherwise `verify` runs it.
   - `images`: runs beside `verify`; builds the api, controlmanager, monolith,
     CLI and agent images; the monolith must turn healthy and exit 0 on `docker stop`.
   - On `main`, `beta` and `alpha`, after all three: Release Please for that

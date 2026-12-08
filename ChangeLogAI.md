@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-08 — Documentation link check (Phase 66.5)
+
+- **Added:** `docs/links_test.go` fails on a broken relative link or anchor in tracked Markdown (not `docs/history/`), and on a page under `docs/` that cannot be reached by links from `docs/README.md`. `go test ./...` runs it; a new CI job, `docs`, runs it on documentation-only pull requests, which skip `verify`.
+- **Fixed:** the CLI specification summary now links its other pages; one link to a moved page in an older entry below was retargeted.
+- **Limitations:** external URLs are not fetched; anchors in non-Markdown files (such as `#L10`) are not checked; the Markdown parsing is a small approximation of GitHub's, not a full parser. The `docs` job is not a required check unless added to branch protection.
+- **Checks run:** with `GOWORK=off`: `make fmt`, `go build ./...`, `make test`, `go test -race ./...`, `make lint`, `govulncheck ./...` and `go test ./docs/` with an empty module cache and no proxy pass; `ci.yml` parses as YAML. The new CI job has not run. PostgreSQL, broker and e2e suites were not required to run (they skip without their services); HA, fuzz and images were not run.
+
 ## 2026-12-08 — Documentation matched to the code (Phase 66.4)
 
 - **Fixed:** the ADR index no longer says PostgreSQL `LISTEN/NOTIFY` is missing (ADR-007; it wakes agent command delivery) or that nothing of ADR-075–079 is implemented. `pkg/readme.md` no longer claims the packages are independent of `internal`.
@@ -372,7 +379,7 @@
 
 ## 2026-12-03 — ADR-076 to 080 and the provider contract accepted (Phase 37.4)
 
-- **Decided:** the owner accepted ADR-076 (naming), 077 (format), 078 (enforcement modes), 079 (secrets), 080 (offline agent) and the [provider contract](docs/architecture-provider-contract.md).
+- **Decided:** the owner accepted ADR-076 (naming), 077 (format), 078 (enforcement modes), 079 (secrets), 080 (offline agent) and the [provider contract](docs/developer/architecture-provider-contract.md).
 - **Changed (docs only):** status lines, ADR index rows, `file` example header.
 - **Still open:** the C2 exit check also needs the `file` example to be reviewable by someone outside the project; that review is not arranged.
 - **Not implemented:** stage D carries the work.
