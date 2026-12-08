@@ -1,3 +1,5 @@
+// Package secret serves the /api/v1/secrets endpoints of the Secret Store.
+// Values can be written but are never returned.
 package secret
 
 import (

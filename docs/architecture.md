@@ -1,6 +1,6 @@
 # Architecture and implementation status
 
-This page describes the system as it is. Design history lives in [the ADRs](adr/README.md) and [the archived phase documents](archive/); the audit that led to the current shape is in `AUDIT/`.
+This page describes the system as it is. Design history lives in [the ADRs](adr/README.md) and [the archived phase documents](history/archive/); `AUDIT` ids in docs and comments refer to audit notes that are not part of the repository.
 
 ## Runtime shape
 
@@ -64,7 +64,7 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 
 ## Known limitations
 
-- Agents reach the controller only through the agent gateway over gRPC ([ADR-059](adr/ADR-059-agent-gateway-transport.md)). The gateway lives in `internal/agentgateway` (gRPC adapter in `internal/transport/grpcserver`, enrolment, leases; the Agent, enrolment token and signing key types are in `internal/domain/resource`) and is served from `internal/bootstrap/agentgrpc.go` on its own listener when configured. It delivers command rows through the `internal/delivery` port ([ADR-082](adr/ADR-082-agent-delivery-port.md)): `delivery/database` (default; row claims, PostgreSQL `LISTEN/NOTIFY`, a 2 s poll) or `delivery/brokered`, which relays row IDs through `internal/broker` (`nats`, `rabbitmq`) when `MACHINARCHY_BROKER_ENGINE` names one. Rows are the source of truth with both, and only controller processes reach a broker. Kafka is not built. The agent itself lives in a separate repository; see `AUDIT/04-agent.md` for open items.
+- Agents reach the controller only through the agent gateway over gRPC ([ADR-059](adr/ADR-059-agent-gateway-transport.md)). The gateway lives in `internal/agentgateway` (gRPC adapter in `internal/transport/grpcserver`, enrolment, leases; the Agent, enrolment token and signing key types are in `internal/domain/resource`) and is served from `internal/bootstrap/agentgrpc.go` on its own listener when configured. It delivers command rows through the `internal/delivery` port ([ADR-082](adr/ADR-082-agent-delivery-port.md)): `delivery/database` (default; row claims, PostgreSQL `LISTEN/NOTIFY`, a 2 s poll) or `delivery/brokered`, which relays row IDs through `internal/broker` (`nats`, `rabbitmq`) when `MACHINARCHY_BROKER_ENGINE` names one. Rows are the source of truth with both, and only controller processes reach a broker. Kafka is not built. The agent itself lives in a separate repository.
 - `RunSpec.Concurrency` bounds parallel targets per Operation (`internal/controlmanager/operation_controller.go`); targets are not otherwise scheduled across replicas.
 - Metrics cover HTTP, the database pool, the control manager (`internal/controlmanager/metrics.go`: reconciles, duration, outbox deliveries, queue depth), the dispatchers' slots per work class (`internal/dispatch/slots`) and execution (`internal/dispatch/core/metrics.go`: operations in progress, targets, durations, detached launches/polls).
 - One shared workspace; owners can list, re-role and remove members, but email invitations (`members invite`) and owner-added users (`members add`) are the ways in (ADR-060, one-time tokens, no temporary passwords).

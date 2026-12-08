@@ -4,7 +4,7 @@
 **Date:** 2026-12-04
 **Amends:** ADR-059 (the `Bus`, its guarantees and the per-agent credential), ADR-062 (what the engine setting means and the NATS production rules), ADR-065 (what CI runs)
 **Consistent with:** ADR-018, ADR-049 (a broker only on measured need), ADR-044 (bounded metric labels), ADR-079 (secret values never enter the database or a broker)
-**Background:** `docs/architecture-review-cm.md` findings F5 and F6, Option B point 6, §6–§9
+**Background:** `docs/history/architecture-review-cm.md` findings F5 and F6, Option B point 6, §6–§9
 
 ## Context
 

@@ -9,7 +9,7 @@ This guide demonstrates the currently implemented API and CLI workflows for work
 - `curl`, `jq`, and the Machinarchy CLI (`go run ./cmd/machinarchy` from the repository, or an installed binary).
 - Network access from the API/Control Manager to managed SSH targets and a trusted way to obtain each target's SSH host-key fingerprint.
 
-The current application uses a single workspace. Signup creates reader membership; the configured bootstrap administrator establishes the initial owner. Workspace-scoped managed resources and Access Profiles are isolated using the authenticated principal's workspace. See the [architecture guide](../architecture.md), [security architecture](../archive/phase-9-security-architecture.md), and [CLI configuration guide](../cli/configuration.md) for deployment and credential details.
+The current application uses a single workspace. Signup creates reader membership; the configured bootstrap administrator establishes the initial owner. Workspace-scoped managed resources and Access Profiles are isolated using the authenticated principal's workspace. See the [architecture guide](../architecture.md), [security architecture](../history/archive/phase-9-security-architecture.md), and [CLI configuration guide](../cli/configuration.md) for deployment and credential details.
 
 Set local request variables. Keep real bearer tokens outside source files and shell history:
 
@@ -253,6 +253,6 @@ Setting `spec.presence` to `Absent` with `PUT` instead lets the Control Manager 
 - Managed Host reconciliation verifies SSH reachability/authentication and records observed status; it does not apply machine configuration.
 - Lists use keyset pagination (`{"items", "nextCursor"}`); errors use `{"error", "code"}`.
 - Managed operation execution and cross-replica behavior should be deployed with PostgreSQL for distributed Control Manager instances. SQLite targets a single-node deployment.
-- PostgreSQL behavior and external secret-key recovery must be verified for the deployment. See [database testing guidance](../../CONTRIBUTING.md) and [secret key operations](../archive/phase-6-config-secrets.md).
+- PostgreSQL behavior and external secret-key recovery must be verified for the deployment. See [database testing guidance](../../CONTRIBUTING.md) and [secret key operations](../history/archive/phase-6-config-secrets.md).
 
 These examples describe implemented contracts as present in the repository; consult the API's `/openapi.json` and command `--help` output on the deployed version before automating against a different release.

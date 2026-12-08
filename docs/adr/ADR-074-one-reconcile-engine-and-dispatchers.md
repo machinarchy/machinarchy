@@ -4,7 +4,7 @@
 **Date:** 2026-12-03
 **Decides:** `docs/product-vision.md` D1 (who reconciles)
 **Amends:** ADR-013 (control loop), ADR-030 (bounded Operations); also ADR-006 (controller and Operation ownership) and ADR-014 (one workqueue)
-**Background:** `docs/architecture-review-cm.md` findings F1, F2, F7 and F15, Option B and §6–§7
+**Background:** `docs/history/architecture-review-cm.md` findings F1, F2, F7 and F15, Option B and §6–§7
 
 ## Context
 

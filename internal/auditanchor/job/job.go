@@ -1,3 +1,6 @@
+// Package job runs audit anchoring in the background: it sends each workspace's
+// newest audit hash to the configured sink, and can refuse to prune audit
+// events while anchoring is behind.
 package job
 
 import (

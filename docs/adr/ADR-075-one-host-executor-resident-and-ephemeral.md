@@ -4,7 +4,7 @@
 **Date:** 2026-12-03
 **Decides:** `docs/product-vision.md` D2 (how items run on SSH hosts without a shell)
 **Amends:** ADR-028 (connector capabilities), ADR-030 (bounded Operations: argv no longer quoted for a shell), ADR-031 (agent as a capability adapter)
-**Background:** `docs/architecture-review-cm.md` Option B, §6.6, §8–§10; ADR-074
+**Background:** `docs/history/architecture-review-cm.md` Option B, §6.6, §8–§10; ADR-074
 
 ## Context
 

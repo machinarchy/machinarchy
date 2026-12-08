@@ -1,5 +1,52 @@
 # ChangeLogAI
 
+## 2026-12-08 — Stable `make api-docs` output
+
+- **Fixed:** `TargetLost` is now declared in the `TargetState` const block (`operation.go`), not in `detached.go`. Swag collects enum values file by file in an unfixed order, so a type split across files could reorder between runs. `docs/api/swagger.{json,yaml}` now list `Lost` last. No behavior change.
+- **Limitations:** another enum type split across files would be unstable the same way; no check prevents it.
+- **Checks run:** with `GOWORK=off` (swag v1.16.4): `make api-docs` once, then 20 more runs with byte-identical output; `go build ./...`, `go vet ./internal/domain/...`, `go test ./internal/...`, `gofmt -l internal` — all pass. PostgreSQL, broker and e2e suites were not run.
+
+## 2026-12-08 — History documents moved to `docs/history/` (Phase 63.6)
+
+- **Changed:** `docs/archive/` is now `docs/history/archive/` and `docs/architecture-review-cm.md` is in `docs/history/`, so current docs are not mixed with old records. `docs/history/README.md` says the folder is frozen. Links, one code comment and the CI documentation-only list follow.
+- **Changed:** `docs/architecture.md` no longer sends readers to `AUDIT/`, which is not in the repository.
+- **Added:** one line in `CONTRIBUTING.md` on `CHANGELOG.md` and `ChangeLogAI.md`.
+- **Not done:** `AUDIT/` was planned to move too; it is untracked and excluded locally, and the owner chose to keep it out of the repository. `AUDIT` ids in comments and docs are unchanged.
+- **Note for release notes:** external links to the old paths no longer work.
+- **Limitations:** links in `docs/history/archive/` that were already broken (`decisions/…`, one absolute local path) are left as they were.
+- **Checks run:** a one-off link check of tracked Markdown (no link broken by this change); `rg` finds no old path outside the history folder and this log. As the last step of the phase, with `GOWORK=off`: `make tidy-check fmt-check vet build lint smoke vuln` and `go test -race -count=1 ./...` passed. Not run: `make test-ha`, `make fuzz`, `make images`, and the CI workflow itself.
+
+## 2026-12-08 — Comment rule and five package comments (Phase 63.5)
+
+- **Added:** a "Comments" section in `CONTRIBUTING.md`: plain words first, ADR and AUDIT ids only as "see".
+- **Changed:** the package comments of `dispatch`, `controlmanager`, `hostaccess`, `agentgateway` and `service` follow it. The `agentgateway` one was out of date (it described a shared token, JetStream only and no Operation integration), and the `service` one named only API tokens. Comments only; no behaviour change.
+- **Limitations:** other comments in the code were not rewritten; the rule's wording is not checked automatically.
+- **Checks run:** with `GOWORK=off`: `make fmt lint`, `go build ./...`, `go test ./internal/`, `go vet` of the five packages. `make api-docs` was run repeatedly and left `docs/api` unchanged or only reordered `resource.TargetState` (6 of 8 runs); that is not part of this change and nothing in `docs/api` was committed. The full suite was not run.
+
+## 2026-12-08 — A comment on every `internal/` package (Phase 63.4)
+
+- **Added:** plain-words package comments for `internal`, `auditanchor/job`, `domain/resource`, `store/postgres` and the `runtime-config` and `secrets` HTTP packages; a test in `internal/architecture_test.go` fails for a package without one. `domain/resource` was missing from the plan's list; `fakeexecutor`, which was on it, already had a comment.
+- **Note:** the `domain/resource` comment sits in `access_profile.go`. The reason first given here (that a new `doc.go` reordered an enum in the generated API docs) was wrong: `make api-docs` reorders `resource.TargetState` at random between runs (found in 63.5). No behaviour or API docs change.
+- **Checks run:** with `GOWORK=off`: `make fmt lint api-docs` (no change to `docs/api`), `go build ./...`, `go vet ./internal/...`, `go test` of `./internal/`, `domain`, `auditanchor`, `store/postgres` and `transport` packages; the new test was seen to fail with a comment removed. The full suite was not run.
+
+## 2026-12-08 — Walkthroughs of a command run and an agent capability run (Phase 63.3)
+
+- **Added:** `docs/flows/`: an index and two step-by-step walkthroughs, each step naming a file and function with what happens and what can fail, and a diagram per flow; linked from `README.md` and `internal/README.md`. `CONTRIBUTING.md` says that changing a named step includes updating its page.
+- **Limitations:** written from reading the code, not from tracing a live run; nothing checks the pages automatically. Configuration plan and apply are not covered (not built yet).
+- **Checks run:** a one-off script confirmed that relative links resolve and that each function named as a step exists in the linked file. No code change, so no Go tests were run.
+
+## 2026-12-08 — Glossary (Phase 63.2)
+
+- **Added:** `docs/glossary.md`: one plain sentence per term, what each is not to be confused with, and a link to the code; linked from `internal/README.md`.
+- **Limitations:** nothing checks that the definitions stay true; the link check is not yet automated (66.5).
+- **Checks run:** a one-off script confirmed that relative links and anchors in `docs/glossary.md` and `internal/README.md` resolve; all 21 listed terms have an entry; `go test ./internal/ ./docs/`.
+
+## 2026-12-08 — Code map for `internal/` (Phase 63.1)
+
+- **Added:** `internal/README.md`: one row per top-level folder (what it is, what to go there for) and the tested dependency rules; linked from `README.md` and `CONTRIBUTING.md`. A new test in `internal/architecture_test.go` fails when a folder has no row.
+- **Limitations:** the test checks that a row exists, not that its text is still true, and does not report rows for removed folders.
+- **Checks run:** with `GOWORK=off`: `make fmt lint`, `go vet ./internal/`, `go test ./internal/ ./internal/agentgateway/ ./internal/cli/`; the new test was seen to fail with a row removed; relative links in the three Markdown files resolve. The full suite was not run.
+
 ## 2026-12-08 — Configuration tasks run over SSH and the agent (Phase 49.1, ADR-076, ADR-078, ADR-081)
 
 - **Changed:** pinned executor is agent v0.6.0 and the protocol module `v0.1.6`. The checksums are the release asset digests GitHub reports.

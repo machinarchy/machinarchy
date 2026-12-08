@@ -4,6 +4,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"strconv"
@@ -148,6 +149,63 @@ func TestControllersImportNoAdapterOrTransport(t *testing.T) {
 			if to, ok := strings.CutPrefix(imported, modulePrefix); ok && !controllerMayImport(to) {
 				t.Errorf("%s imports internal/%s: controllers do no remote I/O", file, to)
 			}
+		}
+	}
+}
+
+// TestCodeMapListsEveryFolder keeps README.md complete: one table row per
+// top-level folder.
+func TestCodeMapListsEveryFolder(t *testing.T) {
+	codeMap, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() || strings.HasPrefix(name, ".") {
+			continue
+		}
+		row := "\n| [`" + name + "/`](" + name + "/) |"
+		if !strings.Contains(string(codeMap), row) {
+			t.Errorf("internal/README.md has no row for %q", name)
+		}
+	}
+}
+
+// TestEveryPackageHasAComment checks that each package says what it is for.
+func TestEveryPackageHasAComment(t *testing.T) {
+	documented := map[string]bool{}
+	err := filepath.WalkDir(".", func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "testdata" {
+			return fs.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+			return nil
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly|parser.ParseComments)
+		if err != nil {
+			return err
+		}
+		dir := path.Dir(filepath.ToSlash(file))
+		documented[dir] = documented[dir] || strings.TrimSpace(parsed.Doc.Text()) != ""
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(documented) == 0 {
+		t.Fatal("no packages found")
+	}
+	for dir, ok := range documented {
+		if !ok {
+			t.Errorf("package internal/%s has no package comment", dir)
 		}
 	}
 }

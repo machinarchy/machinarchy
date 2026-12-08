@@ -33,6 +33,10 @@ const (
 	TargetTimedOut    TargetState = "TimedOut"
 	TargetCancelled   TargetState = "Cancelled"
 	TargetInterrupted TargetState = "Interrupted"
+	// TargetLost is terminal: the command's outcome is unknown (the supervisor
+	// vanished, or the host stayed unreachable past the deadline). It is never
+	// retried automatically.
+	TargetLost TargetState = "Lost"
 )
 
 const (

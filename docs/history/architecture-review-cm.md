@@ -4,7 +4,7 @@
 > **Date:** 2026-12-01.
 > **Scope:** `machinarchy` at `ai/p19-config-leftovers` (`eb035d3`); `machinarchy-agent` at `ai/protocol-auto-tag` (`708fd47`).
 > **Method:** read the code, schema, ADRs and audits; built the package import graph by hand. **No build, test or benchmark was run** (no Go toolchain on the review machine).
-> **Question answered:** what architecture lets Machinarchy become the configuration-management platform in [`product-vision.md`](product-vision.md) **without** a god object, duplicated engines or extra infrastructure, and what is the best target (not the fastest)?
+> **Question answered:** what architecture lets Machinarchy become the configuration-management platform in [`product-vision.md`](../product-vision.md) **without** a god object, duplicated engines or extra infrastructure, and what is the best target (not the fastest)?
 
 ---
 
@@ -394,7 +394,7 @@ Order notes:
 
 ## 8. ADRs to write or supersede
 
-The numbers 068–072 below were proposals and have since been used for other decisions. Written ADRs take the next free number: "Operation lifecycle is a controller" is [ADR-074](adr/ADR-074-one-reconcile-engine-and-dispatchers.md) (accepted 2026-12-03). "Host executor with resident and ephemeral modes" is [ADR-075](adr/ADR-075-one-host-executor-resident-and-ephemeral.md) (accepted 2026-12-03); it differs from §9 on privilege: root goes through one socket-activated, root-owned executor service that both transports use, with its own key file and allow list, instead of a sudoers rule.
+The numbers 068–072 below were proposals and have since been used for other decisions. Written ADRs take the next free number: "Operation lifecycle is a controller" is [ADR-074](../adr/ADR-074-one-reconcile-engine-and-dispatchers.md) (accepted 2026-12-03). "Host executor with resident and ephemeral modes" is [ADR-075](../adr/ADR-075-one-host-executor-resident-and-ephemeral.md) (accepted 2026-12-03); it differs from §9 on privilege: root goes through one socket-activated, root-owned executor service that both transports use, with its own key file and allow list, instead of a sudoers rule.
 
 | ADR | Content | Effect on existing ADRs |
 |---|---|---|

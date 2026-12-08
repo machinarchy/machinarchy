@@ -59,7 +59,7 @@ beside `machinarchy/`.
   - `changes`: on a pull request that changes only listed documentation,
     `verify`, `security` and `images` are skipped. The list: `ChangeLogAI.md`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
-    `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/archive/`,
+    `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
     `docs/development/`, `docs/examples/`, `docs/architecture*.md`,
     `docs/operations.md`, `docs/product-vision.md`, `docs/ROADMAP.md` and
     `docs/SECURITY.md`. Any other file runs all three, as does a failed

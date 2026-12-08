@@ -1,7 +1,9 @@
-// Package agentgateway is the controller side of protocol/agentv1: it enrols
-// host agents, renews their leases, sends signed capability commands over
-// JetStream and verifies their results (AUDIT/04 M-1 to M-8).
+// Package agentgateway is the controller's side of the conversation with host
+// agents. It enrols them with one-time tokens, renews their leases, signs the
+// commands queued for them and verifies the results they sign. It decides what
+// an agent may receive and send; the network front is transport/grpcserver, and
+// the order of queued commands comes from a delivery engine.
 //
-// It is deliberately minimal: one shared enrollment token, synchronous
-// capability calls, and no Operation integration yet (M-9).
+// The message formats are the agentv1 protocol module of machinarchy-agent.
+// See ADR-057, ADR-059 and ADR-082.
 package agentgateway

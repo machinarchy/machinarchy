@@ -61,7 +61,7 @@ jobs:
             case "$file" in
               ChangeLogAI.md | CONTRIBUTING.md | AGENTS.md) ;;
               .github/*.md | .github/ISSUE_TEMPLATE/*) ;;
-              docs/adr/*.md | docs/architecture*.md | docs/archive/*.md) ;;
+              docs/adr/*.md | docs/architecture*.md | docs/history/*.md) ;;
               docs/development/*.md | docs/examples/*.md) ;;
               docs/operations.md | docs/product-vision.md) ;;
               docs/ROADMAP.md | docs/SECURITY.md) ;;
