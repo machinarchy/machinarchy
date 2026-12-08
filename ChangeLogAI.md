@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — A comment on every `internal/` package (Phase 63.4)
+
+- **Added:** plain-words package comments for `internal`, `auditanchor/job`, `domain/resource`, `store/postgres` and the `runtime-config` and `secrets` HTTP packages; a test in `internal/architecture_test.go` fails for a package without one. `domain/resource` was missing from the plan's list; `fakeexecutor`, which was on it, already had a comment.
+- **Note:** the `domain/resource` comment sits in `access_profile.go`: a new `doc.go` there reordered an enum in the generated API docs. No behaviour or API docs change.
+- **Checks run:** with `GOWORK=off`: `make fmt lint api-docs` (no change to `docs/api`), `go build ./...`, `go vet ./internal/...`, `go test` of `./internal/`, `domain`, `auditanchor`, `store/postgres` and `transport` packages; the new test was seen to fail with a comment removed. The full suite was not run.
+
 ## 2026-12-08 — Walkthroughs of a command run and an agent capability run (Phase 63.3)
 
 - **Added:** `docs/flows/`: an index and two step-by-step walkthroughs, each step naming a file and function with what happens and what can fail, and a diagram per flow; linked from `README.md` and `internal/README.md`. `CONTRIBUTING.md` says that changing a named step includes updating its page.

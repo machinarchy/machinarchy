@@ -1,3 +1,6 @@
+// Package resource defines the managed resources, such as Hosts, Access
+// Profiles, Operations and Configurations, with their rules and the interfaces
+// the stores implement. It does no database or network work itself.
 package resource
 
 import (

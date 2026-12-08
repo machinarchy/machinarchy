@@ -1,3 +1,6 @@
+// Package configuration serves the /api/v1/runtime-config endpoints: reading
+// and changing the settings that apply without a restart. Managed
+// Configurations of Hosts are served elsewhere (package managedresource).
 package configuration
 
 import (

@@ -1,3 +1,6 @@
+// Package postgres opens PostgreSQL connections and listens for its
+// notifications. The queries live in the repository packages under
+// internal/store.
 package postgres
 
 import (

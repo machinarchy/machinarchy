@@ -175,3 +175,37 @@ func TestCodeMapListsEveryFolder(t *testing.T) {
 		}
 	}
 }
+
+// TestEveryPackageHasAComment checks that each package says what it is for.
+func TestEveryPackageHasAComment(t *testing.T) {
+	documented := map[string]bool{}
+	err := filepath.WalkDir(".", func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "testdata" {
+			return fs.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+			return nil
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.PackageClauseOnly|parser.ParseComments)
+		if err != nil {
+			return err
+		}
+		dir := path.Dir(filepath.ToSlash(file))
+		documented[dir] = documented[dir] || strings.TrimSpace(parsed.Doc.Text()) != ""
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(documented) == 0 {
+		t.Fatal("no packages found")
+	}
+	for dir, ok := range documented {
+		if !ok {
+			t.Errorf("package internal/%s has no package comment", dir)
+		}
+	}
+}
