@@ -95,9 +95,9 @@ jobs:
       - name: Check Markdown links
         run: go test ./docs/
 
-  # A Release Please pull request changes only the version and changelog, so
-  # verify, security and images skip it; they run when it is merged, before
-  # the release is published. A fork cannot skip them by copying the name.
+  # verify, security and images run on a Release Please pull request and are
+  # skipped when it is merged (a push whose commit is "chore(<branch>):
+  # release"): the merge changes nothing the pull request did not test.
   verify:
     name: Build, vet, lint, race tests, coverage, e2e
     needs: changes
@@ -105,9 +105,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.changes.outputs.docs_only != 'true' &&
-      (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      !startsWith(github.head_ref, 'release-please--'))
+      !(github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -237,9 +236,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.changes.outputs.docs_only != 'true' &&
-      (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      !startsWith(github.head_ref, 'release-please--'))
+      !(github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -355,9 +353,8 @@ jobs:
     if: >-
       !cancelled() &&
       needs.changes.outputs.docs_only != 'true' &&
-      (github.event_name != 'pull_request' ||
-      github.event.pull_request.head.repo.full_name != github.repository ||
-      !startsWith(github.head_ref, 'release-please--'))
+      !(github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout machinarchy
@@ -415,7 +412,12 @@ jobs:
 
   orchestrate-release:
     name: Evaluate and create semantic release
-    if: ${{ github.event_name == 'push' && contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref) }}
+    # The checks are skipped on a release merge, and a skipped need would skip
+    # this job too without the status functions.
+    if: >-
+      !cancelled() && !failure() &&
+      github.event_name == 'push' &&
+      contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref)
     needs: [verify, security, images]
     uses: ./.github/workflows/release.yml
     permissions:
@@ -434,6 +436,7 @@ jobs:
     needs: orchestrate-release
     if: >-
       ${{
+        !cancelled() &&
         needs.orchestrate-release.result == 'success' &&
         needs.orchestrate-release.outputs.new_release_published == 'true'
       }}

@@ -54,15 +54,16 @@ beside `machinarchy/`.
   - `ha`: `make test-ha`, one job per delivery engine (`HA_ENGINES=database`,
     `nats`, `rabbitmq`), on pushes only, not on pull requests or the release
     commit. It does not gate releases, so check it after merging.
-  - Release Please pull requests skip every job; the jobs above except `ha`
-    run on the merge, before publishing. Tags trigger nothing.
+  - Release Please pull requests run the checks; merging one (a push whose
+    commit is `chore(<branch>): release …`) skips them and only releases.
+    This relies on required, up-to-date status checks. Tags trigger nothing.
   - `changes`: on a pull request that changes only listed documentation,
     `verify`, `security` and `images` are skipped. The list: `ChangeLogAI.md`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
     `docs/developer/`, `docs/product/` and `docs/operator/` except
     `runbook.md`. Any other file runs all three, as does a failed
-    detection. Pushes always run everything. Before adding a path to the list
+    detection. Other pushes always run everything. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it; the link check
     reads all Markdown and has its own job.
   - `docs`: only on those documentation-only pull requests, runs
@@ -70,7 +71,7 @@ beside `machinarchy/`.
     `docs/README.md` does not lead to). Otherwise `verify` runs it.
   - `images`: runs beside `verify`; builds the api, controlmanager, monolith,
     CLI and agent images; the monolith must turn healthy and exit 0 on `docker stop`.
-  - On `main`, `beta` and `alpha`, after all three: Release Please for that
+  - On `main`, `beta` and `alpha`, after all three (or at once on a release merge): Release Please for that
     branch's channel (see "Release channels"), then one published, scanned and
     signed image per server process.
 - Go caches: `verify` and `security` each keep the module and build caches under
@@ -134,7 +135,7 @@ data may change between alphas; the README already warns that databases may
 need to be recreated during development.
 
 **Set up once:** create the branches `beta` and `alpha` from `main`, protect
-all three like `main` (required CI checks, no force pushes). The
+all three like `main` (required, up-to-date CI checks, no force pushes). The
 `manifest.*.json` files record the last released version of that channel and
 start empty: the first release of every channel is `0.0.1` (`initial-version`),
 so the first tags are `v0.0.1-alpha.1`, `v0.0.1-beta.1` and `v0.0.1`. After

@@ -106,6 +106,8 @@ jobs:
     needs: release
     if: >-
       ${{
+        !cancelled() &&
+        needs.release.result == 'success' &&
         !inputs.dry_run &&
         needs.release.outputs.new_release_published == 'true'
       }}

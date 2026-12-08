@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-09 — Skip CI checks on release merges
+
+- **Changed:** Release Please pull requests now run `verify`, `security` and `images`; the push that merges one skips them and goes straight to the release and images. The image build, scan and sign jobs state their own status conditions so the skipped checks do not skip them.
+- **Why:** do not repeat checks after the release pull request is approved; same flow as `machinarchy-agent`.
+- **Files:** `.github/workflows/{ci,release,template-docker}.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** YAML parse of the workflows. **Not run:** actionlint, Go tests, and no run on GitHub.
+- **Limitations:** safe only with required, up-to-date status checks; the `main` ruleset listed none on 2026-12-09.
+
 ## 2026-12-08 — `package` items (Phase 53.2)
 
 - **Added:** configurations accept `package` items for apt and dnf (the rules are the agent's ADR-0011); two items with one package name conflict. Parser tests cover the refusals. The root-executor end-to-end test installs a package from a local repository over SSH and agent and requires identical results.
