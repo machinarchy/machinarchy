@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — Pin the agent release that delivers secret values (Phase 50.6)
+
+- **Changed:** protocol module v0.1.6 → v0.1.7 and the pinned executor v0.6.0 → v0.7.0; the checksums are the release asset digests GitHub reports for v0.7.0. The contract test now verifies the `secrets_request` and `secrets_response` fixtures.
+- **Limitations:** the controller resolves and sends no secret value yet and does not serve the gateway `Secrets` method; configurations with secret references are still refused.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet lint build vuln test-race` pass; the e2e suite passes with `MACHINARCHY_E2E_ROOT_EXECUTOR=1`, building the agent from the sibling checkout. The RabbitMQ and SSH system-facts e2e tests skipped. The published v0.7.0 binaries were not downloaded or run; images, PostgreSQL, HA, fuzz and smoke targets were not run.
+
 ## 2026-12-08 — CLI for config plans (Phase 50.5)
 
 - **Added:** `machinarchy assignments plan NAME` requests a plan, waits and shows per-Host, per-item results, changes and conflicts; `--id PLAN-ID` reads one again; `--wait-timeout`, `-o json|yaml`, `-q`. Server and Host strings are sanitized in the text output.

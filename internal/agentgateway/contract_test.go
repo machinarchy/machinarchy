@@ -55,6 +55,15 @@ func TestProtocolGoldenFixtures(t *testing.T) {
 			var response agentv1.RenewResponse
 			return agentv1.Open(controller, agentv1.KindRenewResponse, raw, agentv1.MaxControlMessageBytes, &response)
 		},
+		"secrets_request.json": func(raw []byte, _, agent ed25519.PublicKey) error {
+			var request agentv1.SecretsRequest
+			keyFor := func(string) (ed25519.PublicKey, bool) { return agent, true }
+			return agentv1.OpenFromAgent(agentv1.KindSecretsRequest, raw, agentv1.MaxControlMessageBytes, keyFor, &request)
+		},
+		"secrets_response.json": func(raw []byte, controller, _ ed25519.PublicKey) error {
+			var response agentv1.SecretsResponse
+			return agentv1.Open(controller, agentv1.KindSecretsResponse, raw, agentv1.MaxResultMessageBytes, &response)
+		},
 		"result.json": func(raw []byte, _, agent ed25519.PublicKey) error {
 			var result agentv1.Result
 			keyFor := func(string) (ed25519.PublicKey, bool) { return agent, true }
