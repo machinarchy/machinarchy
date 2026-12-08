@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — Stable `make api-docs` output
+
+- **Fixed:** `TargetLost` is now declared in the `TargetState` const block (`operation.go`), not in `detached.go`. Swag collects enum values file by file in an unfixed order, so a type split across files could reorder between runs. `docs/api/swagger.{json,yaml}` now list `Lost` last. No behavior change.
+- **Limitations:** another enum type split across files would be unstable the same way; no check prevents it.
+- **Checks run:** with `GOWORK=off` (swag v1.16.4): `make api-docs` once, then 20 more runs with byte-identical output; `go build ./...`, `go vet ./internal/domain/...`, `go test ./internal/...`, `gofmt -l internal` — all pass. PostgreSQL, broker and e2e suites were not run.
+
 ## 2026-12-08 — History documents moved to `docs/history/` (Phase 63.6)
 
 - **Changed:** `docs/archive/` is now `docs/history/archive/` and `docs/architecture-review-cm.md` is in `docs/history/`, so current docs are not mixed with old records. `docs/history/README.md` says the folder is frozen. Links, one code comment and the CI documentation-only list follow.

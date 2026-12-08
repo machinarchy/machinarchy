@@ -23,11 +23,6 @@ const (
 	CaptureTailBytes = 15 << 10
 )
 
-// TargetLost is terminal: the command's outcome is unknown (the supervisor
-// vanished, or the host stayed unreachable past the deadline). It is never
-// retried automatically.
-const TargetLost TargetState = "Lost"
-
 // ExecutionSupervisor chooses how a profile's detached runs are supervised.
 type ExecutionSupervisor string
 
