@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-08 — Documentation grouped by reader (Phase 66.2)
+
+- **Changed:** pages moved into `docs/user/`, `docs/operator/`, `docs/developer/`, `docs/reference/cli-spec/` and `docs/product/`; `docs/SECURITY.md` is now `operator/threat-model.md`, `docs/ROADMAP.md` is `product/status.md`, and the use cases are `user/api-walkthrough.md`. `docs/adr/`, `docs/api/` and `docs/history/` keep their paths. Links, code comments, test paths and the CI documentation-only list follow. Entries below name the old paths.
+- **Changed:** `cli/example-cli.md` is now the "Examples" section of the CLI guide. `examples/example.md` is merged into getting started; its parts about removed CLI commands, per-account workspaces and a required NATS broker were outdated and dropped.
+- **Changed:** because tests now read `docs/user/*.md`, a change to the API walkthrough runs the full CI jobs; changes to the glossary or walkthroughs alone now skip them.
+- **Fixed:** a broken anchor in the CI page; the threat model links the disclosure policy.
+- **Limitations:** links from outside the repository to old paths break. `operations.md` is not split yet (66.3); page contents were not otherwise reviewed. No automated link check yet (66.5).
+- **Checks run:** a script over 141 Markdown files (417 links, `docs/history/` excluded) found only 3 matches that are regular expressions in text, not links; `make fmt`, `go build ./...` and `go test ./...` with `GOWORK=off` pass; the merged CLI examples were also run through the docs parser test, where only `--help` is reported. `ci.yml` parses as YAML; CI itself, PostgreSQL, broker and e2e suites were not run.
+
 ## 2026-12-08 — Documentation index (Phase 66.1)
 
 - **Added:** `docs/README.md` lists the documentation under user, operator, developer and product headings, with a reading order for newcomers; `README.md` has a "Start here" section that links to it.

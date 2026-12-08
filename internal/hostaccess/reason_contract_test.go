@@ -79,15 +79,15 @@ func TestHostReasonNamesAreStable(t *testing.T) {
 		t.Errorf("published Host reasons no longer emitted (renamed or removed without deprecation): %v", missing)
 	}
 	if len(unpinned) > 0 {
-		t.Errorf("Host reasons emitted but not in publishedReasons (add them here and to docs/runbook.md): %v", unpinned)
+		t.Errorf("Host reasons emitted but not in publishedReasons (add them here and to docs/operator/runbook.md): %v", unpinned)
 	}
-	runbook, err := os.ReadFile("../../docs/runbook.md")
+	runbook, err := os.ReadFile("../../docs/operator/runbook.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for name := range pinned {
 		if !strings.Contains(string(runbook), "`"+name+"`") {
-			t.Errorf("docs/runbook.md does not document Host reason %q", name)
+			t.Errorf("docs/operator/runbook.md does not document Host reason %q", name)
 		}
 	}
 }

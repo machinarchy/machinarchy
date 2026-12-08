@@ -13,7 +13,7 @@ import (
 )
 
 // forbiddenHelpWords are the words the spec keeps out of everything a person
-// reads in help (docs/cli/spec/09-acceptance-tests.md U-03, 07-brand.md 2).
+// reads in help (docs/reference/cli-spec/09-acceptance-tests.md U-03, 07-brand.md 2).
 var forbiddenHelpWords = regexp.MustCompile(`(?i)\b(cluster|context|operation|selector|connector|supervisor|access profile|profile|label)s?\b`)
 
 // U-03: no forbidden word in the name, help text, examples or flag usage of

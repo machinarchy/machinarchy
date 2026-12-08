@@ -1,5 +1,5 @@
 // Package target turns the --on and --except values of `machinarchy run` into
-// the controller's target rule (docs/cli/spec/02-commands.md section 2.4).
+// the controller's target rule (docs/reference/cli-spec/02-commands.md section 2.4).
 //
 // A single --on value is either host names (web-01,web-*) or tag selector
 // terms (tier=web,region in (eu,us)), or the word all; mixing them is a usage

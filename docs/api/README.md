@@ -13,7 +13,7 @@ make api-docs   # regenerate both files (needs swag, see ../development/prerequi
 - `TestOpenAPISpecCoversEveryRoute` fails when a registered route is missing
   from `swagger.json`, so regenerate it after changing a handler.
 - For a guided tour of the API through the CLI, see
-  [the CLI user guide](../cli/user-full-guide.md).
+  [the CLI user guide](../user/user-full-guide.md).
 
 ## Operations
 
@@ -40,7 +40,7 @@ bodies take `task`, and for `exec.run` also `concurrency` and `retry`:
 `/api/v1/managed/schedules` stores a task with a timetable
 ([ADR-073](../adr/ADR-073-scheduled-runs.md)). The Control Manager creates an
 Operation for each due time; see
-[Scheduled runs](../operations.md#scheduled-runs). A schedule's
+[Scheduled runs](../operator/operations.md#scheduled-runs). A schedule's
 `status.lastFiring` says what came of the last one (`fired`, `skipped`,
 `refused`, `missed` or `suspended`, with a `reason` code), and Operations a
 schedule created carry `scheduleId` and `scheduledFor`.
@@ -85,7 +85,7 @@ Bytes of the target's own SSH credential appear as `*` in results, live output
 and exports; offsets and sizes are unchanged. Live output of a detached run lags
 the host by up to the length of the longest masked form, and a target that is
 lost or unreachable never gets those last bytes (shown as not read). Limits:
-[SECURITY](../SECURITY.md#output-masking).
+[SECURITY](../operator/threat-model.md#output-masking).
 
 ## Opt-in retry
 

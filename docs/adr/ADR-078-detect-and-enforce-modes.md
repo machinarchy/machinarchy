@@ -2,7 +2,7 @@
 
 **Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Nothing here is implemented.
 **Date:** 2026-12-03
-**Decides:** `docs/product-vision.md` D5 (enforcement modes)
+**Decides:** `docs/product/product-vision.md` D5 (enforcement modes)
 **Amends:** ADR-066 (one approval per change), ADR-075 §4.1 (host allow list by task name only)
 **Departs from:** ADR-073 §6, which does not offer one approval for all firings
 **Builds on:** ADR-073 (acting for a stored actor), ADR-074 (one engine), ADR-076 (assignments)

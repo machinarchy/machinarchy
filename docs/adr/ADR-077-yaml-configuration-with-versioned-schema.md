@@ -2,7 +2,7 @@
 
 **Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Nothing here is implemented.
 **Date:** 2026-12-03
-**Decides:** `docs/product-vision.md` D4 (configuration format)
+**Decides:** `docs/product/product-vision.md` D4 (configuration format)
 **Builds on:** ADR-067 (no new DSL), ADR-068 (tagged protocol module), ADR-076 (names)
 
 ## Context

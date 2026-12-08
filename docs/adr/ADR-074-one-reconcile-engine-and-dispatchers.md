@@ -2,7 +2,7 @@
 
 **Status:** Accepted 2026-12-03 (owner, as amended; roadmap 36.3). Proposed in roadmap 36.1, amended 2026-12-03 after review: §2 metrics and settings, §3 dispatch at most once, §4 probes and Host conditions, §5 other loops). Nothing here is implemented.
 **Date:** 2026-12-03
-**Decides:** `docs/product-vision.md` D1 (who reconciles)
+**Decides:** `docs/product/product-vision.md` D1 (who reconciles)
 **Amends:** ADR-013 (control loop), ADR-030 (bounded Operations); also ADR-006 (controller and Operation ownership) and ADR-014 (one workqueue)
 **Background:** `docs/history/architecture-review-cm.md` findings F1, F2, F7 and F15, Option B and §6–§7
 
@@ -33,7 +33,7 @@ The engine shares only outbox intake, resync scheduling, the lease store, metric
 
 - per controller: queue depth, time from enqueue to step start (histogram), step duration, outcomes, and keys dropped by a full queue;
 - per dispatcher class: slots in use, time waiting for a slot (histogram), and work refused because the class is full;
-- `docs/operations.md` names an alert for each wait histogram (sustained p95 above the class's bound) and says which setting to change.
+- `docs/operator/operations.md` names an alert for each wait histogram (sustained p95 above the class's bound) and says which setting to change.
 
 A starvation test floods one controller and one dispatcher class and checks that the others' p95 wait stays under their bounds.
 

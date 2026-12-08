@@ -1,5 +1,5 @@
 // Package group turns the per-host results of a run into the grouped output of
-// docs/cli/spec/03-ux.md section 7: hosts are grouped by outcome, identical
+// docs/reference/cli-spec/03-ux.md section 7: hosts are grouped by outcome, identical
 // results collapse into one group, host lists are compressed, volatile data
 // such as timestamps and PIDs is ignored when comparing output, and a few
 // hosts that differ from a dominant result are flagged as drift.
@@ -29,7 +29,7 @@ const (
 	sampleSource = 4096
 )
 
-// Controller target states the aggregator understands (docs/operations.md).
+// Controller target states the aggregator understands (docs/operator/operations.md).
 const (
 	StateSucceeded   = "Succeeded"
 	StateFailed      = "Failed"
@@ -353,7 +353,7 @@ func (s Summary) FirstHost() string {
 }
 
 // ExitFor returns the process exit code of a finished run: 0 when every host
-// succeeded, 9 when none did, 8 otherwise (docs/cli/spec/02-commands.md
+// succeeded, 9 when none did, 8 otherwise (docs/reference/cli-spec/02-commands.md
 // 3.10.5). An empty run exits 0.
 func ExitFor(s Summary) int {
 	ok := s.Count(ClassSucceeded)

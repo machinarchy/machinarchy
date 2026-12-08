@@ -1,5 +1,5 @@
 // Package sanitize makes text that came from a server or a remote host safe to
-// print on a terminal (docs/cli/spec/04-security.md, threat T8 and section 7).
+// print on a terminal (docs/reference/cli-spec/04-security.md, threat T8 and section 7).
 //
 // Remote output, host names, tags and error messages are untrusted. They may
 // contain terminal escape sequences (cursor movement, screen clearing, title

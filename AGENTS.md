@@ -8,7 +8,7 @@
 - Distinguish implemented behavior from planned work and known limitations. Do not rewrite baseline history to make an existing feature appear newly implemented.
 - Keep entries concise, factual, and useful to maintainers. Do not include secrets or sensitive values.
 
-Follow the repository's development and security guidance in `CONTRIBUTING.md` and `docs/architecture.md` when making changes.
+Follow the repository's development and security guidance in `CONTRIBUTING.md` and `docs/developer/architecture.md` when making changes.
 
 <!-- machinarchy-ai-workflow:begin -->
 ## AI workflow

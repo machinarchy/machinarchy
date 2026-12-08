@@ -10,7 +10,7 @@ import (
 // Render formats a message for output in style s. The result ends with a
 // newline.
 //
-// Errors use the four-part form of docs/cli/spec/02-commands.md section 2.3:
+// Errors use the four-part form of docs/reference/cli-spec/02-commands.md section 2.3:
 //
 //	Error: what happened
 //	Why:   the cause, when known

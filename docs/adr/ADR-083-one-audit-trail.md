@@ -38,7 +38,7 @@
 7. **Anchors.** No change: the anchor job already covers every workspace that has events, the default one included.
 8. **Schema.** No data is carried over. The baseline drops the table and its number is raised, so existing databases must be recreated, as for the other reshaping steps (review §10).
 9. **Scope.** Not added: reads and resolution of secrets, process status reports, refused or failed changes, and the rewrap of Operation data. ADR-040's richer event export stays unbuilt.
-10. **Proof.** Contract tests on SQLite and PostgreSQL show that each change in §3 appends its event in the same transaction, that `audit verify` fails after one of these events is edited, that no detail holds a secret value, name or note, and that a failed append leaves the change undone. `docs/SECURITY.md` lists the new events.
+10. **Proof.** Contract tests on SQLite and PostgreSQL show that each change in §3 appends its event in the same transaction, that `audit verify` fails after one of these events is edited, that no detail holds a secret value, name or note, and that a failed append leaves the change undone. `docs/operator/threat-model.md` lists the new events.
 
 ## Consequences
 

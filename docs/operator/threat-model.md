@@ -1,0 +1,256 @@
+# Security Assessment
+
+This assessment describes the repository state on 2026-12-02. It is an engineering threat model, not a claim of certification or a complete security audit. Reassess it when execution, imports or agents change. To report a vulnerability, follow the [disclosure policy](../../.github/SECURITY.md).
+
+## Assets and trust boundaries
+
+- **SSH credentials and host trust data:** passwords, private keys, passphrases, and pinned host-key fingerprints stored by the database adapter.
+- **Managed hosts:** remote systems that Machinarchy reaches over SSH (from the Control Manager or monolith, and from the API for on-demand host checks).
+- **Inventory and operational records:** hosts, environments, host facts and package inventories, and Operations with their arguments and output.
+- **Account and signing material:** user password hashes, JWT signing secret, and API-token secrets. API tokens are stored only as SHA-256 hashes.
+- **Control-plane infrastructure:** SQLite/PostgreSQL, an optional message broker (NATS or RabbitMQ), HTTP listeners, telemetry, and deployment secrets.
+
+Trust boundaries are the public HTTP listener, authenticated API routes, database/broker connections, and outbound SSH connections. The operator controls the deployment network and secrets; an API caller may submit host addresses and SSH authentication data. Remote SSH servers and their output are untrusted.
+
+## Threats and current controls
+
+| Threat | Current control | Remaining gap |
+| --- | --- | --- |
+| Unauthenticated API use | Protected `/api/v1` routes validate JWT signature, issuer, age, expiry, and algorithm. Signup defaults off in production and can be explicitly enabled with `MACHINARCHY_SIGNUP_ENABLED=true`. | An operator must bootstrap the first trusted owner deliberately; an enabled signup endpoint creates read-only accounts in the shared workspace and does not replace an invitation/account lifecycle. |
+| Broken object-level authorization | Authenticated users have workspace membership; inventory and Operation storage queries are scoped to the principal's workspace. Cross-workspace host/environment references are rejected. | Owners can list members, change roles, remove members and invite people by email or add them with a one-time activation token (`/api/v1/members`, ADR-060). No temporary passwords exist. All new accounts share one workspace. The store contract suite runs on SQLite and PostgreSQL (CI requires PostgreSQL), and a route authorization matrix and HTTP denial-path tests exist; this is not an external penetration test. |
+| Over-privileged automation credentials | API tokens are workspace-bound, limited to `operator` or `reader`, and effective permissions are intersected with the issuing user's current workspace role. Token management requires a human owner session. | No service accounts or per-token permission customization exist. Tokens inherit the issuer's identity; audit events record the token ID as well. |
+| SSH man-in-the-middle | Host keys follow the `tofu`, `approve`, `pinned` or `ca` policy, and verification fails closed on a mismatch. | Acquisition (scan), owner review and rotation (`hosts trust`, `--replace`) exist; `hosts check` verifies on demand without trusting or sending anything. |
+| Credential disclosure | Storage adapters encrypt SSH credential fields; host credential fields are excluded from ordinary JSON serialization. | Protect DB files, backups, encryption keys, debug dumps, and all error/log paths. Owner-only credential rotation (`access rotate`) and explicit secret-version retirement (`secret retire-version`) exist (ADR-064); external secret managers and automatic rotation are not implemented. Host `Ready` reason names are a documented, tested contract (`docs/operator/runbook.md`). |
+| Arbitrary internal network reachability / SSRF | Every SSH dial goes through `pkg/netpolicy`: hostnames are resolved once, every answer must be permitted, and the validated IP is the address dialed (DNS-rebinding safe). Loopback, link-local, metadata, multicast, unspecified, and zoned addresses are denied by default; private ranges and explicit allow/deny CIDRs are configurable. Literal IPs are rejected before any SSH capacity is spent. | The policy limits destinations but is not a network control: keep egress restrictions at the network layer. Allowed private ranges remain reachable by anyone who can register hosts (owners/operators). Registration, import and update refuse a denied IP literal or numeric port (agent hosts are exempt: they are never dialed); hostnames are resolved and checked only at dial. TCP ports are denied unless listed in `MACHINARCHY_SSH_ALLOWED_PORTS`. |
+| Resource exhaustion | HTTP body limit, per-client-network token-bucket rate limiter (per replica), database-backed login throttling, SSH semaphore, output cap, database pool limits. | Limits are partly process-local; replicas multiply capacity. Environment lists are unpaginated. Fleet-wide admission control does not exist. |
+| Command injection / remote command abuse | Execution is off by default (`MACHINARCHY_EXECUTION_ENABLED`) and, when on, only programs named in `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` may run (`*` must be explicit). A command is an argument list, not a shell string: the program must be a plain name or path, arguments may not contain control characters, and the list travels on stdin to the executor on the host, which starts the program without a shell. Starting runs needs the separate `runs:execute` permission, targets are pinned to the previewed hosts, and every run is audited. Registration never executes anything. | Templates restrict arguments, but `PROGRAM *` and an allowed interpreter (`sh *`, `python3 *`) can still run anything, so prefer narrow templates. The login shell still starts the fixed command that launches the executor, so whoever controls it controls the host side. Operators hold both inventory write and `runs:execute`; pinning by host ID and previews limit what relabeling can do but do not make operators equivalent to read-only users. |
+| Audit tampering or missing attribution | Sensitive inventory and access changes (account creation, role changes, host create/update/delete, label patches, API token create/revoke) write an append-only `audit_events` row in the same transaction as the change, so an event cannot exist without its change or the reverse. Each event records the actor (user, API token, request ID, entry point), target, and non-secret details, and events of a workspace form a SHA-256 hash chain verified by `GET /api/v1/audit/verify`. Database triggers reject UPDATE and DELETE, except that events at or below an owner's prune checkpoint can be deleted (ADR-061). | Someone who can alter the schema or disable the triggers can rewrite history and recompute the chain; the chain detects edits, removals in the middle, and reordering, but not removal of the newest events unless the reported head hash is recorded outside the database. Denied permissions, failed logins and attributable rejected tokens are recorded, rate-bounded (see "Audit trail"); reads, successful logins and host status changes are not. Nothing is pruned unless an owner runs `audit prune` after an export; a pruned range is covered only by the exported archive and a checkpoint hash, and someone who can write to the database can replace a checkpoint just as they can recompute the chain.
+| Database and event failures | Context-aware SQL operations, startup migrations, DB and broker readiness, graceful shutdown, and a transactional outbox for Host changes (ADR-017) exist. | Delivery is at least once and there is no consumer inbox table, so consumers must tolerate duplicates. |
+
+## Immediate deployment guidance
+
+1. In production, leave `MACHINARCHY_SIGNUP_ENABLED` unset or set it to `false`. If account registration is required, enable it deliberately and disable it afterward.
+2. Keep signup disabled in production. New accounts join the shared workspace as read-only members and owners promote them through the members API, but public signup is not a substitute for an invitation and account lifecycle process.
+3. Use a random `MACHINARCHY_OPERATOR_TOKEN` of at least 32 characters and an independent, stable `MACHINARCHY_ENCRYPTION_SECRET`. Back up both through a secret-management process; loss/change of the latter makes encrypted SSH credentials unreadable.
+4. Require PostgreSQL `sslmode=verify-full` in production, exact CORS origins, TLS termination with trusted configuration, restrictive database/broker credentials, and private network placement.
+5. Apply outbound network policy to every process that dials SSH (Control Manager or monolith, and the API). Permit only intended SSH destinations and block cloud metadata and other sensitive control-plane ranges unless the operator has an explicit need and compensating controls.
+6. Protect SQLite files, PostgreSQL backups, NATS credentials, `/metrics`, Scalar, and telemetry endpoints. Metrics and diagnostics may reveal topology or operational data.
+7. Never send passwords, private keys, passphrases, bearer tokens, or the encryption/JWT secrets in logs, command-line arguments, support bundles, or issue reports.
+
+## Workspace authorization and API tokens
+
+The current baseline uses workspace memberships and three roles:
+
+- **Owner:** full workspace permissions, including API-token management.
+- **Operator:** inventory read/write and operations read.
+- **Reader:** inventory and operations read-only.
+
+New accounts join the shared default workspace as `reader`; the first owner comes from the bootstrap configuration and owners promote others with `PUT /api/v1/members/{id}/role`. Human JWT authorization reloads the membership role on each request, so deleted memberships and role downgrades take effect without waiting for the JWT to expire. Current API-token creation is restricted to `operator` and `reader`; token creation, listing, and revocation require an owner authenticated by a human JWT session. A token's effective role is the less-privileged of its configured role and the current membership role.
+
+API tokens use a random `mch_pat_` secret, are returned only when created, and are stored as SHA-256 hashes. They default to a 30-day lifetime, have a maximum lifetime of 365 days, and can be revoked. Token resolution checks expiry and revocation against storage on every request. Treat the plaintext token like a password: store it in a secret manager, send it only in an HTTPS `Authorization: Bearer` header, and never put it in source control, URLs, shell history, logs, or support bundles. Rotate and revoke immediately after suspected exposure. Cookie authentication is not accepted for API-token credentials.
+
+Create a read-only token with a human owner JWT, then use it for API automation:
+
+The shell variables below should be injected from your secret manager at runtime; do not persist token values in shell startup files or project `.env` files.
+
+```sh
+curl -X POST http://localhost:8080/api/v1/tokens \
+  -H "Authorization: Bearer $MACHINARCHY_USER_JWT" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"ci-read","role":"reader","expiresInHours":168}'
+
+curl http://localhost:8080/api/v1/managed/hosts \
+  -H "Authorization: Bearer $MACHINARCHY_API_TOKEN"
+
+curl -X DELETE http://localhost:8080/api/v1/tokens/123 \
+  -H "Authorization: Bearer $MACHINARCHY_USER_JWT"
+```
+
+The first response contains the token's plaintext exactly once. Copy it directly into a secret manager; do not save it in a shell variable or file with broad permissions.
+
+This implementation is not a full collaborative organization system. Invitations, member removal (ADR-060), a tamper-evident audit trail with export and owner-run pruning (ADR-061) exist; multiple workspaces and workspace switching do not. All accounts share one workspace.
+
+### Existing databases
+
+The schema starts from one baseline per dialect, followed by numbered migrations. A database older than the baseline (including one with legacy `hosts`, `jobs` and `runs` tables and per-account workspaces) is refused at startup and must be recreated; there is no data migration for it. Take a backup first if anything in it matters.
+
+Do not rely on hidden UI controls, unguessable IDs, or disabling signup as the authorization boundary. Repository scoping remains authoritative even when the CLI or UI hides resources.
+
+## Fleet targeting
+
+Targeting decides which hosts an operation may touch, so it is deliberately conservative. A target rule must name something: an empty selector, a blank selector, or a rule with only an exclude list is rejected, and targeting every host requires an explicit `all=true` that cannot be combined with a selector or include list, so a typo or a missing parameter can never widen a rule to the whole fleet. Exclude entries always win. Include and exclude entries are resolved by host ID or name inside the caller's workspace only, and entries that match nothing are reported rather than ignored. Selectors have no regular expressions (wildcards are matched without backtracking), and their length, requirement count, set size, and value length are capped, so a hostile selector cannot make evaluation expensive. Label keys and values are validated and bounded when written, and the names of built-in selector fields are reserved so a label cannot shadow `environment` or `status`. Previews copy only non-secret host fields and are limited to 500 listed hosts with an exact total. Previews and listings need inventory read permission; label changes need inventory write permission.
+
+Residual risks: a selector is evaluated against the inventory at the moment of the request, so hosts added or relabeled between a preview and a later execution can change the target set, and execution must therefore re-resolve and compare or pin the previewed host IDs; anyone with inventory write permission can relabel hosts and thereby change what a label-based rule selects, so execution permissions must be separate from labeling; and label changes are recorded in the audit trail but cannot yet be attributed to a reviewed change request.
+
+`facts.` selectors rely on what the host's agent reported, so a compromised host can move itself into or out of a fact-based selection, and facts may be stale. Do not use facts as a security boundary: scope risky runs by environment or by operator-set labels as well, and review the preview. Absent facts satisfy no `!=` or `notin` requirement; only `!facts.<name>` selects hosts without a value. `!facts.package.<name>` is stricter: it needs a complete inventory, so a host with a missing or truncated one is not selected as lacking a package. That inventory is still the host's claim, and a misspelled package name selects every complete one.
+
+Schedules (ADR-073) are stored through `/api/v1/managed/schedules` and fired by the Control Manager. Writing one needs `runs:execute`, and create, update and enable apply the execution policy, target and Access Profile checks and protected environment confirmation to the Hosts selected at that moment; they do not apply run approval, which is meant for each firing. The definition, including arguments, is sealed like Operation data and covered by key rewrap; arguments and capability input are hidden without `runs:execute`. Each change is audited in the same transaction without arguments, and the checksum leaves arguments and capability input out, so it does not show that only those changed (the revision does). At each firing the principal is rebuilt from the current membership and API token and the Operation passes the submission checks and the approval policy of the Control Manager's own settings; lost access suspends the schedule. A revocation in the instant between that check and the write can still let one firing through, and does not cancel an Operation already created. A schedule made with a login session survives logout and password change.
+
+Host Groups (ADR-071) are managed through `/api/v1/managed/groups`; target rules (`groups`) and the Host list (`group`) resolve them on each request, and the resolved Hosts go through the same `targetsHash`, protected environment and run approval checks as any selection. Reading a group needs `inventory:read`; creating, replacing and deleting need `inventory:write`, so an operator can change a group that other people use. Each change is audited in the same transaction with the name, revision and a checksum of the definition, not the definition itself. Writes in one workspace are serialized, so concurrent writes cannot form an include cycle, and counts, includes, depth and reach are bounded. A group never includes a group of another workspace. An unknown group, a stored cycle or an exceeded bound fails the request. Residual risks: a server without group support drops `groups` and `group`, so a client that does not require the preview's `groups` echo, send `expectTargetsHash` and read the group before filtering the list can select, and run on, more Hosts than it asked for; and an Operation records Host IDs only, so which group definitions chose them cannot be reconstructed (the audit trail holds a checksum of each definition, not the definition).
+
+Agents are authenticated by signed messages. A TLS client certificate for the same identity key can also authenticate the connection (ADR-069), but it is enforced only with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`; the default is `optional`, released agents send none yet. Agents get no database or broker access or credential: a broker, if used, is for controller processes only and carries command row IDs, never task input (ADR-082). It does not protect against a stolen identity key, and the identity stays long-lived.
+
+An agent result is stored only while the host binding its command was issued under is current and the agent is not revoked (ADR-069), so a replaced or revoked machine cannot report output or facts for the host. It does not stop an already published command from running there until it expires.
+
+## Configurations and config assignments
+
+`/api/v1/managed/configurations` and `/api/v1/managed/config-assignments` store desired state (ADR-076 to ADR-079). Nothing observes or changes a Host from it yet, and `enforce` is refused.
+
+| Action | Needs |
+|---|---|
+| Read Configurations and revisions | `inventory:read` |
+| Read assignments | `inventory:read`, `operations:read` |
+| Create, publish or delete a Configuration | `inventory:write` |
+| Create, change or delete an assignment | `inventory:write`, `runs:execute` |
+| Publish a revision with a secret reference; create or change an assignment that has or gets one | the above and an owner session (no API token) |
+
+- A reference names a version of a secret with purpose `configuration-item`; other purposes are refused. Revisions hold references, never values. A secret typed as ordinary content cannot be detected, and every reader of the Configuration sees it.
+- An assignment is checked as the rule matches at the write: 1 to `maxTargets` Hosts, never truncated, with every protected environment among them named in its stored `confirmEnvironment`.
+- For a revision with secret references the write needs `expectTargetsHash` from a target preview, and stores those Hosts with a digest of their connector, endpoint, trust material and agent binding. Reading one assignment lists in `acceptanceRequired` the accepted Hosts that are gone or whose digest changed; replacing the assignment accepts again. No value is resolved or sent yet, so this record is not enforced at dispatch.
+- The last editor and API token are stored, and each write is audited in the same transaction without the document.
+- Retiring a secret version does not check whether a revision refers to it.
+
+## Member administration
+
+`GET /api/v1/members` and `PUT /api/v1/members/{id}/role` require a human owner session: the routes use the `members:manage` permission (owner only) plus the same human-session guard as token management, and the service repeats both checks, so API tokens can never list or change roles. Roles are `owner`, `operator`, and `reader`. The target must already be a member of the caller's workspace, and the workspace comes from the authenticated principal, never from the request. A workspace cannot be left without an owner: the store enforces this atomically with the update (a single guarded statement in SQLite, a transaction that locks the owner rows in PostgreSQL), so two owners demoting each other concurrently cannot both succeed. Role changes apply on the member's next request, and API tokens never exceed the current membership role. Each change is logged as a structured `audit` event with actor, target, previous role, and new role.
+
+Residual risks: role changes and authorization denials (`authz.denied`, deduplicated) are in the audit trail, as are failed logins of existing accounts and rejected tokens tied to a workspace, but failed logins for unknown accounts, unattributable 401s (both only logged or counted) and service-level refusals are not; there is no step-up authentication or confirmation for promoting an owner; and an owner can demote themselves while another owner exists.
+
+## SSH target policy
+
+Implemented in `pkg/netpolicy` and applied by `pkg/sshclient` to every outbound SSH connection (Host reconciliation, on-demand checks, key scans, fact collection and runs). A caller cannot opt out: when no dialer is supplied the client uses `netpolicy.Default()`.
+
+Rules, in order: unspecified, multicast, broadcast, "this network", zoned, and cloud-metadata addresses (169.254.169.254, 169.254.170.2, 100.100.100.200, fd00:ec2::254) are always denied, even inside an allowed range. Addresses in `MACHINARCHY_SSH_DENIED_CIDRS` are denied. Addresses in `MACHINARCHY_SSH_ALLOWED_CIDRS` are allowed, which is how loopback or link-local ranges are opened deliberately. Loopback is denied unless `MACHINARCHY_SSH_ALLOW_LOOPBACK=true`; link-local is denied; private ranges (RFC 1918, CGNAT, fc00::/7) are allowed unless `MACHINARCHY_SSH_ALLOW_PRIVATE=false`; public addresses are allowed. IPv4-mapped IPv6 addresses are unmapped before checking. A hostname is permitted only if all of its addresses are permitted, and the connection is made to the validated IP rather than the hostname.
+
+Residual risks: the policy is not a substitute for network egress controls; permitted private ranges stay reachable by users who can register hosts; registration, batch import and update refuse a denied IP literal or numeric port (400, without describing the rule), but a hostname is not resolved at save time, so one that points to a denied address is stored and reports `TargetNotAllowed` when dialed, as does a stored endpoint that a later policy change denies; and the host fingerprint check still decides whether a reachable server is trusted.
+
+## Audit trail
+
+`audit_events` records who changed what. Writes happen inside the stores, in the same database transaction as the mutation: account creation (self-registration or bootstrap), member role changes (only when the role actually changes), host create, update, and delete, host label patches, and API token create and revoke. Operations that fail or change nothing leave no event. The actor is taken from the request context, which the API attaches after authentication (user, username, API token ID, request ID, entry point `api`); self-registration is attributed to the new account (`signup`), and bootstrap changes to `bootstrap`. A mutation without an actor is attributed to the system (zero user ID).
+
+Runtime-configuration and Secret Store changes are on the same chain, in the default workspace because they are installation-wide (ADR-083): `runtime_config.seeded` (the first revision, entry point `bootstrap`), `runtime_config.published` (with `restored_from` on a rollback), `secret.created` (with the purpose), `secret.rotated`, `secret.version_retired`, `secret.retired` and `secret.dek_rewrapped`. Details hold revisions, versions, checksums, purposes and key IDs only: never secret values, ciphertext, wrapped keys, configuration documents, secret names or change notes. A change whose event cannot be written is rolled back. Reads and resolution of secrets, refused changes and the rewrap of Operation data are not recorded. Like every event, these can be removed by an owner's prune.
+
+Details are a small, typed set of non-secret strings (names, addresses, ports, roles, label keys) that are sanitized when written: bounded count and length, lower-case keys, control characters removed. Passwords, private keys, passphrases, token secrets and token hashes, and host key fingerprints are never recorded; tests assert this against real data.
+
+Integrity: each event stores the previous event's hash and its own SHA-256 over every field (length-prefixed) plus the exact timestamp text, per workspace. Appends are serialized per workspace (a single connection in SQLite, a transaction-scoped advisory lock in PostgreSQL) so the chain cannot fork. Database triggers abort UPDATE and DELETE, so application bugs or injected SQL cannot rewrite history. `GET /api/v1/audit/verify` recomputes the chain and reports the first broken event; `GET /api/v1/audit/events` lists events newest first with `action`, `before_id`, and `limit` (maximum 500). Both require a human owner session and refuse API tokens. `POST /api/v1/audit/prune` (owner session too) removes events below a cutoff only when the newest is at least 30 days old and the caller's archive hash and count match what the server recomputes from the range and its chain; it first writes an append-only `audit_checkpoints` row holding the newest removed hash (the delete trigger permits removal only at or below a checkpoint of the same workspace), and `verify` then starts from that hash. The prune is itself an `audit.pruned` event.
+
+Residual risks: a database administrator can disable the triggers and rewrite the chain consistently, and removing the newest events leaves a valid shorter chain, so record the `headHash` from verification in a system the database operator cannot write to, or turn on the external anchor (`MACHINARCHY_AUDIT_ANCHOR_SINK`, ADR-063), which writes it for you to storage the database operator does not control (the file sink is only as strong as the mount or shipper you put behind it; a compromised controller can still write false anchors); failed logins are recorded only for the first failure of an existing account per throttle window, and rejected tokens only when tied to a workspace, at most one per API token (or per user, for sessions) and reason per 15 minutes, so the trail is evidence that attempts happened, not a count of them; failed logins for unknown accounts and unattributable 401s are only logged and, for tokens, counted; requests with no token, service-level refusals, successful logins, reads, bulk-import summaries, and system-driven progress are not recorded: a reconcile's host status, an Operation starting, target transitions, detached launches and capability dispatch (their state is in the rows themselves; every append takes the workspace chain lock, so auditing them made the chain a bottleneck under load). Every intent is recorded, as are an Operation's creation, cancel request and outcome, a host presenting a changed key, and TOFU pins; the table has no retention or archival policy; and the trail is only as complete as the list of audited mutations, so every new mutating store method must write an event.
+
+## One control manager per SQLite file
+
+SQLite has no leases, so a control manager (standalone or in the monolith) takes an exclusive advisory lock on `<database>.manager.lock` and fails at startup if another process holds it (ADR-047).
+
+Residual risks: the lock is advisory and covers one machine and builds that include it; it does not make a network filesystem safe, hard links to the database are not detected, and deleting the lock file while a manager runs lets a second one start. A separate API process on the same file is not restricted.
+
+## Command execution
+
+Runs execute a command on a pinned set of SSH hosts in the background of the Control Manager (or the monolith); the standalone API only records them. The controls, in the order a request meets them:
+
+1. **Switched off by default, then allowed command by command.** `MACHINARCHY_EXECUTION_ENABLED` must be true and the policy must list argument templates such as `systemctl is-active {unit}` (see [execution policy](operations.md#execution-policy)). A bare program name allows it with no arguments; any arguments need an explicit `PROGRAM *`, and any program an explicit `*`. Placeholders never accept a value that starts with `-`. Enabling without a list stops the server at startup. A refused request gets 403 `execution_not_allowed` before the inventory is read.
+2. **Separate permission.** `runs:execute` (owners and operators) is distinct from inventory write and from read access. Readers see run status, counts, exit codes, and errors, never the arguments or output. API tokens work for operators; tokens of reader role cannot start runs.
+3. **No shell.** The request carries `argv`. The program must match a plain-name pattern (so it cannot be shell syntax); at most 64 arguments, 4 KiB each and 16 KiB in total, valid UTF-8, no control characters. The list is sent inside a signed request on the session's stdin, never on the SSH command line, and the executor on the host passes it to `execve` (ADR-075), so `$(...)`, backticks, `;`, `|`, `*`, and `~` reach the program as plain text. An allowed program may itself be a shell.
+4. **Pinned, reviewable targets.** The rule (selector, include, exclude, or explicit `all`) is resolved once when the run is accepted, limited to 200 hosts, and stored as host IDs. A request may carry the `targetsHash` from a preview; if the rule no longer yields exactly those hosts, the run is refused with 409 and the new hash. At execution time each host is reloaded and refused if its address or port changed since submission, so re-pointing a host cannot redirect an approved command.
+5. **Network policy and host keys.** Every connection goes through the SSH target policy and the pinned host key; a host presenting another key never receives credentials or the command.
+6. **Bounded work.** At most 20 hosts at once per run (default 5), a per-host timeout of at most 15 minutes (default 60 seconds), at most 4 runs executing per process, the shared SSH capacity limiter (runs wait for a slot within their timeout), and stored output capped per host.
+7. **Untrusted output.** Output is combined stdout and stderr, stripped of terminal escape sequences and control characters, made valid UTF-8, and truncated with a marker. Before it is encrypted, the target's own credential is masked (below).
+8. **No retries unless asked, and honest outcomes.** A submit may carry an `Idempotency-Key`, so sending it again returns the same Operation instead of running twice (ADR-072); the request it stands for is stored encrypted and compared only for the same user. A server without the feature ignores the header, so clients require the echoed `idempotencyKey`. A command is never retried unless the caller marks the run safe to repeat with `retry` (attached runs, at most 5 attempts), because a timeout does not prove it did not run. Host key, authentication and egress refusals are never retried; the Host, Access Profile, execution policy and cancellation are checked again before each attempt; a restarted worker does not resume. Statuses distinguish `succeeded`, `failed` (with the exit code), `timed_out`, `cancelled`, and `interrupted`; the messages say when a command "may still be running" or "may or may not have run". Cancellation stops new hosts and closes running sessions but cannot kill a remote process.
+9. **Recovery.** A run heartbeats while executing. A run whose executor stopped (crash, shutdown) is marked `interrupted`, with its unfinished hosts, by the recovery sweep that runs at startup and periodically, including for runs started by another instance. Shutdown interrupts runs in flight and records the outcome before the database closes.
+10. **Audit.** `run.created` (program, argument count, a digest prefix of the arguments, host count, targets hash, limits), `run.cancel_requested`, `run.finished` (status and per-status host counts), and `run.interrupted` are written transactionally. The arguments and output are never in the audit trail. They are stored with the run: the arguments encrypted with the installation key, the output as sanitized text.
+
+**Executor (ADR-075 §2, §3).** Command, detached and facts tasks run through a pinned `machinarchy-agent` build in the SSH account's state directory. The build is refused unless it matches the checksum compiled into the controller; the host-side checksum is compared before every start, and a mismatch fails the target. The commands sent are fixed scripts whose only arguments are a validated state root, version, checksums and host ID. Each request is signed with the controller key, names host, Operation, target and attempt, expires, and is refused if replayed. The controller sends its public key in the same session, so the signature guards against mix-ups and replay only: whoever controls the login account, its shell or its `PATH` controls these checks on that host. Replies are not signed; they are as trustworthy as the host and the host-key-checked channel. Processes without the agent gateway also load (or create) the controller signing key from the Secret Store.
+
+Residual risks: arguments may contain secrets and are visible to every operator and owner who can read the run (and to the remote host's process list); output may contain secrets; it is encrypted at rest and kept forever unless `MACHINARCHY_RUN_OUTPUT_RETENTION` is set (ADR-066); the program allow list cannot judge what an allowed program does with its arguments; a run's capacity and availability are those of the Control Managers; cancellation and shutdown cannot stop a command already running remotely; second-person approval is opt-in and off by default (ADR-066), and read-only capability runs are held only when listed by name (ADR-069); finished runs can be exported (audited).
+
+### Output masking
+
+For attached and detached runs and SSH `system.facts`, the controller replaces the target's own SSH password or private key with `*` before output is encrypted, so storage, the output endpoint and export only see masked text (ADR-072). It matches the exact value, its standard and URL-safe base64 with and without padding, and each line of at least 16 characters of a multi-line value (except `BEGIN` and `END` lines). Offsets and sizes do not change. It is always on. If the credential cannot be resolved, nothing read is stored. Where output was cut (the capture cap, or bytes a detached poll skipped) the bytes next to the cut are dropped. A running detached target holds back its last bytes (one less than the longest form), so live output lags; if it ends without a final read (lost, unreachable), they are never stored.
+
+It guards against accidental disclosure only. Limits:
+
+- Anyone who may run commands can defeat it on purpose: reversing, splitting, compressing or re-encoding the value (including line-wrapped base64, as `base64` prints long input, or hex) is not matched.
+- A full correct guess that a program echoes comes back masked, which confirms the guess; the stars also show the value's length.
+- Not masked: values or base64 forms shorter than 6 bytes, key lines shorter than 16 characters, other secrets and other targets' credentials, argv and capability input, agent results, a partial value at the end of a file the host itself cut, and output stored before the upgrade.
+- A weak password that is a common word is masked wherever that word appears.
+- If any form is longer than 12 KiB (a credential of about 9 KiB, such as a 16384-bit RSA key), it cannot be matched across polls: no output of that target is stored.
+
+## Package inventory
+
+`system.packages` (ADR-070) is read-only, so the run approval target count does not hold it. The inventory is the host's claim: at most 200 KiB and 5000 packages are accepted, names and versions are bounded, control characters refused, and a rejected report is neither stored nor logged. It is a detailed picture of a host (it shows which versions are installed, so what may be vulnerable) and is read with the permission that reads the host. The same list, cut to the run output bound, is also part of the run's output.
+
+## Privileged tasks
+
+**Trust model (ADR-075 §4).** On a host with the root executor service, **the
+controller's signing key is root for every task the host allows**. Whoever holds
+that key, or controls the controller, can run those tasks as root on every such
+host; with `exec.run` in an allow list that is any command. Protect the key and
+the controller accordingly.
+
+- The host's allow list is a local veto the controller cannot override. It is
+  empty after installation.
+- The service verifies each request with its own root-owned key and host-ID
+  files, never with anything the caller sends, and refuses expired, replayed and
+  wrongly addressed requests. Whoever controls the agent's user or an SSH login
+  in `machinarchy-exec` can submit requests, delay them and read what they carry,
+  but cannot forge, replay or redirect them.
+- The controller marks a task privileged by its name only; input cannot raise
+  it. A privileged request never runs unprivileged: an older executor refuses it,
+  and an older agent is not sent it.
+- The agent unit keeps `NoNewPrivileges=true`; no `sudo` or setuid program is
+  involved.
+- **Logging in over SSH as root is weaker.** The uploaded executor then runs
+  ordinary tasks as root with no host-side key or allow list, so the account's
+  credential and the controller are trusted completely. Prefer an unprivileged
+  login plus the service.
+- Replies are the host's claim, as for other tasks. The `RootExecutor` condition
+  is derived from them.
+
+**`executor.prepare` uses `sudo` once (ADR-075 §4.4).** It runs a fixed script as
+root over SSH with a separate access entry, so that login is root on the hosts it
+is prepared for, and an owner who can submit and another who approves can install
+the service with any allow list.
+
+- Owner only, always approved by a second owner. The submission service, the
+  store, the credential authorizer and the dispatcher each check it.
+- The credential authorizer releases an Access Profile that is not the Host's own
+  only to the Operation worker, for a running, approved `executor.prepare` that
+  names that profile and captured that Host generation.
+- Only validated task names, the host ID, the login user name and the
+  controller's public key reach the command line. The build is read from standard
+  input into a root-owned file and checksummed there.
+- The audit event holds no credential. The host's `sudo` log shows the script,
+  which holds no secret.
+- The access entry itself is not limited to this task: do not bind hosts to it.
+
+## SSH fact collection
+
+`system.facts` on an SSH host runs through the same executor and provider as on an agent host and works with execution disabled (ADR-057, amendment). It takes no argument or input, so a caller chooses only the hosts, never what runs. **It writes to the host:** a missing executor build is uploaded into the account's state directory, and the executor records a ledger entry and a log line (owner decision, 2026-12-04). Submitting it needs `runs:execute`; with `MACHINARCHY_FACTS_REFRESH_SSH` the Control Manager also submits it for every SSH host. Network policy, host keys and the credential authorizer apply as above. The reply is the host's claim: it is bounded, strictly decoded and validated, and rejected replies are neither stored nor logged. It also reads `/etc/machinarchy/facts.d/*.facts` as data (ADR-070), only from a root-owned directory and regular files not writable by group or others. Custom facts are visible to everyone who can read the host and must not hold secrets. Residual risk: a host can misreport its facts and so join or leave a `facts.` selection.
+
+## Dependency vulnerabilities
+
+`make vuln` (and CI) runs `scripts/security/govulncheck.sh`. It fails when
+the code calls a vulnerable function, unless
+`scripts/security/govulncheck-allowlist.txt` has an unexpired entry for that
+advisory and no fixed version exists. To accept an advisory:
+
+1. Confirm it is not exploitable in this deployment and record why.
+2. Add `<ID> <expires YYYY-MM-DD> <reason>` with an expiry of at most 90 days.
+3. Remove the entry once a fixed version is adopted. The script notes entries
+   that no longer match anything.
+
+Accepted today: none. The Echo advisories GO-2026-6875 and GO-2026-6872 were
+accepted until Echo v4.16.6 fixed them (ADR-058). Client IPs come from
+`echo.ExtractIPDirect`, or, when `MACHINARCHY_TRUSTED_PROXIES` is set, from
+`echo.ExtractIPFromXFFHeader` with loopback, link-local and private trust
+turned off and only the listed proxies trusted.
+
+## Validation status
+
+What the test suite shows today (2026-11-25):
+
+- **Authorization:** `internal/bootstrap/authz_matrix_test.go` drives the fully wired API server and checks every documented route against every kind of principal (no credential, owner, operator, reader, and API tokens of each role). A route missing from the matrix fails the test.
+- **Both database engines:** the store contract tests run on SQLite and PostgreSQL. With `MACHINARCHY_REQUIRE_POSTGRES_TESTS=1` a missing PostgreSQL fails the run instead of skipping it.
+- **SSH policy:** the egress policy (loopback, private ranges, allowed ports), host-key trust (`tofu`, `approve`, `pinned`, `ca`) and the execution policy templates have unit and end-to-end tests against real SSH servers.
+- **Multiple replicas under failure:** `test/ha` (opt-in, see CONTRIBUTING) runs two API replicas and two Control Managers through a Control Manager crash, a PostgreSQL restart, a broker partition (broker delivery), SIGTERM and SIGKILL during an outbox burst, and a short load profile, and checks that both agent gateways share agent traffic.
+- **Dependencies and static analysis:** `make vuln` (govulncheck) finds no vulnerability in called code with an empty allowlist, and `make lint` runs gosec with no issues.
+
+Not shown: load on production-like hardware (the `test/ha` numbers come from a laptop), an external penetration test, and the alerting paths other than readiness failures.

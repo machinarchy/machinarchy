@@ -15,7 +15,7 @@ const modulePath = "github.com/machinarchy/machinarchy/internal/cli/"
 
 // U-11: the new building blocks have a one-way dependency order, so none of
 // them can grow a dependency on the commands or the API
-// (docs/cli/spec/05-architecture.md section 2). Each package may import only
+// (docs/reference/cli-spec/05-architecture.md section 2). Each package may import only
 // the CLI packages listed here, besides the standard library and the few
 // third-party packages named.
 func TestPackageDependencyRules(t *testing.T) {
@@ -77,7 +77,7 @@ func TestPackageDependencyRules(t *testing.T) {
 }
 
 // The CLI binary depends on four third-party modules and nothing else; M1
-// adds none (docs/cli/spec/05-architecture.md section 10). go.mod also lists
+// adds none (docs/reference/cli-spec/05-architecture.md section 10). go.mod also lists
 // the controller's own dependencies, so the check is on what the CLI binary
 // actually links.
 func TestCLIBinaryHasNoNewThirdPartyDependencies(t *testing.T) {

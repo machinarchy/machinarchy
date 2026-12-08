@@ -1,7 +1,7 @@
 // Package msg is the CLI's message catalogue: everything the CLI says to a
 // person is a Message with a plain primary line, an optional explanation, an
 // optional next command and, for a few success moments only, an optional lore
-// line (docs/cli/spec/07-brand.md).
+// line (docs/reference/cli-spec/07-brand.md).
 //
 // A message is a value, not a string, so its rules can be tested: every error
 // must carry a next step, lore is only allowed on an explicit list of success
@@ -158,7 +158,7 @@ func All() []Message {
 }
 
 func init() {
-	// Home screen (docs/cli/spec/03-ux.md section 1).
+	// Home screen (docs/reference/cli-spec/03-ux.md section 1).
 	register(Message{ID: "home.not_signed_in", Kind: KindInfo,
 		Primary: "Not signed in.",
 		Lore:    "Another machine will not manage itself.",
@@ -172,7 +172,7 @@ func init() {
 	register(Message{ID: "home.no_hosts", Kind: KindInfo,
 		Primary: "You have no machines yet.",
 		Next:    "machinarchy hosts add"})
-	// Sign-in and credentials (docs/cli/spec/03-ux.md sections 3 and 4).
+	// Sign-in and credentials (docs/reference/cli-spec/03-ux.md sections 3 and 4).
 	register(Message{ID: "auth.signed_in", Kind: KindSuccess,
 		Primary: "Signed in to {server} as {user}.",
 		Why:     "{detail}",
@@ -325,7 +325,7 @@ func init() {
 		Why:     "Its token no longer works.",
 		Next:    "machinarchy members invites"})
 
-	// Input and confirmation (docs/cli/spec/02-commands.md section 2).
+	// Input and confirmation (docs/reference/cli-spec/02-commands.md section 2).
 	register(Message{ID: "input.required", Kind: KindError,
 		Primary: "{flag} is required when nothing can be asked.",
 		Why:     "{why}",
@@ -334,7 +334,7 @@ func init() {
 		Primary: "This needs confirmation, and --yes is not enough here ({what}).",
 		Next:    "{next}"})
 
-	// Grouped run results (docs/cli/spec/03-ux.md section 7).
+	// Grouped run results (docs/reference/cli-spec/03-ux.md section 7).
 	register(Message{ID: "run.all_ok", Kind: KindSuccess,
 		Primary: "{ok} of {total} hosts succeeded",
 		Lore:    "The machines complied.",
@@ -356,7 +356,7 @@ func init() {
 	register(Message{ID: "run.more_groups", Kind: KindInfo,
 		Primary: "and {groups} more groups, {hosts} hosts"})
 
-	// Running, watching and stopping (docs/cli/spec/03-ux.md sections 7 and 9).
+	// Running, watching and stopping (docs/reference/cli-spec/03-ux.md sections 7 and 9).
 	register(Message{ID: "run.started", Kind: KindInfo,
 		Primary: "Run {id}"})
 	register(Message{ID: "run.detached", Kind: KindInfo,

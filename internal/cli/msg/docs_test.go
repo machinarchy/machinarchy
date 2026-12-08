@@ -7,9 +7,9 @@ import (
 	"testing"
 )
 
-var updateDocs = flag.Bool("update", false, "rewrite docs/cli/messages.md from the catalogue")
+var updateDocs = flag.Bool("update", false, "rewrite docs/user/messages.md from the catalogue")
 
-const messagesDoc = "../../../docs/cli/messages.md"
+const messagesDoc = "../../../docs/user/messages.md"
 
 // renderMessagesDoc builds the reference of every message that ends a command
 // or warns, straight from the catalogue, so the page cannot drift.
@@ -56,6 +56,6 @@ func TestMessagesDoc(t *testing.T) {
 		t.Fatal(err)
 	}
 	if string(got) != want {
-		t.Fatal("docs/cli/messages.md is out of date: run `go test ./internal/cli/msg -run TestMessagesDoc -update`")
+		t.Fatal("docs/user/messages.md is out of date: run `go test ./internal/cli/msg -run TestMessagesDoc -update`")
 	}
 }

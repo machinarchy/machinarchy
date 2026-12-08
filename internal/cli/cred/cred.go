@@ -1,5 +1,5 @@
 // Package cred stores the credentials the CLI uses to talk to servers
-// (docs/cli/spec/05-architecture.md section 4).
+// (docs/reference/cli-spec/05-architecture.md section 4).
 //
 // Each saved server can hold two credentials: a login session (from a
 // password) and an API token (a device token created by "stay signed in", or a

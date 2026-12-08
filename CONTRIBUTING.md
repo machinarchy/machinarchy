@@ -2,7 +2,7 @@
 
 ## Before changing code
 
-Read [the architecture notes](docs/architecture.md) and inspect the existing interfaces and migrations before adding dependencies or widening a package API. The [code map](internal/README.md) says what each `internal/` folder is for. Keep HTTP concerns in `internal/transport/http`, use cases in `internal/service`, domain contracts in `internal/domain`, and infrastructure adapters in their existing packages.
+Read [the architecture notes](docs/developer/architecture.md) and inspect the existing interfaces and migrations before adding dependencies or widening a package API. The [code map](internal/README.md) says what each `internal/` folder is for. Keep HTTP concerns in `internal/transport/http`, use cases in `internal/service`, domain contracts in `internal/domain`, and infrastructure adapters in their existing packages.
 
 ## Change workflow
 
@@ -11,7 +11,7 @@ Read [the architecture notes](docs/architecture.md) and inspect the existing int
 3. Keep API annotations beside the handlers and regenerate the checked-in contract with `make api-docs` when API behavior changes.
 4. Format Go code with `gofmt` and run the relevant checks below.
 5. Document configuration changes in `.env.example` and the README or operations guide.
-6. If you move, rename or change the behaviour of a step named in a [walkthrough](docs/flows/README.md), update that page in the same change: whoever changes the step owns its description.
+6. If you move, rename or change the behaviour of a step named in a [walkthrough](docs/developer/flows/README.md), update that page in the same change: whoever changes the step owns its description.
 7. Update [`ChangeLogAI.md`](ChangeLogAI.md) in the same change for every modification, feature, fix, or documentation/configuration update. Record only checks that were actually run and distinguish implemented work from planned work. It is the per-change log; [`CHANGELOG.md`](CHANGELOG.md) holds the release notes, which Release Please writes (never edit it by hand).
 
 ## Signed commits
@@ -79,7 +79,7 @@ Write for someone who has not read the design documents.
 - Say in plain words what the code does or why, first. A comment must make sense without opening anything else.
 - Put ADR and AUDIT numbers after that, only as a pointer: "See ADR-074." Never use one in place of the explanation.
 - Every package has a comment saying what it is for and, where a reader might assume otherwise, what it does not do (a test checks that one exists).
-- Terms with a specific meaning are in the [glossary](docs/glossary.md); use them as defined there.
+- Terms with a specific meaning are in the [glossary](docs/developer/glossary.md); use them as defined there.
 
 ## API and security guidelines
 

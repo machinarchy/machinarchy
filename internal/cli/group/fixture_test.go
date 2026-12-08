@@ -63,7 +63,7 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
-// ---- scenario fleets (docs/cli/spec/09-acceptance-tests.md group G) ----
+// ---- scenario fleets (docs/reference/cli-spec/09-acceptance-tests.md group G) ----
 
 // fleetAllSuccess is G-01: 14 hosts, same output.
 func fleetAllSuccess() []Result {

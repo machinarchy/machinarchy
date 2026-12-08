@@ -30,7 +30,7 @@ const (
 	// versionSkewHint is for an answer that is valid JSON of the wrong shape:
 	// the usual cause is a server and a CLI of different releases.
 	versionSkewHint = "The server answered in a way this CLI does not understand. Update the CLI, or check the address: " +
-		"this CLI supports servers of the same release (docs/cli/commands.md, section \"Supported servers\")."
+		"this CLI supports servers of the same release (docs/user/commands.md, section \"Supported servers\")."
 	invalidResponseHint = "The server did not return the expected JSON. Check that the server URL points at the Machinarchy API and not at a proxy or web page."
 )
 
@@ -340,7 +340,7 @@ func (c *HTTPClient) explainDecodeFailure(ctx context.Context, original error) e
 	return clierr.Wrap(clierr.ExitUnavailable,
 		fmt.Errorf("incompatible server: this server speaks API version %s (release %s); this CLI supports %s",
 			apiRange(*info.APIMin, *info.APIMax), sanitiseVersion(info.Version), apiRange(buildinfo.APIMin, buildinfo.APIMax)),
-		"Use a CLI of the same release as the server, or update whichever is older (docs/cli/commands.md, section \"Supported servers\").")
+		"Use a CLI of the same release as the server, or update whichever is older (docs/user/commands.md, section \"Supported servers\").")
 }
 
 // ServerVersion is the public /api/v1/version document. The range pointers are

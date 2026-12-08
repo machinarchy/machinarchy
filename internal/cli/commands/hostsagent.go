@@ -22,7 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
 
-// The agent path of `hosts` (docs/cli/spec/02-commands.md, section 3.8):
+// The agent path of `hosts` (docs/reference/cli-spec/02-commands.md, section 3.8):
 // `hosts add --agent`, `hosts enroll` and `hosts revoke-agent`.
 //
 // Agents reach the controller only through its gateway (ADR-059): the install

@@ -53,7 +53,7 @@ func TestLoginWithPasswordFromStdin(t *testing.T) {
 	}
 }
 
-// The guided path of docs/cli/spec/03-ux.md 2.1: server, name, method, email,
+// The guided path of docs/reference/cli-spec/03-ux.md 2.1: server, name, method, email,
 // a hidden password, stay signed in.
 func TestLoginGuidedOnATerminal(t *testing.T) {
 	server := newAuthServer(t, false)

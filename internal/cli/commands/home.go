@@ -22,7 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
-// The home screen: bare `machinarchy` (docs/cli/spec/03-ux.md section 1). It
+// The home screen: bare `machinarchy` (docs/reference/cli-spec/03-ux.md section 1). It
 // never prompts. It makes at most three parallel requests, each limited to
 // homeBudget, and a failed request degrades one line, not the whole screen.
 

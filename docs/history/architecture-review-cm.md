@@ -4,7 +4,7 @@
 > **Date:** 2026-12-01.
 > **Scope:** `machinarchy` at `ai/p19-config-leftovers` (`eb035d3`); `machinarchy-agent` at `ai/protocol-auto-tag` (`708fd47`).
 > **Method:** read the code, schema, ADRs and audits; built the package import graph by hand. **No build, test or benchmark was run** (no Go toolchain on the review machine).
-> **Question answered:** what architecture lets Machinarchy become the configuration-management platform in [`product-vision.md`](../product-vision.md) **without** a god object, duplicated engines or extra infrastructure, and what is the best target (not the fastest)?
+> **Question answered:** what architecture lets Machinarchy become the configuration-management platform in [`product-vision.md`](../product/product-vision.md) **without** a god object, duplicated engines or extra infrastructure, and what is the best target (not the fastest)?
 
 ---
 

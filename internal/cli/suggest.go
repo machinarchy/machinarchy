@@ -14,7 +14,7 @@ var unknownCommand = regexp.MustCompile(`^unknown command "([^"]*)" for "([^"]*)
 
 // suggestCommand turns Cobra's "unknown command" failure into an error that
 // names the closest command and the whole corrected command line, at any
-// depth (docs/cli/spec/03-ux.md section 10). Any other error, and an unknown
+// depth (docs/reference/cli-spec/03-ux.md section 10). Any other error, and an unknown
 // word with no close match, is returned unchanged.
 func suggestCommand(root *cobra.Command, args []string, err error) error {
 	if err == nil {

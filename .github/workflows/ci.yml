@@ -31,7 +31,7 @@ env:
 jobs:
   # Pull requests that change only documents nothing builds or tests read skip
   # verify, security and images. Keep the list narrow: tests read README.md,
-  # docs/cli/*.md and docs/runbook.md, and the build embeds docs/api. A skipped
+  # docs/user/*.md and docs/operator/runbook.md, and the build embeds docs/api. A skipped
   # job still reports its check. Pushes always run everything.
   changes:
     name: Detect documentation-only changes
@@ -61,10 +61,9 @@ jobs:
             case "$file" in
               ChangeLogAI.md | CONTRIBUTING.md | AGENTS.md) ;;
               .github/*.md | .github/ISSUE_TEMPLATE/*) ;;
-              docs/adr/*.md | docs/architecture*.md | docs/history/*.md) ;;
-              docs/development/*.md | docs/examples/*.md) ;;
-              docs/operations.md | docs/product-vision.md) ;;
-              docs/ROADMAP.md | docs/SECURITY.md) ;;
+              docs/adr/*.md | docs/history/*.md) ;;
+              docs/developer/*.md | docs/product/*.md) ;;
+              docs/operator/operations.md | docs/operator/threat-model.md) ;;
               *) docs_only=false ;;
             esac
           done <<<"$files"

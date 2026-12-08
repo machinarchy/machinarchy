@@ -73,7 +73,7 @@ version tag or immutable digest.
 (`agent.docker-compose.yml`, built from the sibling `../machinarchy-agent`
 checkout or `MACHINARCHY_AGENT_SOURCE`) and runs `BenchmarkRealHosts`. The
 monolith and agent are removed afterwards; the SSH servers keep running. Tried
-on Docker Desktop for macOS only. Results are in `docs/operations.md`.
+on Docker Desktop for macOS only. Results are in `docs/operator/operations.md`.
 
 ## Root executor hosts
 

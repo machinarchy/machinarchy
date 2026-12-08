@@ -30,7 +30,7 @@ type Counts struct {
 	Running int
 }
 
-// Progress shows how far a run has come (docs/cli/spec/03-ux.md 7.2 rule 9).
+// Progress shows how far a run has come (docs/reference/cli-spec/03-ux.md 7.2 rule 9).
 //
 // On a terminal in rich mode it redraws one line, at most twice a second. On a
 // pipe, in a log, or with --plain it never redraws: it prints a new line every
