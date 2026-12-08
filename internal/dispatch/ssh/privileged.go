@@ -97,10 +97,23 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	if ctx.Err() != nil {
 		return "", nil, false
 	}
+	bound := &taskSecrets{input: input}
+	if definition.ConfigItems {
+		var class string
+		if bound, class = a.bindSecrets(callCtx, d, host, revision); class != "" {
+			if ctx.Err() != nil {
+				return "", nil, false
+			}
+			return ended(resource.TargetFailed, class)
+		}
+	}
+	defer bound.wipe()
+	values := hostaccess.NewValuesMasker(bound.values)
+	defer values.Wipe()
 	sent = true
-	reply, err := a.deps.Executor.Exec(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
+	reply, err := a.deps.Executor.ExecSecrets(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
 		OperationID: string(op.ID), TargetID: string(hostID), Attempt: max(d.Attempt, 1), Action: agentv1.ExecActionLaunch, Privileged: true,
-		Launch: &agentv1.ExecLaunch{Task: op.Spec.Task.Name, Input: input, TimeoutSeconds: op.Spec.Task.TimeoutSeconds}})
+		Launch: &agentv1.ExecLaunch{Task: op.Spec.Task.Name, Input: bound.input, TimeoutSeconds: op.Spec.Task.TimeoutSeconds}}, bound.line)
 	if ctx.Err() != nil {
 		return "", nil, true
 	}
@@ -113,14 +126,17 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
 		return ended(resource.TargetFailed, connectionErrorClass(err))
 	case err != nil:
-		if !errors.Is(err, executor.ErrNoReply) {
+		// An error about a reply could quote it.
+		if !errors.Is(err, executor.ErrNoReply) && bound.line == nil {
 			a.sink.Logger.Warn("privileged task has no reply", "operation_id", key.ID, "host_id", hostID, "error", err)
 		}
 		return ended(resource.TargetInterrupted, errorClassOutcomeUnknown)
 	case reply.Refusal != nil:
-		a.recordRootExecutor(ctx, key, d.Target, reply.Refusal.Code, "")
+		code := []byte(reply.Refusal.Code)
+		values.Mask(code)
+		a.recordRootExecutor(ctx, key, d.Target, string(code), "")
 		// The same class an agent Host reports.
-		return ended(resource.TargetFailed, reply.Refusal.Code)
+		return ended(resource.TargetFailed, string(code))
 	case reply.TimedOut:
 		return ended(resource.TargetTimedOut, "timeout")
 	case reply.Cancelled || reply.State != agentv1.ExecStateExited || reply.ExitCode == nil:
@@ -132,6 +148,11 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	}
 	output := append([]byte(nil), reply.Output...)
 	masker.Mask(output)
+	if len(bound.backed) > 0 {
+		if output, err = resource.SanitizeConfigOutput(output, bound.backed, values); err != nil {
+			return ended(resource.TargetFailed, "invalid_result")
+		}
+	}
 	a.recordRootExecutor(ctx, key, d.Target, "", resource.RootExecutorVersion(output))
 	return resource.TargetSucceeded, &resource.TargetResult{Output: string(output)}, sent
 }

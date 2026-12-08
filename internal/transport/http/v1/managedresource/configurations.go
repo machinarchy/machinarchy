@@ -311,7 +311,7 @@ func (h *Handler) DeleteConfigAssignment(c echo.Context) error {
 }
 
 // @Summary Plan a config assignment
-// @Description Observes the Hosts the assignment matches now with config.observe; no Host is changed. Needs inventory:write and runs:execute, and uses the assignment's stored environment confirmations. The plan starts as pending: read it until its state changes. Refused with 409 while an earlier plan of the assignment is unfinished. A revision with secret references cannot be planned yet.
+// @Description Observes the Hosts the assignment matches now with config.observe; no Host is changed. Needs inventory:write and runs:execute, and uses the assignment's stored environment confirmations. The plan starts as pending: read it until its state changes. Refused with 409 while an earlier plan of the assignment is unfinished. A revision with secret references is planned on SSH Hosts only: matched Hosts no owner accepted, or changed since, are failed with acceptance_required and sent nothing, and a plan reaching an accepted agent Host is refused.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth

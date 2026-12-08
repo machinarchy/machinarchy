@@ -2,12 +2,8 @@ package service
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
@@ -292,52 +288,47 @@ func (s *ManagedResourceService) checkAssignment(ctx context.Context, principal 
 	return accepted, nil
 }
 
-// hostBinding digests what decides where a value sent to a Host ends up: its
-// connector, endpoint, trust material and agent binding (ADR-079 §2).
+// hostBinding is the resource.HostBinding of the Host as it is now, with the
+// connector its profile's current revision names.
 func (s *ManagedResourceService) hostBinding(ctx context.Context, host *resource.Host) (string, error) {
+	binding, _, err := s.hostBindingAndConnector(ctx, host)
+	return binding, err
+}
+
+func (s *ManagedResourceService) hostBindingAndConnector(ctx context.Context, host *resource.Host) (string, resource.ConnectorKind, error) {
 	workspaceID := host.Metadata.WorkspaceID
-	material := struct {
-		Profile     resource.ID
-		Connector   resource.ConnectorKind
-		Endpoint    string
-		Trust       []string
-		HostKeys    resource.HostKeyPolicy
-		Authorities []string
-		Agent       string
-		AgentEpoch  int64
-	}{Profile: host.Spec.AccessProfileID, Endpoint: host.Spec.AccessTarget.Endpoint, Trust: slices.Sorted(slices.Values(host.Spec.AccessTarget.Trust))}
+	var current *resource.AccessProfileRevision
 	if host.Spec.AccessProfileID != "" {
 		profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, host.Spec.AccessProfileID)
 		if err != nil && !errors.Is(err, resource.ErrAccessProfileNotFound) {
-			return "", err
+			return "", "", err
 		}
 		if err == nil {
-			revision, err := s.profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision)
-			if err != nil {
-				return "", err
+			if current, err = s.profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision); err != nil {
+				return "", "", err
 			}
-			material.Connector, material.HostKeys = revision.Spec.Connector, revision.Spec.HostKeyPolicy
-			material.Authorities = slices.Sorted(slices.Values(revision.Spec.HostCertificateAuthorities))
 		}
 	}
-	if material.Connector == resource.ConnectorAgent {
+	var connector resource.ConnectorKind
+	if current != nil {
+		connector = current.Spec.Connector
+	}
+	var agentID string
+	var epoch int64
+	if connector == resource.ConnectorAgent {
 		if s.agentBindings == nil {
-			return "", fmt.Errorf("%w: this server cannot accept agent hosts", domain.ErrInvalidInput)
+			return "", "", fmt.Errorf("%w: this server cannot accept agent hosts", domain.ErrInvalidInput)
 		}
 		agent, err := s.agentBindings.HostAgent(ctx, workspaceID, string(host.Metadata.ID))
 		if err != nil && !errors.Is(err, resource.ErrHostNotBound) {
-			return "", err
+			return "", "", err
 		}
 		if err == nil {
-			material.Agent, material.AgentEpoch = agent.ID, agent.BindingEpoch
+			agentID, epoch = agent.ID, agent.BindingEpoch
 		}
 	}
-	encoded, err := json.Marshal(material)
-	if err != nil {
-		return "", err
-	}
-	digest := sha256.Sum256(encoded)
-	return hex.EncodeToString(digest[:]), nil
+	binding, err := resource.HostBinding(host, current, agentID, epoch)
+	return binding, connector, err
 }
 
 // CreateConfigAssignment pins a revision to a target rule. expectTargetsHash,

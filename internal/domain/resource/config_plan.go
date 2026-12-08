@@ -44,7 +44,13 @@ type ConfigPlanHost struct {
 	// nothing is sent to it.
 	OperationID ID                   `json:"operationId,omitempty"`
 	Conflicts   []ConfigPlanConflict `json:"conflicts,omitempty"`
+	// Excluded says why nothing is sent to a matched Host.
+	Excluded string `json:"excluded,omitempty"`
 }
+
+// ExcludedAcceptanceRequired: no owner accepted this Host, as it is now, for a
+// revision with secret references (ADR-079 §2).
+const ExcludedAcceptanceRequired = "acceptance_required"
 
 // ConfigPlanConflict says another assignment that matches the Host has an item
 // with the same target, so neither may change it (ADR-076 §5).

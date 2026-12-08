@@ -33,6 +33,12 @@ func (Scripted) Ensure(context.Context, *resource.Host, *resource.AccessProfileR
 }
 
 // Exec implements the executor client.
+// ExecSecrets ignores the values; a test that checks them wraps Scripted.
+func (s Scripted) ExecSecrets(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string,
+	request agentv1.ExecRequest, _ []byte) (agentv1.ExecReply, error) {
+	return s.Exec(ctx, host, profile, operationID, request)
+}
+
 func (s Scripted) Exec(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string,
 	request agentv1.ExecRequest) (agentv1.ExecReply, error) {
 	var input agentv1.ExecRunInput

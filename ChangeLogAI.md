@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-08 — Plan secret references on SSH Hosts (Phase 50.3)
+
+- **Added:** an assignment whose revision has secret references can be planned on SSH Hosts (ADR-079 §2–§4). Values are resolved per Host at dispatch, bound to the signed task with a fresh salt and sent on the session's standard input; they and the salts are not stored.
+- **Security:** only accepted Hosts with an unchanged binding are planned; others are `failed` with `acceptance_required`. A new authorizer re-checks assignment, plan, Operation, Host and acceptance for every resolution (`secret_access_denied`). Each value sent is audited first as `secret.resolved`; nothing is sent if that fails. Results of such tasks are masked, and secret-backed items keep no message or content values.
+- **Limitations:** a plan reaching an accepted agent Host is refused (Phase 50.7); apply is not implemented; the root executor service must be 0.7.0 or later; a Host that holds a value can still return it in an encoding the masker does not know; finding the plan of an Operation has no index of its own.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet lint vuln build` pass; `make test-race` with PostgreSQL 16 passes except `TestRestoreExercise/postgres` (local `pg_dump` is 15); `internal/store/...` and `internal/service` pass with `-race` on PostgreSQL 15; the e2e suite passes with `MACHINARCHY_E2E_ROOT_EXECUTOR=1`, including a secret-backed plan over SSH. The RabbitMQ and SSH system-facts e2e tests skipped; images, HA, fuzz and smoke targets were not run.
+
 ## 2026-12-08 — Pin the agent release that delivers secret values (Phase 50.6)
 
 - **Changed:** protocol module v0.1.6 → v0.1.7 and the pinned executor v0.6.0 → v0.7.0; the checksums are the release asset digests GitHub reports for v0.7.0. The contract test now verifies the `secrets_request` and `secrets_response` fixtures.

@@ -61,6 +61,7 @@ type Runtime struct {
 	snapshots        *runtimeconfig.SnapshotManager
 	secrets          *secrets.Service
 	operationSecrets *secrets.Service
+	itemSecrets      *secrets.Service
 	configCancel     context.CancelFunc
 	configWG         sync.WaitGroup
 	// metrics collects component metrics (agent gateway, workers) that every
@@ -215,6 +216,18 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err != nil {
 		return nil, err
 	}
+	configurations, ok := any(stores.ResourceHosts).(resource.ConfigurationRepository)
+	if !ok {
+		return nil, errors.New("resource store does not support configurations")
+	}
+	itemAuthorizer, err := secrets.NewItemAuthorizer(runtimeItemBindings{runtimeProfileBindings: bindings, configurations: configurations})
+	if err != nil {
+		return nil, fmt.Errorf("initialize configuration secret authorization: %w", err)
+	}
+	itemSecretService, err := secrets.New(stores.Management, keyProvider, itemAuthorizer)
+	if err != nil {
+		return nil, err
+	}
 	metrics := prometheus.NewRegistry()
 	var listenAgentCommands func(context.Context, func(string))
 	if stores.Engine() == store.EnginePostgres {
@@ -243,7 +256,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
 	runtime := &Runtime{executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
-		operationSecrets: operationSecretService, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
+		operationSecrets: operationSecretService, itemSecrets: itemSecretService, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
 	if stores.Engine() == store.EngineSQLite {
 		runtime.sqlitePath = cfg.Database.Path
@@ -341,6 +354,19 @@ type runtimeProfileBindings struct {
 	profiles   resource.AccessProfileRepository
 	hosts      resource.HostRepository
 	operations resource.OperationRepository
+}
+
+// runtimeItemBindings adds what authorizes a configuration secret.
+type runtimeItemBindings struct {
+	runtimeProfileBindings
+	configurations resource.ConfigurationRepository
+}
+
+func (b runtimeItemBindings) GetConfigPlanByOperation(ctx context.Context, workspace int, operationID resource.ID) (*resource.ConfigPlan, error) {
+	return b.configurations.GetConfigPlanByOperation(ctx, workspace, operationID)
+}
+func (b runtimeItemBindings) GetConfigAssignment(ctx context.Context, workspace int, ref string) (*resource.ConfigAssignment, error) {
+	return b.configurations.GetConfigAssignment(ctx, workspace, ref)
 }
 
 func (b runtimeProfileBindings) GetAccessProfile(ctx context.Context, workspace int, id resource.ID) (*resource.AccessProfile, error) {
@@ -603,7 +629,7 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 	deps := dispatch.Dependencies{Executor: installer, LeaseTTL: targetLease, Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
 		Profiles: r.stores.ResourceProfiles, Connector: connector,
 		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}), Logger: slog.Default(), Leases: operationLeases,
-		Registerer: r.metrics, Slots: r.dispatchSlots(),
+		Registerer: r.metrics, Slots: r.dispatchSlots(), ItemSecrets: r.itemSecrets,
 		Wake: func(key resource.OperationKey) {
 			engine.Wake(controlmanager.ResourceKey{Kind: controlmanager.OperationResourceKind, WorkspaceID: key.WorkspaceID, ID: string(key.ID)})
 		},

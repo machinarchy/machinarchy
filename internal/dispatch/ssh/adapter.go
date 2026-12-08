@@ -33,6 +33,9 @@ type Dependencies struct {
 	Poll            PollConfig
 	// Executor runs the tasks. Without one every task fails.
 	Executor Executor
+	// ItemSecrets resolves what Configuration items refer to. Without it a
+	// task with secret references fails.
+	ItemSecrets ItemSecrets
 }
 
 // Adapter runs committed SSH targets.

@@ -25,9 +25,9 @@ import (
 // one needs inventory:write and runs:execute, reading it inventory:read and
 // operations:read, and what differs on a Host also runs:execute.
 
-// ErrSecretPlanUnsupported: values cannot be resolved for a Host yet
+// ErrSecretPlanUnsupported: values cannot be delivered to an agent Host yet
 // (ADR-079), and an item is never observed with a missing or default value.
-var ErrSecretPlanUnsupported = fmt.Errorf("%w: planning a configuration with secret references is not supported yet", domain.ErrInvalidInput)
+var ErrSecretPlanUnsupported = fmt.Errorf("%w: planning a configuration with secret references on agent hosts is not supported yet", domain.ErrInvalidInput)
 
 // States of a plan and of one of its Hosts.
 const (
@@ -102,9 +102,6 @@ func (s *ManagedResourceService) PlanConfigAssignment(ctx context.Context, princ
 	if err != nil {
 		return nil, err
 	}
-	if len(parsed.SecretRefs) > 0 {
-		return nil, ErrSecretPlanUnsupported
-	}
 	set, err := s.resolveTargets(ctx, principal.WorkspaceID, assignment.Targets)
 	if err != nil {
 		return nil, err
@@ -115,27 +112,60 @@ func (s *ManagedResourceService) PlanConfigAssignment(ctx context.Context, princ
 	case len(set.Matched) > assignment.MaxTargets:
 		return nil, fmt.Errorf("%w: the rule matches %d hosts, more than maxTargets %d", domain.ErrInvalidInput, len(set.Matched), assignment.MaxTargets)
 	}
-	ids := make([]resource.ID, len(set.Matched))
-	for i := range set.Matched {
-		ids[i] = set.Matched[i].Metadata.ID
+	ids, excluded, err := s.planHosts(ctx, assignment, parsed, set.Matched)
+	if err != nil {
+		return nil, err
 	}
 	conflicts, err := s.planConflicts(ctx, assignment, parsed, ids)
 	if err != nil {
 		return nil, err
 	}
-	targets, err := s.operationTargets(domain.WithConfirmedEnvironments(ctx, assignment.ConfirmEnvironment), principal.WorkspaceID, ids,
-		resource.ConnectorAgent, resource.ConnectorSSH)
-	if err != nil {
-		return nil, err
+	var targets []resource.OperationTargetSpec
+	if len(ids) > 0 {
+		if targets, err = s.operationTargets(domain.WithConfirmedEnvironments(ctx, assignment.ConfirmEnvironment), principal.WorkspaceID, ids,
+			resource.ConnectorAgent, resource.ConnectorSSH); err != nil {
+			return nil, err
+		}
 	}
 	plan, operations, err := s.newConfigPlan(principal, assignment, parsed, targets, conflicts)
 	if err != nil {
 		return nil, err
 	}
+	plan.Hosts = append(plan.Hosts, excluded...)
 	if err := s.configurations.CreateConfigPlan(ctx, plan, operations); err != nil {
 		return nil, err
 	}
 	return s.configPlanView(ctx, plan, true)
+}
+
+// planHosts returns the matched Hosts a plan observes. For a revision with
+// secret references these are the Hosts an owner accepted, unchanged since; any
+// other is recorded as excluded and gets nothing (ADR-079 §2).
+func (s *ManagedResourceService) planHosts(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
+	matched []resource.Host) ([]resource.ID, []resource.ConfigPlanHost, error) {
+	var ids []resource.ID
+	var excluded []resource.ConfigPlanHost
+	for i := range matched {
+		host := &matched[i]
+		if len(parsed.SecretRefs) == 0 {
+			ids = append(ids, host.Metadata.ID)
+			continue
+		}
+		binding, connector, err := s.hostBindingAndConnector(ctx, host)
+		if err != nil {
+			return nil, nil, err
+		}
+		if !slices.Contains(assignment.AcceptedHosts, resource.AcceptedHost{HostID: host.Metadata.ID, Binding: binding}) {
+			excluded = append(excluded, resource.ConfigPlanHost{Excluded: resource.ExcludedAcceptanceRequired,
+				Target: resource.OperationTargetSpec{HostID: host.Metadata.ID, DisplayName: host.Metadata.Name}})
+			continue
+		}
+		if connector != resource.ConnectorSSH {
+			return nil, nil, ErrSecretPlanUnsupported
+		}
+		ids = append(ids, host.Metadata.ID)
+	}
+	return ids, excluded, nil
 }
 
 func (s *ManagedResourceService) parsedRevision(ctx context.Context, workspaceID int, assignment *resource.ConfigAssignment) (*resource.ParsedConfiguration, error) {
@@ -369,6 +399,10 @@ func planHostView(plan *resource.ConfigPlan, host resource.ConfigPlanHost, targe
 	conflicts := map[string][]resource.ConfigPlanConflict{}
 	for _, conflict := range host.Conflicts {
 		conflicts[conflict.ItemID] = append(conflicts[conflict.ItemID], conflict)
+	}
+	if host.Excluded != "" {
+		view.State, view.ErrorClass = ConfigHostFailed, host.Excluded
+		return view
 	}
 	var observed []configv1.ItemResult
 	var asked []resource.ConfigPlanItem

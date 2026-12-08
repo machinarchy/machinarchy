@@ -57,6 +57,8 @@ type Dependencies struct {
 	Registerer prometheus.Registerer
 	// Slots receives the per-class metrics; nil leaves them unexported.
 	Slots *slots.Metrics
+	// ItemSecrets resolves the secrets of configuration tasks on SSH Hosts.
+	ItemSecrets ssh.ItemSecrets
 	// PlanSlots bounds the Operations of plans and applies (default 4).
 	PlanSlots int
 	// Agents and AgentBindings run capability Operations (ADR-057); both
@@ -148,7 +150,7 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 	d.sink = &core.Sink{Operations: deps.Operations, Progress: progress, Owner: string(id), LeaseTTL: deps.LeaseTTL,
 		Logger: deps.Logger, Metrics: core.NewMetrics(deps.Registerer), Wake: deps.Wake, Context: base}
 	d.ssh, err = ssh.New(ssh.Dependencies{Sink: d.sink, Hosts: deps.Hosts, Profiles: deps.Profiles, Connector: deps.Connector,
-		ExecutionPolicy: deps.ExecutionPolicy, Leases: deps.Leases, HostRechecker: deps.HostRechecker, Poll: deps.Poll, Executor: deps.Executor})
+		ExecutionPolicy: deps.ExecutionPolicy, Leases: deps.Leases, HostRechecker: deps.HostRechecker, Poll: deps.Poll, Executor: deps.Executor, ItemSecrets: deps.ItemSecrets})
 	if err != nil {
 		stop()
 		return nil, err

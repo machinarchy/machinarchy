@@ -319,6 +319,138 @@ func TestConfigPlanDistrustsHosts(t *testing.T) {
 	}
 }
 
+// A revision with secret references is planned on accepted SSH Hosts only, and
+// its secrets are authorized for exactly those, while the acceptance holds
+// (ADR-079 §2).
+func TestConfigPlanSecrets(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		s := f.service
+		hosts := approvalHosts(t, f, 2)
+		const value = "plan-secret-value-never-stored"
+		item, err := f.secrets.Create(ctx, f.owner, secrets.Input{Name: "app-key", Purpose: secrets.PurposeConfigurationItem, Value: value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		preview, err := s.PreviewTargets(ctx, f.owner, domain.TargetRule{All: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		assignment, err := s.CreateConfigAssignment(ctx, f.owner, "keys", detect(keys.ID, 1, 5), preview.TargetsHash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		first, err := s.GetHost(ctx, f.owner, hosts[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A Host that matches only later, and one whose endpoint changed.
+		later, err := s.CreateHost(ctx, f.owner, "web-later", nil, first.Spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		second, err := s.GetHost(ctx, f.owner, hosts[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		moved := second.Spec
+		moved.AccessTarget.Endpoint = "192.0.2.99:22"
+		if err := s.UpdateHost(ctx, f.owner, second.Metadata.ID, second.Metadata.Revision, second.Metadata.Generation, moved); err != nil {
+			t.Fatal(err)
+		}
+
+		plan, err := s.PlanConfigAssignment(ctx, f.operator, "keys")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var operationID resource.ID
+		excluded := map[resource.ID]bool{}
+		for _, host := range plan.Hosts {
+			switch {
+			case host.HostID == hosts[0]:
+				operationID = host.OperationID
+			case host.OperationID == "" && host.State == ConfigHostFailed && host.ErrorClass == resource.ExcludedAcceptanceRequired && len(host.Items) == 0:
+				excluded[host.HostID] = true
+			}
+		}
+		if operationID == "" || !excluded[hosts[1]] || !excluded[later.Metadata.ID] || len(queuedIDs(t, f)) != 1 {
+			t.Fatalf("plan hosts = %+v", plan.Hosts)
+		}
+		op, err := f.stores.Operations.GetOperation(ctx, f.owner.WorkspaceID, operationID)
+		if err != nil || len(op.Spec.Targets) != 1 || strings.Contains(string(op.Spec.Task.Input), value) ||
+			strings.Contains(string(op.Spec.Task.Input), `"secrets"`) {
+			t.Fatalf("stored operation = %+v, %v", op, err)
+		}
+
+		authorizer, err := secrets.NewItemAuthorizer(itemBindings{f})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := secrets.ResolutionRequest{WorkloadID: secrets.WorkloadDispatcher, Ref: secrets.Ref{ID: item.ID, Version: 1},
+			Purpose: secrets.PurposeConfigurationItem, WorkspaceID: f.owner.WorkspaceID, HostID: string(hosts[0]), OperationID: string(operationID),
+			AccessProfileID: string(op.Spec.Targets[0].AccessProfileID), AccessProfileRevision: op.Spec.Targets[0].AccessProfileRevision}
+		if err := authorizer.AuthorizeSecretResolution(ctx, request); err != nil {
+			t.Fatalf("accepted host = %v", err)
+		}
+		for name, change := range map[string]func(*secrets.ResolutionRequest){
+			"another host":      func(r *secrets.ResolutionRequest) { r.HostID = string(later.Metadata.ID) },
+			"another version":   func(r *secrets.ResolutionRequest) { r.Ref.Version = 2 },
+			"another secret":    func(r *secrets.ResolutionRequest) { r.Ref.ID = "00000000-0000-4000-8000-000000000000" },
+			"another purpose":   func(r *secrets.ResolutionRequest) { r.Purpose = secrets.PurposeSSHCredential },
+			"another workload":  func(r *secrets.ResolutionRequest) { r.WorkloadID = secrets.WorkloadControlManager },
+			"another workspace": func(r *secrets.ResolutionRequest) { r.WorkspaceID++ },
+			"no operation":      func(r *secrets.ResolutionRequest) { r.OperationID = "" },
+			"another profile":   func(r *secrets.ResolutionRequest) { r.AccessProfileRevision++ },
+		} {
+			refused := request
+			change(&refused)
+			if err := authorizer.AuthorizeSecretResolution(ctx, refused); !errors.Is(err, secrets.ErrUnauthorized) {
+				t.Errorf("%s = %v", name, err)
+			}
+		}
+		// Any change to the assignment ends the plan's authority.
+		set, err := s.PreviewTargets(ctx, f.owner, domain.TargetRule{All: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.UpdateConfigAssignment(ctx, f.owner, assignment.ID, 1, detect(keys.ID, 1, 5), set.TargetsHash); err != nil {
+			t.Fatal(err)
+		}
+		if err := authorizer.AuthorizeSecretResolution(ctx, request); !errors.Is(err, secrets.ErrUnauthorized) {
+			t.Errorf("after an assignment change = %v", err)
+		}
+		if _, err := s.CancelOperation(ctx, f.owner, operationID); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// itemBindings reads the fixture's stores for the item authorizer.
+type itemBindings struct{ f *managedFixture }
+
+func (b itemBindings) GetAccessProfile(ctx context.Context, w int, id resource.ID) (*resource.AccessProfile, error) {
+	return b.f.stores.ResourceProfiles.GetAccessProfile(ctx, w, id)
+}
+func (b itemBindings) GetAccessProfileRevision(ctx context.Context, w int, id resource.ID, n uint64) (*resource.AccessProfileRevision, error) {
+	return b.f.stores.ResourceProfiles.GetAccessProfileRevision(ctx, w, id, n)
+}
+func (b itemBindings) GetHost(ctx context.Context, w int, id resource.ID) (*resource.Host, error) {
+	return b.f.stores.ResourceHosts.GetHost(ctx, w, id)
+}
+func (b itemBindings) GetOperation(ctx context.Context, w int, id resource.ID) (*resource.Operation, error) {
+	return b.f.stores.Operations.GetOperation(ctx, w, id)
+}
+func (b itemBindings) GetConfigPlanByOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
+	return b.f.service.configurations.GetConfigPlanByOperation(ctx, w, id)
+}
+func (b itemBindings) GetConfigAssignment(ctx context.Context, w int, ref string) (*resource.ConfigAssignment, error) {
+	return b.f.service.configurations.GetConfigAssignment(ctx, w, ref)
+}
+
 func TestConfigPlanRefusals(t *testing.T) {
 	ctx := context.Background()
 	f := newManagedFixture(t)
@@ -340,9 +472,6 @@ func TestConfigPlanRefusals(t *testing.T) {
 	}
 	if _, err := s.CreateConfigAssignment(ctx, f.owner, "keys", detect(keys.ID, 1, 1), preview.TargetsHash); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := s.PlanConfigAssignment(ctx, f.owner, "keys"); !errors.Is(err, ErrSecretPlanUnsupported) {
-		t.Errorf("secret references = %v", err)
 	}
 
 	// A Host that moves to a protected environment is not covered by the

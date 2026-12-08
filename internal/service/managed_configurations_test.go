@@ -259,6 +259,42 @@ func TestConfigurationSecretReferences(t *testing.T) {
 	})
 }
 
+// Values cannot reach an agent Host yet, so its secret plan is refused whole.
+func TestConfigPlanSecretsRefusesAgentHosts(t *testing.T) {
+	ctx := context.Background()
+	f := newManagedFixture(t)
+	s := f.service
+	profile, err := s.CreateAccessProfile(ctx, f.owner, "agents", "", resource.AccessProfileSpec{Connector: resource.ConnectorAgent, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.agentBindings = &boundAgent{agent: &resource.Agent{ID: "agent-1", BindingEpoch: 1}}
+	if _, err := s.CreateHost(ctx, f.owner, "web", nil, resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: profile.ID}); err != nil {
+		t.Fatal(err)
+	}
+	item, err := f.secrets.Create(ctx, f.owner, secrets.Input{Name: "app-key", Purpose: secrets.PurposeConfigurationItem, Value: "value"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := s.PreviewTargets(ctx, f.owner, domain.TargetRule{All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateConfigAssignment(ctx, f.owner, "keys", detect(keys.ID, 1, 1), preview.TargetsHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PlanConfigAssignment(ctx, f.owner, "keys"); !errors.Is(err, ErrSecretPlanUnsupported) {
+		t.Fatalf("agent secret plan = %v", err)
+	}
+	if queued := queuedIDs(t, f); len(queued) != 0 {
+		t.Fatalf("refused plan queued %v", queued)
+	}
+}
+
 type boundAgent struct{ agent *resource.Agent }
 
 func (b *boundAgent) HostAgent(context.Context, int, string) (*resource.Agent, error) {

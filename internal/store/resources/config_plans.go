@@ -72,8 +72,17 @@ func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan,
 }
 
 func (s *Store) GetConfigPlan(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
+	return s.configPlan(ctx, `SELECT body FROM config_plans WHERE workspace_id=? AND id=?`, workspaceID, id)
+}
+
+func (s *Store) GetConfigPlanByOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {
+	return s.configPlan(ctx, `SELECT p.body FROM config_plans p JOIN config_plan_operations o ON o.plan_id=p.id
+		WHERE p.workspace_id=? AND o.operation_id=?`, workspaceID, operationID)
+}
+
+func (s *Store) configPlan(ctx context.Context, query string, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
 	var body string
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT body FROM config_plans WHERE workspace_id=? AND id=?`), workspaceID, string(id)).Scan(&body)
+	err := s.db.QueryRowContext(ctx, s.bind(query), workspaceID, string(id)).Scan(&body)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrConfigPlanNotFound
 	}

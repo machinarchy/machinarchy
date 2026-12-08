@@ -43,6 +43,11 @@ func (f *failingInstaller) Exec(context.Context, *resource.Host, *resource.Acces
 	return agentv1.ExecReply{}, errors.New("a request was sent without the executor")
 }
 
+func (f *failingInstaller) ExecSecrets(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string,
+	request agentv1.ExecRequest, _ []byte) (agentv1.ExecReply, error) {
+	return f.Exec(ctx, host, profile, operationID, request)
+}
+
 // A run whose executor cannot be put on the Host fails the target and sends
 // nothing (ADR-075 §2).
 func TestFailedExecutorInstallFailsTheTarget(t *testing.T) {
