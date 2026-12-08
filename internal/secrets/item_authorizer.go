@@ -17,11 +17,12 @@ type ItemBindingReader interface {
 	ProfileBindingReader
 	GetConfigPlanByOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error)
 	GetConfigAssignment(context.Context, int, string) (*resource.ConfigAssignment, error)
+	HostAgent(context.Context, int, string) (*resource.Agent, error)
 }
 
 // ItemAuthorizer allows the dispatcher to resolve a secret a Configuration item
 // refers to, for one Host of one unfinished plan Operation, only while an owner's
-// acceptance of that Host still holds (ADR-079 §2, §3). It covers SSH Hosts.
+// acceptance of that Host still holds (ADR-079 §2, §3), for SSH and agent Hosts.
 type ItemAuthorizer struct{ reader ItemBindingReader }
 
 func NewItemAuthorizer(reader ItemBindingReader) (*ItemAuthorizer, error) {
@@ -80,12 +81,27 @@ func (a *ItemAuthorizer) AuthorizeSecretResolution(ctx context.Context, req Reso
 	}
 	// The accepted binding must hold for the current revision and for the one
 	// the connection is made with.
+	var connector resource.ConnectorKind
 	for _, number := range []uint64{profile.CurrentRevision, target.AccessProfileRevision} {
 		revision, err := a.reader.GetAccessProfileRevision(ctx, req.WorkspaceID, profile.ID, number)
-		if err != nil || !revision.Spec.Enabled || revision.Spec.Connector != resource.ConnectorSSH {
+		if err != nil || !revision.Spec.Enabled || (connector != "" && revision.Spec.Connector != connector) {
 			return ErrUnauthorized
 		}
-		binding, err := resource.HostBinding(host, revision, "", 0)
+		connector = revision.Spec.Connector
+		var agentID string
+		var epoch int64
+		switch connector {
+		case resource.ConnectorSSH:
+		case resource.ConnectorAgent:
+			agent, err := a.reader.HostAgent(ctx, req.WorkspaceID, string(hostID))
+			if err != nil {
+				return ErrUnauthorized
+			}
+			agentID, epoch = agent.ID, agent.BindingEpoch
+		default:
+			return ErrUnauthorized
+		}
+		binding, err := resource.HostBinding(host, revision, agentID, epoch)
 		if err != nil || binding != assignment.AcceptedHosts[accepted].Binding {
 			return ErrUnauthorized
 		}

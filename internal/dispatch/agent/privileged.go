@@ -17,13 +17,18 @@ import (
 const errorClassAgentTooOld = "agent_version_unsupported"
 
 // forwardsPrivileged reports whether an agent of this version forwards the
-// privileged task: configuration tasks need agent 0.6.0, the others 0.4.0. A
+// privileged task: configuration tasks need agent 0.6.0 (0.7.0 with secret
+// references), the others 0.4.0. A
 // version that is not a release number is a development build and is trusted:
 // an old one never runs the task either.
-func forwardsPrivileged(task, version string) bool {
+func forwardsPrivileged(task resource.TaskSpec, version string) bool {
 	minimum := 4
-	if task == agentv1.TaskConfigObserve || task == agentv1.TaskConfigApply {
+	if task.Name == agentv1.TaskConfigObserve || task.Name == agentv1.TaskConfigApply {
 		minimum = 6
+		// Secret values need 0.7.0.
+		if refs, _, err := taskRefs(task); err != nil || len(refs) > 0 {
+			minimum = 7
+		}
 	}
 	parts := strings.SplitN(strings.TrimPrefix(version, "v"), ".", 3)
 	if len(parts) != 3 {

@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-08 — Plan secret references on agent Hosts (Phase 50.7)
+
+- **Added:** an assignment with secret references is now planned on agent Hosts too, with the same results as on SSH Hosts. The gateway serves `Secrets`; the signed command binds each value when it is sent, and command rows and broker messages keep references only. Metric `machinarchy_agent_gateway_secret_requests_total{outcome}`.
+- **Security:** values are given only for that agent's signed, fresh request over its live lease and client certificate (required here even with `CLIENT_CERT=optional`), for its unexpired command with a running target and current binding, while the owner's acceptance holds. Agent results are masked as SSH results are, by the stored task and not the agent's claim; no free text is kept when a value cannot be read again, and output that is not a task result is dropped (`invalid_result`). Agents older than 0.7.0 are not sent such tasks.
+- **Changed:** secret binding moved to `internal/dispatch/core`, shared by SSH and agent dispatch; the store reads a request command by ID (no schema change). Corrected the outdated statement that released agents send no client certificate.
+- **Limitations:** apply is not implemented; an agent target audits `secret.resolved` at each send, request and result; a command that expired before the agent started it gets no value; a refusal found only at send time leaves the command to expire (`agent_command_undelivered`); values are not encrypted to the agent key beyond TLS.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet lint build vuln api-docs` pass; `make test-race` with PostgreSQL 16 and RabbitMQ and `make test-postgres` pass except `TestRestoreExercise/postgres` (local `pg_dump` is 15); `internal/store` passes with `-race` on PostgreSQL 15; the new gateway tests pass with database (SQLite, PostgreSQL), NATS and RabbitMQ delivery; the e2e suite passes with `MACHINARCHY_E2E_ROOT_EXECUTOR=1`, planning a secret-backed file over SSH and agent over TLS, and that test also passes with `MACHINARCHY_E2E_BROKER_ENGINE=nats`. The SSH system-facts e2e test skipped (needs Linux); images, HA, fuzz and smoke targets were not run.
+
 ## 2026-12-08 — Plan secret references on SSH Hosts (Phase 50.3)
 
 - **Added:** an assignment whose revision has secret references can be planned on SSH Hosts (ADR-079 §2–§4). Values are resolved per Host at dispatch, bound to the signed task with a fresh salt and sent on the session's standard input; they and the salts are not stored.

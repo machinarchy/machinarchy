@@ -25,10 +25,6 @@ import (
 // one needs inventory:write and runs:execute, reading it inventory:read and
 // operations:read, and what differs on a Host also runs:execute.
 
-// ErrSecretPlanUnsupported: values cannot be delivered to an agent Host yet
-// (ADR-079), and an item is never observed with a missing or default value.
-var ErrSecretPlanUnsupported = fmt.Errorf("%w: planning a configuration with secret references on agent hosts is not supported yet", domain.ErrInvalidInput)
-
 // States of a plan and of one of its Hosts.
 const (
 	ConfigPlanPending  = "pending"
@@ -151,7 +147,7 @@ func (s *ManagedResourceService) planHosts(ctx context.Context, assignment *reso
 			ids = append(ids, host.Metadata.ID)
 			continue
 		}
-		binding, connector, err := s.hostBindingAndConnector(ctx, host)
+		binding, _, err := s.hostBindingAndConnector(ctx, host)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -159,9 +155,6 @@ func (s *ManagedResourceService) planHosts(ctx context.Context, assignment *reso
 			excluded = append(excluded, resource.ConfigPlanHost{Excluded: resource.ExcludedAcceptanceRequired,
 				Target: resource.OperationTargetSpec{HostID: host.Metadata.ID, DisplayName: host.Metadata.Name}})
 			continue
-		}
-		if connector != resource.ConnectorSSH {
-			return nil, nil, ErrSecretPlanUnsupported
 		}
 		ids = append(ids, host.Metadata.ID)
 	}

@@ -19,7 +19,7 @@ import (
 
 // newAgentGateway builds the gateway when it is configured, or returns nil.
 func newAgentGateway(ctx context.Context, cfg bootconfig.AgentGatewayConfig, stores *store.Stores, secretStore agentkeys.SecretStore,
-	registry prometheus.Registerer, listen func(context.Context, func(string))) (*agentgateway.Gateway, *agentkeys.Manager, error) {
+	commandSecrets agentgateway.CommandSecrets, registry prometheus.Registerer, listen func(context.Context, func(string))) (*agentgateway.Gateway, *agentkeys.Manager, error) {
 	if !cfg.Enabled() {
 		return nil, nil, nil
 	}
@@ -42,7 +42,7 @@ func newAgentGateway(ctx context.Context, cfg bootconfig.AgentGatewayConfig, sto
 		return nil, nil, fmt.Errorf("configure agent command delivery: %w", err)
 	}
 	gateway, err := agentgateway.New(stores.Agents, agentgateway.Config{
-		Delivery: engine, Commands: rows, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
+		Delivery: engine, Commands: rows, Secrets: commandSecrets, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
 		LeaseTTL: cfg.LeaseTTL, Heartbeat: cfg.Heartbeat, Logger: slog.Default(), Registerer: registry,
 	})
 	if err != nil {

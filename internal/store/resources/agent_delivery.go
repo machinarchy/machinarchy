@@ -120,6 +120,19 @@ func (s *Store) GetQueuedAgentCommand(ctx context.Context, agentID, id string) (
 	return c, nil
 }
 
+// GetAgentCommand implements resource.AgentDeliveryRepository.
+func (s *Store) GetAgentCommand(ctx context.Context, agentID, commandID string) (resource.AgentCommand, error) {
+	c, err := scanAgentCommand(s.db.QueryRowContext(ctx, s.bind(`SELECT `+agentCommandColumns+` FROM operation_agent_commands
+		WHERE command_id = ? AND agent_id = ? AND type = ?`), commandID, agentID, string(resource.AgentCommandRequest)))
+	if errors.Is(err, sql.ErrNoRows) {
+		return resource.AgentCommand{}, resource.ErrAgentCommandNotFound
+	}
+	if err != nil {
+		return resource.AgentCommand{}, fmt.Errorf("read agent command: %w", err)
+	}
+	return c, nil
+}
+
 // RecordAgentSend implements resource.AgentDeliveryRepository.
 func (s *Store) RecordAgentSend(ctx context.Context, c resource.AgentCommand, now time.Time) (bool, error) {
 	table, id := agentQueue(c.Type)

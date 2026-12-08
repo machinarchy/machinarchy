@@ -8,6 +8,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
@@ -97,7 +98,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	if ctx.Err() != nil {
 		return "", nil, false
 	}
-	bound := &taskSecrets{input: input}
+	bound := &core.TaskSecrets{Input: input}
 	if definition.ConfigItems {
 		var class string
 		if bound, class = a.bindSecrets(callCtx, d, host, revision); class != "" {
@@ -107,13 +108,13 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 			return ended(resource.TargetFailed, class)
 		}
 	}
-	defer bound.wipe()
-	values := hostaccess.NewValuesMasker(bound.values)
+	defer bound.Wipe()
+	values := hostaccess.NewValuesMasker(bound.Values)
 	defer values.Wipe()
 	sent = true
 	reply, err := a.deps.Executor.ExecSecrets(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
 		OperationID: string(op.ID), TargetID: string(hostID), Attempt: max(d.Attempt, 1), Action: agentv1.ExecActionLaunch, Privileged: true,
-		Launch: &agentv1.ExecLaunch{Task: op.Spec.Task.Name, Input: bound.input, TimeoutSeconds: op.Spec.Task.TimeoutSeconds}}, bound.line)
+		Launch: &agentv1.ExecLaunch{Task: op.Spec.Task.Name, Input: bound.Input, TimeoutSeconds: op.Spec.Task.TimeoutSeconds}}, bound.Line)
 	if ctx.Err() != nil {
 		return "", nil, true
 	}
@@ -127,7 +128,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 		return ended(resource.TargetFailed, connectionErrorClass(err))
 	case err != nil:
 		// An error about a reply could quote it.
-		if !errors.Is(err, executor.ErrNoReply) && bound.line == nil {
+		if !errors.Is(err, executor.ErrNoReply) && bound.Line == nil {
 			a.sink.Logger.Warn("privileged task has no reply", "operation_id", key.ID, "host_id", hostID, "error", err)
 		}
 		return ended(resource.TargetInterrupted, errorClassOutcomeUnknown)
@@ -148,8 +149,8 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	}
 	output := append([]byte(nil), reply.Output...)
 	masker.Mask(output)
-	if len(bound.backed) > 0 {
-		if output, err = resource.SanitizeConfigOutput(output, bound.backed, values); err != nil {
+	if len(bound.Backed) > 0 {
+		if output, err = resource.SanitizeConfigOutput(output, bound.Backed, values); err != nil {
 			return ended(resource.TargetFailed, "invalid_result")
 		}
 	}

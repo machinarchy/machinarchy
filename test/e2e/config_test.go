@@ -1,10 +1,12 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -115,10 +117,29 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 	}
 
 	testConfigPlan(t, client, sshID, agentID, hosts...)
-	testSecretPlan(t, client, sshID, hosts[0])
+	testSecretPlan(t, client, sshID, agentID, hosts...)
 	audited, err := stores.Audit.ListAuditEvents(ctx, 1, domain.AuditFilter{Action: domain.AuditSecretResolved})
-	if err != nil || len(audited) != 1 || audited[0].Details["host_id"] != sshID {
-		t.Fatalf("secret resolutions = %+v, %v", audited, err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// SSH reads once; an agent Host at the send, the request and the result.
+	resolved := map[string]int{}
+	for _, event := range audited {
+		resolved[event.Details["host_id"]]++
+	}
+	if resolved[sshID] != 1 || resolved[agentID] < 3 || len(resolved) != 2 {
+		t.Fatalf("secret resolutions = %v", resolved)
+	}
+	if path := value("MACHINARCHY_DATABASE_PATH"); path != "" {
+		for _, name := range []string{path, path + "-wal"} {
+			data, err := os.ReadFile(name)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if bytes.Contains(data, []byte(secretPlanValue)) || bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(secretPlanValue)))) {
+				t.Fatalf("%s holds the secret value", name)
+			}
+		}
 	}
 
 	planned := run(agentv1.TaskConfigObserve, items)
@@ -176,12 +197,14 @@ func testConfigPlan(t *testing.T, client *api, sshID, agentID string, hosts ...r
 	}
 }
 
-// testSecretPlan plans a secret-backed file on the SSH Host. The first plan
-// finds the file that already holds the value compliant, which it can only
-// when the value reached the Host and matched its binding (ADR-079 §3).
-func testSecretPlan(t *testing.T, client *api, sshID string, host rootExecutorHost) {
+const secretPlanValue = "e2e-secret-value-never-shown"
+
+// testSecretPlan plans a secret-backed file on both Hosts. Each finds the file
+// that already holds the value compliant, which it can only when the value
+// reached the Host and matched its binding (ADR-079 §3).
+func testSecretPlan(t *testing.T, client *api, sshID, agentID string, hosts ...rootExecutorHost) {
 	t.Helper()
-	const value = "e2e-secret-value-never-shown"
+	const value = secretPlanValue
 	var secret, configuration, assignment struct{ ID string }
 	call := func(method, path string, body any, want int, out any) {
 		t.Helper()
@@ -193,13 +216,15 @@ func testSecretPlan(t *testing.T, client *api, sshID string, host rootExecutorHo
 	call("POST", "managed/configurations", map[string]any{"name": "e2e-secret", "document": "apiVersion: " + configv1.APIVersion +
 		"\nitems:\n  - id: key\n    type: file\n    spec:\n      path: /etc/myapp/secret.key\n      mode: \"0600\"\n      contentFrom:\n        secret: {id: " +
 		secret.ID + ", version: 1}\n"}, 201, &configuration)
-	targets := map[string]any{"include": []string{sshID}}
+	targets := map[string]any{"include": []string{sshID, agentID}}
 	var preview struct{ TargetsHash string }
 	call("POST", "managed/operations/preview", map[string]any{"targets": targets}, 200, &preview)
 	call("POST", "managed/config-assignments", map[string]any{"name": "e2e-secret", "configurationId": configuration.ID,
-		"revision": 1, "targets": targets, "maxTargets": 1, "expectTargetsHash": preview.TargetsHash}, 201, &assignment)
+		"revision": 1, "targets": targets, "maxTargets": 2, "expectTargetsHash": preview.TargetsHash}, 201, &assignment)
 
-	host.sh(t, "umask 077; printf '%s' '"+value+"' >/etc/myapp/secret.key")
+	for _, h := range hosts {
+		h.sh(t, "umask 077; printf '%s' '"+value+"' >/etc/myapp/secret.key")
+	}
 	var plan service.ConfigPlanView
 	call("POST", "managed/config-assignments/"+assignment.ID+"/plans", nil, 201, &plan)
 	for deadline := time.Now().Add(time.Minute); plan.State == service.ConfigPlanPending; time.Sleep(200 * time.Millisecond) {
@@ -208,13 +233,19 @@ func testSecretPlan(t *testing.T, client *api, sshID string, host rootExecutorHo
 		}
 		call("GET", "managed/config-plans/"+string(plan.ID), nil, 200, &plan)
 	}
-	if plan.State != service.ConfigPlanComplete || len(plan.Hosts) != 1 || len(plan.Hosts[0].Items) != 1 ||
-		plan.Hosts[0].Items[0].Status != configv1.StatusCompliant {
+	if plan.State != service.ConfigPlanComplete || len(plan.Hosts) != 2 {
 		t.Fatalf("secret plan = %+v", plan)
 	}
-	var operation json.RawMessage
-	call("GET", "managed/operations/"+string(plan.Hosts[0].OperationID), nil, 200, &operation)
-	shown, err := json.Marshal([]any{plan, operation})
+	shownParts := []any{plan}
+	for _, host := range plan.Hosts {
+		if len(host.Items) != 1 || host.Items[0].Status != configv1.StatusCompliant {
+			t.Fatalf("secret plan host = %+v", host)
+		}
+		var operation json.RawMessage
+		call("GET", "managed/operations/"+string(host.OperationID), nil, 200, &operation)
+		shownParts = append(shownParts, operation)
+	}
+	shown, err := json.Marshal(shownParts)
 	if err != nil {
 		t.Fatal(err)
 	}

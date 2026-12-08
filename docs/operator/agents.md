@@ -27,7 +27,7 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 
 ### Agent gRPC service
 
-Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the database or a broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open streams at 10000). Commands queued while an agent is away are delivered when it reconnects. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
+Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the database or a broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease; `Secrets` gives an agent the [secret values](#secret-values-for-configuration-tasks) of a command it holds. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open streams at 10000). Commands queued while an agent is away are delivered when it reconnects. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
 
 ### Agent client certificates
 
@@ -38,8 +38,8 @@ certificate with any other key is always refused.
 
 With `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=optional` a call without a
 certificate is accepted, so mutual TLS is **not enforced**. With `required` it
-is refused. **Released agents do not present a certificate yet**: `required`
-locks them out. Once an agent release does:
+is refused. Agents from 0.2.0 present one over TLS; `required` locks out older
+agents. To enforce it:
 
 1. Upgrade the controller, then every agent.
 2. Check `GET /api/v1/agents`: every agent that is not revoked must show
@@ -51,6 +51,25 @@ locks them out. Once an agent release does:
 A proxy in front of the listener must pass TLS through: one that terminates TLS
 hides the certificate and only works with `optional`. The setting covers the
 gRPC listener only, which is the only way an agent reaches the controller.
+
+### Secret values for configuration tasks
+
+A configuration with secret references reaches an agent host (ADR-079 §3) only
+when all of these hold:
+
+- the agent and the host's root executor service are 0.7.0 or later;
+- the gRPC listener has TLS and sees the agent's client certificate, whatever
+  `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` says. A plaintext listener or a proxy
+  that terminates TLS delivers no value;
+- an owner accepted the host, and neither the assignment nor the host's agent
+  binding changed since.
+
+Without them the target fails (`agent_version_unsupported`,
+`secret_access_denied`) or the secret-backed items fail with
+`secret_unavailable` while the others run. The agent asks once, when it starts
+the task, and the command must not have expired by then.
+`machinarchy_agent_gateway_secret_requests_total{outcome}` counts the requests
+(`answered`, `refused`, `error`).
 
 ### Rotating the controller signing key
 

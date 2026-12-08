@@ -25,6 +25,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
 	"github.com/machinarchy/machinarchy/internal/dispatch"
+	dispatchagent "github.com/machinarchy/machinarchy/internal/dispatch/agent"
 	"github.com/machinarchy/machinarchy/internal/dispatch/probe"
 	"github.com/machinarchy/machinarchy/internal/dispatch/slots"
 	dispatchssh "github.com/machinarchy/machinarchy/internal/dispatch/ssh"
@@ -62,6 +63,7 @@ type Runtime struct {
 	secrets          *secrets.Service
 	operationSecrets *secrets.Service
 	itemSecrets      *secrets.Service
+	agentSecrets     *dispatchagent.CommandSecrets
 	configCancel     context.CancelFunc
 	configWG         sync.WaitGroup
 	// metrics collects component metrics (agent gateway, workers) that every
@@ -220,11 +222,20 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if !ok {
 		return nil, errors.New("resource store does not support configurations")
 	}
-	itemAuthorizer, err := secrets.NewItemAuthorizer(runtimeItemBindings{runtimeProfileBindings: bindings, configurations: configurations})
+	itemAuthorizer, err := secrets.NewItemAuthorizer(runtimeItemBindings{runtimeProfileBindings: bindings, configurations: configurations,
+		agents: stores.Agents})
 	if err != nil {
 		return nil, fmt.Errorf("initialize configuration secret authorization: %w", err)
 	}
 	itemSecretService, err := secrets.New(stores.Management, keyProvider, itemAuthorizer)
+	if err != nil {
+		return nil, err
+	}
+	auditor, ok := stores.Operations.(resource.SecretResolutionAuditor)
+	if !ok {
+		return nil, errors.New("operation store cannot audit secret resolutions")
+	}
+	agentSecrets, err := dispatchagent.NewCommandSecrets(itemSecretService, itemAuthorizer, auditor, slog.Default())
 	if err != nil {
 		return nil, err
 	}
@@ -235,7 +246,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 			postgres.Listen(ctx, cfg.Database.URL, resources.AgentCommandChannel, wake, slog.Default())
 		}
 	}
-	gateway, agentKeys, err := newAgentGateway(ctx, cfg.AgentGateway, stores, secretService, metrics, listenAgentCommands)
+	gateway, agentKeys, err := newAgentGateway(ctx, cfg.AgentGateway, stores, secretService, agentSecrets, metrics, listenAgentCommands)
 	if err != nil {
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gateway failure", stores.Close()))
 	}
@@ -256,7 +267,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
 	runtime := &Runtime{executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
-		operationSecrets: operationSecretService, itemSecrets: itemSecretService, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
+		operationSecrets: operationSecretService, itemSecrets: itemSecretService, agentSecrets: agentSecrets, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
 	if stores.Engine() == store.EngineSQLite {
 		runtime.sqlitePath = cfg.Database.Path
@@ -360,6 +371,13 @@ type runtimeProfileBindings struct {
 type runtimeItemBindings struct {
 	runtimeProfileBindings
 	configurations resource.ConfigurationRepository
+	agents         interface {
+		HostAgent(context.Context, int, string) (*resource.Agent, error)
+	}
+}
+
+func (b runtimeItemBindings) HostAgent(ctx context.Context, workspace int, hostID string) (*resource.Agent, error) {
+	return b.agents.HostAgent(ctx, workspace, hostID)
 }
 
 func (b runtimeItemBindings) GetConfigPlanByOperation(ctx context.Context, workspace int, operationID resource.ID) (*resource.ConfigPlan, error) {
@@ -629,7 +647,7 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 	deps := dispatch.Dependencies{Executor: installer, LeaseTTL: targetLease, Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
 		Profiles: r.stores.ResourceProfiles, Connector: connector,
 		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}), Logger: slog.Default(), Leases: operationLeases,
-		Registerer: r.metrics, Slots: r.dispatchSlots(), ItemSecrets: r.itemSecrets,
+		Registerer: r.metrics, Slots: r.dispatchSlots(), ItemSecrets: r.itemSecrets, AgentSecrets: r.agentSecrets,
 		Wake: func(key resource.OperationKey) {
 			engine.Wake(controlmanager.ResourceKey{Kind: controlmanager.OperationResourceKind, WorkspaceID: key.WorkspaceID, ID: string(key.ID)})
 		},

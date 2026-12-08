@@ -444,6 +444,12 @@ func (b itemBindings) GetHost(ctx context.Context, w int, id resource.ID) (*reso
 func (b itemBindings) GetOperation(ctx context.Context, w int, id resource.ID) (*resource.Operation, error) {
 	return b.f.stores.Operations.GetOperation(ctx, w, id)
 }
+func (b itemBindings) HostAgent(ctx context.Context, w int, hostID string) (*resource.Agent, error) {
+	if b.f.service.agentBindings == nil {
+		return nil, resource.ErrHostNotBound
+	}
+	return b.f.service.agentBindings.HostAgent(ctx, w, hostID)
+}
 func (b itemBindings) GetConfigPlanByOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
 	return b.f.service.configurations.GetConfigPlanByOperation(ctx, w, id)
 }

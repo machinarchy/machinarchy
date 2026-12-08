@@ -55,6 +55,10 @@ func (r *rows) AddResultAck(_ context.Context, c resource.AgentCommand) error {
 	return nil
 }
 
+func (r *rows) GetAgentCommand(context.Context, string, string) (resource.AgentCommand, error) {
+	return resource.AgentCommand{}, resource.ErrAgentCommandNotFound
+}
+
 func (r *rows) GetQueuedAgentCommand(_ context.Context, agentID, id string) (resource.AgentCommand, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

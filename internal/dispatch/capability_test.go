@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch"
+	"github.com/machinarchy/machinarchy/internal/dispatch/agent"
 	"github.com/machinarchy/machinarchy/internal/dispatch/ssh"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -155,6 +156,8 @@ type capabilityEnv struct {
 	executor ssh.Executor
 	// itemSecrets resolves configuration secrets; nil resolves none.
 	itemSecrets ssh.ItemSecrets
+	// agentSecrets does the same for agent Hosts.
+	agentSecrets *agent.CommandSecrets
 }
 
 func newCapabilityEnv(t *testing.T) *capabilityEnv {
@@ -234,7 +237,7 @@ func (e *capabilityEnv) start() {
 		Hosts: e.stores.ResourceHosts, Profiles: e.stores.ResourceProfiles, Connector: e.sshConnector(), Executor: e.sshExecutor(),
 		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} },
 		Logger:          testLogger(), Agents: e.agents, AgentBindings: bindings, CapabilityResultGrace: e.grace,
-		ItemSecrets: e.itemSecrets}, 2)
+		ItemSecrets: e.itemSecrets, AgentSecrets: e.agentSecrets}, 2)
 	if err != nil {
 		e.t.Fatal(err)
 	}

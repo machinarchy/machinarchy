@@ -364,7 +364,7 @@ machinarchy assignments plan --id PLAN-ID                  # read it again
 - `changes`, error messages, fingerprints and `hash` also need `runs:execute`. File content never leaves the host.
 - A protected environment that the assignment has not confirmed refuses the plan. An approval list naming `config.observe` holds it until another owner approves.
 - One plan per assignment runs at a time. Deleting an assignment deletes its plans; the Operations stay.
-- A revision with secret references is planned on SSH hosts only; a plan that would include an accepted agent host is refused. A matched host that no owner accepted, or that changed since, is `failed` with `acceptance_required` and is sent nothing: replace the assignment to accept it. The root executor service on the host must be 0.7.0 or later.
+- For a revision with secret references, a matched host that no owner accepted, or that changed since, is `failed` with `acceptance_required` and is sent nothing: replace the assignment to accept it. The root executor service on the host, and the agent on an agent host, must be 0.7.0 or later. An agent host also needs TLS to the gateway: see [secret values](../operator/agents.md#secret-values-for-configuration-tasks).
 - Secret-backed items show that something differs, never the content, and carry no error message.
 
 ## `version`

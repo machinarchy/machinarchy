@@ -59,6 +59,8 @@ type Dependencies struct {
 	Slots *slots.Metrics
 	// ItemSecrets resolves the secrets of configuration tasks on SSH Hosts.
 	ItemSecrets ssh.ItemSecrets
+	// AgentSecrets guards the secrets of configuration tasks on agent Hosts.
+	AgentSecrets *agent.CommandSecrets
 	// PlanSlots bounds the Operations of plans and applies (default 4).
 	PlanSlots int
 	// Agents and AgentBindings run capability Operations (ADR-057); both
@@ -155,7 +157,7 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 		stop()
 		return nil, err
 	}
-	d.agent, err = agent.New(agent.Dependencies{Sink: d.sink, Transport: deps.Agents, Bindings: deps.AgentBindings,
+	d.agent, err = agent.New(agent.Dependencies{Sink: d.sink, Secrets: deps.AgentSecrets, Transport: deps.Agents, Bindings: deps.AgentBindings,
 		ResultGrace: deps.CapabilityResultGrace, HostRechecker: deps.HostRechecker})
 	if err != nil {
 		stop()

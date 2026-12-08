@@ -26,6 +26,9 @@ type Config struct {
 	Delivery delivery.Delivery
 	// Commands is the store of the command rows.
 	Commands resource.AgentDeliveryRepository
+	// Secrets binds the secret values of a command and answers the agent's
+	// request for them (ADR-079 §3). Without it no value is delivered.
+	Secrets CommandSecrets
 	// Signer signs everything the gateway sends: a local Ed25519 key or a
 	// key held by a KMS provider (Phase 16 / K-phases). Agents pin its public
 	// key.
@@ -78,6 +81,7 @@ type gatewayMetrics struct {
 	registrations *prometheus.CounterVec
 	renewals      *prometheus.CounterVec
 	results       *prometheus.CounterVec
+	secrets       *prometheus.CounterVec
 	commands      *prometheus.CounterVec
 	clientCerts   *prometheus.CounterVec
 	delivery      deliveryMetrics
@@ -143,6 +147,8 @@ func newMetrics(registerer prometheus.Registerer, engine string) *gatewayMetrics
 			Name: "lease_renewals_total", Help: "Agent lease renewals by outcome."}, []string{"outcome"}),
 		results: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
 			Name: "results_total", Help: "Verified agent results by status."}, []string{"status"}),
+		secrets: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
+			Name: "secret_requests_total", Help: "Agent requests for secret values by outcome."}, []string{"outcome"}),
 		commands: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
 			Name: "commands_total", Help: "Commands sent to agent streams by type and outcome."}, []string{"type", "outcome"}),
 		clientCerts: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Subsystem: "agent_gateway",
@@ -150,7 +156,7 @@ func newMetrics(registerer prometheus.Registerer, engine string) *gatewayMetrics
 		delivery: newDeliveryMetrics(engine),
 	}
 	if registerer != nil {
-		collectors := []prometheus.Collector{m.registrations, m.renewals, m.results, m.commands, m.clientCerts}
+		collectors := []prometheus.Collector{m.registrations, m.renewals, m.results, m.secrets, m.commands, m.clientCerts}
 		for _, c := range append(collectors, m.delivery.collectors()...) {
 			if err := registerer.Register(c); err != nil {
 				var already prometheus.AlreadyRegisteredError

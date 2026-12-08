@@ -13,6 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
+	"github.com/machinarchy/machinarchy/internal/dispatch/agent"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
@@ -27,6 +28,12 @@ type fakeItemSecrets struct {
 	mu       sync.Mutex
 	err      error
 	requests []secrets.ResolutionRequest
+}
+
+func (f *fakeItemSecrets) fail(err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.err = err
 }
 
 func (f *fakeItemSecrets) Resolve(_ context.Context, request secrets.ResolutionRequest) ([]byte, error) {
@@ -167,6 +174,107 @@ func TestConfigSecretsOverSSH(t *testing.T) {
 				t.Fatal(err)
 			}
 			if output.Items[0].Error.Message != "" || output.Items[1].Changes[0].Property != "owner" {
+				t.Fatalf("output %+v", output.Items)
+			}
+		})
+	}
+}
+
+type allowItems struct{ err error }
+
+func (a allowItems) AuthorizeSecretResolution(context.Context, secrets.ResolutionRequest) error {
+	return a.err
+}
+
+// A result of an agent Host is stored as an SSH Host's is: masked for the
+// values, and with no free text when they cannot be read again (ADR-079 §4).
+func TestConfigSecretsOnAgentHosts(t *testing.T) {
+	t.Parallel()
+	encoded := base64.StdEncoding.EncodeToString([]byte(itemSecretValue))
+	echo, err := json.Marshal(configv1.TaskOutput{Items: []configv1.ItemResult{
+		{ID: "key", Type: configv1.TypeFile, Status: configv1.StatusFailed,
+			Error: &configv1.ItemError{Class: configv1.ClassIOError, Message: "cannot write " + itemSecretValue}},
+		{ID: "motd", Type: configv1.TypeFile, Status: configv1.StatusDrifted,
+			Changes: []configv1.Change{{Property: "owner", From: itemSecretValue, To: encoded}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := fmt.Sprintf(`{"fingerprintKey":"%s=","items":[`+
+		`{"id":"key","type":"file","spec":{"path":"/etc/app.key","contentFrom":{"secret":{"id":"%s","version":2}}}},`+
+		`{"id":"motd","type":"file","spec":{"path":"/etc/motd","content":"x"}}]}`, strings.Repeat("A", 43), itemSecretID)
+
+	for name, tc := range map[string]struct {
+		denied, unreadable bool
+		output             string
+		state              resource.TargetState
+		class              string
+		owner              string
+	}{
+		"masked":       {output: string(echo), state: resource.TargetSucceeded, owner: strings.Repeat("*", len(itemSecretValue))},
+		"unreadable":   {output: string(echo), unreadable: true, state: resource.TargetSucceeded},
+		"not a result": {output: `"` + itemSecretValue + `"`, state: resource.TargetFailed, class: "invalid_result"},
+		"denied":       {denied: true, state: resource.TargetFailed, class: "secret_access_denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newCapabilityEnv(t)
+			resolver, authorizer := &fakeItemSecrets{}, allowItems{}
+			if tc.denied {
+				authorizer.err = secrets.ErrUnauthorized
+			}
+			e.agentSecrets, err = agent.NewCommandSecrets(resolver, authorizer,
+				e.stores.Operations.(resource.SecretResolutionAuditor), testLogger())
+			if err != nil {
+				t.Fatal(err)
+			}
+			host := e.host("agent-host", "agent-1")
+			op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{
+				Targets: []resource.OperationTargetSpec{{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
+					DisplayName: host.Metadata.Name, AccessProfileID: e.profile.ID, AccessProfileRevision: e.revision.Revision}},
+				Task: resource.TaskSpec{Name: agentv1.TaskConfigObserve, Input: json.RawMessage(input), TimeoutSeconds: 10}}, time.Now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := e.stores.Operations.CreateOperation(e.ctx, op); err != nil {
+				t.Fatal(err)
+			}
+			e.start()
+			if !tc.denied {
+				command := e.waitRequests(1)[0]
+				if tc.unreadable {
+					resolver.fail(secrets.ErrNotFound)
+				}
+				if err := e.result(command, agentv1.StatusSucceeded, "", tc.output); err != nil {
+					t.Fatal(err)
+				}
+			}
+			finished := e.waitTerminal(op.ID)
+			got := target(finished, host)
+			if got.State != tc.state || errorClass(got) != tc.class {
+				t.Fatalf("target %s/%s, want %s/%s", got.State, errorClass(got), tc.state, tc.class)
+			}
+			stored, err := json.Marshal(finished)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(stored), itemSecretValue) || strings.Contains(string(stored), encoded) {
+				t.Fatalf("the value is stored: %s", stored)
+			}
+			if tc.denied {
+				if sent := e.agents.published(agentv1.CommandOperationRequest); len(sent) != 0 || len(resolver.requests) != 0 {
+					t.Fatalf("sent %+v after reading %d values", sent, len(resolver.requests))
+				}
+				return
+			}
+			if tc.state != resource.TargetSucceeded {
+				return
+			}
+			var output configv1.TaskOutput
+			if err := json.Unmarshal([]byte(got.Result.Output), &output); err != nil {
+				t.Fatal(err)
+			}
+			if output.Items[0].Error.Message != "" || output.Items[1].Changes[0].From != tc.owner {
 				t.Fatalf("output %+v", output.Items)
 			}
 		})
