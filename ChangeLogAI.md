@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — First supported distributions (Phase 52.1)
+
+- **Decided (owner):** stage E item types target Debian 12 and 13, Ubuntu 24.04 and 26.04 LTS, and Rocky Linux 9, on amd64 and arm64; recorded in ADR-067, which no longer lists this as an open question.
+- **Limitations:** documentation only. The test harness is not built and no item type has been verified on these distributions; vendor support dates were not checked.
+- **Checks run:** `go test ./docs/`.
+
 ## 2026-12-08 — Apply results, API and CLI (Phase 51.2)
 
 - **Added:** `POST /api/v1/managed/config-plans/{id}/apply` applies the plan named by its hash, `GET` on the same path returns the latest apply per Host and item, and `machinarchy assignments apply PLAN-ID` (`--status`, `--wait-timeout`, `--dry-run`, `-o json|yaml`) does both. Applying the same plan again reports `unchanged`.
