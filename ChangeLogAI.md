@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-08 — `package` items (Phase 53.2)
+
+- **Added:** configurations accept `package` items for apt and dnf (the rules are the agent's ADR-0011); two items with one package name conflict. Parser tests cover the refusals. The root-executor end-to-end test installs a package from a local repository over SSH and agent and requires identical results.
+- **Changed:** pins agent protocol v0.1.9 and executor v0.9.0; the checksums are the release asset digests GitHub reports. A `config.apply` with a `package` item has a 900 s time limit instead of 60 s.
+- **Security:** installing runs package scripts as root, limited by `config.observe|apply package NAME` allow-list lines, one exact name each.
+- **Limitations:** a Host needs a root executor service of 0.9.0 or later. A plan keeps the 60 s limit, which a slow dnf metadata refresh could exceed. A started package change outlasts a cancel or deadline. End-to-end covers apt on Debian 12 and installing only; dnf and removal are tested by the agent repository's harness.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet build lint vuln smoke` pass; `make test-race` with PostgreSQL 16 and RabbitMQ and the agent source at v0.9.0 passes except `TestRestoreExercise/postgres` (local `pg_dump` is 15), which passes against PostgreSQL 15; the root-executor end-to-end test passes locally on SQLite (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`, not run by CI); a one-off test against the v0.8.0 agent source confirms that its providers fail a `package` item with `unsupported_item`; a 30 s fuzz of the configuration parser passes. Not run: the root-executor test on PostgreSQL, HA, image builds.
+
 ## 2026-12-08 — `directory` items (Phase 52.3)
 
 - **Added:** configurations accept `directory` items, which share the path namespace of `file` items (ADR-076 §5; the rules are the agent's ADR-0010). Parser tests cover the refusals and path conflicts; the root-executor end-to-end test applies a directory over SSH and agent.

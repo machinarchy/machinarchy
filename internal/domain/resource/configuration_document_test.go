@@ -192,6 +192,41 @@ func TestParseConfigurationDirectory(t *testing.T) {
 	}
 }
 
+// A package item has a namespace of its own, keyed by its name (ADR-076 §5).
+func TestParseConfigurationPackage(t *testing.T) {
+	document := func(items ...string) []byte {
+		return []byte("apiVersion: " + configv1.APIVersion + "\nitems:\n  - " + strings.Join(items, "\n  - ") + "\n")
+	}
+	pkg := `{id: web, type: package, spec: {name: nginx}}`
+	parsed, err := ParseConfigurationDocument(document(pkg, `{id: tool, type: package, spec: {name: curl, state: absent}}`,
+		`{id: conf, type: file, spec: {path: /nginx, content: x}}`))
+	if err != nil || len(parsed.Document.Items) != 3 || len(parsed.SecretRefs) != 0 {
+		t.Fatalf("parsed %+v: %v", parsed, err)
+	}
+	for name, tc := range map[string]struct {
+		spec string
+		code configv1.Code
+	}{
+		"same name twice": {`{name: nginx, state: absent}`, CodeTargetConflict},
+		"no name":         {`{state: present}`, configv1.CodeRequired},
+		"version":         {`{name: submitted=1.2}`, configv1.CodeInvalidValue},
+		"architecture":    {`{name: "submitted:amd64"}`, configv1.CodeInvalidValue},
+		"option":          {`{name: --submitted}`, configv1.CodeInvalidValue},
+		"remove suffix":   {`{name: submitted-}`, configv1.CodeInvalidValue},
+		"glob":            {`{name: "submitted*"}`, configv1.CodeInvalidValue},
+		"path":            {`{name: /tmp/submitted.deb}`, configv1.CodeInvalidValue},
+		"latest":          {`{name: curl, state: latest}`, configv1.CodeInvalidValue},
+		"version field":   {`{name: curl, version: submitted}`, configv1.CodeUnsupportedItem},
+	} {
+		t.Run(name, func(t *testing.T) {
+			refused := configurationRefusals(t, document(pkg, `{id: other, type: package, spec: `+tc.spec+`}`))
+			if refused[0].Code != tc.code || refused[0].ItemID != "other" || strings.Contains(fmt.Sprintf("%+v", refused), "submitted") {
+				t.Fatalf("got %+v, want %s for item other, without the value", refused, tc.code)
+			}
+		})
+	}
+}
+
 func TestParseConfigurationSecretReferences(t *testing.T) {
 	id := "3f1c2b9a-1111-4222-8333-444455556666"
 	parsed, err := ParseConfigurationDocument(configDocument(`{path: /etc/a, content: x}`,
