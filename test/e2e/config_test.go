@@ -159,6 +159,22 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 	}
 	require(run(agentv1.TaskConfigApply, apply), configv1.StatusUnchanged)
 	require(run(agentv1.TaskConfigObserve, items), configv1.StatusCompliant)
+
+	// A Host that changed since the observation refuses the item and writes
+	// nothing.
+	for _, h := range hosts {
+		h.sh(t, "printf edited >/etc/myapp/app.conf")
+	}
+	stale := run(agentv1.TaskConfigApply, apply)
+	require(stale, configv1.StatusFailed)
+	if stale[0].Error == nil || stale[0].Error.Class != configv1.ClassStalePlan || stale[0].HostMayHaveChanged {
+		t.Fatalf("stale apply = %+v", stale[0])
+	}
+	for _, h := range hosts {
+		if got := h.sh(t, "cat /etc/myapp/app.conf"); got != "edited" {
+			t.Fatalf("a stale apply wrote %q", got)
+		}
+	}
 }
 
 // testConfigPlan plans an assignment through the API and requires the same

@@ -1,0 +1,263 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// Applies of a plan (ADR-078 §2). An apply is only config.apply Operations: they
+// carry the items the plan found drifted, each with its planned fingerprint and
+// the plan's key, so a Host that changed since refuses the item with
+// stale_plan. Submitting one needs runs:execute and passes the approval policy.
+
+// ApplyConfigPlan creates the Operations that apply a complete plan. hash is the
+// plan the caller reviewed. Anything that no longer holds refuses the whole
+// apply: it never changes a different set of Hosts or items than was shown.
+// Protected environments are confirmed by the caller, as for a run.
+func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) ([]*resource.Operation, error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead, domain.PermissionRunsExecute); err != nil {
+		return nil, err
+	}
+	plan, err := s.configurations.GetConfigPlan(ctx, principal.WorkspaceID, planID)
+	if err != nil {
+		return nil, err
+	}
+	view, err := s.configPlanView(ctx, plan, true)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case view.State != ConfigPlanComplete:
+		return nil, notApplicable("it is %s, not complete", view.State)
+	case hash == "" || hash != view.Hash:
+		return nil, notApplicable("the hash is not the hash of this plan")
+	}
+	assignment, err := s.plannedAssignment(ctx, plan)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := s.parsedRevision(ctx, principal.WorkspaceID, assignment)
+	if err != nil {
+		return nil, err
+	}
+	if parsed.SHA256 != plan.DocumentSHA256 {
+		return nil, notApplicable("the revision is not the planned one")
+	}
+
+	changes := plannedChanges(view)
+	if len(changes) == 0 {
+		return nil, notApplicable("it found nothing to change")
+	}
+	targets, err := s.applyTargets(ctx, assignment, parsed, plan, changes)
+	if err != nil {
+		return nil, err
+	}
+	operations, err := s.newApplyOperations(ctx, principal, plan, parsed, targets, changes)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.configurations.CreateConfigApply(ctx, plan, operations); err != nil {
+		return nil, err
+	}
+	for i := range operations {
+		operations[i] = withoutPlanKey(operations[i])
+	}
+	return operations, nil
+}
+
+func notApplicable(format string, args ...any) error {
+	return fmt.Errorf("%w: %s; plan again", resource.ErrConfigPlanNotApplicable, fmt.Sprintf(format, args...))
+}
+
+// plannedAssignment returns the assignment if it is still as planned.
+func (s *ManagedResourceService) plannedAssignment(ctx context.Context, plan *resource.ConfigPlan) (*resource.ConfigAssignment, error) {
+	assignment, err := s.configurations.GetConfigAssignment(ctx, plan.WorkspaceID, string(plan.AssignmentID))
+	if errors.Is(err, resource.ErrConfigAssignmentNotFound) {
+		return nil, notApplicable("the assignment was deleted")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if assignment.ResourceVersion != plan.AssignmentVersion {
+		return nil, notApplicable("the assignment changed since")
+	}
+	return assignment, nil
+}
+
+// applyStillCurrent refuses the approval of a config.apply whose assignment
+// changed or was deleted while it waited.
+func (s *ManagedResourceService) applyStillCurrent(ctx context.Context, op *resource.Operation) error {
+	if op.Spec.Task.Name != agentv1.TaskConfigApply {
+		return nil
+	}
+	if s.configurations == nil {
+		return errNoConfigurations
+	}
+	plan, err := s.configurations.GetConfigPlanByApplyOperation(ctx, op.WorkspaceID, op.ID)
+	if errors.Is(err, resource.ErrConfigPlanNotFound) {
+		return notApplicable("its plan is gone")
+	}
+	if err != nil {
+		return err
+	}
+	_, err = s.plannedAssignment(ctx, plan)
+	return err
+}
+
+// plannedChange is an item the plan found drifted on a Host.
+type plannedChange struct{ itemID, fingerprint string }
+
+// plannedChanges lists, per Host, the drifted items in document order. A Host
+// that failed, and an item that was compliant, failed or in conflict, gets
+// nothing.
+func plannedChanges(view *ConfigPlanView) map[resource.ID][]plannedChange {
+	changes := map[resource.ID][]plannedChange{}
+	for _, host := range view.Hosts {
+		if host.State != ConfigHostObserved {
+			continue
+		}
+		for _, item := range host.Items {
+			if item.Status == configv1.StatusDrifted {
+				changes[host.HostID] = append(changes[host.HostID], plannedChange{itemID: item.ID, fingerprint: item.Fingerprint})
+			}
+		}
+	}
+	return changes
+}
+
+// applyTargets checks that every Host to change still matches the rule, is as it
+// was observed and has gained no conflict, and snapshots it in plan order.
+func (s *ManagedResourceService) applyTargets(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
+	plan *resource.ConfigPlan, changes map[resource.ID][]plannedChange) ([]resource.OperationTargetSpec, error) {
+	set, err := s.resolveTargets(ctx, plan.WorkspaceID, assignment.Targets)
+	if err != nil {
+		return nil, err
+	}
+	if len(set.Matched) > assignment.MaxTargets {
+		return nil, notApplicable("the rule matches %d hosts, more than maxTargets %d", len(set.Matched), assignment.MaxTargets)
+	}
+	var ids []resource.ID
+	var planned []resource.OperationTargetSpec
+	for _, host := range plan.Hosts {
+		id := host.Target.HostID
+		if changes[id] == nil {
+			continue
+		}
+		if !slices.ContainsFunc(set.Matched, func(h resource.Host) bool { return h.Metadata.ID == id }) {
+			return nil, notApplicable("host %s no longer matches the rule", host.Target.DisplayName)
+		}
+		ids, planned = append(ids, id), append(planned, host.Target)
+	}
+	conflicts, err := s.planConflicts(ctx, assignment, parsed, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, target := range planned {
+		for _, conflict := range conflicts[target.HostID] {
+			if slices.ContainsFunc(changes[target.HostID], func(c plannedChange) bool { return c.itemID == conflict.ItemID }) {
+				return nil, notApplicable("item %s on host %s is now also managed by assignment %s", conflict.ItemID, target.DisplayName, conflict.AssignmentName)
+			}
+		}
+	}
+	targets, err := s.operationTargets(ctx, plan.WorkspaceID, ids, resource.ConnectorAgent, resource.ConnectorSSH)
+	if err != nil {
+		return nil, err
+	}
+	for i := range targets {
+		now, then := targets[i], planned[i]
+		if now.HostGeneration != then.HostGeneration || now.AccessProfileID != then.AccessProfileID || now.AccessProfileRevision != then.AccessProfileRevision {
+			return nil, notApplicable("host %s or its access profile changed since", then.DisplayName)
+		}
+	}
+	return targets, nil
+}
+
+// newApplyOperations builds one config.apply Operation for each distinct set of
+// items and fingerprints, since an Operation has one input for all its targets.
+// The approval policy counts the Hosts of the whole apply, so that splitting it
+// never avoids approval.
+func (s *ManagedResourceService) newApplyOperations(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan,
+	parsed *resource.ParsedConfiguration, targets []resource.OperationTargetSpec, changes map[resource.ID][]plannedChange) ([]*resource.Operation, error) {
+	key, err := s.planKey(ctx, plan)
+	if err != nil {
+		return nil, err
+	}
+	var order []string
+	groups := map[string][]resource.OperationTargetSpec{}
+	for _, target := range targets {
+		var signature strings.Builder
+		// Neither an item ID nor a fingerprint holds a slash or an equals sign.
+		for _, change := range changes[target.HostID] {
+			signature.WriteString(change.itemID + "=" + change.fingerprint + "/")
+		}
+		if groups[signature.String()] == nil {
+			order = append(order, signature.String())
+		}
+		groups[signature.String()] = append(groups[signature.String()], target)
+	}
+
+	now := time.Now().UTC()
+	actor := resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}
+	operations := make([]*resource.Operation, 0, len(order))
+	for _, signature := range order {
+		group := groups[signature]
+		var items []configv1.TaskItem
+		for _, change := range changes[group[0].HostID] {
+			i := slices.IndexFunc(parsed.Document.Items, func(item configv1.Item) bool { return item.ID == change.itemID })
+			if i < 0 {
+				return nil, errors.New("a config plan names an item its revision lacks")
+			}
+			item := parsed.Document.Items[i]
+			items = append(items, configv1.TaskItem{ID: item.ID, Type: item.Type, Spec: item.Spec, Fingerprint: change.fingerprint})
+		}
+		input, err := json.Marshal(configv1.TaskInput{FingerprintKey: key, Items: items})
+		if err != nil {
+			return nil, fmt.Errorf("encode %s input: %w", agentv1.TaskConfigApply, err)
+		}
+		task := resource.TaskSpec{Name: agentv1.TaskConfigApply, Input: input}
+		operation, err := resource.NewOperation(plan.WorkspaceID, actor, resource.OperationSpec{Targets: group, Task: task}, now)
+		if err != nil {
+			return nil, err
+		}
+		if operation.Spec.Task.NeedsApproval(s.approval, len(targets)) {
+			ttl := s.approval.TTL
+			if ttl <= 0 {
+				ttl = time.Hour
+			}
+			if err := operation.RequireApproval(now.Add(ttl)); err != nil {
+				return nil, err
+			}
+		}
+		operations = append(operations, operation)
+	}
+	return operations, nil
+}
+
+// planKey reads the fingerprint key from an observation of the plan, the only
+// place it is stored.
+func (s *ManagedResourceService) planKey(ctx context.Context, plan *resource.ConfigPlan) ([]byte, error) {
+	i := slices.IndexFunc(plan.Hosts, func(h resource.ConfigPlanHost) bool { return h.OperationID != "" })
+	if i < 0 {
+		return nil, errors.New("a config plan with changes has no Operation")
+	}
+	operation, err := s.operations.GetOperation(ctx, plan.WorkspaceID, plan.Hosts[i].OperationID)
+	if err != nil {
+		return nil, err
+	}
+	input, err := configv1.DecodeTaskInput(operation.Spec.Task.Input, false)
+	if err != nil {
+		return nil, errors.New("read the plan's fingerprint key")
+	}
+	return input.FingerprintKey, nil
+}
