@@ -290,14 +290,14 @@ func TestConfigPlanDistrustsHosts(t *testing.T) {
 		errorClass string
 		itemClass  configv1.ErrorClass
 	}{
-		"another item":   {answerWith(other), ConfigHostFailed, errorClassInvalidResult, ""},
-		"extra item":     {answerWith(drifted("motd"), other), ConfigHostFailed, errorClassInvalidResult, ""},
-		"apply status":   {answerWith(changed), ConfigHostFailed, errorClassInvalidResult, ""},
-		"no fingerprint": {answerWith(unbound), ConfigHostFailed, errorClassInvalidResult, ""},
+		"another item":   {answerWith(other), ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
+		"extra item":     {answerWith(drifted("motd"), other), ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
+		"apply status":   {answerWith(changed), ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
+		"no fingerprint": {answerWith(unbound), ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
 		"unknown class":  {answerWith(strange), ConfigHostObserved, "", configv1.ClassInternal},
 		"not JSON": {func(resource.ID) (resource.TargetState, resource.TargetResult) {
 			return resource.TargetSucceeded, resource.TargetResult{Output: "no"}
-		}, ConfigHostFailed, errorClassInvalidResult, ""},
+		}, ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
 		"refused": {func(resource.ID) (resource.TargetState, resource.TargetResult) {
 			return resource.TargetFailed, resource.TargetResult{ErrorClass: agentv1.CodeTaskNotAllowed}
 		}, ConfigHostFailed, agentv1.CodeTaskNotAllowed, ""},
@@ -412,6 +412,32 @@ func TestConfigPlanSecrets(t *testing.T) {
 				t.Errorf("%s = %v", name, err)
 			}
 		}
+		finishObserve(t, f, operationID, answerWith(drifted("key")))
+		read, err := s.GetConfigPlan(ctx, f.operator, plan.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		applies, err := applyConfig(t, f, f.operator, plan.ID, read.Hash)
+		if err != nil || len(applies) != 1 || len(applies[0].Spec.Targets) != 1 || applies[0].Spec.Targets[0].HostID != hosts[0] {
+			t.Fatalf("apply = %+v, %v", applies, err)
+		}
+		if input := string(applies[0].Spec.Task.Input); strings.Contains(input, value) || strings.Contains(input, `"secrets"`) {
+			t.Fatalf("apply input = %s", input)
+		}
+		// A finished observation no longer resolves; the apply does.
+		if err := authorizer.AuthorizeSecretResolution(ctx, request); !errors.Is(err, secrets.ErrUnauthorized) {
+			t.Errorf("finished observation = %v", err)
+		}
+		request.OperationID = string(applies[0].ID)
+		if err := authorizer.AuthorizeSecretResolution(ctx, request); err != nil {
+			t.Fatalf("apply of the accepted host = %v", err)
+		}
+		other := request
+		other.HostID = string(hosts[1])
+		if err := authorizer.AuthorizeSecretResolution(ctx, other); !errors.Is(err, secrets.ErrUnauthorized) {
+			t.Errorf("apply of another host = %v", err)
+		}
+
 		// Any change to the assignment ends the plan's authority.
 		set, err := s.PreviewTargets(ctx, f.owner, domain.TargetRule{All: true})
 		if err != nil {
@@ -423,7 +449,7 @@ func TestConfigPlanSecrets(t *testing.T) {
 		if err := authorizer.AuthorizeSecretResolution(ctx, request); !errors.Is(err, secrets.ErrUnauthorized) {
 			t.Errorf("after an assignment change = %v", err)
 		}
-		if _, err := s.CancelOperation(ctx, f.owner, operationID); err != nil {
+		if _, err := s.CancelOperation(ctx, f.owner, applies[0].ID); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -452,6 +478,9 @@ func (b itemBindings) HostAgent(ctx context.Context, w int, hostID string) (*res
 }
 func (b itemBindings) GetConfigPlanByOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
 	return b.f.service.configurations.GetConfigPlanByOperation(ctx, w, id)
+}
+func (b itemBindings) GetConfigPlanByApplyOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
+	return b.f.service.configurations.GetConfigPlanByApplyOperation(ctx, w, id)
 }
 func (b itemBindings) GetConfigAssignment(ctx context.Context, w int, ref string) (*resource.ConfigAssignment, error) {
 	return b.f.service.configurations.GetConfigAssignment(ctx, w, ref)

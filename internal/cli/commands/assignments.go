@@ -19,7 +19,8 @@ import (
 )
 
 // The `assignments` commands pin a Configuration revision to hosts in detect
-// mode (ADR-078). None of them changes a host; `plan` observes them.
+// mode (ADR-078). Only `apply` changes a host, as a plan showed; `plan`
+// observes them.
 
 // assignmentFlags are the definition flags of create and update.
 type assignmentFlags struct {
@@ -98,14 +99,14 @@ func NewAssignmentsCommand(f *cli.Factory) *cobra.Command {
 			"there and changes nothing. For a revision with secret references only an owner's login session may write\n" +
 			"it, and the exact hosts shown are accepted.",
 		Example: "  machinarchy assignments\n  machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10\n" +
-			"  machinarchy assignments show web-motd\n  machinarchy assignments plan web-motd",
+			"  machinarchy assignments show web-motd\n  machinarchy assignments plan web-motd\n  machinarchy assignments apply PLAN-ID",
 		Args: cobra.NoArgs,
 		RunE: func(command *cobra.Command, _ []string) error {
 			return listAssignments(command, f)
 		},
 	}
 	command.AddCommand(newAssignmentShowCommand(f), newAssignmentCreateCommand(f), newAssignmentUpdateCommand(f),
-		newAssignmentDeleteCommand(f), newAssignmentPlanCommand(f))
+		newAssignmentDeleteCommand(f), newAssignmentPlanCommand(f), newAssignmentApplyCommand(f))
 	completeChildren(command, completeAssignmentNames(f), "show", "update", "delete", "plan")
 
 	return command

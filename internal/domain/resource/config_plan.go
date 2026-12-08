@@ -10,6 +10,13 @@ var (
 	// ErrConfigPlanInProgress refuses a second observation of an assignment
 	// while one runs (ADR-078 §4).
 	ErrConfigPlanInProgress = errors.New("a plan of this config assignment is still running")
+	// ErrConfigPlanNotApplicable: what was reviewed no longer holds, or the
+	// plan never became complete. Nothing is sent; a new plan is needed.
+	ErrConfigPlanNotApplicable = errors.New("the plan cannot be applied")
+	// ErrConfigApplyInProgress refuses a second apply of an assignment while
+	// one runs (ADR-078 §4).
+	ErrConfigApplyInProgress = errors.New("an apply of this config assignment is still running")
+	ErrConfigApplyNotFound   = errors.New("this config plan was never applied")
 )
 
 // ConfigPlan records what one requested plan observes (ADR-078 §1). It holds no

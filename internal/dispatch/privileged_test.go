@@ -217,7 +217,7 @@ func (e *capabilityEnv) submitObserve(profile resource.ID, revision uint64, host
 // (ADR-076).
 func TestConfigurationTaskSendsItsInput(t *testing.T) {
 	t.Parallel()
-	const output = `{"items":[{"id":"motd","type":"file","status":"drifted","hostMayHaveChanged":false}]}`
+	output := `{"items":[{"id":"motd","type":"file","status":"drifted","fingerprint":"sha256:` + strings.Repeat("a", 64) + `","hostMayHaveChanged":false}]}`
 	t.Run("ssh", func(t *testing.T) {
 		t.Parallel()
 		e := newCapabilityEnv(t)

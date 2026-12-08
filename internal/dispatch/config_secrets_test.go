@@ -55,7 +55,7 @@ func TestConfigSecretsOverSSH(t *testing.T) {
 	echo, err := json.Marshal(configv1.TaskOutput{Items: []configv1.ItemResult{
 		{ID: "key", Type: configv1.TypeFile, Status: configv1.StatusFailed,
 			Error: &configv1.ItemError{Class: configv1.ClassIOError, Message: "cannot write " + itemSecretValue}},
-		{ID: "motd", Type: configv1.TypeFile, Status: configv1.StatusDrifted,
+		{ID: "motd", Type: configv1.TypeFile, Status: configv1.StatusDrifted, Fingerprint: "sha256:" + strings.Repeat("a", 64),
 			Changes: []configv1.Change{{Property: "owner", From: itemSecretValue, To: encoded}}},
 	}})
 	if err != nil {
@@ -64,7 +64,9 @@ func TestConfigSecretsOverSSH(t *testing.T) {
 	zero := 0
 	reply := agentv1.ExecReply{State: agentv1.ExecStateExited, ExitCode: &zero, Output: echo}
 	// A Host that was sent no value has none to echo.
-	empty := agentv1.ExecReply{State: agentv1.ExecStateExited, ExitCode: &zero, Output: json.RawMessage(`{"items":[]}`)}
+	empty := agentv1.ExecReply{State: agentv1.ExecStateExited, ExitCode: &zero, Output: json.RawMessage(`{"items":[` +
+		`{"id":"key","type":"file","status":"failed","error":{"class":"secret_unavailable"}},` +
+		`{"id":"motd","type":"file","status":"failed","error":{"class":"io_error"}}]}`)}
 	input := fmt.Sprintf(`{"fingerprintKey":"%s=","items":[`+
 		`{"id":"key","type":"file","spec":{"path":"/etc/app.key","contentFrom":{"secret":{"id":"%s","version":2}}}},`+
 		`{"id":"motd","type":"file","spec":{"path":"/etc/motd","content":"x"}}]}`, strings.Repeat("A", 43), itemSecretID)
@@ -76,9 +78,10 @@ func TestConfigSecretsOverSSH(t *testing.T) {
 		sends  int
 		values bool
 	}{
-		"allowed":    {state: resource.TargetSucceeded, sends: 1, values: true},
+		// A failed item fails the target and keeps its results (contract §6).
+		"allowed":    {state: resource.TargetFailed, class: resource.ErrorClassItemsFailed, sends: 1, values: true},
 		"denied":     {err: secrets.ErrUnauthorized, state: resource.TargetFailed, class: "secret_access_denied"},
-		"unreadable": {err: secrets.ErrNotFound, state: resource.TargetSucceeded, sends: 1},
+		"unreadable": {err: secrets.ErrNotFound, state: resource.TargetFailed, class: resource.ErrorClassItemsFailed, sends: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -194,7 +197,7 @@ func TestConfigSecretsOnAgentHosts(t *testing.T) {
 	echo, err := json.Marshal(configv1.TaskOutput{Items: []configv1.ItemResult{
 		{ID: "key", Type: configv1.TypeFile, Status: configv1.StatusFailed,
 			Error: &configv1.ItemError{Class: configv1.ClassIOError, Message: "cannot write " + itemSecretValue}},
-		{ID: "motd", Type: configv1.TypeFile, Status: configv1.StatusDrifted,
+		{ID: "motd", Type: configv1.TypeFile, Status: configv1.StatusDrifted, Fingerprint: "sha256:" + strings.Repeat("a", 64),
 			Changes: []configv1.Change{{Property: "owner", From: itemSecretValue, To: encoded}}},
 	}})
 	if err != nil {
@@ -211,8 +214,8 @@ func TestConfigSecretsOnAgentHosts(t *testing.T) {
 		class              string
 		owner              string
 	}{
-		"masked":       {output: string(echo), state: resource.TargetSucceeded, owner: strings.Repeat("*", len(itemSecretValue))},
-		"unreadable":   {output: string(echo), unreadable: true, state: resource.TargetSucceeded},
+		"masked":       {output: string(echo), state: resource.TargetFailed, class: resource.ErrorClassItemsFailed, owner: strings.Repeat("*", len(itemSecretValue))},
+		"unreadable":   {output: string(echo), unreadable: true, state: resource.TargetFailed, class: resource.ErrorClassItemsFailed},
 		"not a result": {output: `"` + itemSecretValue + `"`, state: resource.TargetFailed, class: "invalid_result"},
 		"denied":       {denied: true, state: resource.TargetFailed, class: "secret_access_denied"},
 	} {
@@ -267,7 +270,7 @@ func TestConfigSecretsOnAgentHosts(t *testing.T) {
 				}
 				return
 			}
-			if tc.state != resource.TargetSucceeded {
+			if tc.class == resource.ErrorClassInvalidResult {
 				return
 			}
 			var output configv1.TaskOutput

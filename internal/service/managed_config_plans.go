@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -37,11 +36,6 @@ const (
 	ConfigHostObserved = "observed"
 	ConfigHostFailed   = "failed"
 )
-
-// errorClassInvalidResult: the Host's answer does not match what was asked.
-const errorClassInvalidResult = "invalid_result"
-
-var planFingerprint = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // ConfigPlanView is a plan with what its Operations have found so far.
 type ConfigPlanView struct {
@@ -408,7 +402,8 @@ func planHostView(plan *resource.ConfigPlan, host resource.ConfigPlanHost, targe
 		switch {
 		case target.State == resource.TargetPending || target.State == resource.TargetRunning:
 			view.State = ConfigHostPending
-		case target.State != resource.TargetSucceeded:
+		// A failed item still leaves results to show (contract §6).
+		case target.State != resource.TargetSucceeded && !itemsFailed(target):
 			view.State, view.ErrorClass = ConfigHostFailed, strings.ToLower(string(target.State))
 			if target.Result != nil && target.Result.ErrorClass != "" {
 				view.ErrorClass = target.Result.ErrorClass
@@ -417,7 +412,7 @@ func planHostView(plan *resource.ConfigPlan, host resource.ConfigPlanHost, targe
 		default:
 			var ok bool
 			if observed, ok = observedItems(target.Result, asked); !ok {
-				view.State, view.ErrorClass = ConfigHostFailed, errorClassInvalidResult
+				view.State, view.ErrorClass = ConfigHostFailed, resource.ErrorClassInvalidResult
 			}
 		}
 	}
@@ -441,48 +436,22 @@ func planHostView(plan *resource.ConfigPlan, host resource.ConfigPlanHost, targe
 	return view
 }
 
-// observedItems decodes a config.observe output. The Host is not trusted: the
-// output must answer exactly the items asked, in order, with a status observe
-// can give.
-func observedItems(result *resource.TargetResult, asked []resource.ConfigPlanItem) ([]configv1.ItemResult, bool) {
-	var output configv1.TaskOutput
-	if result == nil || json.Unmarshal([]byte(result.Output), &output) != nil || len(output.Items) != len(asked) {
-		return nil, false
-	}
-	for i := range output.Items {
-		item := &output.Items[i]
-		if item.ID != asked[i].ID || item.Type != asked[i].Type {
-			return nil, false
-		}
-		switch item.Status {
-		case configv1.StatusCompliant, configv1.StatusDrifted:
-			if !planFingerprint.MatchString(item.Fingerprint) || item.Error != nil {
-				return nil, false
-			}
-		case configv1.StatusFailed, configv1.StatusNotRun:
-			if item.Error == nil || (item.Fingerprint != "" && !planFingerprint.MatchString(item.Fingerprint)) {
-				return nil, false
-			}
-			item.Error.Class = knownItemClass(item.Error.Class)
-		default:
-			return nil, false
-		}
-	}
-	output.Bound()
-	return output.Items, true
+// itemsFailed says the target failed only because of its items, so its output
+// is a task result.
+func itemsFailed(target *resource.OperationTarget) bool {
+	return target.State == resource.TargetFailed && target.Result != nil && target.Result.ErrorClass == resource.ErrorClassItemsFailed
 }
 
-// knownItemClass shows a class outside the closed set as internal (item
-// provider contract §5).
-func knownItemClass(class configv1.ErrorClass) configv1.ErrorClass {
-	switch class {
-	case configv1.ClassInvalidSpec, configv1.ClassUnsupportedItem, configv1.ClassUnsupportedPlatform, configv1.ClassNotAllowed,
-		configv1.ClassPermissionDenied, configv1.ClassPreconditionFailed, configv1.ClassConflict, configv1.ClassStalePlan,
-		configv1.ClassSecretUnavailable, configv1.ClassInsufficientResources, configv1.ClassIOError, configv1.ClassVerificationFailed,
-		configv1.ClassTimedOut, configv1.ClassCancelled, configv1.ClassInternal:
-		return class
+// observedItems decodes a config.observe output against the items asked.
+func observedItems(result *resource.TargetResult, asked []resource.ConfigPlanItem) ([]configv1.ItemResult, bool) {
+	if result == nil {
+		return nil, false
 	}
-	return configv1.ClassInternal
+	items := make([]configv1.TaskItem, len(asked))
+	for i, item := range asked {
+		items[i] = configv1.TaskItem{ID: item.ID, Type: item.Type}
+	}
+	return resource.DecodeConfigResults(result.Output, items, false)
 }
 
 // configPlanHash digests what was planned and found. Hosts are in plan order,

@@ -16,12 +16,13 @@ import (
 type ItemBindingReader interface {
 	ProfileBindingReader
 	GetConfigPlanByOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error)
+	GetConfigPlanByApplyOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error)
 	GetConfigAssignment(context.Context, int, string) (*resource.ConfigAssignment, error)
 	HostAgent(context.Context, int, string) (*resource.Agent, error)
 }
 
 // ItemAuthorizer allows the dispatcher to resolve a secret a Configuration item
-// refers to, for one Host of one unfinished plan Operation, only while an owner's
+// refers to, for one Host of one unfinished plan or apply Operation, only while an owner's
 // acceptance of that Host still holds (ADR-079 §2, §3), for SSH and agent Hosts.
 type ItemAuthorizer struct{ reader ItemBindingReader }
 
@@ -54,10 +55,8 @@ func (a *ItemAuthorizer) AuthorizeSecretResolution(ctx context.Context, req Reso
 		return ErrUnauthorized
 	}
 
-	plan, err := a.reader.GetConfigPlanByOperation(ctx, req.WorkspaceID, operationID)
-	if err != nil || !slices.ContainsFunc(plan.Hosts, func(h resource.ConfigPlanHost) bool {
-		return h.Target.HostID == hostID && h.OperationID == operationID && h.Excluded == ""
-	}) {
+	plan, err := a.plan(ctx, req.WorkspaceID, operation, hostID)
+	if err != nil {
 		return ErrUnauthorized
 	}
 	// Any change to the assignment since the plan ends the plan's authority.
@@ -109,13 +108,31 @@ func (a *ItemAuthorizer) AuthorizeSecretResolution(ctx context.Context, req Reso
 	return nil
 }
 
+// plan returns the plan the Operation observes or applies, if it covers the
+// Host. A plan names its observing Operation per Host; an apply may only reach
+// a Host the plan was allowed to send to.
+func (a *ItemAuthorizer) plan(ctx context.Context, workspaceID int, operation *resource.Operation, hostID resource.ID) (*resource.ConfigPlan, error) {
+	apply := operation.Spec.Task.Name == agentv1.TaskConfigApply
+	read := a.reader.GetConfigPlanByOperation
+	if apply {
+		read = a.reader.GetConfigPlanByApplyOperation
+	}
+	plan, err := read(ctx, workspaceID, operation.ID)
+	if err != nil || !slices.ContainsFunc(plan.Hosts, func(h resource.ConfigPlanHost) bool {
+		return h.Target.HostID == hostID && h.Excluded == "" && (apply || h.OperationID == operation.ID)
+	}) {
+		return nil, ErrUnauthorized
+	}
+	return plan, nil
+}
+
 // refersTo says the task is a configuration task with an item that refers to
 // exactly this secret version.
 func refersTo(task resource.TaskSpec, ref Ref) bool {
-	if task.Name != agentv1.TaskConfigObserve {
+	if task.Name != agentv1.TaskConfigObserve && task.Name != agentv1.TaskConfigApply {
 		return false
 	}
-	input, err := configv1.DecodeTaskInput(task.Input, false)
+	input, err := configv1.DecodeTaskInput(task.Input, task.Name == agentv1.TaskConfigApply)
 	if err != nil {
 		return false
 	}

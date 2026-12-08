@@ -721,7 +721,12 @@ func (s *ManagedResourceService) CancelOperation(ctx context.Context, principal 
 // (ADR-066). Only an owner other than the run's initiator may decide; the
 // decision is audited with the decider as actor.
 func (s *ManagedResourceService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
-	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) error { return op.Approve(principal.UserID, now) })
+	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) error {
+		if err := s.applyStillCurrent(ctx, op); err != nil {
+			return err
+		}
+		return op.Approve(principal.UserID, now)
+	})
 }
 
 // RejectOperation cancels a run that waits for approval; nothing has run.

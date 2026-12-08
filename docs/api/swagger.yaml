@@ -527,6 +527,18 @@ definitions:
       targets:
         $ref: '#/definitions/domain.TargetRule'
     type: object
+  managedresource.configApplyRequest:
+    properties:
+      confirmEnvironment:
+        description: |-
+          ConfirmEnvironment confirms the protected environments of the Hosts, for
+          this apply only.
+        items:
+          type: string
+        type: array
+      hash:
+        type: string
+    type: object
   managedresource.configurationRequest:
     properties:
       document:
@@ -2026,6 +2038,67 @@ definitions:
       validateOnly:
         type: boolean
     type: object
+  service.ConfigApplyHostView:
+    properties:
+      errorClass:
+        type: string
+      hostId:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/service.ConfigApplyItemView'
+        type: array
+      name:
+        type: string
+      operationId:
+        type: string
+      state:
+        type: string
+    type: object
+  service.ConfigApplyItemView:
+    properties:
+      changes:
+        items:
+          type: object
+        type: array
+      error:
+        type: object
+      hostMayHaveChanged:
+        type: boolean
+      id:
+        type: string
+      status:
+        enum:
+        - unchanged
+        - changed
+        - failed
+        - not_run
+        - unknown
+        type: string
+      truncated:
+        type: boolean
+      type:
+        type: string
+    type: object
+  service.ConfigApplyView:
+    properties:
+      assignmentId:
+        type: string
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/resource.ActorRef'
+      hosts:
+        items:
+          $ref: '#/definitions/service.ConfigApplyHostView'
+        type: array
+      planId:
+        type: string
+      revision:
+        type: integer
+      state:
+        type: string
+    type: object
   service.ConfigPlanHostView:
     properties:
       errorClass:
@@ -3385,6 +3458,99 @@ paths:
       security:
       - BearerAuth: []
       summary: Get a config plan
+      tags:
+      - Managed
+  /api/v1/managed/config-plans/{id}/apply:
+    get:
+      description: 'The latest apply of the plan: per Host and item statuses and error
+        classes. Changes and messages also need runs:execute. Cancel it through its
+        Operations. 404 when the plan was never applied.'
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigApplyView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get the apply of a config plan
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: 'Creates config.apply Operations for the items the plan found drifted,
+        each bound to what was observed: a Host that changed since refuses the item
+        with stale_plan and writes nothing. Needs inventory:read, operations:read
+        and runs:execute, the plan''s hash, and confirmEnvironment for protected environments.
+        Refused with 409 when the plan is not complete, anything it showed changed,
+        it found nothing to change or an apply of the assignment is unfinished. The
+        approval policy applies and may hold the Operations.'
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Reviewed plan
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configApplyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/service.ConfigApplyView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Apply a config plan
       tags:
       - Managed
   /api/v1/managed/configurations:

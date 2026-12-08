@@ -159,7 +159,11 @@ var common = []Mapping{
 	{resource.ErrConfigurationRevisionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrConfigAssignmentNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrConfigPlanNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrConfigApplyNotFound, http.StatusNotFound, CodeNotFound, resource.ErrConfigApplyNotFound.Error()},
 	{resource.ErrConfigPlanInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigPlanInProgress.Error()},
+	// The message says what no longer holds; it names no item content.
+	{resource.ErrConfigPlanNotApplicable, http.StatusConflict, CodeConflict, ""},
+	{resource.ErrConfigApplyInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigApplyInProgress.Error()},
 	{resource.ErrConfigurationInUse, http.StatusConflict, CodeConflict, resource.ErrConfigurationInUse.Error()},
 	{resource.ErrHostGroupInUse, http.StatusConflict, CodeConflict, resource.ErrHostGroupInUse.Error()},
 	{domain.ErrEnvironmentUnknown, http.StatusUnprocessableEntity, CodeInvalidRequest, domain.ErrEnvironmentUnknown.Error()},

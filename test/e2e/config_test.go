@@ -85,7 +85,9 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		op := submit(task, items)
 		sshState, sshOutput, sshClass := op.target(sshID)
 		agentState, agentOutput, agentClass := op.target(agentID)
-		if sshState != "Succeeded" || agentState != "Succeeded" || sshOutput != agentOutput {
+		// The item outside the scope fails, so each target does (contract §6).
+		if sshState != "Failed" || agentState != "Failed" || sshClass != resource.ErrorClassItemsFailed || agentClass != sshClass ||
+			sshOutput != agentOutput {
 			t.Fatalf("%s: SSH %s %s %q, agent %s %s %q", task, sshState, sshClass, sshOutput, agentState, agentClass, agentOutput)
 		}
 		if strings.Contains(sshOutput, configContent) {
@@ -159,10 +161,27 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 	}
 	require(run(agentv1.TaskConfigApply, apply), configv1.StatusUnchanged)
 	require(run(agentv1.TaskConfigObserve, items), configv1.StatusCompliant)
+
+	// A Host that changed since the observation refuses the item and writes
+	// nothing.
+	for _, h := range hosts {
+		h.sh(t, "printf edited >/etc/myapp/app.conf")
+	}
+	stale := run(agentv1.TaskConfigApply, apply)
+	require(stale, configv1.StatusFailed)
+	if stale[0].Error == nil || stale[0].Error.Class != configv1.ClassStalePlan || stale[0].HostMayHaveChanged {
+		t.Fatalf("stale apply = %+v", stale[0])
+	}
+	for _, h := range hosts {
+		if got := h.sh(t, "cat /etc/myapp/app.conf"); got != "edited" {
+			t.Fatalf("a stale apply wrote %q", got)
+		}
+	}
 }
 
-// testConfigPlan plans an assignment through the API and requires the same
-// per-item results of both hosts, with nothing written to either (ADR-078 §1).
+// testConfigPlan plans an assignment through the API, requiring the same
+// per-item results of both hosts and nothing written to either, then applies it
+// (ADR-078 §1, §2).
 func testConfigPlan(t *testing.T, client *api, sshID, agentID string, hosts ...rootExecutorHost) {
 	t.Helper()
 	var configuration, assignment struct{ ID string }
@@ -195,6 +214,49 @@ func testConfigPlan(t *testing.T, client *api, sshID, agentID string, hosts ...r
 	for _, h := range hosts {
 		h.sh(t, "test ! -e /etc/myapp/planned.conf")
 	}
+
+	// The apply changes exactly what the plan showed; applying it again, and
+	// planning again, find nothing left to change.
+	apply := func(want configv1.Status) {
+		t.Helper()
+		var applied service.ConfigApplyView
+		call("POST", "config-plans/"+string(plan.ID)+"/apply", map[string]any{"hash": plan.Hash}, 201, &applied)
+		for deadline := time.Now().Add(time.Minute); applied.State == service.ConfigApplyPending; time.Sleep(200 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("apply stayed pending: %+v", applied)
+			}
+			call("GET", "config-plans/"+string(plan.ID)+"/apply", nil, 200, &applied)
+		}
+		if applied.State != service.ConfigApplyComplete || len(applied.Hosts) != len(plan.Hosts) {
+			t.Fatalf("apply = %+v", applied)
+		}
+		for i, host := range applied.Hosts {
+			if host.HostID != plan.Hosts[i].HostID || host.State != service.ConfigHostApplied || len(host.Items) != 1 ||
+				host.Items[0].ID != plan.Hosts[i].Items[0].ID || host.Items[0].Status != want {
+				t.Fatalf("applied host = %+v, want %s", host, want)
+			}
+		}
+		for _, h := range hosts {
+			if got := h.sh(t, "cat /etc/myapp/planned.conf"); got != configContent {
+				t.Fatalf("applied file: %q", got)
+			}
+		}
+	}
+	apply(configv1.StatusChanged)
+	apply(configv1.StatusUnchanged)
+	call("POST", "config-assignments/"+assignment.ID+"/plans", nil, 201, &plan)
+	for deadline := time.Now().Add(time.Minute); plan.State == service.ConfigPlanPending; time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("second plan stayed pending: %+v", plan)
+		}
+		call("GET", "config-plans/"+string(plan.ID), nil, 200, &plan)
+	}
+	for _, host := range plan.Hosts {
+		if len(host.Items) != 1 || host.Items[0].Status != configv1.StatusCompliant {
+			t.Fatalf("host after the apply = %+v", host)
+		}
+	}
+	call("POST", "config-plans/"+string(plan.ID)+"/apply", map[string]any{"hash": plan.Hash}, 409, nil)
 }
 
 const secretPlanValue = "e2e-secret-value-never-shown"

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -138,6 +139,10 @@ func schemaCases(t *testing.T) []schemaCase {
 		planHostJSON("web-01", "failed", `,"errorClass":"timed_out"`),
 		planHostJSON("web-02", "observed", "", driftedItem, conflictItem, failedItem, compliantItem))).URL, "tok")
 
+	var submits atomic.Int32
+	applyConfig := writeConfig(t, applyServer(t, "", "", "", &submits, applyJSON("complete",
+		planHostJSON("web-01", "failed", `,"errorClass":"timeout"`), planHostJSON("web-02", "applied", "", changedItem, staleItem))).URL, "tok")
+
 	return []schemaCase{
 		{"configs", api(configsConfig, "configs"), true},
 		{"configs-show", api(configsConfig, "configs", "show", "motd"), true},
@@ -147,6 +152,10 @@ func schemaCases(t *testing.T) []schemaCase {
 		// A conflicting plan with every optional field; its exit code is not 0.
 		{"assignments-plan", func(t *testing.T, format string) string {
 			return execute(t, nil, "", "--config", planConfig, "assignments", "plan", "--id", "p1", "-o", format).stdout
+		}, true},
+		// An apply with every optional field; its exit code is not 0.
+		{"assignments-apply", func(t *testing.T, format string) string {
+			return execute(t, nil, "", "--config", applyConfig, "assignments", "apply", applyPlanID, "--status", "-o", format).stdout
 		}, true},
 		{"schedules", api(schedulesConfig, "schedules"), true},
 		{"schedules-show", api(schedulesConfig, "schedules", "show", "nightly"), true},

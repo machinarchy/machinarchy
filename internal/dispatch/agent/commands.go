@@ -200,10 +200,18 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 		return nil // accepted: the target is already Running
 	}
 	// Before anything of the result is kept (ADR-079 §4).
-	if err := a.sanitizeResult(ctx, c, &result); err != nil {
+	task, err := a.sanitizeResult(ctx, c, &result)
+	if err != nil {
 		return err
 	}
 	state, stored, _ := targetOutcome(result)
+	// A configuration task that ran can still have failed items.
+	if task != nil && state == resource.TargetSucceeded {
+		state, stored.ErrorClass = resource.ConfigTaskOutcome(*task, stored.Output)
+		if stored.ErrorClass == resource.ErrorClassInvalidResult {
+			stored.Output = ""
+		}
+	}
 	facts, err := a.resultFacts(ctx, c, result)
 	if err != nil {
 		return err

@@ -71,6 +71,60 @@ func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan,
 	})
 }
 
+func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan, operations []*resource.Operation) error {
+	if plan == nil || plan.ID.Validate() != nil || plan.AssignmentID.Validate() != nil || len(operations) == 0 {
+		return fmt.Errorf("%w: invalid config apply", resource.ErrInvalidResource)
+	}
+	// Sealed before the transaction: SQLite has one writer.
+	sealed := make([]sealedOperation, len(operations))
+	hosts := 0
+	for i, operation := range operations {
+		if operation == nil || operation.WorkspaceID != plan.WorkspaceID {
+			return fmt.Errorf("%w: a plan's Operations are of its workspace", resource.ErrInvalidResource)
+		}
+		var err error
+		if sealed[i], err = s.sealOperation(ctx, operation); err != nil {
+			return err
+		}
+		hosts += len(operation.Spec.Targets)
+	}
+	return s.inTx(ctx, "config apply creation", func(tx *sql.Tx) error {
+		// Holds the assignment's row until commit, so that two requests cannot
+		// both find no apply running.
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
+			plan.WorkspaceID, string(plan.AssignmentID), plan.AssignmentVersion)
+		if err != nil {
+			return fmt.Errorf("lock config assignment: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		var running int
+		if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_plans p
+			JOIN config_apply_operations a ON a.plan_id=p.id JOIN operations o ON o.id=a.operation_id
+			WHERE p.workspace_id=? AND p.assignment_id=? AND o.state IN (?,?,?,?)`),
+			plan.WorkspaceID, string(plan.AssignmentID), string(resource.OperationPendingApproval), string(resource.OperationQueued),
+			string(resource.OperationRunning), string(resource.OperationCancelRequested)).Scan(&running); err != nil {
+			return fmt.Errorf("find running config applies: %w", err)
+		}
+		if running > 0 {
+			return resource.ErrConfigApplyInProgress
+		}
+		for i, operation := range operations {
+			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_apply_operations(operation_id,plan_id) VALUES(?,?)`),
+				string(operation.ID), string(plan.ID)); err != nil {
+				return fmt.Errorf("insert config apply Operation: %w", err)
+			}
+		}
+		return s.audit(ctx, tx, plan.WorkspaceID, domain.AuditConfigAssignmentApplied, domain.AuditTargetAssignment, string(plan.AssignmentID), map[string]string{
+			"plan_id": string(plan.ID), "revision": strconv.FormatUint(plan.Revision, 10),
+			"hosts": strconv.Itoa(hosts), "operations": strconv.Itoa(len(operations))})
+	})
+}
+
 func (s *Store) GetConfigPlan(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
 	return s.configPlan(ctx, `SELECT body FROM config_plans WHERE workspace_id=? AND id=?`, workspaceID, id)
 }
@@ -78,6 +132,34 @@ func (s *Store) GetConfigPlan(ctx context.Context, workspaceID int, id resource.
 func (s *Store) GetConfigPlanByOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {
 	return s.configPlan(ctx, `SELECT p.body FROM config_plans p JOIN config_plan_operations o ON o.plan_id=p.id
 		WHERE p.workspace_id=? AND o.operation_id=?`, workspaceID, operationID)
+}
+
+func (s *Store) GetConfigPlanByApplyOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {
+	return s.configPlan(ctx, `SELECT p.body FROM config_plans p JOIN config_apply_operations a ON a.plan_id=p.id
+		WHERE p.workspace_id=? AND a.operation_id=?`, workspaceID, operationID)
+}
+
+// ListConfigApplyOperations returns the Operations of the latest apply of a
+// plan; those of one apply were created at the same instant.
+func (s *Store) ListConfigApplyOperations(ctx context.Context, workspaceID int, planID resource.ID) ([]resource.ID, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT a.operation_id FROM config_apply_operations a
+		JOIN config_plans p ON p.id=a.plan_id JOIN operations o ON o.id=a.operation_id
+		WHERE p.workspace_id=? AND a.plan_id=? AND o.created_at=(SELECT MAX(latest.created_at) FROM config_apply_operations b
+			JOIN operations latest ON latest.id=b.operation_id WHERE b.plan_id=a.plan_id)
+		ORDER BY a.operation_id`), workspaceID, string(planID))
+	if err != nil {
+		return nil, fmt.Errorf("list config apply Operations: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []resource.ID
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("read config apply Operation: %w", err)
+		}
+		ids = append(ids, resource.ID(id))
+	}
+	return ids, rows.Err()
 }
 
 func (s *Store) configPlan(ctx context.Context, query string, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
