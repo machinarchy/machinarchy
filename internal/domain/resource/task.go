@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 
 	agentv1 "github.com/machinarchy/machinarchy-agent/protocol/agentv1"
@@ -23,8 +24,12 @@ const (
 	MaxTaskInputBytes         = 16 << 10
 	MaxTaskTimeoutSeconds     = 3600 // agentv1.MaxOperationTimeout
 	DefaultTaskTimeoutSeconds = 60
-	MaxRunConcurrency         = 20
-	maxTaskNameLength         = 64
+	// PackageApplyTimeoutSeconds is the default of a config.apply that carries
+	// a package item: an install often needs more than a minute (agent
+	// ADR-0011).
+	PackageApplyTimeoutSeconds = 900
+	MaxRunConcurrency          = 20
+	maxTaskNameLength          = 64
 	// maxExecInputBytes bounds the JSON of exec.run before it is decoded:
 	// JSON escaping makes it longer than the arguments it holds.
 	maxExecInputBytes = 8 * MaxOperationArgvBytes
@@ -245,6 +250,9 @@ func (t TaskSpec) Normalized() (TaskSpec, error) {
 	}
 	out := t
 	out.Input = append(json.RawMessage(nil), t.Input...)
+	if out.TimeoutSeconds == 0 && appliesPackage(t) {
+		out.TimeoutSeconds = PackageApplyTimeoutSeconds
+	}
 	if out.TimeoutSeconds == 0 {
 		out.TimeoutSeconds = definition.DefaultTimeoutSeconds
 	}
@@ -289,6 +297,16 @@ func decodeExecInput(raw json.RawMessage) (ExecRunInput, error) {
 		return ExecRunInput{}, invalid
 	}
 	return input, nil
+}
+
+// appliesPackage says t is a config.apply with a package item. An input that
+// does not decode is left for validation to refuse.
+func appliesPackage(t TaskSpec) bool {
+	if t.Name != agentv1.TaskConfigApply {
+		return false
+	}
+	input, err := configv1.DecodeTaskInput(t.Input, true)
+	return err == nil && slices.ContainsFunc(input.Items, func(item configv1.TaskItem) bool { return item.Type == configv1.TypePackage })
 }
 
 // validateConfigInput refuses what the executor would refuse as a whole, and
