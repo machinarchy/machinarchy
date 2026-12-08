@@ -44,7 +44,17 @@ Facts that shape the decision:
 - **A separate CM engine beside Operations.** Faster to start, but duplicates lifecycle, audit and approval logic, against ADR-033 and ADR-057.
 - **Wrap an existing tool (for example run Ansible or Salt under Machinarchy).** Reuses providers, but brings in a Python runtime and shell-based modules, breaks the no-shell rule, and makes Machinarchy a scheduler for someone else's semantics. Could be reconsidered as an integration later, not as the core.
 
+## First supported distributions
+
+Decided 2026-12-08 (owner), for stage E item types, each on Linux amd64 and arm64:
+
+- Debian 12 and 13
+- Ubuntu 24.04 LTS and 26.04 LTS
+- Rocky Linux 9
+
+This is the target list for the stage E test harness (E1), which is not built yet, so no item type is verified on these distributions. Rocky Linux results do not cover Red Hat Enterprise Linux.
+
 ## Open questions
 
-- Confirm the scale profile (D6) and the first supported distributions for stage E.
+- Confirm the scale profile (D6).
 - Confirm whether one broker engine is enough for production (D8).

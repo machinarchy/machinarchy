@@ -362,6 +362,9 @@ machinarchy assignments apply PLAN-ID --status             # read the latest app
 | `hosts[].items[].status` | `compliant`, `drifted`, `failed` or `not_run` |
 
 - Each host needs the [root executor service](../operator/execution.md) and lines in its allow list for the paths, such as `config.observe file /etc/myapp/`.
+- Items are `file` or `directory`; both name an absolute `path`, so one configuration cannot manage a path with two items. A `directory` item takes `path`, `state` (`present` or `absent`), `owner`, `group` and `mode` (defaults `root`, `root`, `0755`). It never creates parents or touches content, and removes only an empty directory.
+- `directory` items need allow-list lines of their own, such as `config.observe directory /srv/app` (a prefix ending in `/` does not cover the directory itself), and a root executor service of 0.8.0 or later; an older one fails the item.
+- Items are not ordered: a `file` item inside a directory that the same configuration creates fails with `precondition_failed` until the directory exists, so it takes a second plan and apply.
 - An item whose target another assignment also manages on that host is `not_run` with error `conflict`, names that assignment and is not sent to the host.
 - `changes`, error messages, fingerprints and `hash` also need `runs:execute`. File content never leaves the host.
 - A protected environment that the assignment has not confirmed refuses the plan. An approval list naming `config.observe` holds it until another owner approves.
