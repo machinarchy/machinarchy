@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-08 — CLI for config plans (Phase 50.5)
+
+- **Added:** `machinarchy assignments plan NAME` requests a plan, waits and shows per-Host, per-item results, changes and conflicts; `--id PLAN-ID` reads one again; `--wait-timeout`, `-o json|yaml`, `-q`. Server and Host strings are sanitized in the text output.
+- **Exit codes:** 0 observed (drift included), 7 conflicts, 8 some Hosts failed, 9 all failed, 10 waits for approval, 5 wait timeout, 1 expired. Unknown states and statuses never count as success.
+- **Limitations:** apply is not implemented; revisions with secret references still cannot be planned; there is no list of plans.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet lint build test` pass; `go test -race` on `internal/cli/...`, `docs/` and `internal/` passes. The command was tested against a fake server, with a contract test of the plan types; it was not run against a real server, and the e2e, PostgreSQL, HA and smoke targets were not run.
+
 ## 2026-12-08 — Plan a config assignment (Phase 50.1)
 
 - **Added:** `POST /api/v1/managed/config-assignments/{id}/plans` observes the matched Hosts with `config.observe`, and `GET /api/v1/managed/config-plans/{id}` returns per-Host, per-item results with a hash over them (ADR-076 §5, ADR-078 §3). Items another assignment also manages on a Host are reported as `conflict` and not sent. Reading changes, messages and the hash needs `runs:execute`.

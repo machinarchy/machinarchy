@@ -1,0 +1,86 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"time"
+)
+
+// ConfigPlan is what one plan of an assignment observed (ADR-078). For a caller
+// without runs:execute the server leaves out Hash, changes, messages and
+// fingerprints.
+type ConfigPlan struct {
+	ID                string           `json:"id" yaml:"id"`
+	AssignmentID      string           `json:"assignmentId" yaml:"assignmentId"`
+	AssignmentVersion uint64           `json:"assignmentVersion" yaml:"assignmentVersion"`
+	ConfigurationID   string           `json:"configurationId" yaml:"configurationId"`
+	Revision          uint64           `json:"revision" yaml:"revision"`
+	DocumentSHA256    string           `json:"documentSha256" yaml:"documentSha256"`
+	CreatedAt         time.Time        `json:"createdAt" yaml:"createdAt"`
+	CreatedBy         PlanActor        `json:"createdBy" yaml:"createdBy"`
+	State             string           `json:"state" yaml:"state"`
+	Hash              string           `json:"hash,omitempty" yaml:"hash,omitempty"`
+	Hosts             []ConfigPlanHost `json:"hosts" yaml:"hosts"`
+}
+
+// PlanActor is who requested a plan.
+type PlanActor struct {
+	UserID     int `json:"userId,omitempty" yaml:"userId,omitempty"`
+	APITokenID int `json:"apiTokenId,omitempty" yaml:"apiTokenId,omitempty"`
+}
+
+type ConfigPlanHost struct {
+	HostID      string           `json:"hostId" yaml:"hostId"`
+	Name        string           `json:"name" yaml:"name"`
+	OperationID string           `json:"operationId,omitempty" yaml:"operationId,omitempty"`
+	State       string           `json:"state" yaml:"state"`
+	ErrorClass  string           `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
+	Items       []ConfigPlanItem `json:"items" yaml:"items"`
+}
+
+type ConfigPlanItem struct {
+	ID          string               `json:"id" yaml:"id"`
+	Type        string               `json:"type" yaml:"type"`
+	Status      string               `json:"status" yaml:"status"`
+	Error       *ConfigItemError     `json:"error,omitempty" yaml:"error,omitempty"`
+	Changes     []ConfigItemChange   `json:"changes,omitempty" yaml:"changes,omitempty"`
+	Truncated   bool                 `json:"truncated,omitempty" yaml:"truncated,omitempty"`
+	Conflicts   []ConfigPlanConflict `json:"conflicts,omitempty" yaml:"conflicts,omitempty"`
+	Fingerprint string               `json:"fingerprint,omitempty" yaml:"fingerprint,omitempty"`
+}
+
+type ConfigItemError struct {
+	Class   string `json:"class" yaml:"class"`
+	Message string `json:"message,omitempty" yaml:"message,omitempty"`
+}
+
+type ConfigItemChange struct {
+	Property string `json:"property" yaml:"property"`
+	From     string `json:"from,omitempty" yaml:"from,omitempty"`
+	To       string `json:"to,omitempty" yaml:"to,omitempty"`
+}
+
+// ConfigPlanConflict names another assignment that manages the same target.
+type ConfigPlanConflict struct {
+	ItemID         string `json:"itemId" yaml:"itemId"`
+	AssignmentID   string `json:"assignmentId" yaml:"assignmentId"`
+	AssignmentName string `json:"assignmentName" yaml:"assignmentName"`
+	OtherItemID    string `json:"otherItemId" yaml:"otherItemId"`
+}
+
+// PlanConfigAssignment starts a plan; it changes no host.
+func (c *HTTPClient) PlanConfigAssignment(ctx context.Context, assignment string) (*ConfigPlan, error) {
+	var plan ConfigPlan
+	if err := c.request(ctx, http.MethodPost, managedPath("config-assignments", assignment, "plans"), nil, &plan); err != nil {
+		return nil, err
+	}
+	return &plan, nil
+}
+
+func (c *HTTPClient) GetConfigPlan(ctx context.Context, id string) (*ConfigPlan, error) {
+	var plan ConfigPlan
+	if err := c.get(ctx, managedPath("config-plans", id), &plan); err != nil {
+		return nil, err
+	}
+	return &plan, nil
+}

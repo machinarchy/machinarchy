@@ -68,7 +68,7 @@ Why:   the saved session expired at 2026-11-26 09:14.
 Next:  machinarchy login
 ```
 
-Exit codes: `0` ok, `1` unexpected, `2` usage, `3` authentication or permission, `4` server or network, `5` local wait deadline elapsed while work continues (detached follow with `--wait-timeout`), `6` not found, `7` conflict or precondition, `8` run finished with some hosts failed, `9` run finished with every host failed, `130` interrupted. Codes 0-7 and 130 keep their current meaning (`docs/user/commands.md`).
+Exit codes: `0` ok, `1` unexpected, `2` usage, `3` authentication or permission, `4` server or network, `5` local wait deadline elapsed while work continues (detached follow with `--wait-timeout`), `6` not found, `7` conflict or precondition, `8` run finished with some hosts failed, `9` run finished with every host failed, `130` interrupted. Codes 0-7 and 130 keep their current meaning (`docs/user/commands.md`). `assignments plan` (ADR-078) uses the same codes: 5, 8, 9, 10 as for a run, 7 for items in conflict with another assignment, 1 for expired results.
 
 ### 2.4 Target grammar for `--on`
 

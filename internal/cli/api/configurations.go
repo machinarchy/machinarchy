@@ -30,6 +30,11 @@ type ConfigurationClient interface {
 	CreateConfigAssignment(ctx context.Context, name string, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
 	UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
 	DeleteConfigAssignment(ctx context.Context, id string, version uint64) error
+
+	// PlanConfigAssignment and GetConfigPlan observe hosts and read what was
+	// found (ADR-078).
+	PlanConfigAssignment(ctx context.Context, assignment string) (*ConfigPlan, error)
+	GetConfigPlan(ctx context.Context, id string) (*ConfigPlan, error)
 }
 
 var _ ConfigurationClient = (*HTTPClient)(nil)

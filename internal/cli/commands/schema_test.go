@@ -134,6 +134,9 @@ func schemaCases(t *testing.T) []schemaCase {
 	schedulesConfig := writeConfig(t, schedulesServer(t).URL, "tok")
 
 	configsConfig := writeConfig(t, configsServer(t).URL, "tok")
+	planConfig := writeConfig(t, planServer(t, "", "", planJSON("complete", `,"hash":"sha256:cc"`,
+		planHostJSON("web-01", "failed", `,"errorClass":"timed_out"`),
+		planHostJSON("web-02", "observed", "", driftedItem, conflictItem, failedItem, compliantItem))).URL, "tok")
 
 	return []schemaCase{
 		{"configs", api(configsConfig, "configs"), true},
@@ -141,6 +144,10 @@ func schemaCases(t *testing.T) []schemaCase {
 		{"configs-revisions", api(configsConfig, "configs", "revisions", "motd"), true},
 		{"assignments", api(configsConfig, "assignments"), true},
 		{"assignments-show", api(configsConfig, "assignments", "show", "keys"), true},
+		// A conflicting plan with every optional field; its exit code is not 0.
+		{"assignments-plan", func(t *testing.T, format string) string {
+			return execute(t, nil, "", "--config", planConfig, "assignments", "plan", "--id", "p1", "-o", format).stdout
+		}, true},
 		{"schedules", api(schedulesConfig, "schedules"), true},
 		{"schedules-show", api(schedulesConfig, "schedules", "show", "nightly"), true},
 		{"members", func(t *testing.T, format string) string {
