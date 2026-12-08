@@ -32,7 +32,8 @@ Code layout: `internal/domain` (entities, rules), `internal/service` (use
 cases), `internal/store/{accounts,resources,management,agents}` (one SQL
 implementation per area for both dialects), `internal/controlmanager`,
 `internal/dispatch`, `internal/agentgateway`, `internal/transport/http`.
-Every folder is listed in the [code map](internal/README.md).
+Every folder is listed in the [code map](internal/README.md), and the
+[walkthroughs](docs/flows/README.md) follow a request through the code.
 More in [docs/architecture.md](docs/architecture.md) and the
 [ADRs](docs/adr/README.md).
 

@@ -11,7 +11,8 @@ Read [the architecture notes](docs/architecture.md) and inspect the existing int
 3. Keep API annotations beside the handlers and regenerate the checked-in contract with `make api-docs` when API behavior changes.
 4. Format Go code with `gofmt` and run the relevant checks below.
 5. Document configuration changes in `.env.example` and the README or operations guide.
-6. Update [`ChangeLogAI.md`](ChangeLogAI.md) in the same change for every modification, feature, fix, or documentation/configuration update. Record only checks that were actually run and distinguish implemented work from planned work.
+6. If you move, rename or change the behaviour of a step named in a [walkthrough](docs/flows/README.md), update that page in the same change: whoever changes the step owns its description.
+7. Update [`ChangeLogAI.md`](ChangeLogAI.md) in the same change for every modification, feature, fix, or documentation/configuration update. Record only checks that were actually run and distinguish implemented work from planned work.
 
 ## Signed commits
 

@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — Walkthroughs of a command run and an agent capability run (Phase 63.3)
+
+- **Added:** `docs/flows/`: an index and two step-by-step walkthroughs, each step naming a file and function with what happens and what can fail, and a diagram per flow; linked from `README.md` and `internal/README.md`. `CONTRIBUTING.md` says that changing a named step includes updating its page.
+- **Limitations:** written from reading the code, not from tracing a live run; nothing checks the pages automatically. Configuration plan and apply are not covered (not built yet).
+- **Checks run:** a one-off script confirmed that relative links resolve and that each function named as a step exists in the linked file. No code change, so no Go tests were run.
+
 ## 2026-12-08 — Glossary (Phase 63.2)
 
 - **Added:** `docs/glossary.md`: one plain sentence per term, what each is not to be confused with, and a link to the code; linked from `internal/README.md`.
