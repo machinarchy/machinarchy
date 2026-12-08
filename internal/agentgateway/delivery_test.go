@@ -50,6 +50,8 @@ type installation struct {
 	agents  int
 	// task is what request dispatches; service.status when unset.
 	task *resource.TaskSpec
+	// secrets is the gateways' CommandSecrets; nil delivers none.
+	secrets agentgateway.CommandSecrets
 }
 
 type replica struct {
@@ -150,7 +152,7 @@ func (i *installation) newGateway(o options) (*replica, delivery.Delivery) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gateway, err := agentgateway.New(stores.Agents, agentgateway.Config{Delivery: engine, Commands: rows,
+	gateway, err := agentgateway.New(stores.Agents, agentgateway.Config{Delivery: engine, Commands: rows, Secrets: i.secrets,
 		Signer: seedKey(1), EnrollmentToken: contractToken, LeaseTTL: time.Minute, Heartbeat: 5 * time.Second,
 		Logger: quiet, Registerer: prometheus.NewRegistry()})
 	if err != nil {

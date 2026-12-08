@@ -1,9 +1,12 @@
 package e2e
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -11,7 +14,9 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
 )
 
@@ -111,6 +116,32 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		h.sh(t, "install -d -m 0755 /etc/myapp; printf '%s\n' 'config.observe file /etc/myapp/' 'config.apply file /etc/myapp/' >>/etc/machinarchy/executor/allow")
 	}
 
+	testConfigPlan(t, client, sshID, agentID, hosts...)
+	testSecretPlan(t, client, sshID, agentID, hosts...)
+	audited, err := stores.Audit.ListAuditEvents(ctx, 1, domain.AuditFilter{Action: domain.AuditSecretResolved})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// SSH reads once; an agent Host at the send, the request and the result.
+	resolved := map[string]int{}
+	for _, event := range audited {
+		resolved[event.Details["host_id"]]++
+	}
+	if resolved[sshID] != 1 || resolved[agentID] < 3 || len(resolved) != 2 {
+		t.Fatalf("secret resolutions = %v", resolved)
+	}
+	if path := value("MACHINARCHY_DATABASE_PATH"); path != "" {
+		for _, name := range []string{path, path + "-wal"} {
+			data, err := os.ReadFile(name)
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if bytes.Contains(data, []byte(secretPlanValue)) || bytes.Contains(data, []byte(base64.StdEncoding.EncodeToString([]byte(secretPlanValue)))) {
+				t.Fatalf("%s holds the secret value", name)
+			}
+		}
+	}
+
 	planned := run(agentv1.TaskConfigObserve, items)
 	require(planned, configv1.StatusDrifted)
 	for _, h := range hosts {
@@ -128,4 +159,99 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 	}
 	require(run(agentv1.TaskConfigApply, apply), configv1.StatusUnchanged)
 	require(run(agentv1.TaskConfigObserve, items), configv1.StatusCompliant)
+}
+
+// testConfigPlan plans an assignment through the API and requires the same
+// per-item results of both hosts, with nothing written to either (ADR-078 §1).
+func testConfigPlan(t *testing.T, client *api, sshID, agentID string, hosts ...rootExecutorHost) {
+	t.Helper()
+	var configuration, assignment struct{ ID string }
+	call := func(method, path string, body any, want int, out any) {
+		t.Helper()
+		if got := client.do(t, method, "/api/v1/managed/"+path, body, out); got != want {
+			t.Fatalf("%s %s: status %d, want %d", method, path, got, want)
+		}
+	}
+	call("POST", "configurations", map[string]any{"name": "e2e-plan", "document": "apiVersion: " + configv1.APIVersion +
+		"\nitems:\n  - id: app\n    type: file\n    spec:\n      path: /etc/myapp/planned.conf\n      content: " + configContent + "\n"}, 201, &configuration)
+	call("POST", "config-assignments", map[string]any{"name": "e2e-plan", "configurationId": configuration.ID,
+		"revision": 1, "targets": map[string]any{"include": []string{sshID, agentID}}, "maxTargets": 2}, 201, &assignment)
+	var plan service.ConfigPlanView
+	call("POST", "config-assignments/"+assignment.ID+"/plans", nil, 201, &plan)
+	for deadline := time.Now().Add(time.Minute); plan.State == service.ConfigPlanPending; time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("plan stayed pending: %+v", plan)
+		}
+		call("GET", "config-plans/"+string(plan.ID), nil, 200, &plan)
+	}
+	if plan.State != service.ConfigPlanComplete || plan.Hash == "" || len(plan.Hosts) != 2 {
+		t.Fatalf("plan = %+v", plan)
+	}
+	for _, host := range plan.Hosts {
+		if host.State != service.ConfigHostObserved || len(host.Items) != 1 || host.Items[0].Status != configv1.StatusDrifted {
+			t.Fatalf("planned host = %+v", host)
+		}
+	}
+	for _, h := range hosts {
+		h.sh(t, "test ! -e /etc/myapp/planned.conf")
+	}
+}
+
+const secretPlanValue = "e2e-secret-value-never-shown"
+
+// testSecretPlan plans a secret-backed file on both Hosts. Each finds the file
+// that already holds the value compliant, which it can only when the value
+// reached the Host and matched its binding (ADR-079 §3).
+func testSecretPlan(t *testing.T, client *api, sshID, agentID string, hosts ...rootExecutorHost) {
+	t.Helper()
+	const value = secretPlanValue
+	var secret, configuration, assignment struct{ ID string }
+	call := func(method, path string, body any, want int, out any) {
+		t.Helper()
+		if got := client.do(t, method, "/api/v1/"+path, body, out); got != want {
+			t.Fatalf("%s %s: status %d, want %d", method, path, got, want)
+		}
+	}
+	call("POST", "secrets", map[string]any{"name": "e2e-item", "purpose": "configuration-item", "value": value}, 201, &secret)
+	call("POST", "managed/configurations", map[string]any{"name": "e2e-secret", "document": "apiVersion: " + configv1.APIVersion +
+		"\nitems:\n  - id: key\n    type: file\n    spec:\n      path: /etc/myapp/secret.key\n      mode: \"0600\"\n      contentFrom:\n        secret: {id: " +
+		secret.ID + ", version: 1}\n"}, 201, &configuration)
+	targets := map[string]any{"include": []string{sshID, agentID}}
+	var preview struct{ TargetsHash string }
+	call("POST", "managed/operations/preview", map[string]any{"targets": targets}, 200, &preview)
+	call("POST", "managed/config-assignments", map[string]any{"name": "e2e-secret", "configurationId": configuration.ID,
+		"revision": 1, "targets": targets, "maxTargets": 2, "expectTargetsHash": preview.TargetsHash}, 201, &assignment)
+
+	for _, h := range hosts {
+		h.sh(t, "umask 077; printf '%s' '"+value+"' >/etc/myapp/secret.key")
+	}
+	var plan service.ConfigPlanView
+	call("POST", "managed/config-assignments/"+assignment.ID+"/plans", nil, 201, &plan)
+	for deadline := time.Now().Add(time.Minute); plan.State == service.ConfigPlanPending; time.Sleep(200 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("plan stayed pending: %+v", plan)
+		}
+		call("GET", "managed/config-plans/"+string(plan.ID), nil, 200, &plan)
+	}
+	if plan.State != service.ConfigPlanComplete || len(plan.Hosts) != 2 {
+		t.Fatalf("secret plan = %+v", plan)
+	}
+	shownParts := []any{plan}
+	for _, host := range plan.Hosts {
+		if len(host.Items) != 1 || host.Items[0].Status != configv1.StatusCompliant {
+			t.Fatalf("secret plan host = %+v", host)
+		}
+		var operation json.RawMessage
+		call("GET", "managed/operations/"+string(host.OperationID), nil, 200, &operation)
+		shownParts = append(shownParts, operation)
+	}
+	shown, err := json.Marshal(shownParts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, form := range []string{value, base64.StdEncoding.EncodeToString([]byte(value)), `"salt"`} {
+		if strings.Contains(string(shown), form) {
+			t.Fatalf("the controller shows %q: %s", form, shown)
+		}
+	}
 }

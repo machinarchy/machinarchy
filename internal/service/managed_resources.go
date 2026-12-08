@@ -526,7 +526,7 @@ func (s *ManagedResourceService) GetOperation(ctx context.Context, principal dom
 	if !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return redactOperation(op), nil
 	}
-	return op, nil
+	return withoutPlanKey(op), nil
 }
 
 // redactOperation removes the task input and captured output, which can
@@ -574,7 +574,7 @@ func (s *ManagedResourceService) ExportOperation(ctx context.Context, principal 
 	if err := recorder.RecordOperationExport(ctx, principal.WorkspaceID, op.ID, len(op.Status.Targets)); err != nil {
 		return nil, fmt.Errorf("record Operation export: %w", err)
 	}
-	return &resource.OperationExport{ExportedAt: time.Now().UTC(), Operation: op}, nil
+	return &resource.OperationExport{ExportedAt: time.Now().UTC(), Operation: withoutPlanKey(op)}, nil
 }
 
 // TargetOutput returns one output stream of one Operation target: live
@@ -701,14 +701,14 @@ func (s *ManagedResourceService) CancelOperation(ctx context.Context, principal 
 			return nil, err
 		}
 		if op.Status.CancelAsked {
-			return op, nil
+			return withoutPlanKey(op), nil
 		}
 		expected := op.Revision
 		if err = op.RequestCancel(time.Now().UTC()); err != nil {
 			return nil, err
 		}
 		if err = s.operations.UpdateOperation(ctx, op, expected); err == nil {
-			return op, nil
+			return withoutPlanKey(op), nil
 		}
 		if !errors.Is(err, resource.ErrConflict) {
 			return nil, err
@@ -766,7 +766,11 @@ func (s *ManagedResourceService) decideApproval(ctx context.Context, principal d
 	if err = approvals.DecideOperationApproval(ctx, op, expected); err != nil {
 		return nil, err
 	}
-	return s.operations.GetOperation(ctx, principal.WorkspaceID, id)
+	decided, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	return withoutPlanKey(decided), nil
 }
 
 // TrustHostKeys pins SSH host key fingerprints for a Host (AUDIT/10b §2).

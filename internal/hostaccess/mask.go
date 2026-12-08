@@ -14,10 +14,24 @@ const (
 	minMaskedLine = 16
 )
 
+// NewValuesMasker builds a masker of the forms of ADR-072 §2 for several
+// values, such as the secrets sent with a task (ADR-079 §4).
+func NewValuesMasker(values [][]byte) *resource.OutputMasker {
+	var forms [][]byte
+	for _, value := range values {
+		forms = append(forms, maskedForms(value)...)
+	}
+	return resource.NewOutputMasker(forms)
+}
+
 // newOutputMasker builds the forms ADR-072 §2 matches: the credential, its
 // base64 encodings and, for a multi-line value such as a private key, each of
 // its longer lines.
 func newOutputMasker(credential []byte) *resource.OutputMasker {
+	return resource.NewOutputMasker(maskedForms(credential))
+}
+
+func maskedForms(credential []byte) [][]byte {
 	var forms [][]byte
 	add := func(form []byte) {
 		if len(form) < minMaskedForm {
@@ -45,5 +59,5 @@ func newOutputMasker(credential []byte) *resource.OutputMasker {
 			}
 		}
 	}
-	return resource.NewOutputMasker(forms)
+	return forms
 }

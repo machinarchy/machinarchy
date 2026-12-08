@@ -312,7 +312,7 @@ machinarchy schedules delete check                         # past runs stay
 
 ## Configurations and assignments
 
-A configuration is a named list of immutable revisions of a desired state document ([ADR-076](../adr/ADR-076-configurations-items-and-assignments.md), [ADR-077](../adr/ADR-077-yaml-configuration-with-versioned-schema.md)). An assignment pins one revision to hosts. This release only stores them: nothing observes or changes a host.
+A configuration is a named list of immutable revisions of a desired state document ([ADR-076](../adr/ADR-076-configurations-items-and-assignments.md), [ADR-077](../adr/ADR-077-yaml-configuration-with-versioned-schema.md)). An assignment pins one revision to hosts. Nothing changes a host from them. A [plan](#planning-an-assignment) observes the hosts and shows how they differ.
 
 ```sh
 machinarchy configs                                        # NAME REVISION CREATED (-q: names)
@@ -327,6 +327,8 @@ machinarchy assignments show web-motd
 machinarchy assignments update web-motd --revision 2       # what you do not name stays
 machinarchy assignments update web-motd --accept           # owner: accept changed hosts again
 machinarchy assignments delete web-motd
+machinarchy assignments plan web-motd                      # observe the hosts; changes none
+machinarchy assignments plan --id PLAN-ID                  # read it again
 ```
 
 **Hosts.** `--on`, `--except` and `--group` work as in `run`. The rule is stored, with the active env as part of it, and `--max-targets` (1 to 200) is required: a larger match is refused, never cut short. `create` and `update` show the hosts and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`); if the hosts change meanwhile, nothing is saved. The only mode is `detect`.
@@ -334,6 +336,36 @@ machinarchy assignments delete web-motd
 **Secret content.** Create the secret with `machinarchy secret create NAME --value-stdin --purpose configuration-item` and refer to it from the document. Publishing such a document, and writing an assignment that pins or replaces one, sends the owner's login session, never an API token; `assignments` then accepts the exact hosts shown. When a host's connector, endpoint, trust or agent changes, `assignments show` lists it under `Re-accept`.
 
 **Permissions.** Reading configurations needs `inventory:read` (assignments also `operations:read`); publishing needs `inventory:write`; writing an assignment also `runs:execute`.
+
+### Planning an assignment
+
+`machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`.
+
+| Exit code | The plan |
+| ---: | --- |
+| 0 | Every item was observed; drifted items are not a failure |
+| 1 | Expired: results were cleared, request a new one |
+| 5 | Still pending after `--wait-timeout` |
+| 7 | Items in conflict with another assignment, nothing failed (also: another plan of the assignment is still running) |
+| 8 | Some hosts failed, or have a failed or not-run item |
+| 9 | Every host did |
+| 10 | Waits for approval; the command names the runs to approve |
+
+
+| Field | Meaning |
+|---|---|
+| `state` | `pending`, `complete`, or `expired` once output retention has cleared a result |
+| `hash` | Digest of the whole result, set on a complete plan; apply is not implemented yet |
+| `hosts[].state` | `pending`, `observed`, or `failed` with `errorClass` (for example `task_not_allowed_on_host`) |
+| `hosts[].items[].status` | `compliant`, `drifted`, `failed` or `not_run` |
+
+- Each host needs the [root executor service](../operator/execution.md) and lines in its allow list for the paths, such as `config.observe file /etc/myapp/`.
+- An item whose target another assignment also manages on that host is `not_run` with error `conflict`, names that assignment and is not sent to the host.
+- `changes`, error messages, fingerprints and `hash` also need `runs:execute`. File content never leaves the host.
+- A protected environment that the assignment has not confirmed refuses the plan. An approval list naming `config.observe` holds it until another owner approves.
+- One plan per assignment runs at a time. Deleting an assignment deletes its plans; the Operations stay.
+- For a revision with secret references, a matched host that no owner accepted, or that changed since, is `failed` with `acceptance_required` and is sent nothing: replace the assignment to accept it. The root executor service on the host, and the agent on an agent host, must be 0.7.0 or later. An agent host also needs TLS to the gateway: see [secret values](../operator/agents.md#secret-values-for-configuration-tasks).
+- Secret-backed items show that something differs, never the content, and carry no error message.
 
 ## `version`
 
@@ -392,12 +424,12 @@ Next:  <the exact command or action>
 | 2 | Usage error: unknown command or flag, invalid argument, bad value, unusable config file, missing confirmation, or input the API rejected as invalid (HTTP 400, 422) |
 | 3 | Authentication or authorization failure (HTTP 401, 403) |
 | 4 | API server, network, or timeout failure (HTTP 5xx, 408, 429, connection refused, request timeout, response that is not Machinarchy API JSON) |
-| 5 | A local wait deadline (`run --wait-timeout`) elapsed while the work it was watching is still running. |
+| 5 | A local wait deadline (`--wait-timeout` of `run` or `assignments plan`) elapsed while the work it was watching is still running. |
 | 6 | Not found (HTTP 404, or a named host or environment that does not exist) |
-| 7 | Conflict or failed precondition (HTTP 409, 412), for example a stale `--expected-revision` |
-| 8 | A run finished with some hosts failed (`run`; also `--fail-on-drift`). |
-| 9 | A run finished with every host failed (`run`). |
-| 10 | A run was accepted but waits for an owner's approval and has not started (`run`; ADR-066) |
+| 7 | Conflict or failed precondition (HTTP 409, 412), for example a stale `--expected-revision`; a plan with conflicting items |
+| 8 | A run finished with some hosts failed (`run`; also `--fail-on-drift`), or a plan with some hosts failed. |
+| 9 | A run finished with every host failed (`run`), or a plan with every host failed. |
+| 10 | A run was accepted but waits for an owner's approval and has not started (`run`, `assignments plan`; ADR-066) |
 | 130 | Interrupted (Ctrl-C or SIGTERM) |
 
 Ctrl-C now exits 130; it previously exited 0. Interrupting a command stops only the local process: it does not cancel work already accepted by the server.

@@ -1,6 +1,7 @@
 package dispatch_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -20,6 +21,7 @@ import (
 type answeringExecutor struct {
 	mu       sync.Mutex
 	requests []agentv1.ExecRequest
+	lines    [][]byte
 	reply    agentv1.ExecReply
 	err      error
 }
@@ -34,6 +36,15 @@ func (a *answeringExecutor) Exec(_ context.Context, _ *resource.Host, _ *resourc
 	defer a.mu.Unlock()
 	a.requests = append(a.requests, request)
 	return a.reply, a.err
+}
+
+func (a *answeringExecutor) ExecSecrets(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string,
+	request agentv1.ExecRequest, secrets []byte) (agentv1.ExecReply, error) {
+	a.mu.Lock()
+	// The dispatcher wipes what it passed.
+	a.lines = append(a.lines, bytes.Clone(secrets))
+	a.mu.Unlock()
+	return a.Exec(ctx, host, profile, operationID, request)
 }
 
 func (e *capabilityEnv) submitProbe(profile resource.ID, revision uint64, input string, host *resource.Host) resource.ID {

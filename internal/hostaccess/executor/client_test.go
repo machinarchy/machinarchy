@@ -107,6 +107,46 @@ func TestExecSendsASignedRequestOnStandardInput(t *testing.T) {
 	}
 }
 
+// Secret values follow the signed request on standard input, never on the
+// command line, and only for a privileged task (ADR-079 §3).
+func TestExecSecretsSendsValuesApartFromTheRequest(t *testing.T) {
+	e := newEnv(t, "Linux/x86_64")
+	runner := &recorder{output: "login banner\n"}
+	loaded, err := executor.LoadPinned(release(t, "0.3.0", fakeBuild("0.3.0", "")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := executor.NewInstaller(loaded, runner, e.records, executortest.Signer(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := []byte(`{"values":[{"id":"x","version":1,"value":"c2VjcmV0"}]}`)
+	request := agentv1.ExecRequest{OperationID: "op-1", TargetID: "target-1", Attempt: 1, Action: agentv1.ExecActionLaunch, Privileged: true,
+		Launch: &agentv1.ExecLaunch{Task: agentv1.TaskConfigObserve, Input: json.RawMessage(`{}`), TimeoutSeconds: 60}}
+	if _, err := client.ExecSecrets(context.Background(), e.host, e.profile, "op-1", request, line); !errors.Is(err, executor.ErrNoReply) {
+		t.Fatalf("send = %v", err)
+	}
+	// The dispatcher's copy is untouched; the sent one was wiped after use.
+	if strings.Contains(runner.command, "c2VjcmV0") || !strings.Contains(string(line), "c2VjcmV0") {
+		t.Fatalf("command %q, line %q", runner.command, line)
+	}
+	head, values := agentv1.CutExecSecrets(runner.input)
+	if string(values) != string(line) {
+		t.Fatalf("values = %q", values)
+	}
+	if _, _, err := agentv1.SplitExecInput(head); err != nil {
+		t.Fatal(err)
+	}
+
+	calls := runner.calls
+	request.Privileged = false
+	request.Launch.Task = agentv1.TaskExecRun
+	request.Launch.Input = json.RawMessage(`{"argv":["true"]}`)
+	if _, err := client.ExecSecrets(context.Background(), e.host, e.profile, "op-1", request, line); err == nil || runner.calls != calls {
+		t.Fatalf("unprivileged = %v after %d sessions", err, runner.calls)
+	}
+}
+
 // The pinned checksum is checked before every start: a changed file is
 // replaced, never run.
 func TestExecNeverStartsAChangedBuild(t *testing.T) {

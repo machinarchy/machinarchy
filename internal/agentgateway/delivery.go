@@ -149,7 +149,19 @@ func (g *Gateway) prepare(ctx context.Context, agentID, id string) (resource.Age
 		if task.IsCommand() {
 			return row, nil, errNotSendable
 		}
-		command.Capability, command.Input, command.TimeoutMillis = task.Name, task.Input, int64(task.TimeoutSeconds)*1000
+		input := task.Input
+		if g.cfg.Secrets != nil {
+			// The signed input binds the values the agent will ask for.
+			bound, send, err := g.cfg.Secrets.Input(ctx, op, row.HostID)
+			if err != nil {
+				return row, nil, fmt.Errorf("bind the command's secrets: %w", err)
+			}
+			if !send {
+				return row, nil, errNotSendable
+			}
+			input = bound
+		}
+		command.Capability, command.Input, command.TimeoutMillis = task.Name, input, int64(task.TimeoutSeconds)*1000
 		// The task table alone decides; the agent only forwards a privileged
 		// command to the Host's root executor service (ADR-075 §4).
 		if task.Privileged() {

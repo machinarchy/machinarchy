@@ -36,6 +36,14 @@ const requestLifetime = 5 * time.Minute
 // fields; Exec sets the rest.
 func (i *Installer) Exec(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string,
 	request agentv1.ExecRequest) (agentv1.ExecReply, error) {
+	return i.ExecSecrets(ctx, host, profile, operationID, request, nil)
+}
+
+// ExecSecrets is Exec for a privileged configuration task: secrets, the line
+// of values its input binds, follows the request on standard input (ADR-079
+// §3). nil sends none.
+func (i *Installer) ExecSecrets(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string,
+	request agentv1.ExecRequest, secrets []byte) (agentv1.ExecReply, error) {
 	var reply agentv1.ExecReply
 	root, err := stateRoot(profile)
 	if err != nil {
@@ -63,6 +71,15 @@ func (i *Installer) Exec(ctx context.Context, host *resource.Host, profile *reso
 	input, err := agentv1.SealExec(signer, &request)
 	if err != nil {
 		return reply, fmt.Errorf("%w: %w", domain.ErrInvalidInput, err)
+	}
+	if secrets != nil {
+		if !request.Privileged {
+			return reply, fmt.Errorf("%w: secret values go to privileged tasks only", domain.ErrInvalidInput)
+		}
+		if input, err = agentv1.AppendExecSecrets(input, secrets); err != nil {
+			return reply, fmt.Errorf("%w: %w", domain.ErrInvalidInput, err)
+		}
+		defer clear(input)
 	}
 	amd64, arm64 := i.release.builds["amd64"], i.release.builds["arm64"]
 	command := quote("sh", "-c", startScript, "machinarchy-executor", root, i.release.Version, amd64.sum, arm64.sum, hostID)

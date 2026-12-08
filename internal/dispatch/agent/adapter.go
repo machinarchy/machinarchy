@@ -18,6 +18,9 @@ type Dependencies struct {
 	Sink      *core.Sink
 	Transport Transport
 	Bindings  Bindings
+	// Secrets guards the secrets of configuration tasks; without it such a
+	// task is not sent and no output of one is kept.
+	Secrets *CommandSecrets
 	// ResultGrace is added to a command's lifetime and timeout before a
 	// target without a result becomes Lost (default 2 minutes).
 	ResultGrace time.Duration

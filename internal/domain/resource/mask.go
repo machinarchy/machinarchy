@@ -38,6 +38,10 @@ func NewOutputMasker(forms [][]byte) *OutputMasker {
 	return m
 }
 
+// WithholdingMasker is for output whose secrets are not known: nothing of its
+// free text may be kept.
+func WithholdingMasker() *OutputMasker { return &OutputMasker{withhold: true} }
+
 // Edge is L-1, where L is the longest form: how far a match can reach past
 // a cut in the output.
 func (m *OutputMasker) Edge() int { return m.edge }

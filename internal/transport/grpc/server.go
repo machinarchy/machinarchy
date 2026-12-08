@@ -8,6 +8,8 @@
 //	Register   unary   signed registration (single-use enrolment token)
 //	Renew      unary   signed lease renewal
 //	SendResult unary   signed result, requires a live lease
+//	Secrets    unary   signed request for the secret values of one command;
+//	                   needs a live lease and the client certificate
 //	Commands   stream  the agent opens it with a signed, lease-bound request
 //	                   and then receives signed commands, acknowledging each
 //
@@ -257,6 +259,23 @@ func (s *Server) sendResult(ctx context.Context, in *frame) (*frame, error) {
 		return nil, errUnauthorized
 	default:
 		return nil, status.Error(codes.Unavailable, "result could not be stored")
+	}
+}
+
+func (s *Server) secrets(ctx context.Context, in *frame) (*frame, error) {
+	if err := s.allowCall(ctx); err != nil {
+		return nil, err
+	}
+	out, err := s.cfg.Gateway.Secrets(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiter("secrets:" + agentID).Allow() })
+	switch {
+	case err == nil:
+		return reply(out)
+	case errors.Is(err, agentgateway.ErrRateLimited):
+		return nil, status.Error(codes.ResourceExhausted, "too many requests")
+	case errors.Is(err, agentgateway.ErrNotAuthorized):
+		return nil, errUnauthorized
+	default:
+		return nil, status.Error(codes.Unavailable, "secret values are not available")
 	}
 }
 

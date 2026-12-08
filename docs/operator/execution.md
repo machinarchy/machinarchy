@@ -139,7 +139,9 @@ it to `/run/machinarchy/executor.sock` and never runs it itself. Which tasks are
 privileged is fixed by task name. The one you can submit is `executor.probe`,
 which writes the command ID to `/var/lib/machinarchy-executor/probe` as root and
 returns the service's version. `config.observe` and `config.apply` are also
-privileged, but only the controller may create them, and nothing does yet; they
+privileged, but only the controller may create them: a requested
+[plan](../user/commands.md#planning-an-assignment) creates `config.observe`, and
+nothing creates `config.apply` yet. They
 need agent 0.6.0 and a root executor of that version. Use the probe to check an
 installation:
 

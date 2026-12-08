@@ -259,6 +259,66 @@ func TestConfigurationSecretReferences(t *testing.T) {
 	})
 }
 
+// An accepted agent Host is planned, and its secrets are allowed only while its
+// agent binding is the accepted one.
+func TestConfigPlanSecretsOnAgentHosts(t *testing.T) {
+	ctx := context.Background()
+	f := newManagedFixture(t)
+	s := f.service
+	profile, err := s.CreateAccessProfile(ctx, f.owner, "agents", "", resource.AccessProfileSpec{Connector: resource.ConnectorAgent, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := &boundAgent{agent: &resource.Agent{ID: "agent-1", BindingEpoch: 1}}
+	s.agentBindings = bound
+	if _, err := s.CreateHost(ctx, f.owner, "web", nil, resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: profile.ID}); err != nil {
+		t.Fatal(err)
+	}
+	item, err := f.secrets.Create(ctx, f.owner, secrets.Input{Name: "app-key", Purpose: secrets.PurposeConfigurationItem, Value: "value"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := s.PreviewTargets(ctx, f.owner, domain.TargetRule{All: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateConfigAssignment(ctx, f.owner, "keys", detect(keys.ID, 1, 1), preview.TargetsHash); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := s.PlanConfigAssignment(ctx, f.owner, "keys")
+	if err != nil || len(plan.Hosts) != 1 || plan.Hosts[0].OperationID == "" {
+		t.Fatalf("agent secret plan = %+v, %v", plan, err)
+	}
+	op, err := f.stores.Operations.GetOperation(ctx, f.owner.WorkspaceID, plan.Hosts[0].OperationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorizer, err := secrets.NewItemAuthorizer(itemBindings{f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := op.Spec.Targets[0]
+	request := secrets.ResolutionRequest{WorkloadID: secrets.WorkloadDispatcher, Ref: secrets.Ref{ID: item.ID, Version: 1},
+		Purpose: secrets.PurposeConfigurationItem, WorkspaceID: f.owner.WorkspaceID, HostID: string(target.HostID), OperationID: string(op.ID),
+		AccessProfileID: string(target.AccessProfileID), AccessProfileRevision: target.AccessProfileRevision}
+	if err := authorizer.AuthorizeSecretResolution(ctx, request); err != nil {
+		t.Fatalf("accepted agent host = %v", err)
+	}
+	for name, agent := range map[string]*resource.Agent{
+		"another agent": {ID: "agent-2", BindingEpoch: 1},
+		"a new binding": {ID: "agent-1", BindingEpoch: 2},
+	} {
+		bound.agent = agent
+		if err := authorizer.AuthorizeSecretResolution(ctx, request); !errors.Is(err, secrets.ErrUnauthorized) {
+			t.Errorf("%s = %v", name, err)
+		}
+	}
+}
+
 type boundAgent struct{ agent *resource.Agent }
 
 func (b *boundAgent) HostAgent(context.Context, int, string) (*resource.Agent, error) {

@@ -135,6 +135,9 @@ type AgentDeliveryRepository interface {
 	// GetQueuedAgentCommand returns agentID's undelivered command or
 	// acknowledgement id, or ErrAgentCommandNotFound.
 	GetQueuedAgentCommand(ctx context.Context, agentID, id string) (AgentCommand, error)
+	// GetAgentCommand returns agentID's request command in any state, or
+	// ErrAgentCommandNotFound.
+	GetAgentCommand(ctx context.Context, agentID, commandID string) (AgentCommand, error)
 	// RecordAgentSend counts a send about to happen. false means the command
 	// must not be sent: delivered, settled, expired or out of sends.
 	RecordAgentSend(ctx context.Context, command AgentCommand, now time.Time) (bool, error)

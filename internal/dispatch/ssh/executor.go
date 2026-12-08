@@ -22,6 +22,9 @@ type Executor interface {
 	Ensure(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string) (changed bool, err error)
 	// Exec sends one signed request to it.
 	Exec(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string, request agentv1.ExecRequest) (agentv1.ExecReply, error)
+	// ExecSecrets is Exec with the secret values a privileged task binds.
+	ExecSecrets(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string, request agentv1.ExecRequest,
+		secrets []byte) (agentv1.ExecReply, error)
 }
 
 // outputMasker is the part of the SSH connector that masks what a Host

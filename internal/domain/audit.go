@@ -78,6 +78,7 @@ const (
 	AuditConfigAssignmentCreated = "config_assignment.created"
 	AuditConfigAssignmentUpdated = "config_assignment.updated"
 	AuditConfigAssignmentDeleted = "config_assignment.deleted"
+	AuditConfigAssignmentPlanned = "config_assignment.planned"
 	// Schedule changes (ADR-073 §8). Details carry the name, revision and a
 	// checksum of the definition, never arguments.
 	AuditScheduleCreated  = "schedule.created"
@@ -110,10 +111,13 @@ const (
 	// revisions, versions, checksums, key IDs and purposes only.
 	AuditRuntimeConfigSeeded    = "runtime_config.seeded"
 	AuditRuntimeConfigPublished = "runtime_config.published"
-	AuditSecretCreated          = "secret.created"       //nolint:gosec // an action name, not a credential
-	AuditSecretRotated          = "secret.rotated"       //nolint:gosec // an action name, not a credential
-	AuditSecretRetired          = "secret.retired"       //nolint:gosec // an action name, not a credential
-	AuditSecretDEKRewrapped     = "secret.dek_rewrapped" // #nosec G101 -- an action name, not a credential
+	// AuditSecretResolved records a configuration secret sent to a Host
+	// (ADR-079 §3); never its value.
+	AuditSecretResolved     = "secret.resolved"      //nolint:gosec // an action name, not a credential
+	AuditSecretCreated      = "secret.created"       //nolint:gosec // an action name, not a credential
+	AuditSecretRotated      = "secret.rotated"       //nolint:gosec // an action name, not a credential
+	AuditSecretRetired      = "secret.retired"       //nolint:gosec // an action name, not a credential
+	AuditSecretDEKRewrapped = "secret.dek_rewrapped" // #nosec G101 -- an action name, not a credential
 	// AuditSecretVersionRetired records one secret version retired (ADR-064).
 	AuditSecretVersionRetired = "secret.version_retired"
 	AuditAPITokenCreated      = "api_token.created"

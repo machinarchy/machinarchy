@@ -1,5 +1,41 @@
 # ChangeLogAI
 
+## 2026-12-08 — Plan secret references on agent Hosts (Phase 50.7)
+
+- **Added:** an assignment with secret references is now planned on agent Hosts too, with the same results as on SSH Hosts. The gateway serves `Secrets`; the signed command binds each value when it is sent, and command rows and broker messages keep references only. Metric `machinarchy_agent_gateway_secret_requests_total{outcome}`.
+- **Security:** values are given only for that agent's signed, fresh request over its live lease and client certificate (required here even with `CLIENT_CERT=optional`), for its unexpired command with a running target and current binding, while the owner's acceptance holds. Agent results are masked as SSH results are, by the stored task and not the agent's claim; no free text is kept when a value cannot be read again, and output that is not a task result is dropped (`invalid_result`). Agents older than 0.7.0 are not sent such tasks.
+- **Changed:** secret binding moved to `internal/dispatch/core`, shared by SSH and agent dispatch; the store reads a request command by ID (no schema change). Corrected the outdated statement that released agents send no client certificate.
+- **Limitations:** apply is not implemented; an agent target audits `secret.resolved` at each send, request and result; a command that expired before the agent started it gets no value; a refusal found only at send time leaves the command to expire (`agent_command_undelivered`); values are not encrypted to the agent key beyond TLS.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet lint build vuln api-docs` pass; `make test-race` with PostgreSQL 16 and RabbitMQ and `make test-postgres` pass except `TestRestoreExercise/postgres` (local `pg_dump` is 15); `internal/store` passes with `-race` on PostgreSQL 15; the new gateway tests pass with database (SQLite, PostgreSQL), NATS and RabbitMQ delivery; the e2e suite passes with `MACHINARCHY_E2E_ROOT_EXECUTOR=1`, planning a secret-backed file over SSH and agent over TLS, and that test also passes with `MACHINARCHY_E2E_BROKER_ENGINE=nats`. The SSH system-facts e2e test skipped (needs Linux); images, HA, fuzz and smoke targets were not run.
+
+## 2026-12-08 — Plan secret references on SSH Hosts (Phase 50.3)
+
+- **Added:** an assignment whose revision has secret references can be planned on SSH Hosts (ADR-079 §2–§4). Values are resolved per Host at dispatch, bound to the signed task with a fresh salt and sent on the session's standard input; they and the salts are not stored.
+- **Security:** only accepted Hosts with an unchanged binding are planned; others are `failed` with `acceptance_required`. A new authorizer re-checks assignment, plan, Operation, Host and acceptance for every resolution (`secret_access_denied`). Each value sent is audited first as `secret.resolved`; nothing is sent if that fails. Results of such tasks are masked, and secret-backed items keep no message or content values.
+- **Limitations:** a plan reaching an accepted agent Host is refused (Phase 50.7); apply is not implemented; the root executor service must be 0.7.0 or later; a Host that holds a value can still return it in an encoding the masker does not know; finding the plan of an Operation has no index of its own.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet lint vuln build` pass; `make test-race` with PostgreSQL 16 passes except `TestRestoreExercise/postgres` (local `pg_dump` is 15); `internal/store/...` and `internal/service` pass with `-race` on PostgreSQL 15; the e2e suite passes with `MACHINARCHY_E2E_ROOT_EXECUTOR=1`, including a secret-backed plan over SSH. The RabbitMQ and SSH system-facts e2e tests skipped; images, HA, fuzz and smoke targets were not run.
+
+## 2026-12-08 — Pin the agent release that delivers secret values (Phase 50.6)
+
+- **Changed:** protocol module v0.1.6 → v0.1.7 and the pinned executor v0.6.0 → v0.7.0; the checksums are the release asset digests GitHub reports for v0.7.0. The contract test now verifies the `secrets_request` and `secrets_response` fixtures.
+- **Limitations:** the controller resolves and sends no secret value yet and does not serve the gateway `Secrets` method; configurations with secret references are still refused.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet lint build vuln test-race` pass; the e2e suite passes with `MACHINARCHY_E2E_ROOT_EXECUTOR=1`, building the agent from the sibling checkout. The RabbitMQ and SSH system-facts e2e tests skipped. The published v0.7.0 binaries were not downloaded or run; images, PostgreSQL, HA, fuzz and smoke targets were not run.
+
+## 2026-12-08 — CLI for config plans (Phase 50.5)
+
+- **Added:** `machinarchy assignments plan NAME` requests a plan, waits and shows per-Host, per-item results, changes and conflicts; `--id PLAN-ID` reads one again; `--wait-timeout`, `-o json|yaml`, `-q`. Server and Host strings are sanitized in the text output.
+- **Exit codes:** 0 observed (drift included), 7 conflicts, 8 some Hosts failed, 9 all failed, 10 waits for approval, 5 wait timeout, 1 expired. Unknown states and statuses never count as success.
+- **Limitations:** apply is not implemented; revisions with secret references still cannot be planned; there is no list of plans.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet lint build test` pass; `go test -race` on `internal/cli/...`, `docs/` and `internal/` passes. The command was tested against a fake server, with a contract test of the plan types; it was not run against a real server, and the e2e, PostgreSQL, HA and smoke targets were not run.
+
+## 2026-12-08 — Plan a config assignment (Phase 50.1)
+
+- **Added:** `POST /api/v1/managed/config-assignments/{id}/plans` observes the matched Hosts with `config.observe`, and `GET /api/v1/managed/config-plans/{id}` returns per-Host, per-item results with a hash over them (ADR-076 §5, ADR-078 §3). Items another assignment also manages on a Host are reported as `conflict` and not sent. Reading changes, messages and the hash needs `runs:execute`.
+- **Database:** migration 000020 (`config_plans`, `config_plan_operations`) for SQLite and PostgreSQL. New audit action `config_assignment.planned`.
+- **Security:** the plan's fingerprint key is removed from every Operation response; Host results that do not answer exactly what was asked are `invalid_result`.
+- **Limitations:** no CLI command; apply is not implemented; revisions with secret references are refused until Phase 50.3; plans are kept until their assignment is deleted; no plan runs on an interval.
+- **Checks run:** with `GOWORK=off`: `make fmt-check tidy-check vet lint vuln` pass; `go test -race ./...` with PostgreSQL 16 passes after adding the two routes to the authorization matrix (that package rerun), except `TestRestoreExercise/postgres`, which cannot run here because the local `pg_dump` is 15; `make test-postgres` (store packages, restore exercise included) passes on PostgreSQL 15; the e2e suite passes, including the plan over SSH and agent hosts in systemd containers (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`). The RabbitMQ and SSH system-facts e2e tests skipped; `make test-ha`, fuzz, images and smoke were not run. `gosec` on `internal/service` and `internal/store` reports nothing.
+
 ## 2026-12-08 — Clearer package names (Phase 64.2)
 
 - **Changed:** pure renames under `internal/`: `config` → `bootconfig`, `cli/config` → `cli/profile`, `store/sqlx` → `store/sqldialect`, `transport/grpcserver` → `transport/grpc`. Imports, code map, architecture test, `make fuzz` targets and current docs updated. No behaviour change.

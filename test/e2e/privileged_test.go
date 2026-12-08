@@ -1,9 +1,15 @@
 package e2e
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -13,6 +19,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	natsbus "github.com/machinarchy/machinarchy/internal/broker/nats"
+	"github.com/machinarchy/machinarchy/internal/broker/nats/natstest"
 )
 
 // rootExecutorHost is one systemd container with sshd and the agent's files.
@@ -93,7 +102,7 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	}
 	checksums := ""
 	for _, arch := range []string{"amd64", "arm64"} {
-		name := "machinarchy-agent_v0.6.0_linux_" + arch
+		name := "machinarchy-agent_v0.7.0_linux_" + arch
 		secretFile(t, executors, name, string(data))
 		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name)
 	}
@@ -133,7 +142,11 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	if runtime.GOOS == "linux" {
 		grpcHost = "0.0.0.0"
 	}
+	// TLS, so the agent presents its client certificate (ADR-069).
+	certificate, privateKey := selfSigned(t, "host.docker.internal")
 	env := append([]string{
+		"MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE=" + secretFile(t, work, "grpc.crt", certificate),
+		"MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE=" + secretFile(t, work, "grpc.key", privateKey),
 		"MACHINARCHY_ENVIRONMENT=development",
 		fmt.Sprintf("MACHINARCHY_LISTEN_ADDR=127.0.0.1:%d", port),
 		fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=%s:%d", grpcHost, grpcPort),
@@ -145,6 +158,12 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 		"MACHINARCHY_SSH_ALLOW_LOOPBACK=true",
 		"MACHINARCHY_SSH_ALLOWED_PORTS=" + sshPort + "," + preparedPort,
 	}, databaseEnv(t, work)...)
+	// The same checks through NATS (ADR-082).
+	if os.Getenv("MACHINARCHY_E2E_BROKER_ENGINE") == "nats" {
+		ns := natstest.Start(t)
+		env = append(env, "MACHINARCHY_BROKER_ENGINE=nats", "MACHINARCHY_BROKER_NATS_URL="+ns.URL,
+			"MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE="+ns.ControllerCredentials(t, natsbus.ControllerPermissions()))
+	}
 	process := start(t, monolith, env, filepath.Join(work, "server.log"))
 	defer func() {
 		if t.Failed() {
@@ -214,7 +233,9 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	// The agent host: the agent and the root executor, then enrolment.
 	overAgent.install(t, agentID, key.PublicKey)
 	hostname := overAgent.sh(t, "hostname")
-	overAgent.sh(t, fmt.Sprintf(`printf '%%s\n' MACHINARCHY_ENVIRONMENT=development MACHINARCHY_AGENT_SERVER_URL=http://host.docker.internal:%d \
+	overAgent.sh(t, "printf '%s' '"+certificate+"' >/etc/machinarchy-agent/ca.crt; chmod 0644 /etc/machinarchy-agent/ca.crt")
+	overAgent.sh(t, fmt.Sprintf(`printf '%%s\n' MACHINARCHY_ENVIRONMENT=development MACHINARCHY_AGENT_SERVER_URL=https://host.docker.internal:%d \
+		MACHINARCHY_AGENT_SERVER_CA_FILE=/etc/machinarchy-agent/ca.crt \
 		MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=%s MACHINARCHY_AGENT_ENROLLMENT_TOKEN=%s >/etc/machinarchy-agent/agent.env
 		systemctl enable --now machinarchy-agent`, grpcPort, key.PublicKey, hostToken(t, client, agentID, hostname)))
 	waitFor(t, 30*time.Second, "agent enrolment", func() bool {
@@ -417,4 +438,27 @@ func testPrepare(t *testing.T, client *api, host rootExecutorHost, address strin
 	prepare(map[string]any{"profile": sudo, "remove": true}, "Succeeded", "")
 	probe("Failed", "privileged_executor_missing")
 	host.sh(t, "test ! -e /etc/machinarchy && test ! -e /usr/local/libexec/machinarchy && ! id -nG app | grep -qw machinarchy-exec")
+}
+
+// selfSigned returns a PEM certificate for name, usable as its own CA, and its
+// key.
+func selfSigned(t *testing.T, name string) (certificate, key string) {
+	t.Helper()
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, public, private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := x509.MarshalPKCS8PrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
+		string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded}))
 }

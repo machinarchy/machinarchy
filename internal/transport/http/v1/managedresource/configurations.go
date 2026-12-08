@@ -8,6 +8,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/service"
 )
 
 // configurationRequest carries the document as YAML or JSON text (ADR-077).
@@ -306,5 +307,43 @@ func (h *Handler) DeleteConfigAssignment(c echo.Context) error {
 		return err
 	}), func(ctx context.Context, p domain.Principal) (struct{}, error) {
 		return struct{}{}, h.service.DeleteConfigAssignment(ctx, p, id, version)
+	})
+}
+
+// @Summary Plan a config assignment
+// @Description Observes the Hosts the assignment matches now with config.observe; no Host is changed. Needs inventory:write and runs:execute, and uses the assignment's stored environment confirmations. The plan starts as pending: read it until its state changes. Refused with 409 while an earlier plan of the assignment is unfinished. For a revision with secret references, matched Hosts no owner accepted, or changed since, are failed with acceptance_required and sent nothing.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Assignment ID or name"
+// @Success 201 {object} service.ConfigPlanView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id}/plans [post]
+func (h *Handler) PlanConfigAssignment(c echo.Context) error {
+	return call(c, http.StatusCreated, nil, func(ctx context.Context, p domain.Principal) (*service.ConfigPlanView, error) {
+		return h.service.PlanConfigAssignment(ctx, p, c.Param("id"))
+	})
+}
+
+// @Summary Get a config plan
+// @Description Per Host and item statuses and error classes. Changes, messages, fingerprints and the plan hash also need runs:execute. The hash is set once every Host has finished.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Plan ID"
+// @Success 200 {object} service.ConfigPlanView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-plans/{id} [get]
+func (h *Handler) GetConfigPlan(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.ConfigPlanView, error) {
+		return h.service.GetConfigPlan(ctx, p, id)
 	})
 }

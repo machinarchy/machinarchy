@@ -53,8 +53,13 @@ func (a *Adapter) Enqueue(ctx context.Context, op *resource.Operation, hostID re
 	if err != nil {
 		return fmt.Errorf("read host agent binding: %w", err)
 	}
-	if op.Spec.Task.Privileged() && !forwardsPrivileged(op.Spec.Task.Name, agent.AgentVersion) {
+	if op.Spec.Task.Privileged() && !forwardsPrivileged(op.Spec.Task, agent.AgentVersion) {
 		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: errorClassAgentTooOld})
+		return nil
+	}
+	// The same classes an SSH Host reports when it may be sent nothing.
+	if class := a.deps.Secrets.check(ctx, op, hostID); class != "" {
+		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 		return nil
 	}
 	commandID, err := resources.NewAgentCommandID()
@@ -191,10 +196,14 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 	if c.AgentID != result.AgentID {
 		return errors.New("result from an agent the command was not sent to")
 	}
-	state, stored, terminal := targetOutcome(result)
-	if !terminal {
+	if _, _, terminal := targetOutcome(result); !terminal {
 		return nil // accepted: the target is already Running
 	}
+	// Before anything of the result is kept (ADR-079 §4).
+	if err := a.sanitizeResult(ctx, c, &result); err != nil {
+		return err
+	}
+	state, stored, _ := targetOutcome(result)
 	facts, err := a.resultFacts(ctx, c, result)
 	if err != nil {
 		return err

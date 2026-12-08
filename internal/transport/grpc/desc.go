@@ -4,12 +4,15 @@ import (
 	"context"
 
 	"google.golang.org/grpc"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 )
 
 type service interface {
 	register(context.Context, *frame) (*frame, error)
 	renew(context.Context, *frame) (*frame, error)
 	sendResult(context.Context, *frame) (*frame, error)
+	secrets(context.Context, *frame) (*frame, error)
 	commands(grpc.ServerStream) error
 }
 
@@ -34,6 +37,7 @@ var serviceDesc = grpc.ServiceDesc{
 		unary("Register", service.register),
 		unary("Renew", service.renew),
 		unary("SendResult", service.sendResult),
+		unary(agentv1.MethodSecrets, service.secrets),
 	},
 	Streams: []grpc.StreamDesc{{
 		StreamName: "Commands", ServerStreams: true, ClientStreams: true,
