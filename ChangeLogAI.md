@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — Glossary (Phase 63.2)
+
+- **Added:** `docs/glossary.md`: one plain sentence per term, what each is not to be confused with, and a link to the code; linked from `internal/README.md`.
+- **Limitations:** nothing checks that the definitions stay true; the link check is not yet automated (66.5).
+- **Checks run:** a one-off script confirmed that relative links and anchors in `docs/glossary.md` and `internal/README.md` resolve; all 21 listed terms have an entry; `go test ./internal/ ./docs/`.
+
 ## 2026-12-08 — Code map for `internal/` (Phase 63.1)
 
 - **Added:** `internal/README.md`: one row per top-level folder (what it is, what to go there for) and the tested dependency rules; linked from `README.md` and `CONTRIBUTING.md`. A new test in `internal/architecture_test.go` fails when a folder has no row.
