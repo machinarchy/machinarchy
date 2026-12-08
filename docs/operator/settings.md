@@ -1,0 +1,218 @@
+# Settings
+
+Environment variables and runtime settings of the server.
+
+## Configuration
+
+Configuration comes from environment variables, a JSON file (`--config FILE`)
+and non-secret flags; precedence is flags, environment, file, defaults.
+Everything is validated at startup and the process exits with a message
+naming the setting. `.env.example` lists every setting.
+
+Secrets are accepted only from the environment or from files with permissions
+`0600` or stricter, never from flags or the JSON file:
+`MACHINARCHY_OPERATOR_TOKEN`, `MACHINARCHY_ENCRYPTION_SECRET[_FILE]`, the
+keyring file, and the agent gateway key and enrollment token.
+
+| Setting | Notes |
+|---|---|
+| `MACHINARCHY_AUDIT_ANCHOR_SINK` (`off`, `file`, `http`), `_FILE`, `_URL`, `_TOKEN_FILE` / `_TOKEN`, `_INTERVAL`, `_REQUIRED` | Audit anchors ([ADR-063](../adr/ADR-063-audit-anchor-sink.md)); see [audit anchors](observability.md#audit-anchors). Off by default. |
+| `MACHINARCHY_SMTP_HOST`, `_PORT`, `_TLS`, `_USERNAME`, `_PASSWORD_FILE`, `_FROM`, `MACHINARCHY_PUBLIC_URL` | Mail for `members invite` ([ADR-060](../adr/ADR-060-member-onboarding.md)); off unless `_HOST` is set, then `_FROM` and `MACHINARCHY_PUBLIC_URL` (the address invitees are told to use) are required. `_TLS` is `starttls` (default, port 587; the server must offer it), `tls` (implicit, 465) or `none` (loopback hosts only). The password comes from a `0600` file (`_PASSWORD_FILE`) or `MACHINARCHY_SMTP_PASSWORD`. Without mail, `members invite` answers 501; accepting, listing and revoking still work. |
+| `MACHINARCHY_ENVIRONMENT` | `production` (default) enforces secure cookies, explicit `MACHINARCHY_CORS_ALLOWED_ORIGINS`, PostgreSQL `sslmode=verify-full` and TLS to a configured broker. |
+| `MACHINARCHY_KMS_PROVIDER` | Root of trust for the Secret Store: `local` (default, built in: root keys from `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` and the keyring file). External KMS providers are optional adapters added later. New key IDs are written as `local:<MACHINARCHY_ENCRYPTION_KEY_ID>`; IDs stored without the prefix keep working. |
+| `MACHINARCHY_METRICS_LISTEN_ADDR` | Serve `/metrics` only on this address (for example `:9090`), not on the API port. Recommended in production; scrape this port from inside the cluster only. |
+| `MACHINARCHY_API_DOCS_ENABLED` | Serve `/openapi.json` and the `/scalar` reference. Default `true` in development, `false` in production. |
+| `MACHINARCHY_CORS_ALLOWED_ORIGINS` | Comma-separated exact browser origins (`https://console.example.com`). Required in production; in development the console dev server (`http://localhost:5173`, `http://127.0.0.1:5173`). The earlier name `CORS_ALLOWED_ORIGINS` still works. |
+| `MACHINARCHY_TRUSTED_PROXIES` | Reverse proxies whose `X-Forwarded-For` is believed: IPs or CIDRs. Empty (default): the TCP peer is the client. See [behind a reverse proxy](#behind-a-reverse-proxy). |
+| `MACHINARCHY_RATE_LIMIT_RPS`, `_BURST` | Requests per second and burst per client network on `/api`, defaults `20` and `30`. See [rate limits](#rate-limits). |
+| `MACHINARCHY_HTTP_MAX_BODY_BYTES` | Largest request body, default `1048576` (1 MiB). |
+| `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Deadline of one `/api` request, default `25s` (1s–5m). The listener's write timeout is 5s longer. |
+| `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h` (5m–168h). See [sessions](#login-sessions). |
+| `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `15m`. See [sessions](#login-sessions). |
+| `MACHINARCHY_SESSION_PREVIOUS_KEYS` | Secret. Earlier `MACHINARCHY_OPERATOR_TOKEN` values (comma-separated) still accepted to verify existing sessions during a key rotation. |
+| `MACHINARCHY_SHUTDOWN_TIMEOUT` | One budget (default 25s) for HTTP drain, worker drain and closing the database. Keep it below the orchestrator grace period. |
+| `MACHINARCHY_EXECUTION_ENABLED` / `_ALLOWED_PROGRAMS` | Operations stay disabled until both are set. The list holds [argument templates](#execution-policy), comma-separated. It seeds the runtime configuration of a new database only; afterwards the policy is changed in the runtime configuration. It is re-checked when each Operation runs. |
+| `MACHINARCHY_HOST_PROBE_SLOTS` | Host checks one Control Manager runs at once, default `16` (1–128). See [dispatcher classes](observability.md#dispatcher-classes). |
+| `MACHINARCHY_EXECUTOR_DIR` | Absolute directory of the pinned executor builds; set by the server image. Empty: command runs and facts on SSH hosts fail with `executor_unavailable`. See [executor upload](execution.md#executor-upload). |
+| `MACHINARCHY_SSH_*` | Egress policy: private ranges, loopback and all ports are denied unless allowed. |
+| `MACHINARCHY_SSH_HOST_KEY_POLICY` | Host-key trust for profiles without their own policy: `tofu` (development default), `approve` (production default) or `pinned`. See [SSH host keys](execution.md#ssh-host-keys). |
+| `MACHINARCHY_AGENT_GATEWAY_*` | See [agent gateway](agents.md#agent-gateway). Off unless `MACHINARCHY_AGENT_GATEWAY_ENABLED=true`. |
+
+### Execution policy
+
+The execution policy allows commands, not just programs (D-11). Each entry is a template: the program, then one pattern per argument.
+
+| Entry | Allows |
+|---|---|
+| `uptime` | `uptime` with no arguments |
+| `systemctl is-active {unit}` | exactly `systemctl is-active` and one unit name |
+| `df -h {path}` | `df -h` and one absolute path without `..` |
+| `journalctl -u {unit} -n {int}` | those words, a unit name and a number |
+| `backup.sh *` | `backup.sh` with any arguments |
+| `*` | any program with any arguments |
+
+- A literal must equal the argument.
+- Placeholders are `{unit}` (letters, digits, `@ _ . : -`), `{word}` (letters, digits, `_ . -`), `{int}` (digits), `{path}` (absolute, no `..`) and `{any}` (any one argument).
+- No placeholder matches an argument that starts with `-`, so an option cannot be slipped in where a value is expected.
+- A final `*` allows any further arguments: an explicit choice for scripts you trust.
+- A program can have several entries; a command must match one of them.
+- A literal can't contain spaces, and an entry for one path (`/usr/bin/df`) doesn't cover another (`df`).
+
+A refused command gets HTTP 403 with code `execution_not_allowed`. The message names the program and its allowed entries, never the arguments.
+
+To change the policy on a running deployment, an owner publishes a new runtime configuration revision. Restarting with a different `MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS` does nothing once the database has a configuration:
+
+```sh
+curl -s https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bearer $OWNER_SESSION" |
+  jq '{expectedRevision: .revision, changeNote: "allow systemctl is-active",
+       config: (.config | .operations.allowedPrograms += ["systemctl is-active {unit}"])}' |
+  curl -s -X PUT https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bearer $OWNER_SESSION" \
+    -H 'Content-Type: application/json' --data-binary @- | jq '{revision, allowed: .config.operations.allowedPrograms}'
+```
+
+**Upgrading from a version before Phase 18:** a bare program name used to allow any arguments. It now allows none. If your commands pass arguments, add templates for them, or `PROGRAM *` to keep the old behaviour for that program. Do this before upgrading, or with the command above afterwards.
+
+### Behind a reverse proxy
+
+Behind a load balancer or ingress every connection comes from the proxy, so
+without help all clients share one address: one client's failed logins or
+burst would block everyone. List the proxies in `MACHINARCHY_TRUSTED_PROXIES`
+(for example the ingress pods' CIDR `10.42.0.0/16`). Then:
+
+- `X-Forwarded-For` is read only on connections from a listed proxy;
+- it is read from the right, skipping listed proxies, and the first address
+  that is not one is the client, so a client cannot choose its address by
+  sending the header itself;
+- loopback and private ranges are not trusted unless listed.
+
+List only the proxies' own addresses: a range that includes clients lets those
+clients pick their address. Configure the proxy to append to, not pass
+through, `X-Forwarded-For`. The client address is used for rate limits,
+login throttling and the session list.
+
+### Rate limits
+
+Each client network has a token bucket on `/api`: `MACHINARCHY_RATE_LIMIT_BURST`
+requests at once, refilled at `MACHINARCHY_RATE_LIMIT_RPS` per second. IPv6
+clients count per /64. A request without a token gets 429 with `Retry-After`
+(seconds until the next token); there is no escalating ban, so a client that
+slows down is served at once.
+
+These counters are in memory, **per replica**: with N replicas a client can
+make up to N times as many requests. Failed-login throttling is different: it
+is kept in the database and shared (see [sessions](#login-sessions)).
+
+### Login sessions
+
+Every login creates a session on the server. The session token (cookie or
+bearer) carries the session's ID and is accepted only while that session is
+active, so ending a session takes effect at once:
+
+| Action | API | Effect |
+|---|---|---|
+| Log out | `POST /api/auth/logout` | Ends the session of the token sent and clears the cookie |
+| List my sessions | `GET /api/v1/sessions` | Active sessions with time, client IP and user agent; `current` marks this one |
+| End one session | `DELETE /api/v1/sessions/{id}` | E.g. a lost laptop |
+| Log out everywhere | `DELETE /api/v1/sessions` | Ends every session of the caller, this one included |
+| Change my password | `POST /api/v1/me/password` | Needs the current password; ends every session of the caller |
+
+These need a login session: API tokens are refused, and they are not
+affected by logout or a password change (revoke them with
+`DELETE /api/v1/tokens/{id}`). A user keeps at most 50 active sessions; a new
+login past that ends the oldest. Logout, session ends and password changes
+are audited (`auth.session_revoked`, `auth.sessions_revoked`,
+`user.password_changed`).
+
+**Failed logins are throttled**, never locked, so an attacker cannot lock an
+owner out:
+
+- **Per account:** after `MACHINARCHY_LOGIN_FREE_FAILURES` (5) failures within
+  `_FAILURE_WINDOW` (15 min), each attempt must wait 1 s, doubling up to
+  `_MAX_BACKOFF` (15 min). The correct password waits too.
+- **Per client network:** `_IP_MAX_FAILURES` (20) failures across all accounts
+  block that network until the window ends. IPv6 clients count per /64.
+- **Unknown accounts** count exactly like real ones, and cost the same bcrypt
+  time, so neither the timing nor the throttle reveals which usernames exist.
+- A wrong current password on `POST /api/v1/me/password` counts as a failed
+  login.
+
+The client receives 429 with `Retry-After`. Counts are kept in the database,
+so every replica enforces the same limits. An account entering backoff is
+audited once per window (`auth.login_throttled`, outcome `denied`). The first
+failed login of an existing account per window is audited as
+`auth.login_failed` (outcome `denied`; details `network`, `reason`; never the
+password or submitted name), so a guessing loop adds one event per account per
+window. Unknown accounts have no workspace chain: the first failure per name
+per window is a `Warn` log line with the client network only. A successful
+login clears the account's count.
+
+**Rejected tokens.** A token refused with 401 is counted in
+`machinarchy_auth_token_rejected_total{reason}`; the response does not say why.
+If the token belongs to a workspace, it is audited as `auth.token_rejected`
+(outcome `denied`; no actor; target is the API token, or the user for a
+session; details `reason`, `network`, `session` or `user`, `suppressed`; never
+the token): a validly signed session that is no longer active
+(`session_ended`), or a stored API token (`api_token_revoked`,
+`api_token_expired`, `api_token_refused`). At most one event per API token, or
+per user for sessions, and reason per 15 minutes. Other rejections (`invalid`, which includes a session
+token past its signed expiry or signed with a dropped key,
+`api_token_unknown`, `api_token_cookie`) have no audit chain: one `Warn` log
+line per reason and client network per 15 minutes. Both tables are per process
+and bounded to 4096 entries; once the log table is full, new networks are only
+counted. Requests with no token at all are not recorded. A removed member's API
+tokens are deleted, so they report `api_token_unknown`.
+
+**Denied requests.** A signed-in user or API token refused by a permission,
+owner-only, or human-session rule is audited as `authz.denied` (outcome
+`denied`; target is the permission name, `owner_only`, or
+`human_session_required`; details `method`, `route`, `role`, `via`). The first
+denial per actor, rule, and route is recorded, then at most one more per 15
+minutes carrying `suppressed`, so a refusal loop cannot grow the chain. The
+table is per process: with several API replicas each records its own first
+denial. The counter `machinarchy_authz_denied_total{target}` counts every
+denial. Service-level refusals are not audited; for 401s see "Rejected
+tokens" above.
+
+**Rotating the signing key.** Sessions are signed with
+`MACHINARCHY_OPERATOR_TOKEN`, and each token names its key (`kid`).
+
+1. Set a new `MACHINARCHY_OPERATOR_TOKEN`.
+2. Set `MACHINARCHY_SESSION_PREVIOUS_KEYS` to the old value, and restart.
+   Existing sessions keep working, and new ones use the new key.
+3. After `MACHINARCHY_SESSION_TTL` has passed, remove the old value and
+   restart.
+
+To end every session at once instead, rotate without listing the old key.
+
+**Upgrading to this release ends existing sessions once:** tokens issued before
+it carry no session ID. Log in again.
+
+### Restart-required settings
+
+Most runtime settings apply to every running process at once (SSH policy, allowed programs, log level, signup). These are read once at process start, so a change applies only after each process restarts:
+
+| Setting | Meaning |
+|---|---|
+| `controlManager.workers`, `controlManager.resyncSeconds` | Control Manager workers; full resync interval |
+| `workQueue.capacity`, `retryBaseSeconds`, `retryMaxSeconds`, `ratePerSecond` | Reconcile queue and its retry and rate limits |
+| `reconciliation.timeoutSeconds` | Reconcile and Host check budget |
+| `reconciliation.managedHostResyncSeconds` | How soon a Host that is not `Ready` is checked again |
+| `reconciliation.sshHostCheckSeconds` | How often a `Ready` SSH Host is checked again (default 604800, one week; 300–2592000) |
+| `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | SSH dial timeout; concurrent SSH sessions |
+| `ssh.keepaliveSeconds` | Keepalive on attached run sessions (default 0, off; 10–300) |
+| `operations.targetLeaseSeconds` | How long a dispatched target stays with its Control Manager without a renewal (default 120; 30–900) |
+| `operations.workers`, `operations.timeoutSeconds` | Operation workers and timeout |
+
+Publishing a revision that changes one of them succeeds: the revision is stored, the response lists the settings in `restartRequired`, and any hot-reloadable change in it applies at once. Restart the processes one at a time (a rolling restart keeps the service up). Until then `GET /api/v1/runtime-config/status` shows `restartPending: true` for every process that started with other values (`startedRevision` is the revision it read at startup), and the flag clears when the process has restarted or the settings are rolled back.
+
+## Timeouts
+
+| Bound | Value |
+|---|---|
+| HTTP read header / read / write / idle | 5s / 15s / request timeout + 5s / 60s |
+| API request context (database and gateway calls) | `MACHINARCHY_HTTP_REQUEST_TIMEOUT`, default 25s |
+| One database statement | Request timeout − 5s (at least half of it): 20s by default. PostgreSQL `statement_timeout` on every connection; the SQLite busy timeout. Migrations are exempt and bounded by `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT` |
+| Agent capability call | `timeoutSeconds` of the Operation (default 60s, max 3600s); no result by command lifetime + timeout + 2 min makes the target `Lost` |
+| Per-host command | `timeoutSeconds` of the Operation: max 900s attached, 86400s detached |
+| Reconcile | runtime configuration `reconciliation.timeoutSeconds` |
+| Shutdown | `MACHINARCHY_SHUTDOWN_TIMEOUT` |

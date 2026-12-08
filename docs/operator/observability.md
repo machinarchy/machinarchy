@@ -1,0 +1,299 @@
+# Observability
+
+Metrics, queues, audit anchors, and the facts and packages reported by hosts.
+
+## Metrics
+
+Every process serves `/metrics`: on the API port by default, or only on
+`MACHINARCHY_METRICS_LISTEN_ADDR` when that is set (API and monolith). The
+Control Manager's operations listener is never public.
+
+| Metric | Meaning |
+|---|---|
+| `machinarchy_http_requests_total`, `_http_request_duration_seconds` | API traffic by method, route template, status. |
+| `machinarchy_db_connections_*`, `_db_connection_waits_total` | Database pool. Rising waits: pool too small or slow queries. |
+| `machinarchy_controlmanager_reconciles_total{controller,outcome}` | `success`, `retry` (re-queued with backoff), `permanent_error`. |
+| `machinarchy_controlmanager_reconcile_duration_seconds` | Per-controller latency. |
+| `machinarchy_controlmanager_queue_depth{controller}` | Keys waiting in a controller's queue; sustained growth means reconciles are slower than changes. |
+| `machinarchy_controlmanager_queue_wait_seconds{controller}` | Time from enqueue (or a retry falling due) to step start. |
+| `machinarchy_controlmanager_queue_dropped_total{controller}` | Keys refused by a full queue. They are not lost: the event is redelivered, or the resync waits for room. |
+| `machinarchy_controlmanager_outbox_deliveries_total{outcome}` | `claimed`, `quarantined` (invalid events). |
+| `machinarchy_controlmanager_host_key_events_total{event}` | Hosts entering `pending_approval` or `changed` (an untrusted key), and TOFU pins (`tofu_pinned`); once per transition, not per retry. |
+| `machinarchy_dispatch_slots_in_use{class}`, `_slot_wait_seconds{class}`, `_refused_total{class}` | Dispatcher slots by work class: `probe`, `plan`, `run`. See [dispatcher classes](#dispatcher-classes). |
+| `machinarchy_operationworker_operations_in_progress`, `_targets_total{state}`, `_target_duration_seconds`, `_panics_total` | Command execution. |
+| `machinarchy_operationworker_running_targets`, `_detached_launches_total{outcome}`, `_polls_total{outcome}`, `_poll_duration_seconds`, `_lost_targets_total` | Detached runs: targets running on hosts; launches `confirmed`, `unconfirmed`, `relaunched` or `failed`; polls `ok` or `unreachable`; targets ended `Lost`. |
+| `machinarchy_authz_denied_total{target}`, `machinarchy_audit_anchors_total`, `_audit_anchor_failures_total`, `_audit_anchor_lag_seconds` | Authorization denials (every one, not deduplicated); audit anchors acknowledged and failed; age of the oldest audit head the sink has not acknowledged. Alert on a sustained lag above twice the anchor interval or any rise in failures. |
+| `machinarchy_agent_gateway_registrations_total{outcome}`, `_lease_renewals_total{outcome}`, `_results_total{status}`, `_commands_total{type,outcome}` | Agent traffic; `invalid` counts unauthenticated messages. |
+| `machinarchy_agent_delivery_queued{engine,kind}`, `_oldest_seconds` | Commands (`command`) and result acknowledgements (`ack`) not yet delivered, and the age of the oldest whose agent holds a live lease. Every replica reports the same totals: do not sum them. |
+| `machinarchy_agent_delivery_sends_total{engine,kind}`, `_undeliverable_total`, `_claim_wait_seconds` | Sends to agent streams; commands given up after the fifth send; time from queueing to the first send. |
+
+Suggested alerts: readiness failing for 5 minutes; `queue_depth` above 1000
+for 10 minutes; a controller's queue wait above its bound (below); any increase of `operationworker_panics_total`; a rate of
+`agent_gateway_*_total{outcome="invalid"}` above zero (forged or misconfigured
+agents); `lease_renewals_total{outcome="error"}` above zero; any increase
+of `host_key_events_total{event="changed"}`; any increase of
+`lost_targets_total`; a sustained rate of `polls_total{outcome="unreachable"}`;
+`agent_delivery_oldest_seconds` above 150 (30 s acknowledgement timeout × 5
+sends); any increase of `agent_delivery_undeliverable_total`.
+
+### Dispatcher classes
+
+Dispatchers do all remote work. Each work class has its own slots, so a full
+class takes none from another (ADR-074 §4). Alert when a class's p95
+`machinarchy_dispatch_slot_wait_seconds` stays above its bound for 10 minutes:
+
+| Class | What holds a slot | Slots (default, range) | p95 wait bound | Setting to change |
+|---|---|---|---|---|
+| `probe` | one Host check or key scan | 16 (1–128) | 30 s | `MACHINARCHY_HOST_PROBE_SLOTS` (restart) |
+| `plan` | one plan or apply Operation (none exist yet) | 4 | 60 s | none yet |
+| `run` | one Operation with targets in this process | `controlManager.workers`, 4 (1–128) | 60 s | `controlManager.workers` (restart) |
+
+`refused_total` counts work turned away from a full class. A refused run is
+offered again within a second; a refused probe (more than
+`workQueue.capacity` Hosts waiting) within five seconds.
+
+A Host's `Ready` and `Reachable` are written when its probe reports. A new or
+changed Host shows `ProbePending` (or `NotObserved`) until then and is probed
+before periodic re-checks, which keep the last result in place. With no result
+for twice `controlManager.resyncSeconds`, both become `Unknown` with reason
+`ProbeOverdue`. One check is bounded by `reconciliation.timeoutSeconds`.
+
+How often a Host is checked again:
+
+| Host | Next check |
+|---|---|
+| `Ready` over SSH (`SSHVerified`) | `reconciliation.sshHostCheckSeconds` after its last check (default one week), plus a fixed share of up to a tenth of that per Host, so checks spread out |
+| `Ready` through its agent | every `controlManager.resyncSeconds`; nothing is sent to the host |
+| Not `Ready` | after `reconciliation.managedHostResyncSeconds` |
+
+A new or changed Host, a changed Access Profile and a host-key failure on a run
+are checked at once. The last check time is `status.lastObservedAt` (the
+`CHECKED` column of `machinarchy hosts`), so restarts do not recheck every Host.
+For a `Ready` SSH Host, `ProbeOverdue` starts twice
+`controlManager.resyncSeconds` after the check was due, not after the last one.
+
+**Limitations.** `Ready` can be as old as the interval: an idle SSH Host that
+became unreachable, changed its key or lost its credential shows late. A run
+still verifies the host key and signs in itself. A rotated secret does not
+trigger a check; use `machinarchy hosts check` (which stores nothing) or lower
+the interval. A Control Manager that crashes between receiving a recheck event
+and finishing the check leaves that Host to its interval.
+
+### Controller queues
+
+Each controller has its own bounded queue, workers, rate limit and step
+timeout, so one kind cannot take another's capacity (ADR-074 §2). Alert when a
+controller's p95 queue wait stays above its bound for 10 minutes:
+
+| Controller | p95 queue wait bound |
+|---|---|
+| `host` | 60 s |
+| `schedule` | 30 s |
+| `facts-refresh`, `packages-refresh` | 60 s |
+
+```promql
+histogram_quantile(0.95, sum by (le) (rate(machinarchy_controlmanager_queue_wait_seconds_bucket{controller="host"}[10m]))) > 60
+```
+
+The same query with another `controller` label and bound covers the others.
+`schedule` and the refreshes have one worker each and fixed settings; the
+table below is about `host`.
+
+What to change in the runtime configuration (all need a restart). The
+defaults need no change on a small fleet.
+
+| Symptom beside the long wait | Setting (default, range) |
+|---|---|
+| `reconcile_duration_seconds` normal, many keys queued | `workQueue.ratePerSecond` (20, 1-10000): steps started per second |
+| Steps are slow (slow hosts) | `controlManager.workers` (4, 1-128); or lower `reconciliation.timeoutSeconds` (30, 1-3600) |
+| `queue_dropped_total` rising | `workQueue.capacity` (1024, 1-100000) |
+
+A large fleet queues every Host at each startup and resync; at the default
+rate 1,000 Hosts take about 50 s, so a short spike is expected.
+
+Traces: HTTP spans through OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT`
+is set. Logs: JSON (`log/slog`) on stdout; every error log carries the cause
+under `"error"`.
+
+## Metrics cardinality
+
+Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label takes values from a fixed set, so series count does not grow with hosts, users, Operations or requests:
+
+| Metric | Labels | Value set |
+|---|---|---|
+| `http_requests_total`, `_duration_seconds` | `method`, `route`, `status` | HTTP methods; the router's route template (never the URL, so IDs do not appear; unmatched paths collapse into `unmatched`); status codes. About routes x methods x a few statuses. |
+| `controlmanager_queue_depth`, `_queue_wait_seconds`, `_queue_dropped_total` | `controller` | Registered controllers (a handful). |
+| `controlmanager_reconciles_total`, `_duration_seconds` | `controller`, `outcome` | Registered controllers (a handful); 3 outcomes. |
+| `controlmanager_outbox_deliveries_total` | `outcome` | `claimed`, `quarantined`. |
+| `controlmanager_host_key_events_total` | `event` | 3 events. |
+| `operationworker_targets_total`, `_launches_total`, `_polls_total` | `state` / `outcome` | Target states; launch and poll outcomes. |
+| `agent_gateway_*_total` | `outcome`, `status`, `type` | Fixed protocol enums; unauthenticated input maps to `invalid`, never to a label value. |
+| `agent_delivery_*` | `engine`, `kind` | Three engines, `command` or `ack`; never the agent (ADR-044). |
+| `authz_denied_total` | `target` | A permission name, `human_session` or `owner_only`. |
+
+No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
+
+## Audit anchors
+
+The audit trail is hash-chained inside the database, so a database
+administrator can rewrite it or cut its newest events without `audit verify`
+noticing. With an anchor sink the Control Manager (or monolith) writes the
+head hash of each workspace's chain to storage outside the database
+([ADR-063](../adr/ADR-063-audit-anchor-sink.md)). Records hold hashes and counters
+only and chain to each other.
+
+- `MACHINARCHY_AUDIT_ANCHOR_SINK=file` appends JSON lines to
+  `MACHINARCHY_AUDIT_ANCHOR_FILE` (absolute path, created `0600`, fsynced).
+  Make it tamper-resistant yourself: an append-only mount or `chattr +a`, a
+  separate OS user, or a shipper to WORM storage. The file is only as strong as
+  that.
+- `MACHINARCHY_AUDIT_ANCHOR_SINK=http` POSTs each record to
+  `MACHINARCHY_AUDIT_ANCHOR_URL` (https; plain http only in development) with
+  an optional bearer token (`_TOKEN_FILE`, 0600, or `_TOKEN`) and an
+  `Idempotency-Key` of the record's `anchorHash`. A 2xx answer acknowledges it;
+  redirects are not followed. Delivery is at least once: dedupe on `anchorHash`.
+- A workspace is anchored when its head changed, at most once per
+  `MACHINARCHY_AUDIT_ANCHOR_INTERVAL` (default `5m`, minimum `10s`), and at once
+  after a prune. Audited work is never blocked by the sink; failures are retried
+  with backoff and show in the metrics below.
+- `MACHINARCHY_AUDIT_ANCHOR_REQUIRED=true` makes an owner's `audit prune`
+  answer 409 while the newest anchor is older than twice the interval and the
+  head is not yet anchored.
+- Check the sink against the server with
+  `machinarchy audit verify --anchors FILE` (the lines your sink holds). It
+  reports edited or missing anchors, a rewritten event, and anchored events the
+  server no longer has (a removed tail). Anchors older than a prune checkpoint
+  are counted but cannot be re-checked.
+- Not covered: a compromised controller can write false anchors; anchors are
+  not signed. Run the verification from a machine that is not the server.
+
+## Host fact refresh
+
+`system.facts` results are stored on their host: OS, kernel, architecture,
+CPUs, memory, root filesystem and, from agents with protocol v0.1.1 on Linux
+outside a container, up to 16 mounted local disks and 16 network interfaces
+(8 addresses each). Interface addresses and MACs are visible to everyone who
+can read the host.
+
+### Custom facts
+
+Put static `key=value` files in `/etc/machinarchy/facts.d/*.facts` on a host
+(ADR-070). They are read as data, never executed.
+
+- The directory and each file must be owned by root and not writable by group
+  or others; files must be regular files, not symbolic links. On SSH hosts the
+  access account must be able to read them.
+- One `key=value` per line; blank lines and `#` comments are ignored; no
+  quoting or escapes. Files are read in name order and a later key wins.
+- Keys: `[a-z0-9]([a-z0-9_.-]*[a-z0-9])?`, at most 50 bytes. Values: 1 to 128
+  bytes of UTF-8 without control characters.
+- At most 16 files, 8 KiB each, 32 facts. Anything else is left out and the
+  facts are marked incomplete (`customTruncated`). SSH hosts also leave out
+  lines over 400 bytes and stop after about 12 KB of fact lines.
+- Do not put secrets in them: everyone who can read the host can read them, and
+  run output and fact history keep them.
+- A value that differs at nearly every collection uses up the fact history.
+
+Select them with `facts.custom.<key>`. Agent hosts need an agent built with
+protocol v0.1.2; older agents report none.
+
+SSH hosts answer `system.facts` too (`machinarchy run --on TARGET --do
+system.facts`), through the same [executor](execution.md#executor-upload) and provider as
+agent hosts, so the facts are the same. It works while command execution is
+disabled and nothing you type reaches the host, but it does write to the host:
+a missing executor build is uploaded first, and the executor keeps a ledger and
+a task log. The host must meet the executor's requirements.
+
+The Control Manager can ask hosts for their facts again so they do not go
+stale:
+
+- `MACHINARCHY_FACTS_REFRESH_INTERVAL` (suggested `24h`; minimum `1h`; empty or
+  `0` = off, the default). Agent hosts need the agent gateway in the Control
+  Manager process.
+- `MACHINARCHY_FACTS_REFRESH_SSH` (default `false`) also refreshes SSH hosts at
+  that interval: the controller then logs in to each of them. It has no effect
+  without the interval, and needs no agent gateway. With neither a gateway nor
+  this, a warning is logged and nothing is refreshed.
+- Once a minute, managed hosts bound to an unrevoked agent on an enabled agent
+  Access Profile (and, with the SSH setting, hosts on an enabled SSH profile)
+  whose facts are missing or collected longer ago than
+  the interval, are put into one `system.facts` run per workspace of at most
+  200 hosts. Further hosts follow in the next minutes.
+- A host is asked at most once per interval, and not while an earlier refresh
+  of it is unfinished, so offline or failing hosts are not retried sooner.
+- The refreshes are ordinary runs with no creator: they appear in the run list
+  and are kept like any run (output retention applies to their output). Their
+  `operation.created` audit event has no actor and the source `facts-refresh`.
+- Collecting facts reads the host (on SSH hosts it may first upload the
+  executor), so it happens whether or not command execution is enabled, and
+  includes protected environments.
+- Metrics: `machinarchy_facts_refresh_operations_total`,
+  `machinarchy_facts_refresh_targets_total`,
+  `machinarchy_facts_refresh_failures_total`.
+
+## Host fact history
+
+Besides the latest facts, the controller keeps what changed, for each host:
+
+- An entry is added when stored facts differ from the host's newest entry. The
+  collection time, the available bytes of memory and disks, and list order do
+  not count. Anything else does, including network interfaces and mounted
+  disks that come and go.
+- Each host keeps at most 100 entries; a new one drops the oldest.
+- `MACHINARCHY_FACTS_HISTORY_RETENTION` (for example `2160h`; minimum `24h`;
+  empty or `0` = off, the default) also prunes older entries, in a Control
+  Manager sweep (hourly, idempotent, safe with several replicas). A host's
+  newest entry is kept whatever its age. Metrics:
+  `machinarchy_facts_history_pruned_total` and
+  `machinarchy_facts_history_prune_failures_total`.
+- Read it with `GET /api/v1/managed/hosts/{id}/facts/history` (newest first;
+  the permission that reads the host). There is no CLI command yet.
+- History is removed with the host. It starts empty on upgrade: the first facts
+  stored afterwards are the first entry.
+
+## Package inventory
+
+Agent hosts report their installed packages through the read-only
+`system.packages` capability (ADR-070), read from `dpkg` or `rpm`. SSH hosts
+and agents running in a container do not offer it.
+
+```bash
+machinarchy run --on web-01 --do system.packages
+```
+
+```bash
+machinarchy hosts packages web-01
+```
+
+- The controller keeps the latest inventory of each host and replaces it as a
+  whole. There is no package history, and it is removed with the host. A
+  failed or unusable collection leaves the stored one; an empty list is never
+  stored.
+- At most 5000 packages and 200 KiB, **or the agent's own output limit**,
+  which is 64 KiB by default: about 750 packages. Raise
+  `MACHINARCHY_AGENT_OPERATION_MAX_OUTPUT_BYTES` on the agent (to `204800`
+  for the full bound) on hosts with more. An inventory that left a package out
+  says so (`truncated`); even at the full bound a large server can exceed it.
+- The run itself keeps only the first 64 KiB of the output, as every run does,
+  so a larger one is cut and no longer valid JSON. Read the inventory with
+  `hosts packages` or `GET /api/v1/managed/hosts/{id}/packages` (the
+  permission that reads the host), not from the run.
+- Select agent hosts by package with `facts.package.<name>` (see
+  [package selectors](../user/commands.md#package-selectors)). Only the named
+  packages are read. One preview over 100 hosts with 1000 packages each took
+  about 1.4 ms on SQLite and 4 ms on PostgreSQL 16 for one name, 6 ms and
+  14 ms for ten (2026-12-03, i7-9750H, local Docker,
+  `BenchmarkPackageSelectors`).
+- `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` (suggested `24h`; minimum `6h`;
+  empty or `0` = off, the default) makes the Control Manager collect again,
+  like the fact refresh above: once a minute, one run per workspace of at most
+  200 hosts with an inventory missing or older than the interval, at most one
+  try per host per interval. Only hosts bound to an unrevoked agent that
+  offers `system.packages` are asked, and the Control Manager process needs
+  the agent gateway. The runs have no creator; their audit source is
+  `packages-refresh`. Metrics:
+  `machinarchy_packages_refresh_operations_total`,
+  `machinarchy_packages_refresh_targets_total`,
+  `machinarchy_packages_refresh_failures_total`.
+- Storage grows with hosts times packages (100 hosts with 1000 packages is
+  100,000 rows).

@@ -50,9 +50,9 @@ Each threat: scenario, impact, prevention, detection, recovery. IDs are referenc
 ### T4 - Host-key trust and changes
 - **Scenario:** first trust of a key an attacker presented (a machine in the middle at registration time); a later key change caused by reinstall or by an impostor; a script approving everything.
 - **Impact:** the controller would present SSH credentials to the wrong machine and run commands there.
-- **Prevention:** the CLI shows the fingerprint **observed by the controller** and requires the user to type `yes` after comparing it (owner decision 2026-11-26: the 8-character prefix does not scale to many hosts and is kept only for a changed key); the `--yes` flag and `--all-pending` never approve (R4); non-interactive trust needs `--fingerprint` equal to an observed key; a **changed** key is a different, stronger flow (old and new key, two typed confirmations, env name when protected, `03-ux.md` section 8); `tofu` is offered only for key authentication and labelled "lab only" (matching `docs/operator/operations.md`); the whole observed key set is trusted together because the controller refuses an incomplete set.
+- **Prevention:** the CLI shows the fingerprint **observed by the controller** and requires the user to type `yes` after comparing it (owner decision 2026-11-26: the 8-character prefix does not scale to many hosts and is kept only for a changed key); the `--yes` flag and `--all-pending` never approve (R4); non-interactive trust needs `--fingerprint` equal to an observed key; a **changed** key is a different, stronger flow (old and new key, two typed confirmations, env name when protected, `03-ux.md` section 8); `tofu` is offered only for key authentication and labelled "lab only" (matching `docs/operator/execution.md`); the whole observed key set is trusted together because the controller refuses an incomplete set.
 - **Limit (honest):** the fingerprint comes from the controller's network position, not the user's. A man in the middle between controller and machine at first contact would be shown as legitimate. That is why the wizard prints the command to read the real fingerprint on the machine and why `pinned` (the user supplies `--trust-fingerprint`) exists. The CLI cannot do better without contacting the host itself, which R6 rules out.
-- **Detection:** `HostKeyChanged` shows in the home screen, `hosts`, and `hosts show`; the controller audits trust events (`resource_host.host_key_trusted`, `docs/operator/operations.md`).
+- **Detection:** `HostKeyChanged` shows in the home screen, `hosts`, and `hosts show`; the controller audits trust events (`resource_host.host_key_trusted`, `docs/operator/execution.md`).
 - **Recovery:** `hosts trust NAME --replace` after checking out of band; or `hosts remove` and re-add.
 
 ### T5 - Secrets in argv, history and the process list
@@ -191,5 +191,5 @@ Not applied to `-o json` / `-o yaml` (their encoders escape control characters) 
 - Malware running as the user can read a keychain entry once it is unlocked, or the 0600 file, and can run `machinarchy` itself.
 - The controller is trusted; a compromised controller can show false results and false fingerprints.
 - First-contact host-key trust relies on the user checking the fingerprint out of band.
-- The CLI cannot stop a remote command that ignores TERM/KILL or double-forks under `setsid` (`docs/operator/operations.md`).
+- The CLI cannot stop a remote command that ignores TERM/KILL or double-forks under `setsid` (`docs/operator/execution.md`).
 - A local protected-env guard is not an authorization boundary.

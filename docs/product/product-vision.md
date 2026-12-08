@@ -124,7 +124,7 @@ Phases are grouped into **stages** (A–I) and labelled `A1`, `A2`, … so they 
 | **A2 — Merge and release** | Merge the `ai/p*` branches to `main` in order; cut a release; delete the stray branch `$` | `main` contains the work; release tag and checksums published | A1 |
 | **A3 — Docs match the code** | Fix `architecture.md` (agent "not integrated"); `status.md` (signup workspace, ADR-040 risk row, Phase 7 wording); ADR index (ADR-046 status); stack README (protocol module location) | No known contradiction between docs and code | A2 |
 | **A4 — Protocol module build** | D7: depend on a tagged protocol version, `go.work` for local work, controller builds alone (D8 is decided and implemented in R5) | ADR accepted; CI builds the controller without checking out the agent repo | A2 |
-| **A5 — PostgreSQL baseline** | Run the 100-host benchmarks on PostgreSQL (`PLAN.md` 22.1) | Numbers and environment recorded in `docs/operator/operations.md` | A1 |
+| **A5 — PostgreSQL baseline** | Run the 100-host benchmarks on PostgreSQL (`PLAN.md` 22.1) | Numbers and environment recorded in `docs/operator/maintenance.md` | A1 |
 
 ### Stage B — Finish the host platform
 

@@ -2,7 +2,7 @@
 
 Symptoms, how to confirm them, and what to do. Logs are JSON on stdout;
 filter on `"level":"ERROR"` and read the `error` field. Metrics are described
-in [operations](operations.md#metrics).
+in [observability](observability.md#metrics).
 
 ## The process exits at startup
 
@@ -95,7 +95,7 @@ was started unless stated.
 
 ## Privileged task errors
 
-Target error classes of [privileged tasks](operations.md#privileged-tasks), the
+Target error classes of [privileged tasks](execution.md#privileged-tasks), the
 same on SSH and agent hosts. Nothing was run unless stated.
 
 | Error class | Cause and fix |
@@ -109,7 +109,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 | `agent_version_unsupported` | The agent is older than 0.4.0; upgrade it |
 | `execution_failed` | The service ran the task and it failed (the state of the host is whatever the task left) |
 
-`executor.prepare` ([preparing an SSH host](operations.md#preparing-an-ssh-host)):
+`executor.prepare` ([preparing an SSH host](execution.md#preparing-an-ssh-host)):
 
 | Error class | Cause and fix |
 |---|---|
@@ -187,12 +187,12 @@ fingerprints in the message.
 | `HostKeyNotTrusted` | `pinned` with no key, or a `ca` host certificate not signed by the CA | set the trusted key or fix the certificate |
 | `HostKeyRejected` | the key check failed without a scan result to approve | rescan, then compare with `hosts trust` |
 | `TargetNotAllowed` | the address policy refused the endpoint | `MACHINARCHY_SSH_ALLOWED_CIDRS` or fix the endpoint |
-| `ExecutorInstalled` | `Executor` condition: a run put the verified executor on the host (see [executor upload](operations.md#executor-upload)) | none |
+| `ExecutorInstalled` | `Executor` condition: a run put the verified executor on the host (see [executor upload](execution.md#executor-upload)) | none |
 | `ExecutorPlatformUnsupported`, `ExecutorCannotRun` | `Executor` condition: not Linux amd64/arm64, or the binary does not start; the host is inventory only | use a supported host |
 | `ExecutorStateDirectoryNoExec`, `ExecutorStateDirectoryUnusable` | `Executor` condition: the state directory is mounted `noexec`, or is not an owner-only directory the login user can create (a symlink or sticky directory is refused) | set the profile's `execution.stateRoot` to a usable path, or fix the directory |
 | `ExecutorToolMissing` | `Executor` condition: `sha256sum`, `gzip` or `mktemp` is missing | install them |
 | `ExecutorProtocolUnsupported` | `Executor` condition: the installed executor speaks a protocol this controller does not | run matching controller and image versions |
-| `RootExecutorPresent` | `RootExecutor` condition: the last privileged task reached the [root executor service](operations.md#privileged-tasks) | none |
+| `RootExecutorPresent` | `RootExecutor` condition: the last privileged task reached the [root executor service](execution.md#privileged-tasks) | none |
 | `RootExecutorMissing` | `RootExecutor` condition: the last privileged task found no service on the host | install it, then run `executor.probe` again |
 | `RootExecutorDenied` | `RootExecutor` condition: the agent or login user may not use the service | add it to the `machinarchy-exec` group and restart its session or service |
 | `AccessNotVerified` | initial state before the first check | none; wait for the first reconcile |
@@ -269,12 +269,12 @@ it records which account and network.
 - `decrypt` errors after a restart (secrets or Operations): `MACHINARCHY_ENCRYPTION_SECRET`
   or the key ID changed. Restore the previous secret, or list it in the
   keyring file, then `machinarchy secret rewrap --old-key-id OLD` until the
-  result says `"done": true` (`docs/operator/operations.md`, "Rotating the root key").
+  result says `"done": true` ([rotating the root key](maintenance.md#rotating-the-root-key-drill)).
 - Losing the encryption key makes stored credentials unrecoverable; keep it
   backed up with the database backups that need it.
 - Rotating the agent gateway signing key: stage the next key, let agents pin
-  both, then activate it (`docs/operator/operations.md`, "Rotating the controller
-  signing key"). An agent that pins only the old key rejects every command
+  both, then activate it ([rotating the controller
+  signing key](agents.md#rotating-the-controller-signing-key)). An agent that pins only the old key rejects every command
   after activation.
 - `MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE differs from the active signing
   key … and is ignored`: the key already lives in the Secret Store; remove the
@@ -284,7 +284,7 @@ it records which account and network.
 
 ## After restoring a backup
 
-Follow "Backup and restore" in `docs/operator/operations.md`. Quick symptoms:
+Follow [backup and restore](maintenance.md#backup-and-restore). Quick symptoms:
 
 | Symptom | Cause | Action |
 |---|---|---|

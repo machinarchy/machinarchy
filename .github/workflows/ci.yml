@@ -63,7 +63,10 @@ jobs:
               .github/*.md | .github/ISSUE_TEMPLATE/*) ;;
               docs/adr/*.md | docs/history/*.md) ;;
               docs/developer/*.md | docs/product/*.md) ;;
-              docs/operator/operations.md | docs/operator/threat-model.md) ;;
+              docs/operator/README.md | docs/operator/threat-model.md) ;;
+              docs/operator/deploy.md | docs/operator/settings.md) ;;
+              docs/operator/agents.md | docs/operator/execution.md) ;;
+              docs/operator/observability.md | docs/operator/maintenance.md) ;;
               *) docs_only=false ;;
             esac
           done <<<"$files"

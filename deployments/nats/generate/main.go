@@ -7,7 +7,7 @@
 //	go run ./deployments/nats/generate -out ./nats-auth
 //
 // Teams that manage NATS with nsc can create the same account and user with
-// the permissions listed in docs/operator/operations.md instead.
+// the permissions listed in docs/operator/agents.md instead.
 package main
 
 import (

@@ -174,7 +174,7 @@ startup. Secrets are accepted only from the environment or `0600` files.
 
 | Variable | Purpose |
 |---|---|
-| `MACHINARCHY_OPERATOR_TOKEN` | Login-session signing secret (required, 32+ characters). Rotate with `MACHINARCHY_SESSION_PREVIOUS_KEYS`; see [sessions](docs/operator/operations.md#login-sessions). |
+| `MACHINARCHY_OPERATOR_TOKEN` | Login-session signing secret (required, 32+ characters). Rotate with `MACHINARCHY_SESSION_PREVIOUS_KEYS`; see [sessions](docs/operator/settings.md#login-sessions). |
 | `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h`. |
 | `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `15m`. |
 | `MACHINARCHY_ENCRYPTION_SECRET` / `_FILE` | Root key of the Secret Store. Keep it stable and backed up. |
@@ -186,11 +186,11 @@ startup. Secrets are accepted only from the environment or `0600` files.
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | Total graceful-shutdown budget, default 25s. |
 | `MACHINARCHY_EXECUTION_ENABLED`, `_ALLOWED_PROGRAMS` | Command execution is off by default. |
 | `MACHINARCHY_SSH_*` | SSH egress policy (deny by default). |
-| `MACHINARCHY_SSH_HOST_KEY_POLICY` | How host keys become trusted: `tofu` (dev default), `approve` (prod default) or `pinned`; profiles can also use `ca`. See [operations](docs/operator/operations.md#ssh-host-keys). |
-| `MACHINARCHY_AGENT_GATEWAY_*` | Agent gateway (off unless `_ENABLED=true`); see [operations](docs/operator/operations.md#agent-gateway). |
+| `MACHINARCHY_SSH_HOST_KEY_POLICY` | How host keys become trusted: `tofu` (dev default), `approve` (prod default) or `pinned`; profiles can also use `ca`. See [execution](docs/operator/execution.md#ssh-host-keys). |
+| `MACHINARCHY_AGENT_GATEWAY_*` | Agent gateway (off unless `_ENABLED=true`); see [agents](docs/operator/agents.md#agent-gateway). |
 | `MACHINARCHY_SIGNUP_ENABLED` | Public sign-up, default `false`. |
 | `MACHINARCHY_CORS_ALLOWED_ORIGINS` | Browser origins; required in production (`CORS_ALLOWED_ORIGINS` still works). |
-| `MACHINARCHY_TRUSTED_PROXIES` | Proxy IPs/CIDRs whose `X-Forwarded-For` is believed; see [operations](docs/operator/operations.md#behind-a-reverse-proxy). |
+| `MACHINARCHY_TRUSTED_PROXIES` | Proxy IPs/CIDRs whose `X-Forwarded-For` is believed; see [settings](docs/operator/settings.md#behind-a-reverse-proxy). |
 | `MACHINARCHY_RATE_LIMIT_RPS`, `_BURST` | Per-client API rate limit, defaults `20`/`30`, per replica. |
 | `MACHINARCHY_HTTP_MAX_BODY_BYTES`, `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Request size and deadline, defaults 1 MiB and `25s`. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional trace export. |
@@ -210,7 +210,7 @@ immutable revisions: `machinarchy runtime-config get|publish|rollback`.
   `/metrics` for Prometheus. Set the orchestrator grace period above
   `MACHINARCHY_SHUTDOWN_TIMEOUT`.
 
-See [operations](docs/operator/operations.md) for probes, metrics, alerts and timeouts,
+See the [operator guide](docs/operator/README.md) for probes, metrics, alerts and timeouts,
 the [runbook](docs/operator/runbook.md) for failure modes, and [security](docs/operator/threat-model.md).
 
 ## API

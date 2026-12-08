@@ -244,7 +244,7 @@ Removes the host from the **inventory only** (`DELETE /api/v1/managed/hosts/{id}
 | `access show NAME` | Shows how it works and which hosts use it. Never shows credentials. | `GET /api/v1/managed/access-profiles/{id}` | any |
 | `access remove NAME` | Type-the-name confirmation. Refused by the server while hosts use it. Does **not** retire the credential secret; says so and prints `admin secrets delete`. | `DELETE /api/v1/managed/access-profiles/{id}` | owner |
 
-`tofu` is only offered with key authentication and prints "a lab setting: the first key seen is trusted" (`docs/operator/operations.md`: `tofu` is allowed only with private-key authentication).
+`tofu` is only offered with key authentication and prints "a lab setting: the first key seen is trusted" (`docs/operator/execution.md`: `tofu` is allowed only with private-key authentication).
 
 ### 3.10 `run`
 

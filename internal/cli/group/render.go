@@ -471,7 +471,7 @@ func describe(c Class, g View, timeout string) string {
 }
 
 // unknownReason explains why the controller could not tell what happened,
-// using the error classes of docs/operator/operations.md.
+// using the error classes of docs/operator/execution.md.
 func unknownReason(class string) string {
 	switch class {
 	case "supervisor_lost":

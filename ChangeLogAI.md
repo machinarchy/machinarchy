@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-08 — Operator guide split into pages (Phase 66.3)
+
+- **Changed:** `docs/operator/operations.md` is now `deploy.md`, `settings.md`, `agents.md`, `execution.md`, `observability.md` and `maintenance.md`, indexed by `docs/operator/README.md`. Sections moved whole; agent headings are one level higher; cross-page references became links. References elsewhere (docs, `.env.example`, Compose files, Go comments) were updated.
+- **Changed:** the CI documentation-only list names the new pages; `runbook.md` still runs the full jobs because a test reads it.
+- **Fixed:** the custom fact key pattern, which 66.2 had rewritten as if it were a link.
+- **Limitations:** links from outside the repository to `operations.md` break; older change log entries keep the old name. Content was not otherwise reviewed. No automated link check yet (66.5).
+- **Checks run:** a script confirmed every old section lands in one page (largest 314 lines) and checked relative links and anchors in 149 Markdown files (`docs/history/` excluded); the one miss is in an older change log entry. `make fmt`, `go build ./...` and `go test ./...` with `GOWORK=off` pass. The changed CI workflow was parsed as YAML but not run.
+
 ## 2026-12-08 — Documentation grouped by reader (Phase 66.2)
 
 - **Changed:** pages moved into `docs/user/`, `docs/operator/`, `docs/developer/`, `docs/reference/cli-spec/` and `docs/product/`; `docs/SECURITY.md` is now `operator/threat-model.md`, `docs/ROADMAP.md` is `product/status.md`, and the use cases are `user/api-walkthrough.md`. `docs/adr/`, `docs/api/` and `docs/history/` keep their paths. Links, code comments, test paths and the CI documentation-only list follow. Entries below name the old paths.

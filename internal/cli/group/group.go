@@ -29,7 +29,7 @@ const (
 	sampleSource = 4096
 )
 
-// Controller target states the aggregator understands (docs/operator/operations.md).
+// Controller target states the aggregator understands (docs/operator/execution.md).
 const (
 	StateSucceeded   = "Succeeded"
 	StateFailed      = "Failed"

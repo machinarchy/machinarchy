@@ -66,15 +66,15 @@ Roles: **any** = reader, operator or owner; **runs** = may execute runs (operato
 | `GET /api/v1/me` accepts both a session token and an API token (`mch_pat_...`) | `middleware/auth.go:32-36,64-80`; `auth/handler.go` `GetMe` reads `username` set for both |
 | `/me` returns only id, username, email | swagger `domain.UserResponse` |
 | API tokens cannot create tokens, revoke tokens, manage sessions or be owner | `tokens/routes.go:13` (`RequireHuman`), `agents/routes.go:16`, `auth` handler errors |
-| Token roles are only `operator` and `reader`; default 30 d, max 365 d | swagger `tokens.CreateRequest`; `docs/operator/operations.md` |
+| Token roles are only `operator` and `reader`; default 30 d, max 365 d | swagger `tokens.CreateRequest`; `docs/operator/settings.md` |
 | Session expiry is reported by `GET /api/v1/sessions` | swagger `domain.Session.expiresAt` |
 | A host cannot be given an environment through the API | `managedresource/handler.go:28-37` (`hostRequest`, `hostUpdateRequest` have no environment); `service/managed_resources.go:57` passes 0 |
 | No `protected` attribute exists on environments | swagger `domain.Environment` has `id`, `name`, `description`, `createdAt` only |
 | An operation holds at most 200 targets; concurrency 1-20 | `domain/resource/operation.go:68,294` |
 | No idempotency key is accepted on submit | no `Idempotency-Key` in swagger or handlers (ADR-033 mentions the idea) |
-| Host-key policies `tofu`, `approve`, `pinned`, `ca`; `tofu` only with key auth | `domain/resource/hostkeys.go`, `docs/operator/operations.md` |
-| Host conditions `Ready`, `Reachable`, `Configured`; reasons seen in code: `NotObserved`, `ConnectionFailed`, `TargetNotAllowed`, `AccessNotVerified`, `ConnectorUnavailable`, `HostKeyPendingApproval` | `domain/resource/host.go:116-118`, `hostaccess`, `commands/trust.go:51`. `HostKeyChanged` appears in `docs/operator/operations.md`. **The complete reason list is not documented in the contract** (C-15). |
-| Cancel records a request and the final state arrives later; remote work is not asserted stopped | `ADR-033`, `ADR-030`, `docs/operator/operations.md` (cancel, `unreachable_during_cancel`) |
+| Host-key policies `tofu`, `approve`, `pinned`, `ca`; `tofu` only with key auth | `domain/resource/hostkeys.go`, `docs/operator/execution.md` |
+| Host conditions `Ready`, `Reachable`, `Configured`; reasons seen in code: `NotObserved`, `ConnectionFailed`, `TargetNotAllowed`, `AccessNotVerified`, `ConnectorUnavailable`, `HostKeyPendingApproval` | `domain/resource/host.go:116-118`, `hostaccess`, `commands/trust.go:51`. `HostKeyChanged` appears in `docs/operator/execution.md`. **The complete reason list is not documented in the contract** (C-15). |
+| Cancel records a request and the final state arrives later; remote work is not asserted stopped | `ADR-033`, `ADR-030`, `docs/operator/execution.md` (cancel, `unreachable_during_cancel`) |
 
 ## 2. Controller work required
 

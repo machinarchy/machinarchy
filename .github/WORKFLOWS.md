@@ -60,8 +60,8 @@ beside `machinarchy/`.
     `verify`, `security` and `images` are skipped. The list: `ChangeLogAI.md`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
-    `docs/developer/`, `docs/product/`, `docs/operator/operations.md` and
-    `docs/operator/threat-model.md`. Any other file runs all three, as does a failed
+    `docs/developer/`, `docs/product/` and `docs/operator/` except
+    `runbook.md`. Any other file runs all three, as does a failed
     detection. Pushes always run everything. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it.
   - `images`: runs beside `verify`; builds the api, controlmanager, monolith,

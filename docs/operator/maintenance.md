@@ -1,0 +1,221 @@
+# Backup, upgrades and objectives
+
+Keys, backup and restore, upgrades, and recovery and service objectives.
+
+## Key management
+
+Everything sensitive at rest is sealed the same way: each value has its own
+data key, and the **key provider** (`MACHINARCHY_KMS_PROVIDER`, the root of
+trust) wraps that data key under a named root key. Covered:
+
+| Data | Where |
+|---|---|
+| Secrets (SSH keys, passwords) | Secret Store |
+| The agent-gateway signing key | Secret Store (system secret) |
+| Operation specs, per-host output, live progress of detached runs | `operations`, `operation_targets` |
+
+Every value records its key ID (`local:<id>`) and is bound to its row
+(AAD), so a value copied to another row does not decrypt. Operation data
+written before key IDs existed is still read, and the rewrap reseals it.
+
+**Built-in provider (`local`, default).** Root keys are derived from
+`MACHINARCHY_ENCRYPTION_SECRET[_FILE]` under `MACHINARCHY_ENCRYPTION_KEY_ID`.
+Earlier secrets go in the keyring file (`MACHINARCHY_ENCRYPTION_KEYRING_FILE`,
+JSON `{"<old key ID>": "<old secret>"}`, `0600`). Prefer the `_FILE` form:
+environment variables are visible in `docker inspect` and process listings.
+
+### Rotating the root key (drill)
+
+Only data keys are rewrapped; the data itself is not re-encrypted.
+
+1. Write the current secret into the keyring under its key ID, e.g.
+   `{"bootstrap-v1": "<current secret>"}`.
+2. Set a new `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` and a new
+   `MACHINARCHY_ENCRYPTION_KEY_ID` (e.g. `v2`); restart every replica.
+   New values use `local:v2`; old ones still open through the keyring.
+3. Rewrap until done (owner session):
+   `machinarchy secret rewrap --old-key-id bootstrap-v1` and repeat while the
+   result has `"done": false`. It covers secrets and Operation data
+   (`operationData.remaining`).
+4. Remove the old entry from the keyring and restart.
+5. Keep the old secret until your **database backup retention** has passed:
+   older backups hold data keys wrapped by it.
+
+If step 3 answers 503, a value did not open with any configured key: keep the
+keyring entry and check that the secrets in it are the ones that were in use.
+
+### Switching to an external KMS (future)
+
+Optional providers (Vault, AWS, GCP, Azure) plug into the same interface and
+pass the same contract suite (`internal/secrets/providertest`). Switching is
+the same drill with two providers configured at once: the new one current,
+the old one previous; rewrap until done; then remove the old one. Their key
+IDs name the provider (`vault:…`), so both can be configured together.
+
+## Backup and restore
+
+What must be backed up, and what cannot be recovered without it:
+
+| Item | Where | Backed up how |
+|---|---|---|
+| Database (hosts, users, Operations, audit, secret ciphertext, outbox) | SQLite file or PostgreSQL database | Below. The authoritative copy. |
+| Encryption key set (`MACHINARCHY_ENCRYPTION_SECRET[_FILE]`, key ID, keyring file) | Your secret manager or file | **Separately** from the database, under separate access (ADR-046). A database backup without the matching keys cannot decrypt stored credentials; a backup that holds both defeats the separation. |
+| Controller signing key, agent gateway keys | Secret Store (in the database) | With the database; agents pin the public key. |
+| Audit archives and anchor sink | Where `audit export` and the anchor sink wrote them | Already off-database; keep them past the database backup retention. |
+| NATS/RabbitMQ state | Broker | Not backed up. The broker carries notifications; the outbox in the database is the source of truth and is replayed. |
+
+**SQLite.** Never copy the `.db` file while the server runs: committed data can still be in the `-wal` file. Take a consistent copy with SQLite itself, on a host that has the `sqlite3` CLI and the file (the distroless image has none; use a sidecar or the volume's host):
+
+```sh
+sqlite3 /data/machinarchy.db "VACUUM INTO '/backups/machinarchy-$(date -u +%Y%m%dT%H%M%SZ).db'"
+chmod 600 /backups/machinarchy-*.db
+```
+
+It reads one snapshot, applies the WAL, and is safe with the server running. Restore by stopping the controller, placing the copy at the configured path (mode `0600`, directory `0700`; the store refuses looser permissions), and starting it.
+
+**PostgreSQL.** Either logical dumps (`pg_dump --format=custom`; restore with `pg_restore` into an empty database) or, for a lower RPO, base backups with WAL archiving (point-in-time recovery) as your platform provides. The `pg_dump` major version must be at least the server's. Stop every controller replica before restoring so no old process writes to the restored database, then start one and check readiness before starting the rest.
+
+**After any restore**, run through this list (it is what `TestRestoreExercise` automates):
+
+1. The process starts: the schema is accepted (a database the build cannot run, such as one from an incompatible schema, is refused at startup; see "Upgrades and schema").
+2. `machinarchy audit verify` is valid and its `headHash` and event count match what you recorded, or an off-database anchor and `audit export` archive. Events written after the backup are gone; the anchor shows how many.
+3. A stored secret resolves: run `machinarchy hosts check NAME` for a host that uses a stored credential. A `decrypt` error means the key set does not match the backup (see "Rotating the root key" and the runbook).
+4. Undelivered outbox events are delivered again (they are claimable by the Control Manager), and delivered ones are not repeated. The next periodic host resync repairs anything else.
+5. Operations that were running at backup time have lost their leases: they end `Interrupted`, and detached targets are polled again once leases expire (2 minutes at most; see [high availability](deploy.md#high-availability)). The commands may have run.
+
+**Restore exercise.** `go test -run TestRestoreExercise -v ./internal/store/` takes a backup with the procedure above (SQLite `VACUUM INTO`; PostgreSQL `pg_dump --format=custom` and `pg_restore` into an empty database), restores it, and checks items 1 to 4 on a database with audit events, a canary secret and a mix of delivered and pending outbox events. It also proves that opening the restored copy with a different key does not decrypt the canary. Run it against PostgreSQL with `MACHINARCHY_TEST_POSTGRES_URL` set and `pg_dump`/`pg_restore` on `PATH` (or `MACHINARCHY_TEST_PG_BIN_DIR`); whether CI has `pg_dump` is not verified, so the PostgreSQL half skips there unless `MACHINARCHY_REQUIRE_POSTGRES_TESTS` makes the missing tool a failure. Repeat the exercise by hand on a copy of production data before relying on a backup, and after every major version upgrade; record the date, the backup age, the elapsed time and the audit head.
+
+### Recovery objectives
+
+These are targets the design supports, not guarantees from the product: the backup schedule is yours.
+
+| Mode | RPO (data lost) | RTO (time to serve again) |
+|---|---|---|
+| SQLite, one process | The backup interval (nothing is streamed). Daily is a common choice; hourly if the audit trail matters. | Minutes: copy the file back and start. The exercise restores a small database in under a second; time grows with file size and copy speed. |
+| PostgreSQL, scheduled dumps | The dump interval. | Dump size and restore speed, plus up to 2 minutes for leases to expire. |
+| PostgreSQL with PITR | Seconds to the last archived WAL segment (platform dependent). | Base-backup restore and WAL replay time, plus the lease wait. |
+| Key set | None may be lost: losing it makes stored credentials unrecoverable. | Immediate from the secret manager; re-enter SSH credentials (`access rotate`) if truly lost. |
+
+Alert on backup age and on the age of the last restore exercise; the application does not know when you take a backup. ### Measured backup and restore times
+
+`MACHINARCHY_RESTORE_HOSTS=500 go test -count=1 -timeout 90m -run TestRestoreExercise -v ./internal/store/` runs the restore exercise on a large dataset and logs the timings; set the PostgreSQL variables above for that half.
+
+The size is an assumption: 500 hosts is the proposed, unconfirmed scale profile (`docs/product/product-vision.md`, decision D6). The dataset is 7,300 Operations (20 a day for a year) of 50 targets with 4 KiB of random output each, 200,502 audit events and 375,000 package rows (750 per host). Not included: fact history, groups, schedules and approvals.
+
+Measured 2026-12-03, one run per engine, on an Intel i7-9750H laptop (12 threads, 16 GiB), macOS 26.7.3, Go 1.27.4. SQLite was on the local disk. PostgreSQL 16.16 ran in a Docker 29.9.3 container (3 CPUs, 6 GB, default settings), with `pg_dump` and `pg_restore` run inside it. All post-restore checks of the exercise passed.
+
+| Step | SQLite | PostgreSQL |
+|---|---|---|
+| Database size | 1,772 MiB | 2,240 MiB (tables with indexes) |
+| Backup size | 1,761 MiB | 1,109 MiB (custom format) |
+| Backup | 28 s (`VACUUM INTO`) | 77 s (`pg_dump`) |
+| Restore | 3.4 s (file copy, same disk) | 39 s (`pg_restore`, one job, empty database) |
+| Open the restored database | under 0.1 s | under 0.1 s |
+| `audit verify` (check 2) | 1.3 s | 1.7 s |
+
+What this means for the objectives above:
+
+- **RTO** at this size: the restore, process start and the checks, plus up to 2 minutes for leases to expire. The database part took seconds on SQLite and under a minute on PostgreSQL. Fetching the backup from where it is stored, deciding to restore and moving the key set are not included and are likely to dominate.
+- **RPO** with dumps or copies: the backup interval plus the time one backup takes, because a backup holds the data as of its start. An interval shorter than a few minutes is not worthwhile at this size; use PITR instead.
+
+Not measured: PITR and WAL replay, a managed or remote PostgreSQL, network or object-storage transfer, backups while the server is writing, cold file cache, parallel `pg_restore`, and more than 500 hosts.
+
+## Upgrades and schema
+
+The schema is a baseline (`000017_baseline.up.sql`) followed by numbered
+migrations, one set per dialect (`internal/store/migrations`), applied at
+startup (ADR-055). A database at version 17 or later is upgraded in place. One
+at an earlier version, which includes every database from release 0.7.0 or
+earlier, is refused (`ErrIncompatibleSchema`) and must be recreated (delete the
+SQLite file, or drop and recreate the PostgreSQL database). There is no
+downgrade: a build refuses a database that records a migration it does not
+ship. Back up before any upgrade, and stop all old replicas before starting the
+new build.
+
+Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
+(10 minutes by default), separately from `MACHINARCHY_DATABASE_CONNECT_TIMEOUT`.
+
+Some future migrations will rewrite tables on SQLite, which cannot change a
+CHECK constraint in place; those take time proportional to the stored output
+(an 834 MB database took 3 minutes on a laptop in a test). Raise the timeout
+for larger databases. PostgreSQL changes constraints in place.
+
+`managed_host_labels` is an indexed copy of every host's labels that label
+selectors query. The API still returns labels from `managed_hosts`; both are
+written in one transaction.
+
+**Selectors at scale.** Label requirements (`tier=web`, `role in (a,b)`,
+`tier!=legacy`, `canary`, `!canary`) run in the database, so neither a host
+listing nor a preview scans the inventory, and an inventory over 10,000 hosts
+no longer makes previews fail. Built-in fields and wildcards are checked on
+the candidates. A selector with no label requirement (`name=web-*`) still
+reads the whole inventory: 1.3 s on SQLite and 1.9 s on PostgreSQL for 50,000
+hosts on a laptop, within the 25 s request deadline. A preview may match at
+most 10,000 hosts.
+
+`facts.` requirements are checked on the candidates like built-in fields, with
+one facts read per page of 500 hosts. A selector with only `facts.` or built-in
+requirements therefore reads the whole inventory; add a label requirement to
+narrow it. This path has not been benchmarked.
+
+**Host groups.** A rule or list that names groups reads the workspace's group
+definitions once. A preview then runs one query per distinct selector the
+groups reach (at most 20), or, if any of them has no label requirement, one
+pass over the inventory that checks all of them. A preview reaching 20 distinct
+selectors over 10,000 hosts took about 53 ms on SQLite and 82 ms on PostgreSQL
+16 with label selectors (500 hosts matched), and 136 ms and 187 ms with name
+wildcards (2,000 matched) (2026-12-03, i7-9750H, local Docker,
+`BenchmarkGroupSelectors`). Facts and package selectors inside groups were not
+benchmarked. A Host list filtered by a group with several selectors reads pages
+of the inventory until the requested page is full, like a selector without
+labels.
+
+## Service objectives
+
+Starting points for a runbook; adjust to your fleet. Measurements are from one laptop, SQLite and PostgreSQL, a fake connector (`test/bench`), so they bound control-plane overhead only, not SSH or agent latency. See "100-host baseline on PostgreSQL"; for figures that include SSH and an agent (local containers), see "SSH and agent baseline on local containers".
+
+| Objective | Target | Signal |
+|---|---|---|
+| API available | 99.5% of 1-minute windows ready | `/healthz/ready`; `machinarchy_http_requests_total{status=~"5.."}` against all requests |
+| API read latency | p95 under 250 ms for list and show | `machinarchy_http_request_duration_seconds` by `route` (a 100-host list took 1.4 ms on SQLite and 3.7 ms on PostgreSQL in the benchmark) |
+| Control Manager keeps up | `queue_depth` under 1000 and p95 queue wait under its bound for 10 minutes | `machinarchy_controlmanager_queue_depth`, `_queue_wait_seconds` |
+| Operations start | A queued run starts within 5 seconds | The worker scans every 500 ms; the benchmark's 100-target run was dominated by that tick |
+| Host drift repaired | Within 1.5 x `controlManager.resyncSeconds` | See [high availability](deploy.md#high-availability) |
+| Audit anchored | Anchor lag under twice the interval | `machinarchy_audit_anchor_lag_seconds` |
+| Backups | Newest backup younger than the RPO; newest restore exercise under 90 days | Your backup system |
+
+
+### 100-host baseline on PostgreSQL
+
+`MACHINARCHY_TEST_POSTGRES_URL=postgres://… go test -run '^$' -bench Fleet100 -benchtime 30x ./test/bench/` runs the 100-host benchmark on a disposable PostgreSQL server (each fleet in its own schema; without the variable it runs on SQLite). Measured 2026-12-02 on an Intel i7-9750H laptop (12 threads), macOS, Go 1.27.4, PostgreSQL 16.16 in a local Docker container (default settings, loopback, pool of 8), fake connector with no network time, one run on one machine. The two runs below are the full set of PostgreSQL runs; 0 errors in either (the benchmark fails on any error). Latencies are milliseconds, p50 / p95.
+
+| Scenario (100 hosts) | PostgreSQL run 1 | PostgreSQL run 2 | SQLite (5 runs, 2026-12-02) |
+|---|---|---|---|
+| Bulk import | 455 / 841 | 472 / 597 | 83 / 100 |
+| List by selector | 3.8 / 4.4 | 3.6 / 4.1 | 1.5 / 1.8 |
+| Host check, 10 at a time (per check) | 0.9 / 1.6 | 1.0 / 1.6 | 0.5 / 1.9 |
+| Operation on 100 targets, end to end | 912 / 1143 | 504 / 1006 | 510 / 602 |
+
+The import and operation numbers vary between runs (the operation includes the 500 ms worker tick). Import is about five times slower on PostgreSQL because each statement is a network round trip, still under one second for 100 hosts. Not measured: a remote or managed PostgreSQL (network latency adds to every statement), replicas, or fleets above 100 hosts.
+
+### SSH and agent baseline on local containers
+
+`make bench-real-hosts` starts the SSH fixtures and a throwaway monolith, registers the three SSH fixtures (`deployments/testing/`) and one agent container, and runs `BenchmarkRealHosts` (`test/bench`) through the public API, so SSH, agent delivery and the command are included. The benchmark alone works against any control plane; its variables are listed in `test/bench/real_test.go`.
+
+Measured 2026-12-03 on an Intel i7-9750H laptop (12 threads, 16 GiB), macOS 26.7.3, Go 1.27.4, monolith with the memory broker and a plaintext agent gateway (development settings), Docker 29.9.3 (3 CPU VM), OpenSSH 10.3p1 with default `MaxStartups 10:30:100`, `ssh.maxConcurrent` 32, 4 workers, run concurrency 10, 20 iterations, one run each. **These are containers on one machine, not real hosts**: no network distance, shared CPU, and each "30 host" fleet is 3 servers registered 10 times. Latencies are milliseconds, p50 / p95.
+
+| Scenario | SQLite, 30 SSH records | PostgreSQL 16, 30 SSH records | SQLite, 3 SSH records |
+|---|---|---|---|
+| Host check, 10 at a time (per check) | 126 / 1106 | 130 / 1127 | 45 / 1044 |
+| `uptime` on all SSH hosts, end to end | 900 / 1081 | 1013 / 1141 | 519 / 1534 |
+| 8 such Operations at once, per Operation | 3436 / 5304 | 5462 / 7567 | 1114 / 2165 |
+| Failed targets in those | 879 of 4800 | 684 of 4800 | 0 of 480 |
+| `system.facts` on 1 agent, end to end | 518 / 1468 | 497 / 550 | 518 / 1471 |
+
+With 3 records, 16 Operations at once also failed 0 of 960 targets (p50 / p95 2072 / 3120). Operation times include the 500 ms worker tick. The p95 values near 1 s and 1.5 s were not investigated.
+
+The failed targets (`remote_execution_failed`) go with `sshd` refusing connections: its log shows `drop connection ... Maxstartups`. With 10 records per server, one Control Manager opens up to 32 sessions across 3 servers, above the 10 unauthenticated connections each accepts before it starts dropping.
+
+**Fleet-wide SSH admission: not added.** `ssh.maxConcurrent` already bounds one process, and nothing here showed the control plane or a distinct server running out. The limit that was hit belongs to a single server. There is no per-host limit across Operations: if several records or many replicas reach one server, expect drops unless its `MaxStartups` is raised or `ssh.maxConcurrent` lowered. Runs are not retried unless submitted with `--retry`.
+
+Not measured: real hosts or networks, more than 3 servers or 1 agent, several replicas, an external broker, TLS on the agent connection.

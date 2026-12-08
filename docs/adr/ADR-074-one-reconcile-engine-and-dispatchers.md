@@ -33,7 +33,7 @@ The engine shares only outbox intake, resync scheduling, the lease store, metric
 
 - per controller: queue depth, time from enqueue to step start (histogram), step duration, outcomes, and keys dropped by a full queue;
 - per dispatcher class: slots in use, time waiting for a slot (histogram), and work refused because the class is full;
-- `docs/operator/operations.md` names an alert for each wait histogram (sustained p95 above the class's bound) and says which setting to change.
+- `docs/operator/observability.md` names an alert for each wait histogram (sustained p95 above the class's bound) and says which setting to change.
 
 A starvation test floods one controller and one dispatcher class and checks that the others' p95 wait stays under their bounds.
 

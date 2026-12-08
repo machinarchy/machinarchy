@@ -203,4 +203,4 @@ Only stop the SSH fixtures if you started them. `make clean` removes the local `
 
 - Read [Local Environment](local-environment.md) to understand configuration and service connectivity.
 - Read [Troubleshooting](troubleshooting.md) if setup, database, Go modules, Git hooks, or Docker startup fails.
-- Use the [operations guide](../operator/operations.md) for operational guidance and [architecture](architecture.md) for the current system overview.
+- Use the [operator guide](../operator/README.md) for operational guidance and [architecture](architecture.md) for the current system overview.

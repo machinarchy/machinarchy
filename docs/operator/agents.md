@@ -1,0 +1,265 @@
+# Agents and enrolment
+
+The agent gateway, its certificates and signing key, command delivery, enrolment and capability Operations.
+
+## Agent gateway
+
+The gateway is on when `MACHINARCHY_AGENT_GATEWAY_ENABLED=true`. By default it
+delivers commands from the database and needs no other server; see
+[command delivery](#command-delivery). The pre-broker names
+`MACHINARCHY_AGENT_GATEWAY_NATS_*` are rejected at startup with the new name. Its
+signing key is generated at the first start and kept in the Secret Store;
+see [rotating the controller signing key](#rotating-the-controller-signing-key).
+
+| Variable | Purpose |
+|---|---|
+| `MACHINARCHY_AGENT_GATEWAY_ENABLED` | `true` turns the gateway on. Default `false`. |
+| `MACHINARCHY_BROKER_ENGINE` | Empty (default): deliver from the database. `nats` or `rabbitmq`: deliver through that broker. Refused while the gateway is off; every replica must use the same value. |
+| `MACHINARCHY_BROKER_NATS_URL` | `tls://host:4222` (production) or `nats://` (development). No credentials in the URL. |
+| `MACHINARCHY_BROKER_RABBITMQ_URL`, `_RABBITMQ_CA_FILE` | `amqps://host:5671` (production) or `amqp://`; no credentials in the URL. Optional CA bundle. |
+| `MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE` | Optional. The controller signing key lives in the Secret Store. This file (a base64 32-byte Ed25519 seed) is imported once, at the first start after upgrading, so enrolled agents keep working; without it a key is generated. Remove the setting afterwards. The public key agents pin is at `GET /api/v1/agents/controller-key`. |
+| `MACHINARCHY_AGENT_GATEWAY_ENROLLMENT_TOKEN_FILE` | **Development only** (refused in production): a shared token any host can enrol with. Normally hosts use per-host tokens; see [enrolling a host](#enrolling-a-host). |
+| `MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`, `_NATS_CA_FILE`, `_NATS_CERT_FILE`, `_NATS_KEY_FILE` | The controller's NATS authentication and TLS. Production needs the credentials file or a client certificate. |
+| `MACHINARCHY_AGENT_GATEWAY_LEASE_TTL` / `_HEARTBEAT` | Default 60s / 15s; the heartbeat must be at least 5s and at most half the TTL. |
+| `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` | Listen address (`host:port`) of the agent-facing gRPC service (ADR-059). Off when empty. The service speaks HTTP/2; behind a proxy it must pass gRPC through. |
+| `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` / `_KEY_FILE` | TLS certificate and key for that listener, set together. **Required in production**; without them the listener is plaintext (development only, logged as a warning). |
+| `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | `optional` (default) or `required` (needs the TLS files above). See [agent client certificates](#agent-client-certificates). |
+
+### Agent gRPC service
+
+Agents reach the controller through one gRPC service (`machinarchy.agent.v1.AgentGateway`) and never see the database or a broker. `Register` (single-use, hostname-bound enrolment token) and `Renew` return signed leases; `Commands` is a stream the agent opens with a signed request that names its current lease, then receives signed commands and acknowledges each one; `SendResult` carries signed results and needs a live lease. A revoked agent's stream is closed, an expired lease is refused, an agent only ever receives its own commands, and calls are rate limited per client address and per agent (messages are capped at 512 KiB, open streams at 10000). Commands queued while an agent is away are delivered when it reconnects. Released agents use only this service; they refuse to start with the old `MACHINARCHY_AGENT_NATS_*` settings.
+
+### Agent client certificates
+
+An agent can authenticate the TLS connection with a self-signed certificate for
+its identity key (ADR-069). There is no CA, and the certificate's names and
+dates are ignored: its key must be the key of the agent that signed the call. A
+certificate with any other key is always refused.
+
+With `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=optional` a call without a
+certificate is accepted, so mutual TLS is **not enforced**. With `required` it
+is refused. **Released agents do not present a certificate yet**: `required`
+locks them out. Once an agent release does:
+
+1. Upgrade the controller, then every agent.
+2. Check `GET /api/v1/agents`: every agent that is not revoked must show
+   `"clientCertificate": true` (the state of its last registration or lease
+   renewal). `machinarchy_agent_gateway_client_certificates_total` counts calls
+   by method and outcome (`presented`, `missing`, `mismatch`).
+3. Set `required`. To roll back, set `optional`.
+
+A proxy in front of the listener must pass TLS through: one that terminates TLS
+hides the certificate and only works with `optional`. The setting covers the
+gRPC listener only, which is the only way an agent reaches the controller.
+
+### Rotating the controller signing key
+
+The gateway signs everything it sends to agents with the **active** key,
+whose private half is a Secret Store secret (protected by
+`MACHINARCHY_KMS_PROVIDER`). Agents pin its public key and can pin two
+during a rotation, so a key changes without stopping anything. Owner
+actions, each audited (`agent.signing_key_*`):
+
+| Step | Action | Effect |
+|---|---|---|
+| 1 | `POST /api/v1/agents/signing-keys/next` | Generates the next key; `GET /api/v1/agents/controller-key` returns `publicKeys` with both |
+| 2 | On every agent: `MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=<publicKeys, comma-separated>`, restart the agent | Agents accept either key; identity and lease survive the restart |
+| 3 | `POST /api/v1/agents/signing-keys/next/activate` | The next key signs; the old one retires. Other controller replicas follow within 5 s. No restart. |
+| 4 | Later, on every agent: pin only the new key | — |
+
+`DELETE /api/v1/agents/signing-keys/next` discards a staged key;
+`GET /api/v1/agents/signing-keys` lists all keys (never key material). An
+agent that skipped step 2 logs `discarding unauthenticated or malformed
+command` after step 3: pin both keys on it and restart it.
+
+`test/e2e/rotation_test.go` runs these steps with real binaries: import of
+the old key file, stage, pin, activate without a restart, and a restart
+without the file. Commands keep succeeding and the same agent process stays
+up.
+
+### Command delivery
+
+Every command and result acknowledgement is a database row; the rows are the
+source of truth with every engine ([ADR-082](../adr/ADR-082-agent-delivery-port.md)).
+Commands of one agent are delivered in order, one at a time. The agent has 30 s
+to acknowledge. A command sent 5 times without an acknowledgement is given up
+(`undeliverable`) so it no longer holds back the agent's queue. A request that
+was never sent fails its target; one that was sent may be running, so its
+target waits for the result and ends `Lost` without one.
+
+**Database (default).** The replica that holds an agent's stream claims the
+oldest queued row, signs it with the current key and sends it. On PostgreSQL a
+`NOTIFY` (carrying the agent ID only) wakes that replica; each replica also
+polls every 2 s with one query for all its agents. The listener needs a
+session-level connection: behind PgBouncer in transaction pooling mode, or any
+proxy that drops `LISTEN`, delivery still works but waits for the poll.
+
+**Broker (optional).** A relay publishes row IDs, never command contents, to
+NATS JetStream or RabbitMQ, and the replica holding the stream takes them from
+there. Only controller processes connect to the broker: do not expose it to
+agent hosts. Results never go through it.
+
+**Changing the engine** needs every replica stopped: a replica refuses to start
+while another one seen in the last minute uses a different engine
+(`another control manager uses a different agent delivery engine`). Commands
+already queued in a broker are not moved; their targets end as above.
+
+**Upgrading from an earlier build.** Add
+`MACHINARCHY_AGENT_GATEWAY_ENABLED=true`. Remove
+`MACHINARCHY_BROKER_NATS_ACCOUNT`,
+`MACHINARCHY_BROKER_NATS_ACCOUNT_SIGNING_KEY_FILE` and
+`MACHINARCHY_AGENT_GATEWAY_AGENT_JWT_TTL` (startup refuses them). The `memory`
+engine is gone. Unset `MACHINARCHY_BROKER_ENGINE` to drop the broker. The
+database must be recreated ([upgrades and schema](maintenance.md#upgrades-and-schema)), and
+RabbitMQ queues from before are not reused.
+
+### NATS in operator mode
+
+When delivery goes through NATS, run it in operator (JWT) mode with TLS and give
+the controller its own credential. Generate a setup once:
+
+```sh
+go run ./deployments/nats/generate -out ./nats-auth
+docker run -d --name nats -p 4222:4222 -v "$PWD/nats-auth:/etc/nats:ro" \
+  nats:2.15.3-alpine -c /etc/nats/nats-server.conf
+```
+
+It writes, all `0600`:
+
+| File | Use |
+|---|---|
+| `nats-server.conf` | Operator, system account and the `MACHINARCHY` account (JetStream on), preloaded in a memory resolver. Enable the `tls` block for production. |
+| `controller.creds` | The controller (`MACHINARCHY_BROKER_NATS_CREDENTIALS_FILE`). The only credential: agents get none. |
+| `machinarchy.env` | The settings above, ready to copy. |
+| `keys/*.nk` | Keep offline; needed only to change accounts or issue another controller credential. |
+
+If you create the user with `nsc` instead, it needs to publish
+`machinarchy-agent.v1.>` and `$JS.API.>` and to subscribe to
+`_INBOX_CONTROLLER.>` (`ControllerPermissions` in `internal/broker/nats`), plus
+allow responses (1 message): acknowledgements go to the reply subject of a
+fetched command, and without it no agent receives more than its first one.
+The gateway provisions the `MACHINARCHY_AGENT_COMMANDS` JetStream stream (file
+storage, 24h max age, 15 min duplicate window) and one durable consumer per
+agent; JetStream must be enabled on the server.
+
+### Enrolling a host
+
+A host reached through its agent is a managed host on an Access Profile with
+the `agent` connector. Such a profile takes no username, credential, host-key
+or execution settings, and its hosts need no endpoint:
+
+```sh
+curl -s -X POST https://machinarchy.example/api/v1/managed/access-profiles \
+  -H "Authorization: Bearer $OWNER_SESSION" -H 'Content-Type: application/json' \
+  -d '{"name":"agents","spec":{"connectorKind":"agent","enabled":true}}' | jq -r .id
+machinarchy hosts add web-01 --agent --tag tier=web
+```
+
+An owner then issues one token per host. It is single-use, expires after 1
+hour by default (at most 24 hours), can be bound to the host's name, and with
+`hostId` binds the agent that enrols with it to that managed host:
+
+```sh
+curl -s -X POST https://machinarchy.example/api/v1/agents/enrollment-tokens \
+  -H "Authorization: Bearer $OWNER_SESSION" -H 'Content-Type: application/json' \
+  -d '{"hostname":"web-01.example","hostId":"<host id>","ttlSeconds":3600}' | jq -r .token
+```
+
+Enrolling with a host-bound token replaces any earlier binding of that host
+(a replaced machine takes over its host) and is audited as
+`agent.host_bound`. A revoked agent no longer serves its host. A token for a
+host that does not exist is refused.
+
+The secret (`mae_...`) is shown only in that response; only its SHA-256 is
+stored. Put it on the host as `MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE`
+(`0600`). The agent uses it once; retries of the same registration need no
+new token. `GET /api/v1/agents/enrollment-tokens` lists tokens with their
+state (never the secret), and `DELETE /api/v1/agents/enrollment-tokens/{id}`
+revokes an unused one. Issuing and revoking are audited, and an agent's
+`agent.registered` event names the token it used.
+
+**Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
+distribution is tested or certified. `machinarchy hosts add NAME --agent` and `hosts enroll NAME`
+print the install blob (server URL, controller public key, one-time token) and one command to run
+on the machine:
+
+```sh
+curl --fail --location --proto '=https' --proto-redir '=https' --tlsv1.2 --remote-name https://github.com/machinarchy/machinarchy-agent/releases/latest/download/install.sh && sudo bash install.sh --blob-stdin --start
+```
+
+The blob's agent address is the CLI's server URL unless `--agent-url https://HOST[:PORT]` is
+given. Give it when agents reach `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` at another address, that
+is, unless a proxy serves the API and the gRPC service on the same URL.
+
+Paste the blob and press Ctrl-D, or save it to a file and use `--blob-file FILE`. After the agent
+registers, delete `/etc/machinarchy-agent/enrollment.token` and any blob file.
+
+The command needs an agent release that publishes `install.sh`; **no release does yet** (v0.1.0
+does not). It runs the script as root trusting HTTPS and the agent repository; the agent
+repository's `docs/deployment/systemd.md` shows how to verify the script first.
+
+The controller does not serve agent downloads. For a release without `install.sh`, download
+`machinarchy-agent_<tag>_linux_{amd64,arm64}.tar.gz` and the `checksums.txt` of the **same tag**
+from <https://github.com/machinarchy/machinarchy-agent/releases>, then verify before installing:
+
+```sh
+grep -F "  machinarchy-agent_<tag>_linux_amd64.tar.gz" checksums.txt | sha256sum --check -
+gh attestation verify machinarchy-agent_<tag>_linux_amd64.tar.gz --repo machinarchy/machinarchy-agent
+```
+
+Then follow `INSTALL.md` in the archive, adding the decoded blob (`base64 -d`) to the agent's
+environment file. Controllers up to v0.2.0 also put `MACHINARCHY_AGENT_NAME` in the blob: remove
+that line, or the agent refuses to start. Use an agent release whose protocol the controller
+supports; a version mismatch shows up when the agent registers.
+
+### Capability Operations
+
+Agent work is an Operation like an SSH run ([ADR-057](../adr/ADR-057-capability-operations.md)):
+`POST /api/v1/managed/operations` with the capability as the task name
+([ADR-081](../adr/ADR-081-operations-carry-tasks.md)), or
+
+```sh
+machinarchy run --on tier=web --do service.status service=nginx.service
+```
+
+It needs the same permission as a run, every target must be on an `agent`
+profile (and a run's targets on an `ssh` profile; `system.facts` and
+[`executor.probe`](execution.md#privileged-tasks) run on both), and the capability input
+is hidden from readers like a run's argv. Each target gets one durable
+command, delivered as described in [command delivery](#command-delivery). Results are stored before
+the agent's result is acknowledged, so a controller restart in the middle of
+an Operation loses nothing. Cancelling sends `operation.cancel` to running
+targets, whose final state then comes from the agent.
+
+| Agent result | Target |
+|---|---|
+| `succeeded` | `Succeeded`, with the agent's output |
+| `failed`, `rejected` | `Failed`; the error class is the agent's code |
+| `timed_out` / `cancelled` | `TimedOut` / `Cancelled` |
+| `unknown` | `Interrupted` (`outcome_unknown`): the agent cannot tell whether it ran; never retried |
+| no result by lifetime + timeout + 2 min | `Lost` (`no_result`) |
+| any result after the host was rebound or the agent revoked | `Interrupted` (`stale_assignment`): no output or facts are stored |
+
+All targets of a capability Operation are dispatched at once, since each agent runs on its own host. The number of targets per Operation bounds the load.
+
+Targets that cannot be dispatched fail with these error classes:
+- `agent_not_bound`: no agent is enrolled for the host.
+- `not_an_agent_host`: the host's profile is not an agent profile.
+- `access_profile_unavailable`: the profile is missing or disabled.
+- `host_snapshot_stale`: the host changed after submission.
+- `agent_gateway_unavailable`: this process does not run the gateway.
+- `agent_command_undelivered`: the command was never sent to the agent before it expired.
+- `assignment_superseded`: the host was rebound or the agent revoked before the command was delivered.
+
+A command is tied to the host binding it was issued under (ADR-069). Enrolling
+again for the host, even with the same agent key, starts a new binding, so the
+outcome of outstanding work is reported as unknown. A command that was already
+published can still **run** on a replaced machine until it expires; only its
+result is refused. Revoke a replaced agent.
+
+An agent host's `Ready` condition reports `AgentConnected`,
+`AgentDisconnected`, `AgentNotEnrolled` or `AgentGatewayDisabled`.
+Machinarchy never contacts such a host over SSH. Enrolling or revoking its
+agent queues the host for reconciliation, so `Ready` follows within seconds.
+An agent losing its lease is noticed at the next host resync (5 minutes by
+default). Dispatch does not wait for `Ready`.

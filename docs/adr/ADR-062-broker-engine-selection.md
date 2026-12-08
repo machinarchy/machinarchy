@@ -25,5 +25,5 @@ ADR-059 made the broker an internal detail ("NATS now; RabbitMQ or Kafka later")
 ## Consequences
 
 - Adding an engine means one package under `internal/broker`, a contract run with `brokertest`, and a case in `newBroker`.
-- Upgrading from a NATS-only release needs the env rename (see Decision 5, `docs/operator/operations.md`).
+- Upgrading from a NATS-only release needs the env rename (see Decision 5, `docs/operator/agents.md`).
 - RabbitMQ is covered in CI by the broker contract, a live `amqps` test and an end-to-end agent run (ADR-065, step 13.2). Remaining limits: no per-agent credentials, per-process dedupe, and no tests of broker restart, clustering or load. Treat production use as supported with those limits.

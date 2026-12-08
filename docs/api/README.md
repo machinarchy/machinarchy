@@ -40,7 +40,7 @@ bodies take `task`, and for `exec.run` also `concurrency` and `retry`:
 `/api/v1/managed/schedules` stores a task with a timetable
 ([ADR-073](../adr/ADR-073-scheduled-runs.md)). The Control Manager creates an
 Operation for each due time; see
-[Scheduled runs](../operator/operations.md#scheduled-runs). A schedule's
+[Scheduled runs](../operator/execution.md#scheduled-runs). A schedule's
 `status.lastFiring` says what came of the last one (`fired`, `skipped`,
 `refused`, `missed` or `suspended`, with a `reason` code), and Operations a
 schedule created carry `scheduleId` and `scheduledFor`.

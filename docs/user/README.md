@@ -91,7 +91,7 @@ and check the key out of band first. A host in a locally protected env also
 needs the env's name. `--all-pending` asks about each waiting host in turn, needs
 a terminal and is refused with `--no-input`. Hosts whose Access Profile uses
 `tofu` or `ca` need no approval (see
-[operations](../operator/operations.md#ssh-host-keys)).
+[execution](../operator/execution.md#ssh-host-keys)).
 
 The `hosts` command supports table, JSON, and YAML output. `--env` / `-n` filters by Machinarchy environment name or numeric ID. The current API does not support server-side environment filtering, so the CLI fetches hosts and environments and filters the hosts locally.
 

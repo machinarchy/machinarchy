@@ -23,14 +23,14 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store"
 )
 
-// The restore exercise (ADR-046, ADR-022; docs/operator/operations.md "Backup and
+// The restore exercise (ADR-046, ADR-022; docs/operator/maintenance.md "Backup and
 // restore"): take a backup with the documented procedure, restore it into a
 // fresh database, and prove the restored state is usable, not merely present.
 // It checks the four things ADR-046 names for this build: the schema is
 // accepted, the audit chain verifies with the recorded head, a canary secret
 // decrypts with the matching key (and not with another), and events that were
 // never delivered are delivered again. Operation uncertainty after a restore
-// is the existing lease-expiry path (docs/operator/operations.md, High availability).
+// is the existing lease-expiry path (docs/operator/deploy.md, High availability).
 //
 // SQLite always runs (VACUUM INTO, the documented backup). PostgreSQL runs when
 // MACHINARCHY_TEST_POSTGRES_URL is set and pg_dump and pg_restore are on PATH,
@@ -40,7 +40,7 @@ import (
 //
 // MACHINARCHY_RESTORE_HOSTS=N adds a dataset sized for N hosts (seedRestoreScale)
 // and logs how long each step takes, to measure recovery times
-// (docs/operator/operations.md, "Measured backup and restore times"). Allow it a long
+// (docs/operator/maintenance.md, "Measured backup and restore times"). Allow it a long
 // -timeout and several times the database size of free disk.
 func TestRestoreExercise(t *testing.T) {
 	for _, engine := range availableEngines(t) {

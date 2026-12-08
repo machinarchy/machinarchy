@@ -23,10 +23,16 @@ Start with the [CLI guide](user/README.md), or the [full user guide](user/user-f
 
 ## Operator
 
-Start with the [operations guide](operator/operations.md): configure, deploy, observe and stop the server.
+Start with the [operator guide](operator/README.md): configure, deploy, observe and stop the server.
 
 | Page | For |
 |---|---|
+| [Deploy and high availability](operator/deploy.md) | processes, high availability, containers, Kubernetes, deployment profiles |
+| [Settings](operator/settings.md) | configuration, execution policy, proxy, rate limits, sessions, timeouts |
+| [Agents and enrolment](operator/agents.md) | agent gateway, certificates, signing key, delivery, enrolment, capability Operations |
+| [Execution and host keys](operator/execution.md) | run approval, SSH host keys, detached and privileged tasks, schedules, output retention |
+| [Observability](operator/observability.md) | metrics, queues, audit anchors, host facts and packages |
+| [Backup, upgrades and objectives](operator/maintenance.md) | keys, backup and restore, upgrades, recovery and service objectives |
 | [Runbook](operator/runbook.md) | a symptom, how to confirm it and what to do |
 | [Security assessment](operator/threat-model.md) | assets, trust boundaries and known risks |
 
