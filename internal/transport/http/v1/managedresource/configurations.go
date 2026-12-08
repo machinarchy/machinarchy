@@ -347,3 +347,53 @@ func (h *Handler) GetConfigPlan(c echo.Context) error {
 		return h.service.GetConfigPlan(ctx, p, id)
 	})
 }
+
+// configApplyRequest names the plan the caller reviewed by its hash.
+type configApplyRequest struct {
+	Hash string `json:"hash"`
+	// ConfirmEnvironment confirms the protected environments of the Hosts, for
+	// this apply only.
+	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty" swaggertype:"array,string"`
+}
+
+// @Summary Apply a config plan
+// @Description Creates config.apply Operations for the items the plan found drifted, each bound to what was observed: a Host that changed since refuses the item with stale_plan and writes nothing. Needs inventory:read, operations:read and runs:execute, the plan's hash, and confirmEnvironment for protected environments. Refused with 409 when the plan is not complete, anything it showed changed, it found nothing to change or an apply of the assignment is unfinished. The approval policy applies and may hold the Operations.
+// @Tags Managed
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Plan ID"
+// @Param request body configApplyRequest true "Reviewed plan"
+// @Success 201 {object} service.ConfigApplyView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-plans/{id}/apply [post]
+func (h *Handler) ApplyConfigPlan(c echo.Context) error {
+	var id resource.ID
+	var request configApplyRequest
+	return call(c, http.StatusCreated, all(pathID(c, &id), bindStrict(c, &request)), func(ctx context.Context, p domain.Principal) (*service.ConfigApplyView, error) {
+		return h.service.ApplyConfigPlan(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, id, request.Hash)
+	})
+}
+
+// @Summary Get the apply of a config plan
+// @Description The latest apply of the plan: per Host and item statuses and error classes. Changes and messages also need runs:execute. Cancel it through its Operations. 404 when the plan was never applied.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Plan ID"
+// @Success 200 {object} service.ConfigApplyView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-plans/{id}/apply [get]
+func (h *Handler) GetConfigApply(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.ConfigApplyView, error) {
+		return h.service.GetConfigApply(ctx, p, id)
+	})
+}

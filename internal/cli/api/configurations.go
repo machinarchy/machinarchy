@@ -35,6 +35,10 @@ type ConfigurationClient interface {
 	// found (ADR-078).
 	PlanConfigAssignment(ctx context.Context, assignment string) (*ConfigPlan, error)
 	GetConfigPlan(ctx context.Context, id string) (*ConfigPlan, error)
+	// ApplyConfigPlan changes the hosts as a plan showed; GetConfigApply reads
+	// the latest apply of a plan.
+	ApplyConfigPlan(ctx context.Context, plan, hash string) (*ConfigApply, error)
+	GetConfigApply(ctx context.Context, plan string) (*ConfigApply, error)
 }
 
 var _ ConfigurationClient = (*HTTPClient)(nil)

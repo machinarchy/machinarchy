@@ -176,16 +176,16 @@ func (c *CommandSecrets) sanitize(ctx context.Context, op *resource.Operation, h
 }
 
 // sanitizeResult applies sanitize by the stored task, never by what the agent
-// says it ran.
-func (a *Adapter) sanitizeResult(ctx context.Context, c resource.AgentCommand, result *agentv1.Result) error {
+// says it ran. It returns that task, nil when its Operation is gone.
+func (a *Adapter) sanitizeResult(ctx context.Context, c resource.AgentCommand, result *agentv1.Result) (*resource.TaskSpec, error) {
 	op, err := a.sink.Operations.GetOperation(ctx, c.WorkspaceID, c.OperationID)
 	if errors.Is(err, resource.ErrOperationNotFound) {
 		result.Output = nil
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return fmt.Errorf("read the Operation of a result: %w", err)
+		return nil, fmt.Errorf("read the Operation of a result: %w", err)
 	}
 	a.deps.Secrets.sanitize(ctx, op, c.HostID, result)
-	return nil
+	return &op.Spec.Task, nil
 }

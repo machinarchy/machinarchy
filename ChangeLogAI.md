@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-08 — Apply results, API and CLI (Phase 51.2)
+
+- **Added:** `POST /api/v1/managed/config-plans/{id}/apply` applies the plan named by its hash, `GET` on the same path returns the latest apply per Host and item, and `machinarchy assignments apply PLAN-ID` (`--status`, `--wait-timeout`, `--dry-run`, `-o json|yaml`) does both. Applying the same plan again reports `unchanged`.
+- **Changed:** a `config.observe` or `config.apply` target with a `failed`, `not_run` or `unknown` item is now `Failed` with `items_failed` and keeps its results (item provider contract §6); before it was `Succeeded`. Plans show the same per-item results as before. An answer that does not match the items sent is `invalid_result` and its output is not stored.
+- **Security:** applying needs `runs:execute` and protected-environment confirmation; changes and messages are hidden from callers without it. Host answers are checked against the signed input on both transports.
+- **Limitations:** a held apply is still approved one Operation at a time; an apply is cancelled through its Operations, and a task cancelled after it was sent has no item results; a queued apply is not cancelled when its assignment changes; only the latest apply of a plan is readable; there is no list of plans or applies.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet build lint vuln api-docs` pass; `make test-race` with PostgreSQL 16 and RabbitMQ passes except `TestRestoreExercise/postgres` (local `pg_dump` is 15); `internal/store/...` and `internal/service` pass with `-race` on PostgreSQL 15; the e2e suite passes with `MACHINARCHY_E2E_ROOT_EXECUTOR=1` on SQLite and on PostgreSQL 16, applying a plan over SSH and agent twice (`changed`, then `unchanged`) and finding the Hosts compliant afterwards; `make test-ha` passes on database, NATS and RabbitMQ delivery (it runs no configuration task). After a last CLI exit-code fix, `make fmt fmt-check vet lint` and `go test -race ./internal/cli/... ./docs/` pass. The CLI was tested against a fake server, not a real one. The SSH system-facts e2e test skipped (needs Linux); images, fuzz and smoke targets were not run.
+
 ## 2026-12-08 — Apply a plan with per-item fingerprints (Phase 51.1)
 
 - **Added:** the service can create `config.apply` Operations from a complete plan the caller names by its hash (ADR-078 §2). Each Host gets only the items found drifted on it, with the planned fingerprints and the plan's key, so a Host that changed since refuses the item with `stale_plan` and writes nothing. Hosts with identical changes share an Operation. Migration 000021 (`config_apply_operations`); audit action `config_assignment.applied`.

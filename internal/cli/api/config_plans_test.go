@@ -40,3 +40,29 @@ func TestConfigPlanMatchesTheServer(t *testing.T) {
 		t.Errorf("the CLI lost or changed fields:\n server %s\n CLI    %s", sent, again)
 	}
 }
+
+// The CLI reads every field of an apply the server sends.
+func TestConfigApplyMatchesTheServer(t *testing.T) {
+	served := service.ConfigApplyView{PlanID: "p", AssignmentID: "a", Revision: 2, CreatedBy: resource.ActorRef{UserID: 1, APITokenID: 2}, State: "complete",
+		Hosts: []service.ConfigApplyHostView{{HostID: "h", Name: "web", OperationID: "o", State: "failed", ErrorClass: "e",
+			Items: []service.ConfigApplyItemView{{ID: "i", Type: "file", Status: configv1.StatusFailed,
+				Error: &configv1.ItemError{Class: configv1.ClassIOError, Message: "m"}, HostMayHaveChanged: true, Truncated: true,
+				Changes: []configv1.Change{{Property: "mode", From: "0600", To: "0644"}}}}}}}
+	sent, err := json.Marshal(served)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var received api.ConfigApply
+	decoder := json.NewDecoder(bytes.NewReader(sent))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&received); err != nil {
+		t.Fatal(err)
+	}
+	again, err := json.Marshal(received)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(sent, again) {
+		t.Errorf("the CLI lost or changed fields:\n server %s\n CLI    %s", sent, again)
+	}
+}

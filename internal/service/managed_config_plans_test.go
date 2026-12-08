@@ -290,14 +290,14 @@ func TestConfigPlanDistrustsHosts(t *testing.T) {
 		errorClass string
 		itemClass  configv1.ErrorClass
 	}{
-		"another item":   {answerWith(other), ConfigHostFailed, errorClassInvalidResult, ""},
-		"extra item":     {answerWith(drifted("motd"), other), ConfigHostFailed, errorClassInvalidResult, ""},
-		"apply status":   {answerWith(changed), ConfigHostFailed, errorClassInvalidResult, ""},
-		"no fingerprint": {answerWith(unbound), ConfigHostFailed, errorClassInvalidResult, ""},
+		"another item":   {answerWith(other), ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
+		"extra item":     {answerWith(drifted("motd"), other), ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
+		"apply status":   {answerWith(changed), ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
+		"no fingerprint": {answerWith(unbound), ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
 		"unknown class":  {answerWith(strange), ConfigHostObserved, "", configv1.ClassInternal},
 		"not JSON": {func(resource.ID) (resource.TargetState, resource.TargetResult) {
 			return resource.TargetSucceeded, resource.TargetResult{Output: "no"}
-		}, ConfigHostFailed, errorClassInvalidResult, ""},
+		}, ConfigHostFailed, resource.ErrorClassInvalidResult, ""},
 		"refused": {func(resource.ID) (resource.TargetState, resource.TargetResult) {
 			return resource.TargetFailed, resource.TargetResult{ErrorClass: agentv1.CodeTaskNotAllowed}
 		}, ConfigHostFailed, agentv1.CodeTaskNotAllowed, ""},
@@ -417,7 +417,7 @@ func TestConfigPlanSecrets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		applies, err := s.ApplyConfigPlan(ctx, f.operator, plan.ID, read.Hash)
+		applies, err := applyConfig(t, f, f.operator, plan.ID, read.Hash)
 		if err != nil || len(applies) != 1 || len(applies[0].Spec.Targets) != 1 || applies[0].Spec.Targets[0].HostID != hosts[0] {
 			t.Fatalf("apply = %+v, %v", applies, err)
 		}

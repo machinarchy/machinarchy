@@ -151,11 +151,15 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	masker.Mask(output)
 	if len(bound.Backed) > 0 {
 		if output, err = resource.SanitizeConfigOutput(output, bound.Backed, values); err != nil {
-			return ended(resource.TargetFailed, "invalid_result")
+			return ended(resource.TargetFailed, resource.ErrorClassInvalidResult)
 		}
 	}
 	a.recordRootExecutor(ctx, key, d.Target, "", resource.RootExecutorVersion(output))
-	return resource.TargetSucceeded, &resource.TargetResult{Output: string(output)}, sent
+	state, class := resource.ConfigTaskOutcome(op.Spec.Task, string(output))
+	if class == resource.ErrorClassInvalidResult {
+		return ended(state, class)
+	}
+	return state, &resource.TargetResult{Output: string(output), ErrorClass: class}, sent
 }
 
 // refusedBeforeSending reports a connection failure that cannot have carried

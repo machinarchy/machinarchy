@@ -120,7 +120,7 @@ func runAssignmentPlan(command *cobra.Command, f *cli.Factory, args []string, pl
 	}
 
 	if plan.State == planPending {
-		if held := heldRuns(ctx, client, plan); len(held) > 0 {
+		if held := heldRuns(ctx, client, planRunIDs(plan)); len(held) > 0 {
 			writeLine(f.Streams.ErrOut, "The plan waits for approval and has not observed these hosts. An owner other than the person who requested it decides:")
 			for _, run := range held {
 				writeLine(f.Streams.ErrOut, "  machinarchy run "+run+" --approve")
@@ -129,8 +129,12 @@ func runAssignmentPlan(command *cobra.Command, f *cli.Factory, args []string, pl
 
 			return clierr.Reported(clierr.ExitApprovalPending)
 		}
-		if plan, err = watchPlan(command, f, configurations, plan, waitTimeout, quiet); err != nil {
-			return reportPlanWatchEnd(f, again, waitTimeout, err)
+		id := plan.ID
+		watch := watched[*api.ConfigPlan]{noun: "plan", check: checkPlan, counts: planCounts,
+			read:    func(ctx context.Context) (*api.ConfigPlan, error) { return configurations.GetConfigPlan(ctx, id) },
+			pending: func(p *api.ConfigPlan) bool { return p.State == planPending }}
+		if plan, err = watchConfig(command, f, watch, plan, waitTimeout, quiet); err != nil {
+			return reportConfigWatchEnd(f, "plan", again, waitTimeout, err)
 		}
 	}
 
@@ -159,16 +163,25 @@ func checkPlan(plan *api.ConfigPlan) error {
 	return nil
 }
 
-// heldRuns lists the runs of a pending plan that wait for approval. A run that
-// cannot be read is left out: the plan is then only waited for.
-func heldRuns(ctx context.Context, client api.Client, plan *api.ConfigPlan) []string {
-	var seen, held []string
+func planRunIDs(plan *api.ConfigPlan) []string {
+	var ids []string
 	for _, host := range plan.Hosts {
-		if host.OperationID == "" || slices.Contains(seen, host.OperationID) {
+		ids = append(ids, host.OperationID)
+	}
+
+	return ids
+}
+
+// heldRuns lists, once each, the runs that wait for approval. A run that cannot
+// be read is left out: it is then only waited for.
+func heldRuns(ctx context.Context, client api.Client, operations []string) []string {
+	var seen, held []string
+	for _, id := range operations {
+		if id == "" || slices.Contains(seen, id) {
 			continue
 		}
-		seen = append(seen, host.OperationID)
-		if op, err := client.GetOperation(ctx, host.OperationID); err == nil && op != nil && op.Status.State == "PendingApproval" {
+		seen = append(seen, id)
+		if op, err := client.GetOperation(ctx, id); err == nil && op != nil && op.Status.State == "PendingApproval" {
 			held = append(held, shortRunID(op.ID))
 		}
 	}
@@ -194,17 +207,27 @@ func planCounts(plan *api.ConfigPlan) ui.Counts {
 	return counts
 }
 
-// watchPlan polls until the plan is no longer pending. It ends early, with a
+// watched is what waiting for a plan or an apply needs to know about it.
+type watched[T any] struct {
+	noun    string
+	read    func(context.Context) (T, error)
+	check   func(T) error
+	pending func(T) bool
+	counts  func(T) ui.Counts
+}
+
+// watchConfig polls until the work is no longer pending. It ends early, with a
 // *watchEnd, as watchRun does.
-func watchPlan(command *cobra.Command, f *cli.Factory, client api.ConfigurationClient, plan *api.ConfigPlan,
-	waitTimeout time.Duration, quiet bool) (*api.ConfigPlan, error) {
+func watchConfig[T any](command *cobra.Command, f *cli.Factory, w watched[T], first T,
+	waitTimeout time.Duration, quiet bool) (T, error) {
+	var none T
 	ctx := command.Context()
 	sink := f.Streams.ErrOut
 	if quiet {
 		sink = io.Discard
 	}
 	progress := ui.NewProgress(sink, f.Style(), ui.IsTerminal(f.Streams.ErrOut), f.Now)
-	last := planCounts(plan)
+	last := w.counts(first)
 	progress.Update(last)
 
 	var timeout <-chan time.Time
@@ -220,23 +243,23 @@ func watchPlan(command *cobra.Command, f *cli.Factory, client api.ConfigurationC
 		case <-ctx.Done():
 			progress.Finish(last)
 
-			return nil, &watchEnd{kind: errStoppedWatching}
+			return none, &watchEnd{kind: errStoppedWatching}
 		case <-timeout:
 			progress.Finish(last)
 
-			return nil, &watchEnd{kind: errWaitTimeout}
+			return none, &watchEnd{kind: errWaitTimeout}
 		case <-time.After(pollInterval << min(failures, 3)):
 		}
 
-		next, err := client.GetConfigPlan(ctx, plan.ID)
+		next, err := w.read(ctx)
 		switch {
 		case err == nil:
-			if err := checkPlan(next); err != nil {
-				return nil, err
+			if err := w.check(next); err != nil {
+				return none, err
 			}
 			failures = 0
-			last = planCounts(next)
-			if next.State != planPending {
+			last = w.counts(next)
+			if !w.pending(next) {
 				progress.Finish(last)
 
 				return next, nil
@@ -245,22 +268,24 @@ func watchPlan(command *cobra.Command, f *cli.Factory, client api.ConfigurationC
 		case ctx.Err() != nil:
 			progress.Finish(last)
 
-			return nil, &watchEnd{kind: errStoppedWatching}
+			return none, &watchEnd{kind: errStoppedWatching}
 		case !transientPollError(err):
 			progress.Finish(last)
 
-			return nil, fmt.Errorf("read plan: %w", err)
+			return none, fmt.Errorf("read %s: %w", w.noun, err)
 		default:
 			if failures++; failures >= maxPollFailures {
 				progress.Finish(last)
 
-				return nil, &watchEnd{kind: errLostContact, cause: err}
+				return none, &watchEnd{kind: errLostContact, cause: err}
 			}
 		}
 	}
 }
 
-func reportPlanWatchEnd(f *cli.Factory, again string, waitTimeout time.Duration, err error) error {
+// reportConfigWatchEnd says how to come back to work that goes on without the
+// command.
+func reportConfigWatchEnd(f *cli.Factory, noun, again string, waitTimeout time.Duration, err error) error {
 	var end *watchEnd
 	if !errors.As(err, &end) {
 		return err
@@ -269,7 +294,7 @@ func reportPlanWatchEnd(f *cli.Factory, again string, waitTimeout time.Duration,
 	var code int
 	switch {
 	case errors.Is(end.kind, errStoppedWatching):
-		text, code = "Stopped waiting. The plan keeps going.", clierr.ExitInterrupted
+		text, code = "Stopped waiting. The "+noun+" keeps going.", clierr.ExitInterrupted
 	case errors.Is(end.kind, errWaitTimeout):
 		text, code = fmt.Sprintf("Still pending after %s.", waitTimeout), clierr.ExitWaitTimeout
 	default:

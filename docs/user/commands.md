@@ -329,6 +329,8 @@ machinarchy assignments update web-motd --accept           # owner: accept chang
 machinarchy assignments delete web-motd
 machinarchy assignments plan web-motd                      # observe the hosts; changes none
 machinarchy assignments plan --id PLAN-ID                  # read it again
+machinarchy assignments apply PLAN-ID                      # change the hosts as the plan showed
+machinarchy assignments apply PLAN-ID --status             # read the latest apply of the plan
 ```
 
 **Hosts.** `--on`, `--except` and `--group` work as in `run`. The rule is stored, with the active env as part of it, and `--max-targets` (1 to 200) is required: a larger match is refused, never cut short. `create` and `update` show the hosts and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`); if the hosts change meanwhile, nothing is saved. The only mode is `detect`.
@@ -355,7 +357,7 @@ machinarchy assignments plan --id PLAN-ID                  # read it again
 | Field | Meaning |
 |---|---|
 | `state` | `pending`, `complete`, or `expired` once output retention has cleared a result |
-| `hash` | Digest of the whole result, set on a complete plan; apply is not implemented yet |
+| `hash` | Digest of the whole result, set on a complete plan; an apply names it |
 | `hosts[].state` | `pending`, `observed`, or `failed` with `errorClass` (for example `task_not_allowed_on_host`) |
 | `hosts[].items[].status` | `compliant`, `drifted`, `failed` or `not_run` |
 
@@ -366,6 +368,33 @@ machinarchy assignments plan --id PLAN-ID                  # read it again
 - One plan per assignment runs at a time. Deleting an assignment deletes its plans; the Operations stay.
 - For a revision with secret references, a matched host that no owner accepted, or that changed since, is `failed` with `acceptance_required` and is sent nothing: replace the assignment to accept it. The root executor service on the host, and the agent on an agent host, must be 0.7.0 or later. An agent host also needs TLS to the gateway: see [secret values](../operator/agents.md#secret-values-for-configuration-tasks).
 - Secret-backed items show that something differs, never the content, and carry no error message.
+
+### Applying a plan
+
+`machinarchy assignments apply PLAN-ID` shows the plan, asks (`--yes`, `--confirm-env`; `--dry-run` stops before), changes only the items the plan found `drifted`, waits and shows each result. It needs `inventory:read`, `operations:read` and `runs:execute`. `--status` reads the latest apply of the plan and changes nothing (no `runs:execute`; statuses and error classes only without it). The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "<the plan's hash>"}` and `GET` on the same path.
+
+| Item status | Meaning |
+|---|---|
+| `changed` | Changed and verified |
+| `unchanged` | Already as planned, for example when the same plan is applied again |
+| `failed` | With an error class; `stale_plan` means the host changed since the plan and nothing was written for the item |
+| `not_run` | Never started |
+| `unknown` | Started, outcome not established; plan again to see the host |
+
+| Exit code | The apply |
+| ---: | --- |
+| 0 | Every item is `changed` or `unchanged` (with nothing to apply, the command exits as the plan would) |
+| 1 | Expired: results were cleared |
+| 5 | Still pending after `--wait-timeout`; the command names how to cancel |
+| 7 | Refused: the plan is not complete, something it showed changed since, or an apply of the assignment is unfinished |
+| 8 | Some hosts failed, or have an item that did not succeed |
+| 9 | Every host did |
+| 10 | Waits for approval; the command names the runs to approve |
+
+- An apply is one or more runs: hosts with the same changes share one. Cancel with `machinarchy run ID --cancel`. A host cancelled after the task was sent has an unknown outcome and no item results.
+- A failed item does not stop the others, and fails its host's target (`items_failed`).
+- The host's allow list needs `config.apply` lines, such as `config.apply file /etc/myapp/`.
+- The approval policy counts every host of the apply. A held apply is approved one run at a time, and cannot be approved once the assignment changed.
 
 ## `version`
 
@@ -424,12 +453,12 @@ Next:  <the exact command or action>
 | 2 | Usage error: unknown command or flag, invalid argument, bad value, unusable config file, missing confirmation, or input the API rejected as invalid (HTTP 400, 422) |
 | 3 | Authentication or authorization failure (HTTP 401, 403) |
 | 4 | API server, network, or timeout failure (HTTP 5xx, 408, 429, connection refused, request timeout, response that is not Machinarchy API JSON) |
-| 5 | A local wait deadline (`--wait-timeout` of `run` or `assignments plan`) elapsed while the work it was watching is still running. |
+| 5 | A local wait deadline (`--wait-timeout` of `run`, `assignments plan` or `assignments apply`) elapsed while the work it was watching is still running. |
 | 6 | Not found (HTTP 404, or a named host or environment that does not exist) |
 | 7 | Conflict or failed precondition (HTTP 409, 412), for example a stale `--expected-revision`; a plan with conflicting items |
 | 8 | A run finished with some hosts failed (`run`; also `--fail-on-drift`), or a plan with some hosts failed. |
 | 9 | A run finished with every host failed (`run`), or a plan with every host failed. |
-| 10 | A run was accepted but waits for an owner's approval and has not started (`run`, `assignments plan`; ADR-066) |
+| 10 | A run was accepted but waits for an owner's approval and has not started (`run`, `assignments plan`, `assignments apply`; ADR-066) |
 | 130 | Interrupted (Ctrl-C or SIGTERM) |
 
 Ctrl-C now exits 130; it previously exited 0. Interrupting a command stops only the local process: it does not cancel work already accepted by the server.

@@ -3,7 +3,9 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -59,6 +61,111 @@ func applyInput(t *testing.T, f *managedFixture, id resource.ID) configv1.TaskIn
 	return input
 }
 
+// applyConfig applies a plan and returns the Operations it created.
+func applyConfig(t *testing.T, f *managedFixture, principal domain.Principal, planID resource.ID, hash string) ([]*resource.Operation, error) {
+	t.Helper()
+	view, err := f.service.ApplyConfigPlan(context.Background(), principal, planID, hash)
+	if err != nil {
+		return nil, err
+	}
+	if shown, err := json.Marshal(view); err != nil || strings.Contains(string(shown), "fingerprint") {
+		t.Errorf("the apply shows a fingerprint or its key: %s, %v", shown, err)
+	}
+	var operations []*resource.Operation
+	for _, host := range view.Hosts {
+		if slices.ContainsFunc(operations, func(op *resource.Operation) bool { return op.ID == host.OperationID }) {
+			continue
+		}
+		op, err := f.stores.Operations.GetOperation(context.Background(), f.owner.WorkspaceID, host.OperationID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		operations = append(operations, op)
+	}
+	return operations, nil
+}
+
+func TestConfigApplyResults(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		s := f.service
+		hosts := approvalHosts(t, f, 2)
+		assign(t, f, "motd", domain.TargetRule{All: true}, "issue", "motd")
+		plan := observedPlan(t, f, "motd", func(resource.ID) []configv1.ItemResult {
+			return []configv1.ItemResult{drifted("issue"), drifted("motd")}
+		})
+		if _, err := s.GetConfigApply(ctx, f.operator, plan.ID); !errors.Is(err, resource.ErrConfigApplyNotFound) {
+			t.Fatalf("apply never made = %v", err)
+		}
+		first, err := s.ApplyConfigPlan(ctx, f.operator, plan.ID, plan.Hash)
+		if err != nil || first.State != ConfigApplyPending || len(first.Hosts) != 2 || first.Hosts[0].State != ConfigHostPending {
+			t.Fatalf("apply = %+v, %v", first, err)
+		}
+
+		done := func(id string, status configv1.Status) configv1.ItemResult {
+			return configv1.ItemResult{ID: id, Type: configv1.TypeFile, Status: status}
+		}
+		// One Host answers with a failed item, the other never does.
+		stale := done("motd", configv1.StatusFailed)
+		stale.Error = &configv1.ItemError{Class: configv1.ClassStalePlan, Message: "changed since"}
+		changed := done("issue", configv1.StatusChanged)
+		changed.Changes, changed.HostMayHaveChanged = []configv1.Change{{Property: "mode", From: "0600", To: "0644"}}, true
+		finishObserve(t, f, first.Hosts[0].OperationID, func(id resource.ID) (resource.TargetState, resource.TargetResult) {
+			if id == hosts[1] {
+				return resource.TargetCancelled, resource.TargetResult{ErrorClass: "cancelled"}
+			}
+			output, _ := json.Marshal(configv1.TaskOutput{Items: []configv1.ItemResult{changed, stale}})
+			return resource.TargetFailed, resource.TargetResult{Output: string(output), ErrorClass: resource.ErrorClassItemsFailed}
+		})
+
+		read, err := s.GetConfigApply(ctx, f.operator, plan.ID)
+		if err != nil || read.State != ConfigApplyComplete || len(read.Hosts) != 2 {
+			t.Fatalf("read = %+v, %v", read, err)
+		}
+		byHost := map[resource.ID]ConfigApplyHostView{}
+		for _, host := range read.Hosts {
+			byHost[host.HostID] = host
+		}
+		answered, cancelled := byHost[hosts[0]], byHost[hosts[1]]
+		if answered.State != ConfigHostApplied || len(answered.Items) != 2 || answered.Items[0].Status != configv1.StatusChanged ||
+			!answered.Items[0].HostMayHaveChanged || len(answered.Items[0].Changes) != 1 || answered.Items[1].Error.Class != configv1.ClassStalePlan {
+			t.Errorf("answered host = %+v", answered)
+		}
+		if cancelled.State != ConfigHostFailed || cancelled.ErrorClass != "cancelled" || len(cancelled.Items) != 0 {
+			t.Errorf("cancelled host = %+v", cancelled)
+		}
+
+		redacted, err := s.GetConfigApply(ctx, f.reader, plan.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if shown, err := json.Marshal(redacted); err != nil || strings.Contains(string(shown), "0644") || strings.Contains(string(shown), "changed since") ||
+			!strings.Contains(string(shown), string(configv1.ClassStalePlan)) {
+			t.Errorf("reader sees %s, %v", shown, err)
+		}
+		if _, err := s.GetConfigApply(ctx, domain.Principal{}, plan.ID); !errors.Is(err, domain.ErrPermissionDenied) {
+			t.Errorf("nobody = %v", err)
+		}
+		elsewhere := f.owner
+		elsewhere.WorkspaceID++
+		if _, err := s.GetConfigApply(ctx, elsewhere, plan.ID); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+			t.Errorf("other workspace = %v", err)
+		}
+
+		// Applying the same plan again is the apply read from then on.
+		second, err := s.ApplyConfigPlan(ctx, f.operator, plan.ID, plan.Hash)
+		if err != nil {
+			t.Fatal(err)
+		}
+		finishObserve(t, f, second.Hosts[0].OperationID, answerWith(done("issue", configv1.StatusUnchanged), done("motd", configv1.StatusUnchanged)))
+		latest, err := s.GetConfigApply(ctx, f.operator, plan.ID)
+		if err != nil || len(latest.Hosts) != 2 || latest.Hosts[0].OperationID != second.Hosts[0].OperationID ||
+			latest.Hosts[0].Items[0].Status != configv1.StatusUnchanged {
+			t.Fatalf("latest = %+v, %v", latest, err)
+		}
+	})
+}
+
 func TestConfigApply(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
@@ -102,15 +209,12 @@ func TestConfigApply(t *testing.T) {
 			t.Fatalf("refused applies queued %v", queued)
 		}
 
-		applied, err := s.ApplyConfigPlan(ctx, f.operator, plan.ID, plan.Hash)
+		applied, err := applyConfig(t, f, f.operator, plan.ID, plan.Hash)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(applied) != 1 || len(applied[0].Spec.Targets) != 2 || !queuedIDs(t, f)[applied[0].ID] {
 			t.Fatalf("applied = %+v", applied)
-		}
-		if strings.Contains(string(applied[0].Spec.Task.Input), "fingerprintKey") {
-			t.Error("the apply shows the fingerprint key")
 		}
 		// Only the drifted item, with the planned fingerprint and key.
 		input := applyInput(t, f, applied[0].ID)
@@ -132,7 +236,7 @@ func TestConfigApply(t *testing.T) {
 		}
 		// Once it ended, the same plan may be applied again: the Hosts answer
 		// unchanged or stale_plan.
-		again, err := s.ApplyConfigPlan(ctx, f.operator, plan.ID, plan.Hash)
+		again, err := applyConfig(t, f, f.operator, plan.ID, plan.Hash)
 		if err != nil || len(again) != 1 {
 			t.Fatalf("again = %+v, %v", again, err)
 		}
@@ -213,7 +317,7 @@ func TestConfigApplyApproval(t *testing.T) {
 			}
 			return []configv1.ItemResult{item}
 		})
-		applied, err := s.ApplyConfigPlan(ctx, f.operator, plan.ID, plan.Hash)
+		applied, err := applyConfig(t, f, f.operator, plan.ID, plan.Hash)
 		if err != nil || len(applied) != 2 {
 			t.Fatalf("applied = %+v, %v", applied, err)
 		}

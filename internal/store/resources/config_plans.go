@@ -139,6 +139,29 @@ func (s *Store) GetConfigPlanByApplyOperation(ctx context.Context, workspaceID i
 		WHERE p.workspace_id=? AND a.operation_id=?`, workspaceID, operationID)
 }
 
+// ListConfigApplyOperations returns the Operations of the latest apply of a
+// plan; those of one apply were created at the same instant.
+func (s *Store) ListConfigApplyOperations(ctx context.Context, workspaceID int, planID resource.ID) ([]resource.ID, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT a.operation_id FROM config_apply_operations a
+		JOIN config_plans p ON p.id=a.plan_id JOIN operations o ON o.id=a.operation_id
+		WHERE p.workspace_id=? AND a.plan_id=? AND o.created_at=(SELECT MAX(latest.created_at) FROM config_apply_operations b
+			JOIN operations latest ON latest.id=b.operation_id WHERE b.plan_id=a.plan_id)
+		ORDER BY a.operation_id`), workspaceID, string(planID))
+	if err != nil {
+		return nil, fmt.Errorf("list config apply Operations: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []resource.ID
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("read config apply Operation: %w", err)
+		}
+		ids = append(ids, resource.ID(id))
+	}
+	return ids, rows.Err()
+}
+
 func (s *Store) configPlan(ctx context.Context, query string, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
 	var body string
 	err := s.db.QueryRowContext(ctx, s.bind(query), workspaceID, string(id)).Scan(&body)

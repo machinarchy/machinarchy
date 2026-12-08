@@ -25,7 +25,7 @@ import (
 // plan the caller reviewed. Anything that no longer holds refuses the whole
 // apply: it never changes a different set of Hosts or items than was shown.
 // Protected environments are confirmed by the caller, as for a run.
-func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) ([]*resource.Operation, error) {
+func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) (*ConfigApplyView, error) {
 	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
@@ -70,10 +70,7 @@ func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal 
 	if err := s.configurations.CreateConfigApply(ctx, plan, operations); err != nil {
 		return nil, err
 	}
-	for i := range operations {
-		operations[i] = withoutPlanKey(operations[i])
-	}
-	return operations, nil
+	return configApplyView(plan, operations, true)
 }
 
 func notApplicable(format string, args ...any) error {
