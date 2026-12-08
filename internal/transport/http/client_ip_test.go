@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 )
 
 // S-10: X-Forwarded-For is believed only from the configured proxies, and
@@ -42,13 +42,13 @@ func TestClientIPExtractor(t *testing.T) {
 }
 
 func TestAllowedOrigins(t *testing.T) {
-	if _, err := allowedOrigins(config.Production, nil); err == nil {
+	if _, err := allowedOrigins(bootconfig.Production, nil); err == nil {
 		t.Fatal("production started without CORS origins")
 	}
-	if got, err := allowedOrigins(config.Development, nil); err != nil || len(got) != 2 {
+	if got, err := allowedOrigins(bootconfig.Development, nil); err != nil || len(got) != 2 {
 		t.Fatalf("development default = %v, %v", got, err)
 	}
-	if got, err := allowedOrigins(config.Production, []string{"https://console.example"}); err != nil || got[0] != "https://console.example" {
+	if got, err := allowedOrigins(bootconfig.Production, []string{"https://console.example"}); err != nil || got[0] != "https://console.example" {
 		t.Fatalf("configured = %v, %v", got, err)
 	}
 }

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
@@ -33,21 +33,21 @@ const (
 
 func startSessionServer(t *testing.T, dbPath, operatorToken string, previous ...string) *sessionServer {
 	t.Helper()
-	return startSessionServerWith(t, dbPath, func(cfg *config.Config) {
+	return startSessionServerWith(t, dbPath, func(cfg *bootconfig.Config) {
 		cfg.OperatorToken, cfg.SessionPreviousKeys = operatorToken, previous
 	})
 }
 
-func startSessionServerWith(t *testing.T, dbPath string, mutate func(*config.Config)) *sessionServer {
+func startSessionServerWith(t *testing.T, dbPath string, mutate func(*bootconfig.Config)) *sessionServer {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	cfg := config.Config{
-		ListenAddr: "127.0.0.1:0", Environment: config.Development, SignupEnabled: true,
+	cfg := bootconfig.Config{
+		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true,
 		OperatorToken: sessionKeyA, SessionTTL: time.Hour,
 		EncryptionSecret: "session-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
-		Database:         config.DatabaseConfig{Engine: config.SQLite, Path: dbPath, ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   config.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "session-admin-password"},
+		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: dbPath, ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
+		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "session-admin-password"},
 	}
 	mutate(&cfg)
 	runtime, err := Open(ctx, cfg)
@@ -233,7 +233,7 @@ func (s *sessionServer) loginFrom(remote, username, password string) *httptest.R
 // Retry-After), the right password included, and the start of backoff is
 // audited.
 func TestLoginThrottlingEndToEnd(t *testing.T) {
-	s := startSessionServerWith(t, newDBPath(t), func(cfg *config.Config) {
+	s := startSessionServerWith(t, newDBPath(t), func(cfg *bootconfig.Config) {
 		cfg.LoginThrottle = domain.LoginThrottlePolicy{FreeFailures: 3, BaseDelay: time.Second, MaxDelay: time.Minute,
 			IPMaxFailures: 8, Window: 10 * time.Minute}
 	})
@@ -298,7 +298,7 @@ func (s *sessionServer) viaProxy(proxy, xff, username, password string) *httptes
 // client that is not a trusted proxy cannot pick its address with the
 // header.
 func TestLimitsUseTheClientBehindATrustedProxy(t *testing.T) {
-	s := startSessionServerWith(t, newDBPath(t), func(cfg *config.Config) {
+	s := startSessionServerWith(t, newDBPath(t), func(cfg *bootconfig.Config) {
 		cfg.HTTP.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}
 		cfg.HTTP.RateLimitRPS, cfg.HTTP.RateLimitBurst = 0.01, 4
 		cfg.LoginThrottle = domain.LoginThrottlePolicy{FreeFailures: 5, BaseDelay: time.Second, MaxDelay: time.Minute,

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 )
 
 func TestRunComponentsGracefulShutdown(t *testing.T) {
@@ -83,8 +83,8 @@ func TestControlManagerRuntimeUsesDatabaseOutboxWithoutNATS(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	runtime, err := OpenControlManager(ctx, config.Config{
-		Database:         config.DatabaseConfig{Engine: config.SQLite, Path: filepath.Join(dir, "control.db"), ConnectTimeout: time.Second},
+	runtime, err := OpenControlManager(ctx, bootconfig.Config{
+		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "control.db"), ConnectTimeout: time.Second},
 		EncryptionSecret: "control-manager-test-secret-that-is-at-least-32-bytes",
 	})
 	if err != nil {
@@ -165,13 +165,13 @@ func TestRunComponentsRejectsMissingStartupDependencies(t *testing.T) {
 }
 
 func TestOpenRejectsMissingOrCanceledStartupContext(t *testing.T) {
-	if _, err := Open(context.TODO(), config.Config{}); err == nil || !strings.Contains(err.Error(), "runtime context") {
+	if _, err := Open(context.TODO(), bootconfig.Config{}); err == nil || !strings.Contains(err.Error(), "runtime context") {
 		t.Fatalf("Open(context.TODO(), ...) error = %v, want a useful context validation error", err)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := Open(ctx, config.Config{}); err == nil || !strings.Contains(err.Error(), "startup canceled") {
+	if _, err := Open(ctx, bootconfig.Config{}); err == nil || !strings.Contains(err.Error(), "startup canceled") {
 		t.Fatalf("Open(canceled, ...) error = %v, want startup cancellation", err)
 	}
 }

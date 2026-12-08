@@ -21,7 +21,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/buildinfo"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 const (
@@ -165,11 +165,11 @@ func withMaxResponseBytes(limit int64) Option {
 
 // NewHTTPClient creates a bounded-timeout HTTP client for the resolved target.
 // The target's RequestTimeout bounds each request; zero selects the default.
-func NewHTTPClient(target config.Target, opts ...Option) (*HTTPClient, error) {
-	if err := config.ValidateServer(target.Server); err != nil {
+func NewHTTPClient(target profile.Target, opts ...Option) (*HTTPClient, error) {
+	if err := profile.ValidateServer(target.Server); err != nil {
 		return nil, err
 	}
-	if err := config.ValidateToken(target.Token); err != nil {
+	if err := profile.ValidateToken(target.Token); err != nil {
 		return nil, err
 	}
 	timeout := target.RequestTimeout
@@ -177,7 +177,7 @@ func NewHTTPClient(target config.Target, opts ...Option) (*HTTPClient, error) {
 		return nil, clierr.Usagef("request timeout must be positive")
 	}
 	if timeout == 0 {
-		timeout = config.DefaultRequestTimeout
+		timeout = profile.DefaultRequestTimeout
 	}
 
 	baseURL, err := url.Parse(strings.TrimRight(strings.TrimSpace(target.Server), "/"))

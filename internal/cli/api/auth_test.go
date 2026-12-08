@@ -15,7 +15,7 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 func serverCA(t *testing.T, server *httptest.Server) string {
@@ -237,7 +237,7 @@ func TestAuthClientMethods(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client, err := NewHTTPClient(config.Target{Server: server.URL, Token: "sess-1"})
+	client, err := NewHTTPClient(profile.Target{Server: server.URL, Token: "sess-1"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ func TestHTTPClientTrustsAConfiguredCA(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"id":1}`)) }))
 	defer server.Close()
 
-	plain, err := NewHTTPClient(config.Target{Server: server.URL, Token: "t"})
+	plain, err := NewHTTPClient(profile.Target{Server: server.URL, Token: "t"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +280,7 @@ func TestHTTPClientTrustsAConfiguredCA(t *testing.T) {
 		t.Fatal("a certificate nobody trusts was accepted")
 	}
 
-	trusted, err := NewHTTPClient(config.Target{Server: server.URL, Token: "t", CAFile: serverCA(t, server)})
+	trusted, err := NewHTTPClient(profile.Target{Server: server.URL, Token: "t", CAFile: serverCA(t, server)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +288,7 @@ func TestHTTPClientTrustsAConfiguredCA(t *testing.T) {
 		t.Fatalf("the configured CA must be trusted: %v", err)
 	}
 
-	if _, err := NewHTTPClient(config.Target{Server: server.URL, Token: "t", CAFile: filepath.Join(t.TempDir(), "missing.pem")}); err == nil {
+	if _, err := NewHTTPClient(profile.Target{Server: server.URL, Token: "t", CAFile: filepath.Join(t.TempDir(), "missing.pem")}); err == nil {
 		t.Fatal("a missing CA file was accepted")
 	}
 }

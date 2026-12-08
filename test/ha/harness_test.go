@@ -860,7 +860,7 @@ func (topo *topology) dispatchOwners(operationID string) map[string]string {
 // cmByOwner maps a worker lease owner to its Control Manager.
 func (topo *topology) cmByOwner(owner string) int {
 	for i, p := range topo.cm {
-		if p.logField("operation worker started", "owner_id") == owner {
+		if p.logField("dispatcher started", "owner_id") == owner {
 			return i
 		}
 	}
@@ -988,7 +988,7 @@ func (topo *topology) cmName(owner string) string {
 		return "none"
 	}
 	for _, p := range topo.cm {
-		if p.logField("operation worker started", "owner_id") == owner || p.logField("control manager engine started", "instance_id") == owner {
+		if p.logField("dispatcher started", "owner_id") == owner || p.logField("control manager engine started", "instance_id") == owner {
 			return p.name
 		}
 	}

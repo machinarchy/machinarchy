@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // Detached execution (AUDIT/10b §1.3). The launch handle is plain JSON (it
@@ -52,7 +52,7 @@ func (s *Store) RecordTargetLaunch(ctx context.Context, workspaceID int, operati
 	if err != nil {
 		return fmt.Errorf("begin Operation target launch: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Operation target launch")
+	defer sqldialect.Rollback(tx, s.logger, "Operation target launch")
 	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
 		if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
 			return err
@@ -127,7 +127,7 @@ func (s *Store) ListDetachedTargets(ctx context.Context, limit int) ([]resource.
 	if err != nil {
 		return nil, fmt.Errorf("list detached Operation targets: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list detached Operation targets")
+	defer sqldialect.CloseRows(rows, s.logger, "list detached Operation targets")
 	var targets []resource.DetachedTarget
 	for rows.Next() {
 		var target resource.DetachedTarget

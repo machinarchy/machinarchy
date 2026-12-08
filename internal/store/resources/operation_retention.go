@@ -8,7 +8,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ resource.OutputExpirer = (*Store)(nil)
@@ -28,7 +28,7 @@ func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, lim
 		ORDER BY o.finished_at, o.id LIMIT ?`),
 		string(resource.OperationSucceeded), string(resource.OperationPartiallySucceeded), string(resource.OperationFailed),
 		string(resource.OperationCancelled), string(resource.OperationTimedOut), string(resource.OperationInterrupted),
-		sqlx.Time(cutoff), s.dialect.Bool(false), limit)
+		sqldialect.Time(cutoff), s.dialect.Bool(false), limit)
 	if err != nil {
 		return resource.OutputExpiry{}, fmt.Errorf("find Operations with expired output: %w", err)
 	}
@@ -38,7 +38,7 @@ func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, lim
 		var workspaceID int
 		var id string
 		if err := rows.Scan(&workspaceID, &id); err != nil {
-			sqlx.CloseRows(rows, s.logger, "expire operation output scan")
+			sqldialect.CloseRows(rows, s.logger, "expire operation output scan")
 			return resource.OutputExpiry{}, fmt.Errorf("scan Operation with expired output: %w", err)
 		}
 		if _, seen := byWorkspace[workspaceID]; !seen {
@@ -47,7 +47,7 @@ func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, lim
 		byWorkspace[workspaceID] = append(byWorkspace[workspaceID], id)
 	}
 	err = rows.Err()
-	sqlx.CloseRows(rows, s.logger, "expire operation output")
+	sqldialect.CloseRows(rows, s.logger, "expire operation output")
 	if err != nil {
 		return resource.OutputExpiry{}, fmt.Errorf("read Operations with expired output: %w", err)
 	}
@@ -68,7 +68,7 @@ func (s *Store) expireWorkspaceOutput(ctx context.Context, workspaceID int, ids 
 	if err != nil {
 		return resource.OutputExpiry{}, fmt.Errorf("begin Operation output expiry: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Operation output expiry")
+	defer sqldialect.Rollback(tx, s.logger, "Operation output expiry")
 	var expired resource.OutputExpiry
 	for _, id := range ids {
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET output = '', live = '', output_expired = ?
@@ -77,7 +77,7 @@ func (s *Store) expireWorkspaceOutput(ctx context.Context, workspaceID int, ids 
 				AND o.state IN (?, ?, ?, ?, ?, ?) AND o.finished_at < ?)`),
 			s.dialect.Bool(true), id, s.dialect.Bool(false), workspaceID,
 			string(resource.OperationSucceeded), string(resource.OperationPartiallySucceeded), string(resource.OperationFailed),
-			string(resource.OperationCancelled), string(resource.OperationTimedOut), string(resource.OperationInterrupted), sqlx.Time(cutoff))
+			string(resource.OperationCancelled), string(resource.OperationTimedOut), string(resource.OperationInterrupted), sqldialect.Time(cutoff))
 		if err != nil {
 			return resource.OutputExpiry{}, fmt.Errorf("expire Operation output: %w", err)
 		}
@@ -96,7 +96,7 @@ func (s *Store) expireWorkspaceOutput(ctx context.Context, workspaceID int, ids 
 	// Counts and the cutoff only: never any output.
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationOutputExpired,
 		TargetType: domain.AuditTargetOperation, Details: map[string]string{"operations": strconv.Itoa(expired.Operations),
-			"targets": strconv.Itoa(expired.Targets), "cutoff": sqlx.Time(cutoff)}}); err != nil {
+			"targets": strconv.Itoa(expired.Targets), "cutoff": sqldialect.Time(cutoff)}}); err != nil {
 		return resource.OutputExpiry{}, err
 	}
 	if err := tx.Commit(); err != nil {
@@ -117,7 +117,7 @@ func (s *Store) RecordOperationExport(ctx context.Context, workspaceID int, oper
 	if err != nil {
 		return fmt.Errorf("begin Operation export audit: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Operation export audit")
+	defer sqldialect.Rollback(tx, s.logger, "Operation export audit")
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditOperationExported,
 		TargetType: domain.AuditTargetOperation, TargetID: string(operationID), Details: map[string]string{"targets": strconv.Itoa(targets)}}); err != nil {
 		return err

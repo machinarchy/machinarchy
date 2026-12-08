@@ -10,7 +10,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ resource.HostPackagesRepository = (*Store)(nil)
@@ -29,7 +29,7 @@ func (s *Store) SaveHostPackages(ctx context.Context, packages resource.HostPack
 	if err != nil {
 		return fmt.Errorf("begin Host packages: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "save Host packages")
+	defer sqldialect.Rollback(tx, s.logger, "save Host packages")
 	if err := s.savePackages(ctx, tx, packages); err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func (s *Store) GetHostPackages(ctx context.Context, workspaceID int, hostID res
 	if err != nil {
 		return nil, fmt.Errorf("get Host packages: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "get Host packages")
+	defer sqldialect.CloseRows(rows, s.logger, "get Host packages")
 	found := &resource.HostPackages{WorkspaceID: workspaceID, HostID: hostID}
 	for rows.Next() {
 		var collected int64
@@ -144,7 +144,7 @@ func (s *Store) ListPackageSelections(ctx context.Context, workspaceID int, host
 	if err != nil {
 		return nil, fmt.Errorf("list Host package selections: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list Host package selections")
+	defer sqldialect.CloseRows(rows, s.logger, "list Host package selections")
 	for rows.Next() {
 		var id string
 		var truncated int
@@ -190,12 +190,12 @@ func (s *Store) ListHostsDueForPackages(ctx context.Context, cutoff time.Time, a
 		ORDER BY h.workspace_id, h.id LIMIT ?`),
 		string(resource.PresenceManaged), offers, cutoff.UnixNano(), agentv1.CapabilitySystemPackages,
 		string(resource.OperationPendingApproval), string(resource.OperationQueued), string(resource.OperationRunning),
-		string(resource.OperationCancelRequested), sqlx.Time(cutoff),
+		string(resource.OperationCancelRequested), sqldialect.Time(cutoff),
 		after.WorkspaceID, after.WorkspaceID, string(after.ID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list Hosts due for packages: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list Hosts due for packages")
+	defer sqldialect.CloseRows(rows, s.logger, "list Hosts due for packages")
 	var due []resource.FactsDueHost
 	for rows.Next() {
 		host := resource.FactsDueHost{AgentBound: true}

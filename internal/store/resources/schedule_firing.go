@@ -8,7 +8,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 func (s *Store) ListScheduleKeys(ctx context.Context, after resource.ScheduleKey, limit int) ([]resource.ScheduleKey, error) {
@@ -19,7 +19,7 @@ func (s *Store) ListScheduleKeys(ctx context.Context, after resource.ScheduleKey
 	if err != nil {
 		return nil, fmt.Errorf("list schedule keys: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list schedule keys")
+	defer sqldialect.CloseRows(rows, s.logger, "list schedule keys")
 	var keys []resource.ScheduleKey
 	for rows.Next() {
 		var key resource.ScheduleKey
@@ -71,25 +71,25 @@ func (s *Store) CommitFiring(ctx context.Context, schedule *resource.Schedule, c
 	if err != nil {
 		return fmt.Errorf("begin schedule firing: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "schedule firing")
+	defer sqldialect.Rollback(tx, s.logger, "schedule firing")
 
 	revision := schedule.Revision
 	var result sql.Result
 	if commit.Next != nil {
 		result, err = tx.ExecContext(ctx, s.bind(`UPDATE schedules SET next_fire_at=?,last_firing=?
 			WHERE workspace_id=? AND id=? AND revision=? AND next_fire_at=?`),
-			sqlx.Time(*commit.Next), last, schedule.WorkspaceID, string(schedule.ID), schedule.Revision, sqlx.Time(*schedule.Status.NextFireAt))
+			sqldialect.Time(*commit.Next), last, schedule.WorkspaceID, string(schedule.ID), schedule.Revision, sqldialect.Time(*schedule.Status.NextFireAt))
 	} else {
 		revision++
 		result, err = tx.ExecContext(ctx, s.bind(`UPDATE schedules SET next_fire_at=NULL,last_firing=?,enabled=?,suspended_reason=?,revision=?,updated_at=?
 			WHERE workspace_id=? AND id=? AND revision=? AND next_fire_at=?`),
-			last, s.dialect.Bool(false), commit.Firing.Reason, revision, sqlx.Time(commit.At),
-			schedule.WorkspaceID, string(schedule.ID), schedule.Revision, sqlx.Time(*schedule.Status.NextFireAt))
+			last, s.dialect.Bool(false), commit.Firing.Reason, revision, sqldialect.Time(commit.At),
+			schedule.WorkspaceID, string(schedule.ID), schedule.Revision, sqldialect.Time(*schedule.Status.NextFireAt))
 	}
 	if err != nil {
 		return fmt.Errorf("advance schedule: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 		return err
 	}
 	if commit.Operation != nil {
@@ -103,7 +103,7 @@ func (s *Store) CommitFiring(ctx context.Context, schedule *resource.Schedule, c
 		return s.audit(ctx, tx, schedule.WorkspaceID, action, domain.AuditTargetSchedule, string(schedule.ID), details)
 	}
 	if commit.Missed > 0 {
-		details := map[string]string{"first": sqlx.Time(*schedule.Status.NextFireAt), "count": strconv.Itoa(commit.Missed)}
+		details := map[string]string{"first": sqldialect.Time(*schedule.Status.NextFireAt), "count": strconv.Itoa(commit.Missed)}
 		if commit.MissedMore {
 			details["more"] = "true"
 		}
@@ -114,7 +114,7 @@ func (s *Store) CommitFiring(ctx context.Context, schedule *resource.Schedule, c
 	action := map[resource.FiringOutcome]string{resource.FiringSkipped: domain.AuditScheduleSkipped,
 		resource.FiringRefused: domain.AuditScheduleRefused, resource.FiringSuspended: domain.AuditScheduleSuspended}[commit.Firing.Outcome]
 	if action != "" {
-		if err := record(action, map[string]string{"reason": commit.Firing.Reason, "scheduled_for": sqlx.Time(commit.Firing.ScheduledFor)}); err != nil {
+		if err := record(action, map[string]string{"reason": commit.Firing.Reason, "scheduled_for": sqldialect.Time(commit.Firing.ScheduledFor)}); err != nil {
 			return err
 		}
 	}

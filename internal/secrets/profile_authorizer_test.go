@@ -75,11 +75,11 @@ func TestProfileAuthorizerBindsOperationsToCapturedRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture.operation = operation
-	worker, err := NewProfileAuthorizer(fixture, WorkloadOperationWorker)
+	worker, err := NewProfileAuthorizer(fixture, WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := ResolutionRequest{WorkloadID: WorkloadOperationWorker, Ref: Ref{ID: "ssh-secret", Version: 3}, Purpose: PurposeSSHCredential,
+	request := ResolutionRequest{WorkloadID: WorkloadDispatcher, Ref: Ref{ID: "ssh-secret", Version: 3}, Purpose: PurposeSSHCredential,
 		WorkspaceID: fixture.profile.WorkspaceID, AccessProfileID: string(fixture.profile.ID), AccessProfileRevision: 1,
 		HostID: string(fixture.host.Metadata.ID), OperationID: string(operation.ID)}
 	if err := worker.AuthorizeSecretResolution(context.Background(), request); err != nil {
@@ -148,11 +148,11 @@ func TestProfileAuthorizerSingleRowTargetRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture.operation = operation
-	worker, err := NewProfileAuthorizer(fixture, WorkloadOperationWorker)
+	worker, err := NewProfileAuthorizer(fixture, WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := ResolutionRequest{WorkloadID: WorkloadOperationWorker, Ref: Ref{ID: "ssh-secret", Version: 3}, Purpose: PurposeSSHCredential,
+	request := ResolutionRequest{WorkloadID: WorkloadDispatcher, Ref: Ref{ID: "ssh-secret", Version: 3}, Purpose: PurposeSSHCredential,
 		WorkspaceID: fixture.profile.WorkspaceID, AccessProfileID: string(fixture.profile.ID), AccessProfileRevision: 1,
 		HostID: string(fixture.host.Metadata.ID), OperationID: string(operation.ID)}
 	if err := worker.AuthorizeSecretResolution(context.Background(), request); err != nil {
@@ -202,7 +202,7 @@ func TestProfileAuthorizerElevation(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture.operation = operation
-	request := ResolutionRequest{WorkloadID: WorkloadOperationWorker, Ref: Ref{ID: "ssh-secret", Version: 3}, Purpose: PurposeSSHCredential,
+	request := ResolutionRequest{WorkloadID: WorkloadDispatcher, Ref: Ref{ID: "ssh-secret", Version: 3}, Purpose: PurposeSSHCredential,
 		WorkspaceID: fixture.profile.WorkspaceID, AccessProfileID: string(fixture.profile.ID), AccessProfileRevision: 1,
 		HostID: string(fixture.host.Metadata.ID), OperationID: string(operation.ID)}
 	authorize := func(workload WorkloadID, request ResolutionRequest) error {
@@ -219,24 +219,24 @@ func TestProfileAuthorizerElevation(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	denied("waiting for approval", WorkloadOperationWorker, request)
+	denied("waiting for approval", WorkloadDispatcher, request)
 	operation.Status.State = resource.OperationQueued
 	operation.Status.Approval.Decision, operation.Status.Approval.DecidedByUserID = resource.ApprovalApproved, 1
-	denied("approved by the initiator", WorkloadOperationWorker, request)
+	denied("approved by the initiator", WorkloadDispatcher, request)
 	operation.Status.Approval.DecidedByUserID = 2
-	if err := authorize(WorkloadOperationWorker, request); err != nil {
+	if err := authorize(WorkloadDispatcher, request); err != nil {
 		t.Fatalf("approved prepare denied: %v", err)
 	}
 	denied("control manager", WorkloadControlManager, request)
 	other := request
 	other.OperationID = string(own)
-	denied("unknown operation", WorkloadOperationWorker, other)
+	denied("unknown operation", WorkloadDispatcher, other)
 	operation.Spec.Task = resource.ExecTask([]string{"true"}, false, 30)
-	denied("another task", WorkloadOperationWorker, request)
+	denied("another task", WorkloadDispatcher, request)
 	operation.Spec.Task = prepare
 	operation.Spec.Task.Input = json.RawMessage(`{"profile":"` + string(own) + `","allow":[]}`)
-	denied("another profile named", WorkloadOperationWorker, request)
+	denied("another profile named", WorkloadDispatcher, request)
 	operation.Spec.Task = prepare
 	operation.Status.State = resource.OperationSucceeded
-	denied("finished", WorkloadOperationWorker, request)
+	denied("finished", WorkloadDispatcher, request)
 }

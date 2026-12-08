@@ -11,7 +11,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ resource.SigningKeyStore = (*Store)(nil)
@@ -71,7 +71,7 @@ func (s *Store) CreateSigningKey(ctx context.Context, key resource.SigningKey, a
 	if err != nil {
 		return fmt.Errorf("begin signing key: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "signing key")
+	defer sqldialect.Rollback(tx, s.logger, "signing key")
 	var activated int64
 	if key.State == resource.SigningKeyActive {
 		activated = key.CreatedAt.UnixNano()
@@ -81,7 +81,7 @@ func (s *Store) CreateSigningKey(ctx context.Context, key resource.SigningKey, a
 		origin, created_by, created_at_ns, activated_at_ns) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
 		key.ID, string(key.State), public, key.SecretID, key.SecretVersion, string(key.Origin), actor.UserID,
 		key.CreatedAt.UnixNano(), activated); err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		if sqldialect.IsUniqueViolation(err) {
 			if key.State == resource.SigningKeyNext {
 				return resource.ErrSigningKeyStaged
 			}
@@ -113,7 +113,7 @@ func (s *Store) transition(ctx context.Context, actor domain.Principal, now time
 	if err != nil {
 		return resource.SigningKey{}, fmt.Errorf("begin signing key change: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "signing key change")
+	defer sqldialect.Rollback(tx, s.logger, "signing key change")
 	next, err := scanSigningKey(tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+signingKeyColumns+` FROM agent_signing_keys WHERE state = ?`),
 		string(resource.SigningKeyNext)))
 	if errors.Is(err, sql.ErrNoRows) {

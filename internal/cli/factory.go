@@ -18,9 +18,9 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
@@ -32,7 +32,7 @@ type IOStreams struct {
 }
 
 // APIClientBuilder creates the narrow API client used by a command.
-type APIClientBuilder func(config.Target) (api.Client, error)
+type APIClientBuilder func(profile.Target) (api.Client, error)
 
 // Factory is the command dependency boundary. Commands receive it explicitly
 // instead of reaching into package globals or constructing clients themselves.
@@ -48,7 +48,7 @@ type Factory struct {
 	// locale, COLUMNS). Nil selects os.Getenv; tests replace it.
 	Getenv func(string) string
 
-	config *config.Store
+	config *profile.Store
 
 	// style is how output to the diagnostics stream looks; set by install.
 	style ui.Style
@@ -86,11 +86,11 @@ type Factory struct {
 // LoadConfig reads the selected configuration file and binds the root flags
 // and environment overrides.
 func (f *Factory) LoadConfig(path string, flags *pflag.FlagSet) error {
-	store, err := config.Load(path, flags)
+	store, err := profile.Load(path, flags)
 	if err != nil {
 		return err
 	}
-	f.creds = cred.NewFile(config.CredentialsPath(store.Path()))
+	f.creds = cred.NewFile(profile.CredentialsPath(store.Path()))
 
 	return f.install(store, flags)
 }
@@ -99,7 +99,7 @@ func (f *Factory) LoadConfig(path string, flags *pflag.FlagSet) error {
 // no config file. Commands that must work with a missing or damaged config
 // file (help, version, completion) use it so global flags still apply.
 func (f *Factory) LoadSettings(flags *pflag.FlagSet) error {
-	store, err := config.LoadSettings(flags)
+	store, err := profile.LoadSettings(flags)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func (f *Factory) LoadSettings(flags *pflag.FlagSet) error {
 	return f.install(store, flags)
 }
 
-func (f *Factory) install(store *config.Store, flags *pflag.FlagSet) error {
+func (f *Factory) install(store *profile.Store, flags *pflag.FlagSet) error {
 	// Validate global settings up front so a bad value fails the same way
 	// whichever command was typed.
 	if _, err := output.ParseFormat(store.OutputExplicit()); err != nil {
@@ -252,7 +252,7 @@ func (f *Factory) checkDryRun(command *cobra.Command) error {
 }
 
 // Config returns the loaded context configuration.
-func (f *Factory) Config() *config.Store {
+func (f *Factory) Config() *profile.Store {
 	if f == nil {
 		return nil
 	}
@@ -407,14 +407,14 @@ func (f *Factory) NewAPIClient(ctx context.Context) (api.Client, error) {
 // the credential MACHINARCHY_TOKEN, else the saved API token, else the saved
 // login session. A command marked AnnotationOwner takes the saved login
 // session or stops with an explanation.
-func (f *Factory) ResolveTarget() (config.Target, error) {
+func (f *Factory) ResolveTarget() (profile.Target, error) {
 	if f == nil || f.config == nil {
-		return config.Target{}, errors.New("CLI configuration is not initialized")
+		return profile.Target{}, errors.New("CLI configuration is not initialized")
 	}
 
-	need := config.NeedAny
+	need := profile.NeedAny
 	if f.needsOwner {
-		need = config.NeedOwner
+		need = profile.NeedOwner
 	}
 
 	return f.config.Resolve(f.creds, need, f.Now())
@@ -427,10 +427,10 @@ func (f *Factory) RequireOwner() { f.needsOwner = true }
 
 // ClientFor constructs the API client for an explicit target, such as the
 // credential a login has just received and not yet saved.
-func (f *Factory) ClientFor(target config.Target) (api.Client, error) {
+func (f *Factory) ClientFor(target profile.Target) (api.Client, error) {
 	builder := f.ClientBuilder
 	if builder == nil {
-		builder = func(target config.Target) (api.Client, error) {
+		builder = func(target profile.Target) (api.Client, error) {
 			return api.NewHTTPClient(target, api.WithConfirmedEnvs(f.ConfirmedEnvs))
 		}
 	}

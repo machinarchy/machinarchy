@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // sealedColumn is one encrypted Operation data column.
@@ -103,12 +103,12 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 		for rows.Next() {
 			var c candidate
 			if err := rows.Scan(&c.workspaceID, &c.operationID, &c.hostID, &c.old); err != nil {
-				sqlx.CloseRows(rows, s.logger, "rewrap Operation data")
+				sqldialect.CloseRows(rows, s.logger, "rewrap Operation data")
 				return 0, 0, fmt.Errorf("scan Operation %s to rewrap: %w", col.name, err)
 			}
 			candidates = append(candidates, c)
 		}
-		sqlx.CloseRows(rows, s.logger, "rewrap Operation data")
+		sqldialect.CloseRows(rows, s.logger, "rewrap Operation data")
 		if err := rows.Err(); err != nil {
 			return 0, 0, err
 		}

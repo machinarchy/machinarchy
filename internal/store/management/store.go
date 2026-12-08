@@ -17,7 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/secrets"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // auditAppender records an event on the workspace's hash chain inside tx.
@@ -25,14 +25,14 @@ type auditAppender func(context.Context, *sql.Tx, domain.AuditEvent) error
 
 type Store struct {
 	db          *sql.DB
-	dialect     sqlx.Dialect
+	dialect     sqldialect.Dialect
 	logger      *slog.Logger
 	appendAudit auditAppender
 }
 
 // New returns a store whose changes are audited by appendAudit, in the same
 // transaction as the change (ADR-083).
-func New(db *sql.DB, d sqlx.Dialect, logger *slog.Logger,
+func New(db *sql.DB, d sqldialect.Dialect, logger *slog.Logger,
 	appendAudit func(context.Context, *sql.Tx, domain.AuditEvent) error) (*Store, error) {
 	if db == nil || !d.Valid() || appendAudit == nil {
 		return nil, errors.New("management store requires SQL database, supported dialect and audit appender")
@@ -43,7 +43,7 @@ func New(db *sql.DB, d sqlx.Dialect, logger *slog.Logger,
 	return &Store{db: db, dialect: d, logger: logger, appendAudit: appendAudit}, nil
 }
 func (s *Store) bind(q string) string { return s.dialect.Bind(q) }
-func ts(t time.Time) string           { return sqlx.Time(t) }
+func ts(t time.Time) string           { return sqldialect.Time(t) }
 
 func (s *Store) Seed(ctx context.Context, c runtimeconfig.Config) (runtimeconfig.Revision, error) {
 	if err := c.Validate(); err != nil {
@@ -61,7 +61,7 @@ func (s *Store) Seed(ctx context.Context, c runtimeconfig.Config) (runtimeconfig
 	if err != nil {
 		return runtimeconfig.Revision{}, err
 	}
-	defer sqlx.Rollback(tx, s.logger, "Seed")
+	defer sqldialect.Rollback(tx, s.logger, "Seed")
 	var rev uint64
 	err = tx.QueryRowContext(ctx, s.bind("SELECT revision FROM runtime_config_head WHERE id = 1")).Scan(&rev)
 	if err == nil {
@@ -133,7 +133,7 @@ func (s *Store) ListRevisions(ctx context.Context, limit int, before uint64) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query revision list")
+	defer sqldialect.CloseRows(rows, s.logger, "query revision list")
 	out := make([]runtimeconfig.Revision, 0, limit)
 	for rows.Next() {
 		var r runtimeconfig.Revision
@@ -163,9 +163,9 @@ func (s *Store) Publish(ctx context.Context, expected uint64, c runtimeconfig.Co
 	if err != nil {
 		return runtimeconfig.Revision{}, err
 	}
-	defer sqlx.Rollback(tx, s.logger, "Publish")
+	defer sqldialect.Rollback(tx, s.logger, "Publish")
 
-	if s.dialect == sqlx.PostgreSQL {
+	if s.dialect == sqldialect.PostgreSQL {
 		var lock uint64
 		if err = tx.QueryRowContext(ctx, s.bind("SELECT revision FROM runtime_config_head WHERE id=1 FOR UPDATE")).Scan(&lock); err != nil {
 			return runtimeconfig.Revision{}, err
@@ -244,7 +244,7 @@ func (s *Store) ProcessStatuses(ctx context.Context, since time.Time) ([]runtime
 	if err != nil {
 		return nil, err
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query process statuses")
+	defer sqldialect.CloseRows(rows, s.logger, "query process statuses")
 
 	out := []runtimeconfig.ProcessStatus{}
 	for rows.Next() {
@@ -312,7 +312,7 @@ func (s *Store) CreateSecret(ctx context.Context, m secrets.Metadata, v secrets.
 	if err != nil {
 		return err
 	}
-	defer sqlx.Rollback(tx, s.logger, "create secret")
+	defer sqldialect.Rollback(tx, s.logger, "create secret")
 	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO secret_metadata(id,name,description,purpose,current_version,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?)`), m.ID, m.Name, m.Description, string(m.Purpose), m.CurrentVersion, ts(m.CreatedAt), ts(m.UpdatedAt), v.CreatedBy); err != nil {
 		return err
 	}
@@ -330,7 +330,7 @@ func (s *Store) AppendSecretVersion(ctx context.Context, id string, expected uin
 	if err != nil {
 		return err
 	}
-	defer sqlx.Rollback(tx, s.logger, "append secret version")
+	defer sqldialect.Rollback(tx, s.logger, "append secret version")
 
 	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_metadata SET current_version=?,updated_at=? WHERE id=? AND current_version=? AND retired_at IS NULL`), v.Ref.Version, ts(v.CreatedAt), id, expected)
 	if err != nil {
@@ -385,7 +385,7 @@ func (s *Store) ListSecrets(ctx context.Context, limit int) ([]secrets.Metadata,
 	if err != nil {
 		return nil, err
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query list secrets")
+	defer sqldialect.CloseRows(rows, s.logger, "query list secrets")
 	out := []secrets.Metadata{}
 	for rows.Next() {
 		var m secrets.Metadata
@@ -432,7 +432,7 @@ func (s *Store) ListSecretVersions(ctx context.Context, id string) ([]secrets.Ve
 	if err != nil {
 		return nil, err
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query list secret versions")
+	defer sqldialect.CloseRows(rows, s.logger, "query list secret versions")
 
 	out := []secrets.Version{}
 	for rows.Next() {
@@ -461,7 +461,7 @@ func (s *Store) RetireSecretVersion(ctx context.Context, ref secrets.Ref, actor 
 	if err != nil {
 		return err
 	}
-	defer sqlx.Rollback(tx, s.logger, "retire secret version")
+	defer sqldialect.Rollback(tx, s.logger, "retire secret version")
 	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_versions SET retired_at=? WHERE secret_id=? AND version=? AND retired_at IS NULL AND version <> (SELECT current_version FROM secret_metadata WHERE id=?)`), ts(time.Now()), ref.ID, ref.Version, ref.ID)
 	if err != nil {
 		return err
@@ -483,7 +483,7 @@ func (s *Store) RetireSecret(ctx context.Context, id string, actor int) error {
 	if err != nil {
 		return err
 	}
-	defer sqlx.Rollback(tx, s.logger, "retire secret")
+	defer sqldialect.Rollback(tx, s.logger, "retire secret")
 	now := ts(time.Now())
 	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_metadata SET retired_at=?,updated_at=? WHERE id=? AND retired_at IS NULL`), now, now, id)
 	if err != nil {
@@ -512,7 +512,7 @@ func (s *Store) ListRewrapCandidates(ctx context.Context, keyID string, limit in
 	if err != nil {
 		return nil, err
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query secret DEK rewrap batch")
+	defer sqldialect.CloseRows(rows, s.logger, "query secret DEK rewrap batch")
 	candidates := make([]secrets.RewrapCandidate, 0, limit)
 	for rows.Next() {
 		var candidate secrets.RewrapCandidate
@@ -530,7 +530,7 @@ func (s *Store) RewrapDEK(ctx context.Context, ref secrets.Ref, oldKeyID, newKey
 	if err != nil {
 		return err
 	}
-	defer sqlx.Rollback(tx, s.logger, "rewrap secret DEK")
+	defer sqldialect.Rollback(tx, s.logger, "rewrap secret DEK")
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_versions SET key_id=?,wrapped_dek=?
 		WHERE secret_id=? AND version=? AND key_id=?`), newKeyID, wrapped, ref.ID, ref.Version, oldKeyID)
 	if err != nil {

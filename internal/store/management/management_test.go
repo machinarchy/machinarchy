@@ -19,8 +19,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/store/accounts"
 	"github.com/machinarchy/machinarchy/internal/store/management"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
 	"github.com/machinarchy/machinarchy/pkg/crypto"
 )
 
@@ -44,11 +44,11 @@ func openFixture(t *testing.T, path string) fixture {
 	if err = store.NewMigrator(db, store.EngineSQLite, nil).Up(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	audit, err := accounts.New(db, sqlx.SQLite, slog.Default())
+	audit, err := accounts.New(db, sqldialect.SQLite, slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := management.New(db, sqlx.SQLite, slog.Default(), audit.AppendAudit)
+	repo, err := management.New(db, sqldialect.SQLite, slog.Default(), audit.AppendAudit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -385,7 +385,7 @@ func (allowSecretResolution) AuthorizeSecretResolution(_ context.Context, reques
 }
 
 func resolutionRequest(ref secrets.Ref, purpose secrets.Purpose) secrets.ResolutionRequest {
-	return secrets.ResolutionRequest{WorkloadID: secrets.WorkloadOperationWorker, Ref: ref, Purpose: purpose,
+	return secrets.ResolutionRequest{WorkloadID: secrets.WorkloadDispatcher, Ref: ref, Purpose: purpose,
 		WorkspaceID: 1, AccessProfileID: "00000000-0000-4000-8000-000000000002", AccessProfileRevision: 1,
 		HostID: "00000000-0000-4000-8000-000000000003", OperationID: "00000000-0000-4000-8000-000000000004"}
 }

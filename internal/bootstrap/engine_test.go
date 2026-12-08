@@ -12,18 +12,18 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 )
 
 // forEachEngine runs fn against SQLite and, when MACHINARCHY_TEST_POSTGRES_URL
 // is set, PostgreSQL. MACHINARCHY_REQUIRE_POSTGRES_TESTS=1 makes a missing URL
 // a failure, as in internal/store contract tests.
-func forEachEngine(t *testing.T, fn func(t *testing.T, engine config.DatabaseEngine)) {
+func forEachEngine(t *testing.T, fn func(t *testing.T, engine bootconfig.DatabaseEngine)) {
 	t.Helper()
-	t.Run("sqlite", func(t *testing.T) { fn(t, config.SQLite) })
+	t.Run("sqlite", func(t *testing.T) { fn(t, bootconfig.SQLite) })
 	switch {
 	case os.Getenv("MACHINARCHY_TEST_POSTGRES_URL") != "":
-		t.Run("postgres", func(t *testing.T) { fn(t, config.Postgres) })
+		t.Run("postgres", func(t *testing.T) { fn(t, bootconfig.Postgres) })
 	case os.Getenv("MACHINARCHY_REQUIRE_POSTGRES_TESTS") != "":
 		t.Fatal("MACHINARCHY_REQUIRE_POSTGRES_TESTS is set but MACHINARCHY_TEST_POSTGRES_URL is empty")
 	default:
@@ -33,14 +33,14 @@ func forEachEngine(t *testing.T, fn func(t *testing.T, engine config.DatabaseEng
 
 // engineDatabase returns a database config on a fresh SQLite file or an
 // isolated PostgreSQL schema that is dropped at cleanup.
-func engineDatabase(t *testing.T, engine config.DatabaseEngine) config.DatabaseConfig {
+func engineDatabase(t *testing.T, engine bootconfig.DatabaseEngine) bootconfig.DatabaseConfig {
 	t.Helper()
-	if engine == config.SQLite {
+	if engine == bootconfig.SQLite {
 		dir := t.TempDir()
 		if err := os.Chmod(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		return config.DatabaseConfig{Engine: config.SQLite, Path: filepath.Join(dir, "m.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1}
+		return bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "m.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1}
 	}
 	base := os.Getenv("MACHINARCHY_TEST_POSTGRES_URL")
 	parsed, err := url.Parse(base)
@@ -67,22 +67,22 @@ func engineDatabase(t *testing.T, engine config.DatabaseEngine) config.DatabaseC
 	query := parsed.Query()
 	query.Set("search_path", schema)
 	parsed.RawQuery = query.Encode()
-	return config.DatabaseConfig{Engine: config.Postgres, URL: parsed.String(), ConnectTimeout: 15 * time.Second, MaxOpenConns: 8, MaxIdleConns: 8}
+	return bootconfig.DatabaseConfig{Engine: bootconfig.Postgres, URL: parsed.String(), ConnectTimeout: 15 * time.Second, MaxOpenConns: 8, MaxIdleConns: 8}
 }
 
 // newEngineServer wires the full API server on engine with a bootstrap owner
 // "admin" and the given password.
-func newEngineServer(t *testing.T, engine config.DatabaseEngine, prefix, adminPassword string) apiClient {
+func newEngineServer(t *testing.T, engine bootconfig.DatabaseEngine, prefix, adminPassword string) apiClient {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	cfg := config.Config{
-		ListenAddr: "127.0.0.1:0", Environment: config.Development, SignupEnabled: true, APIDocsEnabled: true,
+	cfg := bootconfig.Config{
+		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true, APIDocsEnabled: true,
 		OperatorToken:    prefix + "-operator-token-0123456789abcdef",
 		EncryptionSecret: prefix + "-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
 		Database:         engineDatabase(t, engine),
-		BootstrapAdmin:   config.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: adminPassword},
+		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: adminPassword},
 	}
 	runtime, err := Open(ctx, cfg)
 	if err != nil {

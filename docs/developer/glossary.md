@@ -20,7 +20,7 @@ A named action that `machinarchy-agent` knows how to perform, such as `service.s
 **Not to be confused with:** `exec.run`, the task that runs any program over SSH.
 
 ### Dispatcher
-The part of the Control Manager that carries out the attempts a controller has committed, over SSH or through an agent ([code](../../internal/dispatch/)); older names in the code and logs call it the "Operation worker".
+The part of the Control Manager that carries out the attempts a controller has committed, over SSH or through an agent ([code](../../internal/dispatch/)); ADRs, history pages, the `operationworker` metric prefix and the `operation-worker` secret workload keep its old name, "Operation worker".
 
 **Not to be confused with:** a [controller](#controller-and-reconcile), which decides what should happen and does no remote I/O, or [delivery](#delivery), which only orders an agent's queued commands.
 
@@ -93,7 +93,7 @@ An expression over Host fields and labels, such as `environment=production,role 
 ### Configuration
 A named list of numbered revisions, never edited once written, that describe the wanted state of items on a Host ([code](../../internal/domain/resource/configuration.go)).
 
-**Not to be confused with:** the server's [startup settings](../../internal/config/) or its [runtime configuration](../../internal/runtimeconfig/).
+**Not to be confused with:** the server's [startup settings](../../internal/bootconfig/) or its [runtime configuration](../../internal/runtimeconfig/).
 
 ### Assignment
 A stored link between one Configuration revision and the rule that picks its target Hosts ([code](../../internal/domain/resource/configuration.go)).

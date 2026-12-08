@@ -7,7 +7,7 @@ import (
 	"fmt"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // UpdateOperationTarget moves one target forward with a single row update
@@ -28,7 +28,7 @@ func (s *Store) UpdateOperationTarget(ctx context.Context, workspaceID int, oper
 	if err != nil {
 		return fmt.Errorf("begin Operation target update: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Operation target update")
+	defer sqldialect.Rollback(tx, s.logger, "Operation target update")
 	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
 		if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
 			return err
@@ -94,7 +94,7 @@ func (s *Store) SetTargetAttempts(ctx context.Context, workspaceID int, operatio
 	if err != nil {
 		return fmt.Errorf("begin Operation target attempt: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Operation target attempt")
+	defer sqldialect.Rollback(tx, s.logger, "Operation target attempt")
 	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
 		if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
 			return err
@@ -111,7 +111,7 @@ func (s *Store) SetTargetAttempts(ctx context.Context, workspaceID int, operatio
 	if err != nil {
 		return fmt.Errorf("record Operation target attempt: %w", err)
 	}
-	if err := sqlx.RowsAffected(updated, resource.ErrOperationFinished); err != nil {
+	if err := sqldialect.RowsAffected(updated, resource.ErrOperationFinished); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {

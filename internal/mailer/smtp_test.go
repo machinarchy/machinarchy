@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
@@ -95,7 +95,7 @@ func (f *fakeSMTP) serve() {
 
 func testMailer(t *testing.T, tlsMode string, port int) *SMTP {
 	t.Helper()
-	m, err := NewSMTP(config.MailConfig{Host: "127.0.0.1", Port: port, From: "noreply@example.test", TLS: tlsMode, PublicURL: "https://m.example.test"})
+	m, err := NewSMTP(bootconfig.MailConfig{Host: "127.0.0.1", Port: port, From: "noreply@example.test", TLS: tlsMode, PublicURL: "https://m.example.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,10 +207,10 @@ func TestSendInvitationFailsCleanlyWhenTheServerIsDown(t *testing.T) {
 }
 
 func TestNewSMTPNeedsAHostAndASender(t *testing.T) {
-	if _, err := NewSMTP(config.MailConfig{}); !errors.Is(err, domain.ErrMailNotConfigured) {
+	if _, err := NewSMTP(bootconfig.MailConfig{}); !errors.Is(err, domain.ErrMailNotConfigured) {
 		t.Errorf("no host: %v", err)
 	}
-	if _, err := NewSMTP(config.MailConfig{Host: "h", From: "Name <a@b>"}); err == nil {
+	if _, err := NewSMTP(bootconfig.MailConfig{Host: "h", From: "Name <a@b>"}); err == nil {
 		t.Error("a display-name sender must be refused")
 	}
 }

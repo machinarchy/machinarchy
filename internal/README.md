@@ -27,7 +27,7 @@ Where things live under `internal/`. For how the processes fit together, see [th
 | Folder | What it is | Go here to… |
 |---|---|---|
 | [`store/`](store/) | SQLite and PostgreSQL: connection, migrations, one repository set per area | change a query or add a migration |
-| [`transport/`](transport/) | HTTP API (`http`) and the gRPC front of the agent gateway (`grpcserver`) | add or change an endpoint |
+| [`transport/`](transport/) | HTTP API (`http`) and the gRPC front of the agent gateway (`grpc`) | add or change an endpoint |
 | [`secrets/`](secrets/) | Write-only secrets, resolved only for a stated purpose | change how a secret is stored, encrypted or used |
 | [`sessionkey/`](sessionkey/) | Signs and verifies login-session tokens with a rotating keyring | change login-session signing |
 | [`mailer/`](mailer/) | Sends the invitation email over SMTP | change the invitation email |
@@ -45,7 +45,7 @@ Where things live under `internal/`. For how the processes fit together, see [th
 | Folder | What it is | Go here to… |
 |---|---|---|
 | [`bootstrap/`](bootstrap/) | Assembles adapters and components for the server binaries | wire in a new component or change startup and shutdown |
-| [`config/`](config/) | Parses and validates startup settings (environment variables) | add or change a startup setting |
+| [`bootconfig/`](bootconfig/) | Parses and validates startup settings (environment variables) | add or change a startup setting |
 | [`runtimeconfig/`](runtimeconfig/) | Settings stored in the database and changed while running | change a setting that applies without a restart |
 | [`telemetry/`](telemetry/) | OpenTelemetry setup | change how traces and metrics are exported |
 | [`healthcheck/`](healthcheck/) | The `healthcheck` subcommand used by container images | change the container health check |
@@ -62,7 +62,7 @@ Where things live under `internal/`. For how the processes fit together, see [th
 
 Each rule is checked by a test.
 
-- Adapters do not import each other: `agentgateway`, `hostaccess`, `mailer`, `store`, `transport`, each engine in `broker/` and each engine in `delivery/`. Shared types go in `domain`, ports in their own package. The one exception is `transport/grpcserver` importing `agentgateway` ([`architecture_test.go`](architecture_test.go)).
+- Adapters do not import each other: `agentgateway`, `hostaccess`, `mailer`, `store`, `transport`, each engine in `broker/` and each engine in `delivery/`. Shared types go in `domain`, ports in their own package. The one exception is `transport/grpc` importing `agentgateway` ([`architecture_test.go`](architecture_test.go)).
 - Controllers do no remote I/O: `controlmanager` does not import `agentgateway`, `broker`, `dispatch`, `hostaccess`, `mailer` or `transport` ([`architecture_test.go`](architecture_test.go)).
 - Inside `agentgateway`, no code imports a NATS or RabbitMQ client library ([`agentgateway/imports_test.go`](agentgateway/imports_test.go)).
 - The CLI reaches the server only through its public HTTP API: no services, store or database, and only `cli/api` speaks HTTP ([`cli/cli_test.go`](cli/cli_test.go)).

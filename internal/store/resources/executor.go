@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // SaveHostExecutor implements resource.HostExecutorRepository. Like facts it
@@ -21,7 +21,7 @@ func (s *Store) SaveHostExecutor(ctx context.Context, record resource.HostExecut
 	if err != nil {
 		return false, fmt.Errorf("begin Host executor: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "save Host executor")
+	defer sqldialect.Rollback(tx, s.logger, "save Host executor")
 	previous, err := s.getExecutor(ctx, tx, record.WorkspaceID, record.HostID)
 	if err != nil && !errors.Is(err, resource.ErrHostExecutorNotFound) {
 		return false, err

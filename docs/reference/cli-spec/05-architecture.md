@@ -17,7 +17,7 @@ cmd/machinarchy/main.go            entry; first interrupt cancels the context, s
 internal/cli/                      Factory, root, Run (error presentation, exit codes)       [kept, extended]
 internal/cli/commands/             one file per noun; registry.go lists CommandGroups          [kept, files renamed]
 internal/cli/api/                  HTTP client, typed errors                                   [kept, extended]
-internal/cli/config/               non-secret settings: servers, active server/env, CA path    [reworked, v2 file]
+internal/cli/profile/              non-secret settings: servers, active server/env, CA path    [reworked, v2 file]
 internal/cli/cred/                 credential store: file backend, optional keychain backend   [new]
 internal/cli/ui/                   terminal: TTY detection, prompts, colour, symbols, progress [new]
 internal/cli/msg/                  message catalogue (plain + lore), error builder             [new]

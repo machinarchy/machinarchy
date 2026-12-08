@@ -11,7 +11,7 @@ import (
 )
 
 // This file is the surface the agent-facing transport
-// (internal/transport/grpcserver, ADR-059) uses. The transport authenticates
+// (internal/transport/grpc, ADR-059) uses. The transport authenticates
 // the caller; delivery is never exposed to it beyond NextCommand.
 
 // ErrNotAuthorized reports a request whose signature, agent or lease does not

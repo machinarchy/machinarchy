@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 )
 
 // Requested reports whether args ask for the health check.
@@ -30,7 +30,7 @@ func Run(args []string, stderr io.Writer) int {
 	if len(args) > 0 {
 		args = args[1:]
 	}
-	address, err := config.ListenAddr(args)
+	address, err := bootconfig.ListenAddr(args)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "unhealthy:", err)
 		return 1

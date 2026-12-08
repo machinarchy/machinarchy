@@ -17,7 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/store/management"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 const (
@@ -154,9 +154,9 @@ func testManagementAudit(t *testing.T, f *fixture) {
 func testManagementAuditFailureRollsBack(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	good := f.stores.Management
-	dialect := sqlx.SQLite
+	dialect := sqldialect.SQLite
 	if f.engine == store.EnginePostgres {
-		dialect = sqlx.PostgreSQL
+		dialect = sqldialect.PostgreSQL
 	}
 	refused := errors.New("audit refused")
 	broken, err := management.New(f.stores.DB, dialect, slog.Default(),

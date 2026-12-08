@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 func TestLoginWithPasswordFromStdin(t *testing.T) {
@@ -43,7 +43,7 @@ func TestLoginWithPasswordFromStdin(t *testing.T) {
 		t.Fatalf("the session list was asked with %q", auth)
 	}
 
-	cfg, _ := config.ResolvePath(path)
+	cfg, _ := profile.ResolvePath(path)
 	data, err := os.ReadFile(cfg) // #nosec G304 -- test path
 	if err != nil || !strings.Contains(string(data), "active: lab") || strings.Contains(string(data), "sess-1") || strings.Contains(string(data), testPassword) {
 		t.Fatalf("config = %q, %v", data, err)
@@ -149,7 +149,7 @@ func TestWrongPassword(t *testing.T) {
 	if _, err := os.Stat(path); err == nil {
 		t.Fatal("a failed sign-in saved a config file")
 	}
-	if _, err := os.Stat(config.CredentialsPath(path)); err == nil {
+	if _, err := os.Stat(profile.CredentialsPath(path)); err == nil {
 		t.Fatal("a failed sign-in saved credentials")
 	}
 }
@@ -217,7 +217,7 @@ func TestLoginWithRejectedToken(t *testing.T) {
 		!strings.Contains(got.stderr, "Next:  machinarchy login --with-token\n") {
 		t.Fatalf("result = %+v", got)
 	}
-	if _, err := os.Stat(config.CredentialsPath(path)); err == nil {
+	if _, err := os.Stat(profile.CredentialsPath(path)); err == nil {
 		t.Fatal("a rejected token was saved")
 	}
 	if strings.Contains(got.stderr, "wrong-0000") {

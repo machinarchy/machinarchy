@@ -12,7 +12,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // groupLockClass namespaces the advisory lock for Host Group writes ("GR").
@@ -32,7 +32,7 @@ func (s *Store) queryHostGroups(ctx context.Context, q rowsQueryer, where string
 	if err != nil {
 		return nil, fmt.Errorf("query Host Groups: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query Host Groups")
+	defer sqldialect.CloseRows(rows, s.logger, "query Host Groups")
 	groups := []resource.HostGroup{}
 	for rows.Next() {
 		var g resource.HostGroup
@@ -89,8 +89,8 @@ func (s *Store) writeHostGroups(ctx context.Context, workspaceID int, change fun
 	if err != nil {
 		return fmt.Errorf("begin Host Group write: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Host Group write")
-	if s.dialect == sqlx.PostgreSQL {
+	defer sqldialect.Rollback(tx, s.logger, "Host Group write")
+	if s.dialect == sqldialect.PostgreSQL {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, groupLockClass, workspaceID); err != nil {
 			return fmt.Errorf("lock Host Groups: %w", err)
 		}
@@ -133,7 +133,7 @@ func (s *Store) CreateHostGroup(ctx context.Context, group *resource.HostGroup, 
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO host_groups(id,workspace_id,name,description,selector,revision,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?,?)`),
 			string(group.ID), group.WorkspaceID, group.Name, group.Description, group.Selector, group.Revision,
-			sqlx.Time(group.CreatedAt), sqlx.Time(group.UpdatedAt), group.CreatedBy); err != nil {
+			sqldialect.Time(group.CreatedAt), sqldialect.Time(group.UpdatedAt), group.CreatedBy); err != nil {
 			return fmt.Errorf("insert Host Group: %w", err)
 		}
 		if err := s.insertGroupIncludes(ctx, tx, *group); err != nil {
@@ -166,11 +166,11 @@ func (s *Store) UpdateHostGroup(ctx context.Context, workspaceID int, id resourc
 			return err
 		}
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE host_groups SET description=?,selector=?,revision=?,updated_at=? WHERE workspace_id=? AND id=? AND revision=?`),
-			group.Description, group.Selector, group.Revision, sqlx.Time(group.UpdatedAt), workspaceID, string(id), expected)
+			group.Description, group.Selector, group.Revision, sqldialect.Time(group.UpdatedAt), workspaceID, string(id), expected)
 		if err != nil {
 			return fmt.Errorf("update Host Group: %w", err)
 		}
-		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM host_group_includes WHERE group_id=?`), string(id)); err != nil {
@@ -206,7 +206,7 @@ func (s *Store) DeleteHostGroup(ctx context.Context, workspaceID int, id resourc
 		if err != nil {
 			return fmt.Errorf("delete Host Group: %w", err)
 		}
-		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
 		return s.auditHostGroup(ctx, tx, domain.AuditHostGroupDeleted, group)

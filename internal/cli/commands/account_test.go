@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 func past() *time.Time   { t := time.Now().Add(-time.Hour); return &t }
@@ -58,7 +58,7 @@ func TestWhoami(t *testing.T) {
 		if _, err := os.Stat(path); err == nil {
 			t.Fatal("a token from the environment must never be written to disk")
 		}
-		if _, err := os.Stat(config.CredentialsPath(path)); err == nil {
+		if _, err := os.Stat(profile.CredentialsPath(path)); err == nil {
 			t.Fatal("a token from the environment must never be written to disk")
 		}
 	})
@@ -93,7 +93,7 @@ func TestCredentialPrecedence(t *testing.T) {
 	if got := runAuth(t, authRun{config: path}, "hosts", "-o", "json"); got.code != 0 || lastAuth() != "Bearer mch_pat_saved-0001" {
 		t.Fatalf("the saved token must come next: %+v / %q", got, lastAuth())
 	}
-	if err := cred.NewFile(config.CredentialsPath(path)).Delete("lab", cred.SlotToken); err != nil {
+	if err := cred.NewFile(profile.CredentialsPath(path)).Delete("lab", cred.SlotToken); err != nil {
 		t.Fatal(err)
 	}
 	if got := runAuth(t, authRun{config: path}, "hosts", "-o", "json"); got.code != 0 || lastAuth() != "Bearer sess-saved" {
@@ -401,7 +401,7 @@ func TestLogoutWhenNothingIsSaved(t *testing.T) {
 func TestSwitch(t *testing.T) {
 	first, second := newAuthServer(t, false), newAuthServer(t, false)
 	path := seed(t, first.URL, cred.Credential{Kind: cred.KindSession, Secret: "sess-1"})
-	store := cred.NewFile(config.CredentialsPath(path))
+	store := cred.NewFile(profile.CredentialsPath(path))
 	if err := os.WriteFile(path, []byte("version: 2\nactive: lab\nservers:\n  lab:\n    url: "+first.URL+"\n  staging:\n    url: "+second.URL+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

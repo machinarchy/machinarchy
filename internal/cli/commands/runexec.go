@@ -14,10 +14,10 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
 	"github.com/machinarchy/machinarchy/internal/cli/group"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 	"github.com/machinarchy/machinarchy/internal/cli/target"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
@@ -48,7 +48,7 @@ type runRequest struct {
 
 // scope is the server and env of a command, as the context line says them.
 type scope struct {
-	target config.Target
+	target profile.Target
 	env    string
 }
 

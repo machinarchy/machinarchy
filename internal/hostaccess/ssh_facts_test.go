@@ -112,8 +112,8 @@ func TestSSHSystemFacts(t *testing.T) {
 	changed := host("changed", overSSH, resource.HostAccessTarget{Endpoint: server.Addr(), Trust: []string{"SHA256:" + strings.Repeat("A", 43)}})
 	edge := host("edge", agents, resource.HostAccessTarget{})
 
-	connector, err := hostaccess.NewSSHConnector(newSecrets(secrets.WorkloadOperationWorker),
-		netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(server.Port)}}, 4, 20*time.Second, secrets.WorkloadOperationWorker)
+	connector, err := hostaccess.NewSSHConnector(newSecrets(secrets.WorkloadDispatcher),
+		netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(server.Port)}}, 4, 20*time.Second, secrets.WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}

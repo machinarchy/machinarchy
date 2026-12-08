@@ -1,5 +1,24 @@
 # ChangeLogAI
 
+## 2026-12-08 — Clearer package names (Phase 64.2)
+
+- **Changed:** pure renames under `internal/`: `config` → `bootconfig`, `cli/config` → `cli/profile`, `store/sqlx` → `store/sqldialect`, `transport/grpcserver` → `transport/grpc`. Imports, code map, architecture test, `make fuzz` targets and current docs updated. No behaviour change.
+- **Unchanged:** history documents and ADR texts keep the old paths.
+- **Checks run:** `make build test` and `make lint` (0 issues) pass; `go vet` with `-tags systemd` for Linux reports nothing in the renamed packages. `make fuzz` and the real-agent compatibility test were not run.
+
+## 2026-12-08 — Settings page: two settings with no effect
+
+- **Fixed:** `docs/operator/settings.md` now says `operations.workers` and `operations.timeoutSeconds` have no effect, and that `controlManager.workers` sets how many Operations a process runs at once.
+- **Known limitation:** both settings are still accepted and reported as restart-required. Removing or wiring them in is not planned.
+- **Checks run:** `go test ./docs/` passes. The finding comes from reading the code, not from a running instance.
+
+## 2026-12-08 — One name for the dispatcher (Phase 64.1)
+
+- **Changed:** "Operation worker" is now "dispatcher" in identifiers (`bootstrap.NewDispatcher`, `secrets.WorkloadDispatcher`), comments, error messages and current docs. No behaviour change.
+- **Release note:** the start log message `operation worker started` is now `dispatcher started`; update log searches and alerts.
+- **Kept:** the secret workload value `operation-worker` and the `machinarchy_operationworker_*` metric names. ADRs, `docs/history/`, older entries here and the R4 row of `product-vision.md` keep the old name as records.
+- **Checks run:** with `GOWORK=off`: `make fmt`, `go build ./...`, `go vet ./...`, `go vet -tags systemd ./test/systemd/` (also `GOOS=linux`), `make test`, `make lint`, `go test ./docs/`, and `go test -race` on dispatch, bootstrap, secrets, hostaccess and controlmanager pass. `make test-ha` (which searches the renamed log message) and the systemd test were not run.
+
 ## 2026-12-08 — Documentation link check (Phase 66.5)
 
 - **Added:** `docs/links_test.go` fails on a broken relative link or anchor in tracked Markdown (not `docs/history/`), and on a page under `docs/` that cannot be reached by links from `docs/README.md`. `go test ./...` runs it; a new CI job, `docs`, runs it on documentation-only pull requests, which skip `verify`.

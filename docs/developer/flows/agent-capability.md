@@ -28,7 +28,7 @@ An owner-only endpoint creates the token, and `Store.CreateEnrollmentToken` keep
 ### 3. Register
 `Gateway.handleRegister` in [`agentgateway/gateway.go`](../../../internal/agentgateway/gateway.go)
 
-The agent sends a signed request with the token over gRPC ([`grpcserver`](../../../internal/transport/grpcserver/server.go)) and gets its identity and a first lease.
+The agent sends a signed request with the token over gRPC ([`transport/grpc`](../../../internal/transport/grpc/server.go)) and gets its identity and a first lease.
 
 **Can fail:** an unreadable message gets no answer; a bad token and a revoked key get the same refusal.
 
@@ -47,7 +47,7 @@ The agent renews its lease with signed requests; only an agent with a live lease
 **Can fail:** the agent was revoked or is unknown, and is told so.
 
 ### 6. Open the command stream
-`Server.commands` in [`transport/grpcserver/server.go`](../../../internal/transport/grpcserver/server.go)
+`Server.commands` in [`transport/grpc/server.go`](../../../internal/transport/grpc/server.go)
 
 The agent opens a stream, proves its identity and lease (`Gateway.AuthenticateStream`) and receives one command at a time.
 

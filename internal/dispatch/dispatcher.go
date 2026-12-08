@@ -404,7 +404,7 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	}
 	// owner_id is what this process writes as the owner of target and poll
 	// leases. Operators and the HA harness search for this message.
-	d.deps.Logger.Info("operation worker started", "owner_id", d.sink.Owner,
+	d.deps.Logger.Info("dispatcher started", "owner_id", d.sink.Owner,
 		"run_slots", d.classes[slots.Run].limit, "plan_slots", d.classes[slots.Plan].limit)
 	var wg sync.WaitGroup
 	wg.Add(1)

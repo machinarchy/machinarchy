@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var (
@@ -28,7 +28,7 @@ func (s *Store) SaveHostFacts(ctx context.Context, facts resource.HostFacts) err
 	if err != nil {
 		return fmt.Errorf("begin Host facts: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "save Host facts")
+	defer sqldialect.Rollback(tx, s.logger, "save Host facts")
 	if err := s.saveFacts(ctx, tx, facts, encoded); err != nil {
 		return err
 	}

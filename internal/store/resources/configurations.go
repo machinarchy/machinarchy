@@ -8,7 +8,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 const (
@@ -23,7 +23,7 @@ func (s *Store) inTx(ctx context.Context, what string, write func(*sql.Tx) error
 	if err != nil {
 		return fmt.Errorf("begin %s: %w", what, err)
 	}
-	defer sqlx.Rollback(tx, s.logger, what)
+	defer sqldialect.Rollback(tx, s.logger, what)
 	if err := write(tx); err != nil {
 		return err
 	}
@@ -37,7 +37,7 @@ func (s *Store) lockConfiguration(ctx context.Context, tx *sql.Tx, workspaceID i
 	if err != nil {
 		return fmt.Errorf("lock configuration: %w", err)
 	}
-	return sqlx.RowsAffected(result, resource.ErrConfigurationNotFound)
+	return sqldialect.RowsAffected(result, resource.ErrConfigurationNotFound)
 }
 
 func (s *Store) CreateConfiguration(ctx context.Context, configuration *resource.Configuration, first *resource.ConfigurationRevision) error {
@@ -49,8 +49,8 @@ func (s *Store) CreateConfiguration(ctx context.Context, configuration *resource
 		// #nosec G202 -- configurationColumns is a constant.
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configurations(`+configurationColumns+`) VALUES(?,?,?,?,?,?)`),
 			string(configuration.ID), configuration.WorkspaceID, configuration.Name, configuration.LatestRevision,
-			sqlx.Time(configuration.CreatedAt), configuration.CreatedBy); err != nil {
-			if sqlx.IsUniqueViolation(err) {
+			sqldialect.Time(configuration.CreatedAt), configuration.CreatedBy); err != nil {
+			if sqldialect.IsUniqueViolation(err) {
 				return resource.ErrAlreadyExists
 			}
 			return fmt.Errorf("insert configuration: %w", err)
@@ -75,7 +75,7 @@ func (s *Store) PublishConfigurationRevision(ctx context.Context, revision *reso
 		if err != nil {
 			return fmt.Errorf("update configuration: %w", err)
 		}
-		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
 		if err := s.insertRevision(ctx, tx, revision); err != nil {
@@ -94,7 +94,7 @@ func (s *Store) insertRevision(ctx context.Context, tx *sql.Tx, revision *resour
 	// #nosec G202 -- revisionColumns is a constant.
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configuration_revisions(`+revisionColumns+`) VALUES(?,?,?,?,?,?,?)`),
 		revision.WorkspaceID, string(revision.ConfigurationID), revision.Number, string(revision.Document), revision.SHA256,
-		sqlx.Time(revision.CreatedAt), revision.CreatedBy); err != nil {
+		sqldialect.Time(revision.CreatedAt), revision.CreatedBy); err != nil {
 		return fmt.Errorf("insert configuration revision: %w", err)
 	}
 	return nil
@@ -131,7 +131,7 @@ func (s *Store) queryConfigurations(ctx context.Context, where string, args ...a
 	if err != nil {
 		return nil, fmt.Errorf("query configurations: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query configurations")
+	defer sqldialect.CloseRows(rows, s.logger, "query configurations")
 	found := []resource.Configuration{}
 	for rows.Next() {
 		var item resource.Configuration
@@ -139,7 +139,7 @@ func (s *Store) queryConfigurations(ctx context.Context, where string, args ...a
 		if err := rows.Scan(&item.ID, &item.WorkspaceID, &item.Name, &item.LatestRevision, &created, &item.CreatedBy); err != nil {
 			return nil, fmt.Errorf("read configuration: %w", err)
 		}
-		if item.CreatedAt, err = sqlx.ParseTime(created); err != nil {
+		if item.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
 			return nil, err
 		}
 		found = append(found, item)
@@ -172,7 +172,7 @@ func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) (
 	if err != nil {
 		return nil, fmt.Errorf("query configuration revisions: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query configuration revisions")
+	defer sqldialect.CloseRows(rows, s.logger, "query configuration revisions")
 	found := []resource.ConfigurationRevision{}
 	for rows.Next() {
 		var item resource.ConfigurationRevision
@@ -181,7 +181,7 @@ func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) (
 			return nil, fmt.Errorf("read configuration revision: %w", err)
 		}
 		item.Document = []byte(document)
-		if item.CreatedAt, err = sqlx.ParseTime(created); err != nil {
+		if item.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
 			return nil, err
 		}
 		found = append(found, item)
@@ -269,8 +269,8 @@ func (s *Store) CreateConfigAssignment(ctx context.Context, assignment *resource
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_assignments(`+configAssignmentColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
 			string(assignment.ID), assignment.WorkspaceID, assignment.Name, string(assignment.ConfigurationID), assignment.Revision,
 			assignment.Mode, targets, assignment.MaxTargets, confirmed, accepted, assignment.ResourceVersion,
-			sqlx.Time(assignment.CreatedAt), sqlx.Time(assignment.UpdatedAt), assignment.CreatedBy, assignment.UpdatedBy, assignment.UpdatedByTokenID); err != nil {
-			if sqlx.IsUniqueViolation(err) {
+			sqldialect.Time(assignment.CreatedAt), sqldialect.Time(assignment.UpdatedAt), assignment.CreatedBy, assignment.UpdatedBy, assignment.UpdatedByTokenID); err != nil {
+			if sqldialect.IsUniqueViolation(err) {
 				return resource.ErrAlreadyExists
 			}
 			return fmt.Errorf("insert config assignment: %w", err)
@@ -304,11 +304,11 @@ func (s *Store) UpdateConfigAssignment(ctx context.Context, assignment *resource
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET configuration_id=?,revision=?,mode=?,targets=?,max_targets=?,
 			confirm_environment=?,accepted_hosts=?,resource_version=?,updated_at=?,updated_by=?,updated_by_token=? WHERE workspace_id=? AND id=? AND resource_version=?`),
 			string(stored.ConfigurationID), stored.Revision, stored.Mode, targets, stored.MaxTargets, confirmed, accepted,
-			stored.ResourceVersion, sqlx.Time(stored.UpdatedAt), stored.UpdatedBy, stored.UpdatedByTokenID, stored.WorkspaceID, string(stored.ID), expected)
+			stored.ResourceVersion, sqldialect.Time(stored.UpdatedAt), stored.UpdatedBy, stored.UpdatedByTokenID, stored.WorkspaceID, string(stored.ID), expected)
 		if err != nil {
 			return fmt.Errorf("update config assignment: %w", err)
 		}
-		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
 		return s.auditAssignment(ctx, tx, domain.AuditConfigAssignmentUpdated, &stored)
@@ -334,7 +334,7 @@ func (s *Store) DeleteConfigAssignment(ctx context.Context, workspaceID int, id 
 		if err != nil {
 			return fmt.Errorf("delete config assignment: %w", err)
 		}
-		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
 		return s.auditAssignment(ctx, tx, domain.AuditConfigAssignmentDeleted, &current[0])
@@ -373,7 +373,7 @@ func (s *Store) queryAssignments(ctx context.Context, q rowsQueryer, where strin
 	if err != nil {
 		return nil, fmt.Errorf("query config assignments: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query config assignments")
+	defer sqldialect.CloseRows(rows, s.logger, "query config assignments")
 	found := []resource.ConfigAssignment{}
 	for rows.Next() {
 		var item resource.ConfigAssignment
@@ -391,10 +391,10 @@ func (s *Store) queryAssignments(ctx context.Context, q rowsQueryer, where strin
 		if err := decodeJSON(accepted, &item.AcceptedHosts); err != nil {
 			return nil, err
 		}
-		if item.CreatedAt, err = sqlx.ParseTime(created); err != nil {
+		if item.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
 			return nil, err
 		}
-		if item.UpdatedAt, err = sqlx.ParseTime(updated); err != nil {
+		if item.UpdatedAt, err = sqldialect.ParseTime(updated); err != nil {
 			return nil, err
 		}
 		found = append(found, item)

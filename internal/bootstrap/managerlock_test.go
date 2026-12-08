@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
 )
 
@@ -25,8 +25,8 @@ func TestSecondControlManagerOnOneSQLiteFileIsRefused(t *testing.T) {
 	t.Cleanup(cancel)
 	open := func(path string) *Runtime {
 		t.Helper()
-		runtime, err := OpenControlManager(ctx, config.Config{
-			Database:         config.DatabaseConfig{Engine: config.SQLite, Path: path, ConnectTimeout: time.Second},
+		runtime, err := OpenControlManager(ctx, bootconfig.Config{
+			Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: path, ConnectTimeout: time.Second},
 			EncryptionSecret: "control-manager-test-secret-that-is-at-least-32-bytes",
 		})
 		if err != nil {

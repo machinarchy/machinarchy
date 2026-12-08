@@ -99,8 +99,9 @@ type PinChecker interface {
 type WorkloadID string
 
 const (
-	WorkloadControlManager  WorkloadID = "control-manager"
-	WorkloadOperationWorker WorkloadID = "operation-worker"
+	WorkloadControlManager WorkloadID = "control-manager"
+	// The value "operation-worker" is the dispatcher's old name, kept as is.
+	WorkloadDispatcher WorkloadID = "operation-worker"
 )
 
 // ResolutionRequest binds a secret lookup to its authenticated workload and
@@ -378,9 +379,9 @@ func keyIDSpellings(id string) []string {
 func (s *Service) Resolve(ctx context.Context, request ResolutionRequest) ([]byte, error) {
 	if ctx == nil || request.Ref.ID == "" || request.Ref.Version == 0 || !validPurpose(request.Purpose) ||
 		request.WorkspaceID <= 0 || request.AccessProfileID == "" || request.AccessProfileRevision == 0 ||
-		(request.WorkloadID != WorkloadControlManager && request.WorkloadID != WorkloadOperationWorker) ||
+		(request.WorkloadID != WorkloadControlManager && request.WorkloadID != WorkloadDispatcher) ||
 		(request.WorkloadID == WorkloadControlManager && (request.HostID == "" || request.OperationID != "")) ||
-		(request.WorkloadID == WorkloadOperationWorker && (request.HostID == "" || request.OperationID == "")) {
+		(request.WorkloadID == WorkloadDispatcher && (request.HostID == "" || request.OperationID == "")) {
 		return nil, ErrInvalid
 	}
 	if err := s.authorizer.AuthorizeSecretResolution(ctx, request); err != nil {

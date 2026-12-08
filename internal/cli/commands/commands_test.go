@@ -21,7 +21,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 type result struct {
@@ -74,7 +74,7 @@ func writeConfig(t *testing.T, server, token string) string {
 	// Both credentials hold the same secret, so a command works whether it runs
 	// with the saved API token or, as an owner command does, the saved session.
 	credentials := fmt.Sprintf("version: 2\nservers:\n  test:\n    session:\n      kind: session\n      secret: %s\n    token:\n      kind: token\n      secret: %s\n", token, token)
-	if err := os.WriteFile(config.CredentialsPath(path), []byte(credentials), 0o600); err != nil {
+	if err := os.WriteFile(profile.CredentialsPath(path), []byte(credentials), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -331,7 +331,7 @@ func (f *fakeClient) ListOperations(context.Context, api.OperationQuery) (api.Pa
 }
 
 func fake(client *fakeClient) cli.APIClientBuilder {
-	return func(config.Target) (api.Client, error) { return client, nil }
+	return func(profile.Target) (api.Client, error) { return client, nil }
 }
 
 func managedHost(id, name string, environment int, endpoint string, labels map[string]string) api.Host {
@@ -678,7 +678,7 @@ func TestHostsList(t *testing.T) {
 
 	t.Run("invalid usage is exit 2 and never reaches the API", func(t *testing.T) {
 		called := false
-		builder := func(config.Target) (api.Client, error) {
+		builder := func(profile.Target) (api.Client, error) {
 			called = true
 			return fixtures(), nil
 		}

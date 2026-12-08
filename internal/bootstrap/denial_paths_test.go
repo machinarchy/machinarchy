@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 )
 
 type hostPage struct {
@@ -36,7 +36,7 @@ func login(c apiClient, user, password string) string {
 // TestCredentialDenialPaths covers credentials that are present but invalid:
 // each must be refused with 401 on a protected route, never reach a handler.
 func TestCredentialDenialPaths(t *testing.T) {
-	forEachEngine(t, func(t *testing.T, engine config.DatabaseEngine) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
 		c := newEngineServer(t, engine, "denial", "denial-admin-password")
 		owner := login(c, "admin", "denial-admin-password")
 
@@ -76,7 +76,7 @@ func TestCredentialDenialPaths(t *testing.T) {
 // inventory (ADR 0003), writers' changes are visible to every other account
 // and token, and a demoted account loses write access on its existing session.
 func TestSharedInventoryAcrossAccounts(t *testing.T) {
-	forEachEngine(t, func(t *testing.T, engine config.DatabaseEngine) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
 		c := newEngineServer(t, engine, "shared", "shared-admin-password")
 		owner := login(c, "admin", "shared-admin-password")
 

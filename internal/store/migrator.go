@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 //go:embed migrations/*
@@ -135,7 +135,7 @@ func (m *Migrator) Up(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("failed to begin migration tx: %w", err)
 		}
-		defer sqlx.Rollback(tx, m.logger, "migration")
+		defer sqldialect.Rollback(tx, m.logger, "migration")
 		if m.engine == "postgres" {
 			// Migrations are bounded by MigrationTimeout, not by the
 			// per-statement limit for requests (AUDIT Q-20).
@@ -181,7 +181,7 @@ func (m *Migrator) getAppliedVersions(ctx context.Context) (map[int]bool, error)
 	if err != nil {
 		return nil, err
 	}
-	defer sqlx.CloseRows(rows, m.logger, "query schema_migrations")
+	defer sqldialect.CloseRows(rows, m.logger, "query schema_migrations")
 
 	applied := make(map[int]bool)
 	for rows.Next() {

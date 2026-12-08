@@ -15,14 +15,14 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // Store implements domain.UserStore, AccessStore, EnvironmentStore and
 // AuditStore.
 type Store struct {
 	db      *sql.DB
-	dialect sqlx.Dialect
+	dialect sqldialect.Dialect
 	logger  *slog.Logger
 }
 
@@ -34,7 +34,7 @@ var (
 )
 
 // New creates a Store over db.
-func New(db *sql.DB, dialect sqlx.Dialect, logger *slog.Logger) (*Store, error) {
+func New(db *sql.DB, dialect sqldialect.Dialect, logger *slog.Logger) (*Store, error) {
 	if db == nil || !dialect.Valid() {
 		return nil, errors.New("account store requires a database and a supported dialect")
 	}
@@ -94,12 +94,12 @@ func (s *Store) getUser(ctx context.Context, predicate string, args ...any) (*do
 		return nil, fmt.Errorf("query user: %w", err)
 	}
 	user.Role = domain.Role(role)
-	if expiry, err := sqlx.ParseNullTime(expires); err != nil {
+	if expiry, err := sqldialect.ParseNullTime(expires); err != nil {
 		return nil, err
 	} else if expiry != nil {
 		user.ResetTokenExpires = *expiry
 	}
-	if user.CreatedAt, err = sqlx.ParseTime(createdAt); err != nil {
+	if user.CreatedAt, err = sqldialect.ParseTime(createdAt); err != nil {
 		return nil, err
 	}
 	return user, nil
@@ -124,18 +124,18 @@ func (s *Store) createUser(ctx context.Context, username, email, passwordHash st
 	if err != nil {
 		return nil, fmt.Errorf("begin create user transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "create user")
+	defer sqldialect.Rollback(tx, s.logger, "create user")
 
 	id, err := insertID(ctx, tx, s.bind(`INSERT INTO users (username, email, password_hash, created_at)
-		VALUES (?, NULLIF(?, ''), ?, ?)`), username, email, passwordHash, sqlx.Time(now))
+		VALUES (?, NULLIF(?, ''), ?, ?)`), username, email, passwordHash, sqldialect.Time(now))
 	if err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		if sqldialect.IsUniqueViolation(err) {
 			return nil, fmt.Errorf("%w: %w", domain.ErrUserAlreadyExists, err)
 		}
 		return nil, fmt.Errorf("insert user: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workspace_memberships (workspace_id, user_id, role, created_at)
-		VALUES (?, ?, ?, ?)`), domain.DefaultWorkspaceID, id, string(role), sqlx.Time(now)); err != nil {
+		VALUES (?, ?, ?, ?)`), domain.DefaultWorkspaceID, id, string(role), sqldialect.Time(now)); err != nil {
 		return nil, fmt.Errorf("insert workspace membership: %w", err)
 	}
 	auditCtx := ctx
@@ -163,8 +163,8 @@ func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID, user
 	if err != nil {
 		return fmt.Errorf("begin member role transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "member role")
-	if s.dialect == sqlx.PostgreSQL {
+	defer sqldialect.Rollback(tx, s.logger, "member role")
+	if s.dialect == sqldialect.PostgreSQL {
 		// Serialise role changes per workspace so two concurrent demotions
 		// cannot both see another owner; SQLite uses one connection.
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, memberLockClass, workspaceID); err != nil {
@@ -189,7 +189,7 @@ func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID, user
 	if err != nil {
 		return fmt.Errorf("update workspace member role: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, domain.ErrLastOwner); err != nil {
+	if err := sqldialect.RowsAffected(result, domain.ErrLastOwner); err != nil {
 		return err
 	}
 	if previous != string(role) {
@@ -215,8 +215,8 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID, userID i
 	if err != nil {
 		return fmt.Errorf("begin remove member transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "remove member")
-	if s.dialect == sqlx.PostgreSQL {
+	defer sqldialect.Rollback(tx, s.logger, "remove member")
+	if s.dialect == sqldialect.PostgreSQL {
 		// Same per-workspace lock as role changes: a removal and a demotion
 		// must not both see another owner.
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, memberLockClass, workspaceID); err != nil {
@@ -240,7 +240,7 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID, userID i
 	if err != nil {
 		return fmt.Errorf("delete workspace member: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, domain.ErrLastOwner); err != nil {
+	if err := sqldialect.RowsAffected(result, domain.ErrLastOwner); err != nil {
 		return err
 	}
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{
@@ -268,7 +268,7 @@ func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID int) ([]do
 	if err != nil {
 		return nil, fmt.Errorf("list workspace members: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list workspace members")
+	defer sqldialect.CloseRows(rows, s.logger, "list workspace members")
 	members := make([]domain.WorkspaceMember, 0)
 	for rows.Next() {
 		var member domain.WorkspaceMember
@@ -277,7 +277,7 @@ func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID int) ([]do
 			return nil, fmt.Errorf("scan workspace member: %w", err)
 		}
 		member.Role = domain.Role(role)
-		if member.CreatedAt, err = sqlx.ParseTime(createdAt); err != nil {
+		if member.CreatedAt, err = sqldialect.ParseTime(createdAt); err != nil {
 			return nil, err
 		}
 		members = append(members, member)
@@ -301,11 +301,11 @@ func (s *Store) CountWorkspaceOwners(ctx context.Context, workspaceID int) (int,
 // SaveUserResetToken stores a password reset token.
 func (s *Store) SaveUserResetToken(ctx context.Context, username, token string, expiresAt time.Time) error {
 	result, err := s.db.ExecContext(ctx, s.bind(`UPDATE users SET reset_token = ?, reset_token_expires = ? WHERE lower(username) = lower(?)`),
-		token, sqlx.Time(expiresAt), strings.TrimSpace(username))
+		token, sqldialect.Time(expiresAt), strings.TrimSpace(username))
 	if err != nil {
 		return fmt.Errorf("save password reset token: %w", err)
 	}
-	return sqlx.RowsAffected(result, domain.ErrUserNotFound)
+	return sqldialect.RowsAffected(result, domain.ErrUserNotFound)
 }
 
 // UpdateUserPassword replaces a password hash and clears any reset token.
@@ -315,5 +315,5 @@ func (s *Store) UpdateUserPassword(ctx context.Context, userID int, passwordHash
 	if err != nil {
 		return fmt.Errorf("update password for user %d: %w", userID, err)
 	}
-	return sqlx.RowsAffected(result, domain.ErrUserNotFound)
+	return sqldialect.RowsAffected(result, domain.ErrUserNotFound)
 }

@@ -20,14 +20,14 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 type auditAppender func(context.Context, *sql.Tx, domain.AuditEvent) error
 
 type Store struct {
 	db          *sql.DB
-	dialect     sqlx.Dialect
+	dialect     sqldialect.Dialect
 	cipher      *DataCipher
 	appendAudit auditAppender
 	logger      *slog.Logger
@@ -35,7 +35,7 @@ type Store struct {
 	onAgentQueued atomic.Pointer[func(string)]
 }
 
-func New(db *sql.DB, dialect sqlx.Dialect, cipher *DataCipher, logger *slog.Logger,
+func New(db *sql.DB, dialect sqldialect.Dialect, cipher *DataCipher, logger *slog.Logger,
 	appendAuditFn func(context.Context, *sql.Tx, domain.AuditEvent) error) (*Store, error) {
 	if db == nil || !dialect.Valid() || cipher == nil || appendAuditFn == nil {
 		return nil, errors.New("resource store requires a database, supported dialect, Operation data cipher, and audit appender")
@@ -100,7 +100,7 @@ func (s *Store) CreateHost(ctx context.Context, host *resource.Host) error {
 	if err != nil {
 		return fmt.Errorf("begin managed Host creation: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "managed Host creation")
+	defer sqldialect.Rollback(tx, s.logger, "managed Host creation")
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO managed_hosts (
 		id, workspace_id, environment_id, name, labels, desired_presence, access_profile_id, access_target,
 		access_profile_revision, generation, revision, observed_generation, phase, conditions,
@@ -110,9 +110,9 @@ func (s *Store) CreateHost(ctx context.Context, host *resource.Host) error {
 		labels, string(host.Spec.Presence), string(host.Spec.AccessProfileID), accessTarget, host.Spec.ProfileRevision,
 		host.Metadata.Generation, host.Metadata.Revision, host.Status.ObservedGeneration, string(host.Status.Phase),
 		conditions, nullableTimeText(host.Status.LastObservedAt), nullableTimeText(host.Metadata.DeletionTimestamp),
-		sqlx.Time(host.Metadata.CreatedAt), sqlx.Time(host.Metadata.UpdatedAt))
+		sqldialect.Time(host.Metadata.CreatedAt), sqldialect.Time(host.Metadata.UpdatedAt))
 	if err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		if sqldialect.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", resource.ErrAlreadyExists, err)
 		}
 		return fmt.Errorf("insert managed Host: %w", err)
@@ -193,10 +193,10 @@ func scanHost(row rowScanner) (*resource.Host, error) {
 	if err := decodeJSON(observedKeys, &host.Status.ObservedHostKeys); err != nil {
 		return nil, err
 	}
-	if host.Status.LastObservedAt, err = sqlx.ParseNullTime(lastObserved); err != nil {
+	if host.Status.LastObservedAt, err = sqldialect.ParseNullTime(lastObserved); err != nil {
 		return nil, err
 	}
-	if host.Metadata.DeletionTimestamp, err = sqlx.ParseNullTime(deletion); err != nil {
+	if host.Metadata.DeletionTimestamp, err = sqldialect.ParseNullTime(deletion); err != nil {
 		return nil, err
 	}
 	if host.Metadata.CreatedAt, err = time.Parse(time.RFC3339Nano, created); err != nil {
@@ -250,7 +250,7 @@ func (s *Store) ListHosts(ctx context.Context, filter resource.HostListFilter) (
 	if err != nil {
 		return nil, fmt.Errorf("list managed Hosts: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query list hosts")
+	defer sqldialect.CloseRows(rows, s.logger, "query list hosts")
 	hosts := make([]resource.Host, 0)
 	for rows.Next() {
 		host, err := scanHost(rows)
@@ -346,7 +346,7 @@ func (s *Store) ObserveHost(ctx context.Context, workspaceID int, id resource.ID
 	if value, ok := resource.LeaseFenceFromContext(ctx); ok {
 		fence = &value
 	}
-	if s.dialect == sqlx.PostgreSQL && fence == nil {
+	if s.dialect == sqldialect.PostgreSQL && fence == nil {
 		return resource.ErrLeaseRequired
 	}
 	// A reconcile's status is not audited (automatic, AUDIT/20 F20-05); a
@@ -383,7 +383,7 @@ func (s *Store) MarkHostProbe(ctx context.Context, workspaceID int, id resource.
 	if value, ok := resource.LeaseFenceFromContext(ctx); ok {
 		fence = &value
 	}
-	if s.dialect == sqlx.PostgreSQL && fence == nil {
+	if s.dialect == sqldialect.PostgreSQL && fence == nil {
 		return resource.ErrLeaseRequired
 	}
 	return s.writeHost(ctx, host, expected, false, "", nil, "", "", fence)
@@ -411,7 +411,7 @@ func (s *Store) writeHost(ctx context.Context, host *resource.Host, expectedRevi
 	if err != nil {
 		return fmt.Errorf("begin managed Host update: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "managed Host update")
+	defer sqldialect.Rollback(tx, s.logger, "managed Host update")
 	if fence != nil {
 		if err := s.verifyLeaseFence(ctx, tx, *fence, host.Metadata.WorkspaceID, host.Metadata.ID); err != nil {
 			return err
@@ -425,11 +425,11 @@ func (s *Store) writeHost(ctx context.Context, host *resource.Host, expectedRevi
 		string(host.Spec.Presence), string(host.Spec.AccessProfileID), host.Spec.ProfileRevision, accessTarget,
 		host.Metadata.Generation, host.Metadata.Revision, host.Status.ObservedGeneration, string(host.Status.Phase),
 		conditions, nullableTimeText(host.Status.LastObservedAt), nullableTimeText(host.Metadata.DeletionTimestamp),
-		sqlx.Time(host.Metadata.UpdatedAt), observedKeys, host.Metadata.WorkspaceID, string(host.Metadata.ID), expectedRevision)
+		sqldialect.Time(host.Metadata.UpdatedAt), observedKeys, host.Metadata.WorkspaceID, string(host.Metadata.ID), expectedRevision)
 	if err != nil {
 		return fmt.Errorf("update managed Host: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 		return err
 	}
 	if labelsChanged {
@@ -465,8 +465,8 @@ func (s *Store) DeleteHost(ctx context.Context, workspaceID int, id resource.ID,
 	if err != nil {
 		return fmt.Errorf("begin managed Host deletion: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "managed Host deletion")
-	if s.dialect == sqlx.PostgreSQL {
+	defer sqldialect.Rollback(tx, s.logger, "managed Host deletion")
+	if s.dialect == sqldialect.PostgreSQL {
 		var lockedID string
 		if err = tx.QueryRowContext(ctx, s.bind(`SELECT id FROM managed_hosts WHERE workspace_id=? AND id=? FOR UPDATE`), workspaceID, string(id)).Scan(&lockedID); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
@@ -505,7 +505,7 @@ func (s *Store) DeleteHost(ctx context.Context, workspaceID int, id resource.ID,
 	if err != nil {
 		return fmt.Errorf("delete managed Host: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 		return err
 	}
 	deleted := *host
@@ -550,7 +550,7 @@ func (s *Store) RequestHostRecheck(ctx context.Context, workspaceID int, id reso
 	if err != nil {
 		return fmt.Errorf("begin Host recheck: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Host recheck")
+	defer sqldialect.Rollback(tx, s.logger, "Host recheck")
 	host, err := s.getHost(ctx, tx, workspaceID, id)
 	if errors.Is(err, resource.ErrHostNotFound) {
 		return nil
@@ -591,9 +591,9 @@ func InsertHostEvent(ctx context.Context, tx *sql.Tx, bind func(string) string, 
 		subject_kind, subject_id, subject_generation, subject_revision, correlation_id,
 		causation_id, actor_user_id, actor_token_id, payload, created_at
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(event.ID), event.Type, event.SchemaVersion,
-		sqlx.Time(event.OccurredAt), event.Producer, event.WorkspaceID, event.Subject.Kind, string(event.Subject.ID),
+		sqldialect.Time(event.OccurredAt), event.Producer, event.WorkspaceID, event.Subject.Kind, string(event.Subject.ID),
 		event.Subject.Generation, event.Subject.Revision, event.CorrelationID, event.CausationID,
-		actorUserID, actorTokenID, payload, sqlx.Time(event.OccurredAt))
+		actorUserID, actorTokenID, payload, sqldialect.Time(event.OccurredAt))
 	if err != nil {
 		return fmt.Errorf("insert Host outbox event: %w", err)
 	}
@@ -619,7 +619,7 @@ func (s *Store) CreateOperation(ctx context.Context, operation *resource.Operati
 	if err != nil {
 		return fmt.Errorf("begin Operation creation: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Operation creation")
+	defer sqldialect.Rollback(tx, s.logger, "Operation creation")
 	if err := s.insertOperation(ctx, tx, operation, sealed); err != nil {
 		return err
 	}
@@ -675,11 +675,11 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
 		operation.Spec.Task.Name, string(operation.Status.State), operation.Revision, operation.CreatedBy.UserID,
 		operation.CreatedBy.APITokenID, sealed.spec, s.dialect.Bool(operation.Status.CancelAsked),
-		sealed.conditions, sqlx.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt),
+		sealed.conditions, sqldialect.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt),
 		operation.IdempotencyKey, sealed.request, string(operation.ScheduleID), scheduledForText(operation.ScheduledFor),
 		operation.OwnerKind, string(operation.OwnerID))
 	if err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		if sqldialect.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", resource.ErrConflict, err)
 		}
 		return fmt.Errorf("insert Operation: %w", err)
@@ -703,7 +703,7 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 	details := map[string]string{"task": operation.Spec.Task.Name}
 	if operation.Status.State == resource.OperationPendingApproval {
 		if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operation_approvals (operation_id, expires_at) VALUES (?, ?)`),
-			string(operation.ID), sqlx.Time(operation.Status.Approval.ExpiresAt)); err != nil {
+			string(operation.ID), sqldialect.Time(operation.Status.Approval.ExpiresAt)); err != nil {
 			return fmt.Errorf("insert Operation approval: %w", err)
 		}
 		details["approval"] = "required"
@@ -723,7 +723,7 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 	if err != nil {
 		return fmt.Errorf("encode Operation event: %w", err)
 	}
-	nowText := sqlx.Time(operation.CreatedAt)
+	nowText := sqldialect.Time(operation.CreatedAt)
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO outbox_events(event_id,event_type,schema_version,occurred_at,producer,workspace_id,subject_kind,subject_id,subject_generation,subject_revision,correlation_id,causation_id,actor_user_id,actor_token_id,payload,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
 		string(eventID), eventing.OperationCreated, 1, nowText, "machinarchy.operations", operation.WorkspaceID,
 		"operation", string(operation.ID), operation.Revision, operation.Revision, "", "", operation.CreatedBy.UserID,
@@ -755,8 +755,8 @@ func (s *Store) appendOperationFinished(ctx context.Context, tx *sql.Tx, operati
 		at = operation.FinishedAt.UTC()
 	}
 	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO outbox_events(event_id,event_type,schema_version,occurred_at,producer,workspace_id,subject_kind,subject_id,subject_generation,subject_revision,payload,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`),
-		string(eventID), eventing.OperationFinished, 1, sqlx.Time(at), "machinarchy.operations", operation.WorkspaceID,
-		"operation", string(operation.ID), operation.Revision, operation.Revision, string(payload), sqlx.Time(at)); err != nil {
+		string(eventID), eventing.OperationFinished, 1, sqldialect.Time(at), "machinarchy.operations", operation.WorkspaceID,
+		"operation", string(operation.ID), operation.Revision, operation.Revision, string(payload), sqldialect.Time(at)); err != nil {
 		return fmt.Errorf("append Operation outbox event: %w", err)
 	}
 	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO outbox_deliveries(event_id,consumer_group,attempts,available_at_ns) VALUES(?,?,0,?)`),
@@ -770,14 +770,14 @@ func scheduledForText(at *time.Time) string {
 	if at == nil {
 		return ""
 	}
-	return sqlx.Time(*at)
+	return sqldialect.Time(*at)
 }
 
 func parseScheduledFor(text string) (*time.Time, error) {
 	if text == "" {
 		return nil, nil
 	}
-	at, err := sqlx.ParseTime(text)
+	at, err := sqldialect.ParseTime(text)
 	if err != nil {
 		return nil, err
 	}
@@ -808,7 +808,7 @@ func (s *Store) FindOperationByKey(ctx context.Context, workspaceID, userID int,
 func (s *Store) validateOperationTargets(ctx context.Context, tx *sql.Tx, operation *resource.Operation) error {
 	for _, target := range operation.Spec.Targets {
 		query := `SELECT generation,desired_presence,access_profile_id FROM managed_hosts WHERE workspace_id=? AND id=?`
-		if s.dialect == sqlx.PostgreSQL {
+		if s.dialect == sqldialect.PostgreSQL {
 			query += ` FOR SHARE`
 		}
 		var generation uint64
@@ -836,7 +836,7 @@ func (s *Store) validateOperationTargets(ctx context.Context, tx *sql.Tx, operat
 			return fmt.Errorf("%w: Operation target Host snapshot is stale or unconfigured", resource.ErrInvalidResource)
 		}
 		profileQuery := `SELECT current_revision FROM access_profiles WHERE workspace_id=? AND id=? AND deleted_at IS NULL`
-		if s.dialect == sqlx.PostgreSQL {
+		if s.dialect == sqldialect.PostgreSQL {
 			profileQuery += ` FOR SHARE`
 		}
 		var current uint64
@@ -883,7 +883,7 @@ func (s *Store) ListQueuedOperations(ctx context.Context, limit int) ([]resource
 	if err != nil {
 		return nil, fmt.Errorf("list queued Operations: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query queued Operations")
+	defer sqldialect.CloseRows(rows, s.logger, "query queued Operations")
 	keys := make([]resource.OperationKey, 0, limit)
 	for rows.Next() {
 		var key resource.OperationKey
@@ -905,7 +905,7 @@ func (s *Store) ListActiveOperationsForHost(ctx context.Context, workspace int, 
 	if err != nil {
 		return nil, fmt.Errorf("list active Operations for Host: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query active operations for host")
+	defer sqldialect.CloseRows(rows, s.logger, "query active operations for host")
 	keys := make([]resource.OperationKey, 0)
 	for rows.Next() {
 		var key resource.OperationKey
@@ -928,14 +928,14 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	// transaction: separate reads could see the Operation still Queued and a
 	// target a worker has already moved, which fails validation (a torn view).
 	options := &sql.TxOptions{ReadOnly: true}
-	if s.dialect == sqlx.PostgreSQL {
+	if s.dialect == sqldialect.PostgreSQL {
 		options.Isolation = sql.LevelRepeatableRead
 	}
 	tx, err := s.db.BeginTx(ctx, options)
 	if err != nil {
 		return nil, fmt.Errorf("begin Operation read: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Operation read")
+	defer sqldialect.Rollback(tx, s.logger, "Operation read")
 	var operation resource.Operation
 	var state, encrypted, conditionsText string
 	var cancelAsked bool
@@ -974,10 +974,10 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	if operation.CreatedAt, err = time.Parse(time.RFC3339Nano, created); err != nil {
 		return nil, fmt.Errorf("parse Operation creation time: %w", err)
 	}
-	if operation.StartedAt, err = sqlx.ParseNullTime(started); err != nil {
+	if operation.StartedAt, err = sqldialect.ParseNullTime(started); err != nil {
 		return nil, err
 	}
-	if operation.FinishedAt, err = sqlx.ParseNullTime(finished); err != nil {
+	if operation.FinishedAt, err = sqldialect.ParseNullTime(finished); err != nil {
 		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, s.bind(`SELECT host_id, host_generation, display_name,
@@ -986,7 +986,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	if err != nil {
 		return nil, fmt.Errorf("read Operation targets: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query get operation")
+	defer sqldialect.CloseRows(rows, s.logger, "query get operation")
 	byHost := make(map[resource.ID]resource.OperationTargetSpec, len(operation.Spec.Targets))
 	for _, target := range operation.Spec.Targets {
 		byHost[target.HostID] = target
@@ -1076,7 +1076,7 @@ func (s *Store) UpdateOperation(ctx context.Context, operation *resource.Operati
 	if err != nil {
 		return fmt.Errorf("begin Operation update: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Operation update")
+	defer sqldialect.Rollback(tx, s.logger, "Operation update")
 	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
 		if err := s.verifyLeaseFence(ctx, tx, fence, operation.WorkspaceID, operation.ID); err != nil {
 			return err
@@ -1089,7 +1089,7 @@ func (s *Store) UpdateOperation(ctx context.Context, operation *resource.Operati
 	if err != nil {
 		return fmt.Errorf("update Operation: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 		return err
 	}
 	stored := make(map[resource.ID]resource.OperationTarget, len(current.Status.Targets))
@@ -1118,7 +1118,7 @@ func (s *Store) UpdateOperation(ctx context.Context, operation *resource.Operati
 		if err != nil {
 			return fmt.Errorf("update Operation target: %w", err)
 		}
-		if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
 	}
@@ -1190,7 +1190,7 @@ func nullableTimeText(value *time.Time) any {
 	if value == nil {
 		return nil
 	}
-	return sqlx.Time(*value)
+	return sqldialect.Time(*value)
 }
 
 func nullablePositiveID(value int) any {

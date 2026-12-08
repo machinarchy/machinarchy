@@ -212,7 +212,7 @@ the service with any allow list.
 - Owner only, always approved by a second owner. The submission service, the
   store, the credential authorizer and the dispatcher each check it.
 - The credential authorizer releases an Access Profile that is not the Host's own
-  only to the Operation worker, for a running, approved `executor.prepare` that
+  only to the dispatcher, for a running, approved `executor.prepare` that
   names that profile and captured that Host generation.
 - Only validated task names, the host ID, the login user name and the
   controller's public key reach the command line. The build is read from standard

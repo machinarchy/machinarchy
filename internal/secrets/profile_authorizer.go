@@ -22,7 +22,7 @@ type ProfileAuthorizer struct {
 }
 
 func NewProfileAuthorizer(reader ProfileBindingReader, workload WorkloadID) (*ProfileAuthorizer, error) {
-	if reader == nil || (workload != WorkloadControlManager && workload != WorkloadOperationWorker) {
+	if reader == nil || (workload != WorkloadControlManager && workload != WorkloadDispatcher) {
 		return nil, errors.New("profile authorizer requires a binding reader and supported workload identity")
 	}
 	return &ProfileAuthorizer{reader: reader, workload: workload}, nil
@@ -96,10 +96,10 @@ func (a *ProfileAuthorizer) AuthorizeSecretResolution(ctx context.Context, req R
 }
 
 // authorizeElevation allows a profile that is not the Host's own in one case:
-// the Operation worker running an executor.prepare that a second owner approved
+// the dispatcher running an executor.prepare that a second owner approved
 // and that names this profile for this Host (ADR-075 §4.4).
 func (a *ProfileAuthorizer) authorizeElevation(ctx context.Context, req ResolutionRequest, profile *resource.AccessProfile, host *resource.Host) error {
-	if req.WorkloadID != WorkloadOperationWorker {
+	if req.WorkloadID != WorkloadDispatcher {
 		return ErrUnauthorized
 	}
 	operationID, err := resource.ParseResourceID(req.OperationID)

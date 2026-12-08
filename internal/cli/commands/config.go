@@ -9,9 +9,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/machinarchy/machinarchy/internal/cli"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
 
@@ -43,7 +43,7 @@ func newConfigPathCommand(f *cli.Factory) *cobra.Command {
 			if f.Config().Quiet() {
 				return nil
 			}
-			_, err := fmt.Fprintln(command.OutOrStdout(), config.CredentialsPath(path))
+			_, err := fmt.Fprintln(command.OutOrStdout(), profile.CredentialsPath(path))
 
 			return err
 		},
@@ -113,7 +113,7 @@ func newConfigShowCommand(f *cli.Factory) *cobra.Command {
 func buildShow(f *cli.Factory) (showDocument, error) {
 	store := f.Config()
 	doc := showDocument{
-		ConfigFile: store.Path(), CredentialsFile: config.CredentialsPath(store.Path()), CredentialsIn: f.Credentials().Where(),
+		ConfigFile: store.Path(), CredentialsFile: profile.CredentialsPath(store.Path()), CredentialsIn: f.Credentials().Where(),
 		Active: store.ActiveName(), Servers: []showServer{}, Options: map[string]showOption{},
 	}
 

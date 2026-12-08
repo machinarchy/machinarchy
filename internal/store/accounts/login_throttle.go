@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ domain.LoginThrottleStore = (*Store)(nil)
@@ -37,7 +37,7 @@ func (s *Store) RecordLoginFailure(ctx context.Context, failure domain.LoginFail
 	if err != nil {
 		return 0, fmt.Errorf("begin login failure: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "record login failure")
+	defer sqldialect.Rollback(tx, s.logger, "record login failure")
 	windowStart := now.Add(-policy.Window).UnixNano()
 
 	accountFailures, _, err := s.countFailure(ctx, tx, "account", failure.Account, now, windowStart)

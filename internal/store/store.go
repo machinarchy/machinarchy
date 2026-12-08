@@ -22,8 +22,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/management"
 	"github.com/machinarchy/machinarchy/internal/store/postgres"
 	"github.com/machinarchy/machinarchy/internal/store/resources"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
 	"github.com/machinarchy/machinarchy/pkg/crypto"
 )
 
@@ -168,9 +168,9 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 		engine: engine,
 	}
 
-	dialect := sqlx.SQLite
+	dialect := sqldialect.SQLite
 	if engine == EnginePostgres {
-		dialect = sqlx.PostgreSQL
+		dialect = sqldialect.PostgreSQL
 	}
 	accountStore, err := accounts.New(db, dialect, slog.Default())
 	if err != nil {

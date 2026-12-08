@@ -10,10 +10,10 @@ import (
 
 	"github.com/nats-io/nats.go"
 
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/broker"
 	natsbroker "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq"
-	"github.com/machinarchy/machinarchy/internal/config"
 	"github.com/machinarchy/machinarchy/internal/delivery"
 	"github.com/machinarchy/machinarchy/internal/delivery/brokered"
 	"github.com/machinarchy/machinarchy/internal/delivery/database"
@@ -22,7 +22,7 @@ import (
 
 // newDelivery builds the delivery engine: from the database, or through the
 // broker MACHINARCHY_BROKER_ENGINE names (ADR-082).
-func newDelivery(cfg config.AgentGatewayConfig, rows resource.AgentDeliveryRepository,
+func newDelivery(cfg bootconfig.AgentGatewayConfig, rows resource.AgentDeliveryRepository,
 	listen func(context.Context, func(string))) (delivery.Delivery, error) {
 	if cfg.Broker.Engine == "" {
 		return database.New(database.Config{Rows: rows, Listen: listen, Logger: slog.Default()})
@@ -35,18 +35,18 @@ func newDelivery(cfg config.AgentGatewayConfig, rows resource.AgentDeliveryRepos
 }
 
 // newBroker builds the broker selected by MACHINARCHY_BROKER_ENGINE.
-func newBroker(cfg config.AgentGatewayConfig) (broker.Broker, error) {
+func newBroker(cfg bootconfig.AgentGatewayConfig) (broker.Broker, error) {
 	switch cfg.Broker.Engine {
-	case config.BrokerNATS:
+	case bootconfig.BrokerNATS:
 		return newNATSBroker(cfg)
-	case config.BrokerRabbitMQ:
+	case bootconfig.BrokerRabbitMQ:
 		return newRabbitMQBroker(cfg.Broker.RabbitMQ)
 	default:
 		return nil, fmt.Errorf("unknown broker engine %q", cfg.Broker.Engine)
 	}
 }
 
-func newNATSBroker(cfg config.AgentGatewayConfig) (broker.Broker, error) {
+func newNATSBroker(cfg bootconfig.AgentGatewayConfig) (broker.Broker, error) {
 	n := cfg.Broker.NATS
 	var options []nats.Option
 	if n.CredentialsFile != "" {
@@ -61,7 +61,7 @@ func newNATSBroker(cfg config.AgentGatewayConfig) (broker.Broker, error) {
 	return natsbroker.New(natsbroker.Config{URL: n.URL, Options: options, Logger: slog.Default()})
 }
 
-func newRabbitMQBroker(r config.RabbitMQConfig) (broker.Broker, error) {
+func newRabbitMQBroker(r bootconfig.RabbitMQConfig) (broker.Broker, error) {
 	var tlsConfig *tls.Config
 	if r.CAFile != "" {
 		// #nosec G304 -- the path is operator configuration.

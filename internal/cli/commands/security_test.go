@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 // B-22: a secret is never visible in any output, in any format, with -v, or in
@@ -67,7 +67,7 @@ func TestTokensCreatePrintsTheTokenOnlyOnce(t *testing.T) {
 	if strings.Count(got.stdout+got.stderr, "mch_pat_once-") != 1 {
 		t.Fatalf("the token must appear exactly once, even with -v:\n%s%s", got.stdout, got.stderr)
 	}
-	for _, cfg := range []string{path, config.CredentialsPath(path)} {
+	for _, cfg := range []string{path, profile.CredentialsPath(path)} {
 		if data, _ := os.ReadFile(cfg); strings.Contains(string(data), "mch_pat_once-") { // #nosec G304 -- test path
 			t.Fatalf("a token created by `tokens create` must not be saved: %s", cfg)
 		}
@@ -117,7 +117,7 @@ func TestAnOlderConfigIsRefusedAndLeftAlone(t *testing.T) {
 	if data, _ := os.ReadFile(path); string(data) != old { // #nosec G304 -- test path
 		t.Fatal("the old config was changed")
 	}
-	if _, err := os.Stat(config.CredentialsPath(path)); err == nil {
+	if _, err := os.Stat(profile.CredentialsPath(path)); err == nil {
 		t.Fatal("an old token was copied into the credential store")
 	}
 
@@ -131,7 +131,7 @@ func TestConfigPath(t *testing.T) {
 	path := configPath(t)
 
 	got := runAuth(t, authRun{config: path}, "config", "path")
-	if got.code != 0 || got.stdout != path+"\n"+config.CredentialsPath(path)+"\n" {
+	if got.code != 0 || got.stdout != path+"\n"+profile.CredentialsPath(path)+"\n" {
 		t.Fatalf("result = %+v", got)
 	}
 	if q := runAuth(t, authRun{config: path}, "config", "path", "-q"); q.stdout != path+"\n" {

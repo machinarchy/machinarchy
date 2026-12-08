@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // rowQuerier is the read side shared by *sql.DB and *sql.Tx.
@@ -56,8 +56,8 @@ func (s *Store) PruneAudit(ctx context.Context, workspaceID int, req domain.Audi
 	if err != nil {
 		return nil, fmt.Errorf("begin audit prune transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "prune audit")
-	if s.dialect == sqlx.PostgreSQL {
+	defer sqldialect.Rollback(tx, s.logger, "prune audit")
+	if s.dialect == sqldialect.PostgreSQL {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, auditLockClass, workspaceID); err != nil {
 			return nil, fmt.Errorf("lock audit chain: %w", err)
 		}
@@ -136,7 +136,7 @@ func (s *Store) PruneAudit(ctx context.Context, workspaceID int, req domain.Audi
 	if err := tx.QueryRowContext(ctx, s.bind(`INSERT INTO audit_checkpoints
 		(workspace_id, last_event_id, last_hash, events_removed, actor_user_id, created_at)
 		VALUES (?, ?, ?, ?, ?, ?) RETURNING id`),
-		workspaceID, last.ID, last.Hash, count, actorID, sqlx.Time(now)).Scan(&checkpoint.ID); err != nil {
+		workspaceID, last.ID, last.Hash, count, actorID, sqldialect.Time(now)).Scan(&checkpoint.ID); err != nil {
 		return nil, fmt.Errorf("record audit checkpoint: %w", err)
 	}
 	result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM audit_events WHERE workspace_id = ? AND id > ? AND id <= ?`),

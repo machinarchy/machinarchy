@@ -15,7 +15,7 @@ import (
 	"unicode"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 const testToken = "tok-0123456789"
@@ -91,7 +91,7 @@ func newClient(t *testing.T, handler http.Handler, opts ...Option) *HTTPClient {
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 
-	client, err := NewHTTPClient(config.Target{Server: server.URL, Token: testToken, RequestTimeout: 5 * time.Second}, opts...)
+	client, err := NewHTTPClient(profile.Target{Server: server.URL, Token: testToken, RequestTimeout: 5 * time.Second}, opts...)
 	if err != nil {
 		t.Fatalf("NewHTTPClient: %v", err)
 	}
@@ -530,7 +530,7 @@ func TestRequestTimeouts(t *testing.T) {
 		server := httptest.NewServer(block)
 		t.Cleanup(server.Close)
 
-		client, err := NewHTTPClient(config.Target{Server: server.URL, Token: testToken, RequestTimeout: 100 * time.Millisecond})
+		client, err := NewHTTPClient(profile.Target{Server: server.URL, Token: testToken, RequestTimeout: 100 * time.Millisecond})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -577,7 +577,7 @@ func TestUnreachableServerErrorsAreClearAndSafe(t *testing.T) {
 	address := server.URL
 	server.Close()
 
-	client, err := NewHTTPClient(config.Target{Server: address, Token: testToken, RequestTimeout: 2 * time.Second})
+	client, err := NewHTTPClient(profile.Target{Server: address, Token: testToken, RequestTimeout: 2 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -650,7 +650,7 @@ func TestResponseBodiesAreAlwaysClosed(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			transport := &stubTransport{status: test.status, body: test.body}
 			client, err := NewHTTPClient(
-				config.Target{Server: "http://api.example.test", Token: testToken},
+				profile.Target{Server: "http://api.example.test", Token: testToken},
 				WithHTTPClient(&http.Client{Transport: transport}),
 				withMaxResponseBytes(32),
 			)
@@ -783,7 +783,7 @@ func TestServerPathPrefixIsPreserved(t *testing.T) {
 	server := httptest.NewServer(respond(rec, http.StatusOK, `[]`, nil))
 	t.Cleanup(server.Close)
 
-	client, err := NewHTTPClient(config.Target{Server: server.URL + "/gateway/", Token: testToken})
+	client, err := NewHTTPClient(profile.Target{Server: server.URL + "/gateway/", Token: testToken})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -798,10 +798,10 @@ func TestServerPathPrefixIsPreserved(t *testing.T) {
 }
 
 func TestNewHTTPClientValidation(t *testing.T) {
-	valid := config.Target{Server: "http://localhost:8080", Token: testToken}
+	valid := profile.Target{Server: "http://localhost:8080", Token: testToken}
 
 	t.Run("rejects bad input as usage errors", func(t *testing.T) {
-		tests := map[string]config.Target{
+		tests := map[string]profile.Target{
 			"bad server":      {Server: "localhost", Token: testToken},
 			"empty token":     {Server: valid.Server},
 			"spaced token":    {Server: valid.Server, Token: "a b"},
@@ -825,7 +825,7 @@ func TestNewHTTPClientValidation(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if client.http.Timeout != config.DefaultRequestTimeout {
+		if client.http.Timeout != profile.DefaultRequestTimeout {
 			t.Errorf("default timeout = %s", client.http.Timeout)
 		}
 

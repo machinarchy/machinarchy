@@ -16,7 +16,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
@@ -275,7 +275,7 @@ func TestLooseCredentialPermissionsStopTheCommand(t *testing.T) {
 
 	dir := t.TempDir()
 	path := filepath.Join(dir, "config.yaml")
-	credentials := config.CredentialsPath(path)
+	credentials := profile.CredentialsPath(path)
 	if err := os.WriteFile(path, []byte("version: 2\nactive: me\nservers:\n  me:\n    url: https://machinarchy.example\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -539,14 +539,14 @@ func TestNewManagementClientNeedsAManagementClient(t *testing.T) {
 	if err := os.WriteFile(path, []byte("version: 2\nactive: lab\nservers:\n  lab:\n    url: https://machinarchy.example\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(config.CredentialsPath(path), []byte("version: 2\nservers:\n  lab:\n    session:\n      kind: session\n      secret: s\n"), 0o600); err != nil {
+	if err := os.WriteFile(profile.CredentialsPath(path), []byte("version: 2\nservers:\n  lab:\n    session:\n      kind: session\n      secret: s\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	clearEnvironment(t)
 
 	factory := &Factory{
 		Streams:       IOStreams{In: strings.NewReader(""), Out: &bytes.Buffer{}, ErrOut: &bytes.Buffer{}},
-		ClientBuilder: func(config.Target) (api.Client, error) { return nil, nil },
+		ClientBuilder: func(profile.Target) (api.Client, error) { return nil, nil },
 	}
 	if err := factory.LoadConfig(path, globalFlags(t)); err != nil {
 		t.Fatal(err)
@@ -555,7 +555,7 @@ func TestNewManagementClientNeedsAManagementClient(t *testing.T) {
 		t.Fatal("a nil client was accepted")
 	}
 
-	factory.ClientBuilder = func(config.Target) (api.Client, error) { return struct{ api.Client }{}, nil }
+	factory.ClientBuilder = func(profile.Target) (api.Client, error) { return struct{ api.Client }{}, nil }
 	if _, err := factory.NewManagementClient(context.Background()); err == nil || !strings.Contains(err.Error(), "does not support") {
 		t.Fatalf("err = %v", err)
 	}

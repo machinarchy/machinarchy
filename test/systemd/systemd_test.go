@@ -160,7 +160,7 @@ func (h *host) as(user string) *session {
 	t := h.t
 	t.Helper()
 	connector, err := hostaccess.NewSSHConnector(key(h.key), netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(h.port)}},
-		4, 60*time.Second, secrets.WorkloadOperationWorker)
+		4, 60*time.Second, secrets.WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}

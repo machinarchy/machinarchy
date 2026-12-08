@@ -35,7 +35,7 @@ func TestSSHConnectorRunsTheExecutorCommandOverThePinnedSession(t *testing.T) {
 	}})
 	resolver := &testResolver{}
 	policy := netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(server.Port)}}
-	connector, err := NewSSHConnector(resolver, policy, 1, 2*time.Second, secrets.WorkloadOperationWorker)
+	connector, err := NewSSHConnector(resolver, policy, 1, 2*time.Second, secrets.WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +45,7 @@ func TestSSHConnectorRunsTheExecutorCommandOverThePinnedSession(t *testing.T) {
 	if err != nil || output != "command:fixed stdin:request" {
 		t.Fatalf("RunExecutor() = %q, %v", output, err)
 	}
-	if resolver.request.WorkloadID != secrets.WorkloadOperationWorker || resolver.request.OperationID != "op-ignored-by-test-resolver" {
+	if resolver.request.WorkloadID != secrets.WorkloadDispatcher || resolver.request.OperationID != "op-ignored-by-test-resolver" {
 		t.Fatalf("secret resolution was not operation-bound: %+v", resolver.request)
 	}
 }

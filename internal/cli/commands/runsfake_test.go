@@ -17,7 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/commands"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 // runFake is a managed API with runs. A run created by SubmitOperation is
@@ -428,7 +428,7 @@ func runCLI(t *testing.T, fake *runFake, c runCfg, args ...string) result {
 }
 
 func (r *runFake) builder() cli.APIClientBuilder {
-	return func(config.Target) (api.Client, error) { return r, nil }
+	return func(profile.Target) (api.Client, error) { return r, nil }
 }
 
 func (r *runFake) ApproveOperation(_ context.Context, id string) (*api.Operation, error) {
