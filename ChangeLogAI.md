@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-08 — One name for the dispatcher (Phase 64.1)
+
+- **Changed:** "Operation worker" is now "dispatcher" in identifiers (`bootstrap.NewDispatcher`, `secrets.WorkloadDispatcher`), comments, error messages and current docs. No behaviour change.
+- **Release note:** the start log message `operation worker started` is now `dispatcher started`; update log searches and alerts.
+- **Kept:** the secret workload value `operation-worker` and the `machinarchy_operationworker_*` metric names. ADRs, `docs/history/`, older entries here and the R4 row of `product-vision.md` keep the old name as records.
+- **Checks run:** with `GOWORK=off`: `make fmt`, `go build ./...`, `go vet ./...`, `go vet -tags systemd ./test/systemd/` (also `GOOS=linux`), `make test`, `make lint`, `go test ./docs/`, and `go test -race` on dispatch, bootstrap, secrets, hostaccess and controlmanager pass. `make test-ha` (which searches the renamed log message) and the systemd test were not run.
+
 ## 2026-12-08 — Documentation link check (Phase 66.5)
 
 - **Added:** `docs/links_test.go` fails on a broken relative link or anchor in tracked Markdown (not `docs/history/`), and on a page under `docs/` that cannot be reached by links from `docs/README.md`. `go test ./...` runs it; a new CI job, `docs`, runs it on documentation-only pull requests, which skip `verify`.

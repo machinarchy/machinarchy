@@ -24,7 +24,8 @@ type Metrics struct {
 }
 
 // NewMetrics registers the execution metrics; a nil registerer leaves them
-// unexported.
+// unexported. The "operationworker" subsystem is the dispatcher's old name,
+// kept so that existing metric names do not change.
 func NewMetrics(registerer prometheus.Registerer) *Metrics {
 	m := &Metrics{
 		InProgress: prometheus.NewGauge(prometheus.GaugeOpts{Namespace: "machinarchy", Subsystem: "operationworker",

@@ -385,7 +385,7 @@ func (allowSecretResolution) AuthorizeSecretResolution(_ context.Context, reques
 }
 
 func resolutionRequest(ref secrets.Ref, purpose secrets.Purpose) secrets.ResolutionRequest {
-	return secrets.ResolutionRequest{WorkloadID: secrets.WorkloadOperationWorker, Ref: ref, Purpose: purpose,
+	return secrets.ResolutionRequest{WorkloadID: secrets.WorkloadDispatcher, Ref: ref, Purpose: purpose,
 		WorkspaceID: 1, AccessProfileID: "00000000-0000-4000-8000-000000000002", AccessProfileRevision: 1,
 		HostID: "00000000-0000-4000-8000-000000000003", OperationID: "00000000-0000-4000-8000-000000000004"}
 }

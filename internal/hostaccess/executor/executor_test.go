@@ -85,7 +85,7 @@ func newEnv(t *testing.T, platform string) *env {
 	home := t.TempDir()
 	server := sshtest.Start(t, sshtest.Options{Password: "pw", ExecStreams: sshtest.ShellExec("", home)})
 	connector, err := hostaccess.NewSSHConnector(password{}, netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(server.Port)}},
-		4, 30*time.Second, secrets.WorkloadOperationWorker)
+		4, 30*time.Second, secrets.WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}

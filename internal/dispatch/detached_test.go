@@ -124,7 +124,7 @@ func newDetachedEnvWith(t *testing.T, engine, password string) *detachedEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stores.Close() })
-	authorizer, err := secrets.NewProfileAuthorizer(bindings{stores}, secrets.WorkloadOperationWorker)
+	authorizer, err := secrets.NewProfileAuthorizer(bindings{stores}, secrets.WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func newDetachedEnvWith(t *testing.T, engine, password string) *detachedEnv {
 	}
 	e.profile = profile.ID
 	connector, err := hostaccess.NewSSHConnector(secretService, netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(server.Port)}},
-		64, 30*time.Second, secrets.WorkloadOperationWorker)
+		64, 30*time.Second, secrets.WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}

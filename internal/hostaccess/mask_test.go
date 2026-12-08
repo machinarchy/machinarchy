@@ -57,7 +57,7 @@ func TestOutputMaskerForms(t *testing.T) {
 
 func TestSSHConnectorMaskerFollowsTheCredential(t *testing.T) {
 	resolver := &testResolver{}
-	connector, err := NewSSHConnector(resolver, netpolicy.Default(), 1, time.Second, secrets.WorkloadOperationWorker)
+	connector, err := NewSSHConnector(resolver, netpolicy.Default(), 1, time.Second, secrets.WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}

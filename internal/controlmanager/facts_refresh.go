@@ -20,8 +20,7 @@ import (
 // SSH Hosts, for their facts again by creating ordinary system.facts
 // capability Operations with no creator. The package inventory refresh does
 // the same with system.packages for agent Hosts. The
-// Operation worker runs them and stores the results; the controller only
-// submits.
+// dispatcher runs them and stores the results; the controller only submits.
 // It reads from hosts and changes nothing on them, so it needs neither the
 // execution policy nor the confirmation of a protected environment.
 
@@ -49,7 +48,7 @@ type FactsRefresherDependencies struct {
 		CreateOperation(context.Context, *resource.Operation) error
 	}
 	// Agents refreshes agent Hosts (needs the agent gateway); SSH refreshes
-	// SSH Hosts, which the Operation worker then logs in to.
+	// SSH Hosts, which the dispatcher then logs in to.
 	Agents, SSH bool
 	// Packages makes this the package inventory refresh (ADR-070): it submits
 	// system.packages, and Due lists the Hosts due for that.

@@ -201,7 +201,7 @@ Most runtime settings apply to every running process at once (SSH policy, allowe
 | `ssh.connectTimeoutSeconds`, `ssh.maxConcurrent` | SSH dial timeout; concurrent SSH sessions |
 | `ssh.keepaliveSeconds` | Keepalive on attached run sessions (default 0, off; 10–300) |
 | `operations.targetLeaseSeconds` | How long a dispatched target stays with its Control Manager without a renewal (default 120; 30–900) |
-| `operations.workers`, `operations.timeoutSeconds` | Operation workers and timeout |
+| `operations.workers`, `operations.timeoutSeconds` | Execution workers and timeout |
 
 Publishing a revision that changes one of them succeeds: the revision is stored, the response lists the settings in `restartRequired`, and any hot-reloadable change in it applies at once. Restart the processes one at a time (a rolling restart keeps the service up). Until then `GET /api/v1/runtime-config/status` shows `restartPending: true` for every process that started with other values (`startedRevision` is the revision it read at startup), and the flag clears when the process has restarted or the settings are rolled back.
 

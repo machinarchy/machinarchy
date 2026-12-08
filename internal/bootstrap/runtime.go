@@ -199,9 +199,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg conf
 	if err != nil {
 		return nil, fmt.Errorf("initialize Control Manager Secret Store authorization: %w", err)
 	}
-	operationAuthorizer, err := secrets.NewProfileAuthorizer(bindings, secrets.WorkloadOperationWorker)
+	operationAuthorizer, err := secrets.NewProfileAuthorizer(bindings, secrets.WorkloadDispatcher)
 	if err != nil {
-		return nil, fmt.Errorf("initialize Operation worker Secret Store authorization: %w", err)
+		return nil, fmt.Errorf("initialize dispatcher Secret Store authorization: %w", err)
 	}
 	keyProvider := stores.Keys // shared with the Operation data store
 	secretService, err := secrets.New(stores.Management, keyProvider, cmAuthorizer)
@@ -539,10 +539,10 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 		Registerer: r.metrics, Logger: slog.Default()})
 }
 
-// NewOperationWorker constructs the dispatcher of Operation targets and
+// NewDispatcher constructs the dispatcher of Operation targets and
 // registers the Operation controller that feeds it with engine, which must
 // not have started.
-func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*dispatch.Dispatcher, error) {
+func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispatcher, error) {
 	if engine == nil {
 		return nil, errors.New("a Control Manager engine is required for Operation execution")
 	}
@@ -559,7 +559,7 @@ func (r *Runtime) NewOperationWorker(engine *controlmanager.Engine) (*dispatch.D
 		targetLease, keepalive = snap.Revision.Config.Operations.TargetLease(), snap.Revision.Config.SSH.Keepalive()
 	}
 	connector, err := hostaccess.NewSSHConnectorWithPolicyProvider(r.operationSecrets, r.targetPolicyProvider(netpolicy.Default()),
-		concurrency, domain.MaxRunTimeout*time.Second, secrets.WorkloadOperationWorker)
+		concurrency, domain.MaxRunTimeout*time.Second, secrets.WorkloadDispatcher)
 	if err != nil {
 		return nil, fmt.Errorf("construct Operation SSH connector: %w", err)
 	}

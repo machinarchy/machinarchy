@@ -64,7 +64,7 @@ func (c *SSHConnector) SetKeepalive(interval time.Duration) { c.keepalive = inte
 // configuration; this form serves tests and fixed deployments.
 func NewSSHConnector(resolver CredentialResolver, policy netpolicy.Policy, maxConcurrent int, timeout time.Duration, workload secrets.WorkloadID) (*SSHConnector, error) {
 	if resolver == nil || maxConcurrent < 1 || maxConcurrent > 1024 || timeout <= 0 ||
-		(workload != secrets.WorkloadControlManager && workload != secrets.WorkloadOperationWorker) {
+		(workload != secrets.WorkloadControlManager && workload != secrets.WorkloadDispatcher) {
 		return nil, errors.New("SSH connector requires a resolver, bounded capacity, timeout, and workload identity")
 	}
 	return NewSSHConnectorWithPolicyProvider(resolver, func() netpolicy.Policy { return policy }, maxConcurrent, timeout, workload)
@@ -72,7 +72,7 @@ func NewSSHConnector(resolver CredentialResolver, policy netpolicy.Policy, maxCo
 
 func NewSSHConnectorWithPolicyProvider(resolver CredentialResolver, policy func() netpolicy.Policy, maxConcurrent int, timeout time.Duration, workload secrets.WorkloadID) (*SSHConnector, error) {
 	if resolver == nil || policy == nil || maxConcurrent < 1 || maxConcurrent > 1024 || timeout <= 0 ||
-		(workload != secrets.WorkloadControlManager && workload != secrets.WorkloadOperationWorker) {
+		(workload != secrets.WorkloadControlManager && workload != secrets.WorkloadDispatcher) {
 		return nil, errors.New("SSH connector requires a resolver, policy provider, bounded capacity, timeout, and workload identity")
 	}
 	return &SSHConnector{resolver: resolver, policy: policy, slots: make(chan struct{}, maxConcurrent), timeout: timeout, workload: workload}, nil

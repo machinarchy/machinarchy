@@ -61,7 +61,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opAuth, err := secrets.NewProfileAuthorizer(e2eBindings{stores}, secrets.WorkloadOperationWorker)
+	opAuth, err := secrets.NewProfileAuthorizer(e2eBindings{stores}, secrets.WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	opConnector, err := hostaccess.NewSSHConnector(opSecrets, netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(server.Port)}}, 2, 10*time.Second, secrets.WorkloadOperationWorker)
+	opConnector, err := hostaccess.NewSSHConnector(opSecrets, netpolicy.Policy{AllowLoopback: true, AllowedPorts: []uint16{uint16(server.Port)}}, 2, 10*time.Second, secrets.WorkloadDispatcher)
 	if err != nil {
 		t.Fatal(err)
 	}

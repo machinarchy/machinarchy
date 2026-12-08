@@ -35,7 +35,7 @@ func (b *shutdownBudget) context() (context.Context, context.CancelFunc) {
 
 // engineDrainTimeout is how long the Control Manager waits for active
 // reconciles before cancelling them. It leaves half the budget for the
-// engine's post-cancel grace, the Operation worker, and closing the runtime.
+// engine's post-cancel grace, the dispatcher, and closing the runtime.
 func engineDrainTimeout(total time.Duration) time.Duration {
 	if total <= 0 {
 		total = defaultShutdownTimeout
