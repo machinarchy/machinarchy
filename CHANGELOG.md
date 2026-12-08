@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/machinarchy/machinarchy/compare/v0.12.0...v0.13.0) (2026-12-08)
+
+
+### Features
+
+* apply config plans to SSH and agent hosts ([#93](https://github.com/machinarchy/machinarchy/issues/93)) ([a0c27b4](https://github.com/machinarchy/machinarchy/commit/a0c27b4f7fa1811eadf70d086356690282969566))
+
 ## [0.12.0](https://github.com/machinarchy/machinarchy/compare/v0.11.0...v0.12.0) (2026-12-08)
 
 
