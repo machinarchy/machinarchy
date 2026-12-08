@@ -28,6 +28,10 @@ const (
 	// a package item: an install often needs more than a minute (agent
 	// ADR-0011).
 	PackageApplyTimeoutSeconds = 900
+	// ServiceApplyTimeoutSeconds is the default of a config.apply that carries
+	// a service item: systemd lets one start or stop job take 90 seconds, and
+	// a started job is waited for (agent ADR-0012 D8).
+	ServiceApplyTimeoutSeconds = 300
 	MaxRunConcurrency          = 20
 	maxTaskNameLength          = 64
 	// maxExecInputBytes bounds the JSON of exec.run before it is decoded:
@@ -250,8 +254,11 @@ func (t TaskSpec) Normalized() (TaskSpec, error) {
 	}
 	out := t
 	out.Input = append(json.RawMessage(nil), t.Input...)
-	if out.TimeoutSeconds == 0 && appliesPackage(t) {
+	if out.TimeoutSeconds == 0 && applies(t, configv1.TypePackage) {
 		out.TimeoutSeconds = PackageApplyTimeoutSeconds
+	}
+	if out.TimeoutSeconds == 0 && applies(t, configv1.TypeService) {
+		out.TimeoutSeconds = ServiceApplyTimeoutSeconds
 	}
 	if out.TimeoutSeconds == 0 {
 		out.TimeoutSeconds = definition.DefaultTimeoutSeconds
@@ -299,14 +306,14 @@ func decodeExecInput(raw json.RawMessage) (ExecRunInput, error) {
 	return input, nil
 }
 
-// appliesPackage says t is a config.apply with a package item. An input that
+// applies says t is a config.apply with an item of itemType. An input that
 // does not decode is left for validation to refuse.
-func appliesPackage(t TaskSpec) bool {
+func applies(t TaskSpec, itemType string) bool {
 	if t.Name != agentv1.TaskConfigApply {
 		return false
 	}
 	input, err := configv1.DecodeTaskInput(t.Input, true)
-	return err == nil && slices.ContainsFunc(input.Items, func(item configv1.TaskItem) bool { return item.Type == configv1.TypePackage })
+	return err == nil && slices.ContainsFunc(input.Items, func(item configv1.TaskItem) bool { return item.Type == itemType })
 }
 
 // validateConfigInput refuses what the executor would refuse as a whole, and

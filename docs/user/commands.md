@@ -362,7 +362,7 @@ machinarchy assignments apply PLAN-ID --status             # read the latest app
 | `hosts[].items[].status` | `compliant`, `drifted`, `failed` or `not_run` |
 
 - Each host needs the [root executor service](../operator/execution.md) and lines in its allow list for the paths, such as `config.observe file /etc/myapp/`.
-- Items are `file`, `directory` or [`package`](#package-items). `file` and `directory` name an absolute `path`, so one configuration cannot manage a path with two items. A `directory` item takes `path`, `state` (`present` or `absent`), `owner`, `group` and `mode` (defaults `root`, `root`, `0755`). It never creates parents or touches content, and removes only an empty directory.
+- Items are `file`, `directory`, [`package`](#package-items) or [`service`](#service-items). `file` and `directory` name an absolute `path`, so one configuration cannot manage a path with two items. A `directory` item takes `path`, `state` (`present` or `absent`), `owner`, `group` and `mode` (defaults `root`, `root`, `0755`). It never creates parents or touches content, and removes only an empty directory.
 - `directory` items need allow-list lines of their own, such as `config.observe directory /srv/app` (a prefix ending in `/` does not cover the directory itself), and a root executor service of 0.8.0 or later; an older one fails the item.
 - Items are not ordered: a `file` item inside a directory that the same configuration creates fails with `precondition_failed` until the directory exists, so it takes a second plan and apply.
 - An item whose target another assignment also manages on that host is `not_run` with error `conflict`, names that assignment and is not sent to the host.
@@ -382,6 +382,18 @@ A `package` item takes `name` and `state` (`present`, the default, or `absent`),
 - **Other packages.** Installing may add new dependencies. A change that would remove, upgrade or downgrade another package fails with `precondition_failed`. `absent` keeps configuration files and never removes essential or protected packages, the package manager, `systemd`, the C library, `openssh-server`, `sudo` or `machinarchy-agent`.
 - **Time limit.** An apply with a package item gets 15 minutes per host instead of 60 seconds. A plan keeps 60 seconds.
 - **Cancel and timeout.** They stop an item before its change starts. A package change that has started is left to finish, so a cancelled or timed-out apply can still change the host, and its results may be missing: plan again to see it.
+
+### Service items
+
+A `service` item takes `name` and at least one of `state` (`running` or `stopped`) and `enabled` (`true` or `false`), for systemd hosts; what is left out is not managed. `name` is an exact `.service` unit name; an instance such as `getty@tty1.service` is accepted, a template is not. One configuration cannot name a unit in two items.
+
+- **Allow list.** One line per task and exact unit name, with no wildcard or prefix: `config.observe service NAME` and `config.apply service NAME`. Allowing a unit to be started trusts what that unit runs, often as root.
+- **Minimum version.** The root executor service must be 0.10.0 or later; an older one fails the item with `unsupported_item`.
+- **Actions.** Only start, stop, enable and disable: no restart, reload, mask or unmask. Enabling and disabling reload systemd and also act on what the unit's `[Install]` section names, which the plan does not show.
+- **Refusals.** A unit that is missing, masked, an alias or changed on disk since systemd read it fails with `precondition_failed`, as does an `enabled` setting on a static or generated unit, and a start or stop that would stop another active unit.
+- **Protected units.** `stopped` and `enabled: false` are `not_allowed`, whatever the allow list says, for `machinarchy-*`, `ssh`, `sshd`, `dbus`, `dbus-broker`, `NetworkManager` and every `systemd-*` service.
+- **Time limit.** An apply with a service item gets 5 minutes per host instead of 60 seconds, or 15 with a package item. A plan keeps 60 seconds.
+- **Cancel and timeout.** They stop an item before its first change. A started systemd job is left to finish, so a cancelled or timed-out apply can still change the host: plan again to see it.
 
 ### Applying a plan
 
