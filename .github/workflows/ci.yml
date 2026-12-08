@@ -414,8 +414,10 @@ jobs:
     name: Evaluate and create semantic release
     # The checks are skipped on a release merge, and a skipped need would skip
     # this job too without the status functions.
+    # A check that was cancelled on its own (not a failure()) must still block.
     if: >-
       !cancelled() && !failure() &&
+      !contains(needs.*.result, 'cancelled') &&
       github.event_name == 'push' &&
       contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref)
     needs: [verify, security, images]
