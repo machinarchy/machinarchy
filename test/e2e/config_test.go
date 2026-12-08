@@ -62,6 +62,7 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 	items := []configv1.TaskItem{
 		{ID: "app", Type: configv1.TypeFile, Spec: json.RawMessage(`{"path":"/etc/myapp/app.conf","content":"` + configContent + `\n","mode":"0640"}`)},
 		{ID: "outside", Type: configv1.TypeFile, Spec: json.RawMessage(`{"path":"/etc/outside.conf","content":"x\n"}`)},
+		{ID: "dir", Type: configv1.TypeDirectory, Spec: json.RawMessage(`{"path":"/etc/myapp/data","mode":"0750"}`)},
 	}
 	submit := func(task string, items []configv1.TaskItem) operationView {
 		t.Helper()
@@ -99,11 +100,14 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		}
 		return output.Items
 	}
-	require := func(got []configv1.ItemResult, want configv1.Status) {
+	require := func(got []configv1.ItemResult, want, directory configv1.Status) {
 		t.Helper()
 		outside := got[1]
 		if got[0].Status != want || outside.Status != configv1.StatusFailed || outside.Error == nil || outside.Error.Class != configv1.ClassNotAllowed {
 			t.Fatalf("items %+v, want %s and a refusal outside the scope", got, want)
+		}
+		if got[2].Status != directory {
+			t.Fatalf("directory item %+v, want %s", got[2], directory)
 		}
 	}
 
@@ -115,7 +119,7 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		}
 	}
 	for _, h := range hosts {
-		h.sh(t, "install -d -m 0755 /etc/myapp; printf '%s\n' 'config.observe file /etc/myapp/' 'config.apply file /etc/myapp/' >>/etc/machinarchy/executor/allow")
+		h.sh(t, "install -d -m 0755 /etc/myapp; printf '%s\n' 'config.observe file /etc/myapp/' 'config.apply file /etc/myapp/' 'config.observe directory /etc/myapp/' 'config.apply directory /etc/myapp/' >>/etc/machinarchy/executor/allow")
 	}
 
 	testConfigPlan(t, client, sshID, agentID, hosts...)
@@ -145,22 +149,28 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 	}
 
 	planned := run(agentv1.TaskConfigObserve, items)
-	require(planned, configv1.StatusDrifted)
+	require(planned, configv1.StatusDrifted, configv1.StatusDrifted)
 	for _, h := range hosts {
-		h.sh(t, "test ! -e /etc/myapp/app.conf && test ! -e /etc/outside.conf")
+		h.sh(t, "test ! -e /etc/myapp/app.conf && test ! -e /etc/outside.conf && test ! -e /etc/myapp/data")
 	}
-	apply := []configv1.TaskItem{items[0], items[1]}
+	apply := []configv1.TaskItem{items[0], items[1], items[2]}
 	apply[0].Fingerprint = planned[0].Fingerprint
 	// A refused item has no fingerprint; the executor refuses it again.
 	apply[1].Fingerprint = planned[0].Fingerprint
-	require(run(agentv1.TaskConfigApply, apply), configv1.StatusChanged)
+	apply[2].Fingerprint = planned[2].Fingerprint
+	require(run(agentv1.TaskConfigApply, apply), configv1.StatusChanged, configv1.StatusChanged)
 	for _, h := range hosts {
 		if got := h.sh(t, "stat -c '%a' /etc/myapp/app.conf && cat /etc/myapp/app.conf && test ! -e /etc/outside.conf"); got != "640\n"+configContent {
 			t.Fatalf("applied file: %q", got)
 		}
 	}
-	require(run(agentv1.TaskConfigApply, apply), configv1.StatusUnchanged)
-	require(run(agentv1.TaskConfigObserve, items), configv1.StatusCompliant)
+	for _, h := range hosts {
+		if got := h.sh(t, "stat -c '%F %a %U %G' /etc/myapp/data"); got != "directory 750 root root" {
+			t.Fatalf("applied directory: %q", got)
+		}
+	}
+	require(run(agentv1.TaskConfigApply, apply), configv1.StatusUnchanged, configv1.StatusUnchanged)
+	require(run(agentv1.TaskConfigObserve, items), configv1.StatusCompliant, configv1.StatusCompliant)
 
 	// A Host that changed since the observation refuses the item and writes
 	// nothing.
@@ -168,7 +178,7 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		h.sh(t, "printf edited >/etc/myapp/app.conf")
 	}
 	stale := run(agentv1.TaskConfigApply, apply)
-	require(stale, configv1.StatusFailed)
+	require(stale, configv1.StatusFailed, configv1.StatusUnchanged)
 	if stale[0].Error == nil || stale[0].Error.Class != configv1.ClassStalePlan || stale[0].HostMayHaveChanged {
 		t.Fatalf("stale apply = %+v", stale[0])
 	}

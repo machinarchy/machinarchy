@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-08 — `directory` items (Phase 52.3)
+
+- **Added:** configurations accept `directory` items, which share the path namespace of `file` items (ADR-076 §5; the rules are the agent's ADR-0010). Parser tests cover the refusals and path conflicts; the root-executor end-to-end test applies a directory over SSH and agent.
+- **Changed:** pins agent protocol v0.1.8 and executor v0.8.0; the checksums are the release asset digests GitHub reports.
+- **Limitations:** a Host needs a root executor service of 0.8.0 or later and `directory` allow-list lines; items are not ordered, so a `file` inside a new directory takes a second apply. The distribution harness runs in the agent repository, not here.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet build lint vuln smoke` pass; `make test-race` with PostgreSQL 16 and RabbitMQ passes except `TestRestoreExercise/postgres` (local `pg_dump` is 15), which passes against PostgreSQL 15; the root-executor end-to-end test passes locally (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`, not run by CI), building the agent from a local checkout one dependency commit behind its `main`; a 30 s fuzz of the configuration parser passes.
+
 ## 2026-12-08 — First supported distributions (Phase 52.1)
 
 - **Decided (owner):** stage E item types target Debian 12 and 13, Ubuntu 24.04 and 26.04 LTS, and Rocky Linux 9, on amd64 and arm64; recorded in ADR-067, which no longer lists this as an open question.

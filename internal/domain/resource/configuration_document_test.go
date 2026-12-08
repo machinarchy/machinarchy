@@ -162,6 +162,36 @@ func TestParseConfigurationRefusalNamesItemAndFieldOnly(t *testing.T) {
 	}
 }
 
+// A directory item shares the path namespace of file items (ADR-076 §5).
+func TestParseConfigurationDirectory(t *testing.T) {
+	document := func(items ...string) []byte {
+		return []byte("apiVersion: " + configv1.APIVersion + "\nitems:\n  - " + strings.Join(items, "\n  - ") + "\n")
+	}
+	directory := `{id: dir, type: directory, spec: {path: /srv/app, mode: "0750"}}`
+	parsed, err := ParseConfigurationDocument(document(directory, `{id: conf, type: file, spec: {path: /srv/app/conf, content: x}}`))
+	if err != nil || len(parsed.Document.Items) != 2 || len(parsed.SecretRefs) != 0 {
+		t.Fatalf("parsed %+v: %v", parsed, err)
+	}
+	for name, tc := range map[string]struct {
+		item string
+		code configv1.Code
+	}{
+		"same path as a file":   {`{id: other, type: file, spec: {path: /srv/app, state: absent}}`, CodeTargetConflict},
+		"same path twice":       {`{id: other, type: directory, spec: {path: /srv/app, state: absent}}`, CodeTargetConflict},
+		"content":               {`{id: other, type: directory, spec: {path: /srv/b, content: x}}`, configv1.CodeUnsupportedItem},
+		"setgid mode":           {`{id: other, type: directory, spec: {path: /srv/b, mode: "2750"}}`, configv1.CodeInvalidValue},
+		"mode of an absent one": {`{id: other, type: directory, spec: {path: /srv/b, state: absent, mode: "0750"}}`, configv1.CodeFieldNotAllowed},
+		"trailing slash":        {`{id: other, type: directory, spec: {path: /srv/b/}}`, configv1.CodeInvalidValue},
+		"unquoted mode":         {`{id: other, type: directory, spec: {path: /srv/b, mode: 0750}}`, configv1.CodeInvalidType},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if refused := configurationRefusals(t, document(directory, tc.item)); refused[0].Code != tc.code {
+				t.Fatalf("got %+v, want %s", refused, tc.code)
+			}
+		})
+	}
+}
+
 func TestParseConfigurationSecretReferences(t *testing.T) {
 	id := "3f1c2b9a-1111-4222-8333-444455556666"
 	parsed, err := ParseConfigurationDocument(configDocument(`{path: /etc/a, content: x}`,
