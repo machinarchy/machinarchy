@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-09 — `service` items (Phase 54.2)
+
+- **Added:** configurations accept `service` items for systemd units: running or stopped, enabled or disabled (the rules are the agent's ADR-0012); two items with one unit name conflict. Parser and time-limit tests cover them. The root-executor end-to-end test starts and enables a unit over SSH and agent and requires identical results.
+- **Changed:** pins agent protocol v0.1.10 and executor v0.10.0; the checksums are the release asset digests GitHub reports. A `config.apply` with a `service` item has a 300 s time limit instead of 60 s (900 s with a `package` item).
+- **Security:** root control of units, limited by `config.observe|apply service NAME` allow-list lines, one exact name each; the executor never stops or disables its protected units.
+- **Limitations:** a Host needs a root executor service of 0.10.0 or later. A plan keeps the 60 s limit. A started systemd job outlasts a cancel or deadline. Many slow units in one apply can exceed 300 s. End-to-end covers starting and enabling on Debian 12; stopping, disabling and protected units are left to the agent repository's tests.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet build lint vuln` pass; `make smoke` failed once at "tag host" with a host-changed conflict and passed on three reruns; `make test-race` with PostgreSQL 16 and RabbitMQ and the agent source at v0.10.0 passes except `TestRestoreExercise/postgres` (local `pg_dump` is 15), which passes against PostgreSQL 15; the root-executor end-to-end test passes locally on SQLite (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`, not run by CI); a one-off test against the v0.9.0 agent source confirms that its providers fail a `service` item with `unsupported_item`; a 30 s fuzz of the configuration parser passes. Not run: the root-executor test on PostgreSQL, HA, image builds.
+
 ## 2026-12-08 — `package` items (Phase 53.2)
 
 - **Added:** configurations accept `package` items for apt and dnf (the rules are the agent's ADR-0011); two items with one package name conflict. Parser tests cover the refusals. The root-executor end-to-end test installs a package from a local repository over SSH and agent and requires identical results.

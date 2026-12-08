@@ -21,6 +21,10 @@ RUN set -eu; mkdir -p /opt/repo; cd /opt/repo; : >Packages; \
     rm -rf /etc/apt/sources.list /etc/apt/sources.list.d/* /tmp/machinarchy-e2e-*; \
     echo 'deb [trusted=yes] file:/opt/repo ./' >/etc/apt/sources.list; \
     apt-get update
+# Two idle units, neither running nor enabled, for service items.
+RUN for name in e2e-allowed e2e-other; do \
+      printf '[Service]\nExecStart=/bin/sleep infinity\n[Install]\nWantedBy=multi-user.target\n' >"/etc/systemd/system/$name.service"; \
+    done
 # The build context holds the agent binary, its installer and its units.
 COPY . /opt/agent/
 CMD ["/sbin/init"]
