@@ -66,6 +66,8 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		{ID: "dir", Type: configv1.TypeDirectory, Spec: json.RawMessage(`{"path":"/etc/myapp/data","mode":"0750"}`)},
 		{ID: "pkg", Type: configv1.TypePackage, Spec: json.RawMessage(`{"name":"machinarchy-e2e-allowed"}`)},
 		{ID: "otherpkg", Type: configv1.TypePackage, Spec: json.RawMessage(`{"name":"machinarchy-e2e-other"}`)},
+		{ID: "svc", Type: configv1.TypeService, Spec: json.RawMessage(`{"name":"e2e-allowed.service","state":"running","enabled":true}`)},
+		{ID: "othersvc", Type: configv1.TypeService, Spec: json.RawMessage(`{"name":"e2e-other.service","state":"running"}`)},
 	}
 	submit := func(task string, items []configv1.TaskItem) operationView {
 		t.Helper()
@@ -103,23 +105,29 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		}
 		return output.Items
 	}
-	// require takes the status of the file item and of the two other items in
-	// the scope, the directory and the package.
+	// require takes the status of the file item and of the other items in the
+	// scope: the directory, the package and the service.
 	require := func(got []configv1.ItemResult, want, other configv1.Status) {
 		t.Helper()
-		for _, outside := range []configv1.ItemResult{got[1], got[4]} {
+		for _, outside := range []configv1.ItemResult{got[1], got[4], got[6]} {
 			if outside.Status != configv1.StatusFailed || outside.Error == nil || outside.Error.Class != configv1.ClassNotAllowed {
 				t.Fatalf("items %+v, want a refusal outside the scope", got)
 			}
 		}
-		if got[0].Status != want || got[2].Status != other || got[3].Status != other {
-			t.Fatalf("items %+v, want %s, then %s for the directory and the package", got, want, other)
+		if got[0].Status != want || got[2].Status != other || got[3].Status != other || got[5].Status != other {
+			t.Fatalf("items %+v, want %s, then %s for the directory, the package and the service", got, want, other)
 		}
 	}
 	// installed lists the test packages a host holds.
 	installed := func(h rootExecutorHost) string {
 		t.Helper()
 		return h.sh(t, "dpkg-query -W -f '${db:Status-Status} ${Package}\\n' 'machinarchy-e2e-*' 2>/dev/null | sed -n 's/^installed //p'")
+	}
+
+	// service reads both test units of a host: running and enabled, or not.
+	service := func(h rootExecutorHost) string {
+		t.Helper()
+		return h.sh(t, "for u in e2e-allowed e2e-other; do echo $(systemctl is-active $u) $(systemctl is-enabled $u); done")
 	}
 
 	// No scope line names the task: the host refuses it as a whole.
@@ -130,7 +138,7 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		}
 	}
 	for _, h := range hosts {
-		h.sh(t, "install -d -m 0755 /etc/myapp; printf '%s\n' 'config.observe file /etc/myapp/' 'config.apply file /etc/myapp/' 'config.observe directory /etc/myapp/' 'config.apply directory /etc/myapp/' 'config.observe package machinarchy-e2e-allowed' 'config.apply package machinarchy-e2e-allowed' >>/etc/machinarchy/executor/allow")
+		h.sh(t, "install -d -m 0755 /etc/myapp; printf '%s\n' 'config.observe file /etc/myapp/' 'config.apply file /etc/myapp/' 'config.observe directory /etc/myapp/' 'config.apply directory /etc/myapp/' 'config.observe package machinarchy-e2e-allowed' 'config.apply package machinarchy-e2e-allowed' 'config.observe service e2e-allowed.service' 'config.apply service e2e-allowed.service' >>/etc/machinarchy/executor/allow")
 	}
 
 	testConfigPlan(t, client, sshID, agentID, hosts...)
@@ -166,6 +174,9 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		if got := installed(h); got != "" {
 			t.Fatalf("observe installed %q", got)
 		}
+		if got := service(h); got != "inactive disabled\ninactive disabled" {
+			t.Fatalf("observe changed a service: %q", got)
+		}
 	}
 	apply := slices.Clone(items)
 	apply[0].Fingerprint = planned[0].Fingerprint
@@ -174,6 +185,8 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 	apply[2].Fingerprint = planned[2].Fingerprint
 	apply[3].Fingerprint = planned[3].Fingerprint
 	apply[4].Fingerprint = planned[0].Fingerprint
+	apply[5].Fingerprint = planned[5].Fingerprint
+	apply[6].Fingerprint = planned[0].Fingerprint
 	require(run(agentv1.TaskConfigApply, apply), configv1.StatusChanged, configv1.StatusChanged)
 	for _, h := range hosts {
 		if got := h.sh(t, "stat -c '%a' /etc/myapp/app.conf && cat /etc/myapp/app.conf && test ! -e /etc/outside.conf"); got != "640\n"+configContent {
@@ -186,6 +199,9 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		}
 		if got := installed(h); got != "machinarchy-e2e-allowed" {
 			t.Fatalf("installed packages: %q", got)
+		}
+		if got := service(h); got != "active enabled\ninactive disabled" {
+			t.Fatalf("applied services: %q", got)
 		}
 	}
 	require(run(agentv1.TaskConfigApply, apply), configv1.StatusUnchanged, configv1.StatusUnchanged)

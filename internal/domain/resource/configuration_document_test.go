@@ -227,6 +227,45 @@ func TestParseConfigurationPackage(t *testing.T) {
 	}
 }
 
+// A service item has a namespace of its own, keyed by its unit name (agent
+// ADR-0012 D1).
+func TestParseConfigurationService(t *testing.T) {
+	document := func(items ...string) []byte {
+		return []byte("apiVersion: " + configv1.APIVersion + "\nitems:\n  - " + strings.Join(items, "\n  - ") + "\n")
+	}
+	service := `{id: web, type: service, spec: {name: nginx.service, state: running}}`
+	parsed, err := ParseConfigurationDocument(document(service,
+		`{id: instance, type: service, spec: {name: "getty@tty1.service", enabled: false}}`,
+		`{id: pkg, type: package, spec: {name: nginx.service}}`))
+	if err != nil || len(parsed.Document.Items) != 3 || len(parsed.SecretRefs) != 0 {
+		t.Fatalf("parsed %+v: %v", parsed, err)
+	}
+	for name, tc := range map[string]struct {
+		spec string
+		code configv1.Code
+	}{
+		"same unit twice": {`{name: nginx.service, enabled: true}`, CodeTargetConflict},
+		"no name":         {`{state: running}`, configv1.CodeRequired},
+		"nothing managed": {`{name: app.service}`, configv1.CodeRequired},
+		"no suffix":       {`{name: submitted, state: running}`, configv1.CodeInvalidValue},
+		"socket":          {`{name: submitted.socket, state: running}`, configv1.CodeInvalidValue},
+		"template":        {`{name: "submitted@.service", state: running}`, configv1.CodeInvalidValue},
+		"option":          {`{name: --submitted.service, state: running}`, configv1.CodeInvalidValue},
+		"glob":            {`{name: "submitted*.service", state: running}`, configv1.CodeInvalidValue},
+		"path":            {`{name: /tmp/submitted.service, state: running}`, configv1.CodeInvalidValue},
+		"restart":         {`{name: app.service, state: restarted}`, configv1.CodeInvalidValue},
+		"enabled string":  {`{name: app.service, enabled: submitted}`, configv1.CodeInvalidType},
+		"masked field":    {`{name: app.service, state: running, masked: submitted}`, configv1.CodeUnsupportedItem},
+	} {
+		t.Run(name, func(t *testing.T) {
+			refused := configurationRefusals(t, document(service, `{id: other, type: service, spec: `+tc.spec+`}`))
+			if refused[0].Code != tc.code || refused[0].ItemID != "other" || strings.Contains(fmt.Sprintf("%+v", refused), "submitted") {
+				t.Fatalf("got %+v, want %s for item other, without the value", refused, tc.code)
+			}
+		})
+	}
+}
+
 func TestParseConfigurationSecretReferences(t *testing.T) {
 	id := "3f1c2b9a-1111-4222-8333-444455556666"
 	parsed, err := ParseConfigurationDocument(configDocument(`{path: /etc/a, content: x}`,
