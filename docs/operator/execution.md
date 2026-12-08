@@ -1,0 +1,314 @@
+# Execution and host keys
+
+Running commands on hosts: approval, host keys, detached and privileged execution, schedules and stored output.
+
+## Run approval
+
+By default every run starts as soon as an operator or owner confirms it. You can
+make some runs wait for a second person (ADR-066). Both rules are off unless set:
+
+- `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS` (`0` = off, otherwise 1-200): a run on
+  more hosts than this waits. For agent capabilities, this rule skips the
+  read-only ones (`runtime.info`, `system.facts`, `service.status`,
+  `system.packages`) and covers
+  every other name, such as `service.control`.
+- `MACHINARCHY_RUN_APPROVAL_PROGRAMS`: comma-separated program names or paths;
+  a run whose first argument is one of them (or has that base name) waits.
+  No spaces or wildcards. A capability run waits when its exact name is listed
+  (for example `service.control`), read-only or not. Listing `exec.run` holds
+  every program run.
+- `MACHINARCHY_RUN_APPROVAL_TTL` (default `1h`, `1m` to `168h`): a run nobody
+  decided in this time is cancelled (state `Cancelled`, approval decision
+  `expired`) by the Control Manager, checked every 30 seconds.
+
+A held run has the state `PendingApproval`; the Operation controller only
+starts queued runs, so it cannot start. `POST /api/v1/managed/operations/{id}/approve`
+(or `/reject`) needs the owner-only permission `runs:approve` and is refused for
+the person who started the run, even an owner. Approving queues the run exactly
+as submitted; rejecting cancels it. Each outcome is a chained audit event
+(`operation.approved`, `operation.rejected`, `operation.approval_expired`; the
+creation event carries `approval: required`). A host with a waiting run cannot be
+deleted. The controller's own fact refresh is never held.
+
+Upgrading: a server that already sets `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`
+starts holding large `service.control` runs; automation that expects them to
+start at once gets `PendingApproval` (CLI exit code 10).
+
+Not covered: notifications of waiting runs (list them with `machinarchy run
+--state PendingApproval`), approval by more than one person, and changing the
+rules without a restart.
+
+## SSH host keys
+
+A Host does not need a hand-entered fingerprint. The Host controller scans its
+SSH host keys before anything authenticates; the scan sends no credential and
+follows the egress policy. The Access Profile's `hostKeyPolicy` then decides:
+
+| Policy | What happens | Use |
+|---|---|---|
+| `tofu` | The keys seen on first contact (every algorithm the host offers) are pinned automatically and audited as `resource_host.host_key_trusted` with `source=tofu`. Allowed only with private-key authentication; a password profile falls back to `approve`. | Networks you trust at enrolment time |
+| `approve` | The Host waits with `HostKeyPendingApproval` and `status.observedHostKeys`. An owner runs `machinarchy hosts trust NAME` (typed check of the key, or `--fingerprint` in a script), or `--all-pending [-l TAGS]` to be asked about each host in turn; `--yes` never approves a key. | Production default |
+| `ca` | Hosts present SSH host certificates signed by a CA listed in the profile's `hostCertificateAuthorities` (authorized_keys format), for the dialed host name. No per-host data. | Fleets with an SSH CA |
+| `pinned` | Only fingerprints set in `spec.accessTarget.trust` are trusted, and nothing is scanned. | Keys verified out of band |
+
+A profile without a policy uses `MACHINARCHY_SSH_HOST_KEY_POLICY`: `tofu` in
+development and `approve` in production by default, or `pinned`.
+
+**Safety rules:**
+- **A changed key is never accepted automatically.** If a host presents a key
+  that is not trusted, the Host becomes `HostKeyChanged`, and the condition
+  names both the presented and the trusted fingerprints. Nothing is sent to
+  the host. An owner must check the change out of band and run
+  `machinarchy hosts trust NAME --replace`.
+- **Moving a Host clears its trust.** Changing a Host's endpoint (owner only)
+  clears its trusted keys, unless new ones are sent with the change, and the
+  new endpoint is scanned again.
+- **Approval names exact keys.** It sends the exact fingerprints the owner
+  reviewed and the spec generation they saw, so a key that changed in the
+  meantime is not trusted by mistake.
+- **A scan is all or nothing.** It opens one connection per key type
+  (Ed25519, ECDSA, RSA). If one of them still fails after a retry, the scan
+  fails and nothing is pinned or offered for approval. An incomplete set would
+  break later connections that negotiate the missing type.
+
+**Scans are rate limited.** Each scan connection ends before authentication.
+OpenSSH 9.8 and later (`PerSourcePenalties`, `noauth`) penalises an address
+that makes many such connections and then refuses all of them for a while,
+including real logins.
+
+The controller therefore reuses a Host's last scan for 10 minutes while the
+Host waits for approval or reports `HostKeyChanged`. A spec change, such as
+an approval or a new endpoint, triggers a fresh scan right away.
+
+If a Host shows `ConnectionFailed`, and sshd logs `srclimit_penalise` for the
+controller's address, wait out the penalty. Do not restart the controller in a
+loop. To exempt the controller, use `PerSourcePenaltyExemptList` in
+`sshd_config`.
+
+## Detached execution
+
+A run with `detach: true` (the CLI's `run --detach`, and any run with a timeout over 15 minutes) does not keep an SSH session open.
+
+**How it runs:**
+- Short sessions per host install the executor if needed and start the command under a supervisor.
+- The worker's poller then reads the state and output with short sessions, one per target, every 5 s for the first minute, then less often, up to every 30 s.
+- A run may last up to 24 hours (`timeoutSeconds` up to 86400; attached runs keep 900 s).
+- Targets launch `concurrency` at a time, so 200 hosts × a 5-minute command take about 5 minutes.
+
+The command is started by the uploaded executor, which keeps one owner-only
+directory per target under `<state root>/exec/ops/`, holding `stdout` and
+`stderr` (each capped at the profile's `execution.maxOutputFileBytes`, 100 MiB
+by default) and the exit status. A finished target's directory is removed once
+the controller has read it; the executor sweeps leftovers after 7 days.
+
+### Executor upload
+
+Every command run and `system.facts` run on an SSH host goes through the
+`machinarchy-agent` executor (`exec --stdio`, ADR-075). The server image
+carries the pinned builds for Linux amd64 and arm64. Before a task starts
+(each attempt of an attached retry, and each detached launch), the controller:
+
+1. checks the platform and the SHA-256 of the executor on the host;
+2. if it is missing or differs, uploads it gzipped (about 5 MB) to a temporary
+   name, checks the checksum on the host and renames it;
+3. keeps this build and one older one.
+
+It is stored as `<state root>/executor/machinarchy-agent-<version>-<sha256>`
+(directory and file mode `0700`); the state root is the profile's
+`execution.stateRoot`, by default `$HOME/.local/state/machinarchy`. A failed
+upload or a checksum mismatch **fails the target** and sets the Host's
+`Executor` condition (see the runbook). Host checks upload nothing; a host no
+run has reached has no `Executor` condition.
+
+**Host requirements:** Linux amd64 or arm64; a POSIX `sh` with `sha256sum`,
+`gzip` and `mktemp`; a state directory owned by the login user on a filesystem
+that allows execution; a clock within 2 minutes of the controller's. Other
+hosts can be inventoried but not run on.
+
+The server loads the builds from `MACHINARCHY_EXECUTOR_DIR`, set in the image.
+A missing build or one that differs from the pinned checksum stops the process
+at startup. Empty (the default of a binary built from source) means SSH command
+and facts runs fail with `executor_unavailable`.
+
+### Privileged tasks
+
+A privileged task runs only in the host's **root executor service** (ADR-075 §4,
+agent 0.4.0): systemd Linux amd64 or arm64. The controller marks the task in its
+signed request; the resident agent, or the uploaded executor over SSH, forwards
+it to `/run/machinarchy/executor.sock` and never runs it itself. Which tasks are
+privileged is fixed by task name. The one you can submit is `executor.probe`,
+which writes the command ID to `/var/lib/machinarchy-executor/probe` as root and
+returns the service's version. `config.observe` and `config.apply` are also
+privileged, but only the controller may create them, and nothing does yet; they
+need agent 0.6.0 and a root executor of that version. Use the probe to check an
+installation:
+
+```sh
+machinarchy run --on tier=web --do executor.probe
+```
+
+It needs the same permission and approval as any task that changes a host. It
+is sent once and never retried.
+
+**Install**, once per host, as root:
+- agent hosts: the agent's `install.sh --privileged --host-id ID` (see the agent
+  repository's systemd guide); it adds the agent's user to `machinarchy-exec`;
+- SSH hosts: [`hosts prepare`](#preparing-an-ssh-host), or the same files from
+  your own tooling with the login user added to `machinarchy-exec`.
+
+`ID` is the host's ID in the controller. The service trusts the keys in
+`/etc/machinarchy/executor/trusted-keys`; update it when the
+[signing key is rotated](agents.md#rotating-the-controller-signing-key), or privileged
+tasks fail with `bad_signature`.
+
+**Allow list.** `/etc/machinarchy/executor/allow` holds one task name per line
+and is empty after installation: the service runs nothing until the host owner
+adds a name. Add only what the host needs. `executor.probe` is harmless;
+`exec.run` allows any command as root and the controller does not submit it as
+privileged; leave `executor.upgrade` off unless the root executor may be
+replaced remotely. Configuration tasks take scope lines instead of a bare name
+(`config.apply file /etc/myapp/`, see the agent repository's systemd guide).
+`hosts prepare` cannot write such lines and replaces the list on every run.
+
+#### Preparing an SSH host
+
+`hosts prepare` installs the service over SSH without the agent (ADR-075 §4.4):
+
+```sh
+machinarchy hosts prepare web-01 --access sudo-admin --allow executor.probe
+machinarchy run ID --approve   # another owner
+```
+
+`--access` names a second SSH access entry whose login can run `sudo -n`
+(passwordless `sudo` for `sh`, which is full root). It must not be the host's own
+entry. The host's own login needs no `sudo`; it only joins `machinarchy-exec`.
+The host's pinned SSH keys apply to both. The task, `executor.prepare`:
+
+- is submitted by an owner and **always** waits for another owner, whatever the
+  approval settings say, so a workspace with one owner cannot use it;
+- cannot be scheduled or retried;
+- sends the pinned build straight into a root-owned directory, checks its
+  SHA-256 there, then writes the host ID, the controller's current public key,
+  the allow list and the unit files, and enables the socket;
+- **replaces** the allow list on every run (`--allow ''` allows nothing), and
+  upgrades the build and key at the same time. Run it again after a signing key
+  rotation;
+- with `--remove`, stops and deletes the service and takes the login out of
+  `machinarchy-exec`. The task ledger in `/var/lib/machinarchy-executor` and the
+  group are kept;
+- refuses a host that has the `machinarchy-agent` unit: use the agent's
+  installer there;
+- records an `executor.prepare` audit event (host, version, key fingerprint,
+  allow list, login user, requester, approver) before it changes anything.
+
+Needs systemd, Linux amd64 or arm64, and `sudo`; `su` and `doas` are not
+supported. A failure before the root step changes nothing. One during it can
+leave some files written; the socket is enabled last, and running the task again
+completes the change. Error classes are in the
+[runbook](runbook.md#privileged-task-errors).
+
+**Host condition.** `RootExecutor` shows what the last privileged task found
+(present with its version, missing or denied). Host checks send nothing
+privileged, so a host no privileged task has run on has no such condition, and
+the condition is not updated by installing or removing the service.
+
+**How a command runs.** The controller sends one signed request on the
+session's stdin; no argument you typed is on the SSH command line. The program
+is started with `execve`, **without a shell**: shell syntax and builtins need
+an explicit `sh -c` (which the execution policy must allow). It starts in the
+login user's home directory with umask `077`, no stdin, and the session's
+`PATH` plus the standard system directories. The request is signed with the
+controller key (the one agents pin) and names the host, Operation, target and
+attempt.
+
+An attached run keeps up to 128 KiB of each stream, the first 15 KiB and the
+tail, and the stored result keeps its usual 64 KiB bound.
+
+**Supervisor** of a detached run, chosen by the executor: `systemd-run` as root
+with a running system manager; otherwise `systemd-run --user` when the user has
+lingering on (`loginctl enable-linger USER`) and a reachable user manager;
+otherwise `setsid`. The Access Profile's `execution.supervisor` values `auto`,
+`systemd` and `setsid` no longer change this; `attached` still refuses detached
+runs with `detached_disabled_by_profile`.
+
+Under systemd, cancel and timeout also kill processes that left the command's
+process group (a daemon that double-forks), through the unit's cgroup. Under
+`setsid` such processes survive; this is a known limitation. With `setsid` and
+logind's `KillUserProcesses=yes` a detached run stops with the session: enable
+lingering.
+
+**Timeouts and cancel** are enforced twice:
+- on the host, by the executor (TERM, then KILL after 10 s) and systemd's `RuntimeMaxSec`;
+- by the poller, which sends a cancel if a detached command is still running 60 s past its deadline.
+
+**Lost.** A target ends `Lost` when its outcome cannot be known. It is never retried:
+
+| Error class | Cause |
+|---|---|
+| `supervisor_lost` | The supervisor died without recording an exit: a reboot, the OOM killer, or the unit stopped |
+| `state_missing` | The target directory disappeared |
+| `unreachable` | The host stayed unreachable past the deadline plus 5 minutes |
+| `unreachable_during_cancel` | The host stayed unreachable for 5 minutes after a cancel |
+
+**Restarts are safe.**
+- Commands keep running on the hosts while workers restart. Nothing is marked `Interrupted`, and the poller picks the targets up again.
+- A worker killed after a target became `Running` but before its launch was recorded sent nothing; the target ends `Interrupted` (`dispatch_lost`) and is not launched.
+- A launch whose reply was lost is adopted if the command started, and launched again (up to 3 attempts) if it provably did not.
+- A command never starts twice: the executor refuses a repeated command ID and adopts an existing target directory.
+
+**Output.**
+- Each stream keeps its first and last 15 KiB plus the total size.
+- `GET …/operations/{id}/targets/{hostId}/output?stream=&from=` serves it by byte offset, live while the command runs. `machinarchy run ID --host NAME --follow` uses it.
+- New output appears at the poll interval: 5 s for the first minute, then up to 30 s.
+- Only callers allowed to run commands can read output; readers see the `progress` sizes only.
+
+**Avoid changing a Host during a run.** A change to the Host's spec (endpoint, trust) means the credential check no longer matches the Operation, so polls stop and the target ends `Lost`.
+
+## Scheduled runs
+
+The Control Manager (or the monolith) runs each enabled schedule as its own
+controller step at its next firing time; a change to a schedule wakes it at
+once, and a scan every 30 seconds catches what was missed. It creates at most
+one Operation per scheduled time (ADR-073, ADR-074 §5). Manage them with `machinarchy schedules`
+([CLI](../user/commands.md#schedules)).
+
+- **Give the Control Manager the same `MACHINARCHY_RUN_APPROVAL_*` settings as
+  the API.** A split deployment that sets them only on the API fires without
+  approval. The Control Manager logs the policy it applies at start.
+- Only the latest due time inside `startingDeadlineSeconds` runs; earlier ones
+  are counted as missed. A time is skipped while the previous Operation of the
+  schedule is unfinished, including one waiting for approval.
+- A schedule whose principal is no longer a member, was demoted to reader, or
+  used a token that is revoked, expired or deleted is **suspended**: disabled,
+  with `status.suspendedReason`, until someone enables it.
+- A time refused by a check is recorded with a reason (`execution_not_allowed`,
+  `protected_environment`, `host_unavailable`, `access_profile_unavailable`,
+  `group_not_found`, `no_targets`, `too_many_targets`, `invalid_definition`)
+  and the timetable moves on. A storage failure is retried while the starting
+  deadline allows.
+- Nothing sends a notification. Watch `machinarchy_schedule_firings_total`
+  (by `outcome`), `machinarchy_schedule_failures_total`, the `schedule.*` audit
+  events and `status.lastFiring`.
+
+## Run output retention
+
+Finished runs keep their captured output (stdout/stderr, encrypted) forever by
+default. Output can contain secrets a command printed, so you can expire it
+(ADR-066):
+
+- `MACHINARCHY_RUN_OUTPUT_RETENTION` (for example `720h`; minimum `24h`; empty
+  or `0` = keep forever, the default). A Control Manager sweep (every 10
+  minutes, idempotent, safe with several replicas) clears the output of runs
+  that finished longer ago than this.
+- Only finished runs are touched. The run, its state, each target's state, exit
+  code and error class, and the audit events stay. A cleared target reports
+  `outputExpired: true`. Clearing is permanent: export what you need first.
+- Each sweep that clears output writes one audit event, `operation.output_expired`
+  (counts and the cutoff, never output), and increments
+  `machinarchy_run_output_swept_total`; failures increment
+  `machinarchy_run_output_sweep_failures_total`.
+- Export before output expires: `machinarchy run ID --export FILE` or
+  `GET /api/v1/managed/operations/{id}/export` (execute permission; audited as
+  `operation.exported`; finished runs only).
+- Deleting the Operation rows themselves, and the argument list of an old run,
+  are not covered.

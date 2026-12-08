@@ -76,7 +76,7 @@ run-cli: ## Run the CLI, e.g. make run-cli ARGS="get hosts"
 
 ##@ API documentation
 api-docs: ## Regenerate docs/api/swagger.{json,yaml} with swag
-	$(call require_tool,$(SWAG),See docs/development/prerequisites.md.)
+	$(call require_tool,$(SWAG),See docs/developer/prerequisites.md.)
 	$(SWAG) init -g main.go -d cmd/api,internal/transport/http,internal/domain,internal/service --parseInternal -o docs/api --outputTypes json,yaml
 
 ##@ Cleanup

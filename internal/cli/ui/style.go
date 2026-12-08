@@ -3,7 +3,7 @@
 // text, pipe) and nothing else. It does not decide what is said (package msg)
 // and it never talks to the API.
 //
-// Style follows docs/cli/spec/07-brand.md: the terminal's own 16 colours, a
+// Style follows docs/reference/cli-spec/07-brand.md: the terminal's own 16 colours, a
 // small set of symbols that always come with words, and a plain mode
 // (--plain, MACHINARCHY_PLAIN=1) with no lore, colour, symbols or redraw.
 package ui

@@ -30,7 +30,7 @@ type HostChecker interface {
 func (s *ManagedResourceService) UseHostChecker(checker HostChecker) { s.checker = checker }
 
 // HostCheck is the answer of an on-demand check. Reason is the Ready reason
-// (docs/runbook.md, "Host condition reasons"); Message never holds credentials.
+// (docs/operator/runbook.md, "Host condition reasons"); Message never holds credentials.
 type HostCheck struct {
 	HostID    resource.ID `json:"hostId"`
 	Ready     bool        `json:"ready"`

@@ -4,7 +4,7 @@ import "strings"
 
 // Normalise replaces the parts of a command's output that differ between hosts
 // for no interesting reason, so that "the same result" compares equal
-// (docs/cli/spec/03-ux.md 7.2 rule 3):
+// (docs/reference/cli-spec/03-ux.md 7.2 rule 3):
 //
 //   - ISO-8601 timestamps, syslog-style timestamps and HH:MM:SS times -> <time>
 //   - UUIDs -> <uuid>

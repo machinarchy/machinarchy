@@ -17,7 +17,7 @@ import (
 // pollInterval is how often a watched run is asked for its state.
 var pollInterval = time.Second
 
-// Limits of a run (docs/cli/spec/02-commands.md section 3.10).
+// Limits of a run (docs/reference/cli-spec/02-commands.md section 3.10).
 const (
 	// maxAttachedTimeout is the longest run that keeps its SSH session open
 	// (the controller's attached limit), in seconds.

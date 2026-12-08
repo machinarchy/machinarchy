@@ -25,7 +25,7 @@ var (
 // that cannot be used.
 const maxAttempts = 3
 
-// Prompter asks short questions on a terminal (docs/cli/spec/03-ux.md section
+// Prompter asks short questions on a terminal (docs/reference/cli-spec/03-ux.md section
 // 2). It is deliberately plain: typed answers, numbered choices, defaults in
 // brackets, no arrow-key menus, so it works over any terminal and with a
 // screen reader. Questions go to Out (stderr), never to stdout.

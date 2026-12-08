@@ -10,7 +10,7 @@ import (
 )
 
 // loreAllowed is the complete list of messages that may carry a lore line
-// (docs/cli/spec/07-brand.md section 2.1). Adding to it is a deliberate,
+// (docs/reference/cli-spec/07-brand.md section 2.1). Adding to it is a deliberate,
 // reviewed act.
 var loreAllowed = map[string]bool{
 	"run.all_ok":         true,

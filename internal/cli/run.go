@@ -18,7 +18,7 @@ import (
 
 // Run executes the CLI and returns the process exit code. It owns error
 // presentation so that every failure looks and exits the same way
-// (docs/cli/spec/02-commands.md section 2.3):
+// (docs/reference/cli-spec/02-commands.md section 2.3):
 //
 //	Error: <what happened>
 //	Why:   <the cause, when it is known>

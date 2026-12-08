@@ -12,7 +12,7 @@ import (
 )
 
 // Global options resolve with one precedence everywhere
-// (docs/cli/spec/02-commands.md section 2.1):
+// (docs/reference/cli-spec/02-commands.md section 2.1):
 //
 //	flag given on the command line
 //	> environment variable MACHINARCHY_<NAME>

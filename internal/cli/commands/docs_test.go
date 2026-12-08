@@ -16,7 +16,7 @@ func TestDocsExamplesParse(t *testing.T) {
 	t.Parallel()
 
 	files := []string{"../../../README.md"}
-	more, err := filepath.Glob("../../../docs/cli/*.md")
+	more, err := filepath.Glob("../../../docs/user/*.md")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,63 @@
+# Documentation
+
+Pick the entry point that matches what you are doing. The project itself is introduced in the [README](../README.md).
+
+- [I use Machinarchy](#user): I run the CLI or call the API.
+- [I operate Machinarchy](#operator): I deploy and look after a server.
+- [I work on the code](#developer): I change Machinarchy.
+
+## User
+
+Start with the [CLI guide](user/README.md), or the [full user guide](user/user-full-guide.md) for a hands-on lab with three SSH servers.
+
+| Page | For |
+|---|---|
+| [Commands and output](user/commands.md) | what each command does and prints |
+| [Servers and credentials](user/configuration.md) | files, environment variables and precedence |
+| [Scripts and CI](user/ci.md) | using the CLI without a person |
+| [CLI examples](user/README.md#examples) | commands to copy |
+| [API walkthrough](user/api-walkthrough.md) | workflows through the API and CLI |
+| [API reference](api/README.md) | the OpenAPI document |
+| [Troubleshooting](user/troubleshooting.md) and [messages](user/messages.md) | an error or warning from the CLI |
+| [Migrating from the earlier CLI](user/migration.md) | old commands and their replacements |
+
+## Operator
+
+Start with the [operator guide](operator/README.md): configure, deploy, observe and stop the server.
+
+| Page | For |
+|---|---|
+| [Deploy and high availability](operator/deploy.md) | processes, high availability, containers, Kubernetes, deployment profiles |
+| [Settings](operator/settings.md) | configuration, execution policy, proxy, rate limits, sessions, timeouts |
+| [Agents and enrolment](operator/agents.md) | agent gateway, certificates, signing key, delivery, enrolment, capability Operations |
+| [Execution and host keys](operator/execution.md) | run approval, SSH host keys, detached and privileged tasks, schedules, output retention |
+| [Observability](operator/observability.md) | metrics, queues, audit anchors, host facts and packages |
+| [Backup, upgrades and objectives](operator/maintenance.md) | keys, backup and restore, upgrades, recovery and service objectives |
+| [Runbook](operator/runbook.md) | a symptom, how to confirm it and what to do |
+| [Security assessment](operator/threat-model.md) | assets, trust boundaries and known risks |
+
+## Developer
+
+Set up with [prerequisites](developer/prerequisites.md), [getting started](developer/getting-started.md) and the [local environment](developer/local-environment.md); [contributing](../CONTRIBUTING.md) has the change rules.
+
+To learn the system, read in this order:
+
+1. [README](../README.md): what it is and its processes.
+2. [Code map](../internal/README.md): what each `internal/` folder is for.
+3. [Glossary](developer/glossary.md): what the words mean here.
+4. [Walkthroughs](developer/flows/README.md): one request followed through the code.
+5. [Architecture](developer/architecture.md): the system as it is.
+6. [Decision records](adr/README.md): why it is that way.
+
+| Page | For |
+|---|---|
+| [Development troubleshooting](developer/troubleshooting.md) | common local failures |
+| [Item provider contract](developer/architecture-provider-contract.md) | the accepted design of configuration item providers |
+| [Managing one file](developer/config-file-item.md) | a worked example of that design |
+| [CLI specification](reference/cli-spec/01-summary.md) | the design the CLI was rebuilt from; not a user guide |
+
+## Product
+
+- [Status](product/status.md): the record of what has shipped.
+- [Product vision](product/product-vision.md): direction and the order of future work.
+- [History](history/README.md): frozen records, not kept up to date.

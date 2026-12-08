@@ -9,7 +9,7 @@ import (
 // -o yaml). Field names are camelCase like the API's. Every key is always
 // present, arrays are never null, and hosts are in natural order, so the same
 // run always produces the same bytes. New fields may be added in later
-// releases; none is renamed or removed (docs/cli/spec/08-migration.md).
+// releases; none is renamed or removed (docs/reference/cli-spec/08-migration.md).
 type Document struct {
 	Total   int             `json:"total" yaml:"total"`
 	Exit    int             `json:"exit" yaml:"exit"`

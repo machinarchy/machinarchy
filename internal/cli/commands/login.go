@@ -56,7 +56,7 @@ type loginOptions struct {
 // NewLoginCommand signs in to a server: with an email address and password
 // (a login session), or with an API token. It asks what it needs on a
 // terminal and takes everything from flags and stdin when it cannot ask
-// (docs/cli/spec/02-commands.md 3.2).
+// (docs/reference/cli-spec/02-commands.md 3.2).
 func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 	var o loginOptions
 	command := &cobra.Command{
@@ -207,7 +207,7 @@ func runLogin(command *cobra.Command, f *cli.Factory, o loginOptions) error {
 }
 
 // showCompletionHint prints the one-time completion line after the first
-// sign-in on a terminal, on stderr (docs/cli/spec/03-ux.md section 11). It is remembered
+// sign-in on a terminal, on stderr (docs/reference/cli-spec/03-ux.md section 11). It is remembered
 // in the config, so it appears once per computer, and never blocks a login.
 func showCompletionHint(command *cobra.Command, f *cli.Factory, interactive bool) {
 	store := f.Config()

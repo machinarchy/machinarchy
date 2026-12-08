@@ -1,7 +1,7 @@
 # DEVELOPMENT ONLY. Local PostgreSQL and NATS for docker-compose.yml:
 # a default password (override with POSTGRES_PASSWORD), no TLS, and NATS
 # without authentication. Production needs TLS, real credentials and NATS
-# accounts (docs/operations.md).
+# accounts (docs/operator/agents.md).
 name: machinarchy-infra
 
 services:

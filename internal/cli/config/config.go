@@ -86,7 +86,7 @@ type Server struct {
 	Env string `yaml:"env,omitempty"`
 	// ProtectedEnvs are environments guarded locally: the CLI asks for the
 	// env's name before it changes them. It is enforced by this CLI only and
-	// is never a server property (docs/cli/spec/04-security.md section 6.3).
+	// is never a server property (docs/reference/cli-spec/04-security.md section 6.3).
 	ProtectedEnvs []string `yaml:"protected-envs,omitempty"`
 }
 

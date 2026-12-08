@@ -1,7 +1,7 @@
 package cli
 
 // usageTemplate is Cobra's default usage template with two changes
-// (docs/cli/spec/03-ux.md section 10): Examples is the last block of every help
+// (docs/reference/cli-spec/03-ux.md section 10): Examples is the last block of every help
 // screen, and the root help points to tab completion.
 const usageTemplate = `Usage:{{if .Runnable}}
   {{.UseLine}}{{end}}{{if .HasAvailableSubCommands}}

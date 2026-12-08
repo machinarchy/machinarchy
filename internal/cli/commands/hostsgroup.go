@@ -21,7 +21,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/target"
 )
 
-// The `hosts` command (docs/cli/spec/02-commands.md, section 3.8): list, show,
+// The `hosts` command (docs/reference/cli-spec/02-commands.md, section 3.8): list, show,
 // tag, move and remove. Adding, trusting and enrolling arrive in later steps.
 
 // Plain readiness values (spec 3.8.1).

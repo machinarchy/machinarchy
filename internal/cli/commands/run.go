@@ -53,7 +53,7 @@ type runOptions struct {
 }
 
 // NewRunCommand is the one command for running, listing, following, retrying
-// and cancelling runs (docs/cli/spec/02-commands.md section 3.10).
+// and cancelling runs (docs/reference/cli-spec/02-commands.md section 3.10).
 func NewRunCommand(f *cli.Factory) *cobra.Command {
 	var o runOptions
 	command := &cobra.Command{

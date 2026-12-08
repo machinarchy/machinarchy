@@ -21,7 +21,7 @@ import (
 )
 
 // Access entries are the user-facing name of an Access Profile: how the
-// controller reaches machines (docs/cli/spec/02-commands.md, section 3.9).
+// controller reaches machines (docs/reference/cli-spec/02-commands.md, section 3.9).
 
 // maxKeyFile bounds a key file or a password read from stdin.
 const maxKeyFile = 1 << 20

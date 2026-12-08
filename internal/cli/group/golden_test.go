@@ -33,7 +33,7 @@ func scenarios() []scenario {
 	}
 }
 
-// G-01..G-03, G-06..G-08 and G-19: the transcripts of docs/cli/spec/03-ux.md
+// G-01..G-03, G-06..G-08 and G-19: the transcripts of docs/reference/cli-spec/03-ux.md
 // section 7, in rich and in plain mode.
 func TestRenderGolden(t *testing.T) {
 	for _, sc := range scenarios() {

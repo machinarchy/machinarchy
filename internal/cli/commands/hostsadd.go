@@ -25,7 +25,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
 
-// `hosts add` for machines reached over SSH (docs/cli/spec/02-commands.md
+// `hosts add` for machines reached over SSH (docs/reference/cli-spec/02-commands.md
 // section 3.8, 03-ux.md section 2.1). The agent path is in hostsagent.go.
 
 // hostsAddPoll is how often the wait loop asks the server. Tests shorten it.

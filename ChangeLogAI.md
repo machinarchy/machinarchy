@@ -1,5 +1,43 @@
 # ChangeLogAI
 
+## 2026-12-08 — Documentation link check (Phase 66.5)
+
+- **Added:** `docs/links_test.go` fails on a broken relative link or anchor in tracked Markdown (not `docs/history/`), and on a page under `docs/` that cannot be reached by links from `docs/README.md`. `go test ./...` runs it; a new CI job, `docs`, runs it on documentation-only pull requests, which skip `verify`.
+- **Fixed:** the CLI specification summary now links its other pages; one link to a moved page in an older entry below was retargeted.
+- **Limitations:** external URLs are not fetched; anchors in non-Markdown files (such as `#L10`) are not checked; the Markdown parsing is a small approximation of GitHub's, not a full parser. The `docs` job is not a required check unless added to branch protection.
+- **Checks run:** with `GOWORK=off`: `make fmt`, `go build ./...`, `make test`, `go test -race ./...`, `make lint`, `govulncheck ./...` and `go test ./docs/` with an empty module cache and no proxy pass; `ci.yml` parses as YAML. The new CI job has not run. PostgreSQL, broker and e2e suites were not required to run (they skip without their services); HA, fuzz and images were not run.
+
+## 2026-12-08 — Documentation matched to the code (Phase 66.4)
+
+- **Fixed:** the ADR index no longer says PostgreSQL `LISTEN/NOTIFY` is missing (ADR-007; it wakes agent command delivery) or that nothing of ADR-075–079 is implemented. `pkg/readme.md` no longer claims the packages are independent of `internal`.
+- **Changed:** the ADR index defines one set of status words, and superseded ADRs link their replacements. `product-vision.md` §2 drops its dated status table in favour of `status.md`; the "last synced" date is gone from `status.md`.
+- **Added:** a note in `docs/embed.go` on why it lives in `docs/`; `pkg/` and `internal/transport/http/v1/` readmes list their folders.
+- **Limitations:** status lines inside ADR files were not rewritten, and other index rows were not re-audited against the code.
+- **Checks run:** `make fmt`, `go build ./...`, `go test` for `./internal/`, `./internal/transport/...` and `./pkg/...` passed; relative link paths in tracked Markdown (not `docs/history/`) resolve, apart from three regex patterns in code spans that the script misreads. Anchors, the full suite, race and security checks not run.
+
+## 2026-12-08 — Operator guide split into pages (Phase 66.3)
+
+- **Changed:** `docs/operator/operations.md` is now `deploy.md`, `settings.md`, `agents.md`, `execution.md`, `observability.md` and `maintenance.md`, indexed by `docs/operator/README.md`. Sections moved whole; agent headings are one level higher; cross-page references became links. References elsewhere (docs, `.env.example`, Compose files, Go comments) were updated.
+- **Changed:** the CI documentation-only list names the new pages; `runbook.md` still runs the full jobs because a test reads it.
+- **Fixed:** the custom fact key pattern, which 66.2 had rewritten as if it were a link.
+- **Limitations:** links from outside the repository to `operations.md` break; older change log entries keep the old name. Content was not otherwise reviewed. No automated link check yet (66.5).
+- **Checks run:** a script confirmed every old section lands in one page (largest 314 lines) and checked relative links and anchors in 149 Markdown files (`docs/history/` excluded); the one miss is in an older change log entry. `make fmt`, `go build ./...` and `go test ./...` with `GOWORK=off` pass. The changed CI workflow was parsed as YAML but not run.
+
+## 2026-12-08 — Documentation grouped by reader (Phase 66.2)
+
+- **Changed:** pages moved into `docs/user/`, `docs/operator/`, `docs/developer/`, `docs/reference/cli-spec/` and `docs/product/`; `docs/SECURITY.md` is now `operator/threat-model.md`, `docs/ROADMAP.md` is `product/status.md`, and the use cases are `user/api-walkthrough.md`. `docs/adr/`, `docs/api/` and `docs/history/` keep their paths. Links, code comments, test paths and the CI documentation-only list follow. Entries below name the old paths.
+- **Changed:** `cli/example-cli.md` is now the "Examples" section of the CLI guide. `examples/example.md` is merged into getting started; its parts about removed CLI commands, per-account workspaces and a required NATS broker were outdated and dropped.
+- **Changed:** because tests now read `docs/user/*.md`, a change to the API walkthrough runs the full CI jobs; changes to the glossary or walkthroughs alone now skip them.
+- **Fixed:** a broken anchor in the CI page; the threat model links the disclosure policy.
+- **Limitations:** links from outside the repository to old paths break. `operations.md` is not split yet (66.3); page contents were not otherwise reviewed. No automated link check yet (66.5).
+- **Checks run:** a script over 141 Markdown files (417 links, `docs/history/` excluded) found only 3 matches that are regular expressions in text, not links; `make fmt`, `go build ./...` and `go test ./...` with `GOWORK=off` pass; the merged CLI examples were also run through the docs parser test, where only `--help` is reported. `ci.yml` parses as YAML; CI itself, PostgreSQL, broker and e2e suites were not run.
+
+## 2026-12-08 — Documentation index (Phase 66.1)
+
+- **Added:** `docs/README.md` lists the documentation under user, operator, developer and product headings, with a reading order for newcomers; `README.md` has a "Start here" section that links to it.
+- **Limitations:** no page was moved, split or rewritten (planned: 66.2–66.4). No automated link check yet (planned: 66.5).
+- **Checks run:** a script confirmed that relative links and anchors in `docs/README.md` and `README.md` resolve. No code changed; Go tests not run.
+
 ## 2026-12-08 — Stable `make api-docs` output
 
 - **Fixed:** `TargetLost` is now declared in the `TargetState` const block (`operation.go`), not in `detached.go`. Swag collects enum values file by file in an unfixed order, so a type split across files could reorder between runs. `docs/api/swagger.{json,yaml}` now list `Lost` last. No behavior change.
@@ -341,7 +379,7 @@
 
 ## 2026-12-03 — ADR-076 to 080 and the provider contract accepted (Phase 37.4)
 
-- **Decided:** the owner accepted ADR-076 (naming), 077 (format), 078 (enforcement modes), 079 (secrets), 080 (offline agent) and the [provider contract](docs/architecture-provider-contract.md).
+- **Decided:** the owner accepted ADR-076 (naming), 077 (format), 078 (enforcement modes), 079 (secrets), 080 (offline agent) and the [provider contract](docs/developer/architecture-provider-contract.md).
 - **Changed (docs only):** status lines, ADR index rows, `file` example header.
 - **Still open:** the C2 exit check also needs the `file` example to be reviewable by someone outside the project; that review is not arranged.
 - **Not implemented:** stage D carries the work.

@@ -43,7 +43,7 @@ const (
 
 // Error is an error with an exit code, an optional explanation of the cause
 // and an optional next step. Printed, they are the three parts of the unified
-// format (docs/cli/spec/02-commands.md section 2.3):
+// format (docs/reference/cli-spec/02-commands.md section 2.3):
 //
 //	Error: what happened     (Err)
 //	Why:   the cause         (Why)

@@ -6,9 +6,9 @@
 
 ## Context
 
-Access Profiles already hold a `SecretReference{ID, Version}` (ADR-054), and the Secret Store already versions secrets: `POST /secrets/{id}/rotate` appends a new version, `machinarchy secret rotate` exists, and root-key rewrap exists. What is missing is the step between them. A profile pins one version, so after `secret rotate` the hosts keep using the old version until someone edits the profile by hand; nothing says which profiles still use an old version, the old version is never retired on purpose, and a failed rotation shows up only as `AuthenticationFailed` on a Host. `docs/SECURITY.md` and ROADMAP Phase 3 list "credential references and rotation" as not done.
+Access Profiles already hold a `SecretReference{ID, Version}` (ADR-054), and the Secret Store already versions secrets: `POST /secrets/{id}/rotate` appends a new version, `machinarchy secret rotate` exists, and root-key rewrap exists. What is missing is the step between them. A profile pins one version, so after `secret rotate` the hosts keep using the old version until someone edits the profile by hand; nothing says which profiles still use an old version, the old version is never retired on purpose, and a failed rotation shows up only as `AuthenticationFailed` on a Host. `docs/operator/threat-model.md` and ROADMAP Phase 3 list "credential references and rotation" as not done.
 
-Separately, the Host `Ready` reason names (`docs/runbook.md`, "Host condition reasons") are matched by scripts and dashboards, but the runbook says no stability promise exists.
+Separately, the Host `Ready` reason names (`docs/operator/runbook.md`, "Host condition reasons") are matched by scripts and dashboards, but the runbook says no stability promise exists.
 
 ## Decision
 
@@ -17,7 +17,7 @@ Separately, the Host `Ready` reason names (`docs/runbook.md`, "Host condition re
 3. **Verify before commit of intent.** The command ends by running `hosts check` on a bounded sample (default 1, `--check-all` for every host bound to the profile) and reports per-host results. A failing check does not roll the revision back (rollback is another `access rotate --version OLD`), but the command exits non-zero and says which hosts failed. The old version stays valid until retired, so rollback works.
 4. **Retiring old versions is explicit.** `machinarchy secret retire-version ID VERSION` (owner) is refused while any current profile revision, or any non-terminal Operation target snapshot, still pins that version. `access show` and `secret versions` list the profiles that pin each version. Nothing is retired automatically.
 5. **Audit.** One chained event per rotation (`access.credential_rotated`: profile id, old and new revision, secret id, old and new version; no values) and one per version retirement. Secret resolution audit from ADR-054 is unchanged.
-6. **Stability promise for Host reasons.** The reason names in `docs/runbook.md` are a public contract within a major version: names are added, never renamed or repurposed; a name is removed only after one release in which it is documented as deprecated. `message` text is not part of the contract. A test pins the set against `internal/hostaccess/reconciler.go` and `check` output so a rename fails CI, and the runbook and `docs/SECURITY.md` state the promise.
+6. **Stability promise for Host reasons.** The reason names in `docs/operator/runbook.md` are a public contract within a major version: names are added, never renamed or repurposed; a name is removed only after one release in which it is documented as deprecated. `message` text is not part of the contract. A test pins the set against `internal/hostaccess/reconciler.go` and `check` output so a rename fails CI, and the runbook and `docs/operator/threat-model.md` state the promise.
 7. **Out of scope.** Scheduled or automatic rotation, rotating the credential on the remote host itself, agent-host credentials (agents authenticate with their own enrolment), per-token rotation, and the 12.4 network policy work.
 
 ## Consequences

@@ -2,7 +2,7 @@
 
 **Status:** Accepted 2026-12-03 (owner, as amended; roadmap 36.3). Proposed in roadmap 36.2, amended 2026-12-03 after review: §2 signature, §3 SSH addressing, §4 privileged executor, ADR-030). See the implementation notes for what exists.
 **Date:** 2026-12-03
-**Decides:** `docs/product-vision.md` D2 (how items run on SSH hosts without a shell)
+**Decides:** `docs/product/product-vision.md` D2 (how items run on SSH hosts without a shell)
 **Amends:** ADR-028 (connector capabilities), ADR-030 (bounded Operations: argv no longer quoted for a shell), ADR-031 (agent as a capability adapter)
 **Background:** `docs/history/architecture-review-cm.md` Option B, §6.6, §8–§10; ADR-074
 
@@ -54,7 +54,7 @@ Configuration items such as root-owned files and packages need root. Neither tra
 - The task protocol marks each task privileged or not; a privileged task never falls back to running unprivileged, and an unprivileged one never goes to the socket.
 - A host without the service refuses privileged tasks with reason `privileged_executor_missing`. A host whose allow list lacks the task refuses with `task_not_allowed_on_host`.
 
-**4.3 What this protects.** Because the root service verifies with its own key file, whoever controls `machagent` or the SSH login account can submit tasks but cannot forge or replay them. The host's allow list is a local veto the controller cannot override: `exec.run` as root is off unless the host owner adds it. The remaining trust is in the controller's signing key, for the tasks that host allows. This is the trust model of agent-based tools such as Puppet and Salt, and `docs/SECURITY.md` must say so when it ships.
+**4.3 What this protects.** Because the root service verifies with its own key file, whoever controls `machagent` or the SSH login account can submit tasks but cannot forge or replay them. The host's allow list is a local veto the controller cannot override: `exec.run` as root is off unless the host owner adds it. The remaining trust is in the controller's signing key, for the tasks that host allows. This is the trust model of agent-based tools such as Puppet and Salt, and `docs/operator/threat-model.md` must say so when it ships.
 
 **4.4 Installing it, with or without the agent.**
 
@@ -63,7 +63,7 @@ Configuration items such as root-owned files and packages need root. Neither tra
 - **SSH hosts, from Machinarchy (the agentless path):** an owner-only `hosts prepare` Operation. It needs a login that already has `sudo` on the host, which the operator provides once, ideally as a separate Access Profile used only for this. It uploads the build and verifies its checksum (§2), then runs fixed `sudo` commands that install the files, unit, group and the allow list the request names. It always requires approval (ADR-066), it is audited with the allow list it wrote, and it can be re-run to change the list. After it, the normal profile needs no `sudo`.
 - **Upgrades:** a signed `executor.upgrade` task, which the root service runs only if its allow list permits it. It takes the new build over the socket, checks its SHA-256 against the value in the signed task, replaces the binary atomically and keeps the previous version for rollback. Otherwise the operator, `install.sh` or `hosts prepare` upgrades it.
 
-**4.5 Root login.** Logging in over SSH as root runs the uploaded executor as root, without the host-side key and allow list. It is allowed but documented as weaker. `docs/SECURITY.md` recommends the root executor service instead.
+**4.5 Root login.** Logging in over SSH as root runs the uploaded executor as root, without the host-side key and allow list. It is allowed but documented as weaker. `docs/operator/threat-model.md` recommends the root executor service instead.
 
 **4.6 Platforms.** systemd Linux amd64 and arm64, the platforms of §6. Hosts without systemd refuse privileged tasks; a `sudo`-based variant can be added later if needed.
 

@@ -2,7 +2,7 @@
 
 Frozen records of how the project got here. They are not updated and may
 describe code, commands and paths that no longer exist. For the system as it is,
-read [the architecture page](../architecture.md) and [the ADRs](../adr/README.md).
+read [the architecture page](../developer/architecture.md) and [the ADRs](../adr/README.md).
 
 - [`archive/`](archive/): the phase and implementation design documents.
 - [`architecture-review-cm.md`](architecture-review-cm.md): the review behind the

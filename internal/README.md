@@ -1,6 +1,6 @@
 # Code map
 
-Where things live under `internal/`. For how the processes fit together, see [the architecture notes](../docs/architecture.md); for what the words mean, [the glossary](../docs/glossary.md); for one request followed through the code, [the walkthroughs](../docs/flows/README.md). A new top-level folder needs a row here; `architecture_test.go` fails without it.
+Where things live under `internal/`. For how the processes fit together, see [the architecture notes](../docs/developer/architecture.md); for what the words mean, [the glossary](../docs/developer/glossary.md); for one request followed through the code, [the walkthroughs](../docs/developer/flows/README.md). A new top-level folder needs a row here; `architecture_test.go` fails without it.
 
 ## Core: rules and use cases
 

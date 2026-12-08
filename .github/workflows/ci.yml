@@ -31,7 +31,7 @@ env:
 jobs:
   # Pull requests that change only documents nothing builds or tests read skip
   # verify, security and images. Keep the list narrow: tests read README.md,
-  # docs/cli/*.md and docs/runbook.md, and the build embeds docs/api. A skipped
+  # docs/user/*.md and docs/operator/runbook.md, and the build embeds docs/api. A skipped
   # job still reports its check. Pushes always run everything.
   changes:
     name: Detect documentation-only changes
@@ -61,15 +61,39 @@ jobs:
             case "$file" in
               ChangeLogAI.md | CONTRIBUTING.md | AGENTS.md) ;;
               .github/*.md | .github/ISSUE_TEMPLATE/*) ;;
-              docs/adr/*.md | docs/architecture*.md | docs/history/*.md) ;;
-              docs/development/*.md | docs/examples/*.md) ;;
-              docs/operations.md | docs/product-vision.md) ;;
-              docs/ROADMAP.md | docs/SECURITY.md) ;;
+              docs/adr/*.md | docs/history/*.md) ;;
+              docs/developer/*.md | docs/product/*.md) ;;
+              docs/operator/README.md | docs/operator/threat-model.md) ;;
+              docs/operator/deploy.md | docs/operator/settings.md) ;;
+              docs/operator/agents.md | docs/operator/execution.md) ;;
+              docs/operator/observability.md | docs/operator/maintenance.md) ;;
               *) docs_only=false ;;
             esac
           done <<<"$files"
           printf '%s\n' "$files"
           echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+
+  # verify runs the link check with the other tests; a documentation-only
+  # pull request skips verify, so run the check (standard library only) here.
+  docs:
+    name: Documentation links
+    needs: changes
+    if: needs.changes.outputs.docs_only == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout machinarchy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Check Markdown links
+        run: go test ./docs/
 
   # A Release Please pull request changes only the version and changelog, so
   # verify, security and images skip it; they run when it is merged, before
