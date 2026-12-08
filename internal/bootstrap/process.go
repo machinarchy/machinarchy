@@ -11,7 +11,7 @@ import (
 
 	httpserver "github.com/machinarchy/machinarchy/internal/transport/http"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/telemetry"
 )
 
@@ -34,7 +34,7 @@ type workerLifecycle interface {
 }
 
 // RunAPI initializes and serves the standalone API process.
-func RunAPI(ctx context.Context, cfg config.Config) error {
+func RunAPI(ctx context.Context, cfg bootconfig.Config) error {
 	return runWithOpener(ctx, cfg, apiServiceName, Open, func(runtime *Runtime) (httpLifecycle, workerLifecycle, error) {
 		server, err := runtime.NewAPIServer(ctx, cfg)
 		return server, nil, err
@@ -43,7 +43,7 @@ func RunAPI(ctx context.Context, cfg config.Config) error {
 
 // RunControlManager initializes the standalone Control Manager and its
 // operations-only health server.
-func RunControlManager(ctx context.Context, cfg config.Config) error {
+func RunControlManager(ctx context.Context, cfg bootconfig.Config) error {
 	return runWithOpener(ctx, cfg, controlManagerServiceName, OpenControlManager, func(runtime *Runtime) (httpLifecycle, workerLifecycle, error) {
 		engine, err := runtime.NewControlManager()
 		if err != nil {
@@ -63,7 +63,7 @@ func RunControlManager(ctx context.Context, cfg config.Config) error {
 
 // RunMonolith composes the API and Control Manager over one Runtime. It does
 // not duplicate their service or worker construction.
-func RunMonolith(ctx context.Context, cfg config.Config) error {
+func RunMonolith(ctx context.Context, cfg bootconfig.Config) error {
 	return runWithOpener(ctx, cfg, monolithServiceName, Open, func(runtime *Runtime) (httpLifecycle, workerLifecycle, error) {
 		engine, err := runtime.NewControlManager()
 		if err != nil {
@@ -143,9 +143,9 @@ func (workers combinedWorkers) Start(ctx context.Context) error {
 
 type componentFactory func(*Runtime) (httpLifecycle, workerLifecycle, error)
 
-type runtimeOpener func(context.Context, config.Config) (*Runtime, error)
+type runtimeOpener func(context.Context, bootconfig.Config) (*Runtime, error)
 
-func runWithOpener(ctx context.Context, cfg config.Config, serviceName string, openRuntime runtimeOpener, factory componentFactory) (retErr error) {
+func runWithOpener(ctx context.Context, cfg bootconfig.Config, serviceName string, openRuntime runtimeOpener, factory componentFactory) (retErr error) {
 	if ctx == nil {
 		return errors.New("process context is required")
 	}
@@ -194,7 +194,7 @@ func runWithOpener(ctx context.Context, cfg config.Config, serviceName string, o
 	return runComponents(ctx, cfg.ListenAddr, server, worker, budget)
 }
 
-func initializeProcess(ctx context.Context, cfg config.Config, serviceName string) (func(context.Context) error, error) {
+func initializeProcess(ctx context.Context, cfg bootconfig.Config, serviceName string) (func(context.Context) error, error) {
 	if ctx == nil {
 		return nil, errors.New("process context is required")
 	}

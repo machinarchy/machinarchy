@@ -19,10 +19,10 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
 	"github.com/machinarchy/machinarchy/internal/cli/fsutil"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
@@ -110,7 +110,7 @@ func NewLoginCommand(factory *cli.Factory) *cobra.Command {
 type loginTarget struct {
 	name     string // empty until decided
 	url      string
-	server   config.Server
+	server   profile.Server
 	existing bool // already saved
 }
 
@@ -131,7 +131,7 @@ func runLogin(command *cobra.Command, f *cli.Factory, o loginOptions) error {
 	if err != nil {
 		return err
 	}
-	if err := config.CheckTransport(target.url, target.server.InsecureHTTP); err != nil {
+	if err := profile.CheckTransport(target.url, target.server.InsecureHTTP); err != nil {
 		return err
 	}
 
@@ -226,7 +226,7 @@ func showCompletionHint(command *cobra.Command, f *cli.Factory, interactive bool
 // chooseServer works out which server to sign in to: the argument (a saved name
 // or an address), the active server when there is no argument, or the answer
 // to a question.
-func chooseServer(p *ui.Prompter, store *config.Store, o loginOptions) (loginTarget, error) {
+func chooseServer(p *ui.Prompter, store *profile.Store, o loginOptions) (loginTarget, error) {
 	argument := strings.TrimSpace(o.serverArgument)
 
 	if argument == "" && store.ActiveName() != "" {
@@ -251,7 +251,7 @@ func chooseServer(p *ui.Prompter, store *config.Store, o loginOptions) (loginTar
 		return loginTarget{name: argument, url: saved.URL, server: applyFlags(saved, o), existing: true}, nil
 	}
 
-	address, err := config.NormalizeURL(argument)
+	address, err := profile.NormalizeURL(argument)
 	if err != nil {
 		return loginTarget{}, err
 	}
@@ -261,10 +261,10 @@ func chooseServer(p *ui.Prompter, store *config.Store, o loginOptions) (loginTar
 		}
 	}
 
-	return loginTarget{url: address, server: applyFlags(config.Server{URL: address}, o)}, nil
+	return loginTarget{url: address, server: applyFlags(profile.Server{URL: address}, o)}, nil
 }
 
-func applyFlags(server config.Server, o loginOptions) config.Server {
+func applyFlags(server profile.Server, o loginOptions) profile.Server {
 	if o.insecureHTTP {
 		server.InsecureHTTP = true
 	}
@@ -273,7 +273,7 @@ func applyFlags(server config.Server, o loginOptions) config.Server {
 }
 
 // chooseName decides what a new server is saved as.
-func chooseName(p *ui.Prompter, store *config.Store, target *loginTarget, o loginOptions) error {
+func chooseName(p *ui.Prompter, store *profile.Store, target *loginTarget, o loginOptions) error {
 	if target.existing {
 		if o.name != "" && o.name != target.name {
 			return clierr.Detailed(clierr.ExitUsage, fmt.Errorf("%s is already saved as %q", target.url, target.name), "",
@@ -285,7 +285,7 @@ func chooseName(p *ui.Prompter, store *config.Store, target *loginTarget, o logi
 
 	name := o.name
 	if name == "" {
-		name = config.DefaultServerName(target.url)
+		name = profile.DefaultServerName(target.url)
 		if answer, err := p.Line("Name for this server", name); err == nil {
 			name = answer
 		} else if !errors.Is(err, ui.ErrNoInput) {
@@ -371,7 +371,7 @@ func signInWithPassword(ctx context.Context, command *cobra.Command, f *cli.Fact
 	detail := "Role: not reported by this server."
 
 	// The session's expiry comes from the server, not from a guess.
-	authed, err := f.ClientFor(config.Target{Server: endpoint.URL, Token: result.Token, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile})
+	authed, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: result.Token, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile})
 	if err != nil {
 		return nil, "", err
 	}
@@ -507,11 +507,11 @@ func signInWithToken(ctx context.Context, command *cobra.Command, f *cli.Factory
 	if err != nil {
 		return cred.Credential{}, "", err
 	}
-	if err := config.ValidateToken(token); err != nil {
+	if err := profile.ValidateToken(token); err != nil {
 		return cred.Credential{}, "", err
 	}
 
-	client, err := f.ClientFor(config.Target{Server: endpoint.URL, Token: token, Kind: cred.KindToken, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile})
+	client, err := f.ClientFor(profile.Target{Server: endpoint.URL, Token: token, Kind: cred.KindToken, RequestTimeout: endpoint.Timeout, CAFile: endpoint.CAFile})
 	if err != nil {
 		return cred.Credential{}, "", err
 	}
@@ -556,12 +556,12 @@ func readToken(command *cobra.Command, p *ui.Prompter) (string, error) {
 		return strings.TrimSpace(token), nil
 	}
 
-	data, err := io.ReadAll(io.LimitReader(command.InOrStdin(), config.MaxTokenBytes+1))
+	data, err := io.ReadAll(io.LimitReader(command.InOrStdin(), profile.MaxTokenBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read the token from stdin: %w", err)
 	}
-	if len(data) > config.MaxTokenBytes {
-		return "", clierr.Usagef("the token on stdin exceeds %d bytes", config.MaxTokenBytes)
+	if len(data) > profile.MaxTokenBytes {
+		return "", clierr.Usagef("the token on stdin exceeds %d bytes", profile.MaxTokenBytes)
 	}
 	token := strings.TrimSpace(string(data))
 	if token == "" {
@@ -603,7 +603,7 @@ func saveLogin(f *cli.Factory, target loginTarget, o loginOptions, credentials [
 
 // copyCA copies a CA file to ca/NAME.pem next to the config file, 0600, and
 // returns the path relative to the config directory.
-func copyCA(store *config.Store, name, source string) (string, error) {
+func copyCA(store *profile.Store, name, source string) (string, error) {
 	data, err := os.ReadFile(source) // #nosec G304 -- the CA file the person chose with --ca-file
 	if err != nil {
 		return "", clierr.Detailed(clierr.ExitUsage, fmt.Errorf("read the CA file %q: %w", source, err), "", "Check the path.")
@@ -621,10 +621,10 @@ func copyCA(store *config.Store, name, source string) (string, error) {
 	return relative, nil
 }
 
-func requestTimeout(store *config.Store) time.Duration {
+func requestTimeout(store *profile.Store) time.Duration {
 	timeout, err := store.RequestTimeout()
 	if err != nil {
-		return config.DefaultRequestTimeout
+		return profile.DefaultRequestTimeout
 	}
 
 	return timeout
@@ -717,7 +717,7 @@ func acceptInvite(ctx context.Context, command *cobra.Command, f *cli.Factory, p
 		if username == "" {
 			return o, inputRequired("--username", "printf '%s\\n%s\\n' \"$TOKEN\" \"$PASSWORD\" | machinarchy login SERVER --invite --username alice")
 		}
-		reader := bufio.NewReader(io.LimitReader(command.InOrStdin(), config.MaxTokenBytes+maxPasswordInput+4))
+		reader := bufio.NewReader(io.LimitReader(command.InOrStdin(), profile.MaxTokenBytes+maxPasswordInput+4))
 		var err error
 		if token, err = readLine(reader); err != nil || token == "" {
 			return o, inputRequired("the invitation token on the first line of stdin", "printf '%s\\n%s\\n' \"$TOKEN\" \"$PASSWORD\" | machinarchy login SERVER --invite --username alice")

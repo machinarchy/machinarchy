@@ -12,10 +12,10 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
 	"github.com/machinarchy/machinarchy/internal/cli/msg"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 	"github.com/machinarchy/machinarchy/internal/cli/ui"
 )
@@ -94,7 +94,7 @@ func NewWhoamiCommand(f *cli.Factory) *cobra.Command {
 	}
 }
 
-func methodName(target config.Target) string {
+func methodName(target profile.Target) string {
 	switch {
 	case target.FromEnv:
 		return "API token from MACHINARCHY_TOKEN"
@@ -110,7 +110,7 @@ func methodName(target config.Target) string {
 // expiryOf returns when the credential stops working, as far as the server or
 // the saved credential says. A session's expiry is read from the server; a
 // token's is only known when the CLI created the token.
-func expiryOf(ctx context.Context, f *cli.Factory, target config.Target, auth api.AuthClient) *time.Time {
+func expiryOf(ctx context.Context, f *cli.Factory, target profile.Target, auth api.AuthClient) *time.Time {
 	if target.Kind == cred.KindSession && !target.FromEnv {
 		if sessions, err := auth.Sessions(ctx); err == nil {
 			for _, session := range sessions {
@@ -218,7 +218,7 @@ func runLogout(command *cobra.Command, f *cli.Factory, everywhere bool) error {
 
 	var session api.Client
 	if entry.Session != nil {
-		session, err = f.ClientFor(config.Target{Server: server.URL, Token: entry.Session.Secret, Kind: cred.KindSession,
+		session, err = f.ClientFor(profile.Target{Server: server.URL, Token: entry.Session.Secret, Kind: cred.KindSession,
 			RequestTimeout: requestTimeout(store), CAFile: store.CAPath(server.CAFile)})
 		if err != nil {
 			return err

@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/broker"
 	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq/rabbitmqtest"
-	"github.com/machinarchy/machinarchy/internal/config"
 )
 
 // tlsProxy listens with TLS (a certificate for 127.0.0.1 signed by a fresh CA)
@@ -117,7 +117,7 @@ func TestRabbitMQOverTLS(t *testing.T) {
 
 	serve := func(t *testing.T, caFile string) (broker.Broker, error) {
 		t.Helper()
-		b, err := newRabbitMQBroker(config.RabbitMQConfig{URL: secure.String(), CAFile: caFile})
+		b, err := newRabbitMQBroker(bootconfig.RabbitMQConfig{URL: secure.String(), CAFile: caFile})
 		if err != nil {
 			t.Fatal(err)
 		}

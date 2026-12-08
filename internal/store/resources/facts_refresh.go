@@ -8,7 +8,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ resource.FactsRefreshRepository = (*Store)(nil)
@@ -41,12 +41,12 @@ func (s *Store) ListHostsDueForFacts(ctx context.Context, cutoff time.Time, unbo
 		ORDER BY h.workspace_id, h.id LIMIT ?`),
 		string(resource.PresenceManaged), cutoff.UnixNano(), agentv1.CapabilitySystemFacts,
 		string(resource.OperationPendingApproval), string(resource.OperationQueued), string(resource.OperationRunning),
-		string(resource.OperationCancelRequested), sqlx.Time(cutoff),
+		string(resource.OperationCancelRequested), sqldialect.Time(cutoff),
 		after.WorkspaceID, after.WorkspaceID, string(after.ID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list Hosts due for facts: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list Hosts due for facts")
+	defer sqldialect.CloseRows(rows, s.logger, "list Hosts due for facts")
 	var due []resource.FactsDueHost
 	for rows.Next() {
 		var host resource.FactsDueHost

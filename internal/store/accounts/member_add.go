@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 const kindAdd = "add"
@@ -27,18 +27,18 @@ func (s *Store) AddMember(ctx context.Context, m domain.NewMember) (*domain.User
 	if err != nil {
 		return nil, fmt.Errorf("begin add member transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "add member")
+	defer sqldialect.Rollback(tx, s.logger, "add member")
 
 	userID, err := insertID(ctx, tx, s.bind(`INSERT INTO users (username, email, password_hash, created_at)
-		VALUES (?, NULLIF(?, ''), ?, ?)`), m.Username, m.Email, domain.LockedPasswordHash, sqlx.Time(now))
+		VALUES (?, NULLIF(?, ''), ?, ?)`), m.Username, m.Email, domain.LockedPasswordHash, sqldialect.Time(now))
 	if err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		if sqldialect.IsUniqueViolation(err) {
 			return nil, fmt.Errorf("%w: %w", domain.ErrUserAlreadyExists, err)
 		}
 		return nil, fmt.Errorf("insert user: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workspace_memberships (workspace_id, user_id, role, created_at)
-		VALUES (?, ?, ?, ?)`), m.WorkspaceID, userID, string(m.Role), sqlx.Time(now)); err != nil {
+		VALUES (?, ?, ?, ?)`), m.WorkspaceID, userID, string(m.Role), sqldialect.Time(now)); err != nil {
 		return nil, fmt.Errorf("insert workspace membership: %w", err)
 	}
 	if err := s.insertAddToken(ctx, tx, m.WorkspaceID, m.Username, m.Email, m.Role, m.CreatedBy, m.TokenHash, now, m.ExpiresAt); err != nil {
@@ -62,7 +62,7 @@ func (s *Store) insertAddToken(ctx context.Context, tx *sql.Tx, workspaceID int,
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO member_onboarding
 		(workspace_id, kind, token_hash, email, username, role, created_by, created_at, expires_at)
 		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?)`),
-		workspaceID, kindAdd, tokenHash, email, username, string(role), createdBy, sqlx.Time(now), sqlx.Time(expires.UTC())); err != nil {
+		workspaceID, kindAdd, tokenHash, email, username, string(role), createdBy, sqldialect.Time(now), sqldialect.Time(expires.UTC())); err != nil {
 		return fmt.Errorf("insert activation token: %w", err)
 	}
 	return nil
@@ -82,7 +82,7 @@ func (s *Store) ReissueMemberLink(ctx context.Context, workspaceID, userID, crea
 	if err != nil {
 		return fmt.Errorf("begin reissue link transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "reissue link")
+	defer sqldialect.Rollback(tx, s.logger, "reissue link")
 
 	var username, email, hash, role string
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT users.username, COALESCE(users.email, ''), users.password_hash, m.role
@@ -143,7 +143,7 @@ func (s *Store) activateAddedMember(ctx context.Context, tx *sql.Tx, workspaceID
 	if err != nil {
 		return nil, fmt.Errorf("set first password: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, domain.ErrInvitationInvalid); err != nil {
+	if err := sqldialect.RowsAffected(result, domain.ErrInvitationInvalid); err != nil {
 		return nil, err
 	}
 	auditCtx := domain.WithAuditActor(ctx, domain.AuditActor{UserID: userID, Username: addedUsername, Source: "onboarding"})

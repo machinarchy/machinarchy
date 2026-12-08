@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-08 — Clearer package names (Phase 64.2)
+
+- **Changed:** pure renames under `internal/`: `config` → `bootconfig`, `cli/config` → `cli/profile`, `store/sqlx` → `store/sqldialect`, `transport/grpcserver` → `transport/grpc`. Imports, code map, architecture test, `make fuzz` targets and current docs updated. No behaviour change.
+- **Unchanged:** history documents and ADR texts keep the old paths.
+- **Checks run:** `make build test` and `make lint` (0 issues) pass; `go vet` with `-tags systemd` for Linux reports nothing in the renamed packages. `make fuzz` and the real-agent compatibility test were not run.
+
 ## 2026-12-08 — Settings page: two settings with no effect
 
 - **Fixed:** `docs/operator/settings.md` now says `operations.workers` and `operations.timeoutSeconds` have no effect, and that `controlManager.workers` sets how many Operations a process runs at once.

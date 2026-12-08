@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
@@ -23,8 +23,8 @@ func TestControlManagerRunsTheScheduler(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	policy := domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour}
-	runtime, err := OpenControlManager(ctx, config.Config{
-		Database:         config.DatabaseConfig{Engine: config.SQLite, Path: filepath.Join(dir, "control.db"), ConnectTimeout: time.Second},
+	runtime, err := OpenControlManager(ctx, bootconfig.Config{
+		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "control.db"), ConnectTimeout: time.Second},
 		EncryptionSecret: "control-manager-test-secret-that-is-at-least-32-bytes", RunApproval: policy,
 	})
 	if err != nil {

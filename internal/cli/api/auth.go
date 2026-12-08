@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 // Endpoint is a server the CLI talks to before it has a credential: to check
@@ -37,7 +37,7 @@ type Endpoint struct {
 func (e Endpoint) httpClient() (*http.Client, error) {
 	timeout := e.Timeout
 	if timeout <= 0 {
-		timeout = config.DefaultRequestTimeout
+		timeout = profile.DefaultRequestTimeout
 	}
 
 	client := &http.Client{

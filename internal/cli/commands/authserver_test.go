@@ -19,8 +19,8 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/commands"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 const (
@@ -547,7 +547,7 @@ func runAuth(t *testing.T, o authRun, args ...string) authResult {
 func savedCredentials(t *testing.T, configFile, server string) cred.Entry {
 	t.Helper()
 
-	entry, err := cred.NewFile(config.CredentialsPath(configFile)).Get(server)
+	entry, err := cred.NewFile(profile.CredentialsPath(configFile)).Get(server)
 	if err != nil {
 		t.Fatalf("read saved credentials: %v", err)
 	}
@@ -563,7 +563,7 @@ func seed(t *testing.T, server string, entries ...cred.Credential) string {
 	if err := os.WriteFile(path, []byte(fmt.Sprintf("version: 2\nactive: lab\nservers:\n  lab:\n    url: %s\n", server)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	store := cred.NewFile(config.CredentialsPath(path))
+	store := cred.NewFile(profile.CredentialsPath(path))
 	for _, c := range entries {
 		if err := store.Put("lab", c); err != nil {
 			t.Fatal(err)

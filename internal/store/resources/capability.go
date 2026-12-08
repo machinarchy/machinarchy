@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ resource.CapabilityRepository = (*Store)(nil)
@@ -72,7 +72,7 @@ func (s *Store) DispatchCapabilityTarget(ctx context.Context, c resource.AgentCo
 	if err != nil {
 		return fmt.Errorf("begin capability dispatch: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "capability dispatch")
+	defer sqldialect.Rollback(tx, s.logger, "capability dispatch")
 	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
 		if err := s.verifyLeaseFence(ctx, tx, fence, c.WorkspaceID, c.OperationID); err != nil {
 			return err
@@ -113,7 +113,7 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID int, operatio
 	if err != nil {
 		return 0, fmt.Errorf("begin capability cancel: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "capability cancel")
+	defer sqldialect.Rollback(tx, s.logger, "capability cancel")
 	rows, err := tx.QueryContext(ctx, s.bind(`SELECT `+prefixed("c.", agentCommandColumns)+`
 		FROM operation_agent_commands c JOIN operation_targets t ON t.operation_id = c.operation_id AND t.host_id = c.host_id
 		WHERE c.operation_id = ? AND c.workspace_id = ? AND c.type = ? AND t.state = ?
@@ -126,12 +126,12 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID int, operatio
 	for rows.Next() {
 		c, err := scanAgentCommand(rows)
 		if err != nil {
-			sqlx.CloseRows(rows, s.logger, "capability cancel")
+			sqldialect.CloseRows(rows, s.logger, "capability cancel")
 			return 0, err
 		}
 		requests = append(requests, c)
 	}
-	sqlx.CloseRows(rows, s.logger, "capability cancel")
+	sqldialect.CloseRows(rows, s.logger, "capability cancel")
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
@@ -172,7 +172,7 @@ func (s *Store) listAgentCommands(ctx context.Context, query string, args ...any
 	if err != nil {
 		return nil, fmt.Errorf("list agent commands: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list agent commands")
+	defer sqldialect.CloseRows(rows, s.logger, "list agent commands")
 	var commands []resource.AgentCommand
 	for rows.Next() {
 		c, err := scanAgentCommand(rows)
@@ -279,7 +279,7 @@ func (s *Store) StoreAgentResult(ctx context.Context, c resource.AgentCommand, s
 	if err != nil {
 		return false, fmt.Errorf("begin agent result: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "agent result")
+	defer sqldialect.Rollback(tx, s.logger, "agent result")
 	current, err := s.lockBinding(ctx, tx, c)
 	if err != nil {
 		return false, err

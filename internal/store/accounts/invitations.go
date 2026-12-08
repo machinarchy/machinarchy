@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ domain.InvitationStore = (*Store)(nil)
@@ -31,8 +31,8 @@ func (s *Store) CreateInvitation(ctx context.Context, invitation domain.NewInvit
 	if err != nil {
 		return nil, fmt.Errorf("begin create invitation transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "create invitation")
-	if s.dialect == sqlx.PostgreSQL {
+	defer sqldialect.Rollback(tx, s.logger, "create invitation")
+	if s.dialect == sqldialect.PostgreSQL {
 		// The cap below must not be passed by two concurrent invitations.
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, invitationLockClass, invitation.WorkspaceID); err != nil {
 			return nil, fmt.Errorf("lock workspace invitations: %w", err)
@@ -53,7 +53,7 @@ func (s *Store) CreateInvitation(ctx context.Context, invitation domain.NewInvit
 			_ = rows.Close()
 			return nil, fmt.Errorf("scan invitation: %w", err)
 		}
-		expiry, err := sqlx.ParseTime(expires)
+		expiry, err := sqldialect.ParseTime(expires)
 		if err != nil || !expiry.After(now) || rowEmail == email {
 			drop = append(drop, id) // expired, unreadable, or replaced by this one
 			continue
@@ -80,7 +80,7 @@ func (s *Store) CreateInvitation(ctx context.Context, invitation domain.NewInvit
 		(workspace_id, kind, token_hash, email, role, created_by, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`),
 		invitation.WorkspaceID, kindInvite, invitation.TokenHash, email, string(invitation.Role), invitation.InvitedBy,
-		sqlx.Time(now), sqlx.Time(invitation.ExpiresAt.UTC()))
+		sqldialect.Time(now), sqldialect.Time(invitation.ExpiresAt.UTC()))
 	if err != nil {
 		return nil, fmt.Errorf("insert invitation: %w", err)
 	}
@@ -116,10 +116,10 @@ func (s *Store) ListInvitations(ctx context.Context, workspaceID int) ([]domain.
 			return nil, fmt.Errorf("scan invitation: %w", err)
 		}
 		inv.Role = domain.Role(role)
-		if inv.CreatedAt, err = sqlx.ParseTime(created); err != nil {
+		if inv.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
 			return nil, err
 		}
-		if inv.ExpiresAt, err = sqlx.ParseTime(expires); err != nil {
+		if inv.ExpiresAt, err = sqldialect.ParseTime(expires); err != nil {
 			return nil, err
 		}
 		if inv.ExpiresAt.After(now) {
@@ -138,7 +138,7 @@ func (s *Store) RevokeInvitation(ctx context.Context, workspaceID, id int) error
 	if err != nil {
 		return fmt.Errorf("begin revoke invitation transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "revoke invitation")
+	defer sqldialect.Rollback(tx, s.logger, "revoke invitation")
 	var email, role string
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT COALESCE(email, ''), role FROM member_onboarding
 		WHERE id = ? AND workspace_id = ? AND kind = ?`), id, workspaceID, kindInvite).Scan(&email, &role)
@@ -152,7 +152,7 @@ func (s *Store) RevokeInvitation(ctx context.Context, workspaceID, id int) error
 	if err != nil {
 		return fmt.Errorf("delete invitation: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, domain.ErrInvitationNotFound); err != nil {
+	if err := sqldialect.RowsAffected(result, domain.ErrInvitationNotFound); err != nil {
 		return err
 	}
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{
@@ -180,7 +180,7 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash, username, passw
 	if err != nil {
 		return nil, fmt.Errorf("begin accept invitation transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "accept invitation")
+	defer sqldialect.Rollback(tx, s.logger, "accept invitation")
 
 	var id, workspaceID int
 	var kind, email, role, expires, addedUsername string
@@ -192,7 +192,7 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash, username, passw
 	if err != nil {
 		return nil, fmt.Errorf("read invitation: %w", err)
 	}
-	expiry, err := sqlx.ParseTime(expires)
+	expiry, err := sqldialect.ParseTime(expires)
 	if err != nil || !expiry.After(now) {
 		return nil, domain.ErrInvitationInvalid
 	}
@@ -200,7 +200,7 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash, username, passw
 	if err != nil {
 		return nil, fmt.Errorf("consume invitation: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, domain.ErrInvitationInvalid); err != nil {
+	if err := sqldialect.RowsAffected(result, domain.ErrInvitationInvalid); err != nil {
 		return nil, err
 	}
 	if kind == kindAdd {
@@ -216,15 +216,15 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash, username, passw
 
 	created := now.UTC()
 	userID, err := insertID(ctx, tx, s.bind(`INSERT INTO users (username, email, password_hash, created_at)
-		VALUES (?, NULLIF(?, ''), ?, ?)`), username, email, passwordHash, sqlx.Time(created))
+		VALUES (?, NULLIF(?, ''), ?, ?)`), username, email, passwordHash, sqldialect.Time(created))
 	if err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		if sqldialect.IsUniqueViolation(err) {
 			return nil, fmt.Errorf("%w: %w", domain.ErrUserAlreadyExists, err)
 		}
 		return nil, fmt.Errorf("insert user: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workspace_memberships (workspace_id, user_id, role, created_at)
-		VALUES (?, ?, ?, ?)`), workspaceID, userID, role, sqlx.Time(created)); err != nil {
+		VALUES (?, ?, ?, ?)`), workspaceID, userID, role, sqldialect.Time(created)); err != nil {
 		return nil, fmt.Errorf("insert workspace membership: %w", err)
 	}
 	auditCtx := domain.WithAuditActor(ctx, domain.AuditActor{UserID: userID, Username: username, Source: "invitation"})

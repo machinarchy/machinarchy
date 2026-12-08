@@ -17,12 +17,12 @@ service (ManagedResourceService, auth, members, tokens, audit)
         │
 domain + domain/resource (Host, AccessProfile, Operation, selectors)
         │
-store: accounts · resources · management   ← dialect-neutral (store/sqlx)
+store: accounts · resources · management   ← dialect-neutral (store/sqldialect)
         │
 SQLite (single node)  or  PostgreSQL (shared)
 ```
 
-Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each broker engine) do not import each other: shared types live in `domain` and `domain/resource` (agents, enrolment tokens, signing keys and their store ports). The one exception is `transport/grpcserver`, the gRPC front of `agentgateway`. `internal/architecture_test.go` enforces this.
+Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each broker engine) do not import each other: shared types live in `domain` and `domain/resource` (agents, enrolment tokens, signing keys and their store ports). The one exception is `transport/grpc`, the gRPC front of `agentgateway`. `internal/architecture_test.go` enforces this.
 
 - **API** (`machinarchy-api`) serves `/api/v1` and health/metrics. It does no SSH work: commands are executed by the Control Manager's dispatchers.
 - **SSH tasks** (command runs, detached runs, `system.facts`) run through the pinned `machinarchy-agent` build as `exec --stdio`: `internal/hostaccess/executor` uploads, verifies and calls it with a signed request, and `internal/dispatch/ssh` decides outcomes (ADR-075). Command runs are SSH-only.
@@ -46,7 +46,7 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 - `managed_host_fact_history` keeps the changes of those facts, written in the same transaction, at most 100 entries per host; `MACHINARCHY_FACTS_HISTORY_RETENTION` prunes by age (`internal/factshistory`). It is not used by selectors.
 - `managed_host_inventories` and `managed_host_packages` keep the latest package inventory of an agent host from `system.packages` (ADR-070): one header and one row per package, replaced in one transaction, no history. `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` runs the same refresh controller as below for it; `operations.task_name` tells the two refreshes' earlier runs apart.
 - With `MACHINARCHY_FACTS_REFRESH_INTERVAL` set, the Control Manager submits `system.facts` capability Operations with no creator (a zero `ActorRef`) for agent Hosts with stale facts, and with `MACHINARCHY_FACTS_REFRESH_SSH` for SSH Hosts. The refresh is an engine controller with one key per workspace, stepped once a minute under that key's lease; earlier Operations are its only record of attempts: a capability Operation with no creator is taken to be a refresh of that capability.
-- `store/accounts` (users, memberships, API tokens, environments, audit chain), `store/resources` (managed resources, outbox, leases) and `store/management` (runtime configuration, Secret Store) each have one implementation for both dialects; `store/sqlx` holds the dialect, placeholder and error helpers. Timestamps are RFC 3339 text in both dialects.
+- `store/accounts` (users, memberships, API tokens, environments, audit chain), `store/resources` (managed resources, outbox, leases) and `store/management` (runtime configuration, Secret Store) each have one implementation for both dialects; `store/sqldialect` holds the dialect, placeholder and error helpers. Timestamps are RFC 3339 text in both dialects.
 - The audit trail is append-only (triggers) and hash-chained per workspace. Every sensitive change writes its event in the same transaction.
 - PostgreSQL uses the pgx driver, delivery claims with `SKIP LOCKED`, fenced per-resource leases and advisory locks for the audit chain and owner changes. SQLite is a single-manager profile with one connection.
 
@@ -64,7 +64,7 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 
 ## Known limitations
 
-- Agents reach the controller only through the agent gateway over gRPC ([ADR-059](../adr/ADR-059-agent-gateway-transport.md)). The gateway lives in `internal/agentgateway` (gRPC adapter in `internal/transport/grpcserver`, enrolment, leases; the Agent, enrolment token and signing key types are in `internal/domain/resource`) and is served from `internal/bootstrap/agentgrpc.go` on its own listener when configured. It delivers command rows through the `internal/delivery` port ([ADR-082](../adr/ADR-082-agent-delivery-port.md)): `delivery/database` (default; row claims, PostgreSQL `LISTEN/NOTIFY`, a 2 s poll) or `delivery/brokered`, which relays row IDs through `internal/broker` (`nats`, `rabbitmq`) when `MACHINARCHY_BROKER_ENGINE` names one. Rows are the source of truth with both, and only controller processes reach a broker. Kafka is not built. The agent itself lives in a separate repository.
+- Agents reach the controller only through the agent gateway over gRPC ([ADR-059](../adr/ADR-059-agent-gateway-transport.md)). The gateway lives in `internal/agentgateway` (gRPC adapter in `internal/transport/grpc`, enrolment, leases; the Agent, enrolment token and signing key types are in `internal/domain/resource`) and is served from `internal/bootstrap/agentgrpc.go` on its own listener when configured. It delivers command rows through the `internal/delivery` port ([ADR-082](../adr/ADR-082-agent-delivery-port.md)): `delivery/database` (default; row claims, PostgreSQL `LISTEN/NOTIFY`, a 2 s poll) or `delivery/brokered`, which relays row IDs through `internal/broker` (`nats`, `rabbitmq`) when `MACHINARCHY_BROKER_ENGINE` names one. Rows are the source of truth with both, and only controller processes reach a broker. Kafka is not built. The agent itself lives in a separate repository.
 - `RunSpec.Concurrency` bounds parallel targets per Operation (`internal/controlmanager/operation_controller.go`); targets are not otherwise scheduled across replicas.
 - Metrics cover HTTP, the database pool, the control manager (`internal/controlmanager/metrics.go`: reconciles, duration, outbox deliveries, queue depth), the dispatchers' slots per work class (`internal/dispatch/slots`) and execution (`internal/dispatch/core/metrics.go`: operations in progress, targets, durations, detached launches/polls).
 - One shared workspace; owners can list, re-role and remove members, but email invitations (`members invite`) and owner-added users (`members add`) are the ways in (ADR-060, one-time tokens, no temporary passwords).

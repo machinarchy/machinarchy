@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
@@ -185,7 +185,7 @@ func (c apiClient) mustJSON(method, path, token string, body any, want int, out 
 // stores, services, JWT and role middleware) on every available engine and
 // checks every documented route against every kind of principal.
 func TestRouteAuthorizationMatrix(t *testing.T) {
-	forEachEngine(t, func(t *testing.T, engine config.DatabaseEngine) {
+	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
 		c := newEngineServer(t, engine, "matrix", "matrix-admin-password")
 		runRouteAuthorizationMatrix(t, c)
 	})

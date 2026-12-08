@@ -22,7 +22,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/machinarchy/machinarchy/internal/auditanchor/job"
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
 	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/dispatch/probe"
@@ -100,17 +100,17 @@ type Runtime struct {
 // Open initializes the shared persistence infrastructure for the API and the
 // monolith. No process connects to NATS: the controller's internal events use
 // the database outbox (AUDIT A-04).
-func Open(ctx context.Context, cfg config.Config) (*Runtime, error) {
+func Open(ctx context.Context, cfg bootconfig.Config) (*Runtime, error) {
 	return open(ctx, cfg, "application")
 }
 
 // OpenControlManager initializes the database-backed control-loop
 // infrastructure.
-func OpenControlManager(ctx context.Context, cfg config.Config) (*Runtime, error) {
+func OpenControlManager(ctx context.Context, cfg bootconfig.Config) (*Runtime, error) {
 	return open(ctx, cfg, "control-manager")
 }
 
-func open(ctx context.Context, cfg config.Config, role string) (*Runtime, error) {
+func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, error) {
 	if ctx == nil {
 		return nil, errors.New("runtime context is required")
 	}
@@ -154,7 +154,7 @@ func open(ctx context.Context, cfg config.Config, role string) (*Runtime, error)
 	return runtime, nil
 }
 
-func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg config.Config, role string) (*Runtime, error) {
+func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg bootconfig.Config, role string) (*Runtime, error) {
 	if stores == nil || stores.Management == nil {
 		return nil, errors.New("configuration repositories are unavailable")
 	}
@@ -643,7 +643,7 @@ const defaultSSHConcurrency = 32
 // included when the API and a worker run together in one process.
 func (r *Runtime) NewAPIServer(
 	ctx context.Context,
-	cfg config.Config,
+	cfg bootconfig.Config,
 	additionalReadiness ...httpserver.ReadinessChecker,
 ) (*httpserver.Server, error) {
 	if ctx == nil {
@@ -825,7 +825,7 @@ func wrapCloseError(operation string, err error) error {
 // ensureOwner creates the configured bootstrap owner when the default workspace
 // has none. Without bootstrap credentials it only warns, because every
 // self-registered account starts as a read-only member.
-func (r *Runtime) ensureOwner(parent context.Context, cfg config.Config) error {
+func (r *Runtime) ensureOwner(parent context.Context, cfg bootconfig.Config) error {
 	if parent == nil {
 		return errors.New("owner bootstrap context is required")
 	}

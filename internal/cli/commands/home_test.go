@@ -15,8 +15,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/commands"
-	"github.com/machinarchy/machinarchy/internal/cli/config"
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 // homeHost is one host of a home fixture: the Ready reason decides its state.
@@ -300,7 +300,7 @@ func TestHomeJSONHasNoSecrets(t *testing.T) {
 	if strings.Contains(got.stdout, "sess") && strings.Contains(strings.ToLower(got.stdout), "secret") {
 		t.Errorf("document leaks a credential: %s", got.stdout)
 	}
-	saved, _ := os.ReadFile(config.CredentialsPath(path))
+	saved, _ := os.ReadFile(profile.CredentialsPath(path))
 	if strings.Contains(got.stdout, `"sess"`) || len(saved) == 0 {
 		t.Errorf("the saved secret must never be printed")
 	}

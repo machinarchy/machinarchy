@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/cli/config"
+	"github.com/machinarchy/machinarchy/internal/cli/profile"
 )
 
 func TestSubmitOperationIdempotencyHeader(t *testing.T) {
@@ -21,7 +21,7 @@ func TestSubmitOperationIdempotencyHeader(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":"o1","idempotencyKey":"deploy-1"}`))
 	}))
 	t.Cleanup(server.Close)
-	client, err := NewHTTPClient(config.Target{Server: server.URL, Token: "token"})
+	client, err := NewHTTPClient(profile.Target{Server: server.URL, Token: "token"})
 	if err != nil {
 		t.Fatal(err)
 	}

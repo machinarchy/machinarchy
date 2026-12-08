@@ -69,7 +69,7 @@ FUZZ_TARGETS := internal/domain:FuzzParseSelector internal/domain:FuzzGlobMatch 
 	internal/domain:FuzzSanitizeOutput internal/domain/resource:FuzzParseOperationCursor internal/domain/resource:FuzzParseTimetable \
 	internal/domain/resource:FuzzParseResourceID internal/domain/resource:FuzzParseConfigurationDocument pkg/netpolicy:FuzzParsePrefixes \
 	internal/cli/sanitize:FuzzClean internal/cli/sanitize:FuzzStream internal/cli/target:FuzzParse \
-	internal/cli/group:FuzzNormalise internal/cli/config:FuzzReadDocument internal/cli/api:FuzzNewError \
+	internal/cli/group:FuzzNormalise internal/cli/profile:FuzzReadDocument internal/cli/api:FuzzNewError \
 	internal/cli/api:FuzzDecodeResponse
 
 fuzz: ## Run each fuzz target for FUZZTIME (default 30s)

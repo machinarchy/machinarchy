@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ domain.TokenRejectionStore = (*Store)(nil)
@@ -30,7 +30,7 @@ func (s *Store) IdentifyRejectedAPIToken(ctx context.Context, tokenHash string) 
 	if err != nil {
 		return nil, fmt.Errorf("identify rejected API token: %w", err)
 	}
-	expiry, err := sqlx.ParseTime(expiresAt)
+	expiry, err := sqldialect.ParseTime(expiresAt)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (s *Store) RecordTokenRejection(ctx context.Context, rejected domain.Reject
 	if err != nil {
 		return fmt.Errorf("begin token rejection audit: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "record token rejection")
+	defer sqldialect.Rollback(tx, s.logger, "record token rejection")
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: rejected.WorkspaceID, Action: domain.AuditTokenRejected,
 		TargetType: targetType, TargetID: targetID, Outcome: domain.AuditOutcomeDenied, Details: details}); err != nil {
 		return err

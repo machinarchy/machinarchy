@@ -11,7 +11,7 @@ What was built for milestone M2 (servers and authentication), and where it diffe
 | `tokens`, `tokens create`, `tokens revoke` | `internal/cli/commands/tokens.go` |
 | hidden `config path`, `config show` | `internal/cli/commands/config.go` |
 | Credential store | `internal/cli/cred` (file backend), `internal/cli/fsutil` |
-| Servers (config v2) and credential resolution | `internal/cli/config/config.go`, `resolve.go` |
+| Servers (config v2) and credential resolution | `internal/cli/profile/config.go`, `resolve.go` |
 | Prompts | `internal/cli/ui/prompt.go` |
 | Anonymous endpoint, sign-in, CA trust, `/me`, `/sessions`, logout | `internal/cli/api/auth.go` |
 | Owner-only commands | `cli.AnnotationOwner`, `commands/registry.go` |

@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ domain.SessionStore = (*Store)(nil)
@@ -29,7 +29,7 @@ func (s *Store) CreateSession(ctx context.Context, session domain.Session) error
 	if err != nil {
 		return fmt.Errorf("begin create session: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "create session")
+	defer sqldialect.Rollback(tx, s.logger, "create session")
 	now := session.CreatedAt.UnixNano()
 	// Drop this user's sessions that ended long ago.
 	if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM user_sessions
@@ -46,7 +46,7 @@ func (s *Store) CreateSession(ctx context.Context, session domain.Session) error
 	// Bound active sessions: revoke the oldest past the limit. ("LIMIT -1"
 	// is SQLite's "no limit"; PostgreSQL spells it "LIMIT ALL".)
 	noLimit := "LIMIT -1"
-	if s.dialect == sqlx.PostgreSQL {
+	if s.dialect == sqldialect.PostgreSQL {
 		noLimit = "LIMIT ALL"
 	}
 	if _, err := tx.ExecContext(ctx, s.bind(`UPDATE user_sessions SET revoked_at_ns = ?, revoke_reason = ?
@@ -92,7 +92,7 @@ func (s *Store) ListSessions(ctx context.Context, userID int, now time.Time) ([]
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list sessions")
+	defer sqldialect.CloseRows(rows, s.logger, "list sessions")
 	sessions := []domain.Session{}
 	for rows.Next() {
 		session := domain.Session{UserID: userID}
@@ -115,7 +115,7 @@ func (s *Store) RevokeSession(ctx context.Context, sessionID string, userID int,
 	if err != nil {
 		return fmt.Errorf("begin revoke session: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "revoke session")
+	defer sqldialect.Rollback(tx, s.logger, "revoke session")
 	var workspaceID int
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id FROM user_sessions
 		WHERE id = ? AND user_id = ? AND revoked_at_ns = 0 AND expires_at_ns > ?`), sessionID, userID, now.UnixNano()).Scan(&workspaceID)
@@ -130,7 +130,7 @@ func (s *Store) RevokeSession(ctx context.Context, sessionID string, userID int,
 	if err != nil {
 		return fmt.Errorf("revoke session: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, domain.ErrSessionNotFound); err != nil {
+	if err := sqldialect.RowsAffected(result, domain.ErrSessionNotFound); err != nil {
 		return err
 	}
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: domain.AuditSessionRevoked,
@@ -150,7 +150,7 @@ func (s *Store) RevokeUserSessions(ctx context.Context, userID int, reason strin
 	if err != nil {
 		return 0, fmt.Errorf("begin revoke sessions: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "revoke sessions")
+	defer sqldialect.Rollback(tx, s.logger, "revoke sessions")
 	revoked, workspaceID, err := s.revokeAll(ctx, tx, userID, reason, now)
 	if err != nil {
 		return 0, err
@@ -177,13 +177,13 @@ func (s *Store) ChangePassword(ctx context.Context, userID int, passwordHash str
 	if err != nil {
 		return 0, fmt.Errorf("begin password change: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "password change")
+	defer sqldialect.Rollback(tx, s.logger, "password change")
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expires = NULL WHERE id = ?`),
 		passwordHash, userID)
 	if err != nil {
 		return 0, fmt.Errorf("update password: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, domain.ErrUserNotFound); err != nil {
+	if err := sqldialect.RowsAffected(result, domain.ErrUserNotFound); err != nil {
 		return 0, err
 	}
 	revoked, _, err := s.revokeAll(ctx, tx, userID, domain.SessionRevokedPasswordChanged, now)

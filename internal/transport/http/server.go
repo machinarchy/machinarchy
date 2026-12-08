@@ -21,8 +21,8 @@ import (
 	"github.com/labstack/echo/v4"
 	echomw "github.com/labstack/echo/v4/middleware"
 	"github.com/machinarchy/machinarchy/docs"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/buildinfo"
-	"github.com/machinarchy/machinarchy/internal/config"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/service"
 	custommw "github.com/machinarchy/machinarchy/internal/transport/http/middleware"
@@ -77,7 +77,7 @@ type Server struct {
 
 // NewServer builds the HTTP adapter from domain ports and operational health checks.
 func NewServer(
-	cfg config.Config,
+	cfg bootconfig.Config,
 	authService domain.AuthService,
 	repositories v1.Repositories,
 	database DatabaseReadiness,
@@ -117,7 +117,7 @@ func NewServer(
 	e.Use(echomw.Recover())
 	e.Use(echomw.RequestID())
 	e.Use(custommw.Logging())
-	e.Use(custommw.SecurityHeaders(cfg.Environment == config.Production))
+	e.Use(custommw.SecurityHeaders(cfg.Environment == bootconfig.Production))
 	e.Use(custommw.CORS(origins))
 
 	registry := prometheus.NewRegistry()
@@ -141,7 +141,7 @@ func NewServer(
 
 	api := e.Group("/api", limiter.Middleware(), requestDeadline(httpCfg.RequestTimeout))
 	v1.RegisterRoutes(api, repositories, authService,
-		cfg.Environment == config.Production, cfg.SignupEnabled, tokenService, memberService, auditService)
+		cfg.Environment == bootconfig.Production, cfg.SignupEnabled, tokenService, memberService, auditService)
 
 	s.httpServer = &http.Server{
 		Addr:              "",
@@ -501,14 +501,14 @@ func registerHTTPMetrics(registry *prometheus.Registry, databaseStats func() sql
 
 // allowedOrigins returns the configured CORS origins; outside production an
 // empty list means the web console's dev server.
-func allowedOrigins(environment config.Environment, configured []string) ([]string, error) {
+func allowedOrigins(environment bootconfig.Environment, configured []string) ([]string, error) {
 	if len(configured) > 0 {
 		return configured, nil
 	}
-	if environment == config.Production {
+	if environment == bootconfig.Production {
 		return nil, errors.New("MACHINARCHY_CORS_ALLOWED_ORIGINS is required in production")
 	}
-	return config.DevelopmentCORSOrigins, nil
+	return bootconfig.DevelopmentCORSOrigins, nil
 }
 
 // ClientIPExtractor returns how the client address is found (AUDIT S-10).

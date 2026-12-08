@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
@@ -22,13 +22,13 @@ func TestAuthzDenialsAreAuditedEndToEnd(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	cfg := config.Config{
-		ListenAddr: "127.0.0.1:0", Environment: config.Development, SignupEnabled: true,
+	cfg := bootconfig.Config{
+		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true,
 		OperatorToken:    "denial-operator-token-0123456789abcdef",
 		EncryptionSecret: "denial-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
-		Database:         config.DatabaseConfig{Engine: config.SQLite, Path: filepath.Join(dir, "d.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   config.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "denial-admin-password"},
+		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "d.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
+		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "denial-admin-password"},
 	}
 	runtime, err := Open(ctx, cfg)
 	if err != nil {

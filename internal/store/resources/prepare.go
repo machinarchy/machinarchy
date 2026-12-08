@@ -6,7 +6,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // AuditExecutorPrepare implements resource.ExecutorPrepareAuditor.
@@ -15,7 +15,7 @@ func (s *Store) AuditExecutorPrepare(ctx context.Context, workspaceID int, hostI
 	if err != nil {
 		return fmt.Errorf("begin executor prepare audit: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "executor prepare audit")
+	defer sqldialect.Rollback(tx, s.logger, "executor prepare audit")
 	if err := s.audit(ctx, tx, workspaceID, domain.AuditExecutorPrepare, domain.AuditTargetResourceHost, string(hostID), details); err != nil {
 		return err
 	}

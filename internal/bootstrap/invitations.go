@@ -3,7 +3,7 @@ package bootstrap
 import (
 	"fmt"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/mailer"
 	"github.com/machinarchy/machinarchy/internal/service"
@@ -13,7 +13,7 @@ import (
 // newInvitationService wires email invitations. Without MACHINARCHY_SMTP_HOST
 // the service still exists (listing, revoking, accepting), and inviting
 // answers "email delivery is not configured".
-func newInvitationService(stores *store.Stores, cfg config.Config) (domain.InvitationService, error) {
+func newInvitationService(stores *store.Stores, cfg bootconfig.Config) (domain.InvitationService, error) {
 	var sender domain.Mailer
 	if cfg.Mail.Enabled() {
 		smtp, err := mailer.NewSMTP(cfg.Mail)

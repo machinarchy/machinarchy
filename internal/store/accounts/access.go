@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // ---- workspace roles and API tokens ----------------------------------------
@@ -44,7 +44,7 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 		FROM api_tokens AS t
 		JOIN users AS u ON u.id = t.user_id
 		JOIN workspace_memberships AS m ON m.user_id = t.user_id AND m.workspace_id = t.workspace_id
-		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ?`), tokenHash, sqlx.Time(time.Now())).
+		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ?`), tokenHash, sqldialect.Time(time.Now())).
 		Scan(&principal.APITokenID, &principal.UserID, &principal.WorkspaceID, &tokenRole, &principal.Username, &memberRole)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrAPITokenNotFound
@@ -69,7 +69,7 @@ func (s *Store) ListAPITokens(ctx context.Context, userID, workspaceID int) ([]d
 	if err != nil {
 		return nil, fmt.Errorf("list API tokens: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list API tokens")
+	defer sqldialect.CloseRows(rows, s.logger, "list API tokens")
 	tokens := make([]domain.APIToken, 0)
 	for rows.Next() {
 		var token domain.APIToken
@@ -79,15 +79,15 @@ func (s *Store) ListAPITokens(ctx context.Context, userID, workspaceID int) ([]d
 			return nil, fmt.Errorf("scan API token: %w", err)
 		}
 		token.Role = domain.Role(role)
-		if token.CreatedAt, err = sqlx.ParseTime(createdAt); err != nil {
+		if token.CreatedAt, err = sqldialect.ParseTime(createdAt); err != nil {
 			return nil, err
 		}
-		expiry, err := sqlx.ParseTime(expiresAt)
+		expiry, err := sqldialect.ParseTime(expiresAt)
 		if err != nil {
 			return nil, err
 		}
 		token.ExpiresAt = &expiry
-		if token.RevokedAt, err = sqlx.ParseNullTime(revokedAt); err != nil {
+		if token.RevokedAt, err = sqldialect.ParseNullTime(revokedAt); err != nil {
 			return nil, err
 		}
 		tokens = append(tokens, token)
@@ -112,12 +112,12 @@ func (s *Store) CreateAPIToken(ctx context.Context, token *domain.APIToken) erro
 	if err != nil {
 		return fmt.Errorf("begin create API token transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "create API token")
+	defer sqldialect.Rollback(tx, s.logger, "create API token")
 	id, err := insertID(ctx, tx, s.bind(`INSERT INTO api_tokens (user_id, workspace_id, name, role, token_hash, created_at, expires_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?)`), token.UserID, token.WorkspaceID, token.Name, string(token.Role), token.TokenHash,
-		sqlx.Time(token.CreatedAt), sqlx.Time(*token.ExpiresAt))
+		sqldialect.Time(token.CreatedAt), sqldialect.Time(*token.ExpiresAt))
 	if err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		if sqldialect.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", domain.ErrAPITokenAlreadyExists, err)
 		}
 		return fmt.Errorf("insert API token: %w", err)
@@ -146,7 +146,7 @@ func (s *Store) RevokeAPIToken(ctx context.Context, id, userID, workspaceID int)
 	if err != nil {
 		return fmt.Errorf("begin revoke API token transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "revoke API token")
+	defer sqldialect.Rollback(tx, s.logger, "revoke API token")
 	var name string
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT name FROM api_tokens
 		WHERE id = ? AND user_id = ? AND workspace_id = ? AND revoked_at IS NULL`), id, userID, workspaceID).Scan(&name)
@@ -157,11 +157,11 @@ func (s *Store) RevokeAPIToken(ctx context.Context, id, userID, workspaceID int)
 		return fmt.Errorf("read API token before revoke: %w", err)
 	}
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE api_tokens SET revoked_at = ?
-		WHERE id = ? AND user_id = ? AND workspace_id = ? AND revoked_at IS NULL`), sqlx.Time(time.Now()), id, userID, workspaceID)
+		WHERE id = ? AND user_id = ? AND workspace_id = ? AND revoked_at IS NULL`), sqldialect.Time(time.Now()), id, userID, workspaceID)
 	if err != nil {
 		return fmt.Errorf("revoke API token: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, domain.ErrAPITokenNotFound); err != nil {
+	if err := sqldialect.RowsAffected(result, domain.ErrAPITokenNotFound); err != nil {
 		return err
 	}
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{
@@ -187,9 +187,9 @@ func (s *Store) CreateEnvironment(ctx context.Context, environment *domain.Envir
 	}
 	now := time.Now().UTC()
 	id, err := insertID(ctx, s.db, s.bind(`INSERT INTO environments (workspace_id, name, description, protected, created_at) VALUES (?, ?, ?, ?, ?)`),
-		environment.WorkspaceID, environment.Name, environment.Description, environment.Protected, sqlx.Time(now))
+		environment.WorkspaceID, environment.Name, environment.Description, environment.Protected, sqldialect.Time(now))
 	if err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		if sqldialect.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", domain.ErrEnvironmentAlreadyExists, err)
 		}
 		return fmt.Errorf("insert environment: %w", err)
@@ -205,7 +205,7 @@ func scanEnvironment(row interface{ Scan(...any) error }) (*domain.Environment, 
 		return nil, err
 	}
 	var err error
-	if environment.CreatedAt, err = sqlx.ParseTime(createdAt); err != nil {
+	if environment.CreatedAt, err = sqldialect.ParseTime(createdAt); err != nil {
 		return nil, err
 	}
 	return environment, nil
@@ -237,7 +237,7 @@ func (s *Store) ListEnvironments(ctx context.Context, workspaceID int) ([]*domai
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list environments")
+	defer sqldialect.CloseRows(rows, s.logger, "list environments")
 	environments := make([]*domain.Environment, 0)
 	for rows.Next() {
 		environment, err := scanEnvironment(rows)
@@ -262,7 +262,7 @@ func (s *Store) UpdateEnvironment(ctx context.Context, environment *domain.Envir
 	if err != nil {
 		return fmt.Errorf("begin update environment transaction: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "update environment")
+	defer sqldialect.Rollback(tx, s.logger, "update environment")
 	var current string
 	var wasProtected bool
 	if err := tx.QueryRowContext(ctx, s.bind(`SELECT name, protected FROM environments WHERE id = ? AND workspace_id = ?`),
@@ -277,12 +277,12 @@ func (s *Store) UpdateEnvironment(ctx context.Context, environment *domain.Envir
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE environments SET name = ?, description = ?, protected = ? WHERE id = ? AND workspace_id = ?`),
 		environment.Name, environment.Description, environment.Protected, environment.ID, environment.WorkspaceID)
 	if err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		if sqldialect.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", domain.ErrEnvironmentAlreadyExists, err)
 		}
 		return fmt.Errorf("update environment %d: %w", environment.ID, err)
 	}
-	if err := sqlx.RowsAffected(result, domain.ErrEnvironmentNotFound); err != nil {
+	if err := sqldialect.RowsAffected(result, domain.ErrEnvironmentNotFound); err != nil {
 		return err
 	}
 	if wasProtected != environment.Protected {
@@ -325,7 +325,7 @@ func (s *Store) DeleteEnvironment(ctx context.Context, workspaceID, id int) erro
 	if err != nil {
 		return fmt.Errorf("delete environment %d: %w", id, err)
 	}
-	return sqlx.RowsAffected(result, domain.ErrEnvironmentNotFound)
+	return sqldialect.RowsAffected(result, domain.ErrEnvironmentNotFound)
 }
 
 // ---- audit trail -------------------------------------------------------------
@@ -360,7 +360,7 @@ func (s *Store) appendAudit(ctx context.Context, tx *sql.Tx, event domain.AuditE
 		return err
 	}
 	event.Details = details
-	if s.dialect == sqlx.PostgreSQL {
+	if s.dialect == sqldialect.PostgreSQL {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, auditLockClass, event.WorkspaceID); err != nil {
 			return fmt.Errorf("lock audit chain: %w", err)
 		}
@@ -383,7 +383,7 @@ func (s *Store) appendAudit(ctx context.Context, tx *sql.Tx, event domain.AuditE
 	} else if err != nil {
 		return fmt.Errorf("read audit chain head: %w", err)
 	}
-	occurredAt := sqlx.Time(time.Now())
+	occurredAt := sqldialect.Time(time.Now())
 	hash := domain.ComputeAuditHash(prev, occurredAt, event)
 	encoded, err := json.Marshal(event.Details)
 	if err != nil {
@@ -443,7 +443,7 @@ func (s *Store) ListAuditEvents(ctx context.Context, workspaceID int, filter dom
 	if err != nil {
 		return nil, fmt.Errorf("list audit events: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list audit events")
+	defer sqldialect.CloseRows(rows, s.logger, "list audit events")
 	events := make([]domain.AuditEvent, 0, filter.Limit)
 	for rows.Next() {
 		stored, err := scanAuditEvent(rows)
@@ -487,7 +487,7 @@ func (s *Store) verifyPage(ctx context.Context, q rowQuerier, workspaceID int, a
 	if err != nil {
 		return false, fmt.Errorf("read audit events for verification: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "verify audit chain")
+	defer sqldialect.CloseRows(rows, s.logger, "verify audit chain")
 	count := 0
 	for rows.Next() {
 		stored, err := scanAuditEvent(rows)

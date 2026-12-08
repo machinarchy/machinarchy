@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/cli/anchorcheck"
-	"github.com/machinarchy/machinarchy/internal/config"
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
@@ -26,14 +26,14 @@ func TestAuditAnchorEndToEnd(t *testing.T) {
 	anchorFile := filepath.Join(dir, "anchors.jsonl")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	cfg := config.Config{
-		ListenAddr: "127.0.0.1:0", Environment: config.Development, SignupEnabled: true,
+	cfg := bootconfig.Config{
+		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true,
 		OperatorToken:    "anchor-operator-token-0123456789abcdef",
 		EncryptionSecret: "anchor-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
-		Database:         config.DatabaseConfig{Engine: config.SQLite, Path: filepath.Join(dir, "a.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   config.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "anchor-admin-password"},
-		AuditAnchor:      config.AuditAnchorConfig{Sink: config.AuditAnchorFile, File: anchorFile, Interval: time.Minute, Required: true},
+		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "a.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
+		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "anchor-admin-password"},
+		AuditAnchor:      bootconfig.AuditAnchorConfig{Sink: bootconfig.AuditAnchorFile, File: anchorFile, Interval: time.Minute, Required: true},
 	}
 	runtime, err := Open(ctx, cfg)
 	if err != nil {

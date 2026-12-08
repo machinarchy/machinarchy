@@ -13,7 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // scheduleLockClass namespaces the advisory lock for creating schedules ("SC").
@@ -33,10 +33,10 @@ func (s *Store) CreateSchedule(ctx context.Context, schedule *resource.Schedule)
 	if err != nil {
 		return fmt.Errorf("begin schedule creation: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "schedule creation")
+	defer sqldialect.Rollback(tx, s.logger, "schedule creation")
 	// The count and the insert must not interleave with another creation.
 	// SQLite has one connection, which serializes writers by itself.
-	if s.dialect == sqlx.PostgreSQL {
+	if s.dialect == sqldialect.PostgreSQL {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1, $2)`, scheduleLockClass, schedule.WorkspaceID); err != nil {
 			return fmt.Errorf("lock schedules: %w", err)
 		}
@@ -52,8 +52,8 @@ func (s *Store) CreateSchedule(ctx context.Context, schedule *resource.Schedule)
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO schedules(`+scheduleColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
 		string(schedule.ID), schedule.WorkspaceID, schedule.Name, sealed, s.dialect.Bool(schedule.Enabled), schedule.RunsAs.UserID,
 		schedule.RunsAs.APITokenID, nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision,
-		sqlx.Time(schedule.CreatedAt), sqlx.Time(schedule.UpdatedAt), schedule.CreatedBy, ""); err != nil {
-		if sqlx.IsUniqueViolation(err) {
+		sqldialect.Time(schedule.CreatedAt), sqldialect.Time(schedule.UpdatedAt), schedule.CreatedBy, ""); err != nil {
+		if sqldialect.IsUniqueViolation(err) {
 			return resource.ErrAlreadyExists
 		}
 		return fmt.Errorf("insert schedule: %w", err)
@@ -92,7 +92,7 @@ func (s *Store) querySchedules(ctx context.Context, where string, args ...any) (
 	if err != nil {
 		return nil, fmt.Errorf("query schedules: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "query schedules")
+	defer sqldialect.CloseRows(rows, s.logger, "query schedules")
 	schedules := []resource.Schedule{}
 	for rows.Next() {
 		var item resource.Schedule
@@ -114,14 +114,14 @@ func (s *Store) querySchedules(ctx context.Context, where string, args ...any) (
 				return nil, err
 			}
 		}
-		if item.CreatedAt, err = sqlx.ParseTime(created); err != nil {
+		if item.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
 			return nil, err
 		}
-		if item.UpdatedAt, err = sqlx.ParseTime(updated); err != nil {
+		if item.UpdatedAt, err = sqldialect.ParseTime(updated); err != nil {
 			return nil, err
 		}
 		if next.Valid {
-			at, err := sqlx.ParseTime(next.String)
+			at, err := sqldialect.ParseTime(next.String)
 			if err != nil {
 				return nil, err
 			}
@@ -154,7 +154,7 @@ func (s *Store) UpdateSchedule(ctx context.Context, schedule *resource.Schedule,
 	if err != nil {
 		return fmt.Errorf("begin schedule update: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "schedule update")
+	defer sqldialect.Rollback(tx, s.logger, "schedule update")
 	keepNext := 0
 	if change == resource.ScheduleRedefined {
 		keepNext = 1
@@ -163,12 +163,12 @@ func (s *Store) UpdateSchedule(ctx context.Context, schedule *resource.Schedule,
 		next_fire_at=CASE WHEN ?=1 THEN next_fire_at ELSE ? END,suspended_reason=?,revision=?,updated_at=?
 		WHERE workspace_id=? AND id=? AND revision=?`),
 		sealed, s.dialect.Bool(schedule.Enabled), schedule.RunsAs.UserID, schedule.RunsAs.APITokenID,
-		keepNext, nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision, sqlx.Time(schedule.UpdatedAt),
+		keepNext, nullableTimeText(schedule.Status.NextFireAt), schedule.Status.SuspendedReason, schedule.Revision, sqldialect.Time(schedule.UpdatedAt),
 		schedule.WorkspaceID, string(schedule.ID), expected)
 	if err != nil {
 		return fmt.Errorf("update schedule: %w", err)
 	}
-	if err := sqlx.RowsAffected(result, resource.ErrConflict); err != nil {
+	if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 		return err
 	}
 	if err := s.auditSchedule(ctx, tx, action, schedule); err != nil {
@@ -185,7 +185,7 @@ func (s *Store) DeleteSchedule(ctx context.Context, workspaceID int, id resource
 	if err != nil {
 		return fmt.Errorf("begin schedule deletion: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "schedule deletion")
+	defer sqldialect.Rollback(tx, s.logger, "schedule deletion")
 	var name string
 	err = tx.QueryRowContext(ctx, s.bind(`DELETE FROM schedules WHERE workspace_id=? AND id=? AND revision=? RETURNING name`),
 		workspaceID, string(id), expected).Scan(&name)

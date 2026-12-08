@@ -21,7 +21,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
@@ -30,7 +30,7 @@ const sendTimeout = 30 * time.Second
 // SMTP delivers invitation emails. TLS is required unless the configuration
 // explicitly allows an unencrypted loopback server.
 type SMTP struct {
-	cfg  config.MailConfig
+	cfg  bootconfig.MailConfig
 	from string
 	now  func() time.Time
 }
@@ -39,7 +39,7 @@ var _ domain.Mailer = (*SMTP)(nil)
 
 // NewSMTP validates cfg and returns a mailer. It fails for a configuration
 // without a host.
-func NewSMTP(cfg config.MailConfig) (*SMTP, error) {
+func NewSMTP(cfg bootconfig.MailConfig) (*SMTP, error) {
 	if !cfg.Enabled() {
 		return nil, domain.ErrMailNotConfigured
 	}

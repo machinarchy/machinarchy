@@ -33,7 +33,7 @@ var adapters = []string{
 // allowedAdapterImports lists the reviewed exceptions, by exact package pair.
 var allowedAdapterImports = map[[2]string]bool{
 	// The gRPC service is the network front of the agent gateway (ADR-059).
-	{"transport/grpcserver", "agentgateway"}: true,
+	{"transport/grpc", "agentgateway"}: true,
 }
 
 // adapterOf returns the adapter a package under internal/ belongs to, or "".
@@ -61,8 +61,8 @@ func TestForbiddenImport(t *testing.T) {
 		{"transport/http/v1/agents", "agentgateway", true},
 		{"broker/nats", "broker/rabbitmq", true},
 		{"hostaccess/executor", "store", true},
-		{"transport/grpcserver", "agentgateway", false},
-		{"store/agents", "store/sqlx", false},
+		{"transport/grpc", "agentgateway", false},
+		{"store/agents", "store/sqldialect", false},
 		{"agentgateway", "broker", false},
 		{"hostaccess", "domain/resource", false},
 		{"bootstrap", "agentgateway", false},
@@ -124,7 +124,7 @@ func controllerMayImport(to string) bool {
 }
 
 func TestControllersImportNoAdapterOrTransport(t *testing.T) {
-	for _, to := range []string{"dispatch", "dispatch/ssh", "dispatch/probe", "hostaccess", "agentgateway", "transport/grpcserver", "broker/nats"} {
+	for _, to := range []string{"dispatch", "dispatch/ssh", "dispatch/probe", "hostaccess", "agentgateway", "transport/grpc", "broker/nats"} {
 		if controllerMayImport(to) {
 			t.Errorf("controllers must not import internal/%s", to)
 		}

@@ -9,8 +9,8 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/bootstrap"
-	"github.com/machinarchy/machinarchy/internal/config"
 	"github.com/machinarchy/machinarchy/internal/healthcheck"
 )
 
@@ -34,7 +34,7 @@ func main() {
 }
 
 func run() error {
-	cfg, err := config.LoadCommandLine(os.Args[1:])
+	cfg, err := bootconfig.LoadCommandLine(os.Args[1:])
 	if err != nil {
 		return fmt.Errorf("load configuration: %w", err)
 	}

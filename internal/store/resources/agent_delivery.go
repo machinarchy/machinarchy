@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 var _ resource.AgentDeliveryRepository = (*Store)(nil)
@@ -58,7 +58,7 @@ func after(now, earlier time.Time) time.Time {
 // notifyAgentQueued wakes other replicas when tx commits. SQLite has one
 // control manager, which agentQueued reaches.
 func (s *Store) notifyAgentQueued(ctx context.Context, tx *sql.Tx, agentID string) error {
-	if s.dialect != sqlx.PostgreSQL {
+	if s.dialect != sqldialect.PostgreSQL {
 		return nil
 	}
 	if _, err := tx.ExecContext(ctx, `SELECT pg_notify($1, $2)`, AgentCommandChannel, agentID); err != nil {
@@ -86,7 +86,7 @@ func (s *Store) AddResultAck(ctx context.Context, c resource.AgentCommand) error
 	if err != nil {
 		return fmt.Errorf("begin result acknowledgement: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "result acknowledgement")
+	defer sqldialect.Rollback(tx, s.logger, "result acknowledgement")
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO agent_result_acks (`+agentAckColumns+`)
 		VALUES (?, ?, ?, ?, 0, ?, ?, ?, 0, 0)`), c.CommandID, c.AgentID, c.AgentOperationID, string(resource.AgentCommandPending),
 		c.CreatedAt.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano()); err != nil {
@@ -207,7 +207,7 @@ func (s *Store) AgentsWithQueuedCommands(ctx context.Context, agentIDs []string,
 	}
 	// PostgreSQL takes one array parameter, SQLite a placeholder each.
 	match, ids := "= ANY(?)", []any{agentIDs}
-	if s.dialect != sqlx.PostgreSQL {
+	if s.dialect != sqldialect.PostgreSQL {
 		match = "IN (?" + strings.Repeat(", ?", len(agentIDs)-1) + ")"
 		ids = ids[:0]
 		for _, id := range agentIDs {
@@ -227,7 +227,7 @@ func (s *Store) AgentsWithQueuedCommands(ctx context.Context, agentIDs []string,
 	if err != nil {
 		return nil, fmt.Errorf("list agents with queued commands: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list agents with queued commands")
+	defer sqldialect.CloseRows(rows, s.logger, "list agents with queued commands")
 	var out []string
 	for rows.Next() {
 		var id string
@@ -271,7 +271,7 @@ func (s *Store) listResultAcks(ctx context.Context, query string, args ...any) (
 	if err != nil {
 		return nil, fmt.Errorf("list result acknowledgements: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list result acknowledgements")
+	defer sqldialect.CloseRows(rows, s.logger, "list result acknowledgements")
 	var acks []resource.AgentCommand
 	for rows.Next() {
 		c, err := scanResultAck(rows)
@@ -353,7 +353,7 @@ func (s *Store) AgentQueueStats(ctx context.Context, now time.Time) (commands, a
 		if err = s.db.QueryRowContext(ctx, s.bind(`SELECT count(*), min(CASE WHEN a.lease_expires_at > ? AND a.revoked_at IS NULL
 				THEN q.created_at_ns END)
 			FROM `+table+` q LEFT JOIN agents a ON a.id = q.agent_id WHERE q.state IN (?, ?)`),
-			sqlx.Time(now), string(resource.AgentCommandPending), string(resource.AgentCommandPublished)).
+			sqldialect.Time(now), string(resource.AgentCommandPending), string(resource.AgentCommandPublished)).
 			Scan(&stats.Queued, &oldest); err != nil {
 			return commands, acks, fmt.Errorf("read agent queue statistics: %w", err)
 		}
@@ -373,8 +373,8 @@ func (s *Store) RegisterDeliveryReplica(ctx context.Context, replica, engine str
 	if err != nil {
 		return fmt.Errorf("begin delivery registration: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "delivery registration")
-	if s.dialect == sqlx.PostgreSQL {
+	defer sqldialect.Rollback(tx, s.logger, "delivery registration")
+	if s.dialect == sqldialect.PostgreSQL {
 		// Two replicas starting together must see each other.
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock($1)`, int64(deliveryLock)); err != nil {
 			return fmt.Errorf("lock delivery registration: %w", err)

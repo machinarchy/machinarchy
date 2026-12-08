@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/sqlx"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
 // Dispatch progress (resource.DispatchRepository). Like other target
@@ -28,12 +28,12 @@ func (s *Store) ListActiveOperationKeys(ctx context.Context, after resource.Oper
 		AND (o.workspace_id > ? OR (o.workspace_id = ? AND o.id > ?))
 		ORDER BY o.workspace_id, o.id LIMIT ?`),
 		string(resource.OperationQueued), string(resource.OperationRunning), string(resource.OperationCancelRequested),
-		string(resource.OperationPendingApproval), sqlx.Time(now),
+		string(resource.OperationPendingApproval), sqldialect.Time(now),
 		after.WorkspaceID, after.WorkspaceID, string(after.ID), limit)
 	if err != nil {
 		return nil, fmt.Errorf("list active Operations: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "list active Operations")
+	defer sqldialect.CloseRows(rows, s.logger, "list active Operations")
 	var keys []resource.OperationKey
 	for rows.Next() {
 		var key resource.OperationKey
@@ -59,7 +59,7 @@ func (s *Store) GetDispatchState(ctx context.Context, workspaceID int, operation
 	if err != nil {
 		return result, fmt.Errorf("read Operation dispatch state: %w", err)
 	}
-	defer sqlx.CloseRows(rows, s.logger, "read Operation dispatch state")
+	defer sqldialect.CloseRows(rows, s.logger, "read Operation dispatch state")
 	for rows.Next() {
 		var target resource.DispatchTarget
 		var hostID, targetState string
@@ -83,7 +83,7 @@ func (s *Store) dispatchTx(ctx context.Context, what string, workspaceID int, op
 	if err != nil {
 		return fmt.Errorf("begin %s: %w", what, err)
 	}
-	defer sqlx.Rollback(tx, s.logger, what)
+	defer sqldialect.Rollback(tx, s.logger, what)
 	if fence, ok := resource.LeaseFenceFromContext(ctx); ok {
 		if err := s.verifyLeaseFence(ctx, tx, fence, workspaceID, operationID); err != nil {
 			return err
@@ -167,7 +167,7 @@ func (s *Store) CompleteTargetAttempt(ctx context.Context, workspaceID int, oper
 	if err != nil {
 		return fmt.Errorf("begin Operation target result: %w", err)
 	}
-	defer sqlx.Rollback(tx, s.logger, "Operation target result")
+	defer sqldialect.Rollback(tx, s.logger, "Operation target result")
 	// The row is locked by this no-op write, so the attempt cannot change
 	// between the check and the result.
 	matched, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET dispatch_attempt = dispatch_attempt

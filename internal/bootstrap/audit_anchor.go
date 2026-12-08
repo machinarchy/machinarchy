@@ -8,21 +8,21 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/auditanchor"
 	"github.com/machinarchy/machinarchy/internal/auditanchor/job"
-	"github.com/machinarchy/machinarchy/internal/config"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // newAuditAnchor builds the anchor job and, when anchoring is required, the
 // prune guard (ADR-063). Both are nil when the sink is off.
-func newAuditAnchor(cfg config.AuditAnchorConfig, store auditanchor.Store, registerer prometheus.Registerer) (*job.Anchorer, domain.AnchorGuard, error) {
+func newAuditAnchor(cfg bootconfig.AuditAnchorConfig, store auditanchor.Store, registerer prometheus.Registerer) (*job.Anchorer, domain.AnchorGuard, error) {
 	if !cfg.Enabled() {
 		return nil, nil, nil
 	}
 	var sink auditanchor.Sink
 	switch cfg.Sink {
-	case config.AuditAnchorFile:
+	case bootconfig.AuditAnchorFile:
 		sink = auditanchor.FileSink{Path: cfg.File}
-	case config.AuditAnchorHTTP:
+	case bootconfig.AuditAnchorHTTP:
 		sink = auditanchor.NewHTTPSink(cfg.URL, cfg.Token)
 	default:
 		return nil, nil, fmt.Errorf("unknown audit anchor sink %q", cfg.Sink)

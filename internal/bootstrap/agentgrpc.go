@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/config"
-	"github.com/machinarchy/machinarchy/internal/transport/grpcserver"
+	"github.com/machinarchy/machinarchy/internal/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/transport/grpc"
 )
 
 // agentGRPC serves the agent-facing gRPC service (ADR-059) on its own listener:
@@ -18,16 +18,16 @@ import (
 type agentGRPC struct {
 	addr     string
 	tls      bool
-	server   *grpcserver.Server
+	server   *grpc.Server
 	shutdown time.Duration
 }
 
 // newAgentGRPC returns nil when the gateway or the listener is not configured.
-func newAgentGRPC(cfg config.AgentGatewayConfig, gateway *agentgateway.Gateway, shutdown time.Duration) (*agentGRPC, error) {
+func newAgentGRPC(cfg bootconfig.AgentGatewayConfig, gateway *agentgateway.Gateway, shutdown time.Duration) (*agentGRPC, error) {
 	if gateway == nil || cfg.GRPCAddr == "" {
 		return nil, nil
 	}
-	service := grpcserver.Config{Gateway: gateway, Logger: slog.Default(), RequireClientCert: cfg.GRPCClientCert == config.ClientCertRequired}
+	service := grpc.Config{Gateway: gateway, Logger: slog.Default(), RequireClientCert: cfg.GRPCClientCert == bootconfig.ClientCertRequired}
 	if cfg.GRPCCertFile != "" {
 		certificate, err := tls.LoadX509KeyPair(cfg.GRPCCertFile, cfg.GRPCKeyFile)
 		if err != nil {
@@ -35,7 +35,7 @@ func newAgentGRPC(cfg config.AgentGatewayConfig, gateway *agentgateway.Gateway, 
 		}
 		service.TLS = &tls.Config{Certificates: []tls.Certificate{certificate}, MinVersion: tls.VersionTLS13}
 	}
-	srv, err := grpcserver.New(service)
+	srv, err := grpc.New(service)
 	if err != nil {
 		return nil, fmt.Errorf("configure agent gRPC service: %w", err)
 	}
