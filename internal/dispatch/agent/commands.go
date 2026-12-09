@@ -2,12 +2,14 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"runtime/debug"
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -186,6 +188,12 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 	}
 	c, err := a.capabilities.GetAgentRequest(ctx, result.OperationID)
 	if errors.Is(err, resource.ErrAgentCommandNotFound) {
+		if result.CatalogID != "" {
+			return a.localRun(ctx, result)
+		}
+		if found, err := a.catalogResult(ctx, result); found || err != nil {
+			return err
+		}
 		// Not an Operation of ours (or deleted): acknowledge so the agent stops.
 		a.sink.Logger.Info("result for an unknown agent operation acknowledged", "agent_id", result.AgentID, "operation_id", result.OperationID)
 		return nil
@@ -300,4 +308,77 @@ func (a *Adapter) Cancel(ctx context.Context, key resource.OperationKey) {
 	if _, err := a.capabilities.AddCancelCommands(ctx, key.WorkspaceID, key.ID, time.Now().UTC(), a.deps.Transport.CommandLifetime()); err != nil {
 		a.sink.Logger.Warn("record capability cancel commands failed", "operation_id", key.ID, "error", err)
 	}
+}
+
+// catalogResult stores the answer to a catalog.install or catalog.remove.
+// false means the result answers neither.
+func (a *Adapter) catalogResult(ctx context.Context, result agentv1.Result) (bool, error) {
+	if a.catalogs == nil || !result.Status.Terminal() ||
+		result.Capability != agentv1.CapabilityCatalogInstall && result.Capability != agentv1.CapabilityCatalogRemove {
+		return false, nil
+	}
+	succeeded := result.Status == agentv1.StatusSucceeded
+	found, err := a.catalogs.RecordConfigCatalogResult(ctx, result.AgentID, result.OperationID, succeeded, result.Code)
+	if err != nil {
+		return false, fmt.Errorf("store catalog result: %w", err)
+	}
+	if found && !succeeded {
+		a.sink.Logger.Warn("agent refused a catalog command", "agent_id", result.AgentID, "operation_id", result.OperationID,
+			"command", result.Capability, "code", result.Code)
+	}
+	return found, nil
+}
+
+// maxLocalItems bounds the item results kept of one local run.
+const maxLocalItems = 200
+
+// localRun stores a run the agent made on its own from a catalog. The agent
+// repeats it until acknowledged, so it is stored once. A run of a catalog the
+// agent does not hold is acknowledged and dropped.
+func (a *Adapter) localRun(ctx context.Context, result agentv1.Result) error {
+	if a.catalogs == nil || !result.Status.Terminal() {
+		return nil
+	}
+	// The Host's clock does not order its runs after the ones still to come.
+	now := time.Now().UTC()
+	completed := now
+	if result.CompletedAt != nil && result.CompletedAt.Before(now) {
+		completed = result.CompletedAt.UTC()
+	}
+	stored, err := a.catalogs.RecordConfigLocalRun(ctx, &resource.ConfigLocalRun{AgentID: result.AgentID, OperationID: result.OperationID,
+		CatalogID: result.CatalogID, CatalogRevision: result.CatalogRevision, Status: string(result.Status), Code: result.Code,
+		Items: localItems(result.Output), DroppedResults: result.DroppedResults, CatalogSuspended: result.CatalogSuspended,
+		CompletedAt: completed, ReceivedAt: now})
+	if err != nil {
+		return fmt.Errorf("store local run: %w", err)
+	}
+	if stored && result.CatalogSuspended {
+		a.sink.Logger.Warn("agent stopped re-applying a catalog", "agent_id", result.AgentID, "catalog_id", result.CatalogID,
+			"catalog_revision", result.CatalogRevision)
+	}
+	return nil
+}
+
+// localItems keeps the ID, status and error class of each item of an output.
+// The Host is not trusted and nothing else of it is kept.
+func localItems(output []byte) []resource.ConfigLocalItem {
+	var decoded configv1.TaskOutput
+	if json.Unmarshal(output, &decoded) != nil {
+		return nil
+	}
+	var items []resource.ConfigLocalItem
+	for _, item := range decoded.Items {
+		if len(items) == maxLocalItems {
+			break
+		}
+		if !agentv1.ValidIdentifier(item.ID) || !agentv1.ValidIdentifier(string(item.Status)) {
+			continue
+		}
+		kept := resource.ConfigLocalItem{ID: item.ID, Status: string(item.Status)}
+		if item.Error != nil && agentv1.ValidIdentifier(string(item.Error.Class)) {
+			kept.ErrorClass = string(item.Error.Class)
+		}
+		items = append(items, kept)
+	}
+	return items
 }

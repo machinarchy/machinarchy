@@ -84,6 +84,10 @@ type ConfigAssignmentSpec struct {
 	// ConfirmEnvironment is the standing confirmation of protected
 	// environments; the client sends what the user confirmed.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty" yaml:"confirmEnvironment,omitempty"`
+	// LocalConvergence lets agents re-apply a signed catalog on their own.
+	LocalConvergence     bool `json:"localConvergence,omitempty" yaml:"localConvergence,omitempty"`
+	LocalIntervalSeconds int  `json:"localIntervalSeconds,omitempty" yaml:"localIntervalSeconds,omitempty"`
+	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty" yaml:"localWindowSeconds,omitempty"`
 }
 
 // AcceptedHost is a host an owner accepted for secret content.

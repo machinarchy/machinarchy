@@ -35,11 +35,17 @@ type assignmentDefinition struct {
 	// Required when the revision has secret references.
 	ExpectTargetsHash  string                    `json:"expectTargetsHash,omitempty"`
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
+	// LocalConvergence lets agents re-apply a signed catalog of an enforce
+	// assignment on their own; the interval and window are in seconds.
+	LocalConvergence     bool `json:"localConvergence,omitempty"`
+	LocalIntervalSeconds int  `json:"localIntervalSeconds,omitempty"`
+	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty"`
 }
 
 func (d assignmentDefinition) spec() resource.ConfigAssignmentSpec {
 	return resource.ConfigAssignmentSpec{ConfigurationID: d.ConfigurationID, Revision: d.Revision, Mode: d.Mode,
-		Targets: d.Targets, MaxTargets: d.MaxTargets, ConfirmEnvironment: d.ConfirmEnvironment}
+		Targets: d.Targets, MaxTargets: d.MaxTargets, ConfirmEnvironment: d.ConfirmEnvironment,
+		LocalConvergence: d.LocalConvergence, LocalIntervalSeconds: d.LocalIntervalSeconds, LocalWindowSeconds: d.LocalWindowSeconds}
 }
 
 type assignmentRequest struct {

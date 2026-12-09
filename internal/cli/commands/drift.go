@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/machinarchy/machinarchy/internal/cli"
+	"github.com/machinarchy/machinarchy/internal/cli/api"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/output"
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
@@ -39,6 +40,18 @@ func driftSummary(state string) string {
 	}
 
 	return "no result"
+}
+
+// localState says where agent-local convergence stands on a host.
+func localState(local api.ConfigLocalHost) string {
+	switch {
+	case local.CatalogSuspended:
+		return "suspended by the agent"
+	case local.NotConverging:
+		return "not converging locally"
+	}
+
+	return sanitize.Line(local.Delivery)
 }
 
 func newAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
@@ -88,11 +101,32 @@ func newAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
 					return err
 				}
 			}
-			if len(drift.Suspended) > 0 {
-				hostNames := map[string]string{}
-				for _, host := range drift.Hosts {
-					hostNames[host.HostID] = host.Name
+			hostNames := map[string]string{}
+			for _, host := range drift.Hosts {
+				hostNames[host.HostID] = host.Name
+			}
+			if len(drift.Local) > 0 {
+				local := make([][]string, 0, len(drift.Local))
+				for _, host := range drift.Local {
+					name := hostNames[host.HostID]
+					if name == "" {
+						name = host.HostID
+					}
+					lastRun := "-"
+					if host.LastRunAt != nil {
+						lastRun = scheduleTime(*host.LastRunAt) + " " + sanitize.Line(host.LastRunStatus)
+					}
+					local = append(local, []string{sanitize.Line(name), localState(host), lastRun,
+						valueOrDash(sanitize.Line(strings.Join(host.ChangedItems, ", "))),
+						valueOrDash(sanitize.Line(strings.Join(host.FailedItems, ", "))), scheduleTime(host.ExpiresAt)})
 				}
+				writeLine(out, "")
+				writeLine(out, "Agent-local convergence:")
+				if err := printer.Table([]string{"HOST", "CATALOG", "LAST LOCAL RUN", "CHANGED", "FAILED", "EXPIRES"}, local); err != nil {
+					return err
+				}
+			}
+			if len(drift.Suspended) > 0 {
 				writeLine(out, "")
 				writeLine(out, "Enforcement suspended:")
 				suspended := make([][]string, 0, len(drift.Suspended))
@@ -181,7 +215,16 @@ func newHostsDriftCommand(f *cli.Factory) *cobra.Command {
 				rows = append(rows, []string{sanitize.Line(entry.AssignmentName), driftClass(entry.State), valueOrDash(sanitize.Line(entry.ErrorClass)),
 					valueOrDash(sanitize.Line(strings.Join(entry.DriftedItems, ", "))), checked})
 			}
-			return printer.Table([]string{"ASSIGNMENT", "STATE", "ERROR", "DRIFTED ITEMS", "CHECKED"}, rows)
+			if err := printer.Table([]string{"ASSIGNMENT", "STATE", "ERROR", "DRIFTED ITEMS", "CHECKED"}, rows); err != nil {
+				return err
+			}
+			for _, entry := range drift.Assignments {
+				if entry.Local != nil && (entry.Local.CatalogSuspended || entry.Local.NotConverging) {
+					writeLine(command.OutOrStdout(), fmt.Sprintf("%s: agent-local convergence %s", sanitize.Line(entry.AssignmentName), localState(*entry.Local)))
+				}
+			}
+
+			return nil
 		},
 	}
 }

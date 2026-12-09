@@ -13,7 +13,9 @@ func TestDriftCommands(t *testing.T) {
 		`"history":[{"id":"r1","assignmentVersion":3,"planId":"p1","startedAt":"2026-12-09T10:00:00Z","outcome":"observing"},` +
 		`{"id":"r0","assignmentVersion":2,"startedAt":"2026-12-09T09:45:00Z","outcome":"refused","message":"no hosts` + hostile + `"}],` +
 		`"suspended":[{"hostId":"h1","itemId":"motd","attempts":3,"since":"2026-12-09T10:00:00Z","reason":"drifted again after 3 applies` + hostile + `"}],` +
-		`"pauses":[{"id":"p1","kind":"window","startsAt":"2027-01-15T01:00:00Z","endsAt":"2027-01-15T06:00:00Z","reason":"database maintenance` + hostile + `","createdBy":4}]}`
+		`"pauses":[{"id":"p1","kind":"window","startsAt":"2027-01-15T01:00:00Z","endsAt":"2027-01-15T06:00:00Z","reason":"database maintenance` + hostile + `","createdBy":4}],` +
+		`"local":[{"hostId":"h1","delivery":"installed","catalogSuspended":true,"expiresAt":"2026-12-09T11:00:00Z","lastRunAt":"2026-12-09T10:00:00Z","lastRunStatus":"succeeded` + hostile + `","failedItems":["motd"]},` +
+		`{"hostId":"h2","delivery":"refused","notConvergingLocally":true,"expiresAt":"2026-12-09T11:00:00Z"}]}`
 	base := configsServer(t)
 	server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
@@ -23,7 +25,7 @@ func TestDriftCommands(t *testing.T) {
 			jsonReply(http.StatusOK, `{"assignmentId":"a2","name":"keys","state":"newer-class","assignmentVersion":1,"hosts":[],"history":[]}`)(w, r)
 		case "GET /api/v1/managed/hosts/h1/drift":
 			jsonReply(http.StatusOK, `{"hostId":"h1","state":"drift","assignments":[{"assignmentId":"a1","assignmentName":"web-motd","state":"drift",`+
-				`"checkedAt":"2026-12-09T10:00:00Z","driftedItems":["motd"]}]}`)(w, r)
+				`"checkedAt":"2026-12-09T10:00:00Z","driftedItems":["motd"],"local":{"hostId":"h1","delivery":"installed","catalogSuspended":true}}]}`)(w, r)
 		case "GET /api/v1/managed/hosts/h2/drift":
 			jsonReply(http.StatusOK, `{"hostId":"h2","state":"unknown","assignments":[]}`)(w, r)
 		default:
@@ -37,7 +39,8 @@ func TestDriftCommands(t *testing.T) {
 	}
 
 	got := run("assignments", "drift", "web-motd")
-	for _, want := range []string{"web-motd: drift", "web-01", "motd", "web-02", "unreachable", "refused", "observing", "Enforcement suspended", "drifted again after 3 applies", "Enforcement paused", "Maintenance window", "database maintenance"} {
+	for _, want := range []string{"web-motd: drift", "web-01", "motd", "web-02", "unreachable", "refused", "observing", "Enforcement suspended", "drifted again after 3 applies", "Enforcement paused", "Maintenance window", "database maintenance",
+		"Agent-local convergence", "suspended by the agent", "not converging locally"} {
 		if got.code != 0 || !strings.Contains(got.stdout, want) {
 			t.Errorf("assignments drift lacks %q: %+v", want, got)
 		}
@@ -55,7 +58,7 @@ func TestDriftCommands(t *testing.T) {
 	if got = run("assignments", "drift", "../x"); got.code != 2 {
 		t.Errorf("bad name = %+v", got)
 	}
-	if got = run("hosts", "drift", "web-01"); got.code != 0 || !strings.Contains(got.stdout, "web-01: drift") || !strings.Contains(got.stdout, "web-motd") {
+	if got = run("hosts", "drift", "web-01"); got.code != 0 || !strings.Contains(got.stdout, "web-01: drift") || !strings.Contains(got.stdout, "web-motd") || !strings.Contains(got.stdout, "agent-local convergence suspended by the agent") {
 		t.Errorf("hosts drift = %+v", got)
 	}
 	if got = run("hosts", "drift", "web-02"); got.code != 0 || !strings.Contains(got.stdout, "No drift check has found this host.") {

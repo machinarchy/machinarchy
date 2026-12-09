@@ -228,6 +228,7 @@ var contractTests = []struct {
 	{"config reconciliation history", testConfigReconciliations},
 	{"config enforcement", testConfigEnforcements},
 	{"config enforcement pauses", testConfigEnforcementPauses},
+	{"config catalogs", testConfigCatalogs},
 	{"config standing approval", testConfigStandingApprovals},
 	{"concurrent host group writes form no cycle", testHostGroupCycleRace},
 	{"host groups in target rules", testHostGroupTargets},

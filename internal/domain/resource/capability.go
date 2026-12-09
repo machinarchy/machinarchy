@@ -23,7 +23,17 @@ const (
 	// AgentCommandResultAck acknowledges a stored terminal result. It has no
 	// Operation or Host reference.
 	AgentCommandResultAck AgentCommandType = "result.ack"
+	// AgentCommandCatalogInstall and AgentCommandCatalogRemove give an agent a
+	// catalog and take it back (see ConfigCatalog).
+	AgentCommandCatalogInstall AgentCommandType = "catalog.install"
+	AgentCommandCatalogRemove  AgentCommandType = "catalog.remove"
 )
+
+// Standalone reports whether the command belongs to no Operation: it is queued
+// beside the acknowledgements and its row is deleted once delivered or given up.
+func (t AgentCommandType) Standalone() bool {
+	return t != AgentCommandRequest && t != AgentCommandCancel
+}
 
 // AgentCommandState is where a command is on its way to the agent.
 type AgentCommandState string
@@ -64,11 +74,13 @@ type AgentCommand struct {
 	// carry it.
 	AgentOperationID string
 	Type             AgentCommandType
-	State            AgentCommandState
-	Attempts         int
-	NextAttemptAt    time.Time
-	CreatedAt        time.Time
-	ExpiresAt        time.Time
+	// Input is what a catalog command carries; other commands have none here.
+	Input         []byte
+	State         AgentCommandState
+	Attempts      int
+	NextAttemptAt time.Time
+	CreatedAt     time.Time
+	ExpiresAt     time.Time
 	// ResultDueAt: a request target with no terminal result by then is Lost.
 	ResultDueAt time.Time
 	PublishedAt time.Time

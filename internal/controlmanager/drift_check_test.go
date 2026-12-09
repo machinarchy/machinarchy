@@ -336,3 +336,40 @@ func TestNewDriftCheckerNeedsBothEnforcementParts(t *testing.T) {
 		t.Error("an enforcer without a source was accepted")
 	}
 }
+
+type catalogSync struct {
+	workspaces []int
+	err        error
+}
+
+func (c *catalogSync) SyncConfigCatalogs(_ context.Context, workspaceID int, _ time.Time) error {
+	c.workspaces = append(c.workspaces, workspaceID)
+	return c.err
+}
+
+// TestDriftCheckerSyncsCatalogsEveryStepAndReportsFailure: catalogs are signed
+// again by every step of a workspace, and a failure is retried like any other.
+func TestDriftCheckerSyncsCatalogsEveryStepAndReportsFailure(t *testing.T) {
+	f := newDriftFleet()
+	f.add(1, 1)
+	sync := &catalogSync{}
+	now := time.Now()
+	checker, err := NewDriftChecker(DriftCheckerDependencies{Due: f, Checker: f, Catalogs: sync, Registerer: prometheus.NewRegistry()}, 15*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checker.now = func() time.Time { return now }
+	key := ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}
+	if _, err := checker.Reconcile(context.Background(), key); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Minute)
+	if _, err := checker.Reconcile(context.Background(), key); err != nil || !slices.Equal(sync.workspaces, []int{1, 1}) {
+		t.Fatalf("synced %v, %v", sync.workspaces, err)
+	}
+	boom := errors.New("signer down")
+	sync.err = boom
+	if _, err := checker.Reconcile(context.Background(), key); !errors.Is(err, boom) {
+		t.Fatalf("reconcile = %v", err)
+	}
+}

@@ -492,6 +492,15 @@ definitions:
           ExpectTargetsHash, from a preview, binds the rule to the reviewed Hosts.
           Required when the revision has secret references.
         type: string
+      localConvergence:
+        description: |-
+          LocalConvergence lets agents re-apply a signed catalog of an enforce
+          assignment on their own; the interval and window are in seconds.
+        type: boolean
+      localIntervalSeconds:
+        type: integer
+      localWindowSeconds:
+        type: integer
       maxTargets:
         type: integer
       mode:
@@ -517,6 +526,15 @@ definitions:
           Required when the revision has secret references.
         type: string
       expectedResourceVersion:
+        type: integer
+      localConvergence:
+        description: |-
+          LocalConvergence lets agents re-apply a signed catalog of an enforce
+          assignment on their own; the interval and window are in seconds.
+        type: boolean
+      localIntervalSeconds:
+        type: integer
+      localWindowSeconds:
         type: integer
       maxTargets:
         type: integer
@@ -1047,6 +1065,17 @@ definitions:
           (ADR-078 §3). Computed when one assignment is read, never stored; nil in detect mode.
       id:
         type: string
+      localConvergence:
+        description: |-
+          LocalConvergence lets the agent of a Host re-apply a signed catalog of
+          this assignment on its own, between the controller's checks (vision F4,
+          ADR-080 §2). Enforce mode only. LocalIntervalSeconds is the cadence and
+          LocalWindowSeconds the validity of each catalog; Validate fills defaults.
+        type: boolean
+      localIntervalSeconds:
+        type: integer
+      localWindowSeconds:
+        type: integer
       maxTargets:
         description: 'MaxTargets bounds the rule: a larger match is refused, never
           truncated.'
@@ -2231,6 +2260,13 @@ definitions:
         items:
           $ref: '#/definitions/service.ConfigDriftHostView'
         type: array
+      local:
+        description: |-
+          Local lists, per Host, the catalog of agent-local convergence and what
+          the agent last did with it.
+        items:
+          $ref: '#/definitions/service.ConfigLocalHostView'
+        type: array
       message:
         description: Message says why a check was refused, or why nothing is known.
         type: string
@@ -2254,6 +2290,46 @@ definitions:
         items:
           $ref: '#/definitions/service.ConfigSuspendedItem'
         type: array
+    type: object
+  service.ConfigLocalHostView:
+    properties:
+      catalogSuspended:
+        description: |-
+          CatalogSuspended: the last reported run made the agent stop re-applying
+          the catalog, because runs kept failing or kept changing the Host.
+        type: boolean
+      changedItems:
+        description: ChangedItems and FailedItems are those of the last run.
+        items:
+          type: string
+        type: array
+      delivery:
+        description: Delivery is installing, installed, refused, removing or removed.
+        type: string
+      droppedResults:
+        description: DroppedResults counts runs the agent discarded before it could
+          report them.
+        type: integer
+      expiresAt:
+        description: ExpiresAt is when the newest catalog stops being applied.
+        type: string
+      failedItems:
+        items:
+          type: string
+        type: array
+      hostId:
+        type: string
+      lastRunAt:
+        type: string
+      lastRunStatus:
+        type: string
+      notConvergingLocally:
+        description: |-
+          NotConverging: the agent does not run catalogs, so only the server's own
+          applies reach the Host. ResultCode says why it refused.
+        type: boolean
+      resultCode:
+        type: string
     type: object
   service.ConfigPlanHostView:
     properties:
@@ -2403,6 +2479,11 @@ definitions:
         type: array
       errorClass:
         type: string
+      local:
+        allOf:
+        - $ref: '#/definitions/service.ConfigLocalHostView'
+        description: Local is set when a catalog of the assignment was issued for
+          the Host.
       state:
         type: string
     type: object

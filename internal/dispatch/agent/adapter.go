@@ -41,6 +41,9 @@ type Adapter struct {
 	// facts stores what hosts report about themselves; nil when Operations
 	// does not implement it.
 	facts resource.HostFactsRepository
+	// catalogs stores the answers to catalog commands; nil when Operations
+	// does not implement it.
+	catalogs resource.ConfigCatalogRepository
 }
 
 // New builds an adapter over deps.
@@ -54,5 +57,6 @@ func New(deps Dependencies) (*Adapter, error) {
 	a := &Adapter{deps: deps, sink: deps.Sink}
 	a.capabilities, _ = deps.Sink.Operations.(resource.CapabilityRepository)
 	a.facts, _ = deps.Sink.Operations.(resource.HostFactsRepository)
+	a.catalogs, _ = deps.Sink.Operations.(resource.ConfigCatalogRepository)
 	return a, nil
 }

@@ -20,15 +20,18 @@ var _ resource.AgentDeliveryRepository = (*Store)(nil)
 const AgentCommandChannel = "machinarchy_agent_commands"
 
 const agentAckColumns = `ack_id, agent_id, agent_operation_id, state, attempts, next_attempt_at_ns,
-	created_at_ns, expires_at_ns, sends, sent_at_ns`
+	created_at_ns, expires_at_ns, sends, sent_at_ns, type, input`
 
 func scanResultAck(row interface{ Scan(...any) error }) (resource.AgentCommand, error) {
-	c := resource.AgentCommand{Type: resource.AgentCommandResultAck}
-	var state string
+	var c resource.AgentCommand
+	var state, input string
 	var next, created, expires, sent int64
 	if err := row.Scan(&c.CommandID, &c.AgentID, &c.AgentOperationID, &state, &c.Attempts, &next, &created, &expires,
-		&c.Sends, &sent); err != nil {
+		&c.Sends, &sent, &c.Type, &input); err != nil {
 		return c, err
+	}
+	if input != "" {
+		c.Input = []byte(input)
 	}
 	c.State = resource.AgentCommandState(state)
 	c.NextAttemptAt, c.CreatedAt, c.ExpiresAt = time.Unix(0, next).UTC(), time.Unix(0, created).UTC(), time.Unix(0, expires).UTC()
@@ -40,7 +43,7 @@ func scanResultAck(row interface{ Scan(...any) error }) (resource.AgentCommand, 
 
 // agentQueue names the table and ID column that hold a command's row.
 func agentQueue(t resource.AgentCommandType) (table, id string) {
-	if t == resource.AgentCommandResultAck {
+	if t.Standalone() {
 		return "agent_result_acks", "ack_id"
 	}
 	return "operation_agent_commands", "command_id"
@@ -87,12 +90,7 @@ func (s *Store) AddResultAck(ctx context.Context, c resource.AgentCommand) error
 		return fmt.Errorf("begin result acknowledgement: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "result acknowledgement")
-	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO agent_result_acks (`+agentAckColumns+`)
-		VALUES (?, ?, ?, ?, 0, ?, ?, ?, 0, 0)`), c.CommandID, c.AgentID, c.AgentOperationID, string(resource.AgentCommandPending),
-		c.CreatedAt.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano()); err != nil {
-		return fmt.Errorf("record result acknowledgement: %w", err)
-	}
-	if err := s.notifyAgentQueued(ctx, tx, c.AgentID); err != nil {
+	if err := s.queueStandalone(ctx, tx, c); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -100,6 +98,17 @@ func (s *Store) AddResultAck(ctx context.Context, c resource.AgentCommand) error
 	}
 	s.agentQueued(c.AgentID)
 	return nil
+}
+
+// queueStandalone adds a command without an Operation to its agent's queue.
+// The caller calls agentQueued after the commit.
+func (s *Store) queueStandalone(ctx context.Context, tx *sql.Tx, c resource.AgentCommand) error {
+	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO agent_result_acks (`+agentAckColumns+`)
+		VALUES (?, ?, ?, ?, 0, ?, ?, ?, 0, 0, ?, ?)`), c.CommandID, c.AgentID, c.AgentOperationID, string(resource.AgentCommandPending),
+		c.CreatedAt.UnixNano(), c.CreatedAt.UnixNano(), c.ExpiresAt.UnixNano(), string(c.Type), string(c.Input)); err != nil {
+		return fmt.Errorf("queue agent command: %w", err)
+	}
+	return s.notifyAgentQueued(ctx, tx, c.AgentID)
 }
 
 // GetQueuedAgentCommand implements resource.AgentDeliveryRepository.
@@ -145,7 +154,13 @@ func (s *Store) RecordAgentSend(ctx context.Context, c resource.AgentCommand, no
 
 // MarkAgentCommandDelivered implements resource.AgentDeliveryRepository.
 func (s *Store) MarkAgentCommandDelivered(ctx context.Context, c resource.AgentCommand, now time.Time) error {
-	if c.Type == resource.AgentCommandResultAck {
+	if c.Type.Standalone() {
+		if c.Type != resource.AgentCommandResultAck {
+			if _, err := s.changed(ctx, `UPDATE config_catalogs SET command_delivered = 1 WHERE operation_id = ? AND agent_id = ?`,
+				c.AgentOperationID, c.AgentID); err != nil {
+				return err
+			}
+		}
 		_, err := s.changed(ctx, `DELETE FROM agent_result_acks WHERE ack_id = ? AND agent_id = ?`, c.CommandID, c.AgentID)
 		return err
 	}
@@ -177,7 +192,7 @@ func (s *Store) ClaimNextAgentCommand(ctx context.Context, agentID, replica stri
 			SELECT command_id AS id, type AS kind, created_at_ns FROM operation_agent_commands
 				WHERE agent_id = ? AND state = ? AND expires_at_ns > ?
 			UNION ALL
-			SELECT ack_id AS id, 'result.ack' AS kind, created_at_ns FROM agent_result_acks
+			SELECT ack_id AS id, type AS kind, created_at_ns FROM agent_result_acks
 				WHERE agent_id = ? AND state = ? AND expires_at_ns > ?
 		) AS queue ORDER BY created_at_ns, id LIMIT 1`),
 		agentID, string(resource.AgentCommandPending), now.UnixNano(),
@@ -298,7 +313,7 @@ func (s *Store) listResultAcks(ctx context.Context, query string, args ...any) (
 
 // MarkAgentCommandPublished implements resource.AgentDeliveryRepository.
 func (s *Store) MarkAgentCommandPublished(ctx context.Context, c resource.AgentCommand, now time.Time) error {
-	if c.Type == resource.AgentCommandResultAck {
+	if c.Type.Standalone() {
 		return s.updateAgentCommand(ctx, `UPDATE agent_result_acks SET state = ?, attempts = attempts + 1
 			WHERE ack_id = ? AND state = ?`, string(resource.AgentCommandPublished), c.CommandID, string(resource.AgentCommandPending))
 	}
@@ -348,7 +363,7 @@ func (s *Store) ListUnsettledAgentCommands(ctx context.Context, now time.Time, l
 
 // SettleAgentCommand implements resource.CapabilityRepository.
 func (s *Store) SettleAgentCommand(ctx context.Context, c resource.AgentCommand, state resource.AgentCommandState) (bool, error) {
-	if c.Type == resource.AgentCommandResultAck {
+	if c.Type.Standalone() {
 		return s.changed(ctx, `DELETE FROM agent_result_acks WHERE ack_id = ? AND sends = ?`, c.CommandID, c.Sends)
 	}
 	if state != resource.AgentCommandExpired && state != resource.AgentCommandUndeliverable {
