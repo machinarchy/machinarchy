@@ -140,6 +140,7 @@ func NewServer(
 	}
 
 	api := e.Group("/api", limiter.Middleware(), requestDeadline(httpCfg.RequestTimeout))
+	repositories.AllowedOrigins = origins
 	v1.RegisterRoutes(api, repositories, authService,
 		cfg.Environment == bootconfig.Production, cfg.SignupEnabled, tokenService, memberService, auditService)
 

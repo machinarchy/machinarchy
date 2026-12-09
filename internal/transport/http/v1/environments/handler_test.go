@@ -65,17 +65,26 @@ func call(store *fakeEnvironments, principal *domain.Principal, method, path, bo
 	return recorder
 }
 
-// Every call is scoped to the caller's workspace, whatever the body says.
+// Every call is scoped to the caller's workspace, and a body cannot name
+// another one: the unknown member is refused before anything is stored.
 func TestEnvironmentsAreScopedToTheCallersWorkspace(t *testing.T) {
 	principal := domain.Principal{UserID: 1, WorkspaceID: 3, Role: domain.RoleOperator}
 	store := &fakeEnvironments{}
+	for _, body := range []string{`{"name":"staging","workspaceId":99}`, `{"name":"staging","workspace_id":99}`} {
+		if got := call(store, &principal, http.MethodPost, "/api/v1/environments", body); got.Code != http.StatusBadRequest {
+			t.Fatalf("POST %s = %d %s", body, got.Code, got.Body)
+		}
+	}
+	if len(store.workspaces) != 0 {
+		t.Fatalf("a refused body reached the store: %v", store.workspaces)
+	}
 	for _, request := range []struct {
 		method, path, body string
 		want               int
 	}{
-		{http.MethodPost, "/api/v1/environments", `{"name":" staging ","workspaceId":99,"workspace_id":99}`, http.StatusCreated},
+		{http.MethodPost, "/api/v1/environments", `{"name":" staging "}`, http.StatusCreated},
 		{http.MethodGet, "/api/v1/environments", "", http.StatusOK},
-		{http.MethodPut, "/api/v1/environments/5", `{"name":"staging","workspaceId":99}`, http.StatusOK},
+		{http.MethodPut, "/api/v1/environments/5", `{"name":"staging"}`, http.StatusOK},
 		{http.MethodDelete, "/api/v1/environments/5", "", http.StatusOK},
 	} {
 		if got := call(store, &principal, request.method, request.path, request.body); got.Code != request.want {

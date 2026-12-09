@@ -15,19 +15,30 @@ import (
 	"github.com/machinarchy/machinarchy/internal/sessionkey"
 )
 
+// SessionCookieName is the name of the login-session cookie. A Secure cookie
+// has the __Host- prefix: a browser accepts it only from this host over HTTPS
+// with Path=/ and no Domain, so a sibling subdomain cannot plant one.
+func SessionCookieName(secure bool) string {
+	if secure {
+		return "__Host-auth_token"
+	}
+	return "auth_token"
+}
+
 // JWTAuth authenticates a request with a login-session token (cookie or
 // bearer) or an API token (bearer "mch_pat_…"). A session token must verify
 // against the keyring (by kid) and name a session that is still active
 // (AUDIT S-08): one query that also returns the user's current role.
+// secureCookie selects the cookie's name; the other name is ignored.
 // A refused credential is reported to rejections, which may be nil; the
 // response never depends on it.
-func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, access domain.AccessStore, sessions domain.SessionStore, rejections *TokenAuditor) echo.MiddlewareFunc {
+func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, secureCookie bool, access domain.AccessStore, sessions domain.SessionStore, rejections *TokenAuditor) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if keys == nil || access == nil || sessions == nil {
 				return httperr.Status(c, http.StatusInternalServerError, "authentication is not configured")
 			}
-			tokenString := tokenFromRequest(c)
+			tokenString, viaCookie := tokenFromRequest(c, SessionCookieName(secureCookie))
 			if tokenString == "" {
 				return unauthorized(c)
 			}
@@ -54,6 +65,7 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, access domain.
 				return httperr.Status(c, http.StatusInternalServerError, "unable to validate authorization")
 			}
 
+			c.Set(cookieAuthKey, viaCookie)
 			c.Set("user_id", claims.UserID)
 			c.Set("username", claims.Username)
 			c.Set("user", claims)
@@ -141,14 +153,16 @@ func RequireOwner() echo.MiddlewareFunc {
 	}
 }
 
-func tokenFromRequest(c echo.Context) string {
+// tokenFromRequest returns the bearer token, or else the session cookie's,
+// and says which it was.
+func tokenFromRequest(c echo.Context, cookieName string) (token string, viaCookie bool) {
 	if token := bearerTokenFromRequest(c); token != "" {
-		return token
+		return token, false
 	}
-	if cookie, err := c.Cookie("auth_token"); err == nil && cookie.Value != "" {
-		return cookie.Value
+	if cookie, err := c.Cookie(cookieName); err == nil && cookie.Value != "" {
+		return cookie.Value, true
 	}
-	return ""
+	return "", false
 }
 
 func bearerTokenFromRequest(c echo.Context) string {

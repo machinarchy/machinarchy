@@ -50,7 +50,7 @@ func (g *Gateway) Secrets(ctx context.Context, data []byte, cert ClientCert, all
 
 func (g *Gateway) secretValues(ctx context.Context, data []byte, cert ClientCert, allow func(string) bool) ([]byte, error) {
 	var request agentv1.SecretsRequest
-	if err := agentv1.OpenFromAgent(agentv1.KindSecretsRequest, data, agentv1.MaxControlMessageBytes, g.keyFor, &request); err != nil {
+	if err := agentv1.OpenFromAgent(agentv1.KindSecretsRequest, data, agentv1.MaxControlMessageBytes, g.keyFor(ctx), &request); err != nil {
 		return nil, ErrNotAuthorized
 	}
 	if d := time.Since(request.SentAt); d > agentv1.MaxClockSkew || d < -agentv1.MaxClockSkew {

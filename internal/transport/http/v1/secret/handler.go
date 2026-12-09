@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/secrets"
@@ -72,6 +73,7 @@ func (h *Handler) List(c echo.Context) error {
 // @Summary Create a secret from a write-only value
 // @Description Workspace owner, human session only.
 // @Tags Secrets
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param request body object true "{\"name\", \"purpose\", \"value\", \"description\"}"
@@ -83,8 +85,8 @@ func (h *Handler) List(c echo.Context) error {
 // @Router /api/v1/secrets [post]
 func (h *Handler) Create(c echo.Context) error {
 	var in secrets.Input
-	if err := c.Bind(&in); err != nil {
-		return httperr.Status(c, 400, "invalid request body")
+	if err := jsonbody.Decode(c, &in); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	p, _ := middleware.Principal(c)
 	m, err := h.service.Create(c.Request().Context(), p, in)
@@ -137,6 +139,7 @@ func (h *Handler) Versions(c echo.Context) error {
 // @Summary Add a new secret version
 // @Description Workspace owner, human session only.
 // @Tags Secrets
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Secret ID"
@@ -153,8 +156,8 @@ func (h *Handler) Rotate(c echo.Context) error {
 		ExpectedVersion uint64 `json:"expectedVersion"`
 		Value           string `json:"value"`
 	}
-	if err := c.Bind(&in); err != nil {
-		return httperr.Status(c, 400, "invalid request body")
+	if err := jsonbody.Decode(c, &in); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	v, err := strconv.ParseUint(strconv.FormatUint(in.ExpectedVersion, 10), 10, 64)
 	if err != nil || v == 0 {
@@ -216,6 +219,7 @@ func (h *Handler) RetireVersion(c echo.Context) error {
 // @Summary Move secrets and Operation data off an old encryption key
 // @Description Moves secrets and Operation data off oldKeyId to the current key, batchSize at a time per kind; repeat until done. Workspace owner, human session only.
 // @Tags Secrets
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param request body object true "{\"oldKeyId\", \"batchSize\"}"
@@ -230,8 +234,8 @@ func (h *Handler) Rewrap(c echo.Context) error {
 		OldKeyID  string `json:"oldKeyId"`
 		BatchSize int    `json:"batchSize"`
 	}
-	if err := c.Bind(&in); err != nil {
-		return httperr.Status(c, 400, "invalid request body")
+	if err := jsonbody.Decode(c, &in); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	p, _ := middleware.Principal(c)
 	result, err := h.service.RewrapKey(c.Request().Context(), p, in.OldKeyID, in.BatchSize)

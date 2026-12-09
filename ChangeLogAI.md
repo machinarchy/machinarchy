@@ -1,5 +1,36 @@
 # ChangeLogAI
 
+## 2026-12-10 — Agent gateway store calls have a deadline (Phase 59.4)
+
+- **Fixed:** the store calls of agent registration, lease renewal and signature-key lookup, and delivery provisioning, are bounded by the gateway's connect timeout (default 5s) and end when the request is cancelled; before, a hung database held them forever. Register and renew answer a retryable `unavailable`; a message whose key cannot be looked up is refused as before.
+- **Known limitation:** the live-lease check for results and command streams still uses the caller's context only.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go test -race` for `internal/agentgateway`, `internal/transport/grpc` and `internal/bootstrap`, `go test` for `internal`, `docs` and `test/e2e`, and `make smoke` pass. PostgreSQL, `make test-ha` and the full suite not run.
+
+## 2026-12-10 — `__Host-` session cookie that expires with the session (Phase 59.3)
+
+- **Changed (security):** in production the session cookie is `__Host-auth_token`, so a sibling subdomain cannot plant it; `auth_token` is ignored there. Development keeps `auth_token`.
+- **Fixed:** the cookie's `Max-Age` and `Expires` follow `MACHINARCHY_SESSION_TTL` instead of a fixed 24h.
+- **Upgrade note:** existing browser sessions end; log in again. Scripts that send the cookie must use the new name. Bearer tokens are not affected.
+- **Checks (GOWORK=off):** `make fmt`, `make api-docs`, `make fmt-check vet lint`, `go test` for `internal/transport/...`, `internal/cli/...`, `internal/bootstrap`, `internal`, `docs` and `test/e2e`, `go test -race` for `internal/transport/http/...` and `internal/bootstrap`, and `make smoke` pass. Not tried with a real browser. PostgreSQL, `make test-ha` and the full suite not run.
+- **Docs:** `docs/operator/settings.md`, regenerated OpenAPI files.
+
+## 2026-12-10 — Cookie-authenticated writes must be same-origin (Phase 59.2)
+
+- **Added (security):** a `POST`, `PUT`, `PATCH` or `DELETE` under `/api/v1` authenticated by the session cookie needs `Sec-Fetch-Site: same-origin`, or an `Origin` that is the request host or in `MACHINARCHY_CORS_ALLOWED_ORIGINS`; otherwise 403, audited as `authz.denied` with target `cross_origin`. In production a plain-http origin of the same host is refused. Bearer requests are exempt.
+- **Upgrade note:** a script that sends the session cookie must also send `Origin`. Behind a proxy that rewrites `Host`, the public origin must be configured.
+- **Known limitation:** `POST /api/auth/logout` is outside the guard.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go test` for `internal/transport/...`, `internal/cli/...`, `internal/bootstrap`, `internal`, `docs` and `test/e2e`, `go test -race` for `internal/transport/http/...` and `internal/bootstrap`, and `make smoke` pass. Not tried with a real browser. PostgreSQL, `make test-ha` and the full suite not run.
+- **Docs:** `docs/operator/settings.md`, `docs/operator/observability.md`.
+
+## 2026-12-10 — One strict JSON body decoder for the API (Phase 59.1)
+
+- **Changed (security):** every route with a body decodes it with `internal/transport/http/jsonbody`. A body that is not `application/json` (form, `text/plain`, none declared) gets 415 and is not read, so an HTML form can no longer post to the API. Unknown members and trailing values get 400. Replaces `c.Bind`, `bindStrict` and the runtime-config decoder.
+- **Upgrade note:** clients that send extra fields or a non-JSON content type now fail.
+- **Changed:** the runtime-config routes are bounded by the server body limit (default 1 MiB) instead of their own 2 MiB truncation.
+- **Not done:** the CSRF guard for cookie sessions (59.2); routes without a body still accept any request.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go test` for `internal/transport/...`, `internal/cli/...`, `internal/bootstrap`, `internal`, `docs` and `test/e2e`, `go test -race` for `internal/transport/http/...` and `internal/bootstrap`, and `make smoke` pass. PostgreSQL, `make test-ha` and the full suite not run.
+- **Docs:** `docs/api/README.md`, regenerated OpenAPI files.
+
 ## 2026-12-09 — JSON logging before configuration loads (Phase 58.3)
 
 - **Fixed:** `api`, `controlmanager` and `monolith` install the JSON logger at `info` before loading configuration, so a configuration error is a JSON line on stdout (before: plain text on stderr). The configured level applies once it is loaded.

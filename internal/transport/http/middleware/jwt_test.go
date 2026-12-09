@@ -122,7 +122,7 @@ func TestJWTValidation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			e := echo.New()
 			var principal domain.Principal
-			handler := middleware.JWTAuth(keyring(t), 24*time.Hour, &accessStoreStub{}, tc.store, nil)(func(c echo.Context) error {
+			handler := middleware.JWTAuth(keyring(t), 24*time.Hour, false, &accessStoreStub{}, tc.store, nil)(func(c echo.Context) error {
 				principal, _ = middleware.Principal(c)
 				return c.NoContent(http.StatusOK)
 			})
@@ -145,5 +145,36 @@ func TestJWTValidation(t *testing.T) {
 				t.Fatalf("principal = %+v; the role must come from the store, not the token", principal)
 			}
 		})
+	}
+}
+
+// In production only the __Host- cookie signs a request in: a sibling
+// subdomain can plant a plain "auth_token" but not the prefixed name.
+func TestSessionCookieNameFollowsSecureMode(t *testing.T) {
+	for _, tc := range []struct {
+		secure      bool
+		read, other string
+	}{
+		{true, "__Host-auth_token", "auth_token"},
+		{false, "auth_token", "__Host-auth_token"},
+	} {
+		if got := middleware.SessionCookieName(tc.secure); got != tc.read {
+			t.Fatalf("secure=%v: name = %q, want %q", tc.secure, got, tc.read)
+		}
+		for name, want := range map[string]bool{tc.read: true, tc.other: false} {
+			valid := sign(t, jwt.SigningMethodHS256, jwtSecret, claims(nil))
+			handler := middleware.JWTAuth(keyring(t), 24*time.Hour, tc.secure, &accessStoreStub{}, &roleStore{role: domain.RoleOwner}, nil)(func(c echo.Context) error {
+				return c.NoContent(http.StatusOK)
+			})
+			request := httptest.NewRequest(http.MethodGet, "/", nil)
+			request.AddCookie(&http.Cookie{Name: name, Value: valid})
+			recorder := httptest.NewRecorder()
+			if err := handler(echo.New().NewContext(request, recorder)); err != nil {
+				t.Fatal(err)
+			}
+			if got := recorder.Code == http.StatusOK; got != want {
+				t.Fatalf("secure=%v: cookie %q accepted = %v, want %v", tc.secure, name, got, want)
+			}
+		}
 	}
 }

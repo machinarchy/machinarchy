@@ -63,7 +63,7 @@
         },
         "/api/auth/login": {
             "post": {
-                "description": "Authenticates an account, returns a JWT, and sets the auth_token cookie.",
+                "description": "Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).",
                 "consumes": [
                     "application/json"
                 ],
@@ -141,7 +141,7 @@
         },
         "/api/auth/signup": {
             "post": {
-                "description": "Creates an account, returns a JWT, and sets the auth_token cookie.",
+                "description": "Creates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5545,6 +5545,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only. Hot-reloadable settings apply at once. A change to a restart-required setting (worker counts, resync interval, ...) is stored too and applies when each process next starts; the response lists those settings in `restartRequired`, and `GET /runtime-config/status` shows `restartPending` for the processes that started without them.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5729,6 +5732,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only. Like publish, it lists changed restart-required settings in `restartRequired`.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5834,6 +5840,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5931,6 +5940,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5992,6 +6004,9 @@
                     }
                 ],
                 "description": "Moves secrets and Operation data off oldKeyId to the current key, batchSize at a time per kind; repeat until done. Workspace owner, human session only.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -6152,6 +6167,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -10303,7 +10321,7 @@
     },
     "securityDefinitions": {
         "BearerAuth": {
-            "description": "Supply a JWT as `Bearer \u003ctoken\u003e`. The API also accepts the auth_token cookie.",
+            "description": "Supply a JWT as `Bearer \u003ctoken\u003e`. The API also accepts the session cookie (__Host-auth_token in production, auth_token in development).",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"

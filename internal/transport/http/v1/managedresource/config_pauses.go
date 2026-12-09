@@ -38,7 +38,7 @@ type configPauseRequest struct {
 // @Router /api/v1/managed/config-assignments/{id}/pauses [post]
 func (h *Handler) PauseConfigEnforcement(c echo.Context) error {
 	var request configPauseRequest
-	return call(c, http.StatusCreated, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigEnforcementPause, error) {
+	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigEnforcementPause, error) {
 		return h.service.PauseConfigEnforcement(ctx, p, c.Param("id"), request.Kind, request.HostID, request.StartsAt, request.EndsAt, request.Reason)
 	})
 }

@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -108,8 +109,8 @@ func (h *Handler) Prune(c echo.Context) error {
 		return httperr.Unauthorized(c)
 	}
 	var req domain.AuditPruneRequest
-	if err := c.Bind(&req); err != nil {
-		return httperr.Status(c, http.StatusBadRequest, "invalid request body")
+	if err := jsonbody.Decode(c, &req); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	checkpoint, err := h.service.Prune(c.Request().Context(), principal, req)
 	if err != nil {

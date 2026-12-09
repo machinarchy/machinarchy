@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -51,8 +52,8 @@ func (h *Handler) Create(c echo.Context) error {
 		return httperr.Unauthorized(c)
 	}
 	var request CreateRequest
-	if err := c.Bind(&request); err != nil {
-		return httperr.Status(c, http.StatusBadRequest, "invalid request body")
+	if err := jsonbody.Decode(c, &request); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	token, err := h.service.Create(c.Request().Context(), principal,
 		request.Name, domain.Role(strings.ToLower(strings.TrimSpace(request.Role))), request.ExpiresInHours)

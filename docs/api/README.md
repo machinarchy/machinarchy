@@ -15,6 +15,12 @@ make api-docs   # regenerate both files (needs swag, see ../development/prerequi
 - For a guided tour of the API through the CLI, see
   [the CLI user guide](../user/user-full-guide.md).
 
+## Request bodies
+
+A body must be sent as `Content-Type: application/json`; anything else gets 415.
+It must be one JSON object without unknown members, or the request gets 400.
+Bodies over `MACHINARCHY_HTTP_MAX_BODY_BYTES` (default 1 MiB) get 413.
+
 ## Operations
 
 An Operation does one task on every target
@@ -30,8 +36,7 @@ bodies take `task`, and for `exec.run` also `concurrency` and `retry`:
 - Any other name is an agent capability. `input` is its JSON object,
   `timeoutSeconds` defaults to 60, and `concurrency` and `retry` are refused.
   Unknown names under `exec.` and `config.` are refused.
-- These endpoints refuse unknown members with 400, including the former `run`,
-  `capability` and `kind`.
+- The former `run`, `capability` and `kind` members are refused with 400.
 - Replies carry the same fields under `spec`; list entries carry `task` (the
   name). Without `runs:execute`, `argv` and capability input are absent.
 

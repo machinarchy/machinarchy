@@ -117,6 +117,12 @@ active, so ending a session takes effect at once:
 | Log out everywhere | `DELETE /api/v1/sessions` | Ends every session of the caller, this one included |
 | Change my password | `POST /api/v1/me/password` | Needs the current password; ends every session of the caller |
 
+The session cookie is `__Host-auth_token` in production (`Secure`, `Path=/`,
+no `Domain`) and `auth_token` in development; it expires with the session,
+after `MACHINARCHY_SESSION_TTL`. Upgrading from a release that named the
+production cookie `auth_token` signs browsers out once: log in again. Bearer
+tokens are not affected.
+
 These need a login session: API tokens are refused, and they are not
 affected by logout or a password change (revoke them with
 `DELETE /api/v1/tokens/{id}`). A user keeps at most 50 active sessions; a new
@@ -163,10 +169,18 @@ and bounded to 4096 entries; once the log table is full, new networks are only
 counted. Requests with no token at all are not recorded. A removed member's API
 tokens are deleted, so they report `api_token_unknown`.
 
+**Cross-origin requests.** A `POST`, `PUT`, `PATCH` or `DELETE` under
+`/api/v1` that is authenticated by the session cookie must come from the API's
+own origin or from one in `MACHINARCHY_CORS_ALLOWED_ORIGINS`: the browser's
+`Sec-Fetch-Site: same-origin`, or a matching `Origin` header. Anything else
+gets 403. Requests with a bearer token (the CLI, API tokens) are not affected.
+A script that sends the cookie itself must also send `Origin`. Behind a proxy
+that rewrites the `Host` header, list the public origin in the setting.
+
 **Denied requests.** A signed-in user or API token refused by a permission,
-owner-only, or human-session rule is audited as `authz.denied` (outcome
-`denied`; target is the permission name, `owner_only`, or
-`human_session_required`; details `method`, `route`, `role`, `via`). The first
+owner-only, human-session, or same-origin rule is audited as `authz.denied`
+(outcome `denied`; target is the permission name, `owner_only`,
+`human_session_required`, or `cross_origin`; details `method`, `route`, `role`, `via`). The first
 denial per actor, rule, and route is recorded, then at most one more per 15
 minutes carrying `suppressed`, so a refusal loop cannot grow the chain. The
 table is per process: with several API replicas each records its own first

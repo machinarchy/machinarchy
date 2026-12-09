@@ -20,7 +20,7 @@ func TestSignUpDisabled(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	ctx := e.NewContext(req, recorder)
 
-	handler := NewHandler(nil, false, false)
+	handler := NewHandler(nil, false, false, time.Hour)
 	if err := handler.SignUp(ctx); err != nil {
 		t.Fatalf("SignUp() error = %v", err)
 	}
@@ -84,7 +84,7 @@ func serve(h *Handler, method, path, body string, username string) *httptest.Res
 func sessionCookie(t *testing.T, recorder *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 	for _, cookie := range recorder.Result().Cookies() {
-		if cookie.Name == "auth_token" {
+		if cookie.Name == "auth_token" || cookie.Name == "__Host-auth_token" {
 			return cookie
 		}
 	}
@@ -99,19 +99,21 @@ func TestLoginSetsAHardenedSessionCookie(t *testing.T) {
 		return &domain.AuthTokenResponse{Token: "session-token", User: domain.UserResponse{ID: 1, Username: r.Username}}, nil
 	}}
 	for _, secure := range []bool{true, false} {
-		recorder := serve(NewHandler(auth, secure, false), http.MethodPost, "/api/auth/login", `{"username":"alice","password":"right-password"}`, "")
+		recorder := serve(NewHandler(auth, secure, false, time.Hour), http.MethodPost, "/api/auth/login", `{"username":"alice","password":"right-password"}`, "")
 		cookie := sessionCookie(t, recorder)
 		switch {
 		case recorder.Code != http.StatusOK || cookie == nil:
 			t.Fatalf("secure=%v: login = %d, cookie %v", secure, recorder.Code, cookie)
 		case cookie.Value != "session-token" || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/":
 			t.Fatalf("secure=%v: cookie = %+v", secure, cookie)
+		case cookie.Name != map[bool]string{true: "__Host-auth_token", false: "auth_token"}[secure] || cookie.Domain != "":
+			t.Fatalf("secure=%v: cookie name %q, domain %q", secure, cookie.Name, cookie.Domain)
 		case cookie.Secure != secure:
 			t.Fatalf("cookie Secure = %v, want %v (it follows production mode)", cookie.Secure, secure)
 		}
 	}
 
-	handler := NewHandler(auth, true, false)
+	handler := NewHandler(auth, true, false, time.Hour)
 	for name, tc := range map[string]struct {
 		body string
 		want int
@@ -127,9 +129,27 @@ func TestLoginSetsAHardenedSessionCookie(t *testing.T) {
 		}
 	}
 	failing := &fakeAuth{login: func(domain.AuthLoginRequest) (*domain.AuthTokenResponse, error) { return nil, errors.New("db down") }}
-	if recorder := serve(NewHandler(failing, true, false), http.MethodPost, "/api/auth/login", `{"username":"a","password":"p"}`, ""); recorder.Code != http.StatusInternalServerError ||
+	if recorder := serve(NewHandler(failing, true, false, time.Hour), http.MethodPost, "/api/auth/login", `{"username":"a","password":"p"}`, ""); recorder.Code != http.StatusInternalServerError ||
 		strings.Contains(recorder.Body.String(), "db down") {
 		t.Fatalf("store failure = %d %s (it must not leak the cause)", recorder.Code, recorder.Body)
+	}
+}
+
+func TestSessionCookieLivesAsLongAsTheSession(t *testing.T) {
+	auth := &fakeAuth{login: func(domain.AuthLoginRequest) (*domain.AuthTokenResponse, error) {
+		return &domain.AuthTokenResponse{Token: "session-token"}, nil
+	}}
+	for _, ttl := range []time.Duration{5 * time.Minute, 168 * time.Hour} {
+		before := time.Now()
+		recorder := serve(NewHandler(auth, true, false, ttl), http.MethodPost, "/api/auth/login", `{"username":"a","password":"p"}`, "")
+		cookie := sessionCookie(t, recorder)
+		if cookie == nil || cookie.MaxAge != int(ttl.Seconds()) {
+			t.Fatalf("ttl %v: cookie = %+v", ttl, cookie)
+		}
+		// Expires has whole-second precision.
+		if cookie.Expires.Before(before.Add(ttl-time.Second)) || cookie.Expires.After(time.Now().Add(ttl)) {
+			t.Fatalf("ttl %v: expires %v", ttl, cookie.Expires)
+		}
 	}
 }
 
@@ -141,7 +161,7 @@ func TestSignUpFollowsTheLiveSetting(t *testing.T) {
 		return &domain.AuthTokenResponse{Token: "new-session"}, nil
 	}}
 	enabled := false
-	handler := NewHandler(auth, true, true)                          // static setting on...
+	handler := NewHandler(auth, true, true, time.Hour)               // static setting on...
 	handler.SetSignupEnabledProvider(func() bool { return enabled }) // ...but runtime configuration decides
 	body := `{"username":"bob","password":"long-enough-password"}`
 	if recorder := serve(handler, http.MethodPost, "/api/auth/signup", body, ""); recorder.Code != http.StatusForbidden || auth.signedUps != 0 {
@@ -168,7 +188,7 @@ func TestSignUpFollowsTheLiveSetting(t *testing.T) {
 }
 
 func TestLogoutClearsTheCookie(t *testing.T) {
-	recorder := serve(NewHandler(&fakeAuth{}, true, false), http.MethodPost, "/api/auth/logout", "", "")
+	recorder := serve(NewHandler(&fakeAuth{}, true, false, time.Hour), http.MethodPost, "/api/auth/logout", "", "")
 	cookie := sessionCookie(t, recorder)
 	if recorder.Code != http.StatusOK || cookie == nil || cookie.Value != "" || cookie.MaxAge >= 0 || !cookie.HttpOnly || !cookie.Secure {
 		t.Fatalf("logout = %d, cookie %+v", recorder.Code, cookie)
@@ -185,7 +205,7 @@ func TestGetMe(t *testing.T) {
 		}
 		return nil, errors.New("db down")
 	}}
-	handler := NewHandler(auth, true, false)
+	handler := NewHandler(auth, true, false, time.Hour)
 	if recorder := serve(handler, http.MethodGet, "/api/v1/me", "", "alice"); recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), `"alice"`) {
 		t.Fatalf("me = %d %s", recorder.Code, recorder.Body)
 	}
@@ -207,7 +227,7 @@ func TestGetMe(t *testing.T) {
 // session on the server; an API token is never treated as a session.
 func TestLogoutRevokesTheSessionOfTheTokenSent(t *testing.T) {
 	auth := &fakeAuth{}
-	h := NewHandler(auth, false, false)
+	h := NewHandler(auth, false, false, time.Hour)
 	e := echo.New()
 	RegisterRoutes(e.Group("/api"), h)
 	for _, tc := range []struct {
@@ -262,7 +282,7 @@ func serveMe(h *Handler, principal *domain.Principal) *httptest.ResponseRecorder
 func TestGetMeReportsRoleAndTokenDetails(t *testing.T) {
 	expires := time.Date(2031, 5, 6, 7, 8, 0, 0, time.UTC)
 	auth := &fakeAuth{verify: func(string) (*domain.UserResponse, error) { return &domain.UserResponse{ID: 1, Username: "alice"}, nil }}
-	handler := NewHandler(auth, true, false)
+	handler := NewHandler(auth, true, false, time.Hour)
 	handler.SetTokenLookup(fakeTokens{tokens: []domain.APIToken{
 		{ID: 3, Name: "other", Role: domain.RoleReader},
 		{ID: 7, Name: "ci-deploy", Role: domain.RoleOperator, TokenHash: "deadbeef-hash", ExpiresAt: &expires},
@@ -283,7 +303,7 @@ func TestGetMeReportsRoleAndTokenDetails(t *testing.T) {
 		t.Fatalf("token me leaks: %s", token.Body)
 	}
 	// Without a lookup the token is still identified, without name or expiry.
-	bare := serveMe(NewHandler(auth, true, false), &domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOperator, APITokenID: 7})
+	bare := serveMe(NewHandler(auth, true, false, time.Hour), &domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOperator, APITokenID: 7})
 	if !strings.Contains(bare.Body.String(), `"authMethod":"api_token"`) || strings.Contains(bare.Body.String(), "tokenName") {
 		t.Fatalf("bare token me = %s", bare.Body)
 	}

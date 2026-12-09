@@ -63,7 +63,7 @@ func newRejectionFixture(t *testing.T, store domain.TokenRejectionStore) rejecti
 	f.auditor = middleware.NewTokenAuditor(store, f.reg, slog.New(slog.NewTextHandler(f.logs, nil)))
 	f.e.IPExtractor = echo.ExtractIPDirect()
 	f.e.GET("/x", func(c echo.Context) error { return c.NoContent(http.StatusOK) },
-		middleware.JWTAuth(keyring(t), 24*time.Hour, &deadTokens{}, sessionStoreStub{}, f.auditor))
+		middleware.JWTAuth(keyring(t), 24*time.Hour, false, &deadTokens{}, sessionStoreStub{}, f.auditor))
 	return f
 }
 

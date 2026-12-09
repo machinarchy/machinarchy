@@ -2563,8 +2563,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Authenticates an account, returns a JWT, and sets the auth_token
-        cookie.
+      description: Authenticates an account, returns a JWT, and sets the session cookie
+        (__Host-auth_token in production, auth_token in development).
       parameters:
       - description: Credentials
         in: body
@@ -2616,7 +2616,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates an account, returns a JWT, and sets the auth_token cookie.
+      description: Creates an account, returns a JWT, and sets the session cookie
+        (__Host-auth_token in production, auth_token in development).
       parameters:
       - description: Account details
         in: body
@@ -6194,6 +6195,8 @@ paths:
       tags:
       - Runtime configuration
     put:
+      consumes:
+      - application/json
       description: Workspace owner, human session only. Hot-reloadable settings apply
         at once. A change to a restart-required setting (worker counts, resync interval,
         ...) is stored too and applies when each process next starts; the response
@@ -6316,6 +6319,8 @@ paths:
       - Runtime configuration
   /api/v1/runtime-config/rollback:
     post:
+      consumes:
+      - application/json
       description: Workspace owner, human session only. Like publish, it lists changed
         restart-required settings in `restartRequired`.
       parameters:
@@ -6384,6 +6389,8 @@ paths:
       - Runtime configuration
   /api/v1/runtime-config/validate:
     post:
+      consumes:
+      - application/json
       description: Workspace owner, human session only.
       parameters:
       - description: '{\'
@@ -6446,6 +6453,8 @@ paths:
       tags:
       - Secrets
     post:
+      consumes:
+      - application/json
       description: Workspace owner, human session only.
       parameters:
       - description: '{\'
@@ -6549,6 +6558,8 @@ paths:
       - Secrets
   /api/v1/secrets/{id}/rotate:
     post:
+      consumes:
+      - application/json
       description: Workspace owner, human session only.
       parameters:
       - description: Secret ID
@@ -6676,6 +6687,8 @@ paths:
       - Secrets
   /api/v1/secrets/rewrap:
     post:
+      consumes:
+      - application/json
       description: Moves secrets and Operation data off oldKeyId to the current key,
         batchSize at a time per kind; repeat until done. Workspace owner, human session
         only.
@@ -6985,8 +6998,8 @@ paths:
       - Operations
 securityDefinitions:
   BearerAuth:
-    description: Supply a JWT as `Bearer <token>`. The API also accepts the auth_token
-      cookie.
+    description: Supply a JWT as `Bearer <token>`. The API also accepts the session
+      cookie (__Host-auth_token in production, auth_token in development).
     in: header
     name: Authorization
     type: apiKey

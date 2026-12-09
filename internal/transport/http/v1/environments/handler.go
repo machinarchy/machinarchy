@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -62,8 +63,8 @@ func (h *Handler) Create(c echo.Context) error {
 		return httperr.Unauthorized(c)
 	}
 	var body EnvSavePayload
-	if err := c.Bind(&body); err != nil || strings.TrimSpace(body.Name) == "" {
-		return httperr.Status(c, http.StatusBadRequest, "invalid environment request")
+	if err := jsonbody.Decode(c, &body); err != nil || strings.TrimSpace(body.Name) == "" {
+		return jsonbody.Write(c, err, "invalid environment request")
 	}
 
 	env := &domain.Environment{WorkspaceID: principal.WorkspaceID, Name: strings.TrimSpace(body.Name), Description: strings.TrimSpace(body.Description), Protected: body.Protected != nil && *body.Protected}
@@ -120,8 +121,8 @@ func (h *Handler) Update(c echo.Context) error {
 	}
 
 	var body EnvSavePayload
-	if err := c.Bind(&body); err != nil || strings.TrimSpace(body.Name) == "" {
-		return httperr.Status(c, http.StatusBadRequest, "invalid environment request")
+	if err := jsonbody.Decode(c, &body); err != nil || strings.TrimSpace(body.Name) == "" {
+		return jsonbody.Write(c, err, "invalid environment request")
 	}
 
 	current, err := h.repo.GetEnvironmentByID(c.Request().Context(), principal.WorkspaceID, id)
