@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/machinarchy/machinarchy/compare/v0.18.0...v0.19.0) (2026-12-09)
+
+
+### Features
+
+* drift detection of detect assignments (phase 68) ([#109](https://github.com/machinarchy/machinarchy/issues/109)) ([3e73b4f](https://github.com/machinarchy/machinarchy/commit/3e73b4f9165edd74fdf0b07b0700cfc155616ce3))
+
 ## [0.18.0](https://github.com/machinarchy/machinarchy/compare/v0.17.0...v0.18.0) (2026-12-09)
 
 
