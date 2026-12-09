@@ -1498,7 +1498,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Pins a revision to a target rule in detect mode (ADR-078); enforce is refused. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
+                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1714,6 +1714,82 @@
                 "responses": {
                     "204": {
                         "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-assignments/{id}/approval": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Standing approval (ADR-078 §3). Where config.apply needs approval under the run approval policy, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than the one who last changed it approves it here. The approval holds only for this resourceVersion, the revision's document hash and maxTargets, and for protected environments names the exact hosts. Any change to the assignment needs a new approval. Owner login session only; refused with 403 for the last editor, with 409 when expectedResourceVersion is stale, and with 400 where enforcement needs no approval, in detect mode, or for a revision with secret references.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Approve enforcement of a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.enforcementApprovalRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.ConfigAssignment"
+                        }
                     },
                     "400": {
                         "description": "Bad Request",
@@ -7305,6 +7381,14 @@
                 }
             }
         },
+        "managedresource.enforcementApprovalRequest": {
+            "type": "object",
+            "properties": {
+                "expectedResourceVersion": {
+                    "type": "integer"
+                }
+            }
+        },
         "managedresource.groupRequest": {
             "type": "object",
             "properties": {
@@ -7977,6 +8061,14 @@
                 "createdBy": {
                     "type": "integer"
                 },
+                "enforcement": {
+                    "description": "Enforcement says whether an enforce assignment acts or behaves as detect\n(ADR-078 §3). Computed when one assignment is read, never stored; nil in detect mode.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.EnforcementStatus"
+                        }
+                    ]
+                },
                 "id": {
                     "type": "string"
                 },
@@ -8154,6 +8246,24 @@
                 },
                 "totalBytes": {
                     "type": "integer"
+                }
+            }
+        },
+        "resource.EnforcementStatus": {
+            "type": "object",
+            "properties": {
+                "approvedAt": {
+                    "type": "string"
+                },
+                "approvedBy": {
+                    "description": "ApprovedBy and ApprovedAt describe the standing approval, when it holds.",
+                    "type": "integer"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
                 }
             }
         },

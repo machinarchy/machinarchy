@@ -234,6 +234,19 @@ func (s *ManagedResourceService) hasSecrets(ctx context.Context, workspaceID int
 	return len(parsed.SecretRefs) > 0, nil
 }
 
+// checkEnforceMode refuses enforce mode where the Control Manager could not
+// enforce: no enforcement store. Where an apply needs approval the assignment
+// is saved and acts as detect until an owner approves it (ADR-078 §3).
+func (s *ManagedResourceService) checkEnforceMode(spec resource.ConfigAssignmentSpec) error {
+	if spec.Mode != resource.ModeEnforce {
+		return nil
+	}
+	if s.enforcements == nil || s.reconciliations == nil || s.standing == nil {
+		return ErrNoEnforcement
+	}
+	return nil
+}
+
 // checkAssignment resolves the rule as it matches now, refuses a match above
 // maxTargets or in an unconfirmed protected environment, and returns the Hosts
 // to record as accepted: none unless the revision, or the one it replaces,
@@ -343,6 +356,9 @@ func (s *ManagedResourceService) CreateConfigAssignment(ctx context.Context, pri
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkEnforceMode(assignment.ConfigAssignmentSpec); err != nil {
+		return nil, err
+	}
 	assignment.UpdatedByTokenID = principal.APITokenID
 	if assignment.AcceptedHosts, err = s.checkAssignment(ctx, principal, assignment.ConfigAssignmentSpec, false, expectTargetsHash); err != nil {
 		return nil, err
@@ -362,6 +378,9 @@ func (s *ManagedResourceService) UpdateConfigAssignment(ctx context.Context, pri
 		return nil, err
 	}
 	if err := spec.Validate(); err != nil {
+		return nil, err
+	}
+	if err := s.checkEnforceMode(spec); err != nil {
 		return nil, err
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, string(id))
@@ -404,6 +423,9 @@ func (s *ManagedResourceService) GetConfigAssignment(ctx context.Context, princi
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
 	if err != nil {
+		return nil, err
+	}
+	if assignment.Enforcement, err = s.enforcementStatus(ctx, assignment); err != nil {
 		return nil, err
 	}
 	for _, accepted := range assignment.AcceptedHosts {

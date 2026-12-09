@@ -97,10 +97,8 @@ func TestConfigurationAccess(t *testing.T) {
 			}
 		}
 
-		enforce := detect(created.ID, 1, 2)
-		enforce.Mode = "enforce"
 		for name, spec := range map[string]resource.ConfigAssignmentSpec{
-			"enforce": enforce, "no maxTargets": detect(created.ID, 1, 0), "maxTargets above the limit": detect(created.ID, 1, 201),
+			"unknown mode": func() resource.ConfigAssignmentSpec { s := detect(created.ID, 1, 2); s.Mode = "apply"; return s }(), "no maxTargets": detect(created.ID, 1, 0), "maxTargets above the limit": detect(created.ID, 1, 201),
 			"more hosts than maxTargets": detect(created.ID, 1, 1),
 		} {
 			if _, err := s.CreateConfigAssignment(ctx, f.owner, "refused", spec, ""); !errors.Is(err, domain.ErrInvalidInput) {

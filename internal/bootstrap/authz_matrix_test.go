@@ -99,7 +99,9 @@ var matrix = map[string]access{
 	"POST /api/v1/managed/config-assignments": writers, "PUT /api/v1/managed/config-assignments/{id}": writers,
 	"DELETE /api/v1/managed/config-assignments/{id}": writers,
 	// A plan observes hosts as root, so it also needs runs:execute.
-	"POST /api/v1/managed/config-assignments/{id}/plans": writers, "GET /api/v1/managed/config-plans/{id}": readers,
+	// Standing approval of enforcement is an owner decision (runs:approve), like a run's approval (ADR-078 §3).
+	"POST /api/v1/managed/config-assignments/{id}/approval": ownerOnly,
+	"POST /api/v1/managed/config-assignments/{id}/plans":    writers, "GET /api/v1/managed/config-plans/{id}": readers,
 	"POST /api/v1/managed/config-plans/{id}/apply": writers, "GET /api/v1/managed/config-plans/{id}/apply": readers,
 	"GET /api/v1/managed/groups": readers, "GET /api/v1/managed/groups/{id}": readers,
 	"POST /api/v1/managed/groups": writers, "PUT /api/v1/managed/groups/{id}": writers,

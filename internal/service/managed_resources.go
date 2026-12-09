@@ -41,7 +41,10 @@ type ManagedResourceService struct {
 	configurations resource.ConfigurationRepository
 	// reconciliations holds the history of drift checks (vision F1).
 	reconciliations resource.ConfigReconciliationRepository
-	agentBindings   AgentBindings
+	// enforcements holds what enforce mode did (vision F2).
+	enforcements  resource.ConfigEnforcementRepository
+	standing      resource.ConfigStandingApprovalRepository
+	agentBindings AgentBindings
 }
 
 type SecretReferenceReader interface {
@@ -61,6 +64,8 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.schedules, _ = operations.(resource.ScheduleRepository)
 	service.configurations, _ = hosts.(resource.ConfigurationRepository)
 	service.reconciliations, _ = hosts.(resource.ConfigReconciliationRepository)
+	service.enforcements, _ = hosts.(resource.ConfigEnforcementRepository)
+	service.standing, _ = hosts.(resource.ConfigStandingApprovalRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}

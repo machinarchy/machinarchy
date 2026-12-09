@@ -46,8 +46,8 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	assignment := map[string]any{"name": "web", "configurationId": created.body["id"], "revision": 2,
 		"targets": map[string]any{"selector": "tier=web"}, "maxTargets": 2}
 	f.expect(f.do(reader, http.MethodPost, assignments, assignment), http.StatusForbidden, "reader assign")
-	assignment["mode"] = "enforce"
-	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "enforce")
+	assignment["mode"] = "apply"
+	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "unknown mode")
 	delete(assignment, "mode")
 	assignment["revision"] = uint64(1) << 63
 	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "revision out of range")
@@ -65,6 +65,14 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	assignment["expectedResourceVersion"] = 1
 	f.expect(f.do(operator, http.MethodPut, two, assignment), http.StatusOK, "update")
 	f.expect(f.do(operator, http.MethodPut, two, assignment), http.StatusConflict, "stale update")
+	// Standing approval of enforcement is an owner's decision, and a detect assignment has none to give.
+	approval := map[string]any{"expectedResourceVersion": 2}
+	f.expect(f.do(reader, http.MethodPost, two+"/approval", approval), http.StatusForbidden, "reader approves enforcement")
+	f.expect(f.do(operator, http.MethodPost, two+"/approval", approval), http.StatusForbidden, "operator approves enforcement")
+	f.expect(f.do(domain.RoleOwner, http.MethodPost, two+"/approval", map[string]any{"expectedResourceVersion": 2, "extra": 1}), http.StatusBadRequest, "unknown member")
+	f.expect(f.do(domain.RoleOwner, http.MethodPost, two+"/approval", map[string]any{"expectedResourceVersion": 1}), http.StatusConflict, "stale approval")
+	f.expect(f.do(domain.RoleOwner, http.MethodPost, two+"/approval", approval), http.StatusBadRequest, "approving a detect assignment")
+	f.expect(f.do(domain.RoleOwner, http.MethodPost, assignments+"/missing/approval", approval), http.StatusNotFound, "approving an unknown assignment")
 	f.expect(f.do(operator, http.MethodDelete, one+"?revision=2", nil), http.StatusConflict, "configuration in use")
 	f.expect(f.do(reader, http.MethodDelete, two+"?resourceVersion=2", nil), http.StatusForbidden, "reader delete assignment")
 	f.expect(f.do(operator, http.MethodDelete, two, nil), http.StatusBadRequest, "delete without a version")

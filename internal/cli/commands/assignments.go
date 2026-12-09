@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,15 +20,15 @@ import (
 )
 
 // The `assignments` commands pin a Configuration revision to hosts in detect
-// mode (ADR-078). Only `apply` changes a host, as a plan showed; `plan`
-// observes them.
+// or enforce mode (ADR-078). In detect mode only `apply` changes a host, as a
+// plan showed; `plan` observes them.
 
 // assignmentFlags are the definition flags of create and update.
 type assignmentFlags struct {
-	configuration, on, except string
-	groups                    []string
-	revision                  uint64
-	maxTargets                int
+	configuration, on, except, mode string
+	groups                          []string
+	revision                        uint64
+	maxTargets                      int
 }
 
 func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
@@ -37,6 +38,7 @@ func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.StringVar(&o.on, "on", "", "Which hosts: host names, a pattern like web-*, tags like tier=web, or all")
 	flags.StringVar(&o.except, "except", "", "Leave these hosts out (names or patterns)")
 	flags.StringArrayVar(&o.groups, "group", nil, "Which hosts: those of this group (repeatable)")
+	flags.StringVar(&o.mode, "mode", "", "detect (default: only record drift) or enforce (apply drifted items on its own, a few times, with backoff)")
 	flags.IntVar(&o.maxTargets, "max-targets", 0, "Refuse the assignment when it matches more hosts than this, 1 to 200")
 	registerGroupFlagCompletion(command, f, "group")
 }
@@ -51,6 +53,8 @@ func (o *assignmentFlags) check(command *cobra.Command) error {
 		return clierr.Usagef("--on needs a target")
 	case flags.Changed("except") && !flags.Changed("on") && !flags.Changed("group"):
 		return clierr.Usagef("--except needs --on or --group")
+	case flags.Changed("mode") && o.mode != "detect" && o.mode != "enforce":
+		return clierr.Usagef("--mode is detect or enforce")
 	case flags.Changed("revision") && o.revision == 0:
 		return clierr.Usagef("--revision must be 1 or more")
 	case flags.Changed("max-targets") && (o.maxTargets < 1 || o.maxTargets > maxRunTargets):
@@ -95,8 +99,9 @@ func NewAssignmentsCommand(f *cli.Factory) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "assignments",
 		Short: "List and manage which hosts a configuration is for",
-		Long: "An assignment pins one revision of a configuration to hosts, in detect mode: it records what should be\n" +
-			"there and changes nothing. For a revision with secret references only an owner's login session may write\n" +
+		Long: "An assignment pins one revision of a configuration to hosts. In detect mode (the default) it records what should be\n" +
+			"there and changes nothing; in enforce mode the server also applies drifted items on its own. Where applying needs approval, or a host is in a protected\n" +
+			"environment, an enforce assignment only records drift until an owner other than its last editor runs `assignments approve`. For a revision with secret references only an owner's login session may write\n" +
 			"it, and the exact hosts shown are accepted.",
 		Example: "  machinarchy assignments\n  machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10\n" +
 			"  machinarchy assignments show web-motd\n  machinarchy assignments plan web-motd\n  machinarchy assignments apply PLAN-ID",
@@ -106,8 +111,9 @@ func NewAssignmentsCommand(f *cli.Factory) *cobra.Command {
 		},
 	}
 	command.AddCommand(newAssignmentShowCommand(f), newAssignmentCreateCommand(f), newAssignmentUpdateCommand(f),
-		newAssignmentDeleteCommand(f), newAssignmentPlanCommand(f), newAssignmentApplyCommand(f), newAssignmentDriftCommand(f))
-	completeChildren(command, completeAssignmentNames(f), "show", "update", "delete", "plan", "drift")
+		newAssignmentDeleteCommand(f), newAssignmentPlanCommand(f), newAssignmentApplyCommand(f), newAssignmentDriftCommand(f),
+		newAssignmentApproveCommand(f))
+	completeChildren(command, completeAssignmentNames(f), "show", "update", "delete", "plan", "drift", "approve")
 
 	return command
 }
@@ -255,6 +261,9 @@ func showAssignment(command *cobra.Command, client api.Client, configurations ap
 	}
 	row("Edited", fmt.Sprintf("%s by %s", scheduleTime(a.UpdatedAt), editor))
 	row("Version", fmt.Sprint(a.ResourceVersion))
+	if a.Enforcement != nil {
+		row("Enforce", enforcementText(a.Enforcement))
+	}
 	if len(required) > 0 {
 		row("Re-accept", fmt.Sprintf("%s: changed since acceptance. An owner runs: machinarchy assignments update %s --accept",
 			summarize(required, 10), sanitize.Line(a.Name)))
@@ -306,7 +315,11 @@ func saveAssignment(command *cobra.Command, f *cli.Factory, client api.Client, r
 	protected := protectedEnvsOf(f, renv.index, set.Hosts)
 	showPreview(f, renv.scope, request, set, renv.index, protected)
 	writeLine(f.Streams.ErrOut, fmt.Sprintf("  Targets   %s: at most %d hosts", ruleText(spec.Targets), spec.MaxTargets))
-	writeLine(f.Streams.ErrOut, fmt.Sprintf("  Mode      detect, revision %d: no host is changed", spec.Revision))
+	if spec.Mode == "enforce" {
+		writeLine(f.Streams.ErrOut, fmt.Sprintf("  Mode      enforce, revision %d: drifted items are applied on their own, at most 3 times each", spec.Revision))
+	} else {
+		writeLine(f.Streams.ErrOut, fmt.Sprintf("  Mode      detect, revision %d: no host is changed", spec.Revision))
+	}
 	if secrets {
 		writeLine(f.Streams.ErrOut, "  Secrets   you accept these exact hosts to receive secret content")
 	}
@@ -365,7 +378,7 @@ func newAssignmentCreateCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			spec := api.ConfigAssignmentSpec{ConfigurationID: configuration.ID, Revision: o.revision, Mode: "detect", MaxTargets: o.maxTargets}
+			spec := api.ConfigAssignmentSpec{ConfigurationID: configuration.ID, Revision: o.revision, Mode: cmp.Or(o.mode, "detect"), MaxTargets: o.maxTargets}
 			if spec.Revision == 0 {
 				spec.Revision = configuration.LatestRevision
 			}
@@ -443,6 +456,9 @@ func newAssignmentUpdateCommand(f *cli.Factory) *cobra.Command {
 			if flags.Changed("max-targets") {
 				spec.MaxTargets = o.maxTargets
 			}
+			if flags.Changed("mode") {
+				spec.Mode = o.mode
+			}
 			// Replacing secret content needs the owner as much as adding it.
 			secrets, err := secretRevision(ctx, configurations, spec.ConfigurationID, spec.Revision)
 			if err != nil {
@@ -506,6 +522,60 @@ func newAssignmentDeleteCommand(f *cli.Factory) *cobra.Command {
 				return configurationError("delete assignment", err)
 			}
 			writeLine(command.OutOrStdout(), "Deleted assignment "+sanitize.Line(a.Name)+". No host was changed.")
+
+			return nil
+		},
+	}
+}
+
+// enforcementText says whether an enforce assignment acts.
+func enforcementText(e *api.EnforcementStatus) string {
+	switch e.State {
+	case "active":
+		if e.ApprovedBy != 0 {
+			return fmt.Sprintf("active, approved by user %d", e.ApprovedBy)
+		}
+		return "active"
+	case "awaiting_approval", "approval_outdated", "held":
+		return sanitize.Line(e.State) + ": " + sanitize.Line(e.Message)
+	}
+
+	return "unknown (" + sanitize.Line(e.State) + "): records drift only"
+}
+
+func newAssignmentApproveCommand(f *cli.Factory) *cobra.Command {
+	return &cobra.Command{
+		Use:   "approve NAME",
+		Short: "Approve enforcement of an assignment (owner, not its last editor)",
+		Long: "Where applying needs approval under the run approval policy, or a matched host is in a protected environment, an\n" +
+			"enforce assignment acts as detect until an owner other than the one who last changed it approves it here. The\n" +
+			"approval covers exactly the version shown, its revision and maxTargets, and, in protected environments, the hosts\n" +
+			"that match now. Any change to the assignment, or a protected host that newly matches, needs approval again.",
+		Example: "  machinarchy assignments show web-motd\n  machinarchy assignments approve web-motd",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			f.RequireOwner()
+			_, client, err := configurationClient(command, f)
+			if err != nil {
+				return err
+			}
+			a, err := findAssignment(command.Context(), client, args[0])
+			if err != nil {
+				return err
+			}
+			if err := f.RequireConfirmation(fmt.Sprintf("Approve enforcement of assignment %q (version %d, at most %d hosts)?",
+				sanitize.Line(a.Name), a.ResourceVersion, a.MaxTargets)); err != nil {
+				return err
+			}
+			approved, err := client.ApproveConfigEnforcement(command.Context(), a.ID, a.ResourceVersion)
+			if err != nil {
+				return configurationError("approve enforcement", err)
+			}
+			text := "active"
+			if approved.Enforcement != nil {
+				text = enforcementText(approved.Enforcement)
+			}
+			writeLine(command.OutOrStdout(), "Enforcement of "+sanitize.Line(approved.Name)+": "+text)
 
 			return nil
 		},

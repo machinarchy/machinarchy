@@ -33,6 +33,10 @@ const (
 	driftKeyID = "assignments"
 	// DriftAuditSource names the Control Manager as the actor of a check.
 	DriftAuditSource = "drift-check"
+	// EnforceAuditSource names it as the actor of an enforce apply.
+	EnforceAuditSource = "drift-enforce"
+	// enforceChecksPerStep bounds the checks one step handles in enforce mode.
+	enforceChecksPerStep = 20
 	// MinDriftCheckInterval is the shortest check interval the checker accepts.
 	MinDriftCheckInterval = time.Minute
 )
@@ -48,6 +52,14 @@ type DriftCheckerDependencies struct {
 	Checker interface {
 		CheckConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error)
 	}
+	// Enforce, when set with Enforcer, applies what completed checks of enforce
+	// assignments found (vision F2).
+	Enforce interface {
+		ListConfigChecksToEnforce(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error)
+	}
+	Enforcer interface {
+		EnforceConfigCheck(ctx context.Context, check resource.ConfigReconciliation, interval time.Duration, now time.Time) (*resource.EnforceResult, error)
+	}
 	Registerer prometheus.Registerer
 	Logger     *slog.Logger
 }
@@ -61,6 +73,7 @@ type DriftChecker struct {
 
 	checks   *prometheus.CounterVec
 	failures prometheus.Counter
+	enforced *prometheus.CounterVec
 }
 
 // NewDriftChecker builds a DriftChecker. interval must be at least
@@ -72,12 +85,17 @@ func NewDriftChecker(deps DriftCheckerDependencies, interval time.Duration) (*Dr
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
 	}
+	if (deps.Enforce == nil) != (deps.Enforcer == nil) {
+		return nil, errors.New("enforcement needs both its source and its enforcer")
+	}
 	c := &DriftChecker{deps: deps, interval: interval, now: time.Now,
 		checks: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Name: "drift_checks_total",
 			Help: "Drift checks of config assignments, by outcome (observing, refused, skipped)."}, []string{"outcome"}),
 		failures: prometheus.NewCounter(prometheus.CounterOpts{Namespace: "machinarchy", Name: "drift_check_failures_total",
-			Help: "Steps of the drift checker that failed and will be retried."})}
-	telemetry.MustRegister(deps.Registerer, c.checks, c.failures)
+			Help: "Steps of the drift checker that failed and will be retried."}),
+		enforced: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Name: "drift_enforcements_total",
+			Help: "Completed checks of enforce assignments handled, by outcome (applying, nothing_to_apply, held, skipped)."}, []string{"outcome"})}
+	telemetry.MustRegister(deps.Registerer, c.checks, c.failures, c.enforced)
 	return c, nil
 }
 
@@ -156,6 +174,49 @@ func (c *DriftChecker) step(ctx context.Context, workspaceID int) error {
 				"outcome", entry.Outcome, "plan_id", entry.PlanID, "message", entry.Message)
 		}
 		if len(due) < driftChecksPerStep {
+			break
+		}
+	}
+	return errors.Join(failed, c.enforce(ctx, workspaceID, now))
+}
+
+// enforce applies what completed checks of enforce assignments found. A check
+// whose plan still runs stays for the next step; one older than the interval is
+// no longer enforced, since the next check replaces it.
+func (c *DriftChecker) enforce(ctx context.Context, workspaceID int, now time.Time) error {
+	if c.deps.Enforce == nil {
+		return nil
+	}
+	ctx = domain.WithAuditActor(ctx, domain.AuditActor{Source: EnforceAuditSource})
+	var failed error
+	handled := 0
+	var after resource.ID
+	for page := 0; page < driftMaxPages && handled < enforceChecksPerStep; page++ {
+		checks, err := c.deps.Enforce.ListConfigChecksToEnforce(ctx, workspaceID, now.Add(-c.interval), after, enforceChecksPerStep)
+		if err != nil {
+			return errors.Join(failed, err)
+		}
+		for _, check := range checks {
+			if handled == enforceChecksPerStep {
+				break
+			}
+			after = check.ID
+			result, err := c.deps.Enforcer.EnforceConfigCheck(ctx, check, c.interval, now)
+			if err != nil {
+				failed = errors.Join(failed, fmt.Errorf("enforce check %s: %w", check.ID, err))
+				continue
+			}
+			if result == nil {
+				continue
+			}
+			handled++
+			c.enforced.WithLabelValues(result.Outcome).Inc()
+			if result.Outcome == resource.EnforceApplying || result.Outcome == resource.EnforceHeld {
+				c.deps.Logger.Info("drift enforcement handled", "assignment_id", check.AssignmentID, "workspace_id", workspaceID,
+					"outcome", result.Outcome, "operations", result.Operations, "message", result.Message)
+			}
+		}
+		if len(checks) < enforceChecksPerStep {
 			break
 		}
 	}

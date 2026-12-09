@@ -235,7 +235,7 @@ stale:
 
 Phase F1 of the [product vision](../product/product-vision.md): the Control
 Manager observes the hosts of every [configuration assignment](../user/commands.md)
-in `detect` mode again and again, so drift is found without anyone asking for a
+in `detect` or `enforce` mode again and again, so drift is found without anyone asking for a
 plan. A check is an ordinary plan: it runs `config.observe` on the matched
 hosts and changes none. It reports through the same plan, so its results are
 read like those of a requested plan.
@@ -286,6 +286,59 @@ matched it, and at most 200 assignments are read per request.
   hour. Measure before lowering the interval.
 - Metrics: `machinarchy_drift_checks_total{outcome}` (`observing`, `refused`,
   `skipped`) and `machinarchy_drift_check_failures_total`.
+
+### Enforce mode
+
+Phase F2 (ADR-078). An assignment in `enforce` mode (`assignments create --mode
+enforce`, or `update`) is checked like a `detect` one. When a check's plan is
+complete, the Control Manager applies the items it found drifted, through the
+same apply path as a person: the planned fingerprints (a Host that changed
+since refuses with `stale_plan`), allow lists, host scope, `maxTargets`, audit
+and output retention all apply. The Operations are created by the assignment's
+last editor, rebuilt from storage each time; if that member left, lost
+`runs:execute` or their token expired, nothing is applied.
+
+- **Bounded.** One item on one Host is applied at most 3 times per assignment
+  version. The wait before the next attempt is one check interval after the
+  first, two after the second. After the third the item is not applied again
+  until the assignment is edited (that starts counting again) or the item has
+  been compliant for 8 intervals, so drift that keeps coming back after a
+  successful apply is counted too. An item that needs a held-back item
+  (`requires`) is held too. Only a check no older than one interval is
+  enforced, and each check at most once.
+- **Standing approval (ADR-078 §3).** Where the policy holds `config.apply`
+  (`MACHINARCHY_RUN_APPROVAL_*`, counted at the assignment's `maxTargets`), or a
+  matched Host is in a protected environment, an `enforce` assignment is saved
+  but acts as `detect` until an owner other than the one who last changed it
+  runs `assignments approve NAME` (`POST
+  /api/v1/managed/config-assignments/{id}/approval`, owner login session only).
+  The approval is bound to the assignment's `resourceVersion`, the revision's
+  document SHA-256 and `maxTargets`; any edit, another revision or a different
+  `maxTargets` ends it, and so does the approver losing `runs:approve` or
+  leaving. While it holds, the Operations are not held again. In protected
+  environments it also names the exact Hosts the owner was shown (those that
+  match at approval time): a Host that newly matches there is observed but not
+  enforced until an owner approves again. `assignments show` and the API's
+  `enforcement` field say whether the assignment acts (`active`,
+  `awaiting_approval`, `approval_outdated`, `held`). Each approval is a
+  `config_assignment.enforcement_approved` audit event; the row is in
+  `config_standing_approvals`.
+- **Fails closed.** Without a valid approval the check is recorded as `held`
+  with the reason and the assignment acts as `detect`. A revision with secret
+  references is never enforced yet (it also needs its Hosts accepted, ADR-079).
+  A protected environment must also be confirmed in the assignment's
+  `confirmEnvironment`, as for any apply.
+- **Audited.** Each apply is a `config_assignment.applied` event with the audit
+  source `drift-enforce`, and its Operations are readable like those of a
+  manual apply. Each handled check is a row in `config_enforcements`
+  (`applying`, `nothing_to_apply`, `held`, `skipped` and the reason); counts are
+  in `config_enforcement_attempts`.
+- Metric: `machinarchy_drift_enforcements_total{outcome}`.
+- Limitations: no API or CLI yet shows the attempts or the reason an item stopped
+  (see the logs: `drift enforcement handled`); flapping detection, maintenance
+  windows and suspension are phase F3; a check counts its attempts before the
+  apply is stored, so an apply that fails to start (for example because the
+  previous apply still runs) still uses one.
 
 ## Host fact history
 

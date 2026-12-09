@@ -11,7 +11,7 @@ import (
 )
 
 // Drift checks (vision F1). The Control Manager re-observes the Hosts an
-// assignment in detect mode matches, on its own: a check is an ordinary plan
+// assignment in detect or enforce mode matches, on its own: a check is an ordinary plan
 // with no creator, and so changes no Host. Each check is recorded in the
 // reconciliation history of the assignment.
 
@@ -44,7 +44,7 @@ func (s *ManagedResourceService) CheckConfigAssignment(ctx context.Context, assi
 	if s.reconciliations == nil || s.configurations == nil {
 		return nil, ErrNoDriftChecks
 	}
-	if assignment == nil || assignment.Mode != resource.ModeDetect {
+	if assignment == nil || (assignment.Mode != resource.ModeDetect && assignment.Mode != resource.ModeEnforce) {
 		return nil, domain.ErrInvalidInput
 	}
 	plan, err := s.planAssignment(ctx, assignment, resource.ActorRef{})

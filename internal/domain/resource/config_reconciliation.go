@@ -78,7 +78,7 @@ type ConfigReconciliationRepository interface {
 	// ListConfigWorkspaces returns the IDs of workspaces with config
 	// assignments, ascending, after the given ID.
 	ListConfigWorkspaces(ctx context.Context, after int, limit int) ([]int, error)
-	// ListConfigAssignmentsDueForCheck returns assignments in detect mode with
+	// ListConfigAssignmentsDueForCheck returns assignments in detect or enforce mode with
 	// no check started at or after cutoff, ordered by ID after the given one.
 	ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after ID, limit int) ([]ConfigAssignment, error)
 }

@@ -332,10 +332,11 @@ machinarchy assignments plan --id PLAN-ID                  # read it again
 machinarchy assignments apply PLAN-ID                      # change the hosts as the plan showed
 machinarchy assignments apply PLAN-ID --status             # read the latest apply of the plan
 machinarchy assignments drift web-motd                     # what the periodic drift check found
+machinarchy assignments approve web-motd                   # owner: let an enforce assignment act where applying needs approval
 machinarchy hosts drift web-01                             # the same, per host
 ```
 
-**Hosts.** `--on`, `--except` and `--group` work as in `run`. The rule is stored, with the active env as part of it, and `--max-targets` (1 to 200) is required: a larger match is refused, never cut short. `create` and `update` show the hosts and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`); if the hosts change meanwhile, nothing is saved. The only mode is `detect`.
+**Hosts.** `--on`, `--except` and `--group` work as in `run`. The rule is stored, with the active env as part of it, and `--max-targets` (1 to 200) is required: a larger match is refused, never cut short. `create` and `update` show the hosts and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`); if the hosts change meanwhile, nothing is saved. `--mode detect` (the default) only records drift; `--mode enforce` also lets the server apply drifted items on its own, at most 3 times per item and host, with growing waits ([details](../operator/observability.md#enforce-mode)). Where applying needs approval, or a host is in a protected environment, an `enforce` assignment only records drift until an owner other than its last editor runs `machinarchy assignments approve NAME` (owner login session; the approval ends with any change to the assignment; `show` says whether it acts).
 
 **Secret content.** Create the secret with `machinarchy secret create NAME --value-stdin --purpose configuration-item` and refer to it from the document. Publishing such a document, and writing an assignment that pins or replaces one, sends the owner's login session, never an API token; `assignments` then accepts the exact hosts shown. When a host's connector, endpoint, trust or agent changes, `assignments show` lists it under `Re-accept`.
 

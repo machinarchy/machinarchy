@@ -59,6 +59,7 @@ func newAPI(t *testing.T) *apiFixture {
 		t.Fatal(err)
 	}
 	application.UseEnvironments(stores.Environments)
+	application.UseScheduleIdentities(stores.Access)
 
 	owner := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
 	secret, err := secretService.Create(ctx, owner, secrets.Input{Name: "ssh", Purpose: secrets.PurposeSSHCredential, Value: "top-secret-value"})

@@ -75,11 +75,12 @@ const (
 	AuditConfigurationPublished = "configuration.published"
 	AuditConfigurationDeleted   = "configuration.deleted"
 
-	AuditConfigAssignmentCreated = "config_assignment.created"
-	AuditConfigAssignmentUpdated = "config_assignment.updated"
-	AuditConfigAssignmentDeleted = "config_assignment.deleted"
-	AuditConfigAssignmentPlanned = "config_assignment.planned"
-	AuditConfigAssignmentApplied = "config_assignment.applied"
+	AuditConfigAssignmentCreated             = "config_assignment.created"
+	AuditConfigAssignmentUpdated             = "config_assignment.updated"
+	AuditConfigAssignmentDeleted             = "config_assignment.deleted"
+	AuditConfigAssignmentPlanned             = "config_assignment.planned"
+	AuditConfigAssignmentApplied             = "config_assignment.applied"
+	AuditConfigAssignmentEnforcementApproved = "config_assignment.enforcement_approved"
 	// Schedule changes (ADR-073 §8). Details carry the name, revision and a
 	// checksum of the definition, never arguments.
 	AuditScheduleCreated  = "schedule.created"

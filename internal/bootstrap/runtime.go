@@ -610,12 +610,18 @@ func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
 	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
 	managed.SetRunApprovalPolicy(r.runApproval)
 	managed.UseAgentBindings(r.stores.Agents)
+	// An enforce apply runs as the assignment's last editor, rebuilt from storage.
+	managed.UseScheduleIdentities(r.stores.Access)
 	due, err := managed.DriftCheckSource()
 	if err != nil {
 		return nil, err
 	}
+	enforce, err := managed.EnforceSource()
+	if err != nil {
+		return nil, err
+	}
 	slog.Info("drift checks are on", "interval", r.driftInterval)
-	return controlmanager.NewDriftChecker(controlmanager.DriftCheckerDependencies{Due: due, Checker: managed,
+	return controlmanager.NewDriftChecker(controlmanager.DriftCheckerDependencies{Due: due, Checker: managed, Enforce: enforce, Enforcer: managed,
 		Registerer: r.metrics, Logger: slog.Default()}, r.driftInterval)
 }
 

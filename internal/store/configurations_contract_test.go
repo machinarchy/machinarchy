@@ -152,10 +152,10 @@ func testConfigAssignments(t *testing.T, f *fixture) {
 	if err := repository.CreateConfigAssignment(ctx, build(1, "outside", outside)); !errors.Is(err, resource.ErrConfigurationNotFound) {
 		t.Fatalf("another workspace's configuration = %v", err)
 	}
-	enforce := build(1, "enforce", spec)
-	enforce.Mode = "enforce"
-	if err := repository.CreateConfigAssignment(ctx, enforce); !errors.Is(err, domain.ErrInvalidInput) {
-		t.Fatalf("enforce = %v", err)
+	unknown := build(1, "unknown", spec)
+	unknown.Mode = "apply"
+	if err := repository.CreateConfigAssignment(ctx, unknown); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("unknown mode = %v", err)
 	}
 
 	events := countRows(t, f, `SELECT COUNT(*) FROM audit_events`)
