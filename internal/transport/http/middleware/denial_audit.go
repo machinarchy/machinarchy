@@ -15,6 +15,7 @@ import (
 const (
 	DeniedOwnerOnly    = "owner_only"
 	DeniedHumanSession = "human_session_required"
+	DeniedCrossOrigin  = "cross_origin"
 
 	deniedKey = "authz_denied"
 	// DefaultDenialWindow is how long identical denials collapse into one event.
@@ -54,7 +55,7 @@ func NewDenialAuditor(store domain.AuthzDenialStore, registerer prometheus.Regis
 	a := &DenialAuditor{store: store, logger: logger, now: time.Now,
 		seen: newWindowDedupe[denialKey](DefaultDenialWindow, DefaultDenialKeys, false),
 		count: prometheus.NewCounterVec(prometheus.CounterOpts{Namespace: "machinarchy", Name: "authz_denied_total",
-			Help: "Requests refused by a permission, owner, or human-session rule."}, []string{"target"})}
+			Help: "Requests refused by a permission, owner, human-session, or same-origin rule."}, []string{"target"})}
 	telemetry.MustRegister(registerer, a.count)
 	return a
 }

@@ -27,7 +27,7 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, access domain.
 			if keys == nil || access == nil || sessions == nil {
 				return httperr.Status(c, http.StatusInternalServerError, "authentication is not configured")
 			}
-			tokenString := tokenFromRequest(c)
+			tokenString, viaCookie := tokenFromRequest(c)
 			if tokenString == "" {
 				return unauthorized(c)
 			}
@@ -54,6 +54,7 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, access domain.
 				return httperr.Status(c, http.StatusInternalServerError, "unable to validate authorization")
 			}
 
+			c.Set(cookieAuthKey, viaCookie)
 			c.Set("user_id", claims.UserID)
 			c.Set("username", claims.Username)
 			c.Set("user", claims)
@@ -141,14 +142,16 @@ func RequireOwner() echo.MiddlewareFunc {
 	}
 }
 
-func tokenFromRequest(c echo.Context) string {
+// tokenFromRequest returns the bearer token, or else the session cookie's,
+// and says which it was.
+func tokenFromRequest(c echo.Context) (token string, viaCookie bool) {
 	if token := bearerTokenFromRequest(c); token != "" {
-		return token
+		return token, false
 	}
 	if cookie, err := c.Cookie("auth_token"); err == nil && cookie.Value != "" {
-		return cookie.Value
+		return cookie.Value, true
 	}
-	return ""
+	return "", false
 }
 
 func bearerTokenFromRequest(c echo.Context) string {

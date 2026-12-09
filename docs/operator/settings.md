@@ -163,10 +163,18 @@ and bounded to 4096 entries; once the log table is full, new networks are only
 counted. Requests with no token at all are not recorded. A removed member's API
 tokens are deleted, so they report `api_token_unknown`.
 
+**Cross-origin requests.** A `POST`, `PUT`, `PATCH` or `DELETE` under
+`/api/v1` that is authenticated by the session cookie must come from the API's
+own origin or from one in `MACHINARCHY_CORS_ALLOWED_ORIGINS`: the browser's
+`Sec-Fetch-Site: same-origin`, or a matching `Origin` header. Anything else
+gets 403. Requests with a bearer token (the CLI, API tokens) are not affected.
+A script that sends the cookie itself must also send `Origin`. Behind a proxy
+that rewrites the `Host` header, list the public origin in the setting.
+
 **Denied requests.** A signed-in user or API token refused by a permission,
-owner-only, or human-session rule is audited as `authz.denied` (outcome
-`denied`; target is the permission name, `owner_only`, or
-`human_session_required`; details `method`, `route`, `role`, `via`). The first
+owner-only, human-session, or same-origin rule is audited as `authz.denied`
+(outcome `denied`; target is the permission name, `owner_only`,
+`human_session_required`, or `cross_origin`; details `method`, `route`, `role`, `via`). The first
 denial per actor, rule, and route is recorded, then at most one more per 15
 minutes carrying `suppressed`, so a refusal loop cannot grow the chain. The
 table is per process: with several API replicas each records its own first

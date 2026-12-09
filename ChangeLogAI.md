@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Cookie-authenticated writes must be same-origin (Phase 59.2)
+
+- **Added (security):** a `POST`, `PUT`, `PATCH` or `DELETE` under `/api/v1` authenticated by the session cookie needs `Sec-Fetch-Site: same-origin`, or an `Origin` that is the request host or in `MACHINARCHY_CORS_ALLOWED_ORIGINS`; otherwise 403, audited as `authz.denied` with target `cross_origin`. In production a plain-http origin of the same host is refused. Bearer requests are exempt.
+- **Upgrade note:** a script that sends the session cookie must also send `Origin`. Behind a proxy that rewrites `Host`, the public origin must be configured.
+- **Known limitation:** `POST /api/auth/logout` is outside the guard.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go test` for `internal/transport/...`, `internal/cli/...`, `internal/bootstrap`, `internal`, `docs` and `test/e2e`, `go test -race` for `internal/transport/http/...` and `internal/bootstrap`, and `make smoke` pass. Not tried with a real browser. PostgreSQL, `make test-ha` and the full suite not run.
+- **Docs:** `docs/operator/settings.md`, `docs/operator/observability.md`.
+
 ## 2026-12-10 — One strict JSON body decoder for the API (Phase 59.1)
 
 - **Changed (security):** every route with a body decodes it with `internal/transport/http/jsonbody`. A body that is not `application/json` (form, `text/plain`, none declared) gets 415 and is not read, so an HTML form can no longer post to the API. Unknown members and trailing values get 400. Replaces `c.Bind`, `bindStrict` and the runtime-config decoder.

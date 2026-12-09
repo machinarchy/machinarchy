@@ -37,7 +37,10 @@ type Repositories struct {
 	// SessionKeys signs and verifies login sessions; SessionTTL is their lifetime.
 	SessionKeys *sessionkey.Keyring
 	SessionTTL  time.Duration
-	Audit       domain.AuditStore
+	// AllowedOrigins are the browser origins, besides the API's own, whose
+	// cookie-authenticated requests may change state.
+	AllowedOrigins []string
+	Audit          domain.AuditStore
 	// DenialAudit records authz.denied events; nil disables them.
 	DenialAudit *middleware.DenialAuditor
 	// TokenAudit records credentials refused with 401; nil disables it.
@@ -92,6 +95,8 @@ func RegisterRoutes(
 	if repos.DenialAudit != nil {
 		chain = append(chain, repos.DenialAudit.Middleware())
 	}
+	// After the denial auditor, which records what it refuses.
+	chain = append(chain, middleware.SameOrigin(repos.AllowedOrigins, secureCookies))
 	v1 := api.Group("/v1", chain...)
 	auth.RegisterSessionRoutes(v1, authHandler)
 	environments.RegisterRoutes(v1, environments.NewHandler(repos.Environments))
