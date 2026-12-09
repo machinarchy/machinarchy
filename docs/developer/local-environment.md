@@ -44,7 +44,7 @@ The following application settings are part of the Machinarchy configuration int
 | `MACHINARCHY_DATABASE_ENGINE` | Selects the configured database backend, such as SQLite or PostgreSQL. |
 | `MACHINARCHY_DATABASE_PATH` | Filesystem path used by the SQLite database. |
 | `MACHINARCHY_OPERATOR_TOKEN` | Operator token used by the application, where enabled. Treat it as a secret. |
-| `MACHINARCHY_LOG_LEVEL` | Runtime logging verbosity. |
+| `MACHINARCHY_LOG_LEVEL` | Log level; when set, overrides the stored `logging.level`. |
 
 Do not assume that the table is the complete list of environment variables. Compose may define additional variables for its services. Keep `.env.example` as the canonical inventory of settings expected by the current code and deployment definitions.
 

@@ -25,7 +25,7 @@ func newAgentGateway(ctx context.Context, cfg bootconfig.AgentGatewayConfig, sto
 	}
 	// The signing key lives in the Secret Store (Phase 16). The key file, if
 	// still configured, is imported once so enrolled agents keep working.
-	keys, err := agentkeys.New(stores.Agents, secretStore, slog.Default())
+	keys, err := agentkeys.New(stores.Agents, secretStore, componentLogger("agent-keys"))
 	if err != nil {
 		return nil, nil, err
 	}

@@ -27,6 +27,8 @@ func main() {
 	if healthcheck.Requested(os.Args[1:]) {
 		os.Exit(healthcheck.Run(os.Args[1:], os.Stderr))
 	}
+	// JSON from the first line; the configured level applies once it is loaded.
+	bootstrap.ConfigureLogging("info")
 	if err := run(); err != nil {
 		slog.Error("API server stopped", "error", err)
 		os.Exit(1)

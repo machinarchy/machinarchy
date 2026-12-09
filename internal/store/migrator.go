@@ -129,7 +129,7 @@ func (m *Migrator) Up(ctx context.Context) error {
 			return fmt.Errorf("failed to read migration file %s: %w", filePath, err)
 		}
 
-		slog.Info("Applying database migration", "version", ver, "engine", m.engine)
+		m.logger.Info("Applying database migration", "version", ver, "engine", m.engine)
 
 		tx, err := m.db.BeginTx(ctx, nil)
 		if err != nil {
@@ -161,7 +161,7 @@ func (m *Migrator) Up(ctx context.Context) error {
 		}
 	}
 
-	slog.Info("Database migrations completed successfully")
+	m.logger.Info("Database migrations completed successfully")
 	return nil
 }
 

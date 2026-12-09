@@ -27,3 +27,28 @@ func TestBootstrapSourcesPrecedenceAndSecretRejection(t *testing.T) {
 		t.Fatal("bootstrap file accepted secret material")
 	}
 }
+
+func TestLogLevelIsPinnedOnlyWhenSet(t *testing.T) {
+	setCommonEnv(t)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.LogLevelPinned || cfg.LogLevel != "info" {
+		t.Fatalf("unset: level=%q pinned=%v", cfg.LogLevel, cfg.LogLevelPinned)
+	}
+	t.Setenv("MACHINARCHY_LOG_LEVEL", "DEBUG")
+	if cfg, err = Load(); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.LogLevelPinned || cfg.LogLevel != "debug" {
+		t.Fatalf("variable: level=%q pinned=%v", cfg.LogLevel, cfg.LogLevelPinned)
+	}
+	t.Setenv("MACHINARCHY_LOG_LEVEL", "")
+	if cfg, err = LoadCommandLine([]string{"--log-level", "info"}); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.LogLevelPinned || cfg.LogLevel != "info" {
+		t.Fatalf("flag: level=%q pinned=%v", cfg.LogLevel, cfg.LogLevelPinned)
+	}
+}
