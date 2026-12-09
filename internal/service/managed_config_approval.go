@@ -152,6 +152,11 @@ func (s *ManagedResourceService) enforcementStatus(ctx context.Context, assignme
 	if state != "" {
 		return &resource.EnforcementStatus{State: state, Message: message}, nil
 	}
+	if whole, _, err := s.activePauses(ctx, assignment, time.Now()); err != nil {
+		return nil, err
+	} else if whole != nil {
+		return &resource.EnforcementStatus{State: resource.EnforcementPaused, Message: pauseText(whole) + "; acting as detect"}, nil
+	}
 	status := &resource.EnforcementStatus{State: resource.EnforcementActive}
 	if approval != nil {
 		status.ApprovedBy, status.ApprovedAt = approval.ApprovedBy, &approval.ApprovedAt

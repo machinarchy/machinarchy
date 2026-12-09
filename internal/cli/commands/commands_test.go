@@ -372,7 +372,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"envs":           {"add", "remove", "use"},
 		"schedules":      {"create", "delete", "disable", "enable", "show", "update"},
 		"configs":        {"create", "delete", "publish", "revisions", "show"},
-		"assignments":    {"apply", "approve", "create", "delete", "drift", "plan", "show", "update"},
+		"assignments":    {"apply", "approve", "create", "delete", "drift", "pause", "plan", "resume", "show", "update"},
 		"run":            nil,
 		"config":         {"path", "show"},
 		"tokens":         {"create", "revoke"},

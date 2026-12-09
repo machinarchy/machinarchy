@@ -20,6 +20,8 @@ type ConfigDrift struct {
 	Hosts             []ConfigDriftHost      `json:"hosts" yaml:"hosts"`
 	History           []ConfigReconciliation `json:"history" yaml:"history"`
 	Suspended         []ConfigSuspendedItem  `json:"suspended" yaml:"suspended"`
+	// Pauses are the windows and suppressions that have not ended.
+	Pauses []ConfigPause `json:"pauses" yaml:"pauses"`
 }
 
 // ConfigSuspendedItem is an item enforcement gave up on, with the reason.

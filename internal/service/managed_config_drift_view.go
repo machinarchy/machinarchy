@@ -60,6 +60,8 @@ type ConfigDriftView struct {
 	// Suspended lists the items whose enforcement stopped because they kept
 	// drifting after every allowed apply (enforce mode, current version only).
 	Suspended []ConfigSuspendedItem `json:"suspended"`
+	// Pauses lists the maintenance windows and suppressions that have not ended.
+	Pauses []resource.ConfigEnforcementPause `json:"pauses"`
 }
 
 // ConfigSuspendedItem is an item on a Host that enforcement gave up on, with
@@ -169,6 +171,9 @@ func (s *ManagedResourceService) assignmentDrift(ctx context.Context, assignment
 	}
 	view := &ConfigDriftView{AssignmentID: assignment.ID, Name: assignment.Name, State: DriftUnknown,
 		AssignmentVersion: assignment.ResourceVersion, Hosts: []ConfigDriftHostView{}, History: checks, Suspended: []ConfigSuspendedItem{}}
+	if view.Pauses, err = s.openPauses(ctx, assignment, time.Now()); err != nil {
+		return nil, err
+	}
 	if assignment.Mode == resource.ModeEnforce && s.enforcements != nil {
 		stored, err := s.enforcements.ListConfigEnforcementAttempts(ctx, assignment.WorkspaceID, assignment.ID)
 		if err != nil {

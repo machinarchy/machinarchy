@@ -107,6 +107,18 @@ func newAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
 					return err
 				}
 			}
+			if len(drift.Pauses) > 0 {
+				writeLine(out, "")
+				writeLine(out, "Enforcement paused:")
+				pauses := make([][]string, 0, len(drift.Pauses))
+				for _, pause := range drift.Pauses {
+					pauses = append(pauses, []string{pauseKind(pause.Kind), scheduleTime(pause.StartsAt), scheduleTime(pause.EndsAt),
+						valueOrDash(sanitize.Line(pause.HostID)), sanitize.Line(pause.Reason), sanitize.Line(pause.ID)})
+				}
+				if err := printer.Table([]string{"KIND", "FROM", "UNTIL", "HOST", "REASON", "ID"}, pauses); err != nil {
+					return err
+				}
+			}
 			history := make([][]string, 0, len(drift.History))
 			for _, check := range drift.History {
 				history = append(history, []string{scheduleTime(check.StartedAt), sanitize.Line(check.Outcome), fmt.Sprint(check.AssignmentVersion),

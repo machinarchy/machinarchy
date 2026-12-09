@@ -42,8 +42,10 @@ type ManagedResourceService struct {
 	// reconciliations holds the history of drift checks (vision F1).
 	reconciliations resource.ConfigReconciliationRepository
 	// enforcements holds what enforce mode did (vision F2).
-	enforcements  resource.ConfigEnforcementRepository
-	standing      resource.ConfigStandingApprovalRepository
+	enforcements resource.ConfigEnforcementRepository
+	standing     resource.ConfigStandingApprovalRepository
+	// pauses holds maintenance windows and suppressions (vision F3).
+	pauses        resource.ConfigEnforcementPauseRepository
 	agentBindings AgentBindings
 }
 
@@ -66,6 +68,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.reconciliations, _ = hosts.(resource.ConfigReconciliationRepository)
 	service.enforcements, _ = hosts.(resource.ConfigEnforcementRepository)
 	service.standing, _ = hosts.(resource.ConfigStandingApprovalRepository)
+	service.pauses, _ = hosts.(resource.ConfigEnforcementPauseRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}

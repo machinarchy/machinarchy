@@ -131,6 +131,15 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	if parsed.SHA256 != plan.DocumentSHA256 {
 		return skip("the revision is not the planned one")
 	}
+	// A maintenance window or suppression of the whole assignment: drift is
+	// recorded, nothing is applied and no attempt is counted (vision F3).
+	whole, suppressedHosts, err := s.activePauses(ctx, assignment, now)
+	if err != nil {
+		return nil, err
+	}
+	if whole != nil {
+		return hold(pauseText(whole) + "; acting as detect")
+	}
 	if len(parsed.SecretRefs) > 0 {
 		return hold("a revision with secret references is not enforced yet; acting as detect")
 	}
@@ -159,6 +168,20 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 		return nil, err
 	}
 	changes, attempts, cleared := s.enforcementDecision(view, parsed, assignment, stored, check.StartedAt, interval)
+	// Hosts under a suppression are observed only; they use no attempt.
+	suppressed := 0
+	for _, id := range suppressedHosts {
+		if len(changes[id]) > 0 {
+			suppressed++
+		}
+		delete(changes, id)
+	}
+	if len(suppressedHosts) > 0 {
+		attempts = slices.DeleteFunc(attempts, func(a resource.ConfigEnforcementAttempt) bool { return slices.Contains(suppressedHosts, a.HostID) })
+	}
+	if len(changes) == 0 && suppressed > 0 {
+		return finish(resource.EnforceHeld, fmt.Sprintf("enforcement is suppressed on %d Host(s) with drift; acting as detect there", suppressed), attempts, cleared)
+	}
 	if len(changes) == 0 {
 		message := ""
 		if n := countSuspended(attempts); n > 0 {
@@ -169,6 +192,9 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	// A Host in a protected environment is enforced only if the owner was shown
 	// it; one that newly matched is observed but left alone (ADR-078 §3).
 	message := ""
+	if suppressed > 0 {
+		message = fmt.Sprintf("enforcement is suppressed on %d Host(s)", suppressed)
+	}
 	var left []resource.ID
 	if standing {
 		left = slices.DeleteFunc(slices.Clone(need.protected), func(id resource.ID) bool { return slices.Contains(approval.ProtectedHosts, id) })
@@ -179,6 +205,9 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 			delete(changes, id)
 		}
 		message = "Hosts in protected environments that no owner approved are observed only"
+		if suppressed > 0 {
+			message += "; " + fmt.Sprintf("enforcement is suppressed on %d Host(s)", suppressed)
+		}
 		if len(changes) == 0 {
 			return finish(resource.EnforceHeld, message+"; acting as detect", nil, cleared)
 		}
