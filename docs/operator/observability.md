@@ -269,6 +269,15 @@ matched it, and at most 200 assignments are read per request.
   last recorded check is older than the interval, so a restart or a second
   replica repeats nothing. An assignment whose previous plan is still running
   is skipped and tried at the next step; it never gets two plans at once.
+- An assignment is also checked before its interval when it changed, or when a
+  host it matches had an event: its agent enrolled, its agent renewed a lease
+  that had run out (a reconnect), or its facts changed (including the first
+  facts collected). An early check waits until 5 minutes after the previous
+  check, and any number of events in that time lead to one check. So a host
+  gets at most one early check per assignment every 5 minutes. It covers all
+  the assignment's hosts and counts against the same 20 checks per step, after
+  the checks the interval makes due. With an interval of 5 minutes or less,
+  events change nothing.
 - A check that cannot be planned (the rule matches no host or more than
   `maxTargets`, or the revision is gone) is recorded as `refused` with its
   reason and is tried again only after the interval, never in a loop. Other

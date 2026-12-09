@@ -160,6 +160,16 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*resource.Agent, error
 
 // RenewAgentLease extends a live agent's lease.
 func (s *Store) RenewAgentLease(ctx context.Context, id, leaseID string, expiresAt, now time.Time, clientCert bool) error {
+	// A renewal after the lease ran out is a reconnect: the config assignments
+	// of the bound Host are checked early (vision F5). It is recorded before the
+	// renewal, so a failure leaves the lease expired and the retry records it.
+	if _, err := s.db.ExecContext(ctx, s.dialect.Bind(`INSERT INTO config_host_events (host_id, workspace_id, occurred_at)
+		SELECT b.host_id, b.workspace_id, CAST(? AS TEXT) FROM agent_host_bindings b JOIN agents a ON a.id = b.agent_id
+		WHERE a.id = ? AND a.revoked_at IS NULL AND a.lease_expires_at < ?
+		ON CONFLICT (host_id) DO UPDATE SET occurred_at = excluded.occurred_at`),
+		sqldialect.Time(now), id, sqldialect.Time(now)); err != nil {
+		return fmt.Errorf("record agent reconnect: %w", err)
+	}
 	result, err := s.db.ExecContext(ctx, s.dialect.Bind(`UPDATE agents SET lease_id = ?, lease_expires_at = ?, last_seen_at = ?, client_cert = ?
 		WHERE id = ? AND revoked_at IS NULL`), leaseID, sqldialect.Time(expiresAt), sqldialect.Time(now), clientCert, id)
 	if err != nil {
@@ -308,6 +318,10 @@ func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrol
 	if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO agent_host_bindings (host_id, workspace_id, agent_id, token_id, bound_at_ns)
 		VALUES (?, ?, ?, ?, ?)`), consumed.hostID, workspaceID, agentID, consumed.tokenID, now.UnixNano()); err != nil {
 		return fmt.Errorf("bind host: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, s.dialect.Bind(`INSERT INTO config_host_events (host_id, workspace_id, occurred_at) VALUES (?, ?, ?)
+		ON CONFLICT (host_id) DO UPDATE SET occurred_at = excluded.occurred_at`), consumed.hostID, workspaceID, sqldialect.Time(now)); err != nil {
+		return fmt.Errorf("record agent enrolment: %w", err)
 	}
 	if err := s.queueHostReconcile(ctx, tx, consumed.hostID, "agent-bound", now); err != nil {
 		return err

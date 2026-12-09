@@ -19,11 +19,19 @@ import (
 // requesting an ordinary plan with no creator. A check observes and changes
 // no Host. What is due comes from the reconciliation history, so a restart or
 // a second replica repeats nothing.
+//
+// An assignment that changed, or whose Host had an event (vision F5), is
+// checked before its interval, but not within driftEventCooldown of its latest
+// check. A Host therefore gets at most one early check of an assignment per
+// cooldown, however many events it had.
 
 const (
 	// driftCadence is the time between two steps of a workspace.
 	driftCadence     = time.Minute
 	driftStepTimeout = 2 * time.Minute
+	// driftEventCooldown is the shortest time between a check and the next one
+	// an event asks for. With an interval this short, events add nothing.
+	driftEventCooldown = 5 * time.Minute
 	// driftChecksPerStep bounds the plans, and so the Operations, one step
 	// creates; assignments left over wait for the next step.
 	driftChecksPerStep = 20
@@ -47,10 +55,12 @@ type DriftCheckerDependencies struct {
 	Due interface {
 		ListConfigWorkspaces(ctx context.Context, after int, limit int) ([]int, error)
 		ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
+		ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
 	}
 	// Checker makes and records one check (service.ManagedResourceService).
 	Checker interface {
 		CheckConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error)
+		CheckTriggeredConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error)
 	}
 	// Enforce, when set with Enforcer, applies what completed checks of enforce
 	// assignments found (vision F2).
@@ -147,45 +157,69 @@ func (c *DriftChecker) Reconcile(ctx context.Context, key ResourceKey) (result R
 func (c *DriftChecker) step(ctx context.Context, workspaceID int) error {
 	now := c.now()
 	ctx = domain.WithAuditActor(ctx, domain.AuditActor{Source: DriftAuditSource})
-	var failed error
+	// Both passes share one budget of plans per step; the interval goes first.
 	made := 0
+	failed := c.check(ctx, workspaceID, now, driftPass{trigger: "interval", cutoff: now.Add(-c.interval),
+		list: c.deps.Due.ListConfigAssignmentsDueForCheck, check: c.deps.Checker.CheckConfigAssignment}, &made)
+	if c.interval > driftEventCooldown {
+		failed = errors.Join(failed, c.check(ctx, workspaceID, now, driftPass{trigger: "event", cutoff: now.Add(-driftEventCooldown),
+			list: c.deps.Due.ListConfigAssignmentsWithEvents, check: c.deps.Checker.CheckTriggeredConfigAssignment}, &made))
+	}
+	failed = errors.Join(failed, c.enforce(ctx, workspaceID, now))
+	if c.deps.Catalogs != nil {
+		if err := c.deps.Catalogs.SyncConfigCatalogs(ctx, workspaceID, now); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("sync catalogs: %w", err))
+		}
+	}
+	return failed
+}
+
+// driftPass is one way of finding assignments to check.
+type driftPass struct {
+	trigger string
+	// cutoff is the latest start of a previous check that still allows one now.
+	cutoff time.Time
+	list   func(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
+	check  func(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error)
+}
+
+// check checks what the pass finds until made reaches the budget of the step.
+func (c *DriftChecker) check(ctx context.Context, workspaceID int, now time.Time, pass driftPass, made *int) error {
+	var failed error
 	var after resource.ID
 	// Assignments whose plan still runs are skipped without using the budget,
 	// so they cannot starve the ones behind them; driftMaxPages bounds the scan.
-	for page := 0; page < driftMaxPages && made < driftChecksPerStep; page++ {
-		due, err := c.deps.Due.ListConfigAssignmentsDueForCheck(ctx, workspaceID, now.Add(-c.interval), after, driftChecksPerStep)
+	for page := 0; page < driftMaxPages && *made < driftChecksPerStep; page++ {
+		due, err := pass.list(ctx, workspaceID, pass.cutoff, after, driftChecksPerStep)
 		if err != nil {
 			return errors.Join(failed, err)
 		}
 		for i := range due {
-			if made == driftChecksPerStep {
+			if *made == driftChecksPerStep {
 				break
 			}
 			assignment := &due[i]
 			after = assignment.ID
-			entry, err := c.deps.Checker.CheckConfigAssignment(ctx, assignment, now)
+			entry, err := pass.check(ctx, assignment, now)
 			if err != nil {
 				// The rest are still checked; this one is tried at the next step.
 				failed = errors.Join(failed, fmt.Errorf("check assignment %s: %w", assignment.ID, err))
 				continue
 			}
 			if entry == nil {
-				c.checks.WithLabelValues("skipped").Inc()
+				// Most assignments of the event pass match no changed Host.
+				if pass.trigger == "interval" {
+					c.checks.WithLabelValues("skipped").Inc()
+				}
 				continue
 			}
-			made++
+			*made++
 			c.checks.WithLabelValues(entry.Outcome).Inc()
 			c.deps.Logger.Info("drift check handled", "assignment_id", assignment.ID, "workspace_id", workspaceID,
-				"outcome", entry.Outcome, "plan_id", entry.PlanID, "message", entry.Message)
+				"trigger", pass.trigger, "outcome", entry.Outcome, "plan_id", entry.PlanID, "message", entry.Message)
 		}
 		if len(due) < driftChecksPerStep {
 			break
-		}
-	}
-	failed = errors.Join(failed, c.enforce(ctx, workspaceID, now))
-	if c.deps.Catalogs != nil {
-		if err := c.deps.Catalogs.SyncConfigCatalogs(ctx, workspaceID, now); err != nil {
-			failed = errors.Join(failed, fmt.Errorf("sync catalogs: %w", err))
 		}
 	}
 	return failed

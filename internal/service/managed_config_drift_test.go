@@ -90,3 +90,55 @@ func TestCheckConfigAssignment(t *testing.T) {
 		}
 	})
 }
+
+// An early check is made when the assignment changed or a Host it matches had
+// an event, and not for an event on another Host (vision F5).
+func TestCheckTriggeredConfigAssignment(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		hosts := approvalHosts(t, f, 1)
+		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
+		history := f.stores.ResourceHosts.(resource.ConfigReconciliationRepository)
+		facts := f.stores.Operations.(resource.HostFactsRepository)
+		now := time.Now().UTC()
+		triggered := func(a *resource.ConfigAssignment) *resource.ConfigReconciliation {
+			t.Helper()
+			entry, err := f.service.CheckTriggeredConfigAssignment(ctx, a, now.Add(time.Minute))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return entry
+		}
+		if entry := triggered(assignment); entry != nil {
+			t.Fatalf("never checked = %+v", entry)
+		}
+		// A refused entry stands for an earlier check with no plan still running.
+		previous, err := resource.NewConfigReconciliation(assignment, nil, "earlier", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := history.RecordConfigReconciliation(ctx, previous); err != nil {
+			t.Fatal(err)
+		}
+		if entry := triggered(assignment); entry != nil {
+			t.Fatalf("nothing happened = %+v", entry)
+		}
+		if err := facts.SaveHostFacts(ctx, resource.HostFacts{WorkspaceID: assignment.WorkspaceID, HostID: hosts[0], CollectedAt: now,
+			OSPlatform: "linux", Architecture: "amd64", LogicalCPUs: 1}); err != nil {
+			t.Fatal(err)
+		}
+		elsewhere := *assignment
+		elsewhere.Targets = domain.TargetRule{Selector: "role=nowhere"}
+		if entry := triggered(&elsewhere); entry != nil {
+			t.Fatalf("event on a Host the rule does not match = %+v", entry)
+		}
+		entry := triggered(assignment)
+		if entry == nil || entry.Outcome != resource.ReconcileObserving {
+			t.Fatalf("check after an event = %+v", entry)
+		}
+		// The event is covered by that check: it does not cause another.
+		if again := triggered(assignment); again != nil {
+			t.Fatalf("second check for one event = %+v", again)
+		}
+	})
+}

@@ -25,11 +25,13 @@ type driftFleet struct {
 	checked     []resource.ID
 	actors      []domain.AuditActor
 	cutoffs     []time.Time
+	event       map[resource.ID]bool // something happened since its latest check
+	triggered   []resource.ID
 }
 
 func newDriftFleet() *driftFleet {
 	return &driftFleet{assignments: map[int][]resource.ConfigAssignment{}, lastCheck: map[resource.ID]time.Time{},
-		running: map[resource.ID]bool{}, fail: map[resource.ID]error{}}
+		running: map[resource.ID]bool{}, fail: map[resource.ID]error{}, event: map[resource.ID]bool{}}
 }
 
 func (f *driftFleet) add(workspace, n int) {
@@ -77,6 +79,26 @@ func (f *driftFleet) CheckConfigAssignment(ctx context.Context, assignment *reso
 	f.lastCheck[assignment.ID] = now
 	f.checked = append(f.checked, assignment.ID)
 	return &resource.ConfigReconciliation{AssignmentID: assignment.ID, Outcome: resource.ReconcileObserving, PlanID: "plan"}, nil
+}
+
+func (f *driftFleet) ListConfigAssignmentsWithEvents(_ context.Context, workspace int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+	var found []resource.ConfigAssignment
+	for _, assignment := range f.assignments[workspace] {
+		last, checked := f.lastCheck[assignment.ID]
+		if assignment.ID > after && len(found) < limit && checked && !last.After(cutoff) && f.event[assignment.ID] {
+			found = append(found, assignment)
+		}
+	}
+	return found, nil
+}
+
+func (f *driftFleet) CheckTriggeredConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error) {
+	entry, err := f.CheckConfigAssignment(ctx, assignment, now)
+	if entry != nil {
+		f.event[assignment.ID] = false
+		f.triggered = append(f.triggered, assignment.ID)
+	}
+	return entry, err
 }
 
 func counterValue(t *testing.T, counter prometheus.Metric) float64 {
@@ -371,5 +393,70 @@ func TestDriftCheckerSyncsCatalogsEveryStepAndReportsFailure(t *testing.T) {
 	sync.err = boom
 	if _, err := checker.Reconcile(context.Background(), key); !errors.Is(err, boom) {
 		t.Fatalf("reconcile = %v", err)
+	}
+}
+
+// An event brings a check forward, at most once per cooldown however many
+// events there were (vision F5).
+func TestDriftCheckerChecksAfterAnEventOncePerCooldown(t *testing.T) {
+	f := newDriftFleet()
+	f.add(1, 2)
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	checker := newTestDriftChecker(t, f, &now)
+	key := ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}
+	id := f.assignments[1][0].ID
+	step := func(after time.Duration, want int) {
+		t.Helper()
+		now = now.Add(after)
+		if _, err := checker.Reconcile(context.Background(), key); err != nil || len(f.triggered) != want {
+			t.Fatalf("early checks = %d, %v; want %d", len(f.triggered), err, want)
+		}
+	}
+	step(0, 0)
+	f.event[id] = true
+	step(driftEventCooldown-time.Second, 0)
+	step(time.Second, 1)
+	if f.triggered[0] != id || len(f.checked) != 3 {
+		t.Fatalf("checked %v, early %v", f.checked, f.triggered)
+	}
+	f.event[id] = true
+	step(time.Minute, 1)
+	f.event[id] = true
+	step(driftEventCooldown, 2)
+}
+
+// Early checks use what the interval checks leave of the step's budget.
+func TestDriftCheckerEarlyChecksShareTheBudget(t *testing.T) {
+	f := newDriftFleet()
+	f.add(1, driftChecksPerStep+5)
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	checker := newTestDriftChecker(t, f, &now)
+	for i, assignment := range f.assignments[1] {
+		// Five are due by the interval; the rest were checked but had an event.
+		f.lastCheck[assignment.ID], f.event[assignment.ID] = now.Add(-driftEventCooldown), true
+		if i < 5 {
+			f.lastCheck[assignment.ID], f.event[assignment.ID] = now.Add(-time.Hour), false
+		}
+	}
+	key := ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}
+	if _, err := checker.Reconcile(context.Background(), key); err != nil || len(f.checked) != driftChecksPerStep || len(f.triggered) != driftChecksPerStep-5 {
+		t.Fatalf("checked %d, early %d, %v", len(f.checked), len(f.triggered), err)
+	}
+}
+
+// With an interval no longer than the cooldown, events add nothing.
+func TestDriftCheckerIgnoresEventsWithAShortInterval(t *testing.T) {
+	f := newDriftFleet()
+	f.add(1, 1)
+	now := time.Now()
+	checker, err := NewDriftChecker(DriftCheckerDependencies{Due: f, Checker: f}, driftEventCooldown)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checker.now = func() time.Time { return now }
+	id := f.assignments[1][0].ID
+	f.lastCheck[id], f.event[id] = now.Add(-driftEventCooldown+time.Second), true
+	if _, err := checker.Reconcile(context.Background(), ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}); err != nil || len(f.checked) != 0 {
+		t.Fatalf("checked %d, %v", len(f.checked), err)
 	}
 }

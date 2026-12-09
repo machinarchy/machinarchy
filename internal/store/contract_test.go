@@ -226,6 +226,7 @@ var contractTests = []struct {
 	{"configurations", testConfigurations},
 	{"config assignments", testConfigAssignments},
 	{"config reconciliation history", testConfigReconciliations},
+	{"config host events", testConfigHostEvents},
 	{"config enforcement", testConfigEnforcements},
 	{"config enforcement pauses", testConfigEnforcementPauses},
 	{"config catalogs", testConfigCatalogs},

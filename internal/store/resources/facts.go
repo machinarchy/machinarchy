@@ -93,6 +93,13 @@ func (s *Store) recordFactsChange(ctx context.Context, tx *sql.Tx, facts resourc
 		string(facts.HostID), string(facts.HostID), resource.MaxFactHistoryPerHost); err != nil {
 		return fmt.Errorf("bound Host facts history: %w", err)
 	}
+	// Changed facts get the Host's config assignments checked early (vision F5).
+	// The server's clock is stored, not the Host's.
+	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_host_events (host_id, workspace_id, occurred_at) VALUES (?, ?, ?)
+		ON CONFLICT (host_id) DO UPDATE SET occurred_at = excluded.occurred_at`),
+		string(facts.HostID), facts.WorkspaceID, sqldialect.Time(time.Now())); err != nil {
+		return fmt.Errorf("record Host facts event: %w", err)
+	}
 	return nil
 }
 

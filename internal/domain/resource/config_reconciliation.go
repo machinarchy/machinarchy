@@ -81,4 +81,12 @@ type ConfigReconciliationRepository interface {
 	// ListConfigAssignmentsDueForCheck returns assignments in detect or enforce mode with
 	// no check started at or after cutoff, ordered by ID after the given one.
 	ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after ID, limit int) ([]ConfigAssignment, error)
+	// ListConfigAssignmentsWithEvents returns assignments in detect or enforce
+	// mode whose latest check started at or before cutoff and that changed
+	// since, or whose workspace had a Host event since, ordered by ID after the
+	// given one. Whether such a Host matches the assignment is not decided here.
+	ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID int, cutoff time.Time, after ID, limit int) ([]ConfigAssignment, error)
+	// ListConfigHostEvents returns the Hosts of the workspace with an event
+	// after since: an agent bound or reconnected, or changed facts.
+	ListConfigHostEvents(ctx context.Context, workspaceID int, since time.Time) ([]ID, error)
 }
