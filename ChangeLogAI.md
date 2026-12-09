@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-09 — JSON logging before configuration loads (Phase 58.3)
+
+- **Fixed:** `api`, `controlmanager` and `monolith` install the JSON logger at `info` before loading configuration, so a configuration error is a JSON line on stdout (before: plain text on stderr). The configured level applies once it is loaded.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go build ./...`, `go test ./cmd/... ./internal/ ./docs/...` and `make smoke` pass. Race detector, PostgreSQL, `make test-ha` and the full suite not run.
+
 ## 2026-12-09 — Log lines carry a `component` attribute (Phase 58.2)
 
 - **Implemented:** `store.Config` takes a logger and bootstrap hands every part it builds the process logger with `component` set: `store-migrations`, `store-accounts`, `store-resources`, `store-agents`, `store-management`, `control-manager`, `host-prober`, `scheduler`, `drift-checker`, `dispatcher`, `operation-controller`, `facts-refresh`, `packages-refresh`, `facts-history`, `output-retention`, `audit-anchor`, `denial-audit`, `token-audit`, `agent-keys`, `agent-secrets`, `agent-delivery`. Broker, delivery, gateway and gRPC lines already had one.
