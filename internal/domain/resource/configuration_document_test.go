@@ -266,6 +266,49 @@ func TestParseConfigurationService(t *testing.T) {
 	}
 }
 
+// User and group items have namespaces of their own, keyed by name (agent
+// ADR-0013 D1 and D2): a user and a group may share a name.
+func TestParseConfigurationAccounts(t *testing.T) {
+	document := func(items ...string) []byte {
+		return []byte("apiVersion: " + configv1.APIVersion + "\nitems:\n  - " + strings.Join(items, "\n  - ") + "\n")
+	}
+	user := `{id: web, type: user, spec: {name: deploy, groups: [docker]}}`
+	group := `{id: grp, type: group, spec: {name: deploy}}`
+	parsed, err := ParseConfigurationDocument(document(user, group,
+		`{id: gone, type: user, spec: {name: olduser, state: absent}}`,
+		`{id: svc, type: package, spec: {name: deploy}}`))
+	if err != nil || len(parsed.Document.Items) != 4 || len(parsed.SecretRefs) != 0 {
+		t.Fatalf("parsed %+v: %v", parsed, err)
+	}
+	for name, tc := range map[string]struct {
+		item string
+		code configv1.Code
+	}{
+		"same user twice":     {`{id: other, type: user, spec: {name: deploy}}`, CodeTargetConflict},
+		"same group twice":    {`{id: other, type: group, spec: {name: deploy, gid: 2000}}`, CodeTargetConflict},
+		"user no name":        {`{id: other, type: user, spec: {shell: /bin/sh}}`, configv1.CodeRequired},
+		"user bad name":       {`{id: other, type: user, spec: {name: Submitted}}`, configv1.CodeInvalidValue},
+		"user colon name":     {`{id: other, type: user, spec: {name: "a:b"}}`, configv1.CodeInvalidValue},
+		"root uid":            {`{id: other, type: user, spec: {name: other, uid: 0}}`, configv1.CodeInvalidValue},
+		"bad state":           {`{id: other, type: user, spec: {name: other, state: locked}}`, configv1.CodeInvalidValue},
+		"absent with fields":  {`{id: other, type: user, spec: {name: other, state: absent, shell: /bin/sh}}`, configv1.CodeFieldNotAllowed},
+		"primary in groups":   {`{id: other, type: user, spec: {name: other, group: staff, groups: [staff]}}`, configv1.CodeInvalidValue},
+		"group twice":         {`{id: other, type: user, spec: {name: other, groups: [staff, staff]}}`, configv1.CodeInvalidValue},
+		"home with colon":     {`{id: other, type: user, spec: {name: other, home: "/home/a:b"}}`, configv1.CodeInvalidValue},
+		"password field":      {`{id: other, type: user, spec: {name: other, password: submitted}}`, configv1.CodeUnsupportedItem},
+		"group no name":       {`{id: other, type: group, spec: {gid: 2000}}`, configv1.CodeRequired},
+		"group root gid":      {`{id: other, type: group, spec: {name: other, gid: 0}}`, configv1.CodeInvalidValue},
+		"group members field": {`{id: other, type: group, spec: {name: other, members: [submitted]}}`, configv1.CodeUnsupportedItem},
+	} {
+		t.Run(name, func(t *testing.T) {
+			refused := configurationRefusals(t, document(user, group, tc.item))
+			if refused[0].Code != tc.code || refused[0].ItemID != "other" || strings.Contains(fmt.Sprintf("%+v", refused), "submitted") {
+				t.Fatalf("got %+v, want %s for item other, without the value", refused, tc.code)
+			}
+		})
+	}
+}
+
 func TestParseConfigurationSecretReferences(t *testing.T) {
 	id := "3f1c2b9a-1111-4222-8333-444455556666"
 	parsed, err := ParseConfigurationDocument(configDocument(`{path: /etc/a, content: x}`,
