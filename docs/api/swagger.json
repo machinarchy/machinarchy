@@ -1748,6 +1748,64 @@
                 }
             }
         },
+        "/api/v1/managed/config-assignments/{id}/drift": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the latest periodic drift check found, classified as compliant, drift, error (the check could not observe; tried again at the next check), acknowledged (the assignment changed after the check) or checking, with the class of each matched Host and the recent history of checks. Only statuses and error classes are shown. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get the drift of a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigDriftView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-assignments/{id}/plans": {
             "post": {
                 "security": [
@@ -3224,6 +3282,64 @@
                     },
                     "503": {
                         "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/hosts/{id}/drift": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the latest periodic drift checks of the config assignments that match the host found, with the class that needs attention first. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get the drift of a managed host",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.HostDrift"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -7917,6 +8033,37 @@
                 }
             }
         },
+        "resource.ConfigReconciliation": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "type": "string"
+                },
+                "assignmentVersion": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "message": {
+                    "description": "Message says why a check was refused. It holds no item content.",
+                    "type": "string"
+                },
+                "outcome": {
+                    "type": "string"
+                },
+                "planId": {
+                    "description": "PlanID is the plan the check requested. Empty when it was refused.",
+                    "type": "string"
+                },
+                "startedAt": {
+                    "type": "string"
+                },
+                "workspaceId": {
+                    "type": "integer"
+                }
+            }
+        },
         "resource.Configuration": {
             "type": "object",
             "properties": {
@@ -9362,6 +9509,74 @@
                 }
             }
         },
+        "service.ConfigDriftHostView": {
+            "type": "object",
+            "properties": {
+                "driftedItems": {
+                    "description": "DriftedItems are the items that differ, in document order.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "errorClass": {
+                    "type": "string"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigDriftView": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "type": "string"
+                },
+                "assignmentVersion": {
+                    "description": "AssignmentVersion is the assignment's version now; CheckedVersion the one\nthe latest check observed.",
+                    "type": "integer"
+                },
+                "checkedAt": {
+                    "type": "string"
+                },
+                "checkedVersion": {
+                    "type": "integer"
+                },
+                "history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigReconciliation"
+                    }
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigDriftHostView"
+                    }
+                },
+                "message": {
+                    "description": "Message says why a check was refused, or why nothing is known.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "planId": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is one of the Drift classes.",
+                    "type": "string"
+                }
+            }
+        },
         "service.ConfigPlanHostView": {
             "type": "object",
             "properties": {
@@ -9516,6 +9731,50 @@
                 },
                 "status": {
                     "$ref": "#/definitions/resource.HostStatus"
+                }
+            }
+        },
+        "service.HostDrift": {
+            "type": "object",
+            "properties": {
+                "assignments": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.HostDriftEntry"
+                    }
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is the class of Assignments that needs attention first: drift, then\nerror, checking, acknowledged, compliant; unknown when none matched.",
+                    "type": "string"
+                }
+            }
+        },
+        "service.HostDriftEntry": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "type": "string"
+                },
+                "assignmentName": {
+                    "type": "string"
+                },
+                "checkedAt": {
+                    "type": "string"
+                },
+                "driftedItems": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "errorClass": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string"
                 }
             }
         },

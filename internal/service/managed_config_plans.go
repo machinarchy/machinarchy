@@ -90,11 +90,22 @@ func (s *ManagedResourceService) PlanConfigAssignment(ctx context.Context, princ
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := s.parsedRevision(ctx, principal.WorkspaceID, assignment)
+	plan, err := s.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID})
 	if err != nil {
 		return nil, err
 	}
-	set, err := s.resolveTargets(ctx, principal.WorkspaceID, assignment.Targets)
+	return s.configPlanView(ctx, plan, true)
+}
+
+// planAssignment observes the Hosts an assignment matches now and stores the
+// plan. It checks no permission: callers do (a requested plan) or act for the
+// Control Manager (a drift check).
+func (s *ManagedResourceService) planAssignment(ctx context.Context, assignment *resource.ConfigAssignment, actor resource.ActorRef) (*resource.ConfigPlan, error) {
+	parsed, err := s.parsedRevision(ctx, assignment.WorkspaceID, assignment)
+	if err != nil {
+		return nil, err
+	}
+	set, err := s.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
 	if err != nil {
 		return nil, err
 	}
@@ -114,12 +125,12 @@ func (s *ManagedResourceService) PlanConfigAssignment(ctx context.Context, princ
 	}
 	var targets []resource.OperationTargetSpec
 	if len(ids) > 0 {
-		if targets, err = s.operationTargets(domain.WithConfirmedEnvironments(ctx, assignment.ConfirmEnvironment), principal.WorkspaceID, ids,
+		if targets, err = s.operationTargets(domain.WithConfirmedEnvironments(ctx, assignment.ConfirmEnvironment), assignment.WorkspaceID, ids,
 			resource.ConnectorAgent, resource.ConnectorSSH); err != nil {
 			return nil, err
 		}
 	}
-	plan, operations, err := s.newConfigPlan(principal, assignment, parsed, targets, conflicts)
+	plan, operations, err := s.newConfigPlan(actor, assignment, parsed, targets, conflicts)
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +138,7 @@ func (s *ManagedResourceService) PlanConfigAssignment(ctx context.Context, princ
 	if err := s.configurations.CreateConfigPlan(ctx, plan, operations); err != nil {
 		return nil, err
 	}
-	return s.configPlanView(ctx, plan, true)
+	return plan, nil
 }
 
 // planHosts returns the matched Hosts a plan observes. For a revision with
@@ -241,7 +252,7 @@ func (s *ManagedResourceService) planConflicts(ctx context.Context, planned *res
 // distinct set of items to observe, so a Host never receives an item in
 // conflict. All share the plan's fingerprint key, which is stored only in
 // their encrypted input.
-func (s *ManagedResourceService) newConfigPlan(principal domain.Principal, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
+func (s *ManagedResourceService) newConfigPlan(actor resource.ActorRef, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
 	targets []resource.OperationTargetSpec, conflicts map[resource.ID][]resource.ConfigPlanConflict) (*resource.ConfigPlan, []*resource.Operation, error) {
 	id, err := resource.NewResourceID()
 	if err != nil {
@@ -252,7 +263,6 @@ func (s *ManagedResourceService) newConfigPlan(principal domain.Principal, assig
 		return nil, nil, fmt.Errorf("make the plan's fingerprint key: %w", err)
 	}
 	now := time.Now().UTC()
-	actor := resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}
 	plan := &resource.ConfigPlan{ID: id, WorkspaceID: assignment.WorkspaceID, AssignmentID: assignment.ID, AssignmentVersion: assignment.ResourceVersion,
 		ConfigurationID: assignment.ConfigurationID, Revision: assignment.Revision, DocumentSHA256: parsed.SHA256, CreatedAt: now, CreatedBy: actor}
 	for _, item := range parsed.Document.Items {

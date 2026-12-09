@@ -1061,6 +1061,27 @@ definitions:
       otherItemId:
         type: string
     type: object
+  resource.ConfigReconciliation:
+    properties:
+      assignmentId:
+        type: string
+      assignmentVersion:
+        type: integer
+      id:
+        type: string
+      message:
+        description: Message says why a check was refused. It holds no item content.
+        type: string
+      outcome:
+        type: string
+      planId:
+        description: PlanID is the plan the check requested. Empty when it was refused.
+        type: string
+      startedAt:
+        type: string
+      workspaceId:
+        type: integer
+    type: object
   resource.Configuration:
     properties:
       createdAt:
@@ -2106,6 +2127,54 @@ definitions:
       state:
         type: string
     type: object
+  service.ConfigDriftHostView:
+    properties:
+      driftedItems:
+        description: DriftedItems are the items that differ, in document order.
+        items:
+          type: string
+        type: array
+      errorClass:
+        type: string
+      hostId:
+        type: string
+      name:
+        type: string
+      state:
+        type: string
+    type: object
+  service.ConfigDriftView:
+    properties:
+      assignmentId:
+        type: string
+      assignmentVersion:
+        description: |-
+          AssignmentVersion is the assignment's version now; CheckedVersion the one
+          the latest check observed.
+        type: integer
+      checkedAt:
+        type: string
+      checkedVersion:
+        type: integer
+      history:
+        items:
+          $ref: '#/definitions/resource.ConfigReconciliation'
+        type: array
+      hosts:
+        items:
+          $ref: '#/definitions/service.ConfigDriftHostView'
+        type: array
+      message:
+        description: Message says why a check was refused, or why nothing is known.
+        type: string
+      name:
+        type: string
+      planId:
+        type: string
+      state:
+        description: State is one of the Drift classes.
+        type: string
+    type: object
   service.ConfigPlanHostView:
     properties:
       errorClass:
@@ -2212,6 +2281,37 @@ definitions:
         $ref: '#/definitions/resource.HostSpec'
       status:
         $ref: '#/definitions/resource.HostStatus'
+    type: object
+  service.HostDrift:
+    properties:
+      assignments:
+        items:
+          $ref: '#/definitions/service.HostDriftEntry'
+        type: array
+      hostId:
+        type: string
+      state:
+        description: |-
+          State is the class of Assignments that needs attention first: drift, then
+          error, checking, acknowledged, compliant; unknown when none matched.
+        type: string
+    type: object
+  service.HostDriftEntry:
+    properties:
+      assignmentId:
+        type: string
+      assignmentName:
+        type: string
+      checkedAt:
+        type: string
+      driftedItems:
+        items:
+          type: string
+        type: array
+      errorClass:
+        type: string
+      state:
+        type: string
     type: object
   service.HostFactsHistory:
     properties:
@@ -3387,6 +3487,47 @@ paths:
       summary: Replace a config assignment
       tags:
       - Managed
+  /api/v1/managed/config-assignments/{id}/drift:
+    get:
+      description: What the latest periodic drift check found, classified as compliant,
+        drift, error (the check could not observe; tried again at the next check),
+        acknowledged (the assignment changed after the check) or checking, with the
+        class of each matched Host and the recent history of checks. Only statuses
+        and error classes are shown. Needs inventory:read and operations:read.
+      parameters:
+      - description: Assignment ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigDriftView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get the drift of a config assignment
+      tags:
+      - Managed
   /api/v1/managed/config-assignments/{id}/plans:
     post:
       description: 'Observes the Hosts the assignment matches now with config.observe;
@@ -4329,6 +4470,45 @@ paths:
       security:
       - BearerAuth: []
       summary: Check a Host's SSH access now
+      tags:
+      - Managed
+  /api/v1/managed/hosts/{id}/drift:
+    get:
+      description: What the latest periodic drift checks of the config assignments
+        that match the host found, with the class that needs attention first. Needs
+        inventory:read and operations:read.
+      parameters:
+      - description: Host ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.HostDrift'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get the drift of a managed host
       tags:
       - Managed
   /api/v1/managed/hosts/{id}/facts/history:

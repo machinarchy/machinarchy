@@ -1,0 +1,85 @@
+package resources
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+)
+
+var _ resource.ConfigReconciliationRepository = (*Store)(nil)
+
+// RecordConfigReconciliation implements resource.ConfigReconciliationRepository.
+// The plan and its audit event are written by CreateConfigPlan; this row only
+// adds the check to the history.
+func (s *Store) RecordConfigReconciliation(ctx context.Context, entry *resource.ConfigReconciliation) error {
+	if err := entry.Validate(); err != nil {
+		return err
+	}
+	body, err := encodeJSON(entry)
+	if err != nil {
+		return err
+	}
+	if _, err := s.db.ExecContext(ctx, s.bind(`INSERT INTO config_reconciliations(id,workspace_id,assignment_id,started_at,body) VALUES(?,?,?,?,?)`),
+		string(entry.ID), entry.WorkspaceID, string(entry.AssignmentID), sqldialect.Time(entry.StartedAt), body); err != nil {
+		return fmt.Errorf("insert config reconciliation: %w", err)
+	}
+	return nil
+}
+
+// ListConfigReconciliations implements resource.ConfigReconciliationRepository.
+func (s *Store) ListConfigReconciliations(ctx context.Context, workspaceID int, assignmentID resource.ID, limit int) ([]resource.ConfigReconciliation, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT body FROM config_reconciliations WHERE workspace_id=? AND assignment_id=?
+		ORDER BY started_at DESC, id DESC LIMIT ?`), workspaceID, string(assignmentID), resource.PageLimit(limit))
+	if err != nil {
+		return nil, fmt.Errorf("list config reconciliations: %w", err)
+	}
+	defer sqldialect.CloseRows(rows, s.logger, "list config reconciliations")
+	found := []resource.ConfigReconciliation{}
+	for rows.Next() {
+		var body string
+		if err := rows.Scan(&body); err != nil {
+			return nil, fmt.Errorf("read config reconciliation: %w", err)
+		}
+		var entry resource.ConfigReconciliation
+		if err := decodeJSON(body, &entry); err != nil {
+			return nil, err
+		}
+		found = append(found, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate config reconciliations: %w", err)
+	}
+	return found, nil
+}
+
+// ListConfigWorkspaces implements resource.ConfigReconciliationRepository.
+func (s *Store) ListConfigWorkspaces(ctx context.Context, after int, limit int) ([]int, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT DISTINCT workspace_id FROM config_assignments WHERE workspace_id>? ORDER BY workspace_id LIMIT ?`),
+		after, resource.PageLimit(limit))
+	if err != nil {
+		return nil, fmt.Errorf("list config workspaces: %w", err)
+	}
+	defer sqldialect.CloseRows(rows, s.logger, "list config workspaces")
+	var ids []int
+	for rows.Next() {
+		var id int
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("read config workspace: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate config workspaces: %w", err)
+	}
+	return ids, nil
+}
+
+// ListConfigAssignmentsDueForCheck implements resource.ConfigReconciliationRepository.
+func (s *Store) ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+	return s.queryAssignments(ctx, s.db, `workspace_id=? AND mode=? AND id>? AND NOT EXISTS (SELECT 1 FROM config_reconciliations r
+		WHERE r.workspace_id=config_assignments.workspace_id AND r.assignment_id=config_assignments.id AND r.started_at>?)
+		ORDER BY id LIMIT ?`, workspaceID, resource.ModeDetect, string(after), sqldialect.Time(cutoff), resource.PageLimit(limit))
+}
