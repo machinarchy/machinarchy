@@ -1,5 +1,20 @@
 # ChangeLogAI
 
+## 2026-12-09 — Block releases on a cancelled check
+
+- **Changed:** the release job does not run when a job it needs ends as `cancelled`.
+- **Why:** `!failure()` alone lets a single cancelled check through.
+- **Files:** `.github/workflows/ci.yml`, `ChangeLogAI.md`.
+- **Checks run:** YAML parse of `ci.yml`. **Not run:** actionlint, and no cancelled or release run on GitHub.
+
+## 2026-12-09 — Skip CI checks on release merges
+
+- **Changed:** Release Please pull requests now run `verify`, `security` and `images`; the push that merges one skips them and goes straight to the release and images. The image build, scan and sign jobs state their own status conditions so the skipped checks do not skip them.
+- **Why:** do not repeat checks after the release pull request is approved; same flow as `machinarchy-agent`.
+- **Files:** `.github/workflows/{ci,release,template-docker}.yml`, `.github/WORKFLOWS.md`, `ChangeLogAI.md`.
+- **Checks run:** YAML parse of the workflows. **Not run:** actionlint, Go tests, and no run on GitHub.
+- **Limitations:** safe only with required, up-to-date status checks; the `main` ruleset listed none on 2026-12-09.
+
 ## 2026-12-09 — `service` items (Phase 54.2)
 
 - **Added:** configurations accept `service` items for systemd units: running or stopped, enabled or disabled (the rules are the agent's ADR-0012); two items with one unit name conflict. Parser and time-limit tests cover them. The root-executor end-to-end test starts and enables a unit over SSH and agent and requires identical results.

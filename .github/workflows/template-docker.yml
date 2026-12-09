@@ -128,8 +128,11 @@ jobs:
   docker-build-push:
     name: Docker build${{ inputs.docker_push && ' and push' || '' }}
     needs: pre-flight
+    # !cancelled() && here and below: the caller skips its checks on a release merge.
     if: >-
       ${{
+        !cancelled() &&
+        needs.pre-flight.result == 'success' &&
         !contains(github.event.head_commit.message || '', '[docker skip]') &&
         !contains(github.event.pull_request.title || '', '[docker skip]')
       }}
@@ -214,7 +217,7 @@ jobs:
   security-scan:
     name: Scan published image by digest
     needs: docker-build-push
-    if: ${{ inputs.docker_push && needs.docker-build-push.result == 'success' }}
+    if: ${{ !cancelled() && inputs.docker_push && needs.docker-build-push.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -263,6 +266,7 @@ jobs:
       - security-scan
     if: >-
       ${{
+        !cancelled() &&
         inputs.docker_push &&
         needs.docker-build-push.result == 'success' &&
         needs.security-scan.result == 'success'
