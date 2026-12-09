@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/machinarchy/machinarchy/compare/v0.17.0...v0.18.0) (2026-12-09)
+
+
+### Features
+
+* item dependencies with requires, ordering and skipped results (56) ([#104](https://github.com/machinarchy/machinarchy/issues/104)) ([71f11fc](https://github.com/machinarchy/machinarchy/commit/71f11fcaf30269bacaf621b4e9c8a3f02dccf342))
+
 ## [0.17.0](https://github.com/machinarchy/machinarchy/compare/v0.16.0...v0.17.0) (2026-12-09)
 
 
