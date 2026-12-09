@@ -235,17 +235,14 @@ func (s *ManagedResourceService) hasSecrets(ctx context.Context, workspaceID int
 }
 
 // checkEnforceMode refuses enforce mode where the Control Manager could not
-// enforce: no enforcement store, or an apply that the policy
-// holds for approval (standing approval, ADR-078 §3, is not available yet).
+// enforce: no enforcement store. Where an apply needs approval the assignment
+// is saved and acts as detect until an owner approves it (ADR-078 §3).
 func (s *ManagedResourceService) checkEnforceMode(spec resource.ConfigAssignmentSpec) error {
 	if spec.Mode != resource.ModeEnforce {
 		return nil
 	}
-	if s.enforcements == nil || s.reconciliations == nil {
+	if s.enforcements == nil || s.reconciliations == nil || s.standing == nil {
 		return ErrNoEnforcement
-	}
-	if s.enforceNeedsApproval(spec.MaxTargets) {
-		return ErrEnforceNeedsApproval
 	}
 	return nil
 }
@@ -426,6 +423,9 @@ func (s *ManagedResourceService) GetConfigAssignment(ctx context.Context, princi
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
 	if err != nil {
+		return nil, err
+	}
+	if assignment.Enforcement, err = s.enforcementStatus(ctx, assignment); err != nil {
 		return nil, err
 	}
 	for _, accepted := range assignment.AcceptedHosts {

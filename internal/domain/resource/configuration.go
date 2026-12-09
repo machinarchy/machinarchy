@@ -89,6 +89,32 @@ type ConfigAssignment struct {
 	// AcceptedHosts are the exact Hosts an owner accepted for a revision with
 	// secret references (ADR-079 §2). Empty otherwise.
 	AcceptedHosts []AcceptedHost `json:"acceptedHosts,omitempty"`
+	// Enforcement says whether an enforce assignment acts or behaves as detect
+	// (ADR-078 §3). Computed when one assignment is read, never stored; nil in detect mode.
+	Enforcement *EnforcementStatus `json:"enforcement,omitempty"`
+}
+
+// States of an enforce assignment.
+const (
+	// EnforcementActive: the controller applies drift.
+	EnforcementActive = "active"
+	// EnforcementAwaitingApproval: it acts as detect until an owner other than
+	// the last editor approves it.
+	EnforcementAwaitingApproval = "awaiting_approval"
+	// EnforcementApprovalOutdated: an approval exists for an earlier version,
+	// revision or maxTargets; it acts as detect until approved again.
+	EnforcementApprovalOutdated = "approval_outdated"
+	// EnforcementHeld: it acts as detect for a reason approval cannot lift.
+	EnforcementHeld = "held"
+)
+
+// EnforcementStatus is the state of an enforce assignment.
+type EnforcementStatus struct {
+	State   string `json:"state"`
+	Message string `json:"message,omitempty"`
+	// ApprovedBy and ApprovedAt describe the standing approval, when it holds.
+	ApprovedBy int        `json:"approvedBy,omitempty"`
+	ApprovedAt *time.Time `json:"approvedAt,omitempty"`
 }
 
 // AcceptedHost is one accepted Host. Binding identifies its connector,

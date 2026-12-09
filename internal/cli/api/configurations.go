@@ -30,6 +30,9 @@ type ConfigurationClient interface {
 	CreateConfigAssignment(ctx context.Context, name string, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
 	UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
 	DeleteConfigAssignment(ctx context.Context, id string, version uint64) error
+	// ApproveConfigEnforcement is an owner's standing approval of an enforce
+	// assignment at the version they reviewed (ADR-078 §3).
+	ApproveConfigEnforcement(ctx context.Context, id string, version uint64) (*ConfigAssignment, error)
 
 	// PlanConfigAssignment and GetConfigPlan observe hosts and read what was
 	// found (ADR-078).
@@ -96,6 +99,17 @@ type ConfigAssignment struct {
 	UpdatedByTokenID     int            `json:"updatedByTokenId,omitempty" yaml:"updatedByTokenId,omitempty"`
 	AcceptanceRequired   []string       `json:"acceptanceRequired,omitempty" yaml:"acceptanceRequired,omitempty"`
 	AcceptedHosts        []AcceptedHost `json:"acceptedHosts,omitempty" yaml:"acceptedHosts,omitempty"`
+	// Enforcement is set in enforce mode: whether the assignment acts or waits.
+	Enforcement *EnforcementStatus `json:"enforcement,omitempty" yaml:"enforcement,omitempty"`
+}
+
+// EnforcementStatus says whether an enforce assignment acts. A State a newer
+// server sends is shown as it is, and never as active.
+type EnforcementStatus struct {
+	State      string     `json:"state" yaml:"state"`
+	Message    string     `json:"message,omitempty" yaml:"message,omitempty"`
+	ApprovedBy int        `json:"approvedBy,omitempty" yaml:"approvedBy,omitempty"`
+	ApprovedAt *time.Time `json:"approvedAt,omitempty" yaml:"approvedAt,omitempty"`
 }
 
 func cursorPath(path, cursor string) string {
@@ -204,6 +218,18 @@ func (c *HTTPClient) CreateConfigAssignment(ctx context.Context, name string, sp
 func (c *HTTPClient) UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error) {
 	return c.writeConfigAssignment(ctx, http.MethodPut, managedPath("config-assignments", id),
 		configAssignmentBody{ExpectedResourceVersion: version, ConfigAssignmentSpec: spec, ExpectTargetsHash: expectTargetsHash})
+}
+
+// ApproveConfigEnforcement approves enforcement of the assignment as it is at version.
+func (c *HTTPClient) ApproveConfigEnforcement(ctx context.Context, id string, version uint64) (*ConfigAssignment, error) {
+	var assignment ConfigAssignment
+	body := struct {
+		ExpectedResourceVersion uint64 `json:"expectedResourceVersion"`
+	}{version}
+	if err := c.request(ctx, http.MethodPost, managedPath("config-assignments", id, "approval"), body, &assignment); err != nil {
+		return nil, err
+	}
+	return &assignment, nil
 }
 
 func (c *HTTPClient) DeleteConfigAssignment(ctx context.Context, id string, version uint64) error {

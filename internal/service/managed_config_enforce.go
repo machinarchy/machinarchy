@@ -20,13 +20,12 @@ import (
 // the same Hosts, fingerprints, allow lists and audit as a person's apply.
 // Enforcement fails closed. Where the policy asks approval for config.apply,
 // for a revision with secret references, or in a protected environment it
-// acts as detect and says why; standing approval (ADR-078 §3) is not built yet.
+// acts as detect and says why. Where the policy asks approval for config.apply
+// or a Host is in a protected environment, a standing approval by another owner
+// lets it act (managed_config_approval.go).
 
 // ErrNoEnforcement: this server cannot enforce.
 var ErrNoEnforcement = fmt.Errorf("%w: this server cannot enforce config assignments", domain.ErrInvalidInput)
-
-// ErrEnforceNeedsApproval refuses enforce mode while an apply would wait for approval.
-var ErrEnforceNeedsApproval = fmt.Errorf("%w: enforce needs config.apply to run without approval under the current policy; standing approval is not available yet", domain.ErrInvalidInput)
 
 // EnforceChecks lists the checks to enforce.
 type EnforceChecks interface {
@@ -133,11 +132,20 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 		return skip("the revision is not the planned one")
 	}
 	if len(parsed.SecretRefs) > 0 {
-		return hold("a revision with secret references needs standing approval, which is not available yet; acting as detect")
+		return hold("a revision with secret references is not enforced yet; acting as detect")
 	}
-	if s.enforceNeedsApproval(len(plan.Hosts)) {
-		return hold("config.apply needs approval under the current policy; acting as detect")
+	need, err := s.enforceNeed(ctx, assignment)
+	if err != nil {
+		return nil, err
 	}
+	approval, _, reason, err := s.standingApproval(ctx, assignment, parsed, need)
+	if err != nil {
+		return nil, err
+	}
+	if reason != "" {
+		return hold(reason)
+	}
+	standing := approval != nil
 	principal, reason, err := s.storedPrincipal(ctx, assignment.UpdatedBy, assignment.UpdatedByTokenID, assignment.WorkspaceID, now)
 	if err != nil {
 		return nil, err
@@ -154,25 +162,45 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	if len(changes) == 0 {
 		return finish(resource.EnforceClean, "", attempts, cleared)
 	}
-	// Protected environments are not confirmed here: ADR-078 §3 binds enforcement
-	// there to approved Hosts, so such an apply is refused and held.
-	operations, err := s.prepareApply(ctx, principal, plan, assignment, parsed, changes)
+	// A Host in a protected environment is enforced only if the owner was shown
+	// it; one that newly matched is observed but left alone (ADR-078 §3).
+	message := ""
+	var left []resource.ID
+	if standing {
+		left = slices.DeleteFunc(slices.Clone(need.protected), func(id resource.ID) bool { return slices.Contains(approval.ProtectedHosts, id) })
+	}
+	if len(left) > 0 {
+		attempts = slices.DeleteFunc(attempts, func(a resource.ConfigEnforcementAttempt) bool { return slices.Contains(left, a.HostID) })
+		for _, id := range left {
+			delete(changes, id)
+		}
+		message = "Hosts in protected environments that no owner approved are observed only"
+		if len(changes) == 0 {
+			return finish(resource.EnforceHeld, message+"; acting as detect", nil, cleared)
+		}
+	}
+	// The confirmation of protected environments stored with the assignment
+	// covers the apply only under a standing approval that names the Hosts.
+	if standing {
+		ctx = domain.WithConfirmedEnvironments(ctx, assignment.ConfirmEnvironment)
+	}
+	operations, err := s.prepareApply(ctx, principal, plan, assignment, parsed, changes, standing)
 	var protected *domain.ProtectedEnvironmentError
 	switch {
 	case errors.As(err, &protected):
-		return hold("a Host is in a protected environment, which enforcement does not change yet; acting as detect")
+		return hold("a Host is in a protected environment the assignment does not confirm; acting as detect")
 	case errors.Is(err, resource.ErrConfigPlanNotApplicable):
 		return skip(err.Error())
 	case err != nil:
 		return nil, err
 	}
-	if _, err := finish(resource.EnforceApplying, "", attempts, cleared); err != nil {
+	if _, err := finish(resource.EnforceApplying, message, attempts, cleared); err != nil {
 		return nil, err
 	}
 	if err := s.configurations.CreateConfigApply(ctx, plan, operations); err != nil {
 		return nil, err
 	}
-	return &resource.EnforceResult{Outcome: resource.EnforceApplying, Operations: len(operations)}, nil
+	return &resource.EnforceResult{Outcome: resource.EnforceApplying, Message: message, Operations: len(operations)}, nil
 }
 
 // enforcementDecision picks the drifted items to apply: those under the attempt

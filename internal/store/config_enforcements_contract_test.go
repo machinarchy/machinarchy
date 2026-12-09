@@ -119,3 +119,77 @@ func testConfigEnforcements(t *testing.T, f *fixture) {
 		t.Fatalf("%d enforcement records outlived their assignment", n)
 	}
 }
+
+func testConfigStandingApprovals(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	repository := f.stores.ResourceHosts.(resource.ConfigurationRepository)
+	approvals := f.stores.ResourceHosts.(resource.ConfigStandingApprovalRepository)
+	other := f.newWorkspace(t, "other-approvals")
+	web := createConfiguration(t, repository, 1, "web-approved")
+	assignment, err := resource.NewConfigAssignment(1, "approved", resource.ConfigAssignmentSpec{ConfigurationID: web.ID, Revision: 1, Mode: resource.ModeEnforce,
+		Targets: domain.TargetRule{All: true}, MaxTargets: 5}, 1, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repository.CreateConfigAssignment(ctx, assignment); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	approval := &resource.ConfigStandingApproval{AssignmentID: assignment.ID, WorkspaceID: 1, AssignmentVersion: assignment.ResourceVersion,
+		DocumentSHA256: "abc", MaxTargets: 5, ProtectedHosts: []resource.ID{mustID(t)}, ApprovedBy: 2, ApprovedAt: now}
+
+	if _, err := approvals.GetConfigStandingApproval(ctx, 1, assignment.ID); !errors.Is(err, resource.ErrConfigStandingApprovalNotFound) {
+		t.Fatalf("approval before saving = %v", err)
+	}
+	if err := approvals.SaveConfigStandingApproval(ctx, approval); err != nil {
+		t.Fatal(err)
+	}
+	got, err := approvals.GetConfigStandingApproval(ctx, 1, assignment.ID)
+	if err != nil || got.DocumentSHA256 != "abc" || got.MaxTargets != 5 || got.ApprovedBy != 2 || !got.ApprovedAt.Equal(now) ||
+		len(got.ProtectedHosts) != 1 || got.ProtectedHosts[0] != approval.ProtectedHosts[0] || !got.Covers(assignment, "abc") || got.Covers(assignment, "other") {
+		t.Fatalf("stored approval = %+v, %v", got, err)
+	}
+	if _, err := approvals.GetConfigStandingApproval(ctx, other, assignment.ID); !errors.Is(err, resource.ErrConfigStandingApprovalNotFound) {
+		t.Fatalf("another workspace's approval = %v", err)
+	}
+	events, err := f.stores.Audit.ListAuditEvents(ctx, 1, domain.AuditFilter{Action: domain.AuditConfigAssignmentEnforcementApproved})
+	if err != nil || len(events) != 1 || events[0].TargetID != string(assignment.ID) {
+		t.Fatalf("approval audit events = %+v, %v", events, err)
+	}
+
+	// A second approval replaces the first.
+	approval.ApprovedBy, approval.ProtectedHosts = 3, nil
+	if err := approvals.SaveConfigStandingApproval(ctx, approval); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = approvals.GetConfigStandingApproval(ctx, 1, assignment.ID); err != nil || got.ApprovedBy != 3 || len(got.ProtectedHosts) != 0 {
+		t.Fatalf("replaced approval = %+v, %v", got, err)
+	}
+
+	// An approval of an older version or other maxTargets is refused, and changes nothing.
+	stale := *approval
+	stale.AssignmentVersion, stale.ApprovedBy = assignment.ResourceVersion+1, 9
+	if err := approvals.SaveConfigStandingApproval(ctx, &stale); !errors.Is(err, resource.ErrConflict) {
+		t.Fatalf("stale approval = %v", err)
+	}
+	stale.AssignmentVersion, stale.MaxTargets = assignment.ResourceVersion, 6
+	if err := approvals.SaveConfigStandingApproval(ctx, &stale); !errors.Is(err, resource.ErrConflict) {
+		t.Fatalf("approval for another maxTargets = %v", err)
+	}
+	invalid := *approval
+	invalid.DocumentSHA256 = ""
+	if err := approvals.SaveConfigStandingApproval(ctx, &invalid); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Fatalf("invalid approval = %v", err)
+	}
+	if got, err = approvals.GetConfigStandingApproval(ctx, 1, assignment.ID); err != nil || got.ApprovedBy != 3 {
+		t.Fatalf("approval after refused saves = %+v, %v", got, err)
+	}
+
+	// It goes with its assignment.
+	if err := repository.DeleteConfigAssignment(ctx, 1, assignment.ID, assignment.ResourceVersion); err != nil {
+		t.Fatal(err)
+	}
+	if n := countRows(t, f, `SELECT COUNT(*) FROM config_standing_approvals`); n != 0 {
+		t.Fatalf("%d approvals outlived their assignment", n)
+	}
+}

@@ -306,11 +306,28 @@ last editor, rebuilt from storage each time; if that member left, lost
   successful apply is counted too. An item that needs a held-back item
   (`requires`) is held too. Only a check no older than one interval is
   enforced, and each check at most once.
-- **Fails closed.** `enforce` cannot be set where `config.apply` needs approval
-  (`MACHINARCHY_RUN_APPROVAL_*`; standing approval, ADR-078 §3, is not built
-  yet). If the policy changes later, or the revision has secret references, or
-  a Host is in a protected environment, the check is recorded as `held` and the
-  assignment acts as `detect`.
+- **Standing approval (ADR-078 §3).** Where the policy holds `config.apply`
+  (`MACHINARCHY_RUN_APPROVAL_*`, counted at the assignment's `maxTargets`), or a
+  matched Host is in a protected environment, an `enforce` assignment is saved
+  but acts as `detect` until an owner other than the one who last changed it
+  runs `assignments approve NAME` (`POST
+  /api/v1/managed/config-assignments/{id}/approval`, owner login session only).
+  The approval is bound to the assignment's `resourceVersion`, the revision's
+  document SHA-256 and `maxTargets`; any edit, another revision or a different
+  `maxTargets` ends it, and so does the approver losing `runs:approve` or
+  leaving. While it holds, the Operations are not held again. In protected
+  environments it also names the exact Hosts the owner was shown (those that
+  match at approval time): a Host that newly matches there is observed but not
+  enforced until an owner approves again. `assignments show` and the API's
+  `enforcement` field say whether the assignment acts (`active`,
+  `awaiting_approval`, `approval_outdated`, `held`). Each approval is a
+  `config_assignment.enforcement_approved` audit event; the row is in
+  `config_standing_approvals`.
+- **Fails closed.** Without a valid approval the check is recorded as `held`
+  with the reason and the assignment acts as `detect`. A revision with secret
+  references is never enforced yet (it also needs its Hosts accepted, ADR-079).
+  A protected environment must also be confirmed in the assignment's
+  `confirmEnvironment`, as for any apply.
 - **Audited.** Each apply is a `config_assignment.applied` event with the audit
   source `drift-enforce`, and its Operations are readable like those of a
   manual apply. Each handled check is a row in `config_enforcements`

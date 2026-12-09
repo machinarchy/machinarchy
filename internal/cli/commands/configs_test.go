@@ -84,6 +84,8 @@ func configsServer(t *testing.T) *apiServer {
 			write(200, keysAssignment)
 		case "POST " + assignments:
 			write(201, webAssignment)
+		case "POST " + assignments + "/a1/approval":
+			write(200, strings.Replace(webAssignment, `"resourceVersion":3`, `"resourceVersion":3,"enforcement":{"state":"active","approvedBy":4}`, 1))
 		case "DELETE " + assignments + "/a1":
 			w.WriteHeader(http.StatusNoContent)
 		default:
@@ -241,6 +243,10 @@ func TestAssignmentsCommands(t *testing.T) {
 		{name: "replacing secret content uses the owner session", args: []string{"assignments", "update", "keys", "--revision", "2", "--yes"},
 			want: "you accept these exact hosts", writes: []string{`Bearer sess PUT config-assignments/a2 {"expectedResourceVersion":1,`}},
 		{name: "update needs a change", args: []string{"assignments", "update", "keys"}, code: 2, want: "say what to change"},
+		{name: "approving enforcement uses the owner session", args: []string{"assignments", "approve", "web-motd", "--yes"},
+			want: "Enforcement of web-motd: active, approved by user 4", writes: []string{`Bearer sess POST config-assignments/a1/approval {"expectedResourceVersion":3}`}},
+		{name: "approving needs a confirmation", args: []string{"assignments", "approve", "web-motd"}, code: 2, want: "--yes"},
+		{name: "approving needs a name", args: []string{"assignments", "approve"}, code: 2, want: "accepts 1 arg"},
 		{name: "delete", args: []string{"assignments", "delete", "web-motd", "--yes"}, want: "Deleted",
 			writes: []string{"Bearer pat DELETE config-assignments/a1"}},
 	}

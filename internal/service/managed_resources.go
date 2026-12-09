@@ -43,6 +43,7 @@ type ManagedResourceService struct {
 	reconciliations resource.ConfigReconciliationRepository
 	// enforcements holds what enforce mode did (vision F2).
 	enforcements  resource.ConfigEnforcementRepository
+	standing      resource.ConfigStandingApprovalRepository
 	agentBindings AgentBindings
 }
 
@@ -64,6 +65,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.configurations, _ = hosts.(resource.ConfigurationRepository)
 	service.reconciliations, _ = hosts.(resource.ConfigReconciliationRepository)
 	service.enforcements, _ = hosts.(resource.ConfigEnforcementRepository)
+	service.standing, _ = hosts.(resource.ConfigStandingApprovalRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}

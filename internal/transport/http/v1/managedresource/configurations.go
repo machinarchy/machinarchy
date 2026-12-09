@@ -227,7 +227,7 @@ func (h *Handler) ListConfigAssignments(c echo.Context) error {
 }
 
 // @Summary Create a config assignment
-// @Description Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; enforce is refused where applying needs approval. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
+// @Description Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
 // @Tags Managed
 // @Produce json
 // @Accept json
@@ -307,6 +307,33 @@ func (h *Handler) DeleteConfigAssignment(c echo.Context) error {
 		return err
 	}), func(ctx context.Context, p domain.Principal) (struct{}, error) {
 		return struct{}{}, h.service.DeleteConfigAssignment(ctx, p, id, version)
+	})
+}
+
+// enforcementApprovalRequest names the assignment version the owner reviewed.
+type enforcementApprovalRequest struct {
+	ExpectedResourceVersion uint64 `json:"expectedResourceVersion"`
+}
+
+// @Summary Approve enforcement of a config assignment
+// @Description Standing approval (ADR-078 §3). Where config.apply needs approval under the run approval policy, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than the one who last changed it approves it here. The approval holds only for this resourceVersion, the revision's document hash and maxTargets, and for protected environments names the exact hosts. Any change to the assignment needs a new approval. Owner login session only; refused with 403 for the last editor, with 409 when expectedResourceVersion is stale, and with 400 where enforcement needs no approval, in detect mode, or for a revision with secret references.
+// @Tags Managed
+// @Produce json
+// @Accept json
+// @Security BearerAuth
+// @Param id path string true "Assignment ID or name"
+// @Param request body enforcementApprovalRequest true "Request"
+// @Success 200 {object} resource.ConfigAssignment
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id}/approval [post]
+func (h *Handler) ApproveConfigEnforcement(c echo.Context) error {
+	var request enforcementApprovalRequest
+	return call(c, http.StatusOK, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
+		return h.service.ApproveConfigEnforcement(ctx, p, c.Param("id"), request.ExpectedResourceVersion)
 	})
 }
 

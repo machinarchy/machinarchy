@@ -55,7 +55,7 @@ func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal 
 		return nil, notApplicable("the revision is not the planned one")
 	}
 
-	operations, err := s.prepareApply(ctx, principal, plan, assignment, parsed, plannedChanges(view))
+	operations, err := s.prepareApply(ctx, principal, plan, assignment, parsed, plannedChanges(view), false)
 	if err != nil {
 		return nil, err
 	}
@@ -66,9 +66,11 @@ func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal 
 }
 
 // prepareApply checks that the Hosts and items still are as planned and builds
-// the Operations of an apply of changes, without storing them.
+// the Operations of an apply of changes, without storing them. standing is true
+// where an owner's standing approval of the assignment replaces the approval of
+// each Operation (ADR-078 §3).
 func (s *ManagedResourceService) prepareApply(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan,
-	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, changes map[resource.ID][]plannedChange) ([]*resource.Operation, error) {
+	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, changes map[resource.ID][]plannedChange, standing bool) ([]*resource.Operation, error) {
 	if len(changes) == 0 {
 		return nil, notApplicable("it found nothing to change")
 	}
@@ -76,7 +78,7 @@ func (s *ManagedResourceService) prepareApply(ctx context.Context, principal dom
 	if err != nil {
 		return nil, err
 	}
-	return s.newApplyOperations(ctx, principal, plan, parsed, targets, changes)
+	return s.newApplyOperations(ctx, principal, plan, parsed, targets, changes, standing)
 }
 
 func notApplicable(format string, args ...any) error {
@@ -191,7 +193,7 @@ func (s *ManagedResourceService) applyTargets(ctx context.Context, assignment *r
 // The approval policy counts the Hosts of the whole apply, so that splitting it
 // never avoids approval.
 func (s *ManagedResourceService) newApplyOperations(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan,
-	parsed *resource.ParsedConfiguration, targets []resource.OperationTargetSpec, changes map[resource.ID][]plannedChange) ([]*resource.Operation, error) {
+	parsed *resource.ParsedConfiguration, targets []resource.OperationTargetSpec, changes map[resource.ID][]plannedChange, standing bool) ([]*resource.Operation, error) {
 	key, err := s.planKey(ctx, plan)
 	if err != nil {
 		return nil, err
@@ -240,7 +242,7 @@ func (s *ManagedResourceService) newApplyOperations(ctx context.Context, princip
 		if err != nil {
 			return nil, err
 		}
-		if operation.Spec.Task.NeedsApproval(s.approval, len(targets)) {
+		if !standing && operation.Spec.Task.NeedsApproval(s.approval, len(targets)) {
 			ttl := s.approval.TTL
 			if ttl <= 0 {
 				ttl = time.Hour
