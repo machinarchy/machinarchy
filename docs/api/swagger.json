@@ -9684,6 +9684,13 @@
                 "state": {
                     "description": "State is one of the Drift classes.",
                     "type": "string"
+                },
+                "suspended": {
+                    "description": "Suspended lists the items whose enforcement stopped because they kept\ndrifting after every allowed apply (enforce mode, current version only).",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigSuspendedItem"
+                    }
                 }
             }
         },
@@ -9800,6 +9807,26 @@
                     "type": "integer"
                 },
                 "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigSuspendedItem": {
+            "type": "object",
+            "properties": {
+                "attempts": {
+                    "type": "integer"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "itemId": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "since": {
                     "type": "string"
                 }
             }

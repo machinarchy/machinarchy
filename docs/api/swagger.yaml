@@ -2198,6 +2198,13 @@ definitions:
       state:
         description: State is one of the Drift classes.
         type: string
+      suspended:
+        description: |-
+          Suspended lists the items whose enforcement stopped because they kept
+          drifting after every allowed apply (enforce mode, current version only).
+        items:
+          $ref: '#/definitions/service.ConfigSuspendedItem'
+        type: array
     type: object
   service.ConfigPlanHostView:
     properties:
@@ -2278,6 +2285,19 @@ definitions:
       revision:
         type: integer
       state:
+        type: string
+    type: object
+  service.ConfigSuspendedItem:
+    properties:
+      attempts:
+        type: integer
+      hostId:
+        type: string
+      itemId:
+        type: string
+      reason:
+        type: string
+      since:
         type: string
     type: object
   service.HostCheck:

@@ -19,6 +19,16 @@ type ConfigDrift struct {
 	Message           string                 `json:"message,omitempty" yaml:"message,omitempty"`
 	Hosts             []ConfigDriftHost      `json:"hosts" yaml:"hosts"`
 	History           []ConfigReconciliation `json:"history" yaml:"history"`
+	Suspended         []ConfigSuspendedItem  `json:"suspended" yaml:"suspended"`
+}
+
+// ConfigSuspendedItem is an item enforcement gave up on, with the reason.
+type ConfigSuspendedItem struct {
+	HostID   string    `json:"hostId" yaml:"hostId"`
+	ItemID   string    `json:"itemId" yaml:"itemId"`
+	Attempts int       `json:"attempts" yaml:"attempts"`
+	Since    time.Time `json:"since" yaml:"since"`
+	Reason   string    `json:"reason" yaml:"reason"`
 }
 
 // ConfigDriftHost is the class of one Host in the latest check.

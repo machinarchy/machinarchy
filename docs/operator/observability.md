@@ -334,9 +334,16 @@ last editor, rebuilt from storage each time; if that member left, lost
   (`applying`, `nothing_to_apply`, `held`, `skipped` and the reason); counts are
   in `config_enforcement_attempts`.
 - Metric: `machinarchy_drift_enforcements_total{outcome}`.
-- Limitations: no API or CLI yet shows the attempts or the reason an item stopped
-  (see the logs: `drift enforcement handled`); flapping detection, maintenance
-  windows and suspension are phase F3; a check counts its attempts before the
+- Suspension (F3): an item that drifts again after its third apply is
+  suspended once, with a reason and the time (`suspended_at`,
+  `suspended_reason` in `config_enforcement_attempts`, migration `000025`). It is
+  not applied again until the assignment is edited or the item stays compliant
+  for the calm period. The assignment's drift API (`GET .../drift`, field
+  `suspended`) and `machinarchy assignments drift` list suspended items. This
+  covers both an apply that fails and drift that returns after a successful one;
+  the two are not told apart.
+- Limitations: no API or CLI shows the attempt counts; maintenance windows and
+  suppression are later in phase F3; a check counts its attempts before the
   apply is stored, so an apply that fails to start (for example because the
   previous apply still runs) still uses one.
 

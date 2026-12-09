@@ -88,6 +88,25 @@ func newAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
 					return err
 				}
 			}
+			if len(drift.Suspended) > 0 {
+				hostNames := map[string]string{}
+				for _, host := range drift.Hosts {
+					hostNames[host.HostID] = host.Name
+				}
+				writeLine(out, "")
+				writeLine(out, "Enforcement suspended:")
+				suspended := make([][]string, 0, len(drift.Suspended))
+				for _, item := range drift.Suspended {
+					name := hostNames[item.HostID]
+					if name == "" {
+						name = item.HostID
+					}
+					suspended = append(suspended, []string{sanitize.Line(name), sanitize.Line(item.ItemID), scheduleTime(item.Since), sanitize.Line(item.Reason)})
+				}
+				if err := printer.Table([]string{"HOST", "ITEM", "SINCE", "REASON"}, suspended); err != nil {
+					return err
+				}
+			}
 			history := make([][]string, 0, len(drift.History))
 			for _, check := range drift.History {
 				history = append(history, []string{scheduleTime(check.StartedAt), sanitize.Line(check.Outcome), fmt.Sprint(check.AssignmentVersion),

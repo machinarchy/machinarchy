@@ -346,7 +346,7 @@ machinarchy hosts drift web-01                             # the same, per host
 
 `machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`.
 
-`machinarchy assignments drift NAME` and `machinarchy hosts drift NAME` show what the Control Manager's periodic checks found (compliant, drift, error, acknowledged, checking, unknown; see [drift checks](../operator/observability.md#drift-checks)), with the recent checks. They read stored results and ask nothing of the hosts, need `inventory:read` and `operations:read`, and exit 0 whatever the state: read the state, or `-o json`. An unknown class from a newer server is shown as `unknown`.
+`machinarchy assignments drift NAME` and `machinarchy hosts drift NAME` show what the Control Manager's periodic checks found (compliant, drift, error, acknowledged, checking, unknown; see [drift checks](../operator/observability.md#drift-checks)), with the recent checks. For an `enforce` assignment, `assignments drift` also lists items whose enforcement was suspended after repeated drift, with the reason. They read stored results and ask nothing of the hosts, need `inventory:read` and `operations:read`, and exit 0 whatever the state: read the state, or `-o json`. An unknown class from a newer server is shown as `unknown`.
 
 | Exit code | The plan |
 | ---: | --- |

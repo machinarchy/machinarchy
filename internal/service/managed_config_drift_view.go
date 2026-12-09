@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
@@ -56,6 +57,19 @@ type ConfigDriftView struct {
 	Message string                          `json:"message,omitempty"`
 	Hosts   []ConfigDriftHostView           `json:"hosts"`
 	History []resource.ConfigReconciliation `json:"history"`
+	// Suspended lists the items whose enforcement stopped because they kept
+	// drifting after every allowed apply (enforce mode, current version only).
+	Suspended []ConfigSuspendedItem `json:"suspended"`
+}
+
+// ConfigSuspendedItem is an item on a Host that enforcement gave up on, with
+// the reason.
+type ConfigSuspendedItem struct {
+	HostID   resource.ID `json:"hostId"`
+	ItemID   string      `json:"itemId"`
+	Attempts int         `json:"attempts"`
+	Since    time.Time   `json:"since"`
+	Reason   string      `json:"reason"`
 }
 
 // ConfigDriftHostView is the class of one Host in the latest check. It holds
@@ -154,7 +168,24 @@ func (s *ManagedResourceService) assignmentDrift(ctx context.Context, assignment
 		return nil, err
 	}
 	view := &ConfigDriftView{AssignmentID: assignment.ID, Name: assignment.Name, State: DriftUnknown,
-		AssignmentVersion: assignment.ResourceVersion, Hosts: []ConfigDriftHostView{}, History: checks}
+		AssignmentVersion: assignment.ResourceVersion, Hosts: []ConfigDriftHostView{}, History: checks, Suspended: []ConfigSuspendedItem{}}
+	if assignment.Mode == resource.ModeEnforce && s.enforcements != nil {
+		stored, err := s.enforcements.ListConfigEnforcementAttempts(ctx, assignment.WorkspaceID, assignment.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range stored {
+			if !row.SuspendedAt.IsZero() && row.AssignmentVersion == assignment.ResourceVersion {
+				view.Suspended = append(view.Suspended, ConfigSuspendedItem{HostID: row.HostID, ItemID: row.ItemID, Attempts: row.Attempts, Since: row.SuspendedAt, Reason: row.SuspendedReason})
+			}
+		}
+		slices.SortFunc(view.Suspended, func(a, b ConfigSuspendedItem) int {
+			if c := strings.Compare(string(a.HostID), string(b.HostID)); c != 0 {
+				return c
+			}
+			return strings.Compare(a.ItemID, b.ItemID)
+		})
+	}
 	if len(checks) == 0 {
 		view.Message = "not checked yet"
 		return view, nil

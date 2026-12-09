@@ -11,7 +11,8 @@ func TestDriftCommands(t *testing.T) {
 		`"planId":"p1","hosts":[{"hostId":"h1","name":"web-01","state":"drift","driftedItems":["motd"]},` +
 		`{"hostId":"h2","name":"web-02","state":"error","errorClass":"unreachable` + hostile + `"}],` +
 		`"history":[{"id":"r1","assignmentVersion":3,"planId":"p1","startedAt":"2026-12-09T10:00:00Z","outcome":"observing"},` +
-		`{"id":"r0","assignmentVersion":2,"startedAt":"2026-12-09T09:45:00Z","outcome":"refused","message":"no hosts` + hostile + `"}]}`
+		`{"id":"r0","assignmentVersion":2,"startedAt":"2026-12-09T09:45:00Z","outcome":"refused","message":"no hosts` + hostile + `"}],` +
+		`"suspended":[{"hostId":"h1","itemId":"motd","attempts":3,"since":"2026-12-09T10:00:00Z","reason":"drifted again after 3 applies` + hostile + `"}]}`
 	base := configsServer(t)
 	server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
@@ -35,7 +36,7 @@ func TestDriftCommands(t *testing.T) {
 	}
 
 	got := run("assignments", "drift", "web-motd")
-	for _, want := range []string{"web-motd: drift", "web-01", "motd", "web-02", "unreachable", "refused", "observing"} {
+	for _, want := range []string{"web-motd: drift", "web-01", "motd", "web-02", "unreachable", "refused", "observing", "Enforcement suspended", "drifted again after 3 applies"} {
 		if got.code != 0 || !strings.Contains(got.stdout, want) {
 			t.Errorf("assignments drift lacks %q: %+v", want, got)
 		}

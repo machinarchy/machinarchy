@@ -43,7 +43,7 @@ func (s *Store) ListConfigChecksToEnforce(ctx context.Context, workspaceID int, 
 
 // ListConfigEnforcementAttempts implements resource.ConfigEnforcementRepository.
 func (s *Store) ListConfigEnforcementAttempts(ctx context.Context, workspaceID int, assignmentID resource.ID) ([]resource.ConfigEnforcementAttempt, error) {
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT host_id,item_id,assignment_version,attempts,last_attempt_at
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT host_id,item_id,assignment_version,attempts,last_attempt_at,suspended_at,suspended_reason
 		FROM config_enforcement_attempts WHERE workspace_id=? AND assignment_id=?`), workspaceID, string(assignmentID))
 	if err != nil {
 		return nil, fmt.Errorf("list config enforcement attempts: %w", err)
@@ -52,12 +52,17 @@ func (s *Store) ListConfigEnforcementAttempts(ctx context.Context, workspaceID i
 	found := []resource.ConfigEnforcementAttempt{}
 	for rows.Next() {
 		attempt := resource.ConfigEnforcementAttempt{AssignmentID: assignmentID}
-		var last string
-		if err := rows.Scan(&attempt.HostID, &attempt.ItemID, &attempt.AssignmentVersion, &attempt.Attempts, &last); err != nil {
+		var last, suspended string
+		if err := rows.Scan(&attempt.HostID, &attempt.ItemID, &attempt.AssignmentVersion, &attempt.Attempts, &last, &suspended, &attempt.SuspendedReason); err != nil {
 			return nil, fmt.Errorf("read config enforcement attempt: %w", err)
 		}
 		if attempt.LastAttemptAt, err = sqldialect.ParseTime(last); err != nil {
 			return nil, err
+		}
+		if suspended != "" {
+			if attempt.SuspendedAt, err = sqldialect.ParseTime(suspended); err != nil {
+				return nil, err
+			}
 		}
 		found = append(found, attempt)
 	}
@@ -83,11 +88,12 @@ func (s *Store) RecordConfigEnforcement(ctx context.Context, record *resource.Co
 			return err
 		}
 		for _, attempt := range attempts {
-			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_enforcement_attempts(assignment_id,host_id,item_id,workspace_id,assignment_version,attempts,last_attempt_at)
-				VALUES(?,?,?,?,?,?,?) ON CONFLICT(assignment_id,host_id,item_id) DO UPDATE SET
-				assignment_version=excluded.assignment_version, attempts=excluded.attempts, last_attempt_at=excluded.last_attempt_at`),
+			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_enforcement_attempts(assignment_id,host_id,item_id,workspace_id,assignment_version,attempts,last_attempt_at,suspended_at,suspended_reason)
+				VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(assignment_id,host_id,item_id) DO UPDATE SET
+				assignment_version=excluded.assignment_version, attempts=excluded.attempts, last_attempt_at=excluded.last_attempt_at,
+				suspended_at=excluded.suspended_at, suspended_reason=excluded.suspended_reason`),
 				string(record.AssignmentID), string(attempt.HostID), attempt.ItemID, record.WorkspaceID, attempt.AssignmentVersion, attempt.Attempts,
-				sqldialect.Time(attempt.LastAttemptAt)); err != nil {
+				sqldialect.Time(attempt.LastAttemptAt), suspendedTime(attempt.SuspendedAt), attempt.SuspendedReason); err != nil {
 				return fmt.Errorf("upsert config enforcement attempt: %w", err)
 			}
 		}
@@ -99,4 +105,12 @@ func (s *Store) RecordConfigEnforcement(ctx context.Context, record *resource.Co
 		}
 		return nil
 	})
+}
+
+// suspendedTime stores the time an item was suspended; empty when it is not.
+func suspendedTime(at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	return sqldialect.Time(at)
 }

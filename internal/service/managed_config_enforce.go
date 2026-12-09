@@ -160,7 +160,11 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	}
 	changes, attempts, cleared := s.enforcementDecision(view, parsed, assignment, stored, check.StartedAt, interval)
 	if len(changes) == 0 {
-		return finish(resource.EnforceClean, "", attempts, cleared)
+		message := ""
+		if n := countSuspended(attempts); n > 0 {
+			message = fmt.Sprintf("%d item(s) suspended after %d applies each", n, resource.MaxEnforceAttempts)
+		}
+		return finish(resource.EnforceClean, message, attempts, cleared)
 	}
 	// A Host in a protected environment is enforced only if the owner was shown
 	// it; one that newly matched is observed but left alone (ADR-078 §3).
@@ -239,7 +243,16 @@ func (s *ManagedResourceService) enforcementDecision(view *ConfigPlanView, parse
 				if seen && row.AssignmentVersion != assignment.ResourceVersion {
 					seen = false
 				}
-				if seen && (row.Attempts >= resource.MaxEnforceAttempts || checked.Before(row.LastAttemptAt.Add(enforceBackoff(interval, row.Attempts)))) {
+				switch {
+				case seen && row.Attempts >= resource.MaxEnforceAttempts:
+					held[item.ID] = true
+					// Out of attempts and still drifted: suspend it, once, with the reason.
+					if row.SuspendedAt.IsZero() {
+						row.SuspendedAt = checked.UTC()
+						row.SuspendedReason = fmt.Sprintf("drifted again after %d applies; enforcement stopped for this item until the assignment is edited or the item stays compliant", row.Attempts)
+						attempts = append(attempts, row)
+					}
+				case seen && checked.Before(row.LastAttemptAt.Add(enforceBackoff(interval, row.Attempts))):
 					held[item.ID] = true
 				}
 			}
@@ -269,4 +282,15 @@ func (s *ManagedResourceService) enforcementDecision(view *ConfigPlanView, parse
 		}
 	}
 	return changes, attempts, cleared
+}
+
+// countSuspended counts the attempt rows that were suspended in this decision.
+func countSuspended(attempts []resource.ConfigEnforcementAttempt) int {
+	n := 0
+	for _, a := range attempts {
+		if !a.SuspendedAt.IsZero() {
+			n++
+		}
+	}
+	return n
 }
