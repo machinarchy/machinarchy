@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/machinarchy/machinarchy/compare/v0.21.0...v0.22.0) (2026-12-09)
+
+
+### Features
+
+* agent-local convergence with signed catalogs (phase 71) ([#115](https://github.com/machinarchy/machinarchy/issues/115)) ([295159d](https://github.com/machinarchy/machinarchy/commit/295159d727dbb7f5ca8b659ec1e5114bf1ddaea9))
+
 ## [0.21.0](https://github.com/machinarchy/machinarchy/compare/v0.20.0...v0.21.0) (2026-12-09)
 
 
