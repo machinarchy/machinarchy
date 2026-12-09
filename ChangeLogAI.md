@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-085 accepted (Phase 73.2)
+
+- **Changed (docs only):** the owner accepted ADR-085 (batched rollouts). The Proposed status added to the ADR index for it is removed again.
+- **Not implemented:** rollout code starts with 73.3.
+- **Checks (GOWORK=off):** `go test ./docs/...` passes.
+
 ## 2026-12-10 — ADR-085 proposed: batched rollouts (Phase 73.1)
 
 - **Added (docs only):** `docs/adr/ADR-085-rollouts.md`, status Proposed: a config apply may be released in batches that pause at a failure threshold. The ADR index gains a Proposed status.

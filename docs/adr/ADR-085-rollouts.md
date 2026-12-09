@@ -1,6 +1,6 @@
 # ADR-085: A config apply may be rolled out in batches that pause on failures
 
-**Status:** Proposed (roadmap 73.1). Nothing here is implemented.
+**Status:** Accepted 2026-12-10 (owner; roadmap 73.2). Proposed in roadmap 73.1. Nothing here is implemented.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G1 (batches and stop conditions)
 **Amends:** ADR-066 (one approval may cover Operations created later), ADR-078 §2 (a rollout leaves out a Host that changed instead of refusing the whole apply)
