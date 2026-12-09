@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/machinarchy/machinarchy/compare/v0.23.0...v0.24.0) (2026-12-09)
+
+
+### Features
+
+* log level override and component attributes in process logs (phase 58) ([#119](https://github.com/machinarchy/machinarchy/issues/119)) ([9a15850](https://github.com/machinarchy/machinarchy/commit/9a15850e01b7eec6a5e62bfeac23b82210efa046))
+
 ## [0.23.0](https://github.com/machinarchy/machinarchy/compare/v0.22.0...v0.23.0) (2026-12-09)
 
 
