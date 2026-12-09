@@ -68,8 +68,8 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		{ID: "otherpkg", Type: configv1.TypePackage, Spec: json.RawMessage(`{"name":"machinarchy-e2e-other"}`)},
 		{ID: "svc", Type: configv1.TypeService, Spec: json.RawMessage(`{"name":"e2e-allowed.service","state":"running","enabled":true}`)},
 		{ID: "othersvc", Type: configv1.TypeService, Spec: json.RawMessage(`{"name":"e2e-other.service","state":"running"}`)},
-		{ID: "grp", Type: configv1.TypeGroup, Spec: json.RawMessage(`{"name":"e2egroup"}`)},
-		{ID: "usr", Type: configv1.TypeUser, Spec: json.RawMessage(`{"name":"e2euser","shell":"/usr/sbin/nologin"}`)},
+		{ID: "grp", Type: configv1.TypeGroup, Spec: json.RawMessage(`{"name":"e2egroup","gid":4200}`)},
+		{ID: "usr", Type: configv1.TypeUser, Spec: json.RawMessage(`{"name":"e2euser","uid":4201,"shell":"/usr/sbin/nologin"}`)},
 		{ID: "otherusr", Type: configv1.TypeUser, Spec: json.RawMessage(`{"name":"e2eother"}`)},
 	}
 	submit := func(task string, items []configv1.TaskItem) operationView {
