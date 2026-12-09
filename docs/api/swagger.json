@@ -9944,6 +9944,13 @@
                         "$ref": "#/definitions/service.ConfigDriftHostView"
                     }
                 },
+                "local": {
+                    "description": "Local lists, per Host, the catalog of agent-local convergence and what\nthe agent last did with it.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigLocalHostView"
+                    }
+                },
                 "message": {
                     "description": "Message says why a check was refused, or why nothing is known.",
                     "type": "string"
@@ -9971,6 +9978,56 @@
                     "items": {
                         "$ref": "#/definitions/service.ConfigSuspendedItem"
                     }
+                }
+            }
+        },
+        "service.ConfigLocalHostView": {
+            "type": "object",
+            "properties": {
+                "catalogSuspended": {
+                    "description": "CatalogSuspended: the last reported run made the agent stop re-applying\nthe catalog, because runs kept failing or kept changing the Host.",
+                    "type": "boolean"
+                },
+                "changedItems": {
+                    "description": "ChangedItems and FailedItems are those of the last run.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "delivery": {
+                    "description": "Delivery is installing, installed, refused, removing or removed.",
+                    "type": "string"
+                },
+                "droppedResults": {
+                    "description": "DroppedResults counts runs the agent discarded before it could report them.",
+                    "type": "integer"
+                },
+                "expiresAt": {
+                    "description": "ExpiresAt is when the newest catalog stops being applied.",
+                    "type": "string"
+                },
+                "failedItems": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "lastRunAt": {
+                    "type": "string"
+                },
+                "lastRunStatus": {
+                    "type": "string"
+                },
+                "notConvergingLocally": {
+                    "description": "NotConverging: the agent does not run catalogs, so only the server's own\napplies reach the Host. ResultCode says why it refused.",
+                    "type": "boolean"
+                },
+                "resultCode": {
+                    "type": "string"
                 }
             }
         },
@@ -10189,6 +10246,14 @@
                 },
                 "errorClass": {
                     "type": "string"
+                },
+                "local": {
+                    "description": "Local is set when a catalog of the assignment was issued for the Host.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/service.ConfigLocalHostView"
+                        }
+                    ]
                 },
                 "state": {
                     "type": "string"

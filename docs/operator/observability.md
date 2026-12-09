@@ -360,6 +360,18 @@ last editor, rebuilt from storage each time; if that member left, lost
   `GET|POST /api/v1/managed/config-assignments/{id}/pauses`, `DELETE .../pauses/{pauseId}`;
   `machinarchy assignments pause|resume`; `assignments drift` lists them.
   Times are absolute UTC instants: there is no recurrence or time zone.
+- Agent-local convergence (F4, `localConvergence`; migrations `000027` to
+  `000029`): the controller signs a short-lived catalog per Host, which the
+  agent re-applies until it expires, also while offline. A pause or suspension
+  sends `catalog.remove`; an offline Host runs its catalog until it expires.
+  The drift API (field `local`) and `assignments drift` show per Host the
+  catalog's delivery state, `notConvergingLocally`, the last local run, and
+  `catalogSuspended` when the agent stopped re-applying it. The agent starts
+  over with the next catalog the controller signs, so while it is connected that
+  stop lasts at most half the validity. Each run is stored once, by
+  `operation_id`; the newest 20 per assignment and Host are kept, with item IDs,
+  statuses and error classes only. Local runs are not audited and do not count
+  as enforce attempts.
 - Limitations: no API or CLI shows the attempt counts; a pause covers an
   assignment or a Host, not one item; no notification when a pause ends; a
   check counts its attempts before the apply is stored, so an apply that fails

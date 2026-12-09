@@ -71,6 +71,40 @@ func (c *ConfigCatalog) NotConvergingLocally() bool {
 	return c.ResultCode == agentv1.CodeLocalConvergenceDisabled || c.ResultCode == CatalogUnanswered
 }
 
+// MaxLocalRunsPerHost is the number of local runs kept per assignment and Host.
+const MaxLocalRunsPerHost = 20
+
+// ConfigLocalRun is one run an agent made on its own from a catalog. It does
+// not count as an enforcement attempt.
+type ConfigLocalRun struct {
+	AgentID     string
+	OperationID string
+	// CatalogID names the catalog the run is of; the store fills WorkspaceID,
+	// AssignmentID and HostID from it.
+	CatalogID       string
+	WorkspaceID     int
+	AssignmentID    ID
+	HostID          ID
+	CatalogRevision int64
+	Status          string
+	Code            string
+	Items           []ConfigLocalItem
+	// DroppedResults counts earlier runs the agent discarded unreported.
+	DroppedResults int
+	// CatalogSuspended: after this run the agent stopped re-applying the catalog.
+	CatalogSuspended bool
+	CompletedAt      time.Time
+	ReceivedAt       time.Time
+}
+
+// ConfigLocalItem is what a local run did to one item. It holds no changes or
+// messages.
+type ConfigLocalItem struct {
+	ID         string `json:"id"`
+	Status     string `json:"status"`
+	ErrorClass string `json:"errorClass,omitempty"`
+}
+
 // ConfigCatalogRepository keeps the issued catalogs.
 type ConfigCatalogRepository interface {
 	// GetConfigCatalog returns ErrConfigCatalogNotFound when none was issued.
@@ -87,4 +121,10 @@ type ConfigCatalogRepository interface {
 	// RecordConfigCatalogResult stores an agent's answer to the awaited command
 	// of a catalog. false means no catalog awaits that operation of that agent.
 	RecordConfigCatalogResult(ctx context.Context, agentID, operationID string, succeeded bool, code string) (bool, error)
+	// RecordConfigLocalRun stores a local run once. false means it was stored
+	// before, or the agent holds no such catalog at that revision or a later one.
+	RecordConfigLocalRun(ctx context.Context, run *ConfigLocalRun) (bool, error)
+	// ListConfigLocalRuns returns the kept runs of an assignment, by Host,
+	// newest first.
+	ListConfigLocalRuns(ctx context.Context, workspaceID int, assignmentID ID) ([]ConfigLocalRun, error)
 }

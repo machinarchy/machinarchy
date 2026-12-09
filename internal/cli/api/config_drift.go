@@ -22,6 +22,23 @@ type ConfigDrift struct {
 	Suspended         []ConfigSuspendedItem  `json:"suspended" yaml:"suspended"`
 	// Pauses are the windows and suppressions that have not ended.
 	Pauses []ConfigPause `json:"pauses" yaml:"pauses"`
+	// Local is agent-local convergence per Host.
+	Local []ConfigLocalHost `json:"local" yaml:"local"`
+}
+
+// ConfigLocalHost is the catalog of one Host and what its agent last did with it.
+type ConfigLocalHost struct {
+	HostID           string     `json:"hostId" yaml:"hostId"`
+	Delivery         string     `json:"delivery" yaml:"delivery"`
+	NotConverging    bool       `json:"notConvergingLocally" yaml:"notConvergingLocally"`
+	ResultCode       string     `json:"resultCode,omitempty" yaml:"resultCode,omitempty"`
+	ExpiresAt        time.Time  `json:"expiresAt" yaml:"expiresAt"`
+	CatalogSuspended bool       `json:"catalogSuspended" yaml:"catalogSuspended"`
+	LastRunAt        *time.Time `json:"lastRunAt,omitempty" yaml:"lastRunAt,omitempty"`
+	LastRunStatus    string     `json:"lastRunStatus,omitempty" yaml:"lastRunStatus,omitempty"`
+	ChangedItems     []string   `json:"changedItems,omitempty" yaml:"changedItems,omitempty"`
+	FailedItems      []string   `json:"failedItems,omitempty" yaml:"failedItems,omitempty"`
+	DroppedResults   int        `json:"droppedResults,omitempty" yaml:"droppedResults,omitempty"`
 }
 
 // ConfigSuspendedItem is an item enforcement gave up on, with the reason.
@@ -67,6 +84,8 @@ type HostDriftEntry struct {
 	CheckedAt      *time.Time `json:"checkedAt,omitempty" yaml:"checkedAt,omitempty"`
 	ErrorClass     string     `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
 	DriftedItems   []string   `json:"driftedItems,omitempty" yaml:"driftedItems,omitempty"`
+	// Local is set when a catalog of the assignment was issued for the Host.
+	Local *ConfigLocalHost `json:"local,omitempty" yaml:"local,omitempty"`
 }
 
 // GetConfigAssignmentDrift reads the latest drift check of an assignment.

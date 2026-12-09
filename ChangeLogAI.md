@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-09 — Local runs of agent catalogs are stored and shown (Phase 71.2c)
+
+- **Implemented:** results of runs an agent made on its own are stored once by agent and `operation_id`, however often it repeats them after reconnecting (migration `000029_config_local_runs`, SQLite and PostgreSQL). A run is kept only if that agent holds the catalog at that revision or a later one; of its output only item IDs, statuses and error classes are kept; the newest 20 per assignment and Host stay. Local runs are not enforcement attempts.
+- **Implemented:** the assignment drift view has a `local` list (and each Host drift entry a `local` object): delivery state, `notConvergingLocally`, catalog expiry, last local run with changed and failed items, dropped results, and `catalogSuspended`. `assignments drift` and `hosts drift` print it. Swagger regenerated.
+- **Deviation:** `catalog_suspended` is shown in the drift views, not as a Host status condition, which the Host check overwrites.
+- **Known limitation:** the controller signs a new revision at half the validity, and the agent starts it with fresh failure and flapping counters. While an agent is connected, its own suspension therefore lasts at most that long (30 minutes by default). The controller's enforcement suspension (70.1) still removes the catalog. No audit event or metric for local runs; not tried against a real agent.
+- **Checks (GOWORK=off):** `make fmt-check`, `make vet`, `make lint`, `go test -race ./...` (SQLite), PostgreSQL 15 for `internal/store/...`, `service`, `agentgateway`, `controlmanager`, `bootstrap` and `transport/...`, `make smoke`, `make test-ha`, `make vuln` and `make tidy-check` pass. `tidy-check` first failed on two `go.sum` lines of protocol v0.1.12 left by 71.2a; they are removed. Fuzz, `make images` and a run with a real agent not done.
+- **Docs:** `docs/user/commands.md`, `docs/operator/observability.md`.
+
 ## 2026-12-09 — Controller delivers and withdraws agent-local catalogs (Phase 71.2b)
 
 - **Implemented:** a newly signed catalog is queued for the agent as `catalog.install`, in the same transaction, and sent again if that command expired undelivered. `catalog.remove` is queued, and repeated until answered or the catalog expires, when the Host may no longer hold it: a maintenance window or suppression, a suspended item (70.1; the Host's whole catalog goes), a lost standing approval or editor permission, a changed assignment (local convergence or enforce turned off), a Host that no longer matches, or a Host moved to another agent. Migration `000028_config_catalog_delivery` (SQLite and PostgreSQL): catalog commands share the `agent_result_acks` queue (new `type`, `input`); `config_catalogs` records the delivery state and the agent's result code.

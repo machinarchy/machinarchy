@@ -189,3 +189,93 @@ func (s *Store) RecordConfigCatalogResult(ctx context.Context, agentID, operatio
 		WHERE operation_id = ? AND agent_id = ?`,
 		string(resource.CatalogRemoving), string(resource.CatalogRemoved), string(removed), string(installed), code, operationID, agentID)
 }
+
+const localRunColumns = `agent_id,operation_id,workspace_id,assignment_id,host_id,catalog_revision,status,code,items,dropped_results,catalog_suspended,completed_at,received_at`
+
+// RecordConfigLocalRun implements resource.ConfigCatalogRepository.
+func (s *Store) RecordConfigLocalRun(ctx context.Context, run *resource.ConfigLocalRun) (bool, error) {
+	if run == nil || run.AgentID == "" || run.OperationID == "" || run.CatalogID == "" || run.CatalogRevision < 1 || run.Status == "" ||
+		run.CompletedAt.IsZero() || run.ReceivedAt.IsZero() {
+		return false, fmt.Errorf("%w: invalid config local run", resource.ErrInvalidResource)
+	}
+	items, err := encodeJSON(run.Items)
+	if err != nil {
+		return false, err
+	}
+	suspended := 0
+	if run.CatalogSuspended {
+		suspended = 1
+	}
+	stored := false
+	err = s.inTx(ctx, "config local run", func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id,assignment_id,host_id FROM config_catalogs
+			WHERE catalog_id=? AND agent_id=? AND revision>=?`), run.CatalogID, run.AgentID, run.CatalogRevision).
+			Scan(&run.WorkspaceID, &run.AssignmentID, &run.HostID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("find the catalog of a local run: %w", err)
+		}
+		// #nosec G202 -- localRunColumns is a constant.
+		result, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_local_runs(`+localRunColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+			ON CONFLICT(agent_id,operation_id) DO NOTHING`),
+			run.AgentID, run.OperationID, run.WorkspaceID, string(run.AssignmentID), string(run.HostID), run.CatalogRevision,
+			run.Status, run.Code, items, run.DroppedResults, suspended, sqldialect.Time(run.CompletedAt), sqldialect.Time(run.ReceivedAt))
+		if err != nil {
+			return fmt.Errorf("save config local run: %w", err)
+		}
+		n, err := result.RowsAffected()
+		if err != nil || n == 0 {
+			return err
+		}
+		stored = true
+		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM config_local_runs WHERE assignment_id=? AND host_id=? AND (agent_id,operation_id) NOT IN (
+				SELECT agent_id,operation_id FROM config_local_runs WHERE assignment_id=? AND host_id=?
+				ORDER BY completed_at DESC, operation_id DESC LIMIT ?)`),
+			string(run.AssignmentID), string(run.HostID), string(run.AssignmentID), string(run.HostID), resource.MaxLocalRunsPerHost); err != nil {
+			return fmt.Errorf("drop old config local runs: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	return stored, nil
+}
+
+// ListConfigLocalRuns implements resource.ConfigCatalogRepository.
+func (s *Store) ListConfigLocalRuns(ctx context.Context, workspaceID int, assignmentID resource.ID) ([]resource.ConfigLocalRun, error) {
+	// #nosec G202 -- localRunColumns is a constant.
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+localRunColumns+` FROM config_local_runs
+		WHERE workspace_id=? AND assignment_id=? ORDER BY host_id, completed_at DESC, operation_id DESC`), workspaceID, string(assignmentID))
+	if err != nil {
+		return nil, fmt.Errorf("list config local runs: %w", err)
+	}
+	defer sqldialect.CloseRows(rows, s.logger, "list config local runs")
+	found := []resource.ConfigLocalRun{}
+	for rows.Next() {
+		var run resource.ConfigLocalRun
+		var items, completed, received string
+		var suspended int
+		if err := rows.Scan(&run.AgentID, &run.OperationID, &run.WorkspaceID, &run.AssignmentID, &run.HostID, &run.CatalogRevision,
+			&run.Status, &run.Code, &items, &run.DroppedResults, &suspended, &completed, &received); err != nil {
+			return nil, fmt.Errorf("read config local run: %w", err)
+		}
+		if err := decodeJSON(items, &run.Items); err != nil {
+			return nil, err
+		}
+		if run.CompletedAt, err = sqldialect.ParseTime(completed); err != nil {
+			return nil, err
+		}
+		if run.ReceivedAt, err = sqldialect.ParseTime(received); err != nil {
+			return nil, err
+		}
+		run.CatalogSuspended = suspended != 0
+		found = append(found, run)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate config local runs: %w", err)
+	}
+	return found, nil
+}

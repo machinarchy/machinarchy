@@ -62,6 +62,32 @@ type ConfigDriftView struct {
 	Suspended []ConfigSuspendedItem `json:"suspended"`
 	// Pauses lists the maintenance windows and suppressions that have not ended.
 	Pauses []resource.ConfigEnforcementPause `json:"pauses"`
+	// Local lists, per Host, the catalog of agent-local convergence and what
+	// the agent last did with it.
+	Local []ConfigLocalHostView `json:"local"`
+}
+
+// ConfigLocalHostView is the state of agent-local convergence on one Host.
+type ConfigLocalHostView struct {
+	HostID resource.ID `json:"hostId"`
+	// Delivery is installing, installed, refused, removing or removed.
+	Delivery string `json:"delivery"`
+	// NotConverging: the agent does not run catalogs, so only the server's own
+	// applies reach the Host. ResultCode says why it refused.
+	NotConverging bool   `json:"notConvergingLocally"`
+	ResultCode    string `json:"resultCode,omitempty"`
+	// ExpiresAt is when the newest catalog stops being applied.
+	ExpiresAt time.Time `json:"expiresAt"`
+	// CatalogSuspended: the last reported run made the agent stop re-applying
+	// the catalog, because runs kept failing or kept changing the Host.
+	CatalogSuspended bool       `json:"catalogSuspended"`
+	LastRunAt        *time.Time `json:"lastRunAt,omitempty"`
+	LastRunStatus    string     `json:"lastRunStatus,omitempty"`
+	// ChangedItems and FailedItems are those of the last run.
+	ChangedItems []string `json:"changedItems,omitempty"`
+	FailedItems  []string `json:"failedItems,omitempty"`
+	// DroppedResults counts runs the agent discarded before it could report them.
+	DroppedResults int `json:"droppedResults,omitempty"`
 }
 
 // ConfigSuspendedItem is an item on a Host that enforcement gave up on, with
@@ -93,6 +119,8 @@ type HostDriftEntry struct {
 	CheckedAt      *time.Time  `json:"checkedAt,omitempty"`
 	ErrorClass     string      `json:"errorClass,omitempty"`
 	DriftedItems   []string    `json:"driftedItems,omitempty"`
+	// Local is set when a catalog of the assignment was issued for the Host.
+	Local *ConfigLocalHostView `json:"local,omitempty"`
 }
 
 // HostDrift is what the drift checks say about one Host. Assignments lists
@@ -151,8 +179,12 @@ func (s *ManagedResourceService) GetHostDrift(ctx context.Context, principal dom
 				if host.HostID != hostID {
 					continue
 				}
-				result.Assignments = append(result.Assignments, HostDriftEntry{AssignmentID: view.AssignmentID, AssignmentName: view.Name,
-					State: host.State, CheckedAt: view.CheckedAt, ErrorClass: host.ErrorClass, DriftedItems: host.DriftedItems})
+				entry := HostDriftEntry{AssignmentID: view.AssignmentID, AssignmentName: view.Name,
+					State: host.State, CheckedAt: view.CheckedAt, ErrorClass: host.ErrorClass, DriftedItems: host.DriftedItems}
+				if i := slices.IndexFunc(view.Local, func(l ConfigLocalHostView) bool { return l.HostID == hostID }); i >= 0 {
+					entry.Local = &view.Local[i]
+				}
+				result.Assignments = append(result.Assignments, entry)
 				result.State = worseDrift(result.State, host.State)
 			}
 		}
@@ -171,6 +203,9 @@ func (s *ManagedResourceService) assignmentDrift(ctx context.Context, assignment
 	}
 	view := &ConfigDriftView{AssignmentID: assignment.ID, Name: assignment.Name, State: DriftUnknown,
 		AssignmentVersion: assignment.ResourceVersion, Hosts: []ConfigDriftHostView{}, History: checks, Suspended: []ConfigSuspendedItem{}}
+	if view.Local, err = s.localConvergence(ctx, assignment); err != nil {
+		return nil, err
+	}
 	if view.Pauses, err = s.openPauses(ctx, assignment, time.Now()); err != nil {
 		return nil, err
 	}
@@ -271,4 +306,47 @@ func worseDrift(a, b string) string {
 		return b
 	}
 	return a
+}
+
+// localConvergence reads the catalogs of an assignment and their local runs.
+func (s *ManagedResourceService) localConvergence(ctx context.Context, assignment *resource.ConfigAssignment) ([]ConfigLocalHostView, error) {
+	views := []ConfigLocalHostView{}
+	if s.catalogs == nil {
+		return views, nil
+	}
+	catalogs, err := s.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
+	if err != nil || len(catalogs) == 0 {
+		return views, err
+	}
+	runs, err := s.catalogs.ListConfigLocalRuns(ctx, assignment.WorkspaceID, assignment.ID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range catalogs {
+		c := &catalogs[i]
+		view := ConfigLocalHostView{HostID: c.HostID, Delivery: string(c.Delivery), NotConverging: c.NotConvergingLocally(),
+			ResultCode: c.ResultCode, ExpiresAt: c.ExpiresAt}
+		// Runs come newest first.
+		for _, run := range runs {
+			if run.HostID != c.HostID {
+				continue
+			}
+			view.DroppedResults += run.DroppedResults
+			if view.LastRunAt != nil {
+				continue
+			}
+			at := run.CompletedAt
+			view.LastRunAt, view.LastRunStatus, view.CatalogSuspended = &at, run.Status, run.CatalogSuspended
+			for _, item := range run.Items {
+				switch configv1.Status(item.Status) {
+				case configv1.StatusChanged:
+					view.ChangedItems = append(view.ChangedItems, item.ID)
+				case configv1.StatusFailed, configv1.StatusUnknown:
+					view.FailedItems = append(view.FailedItems, item.ID)
+				}
+			}
+		}
+		views = append(views, view)
+	}
+	return views, nil
 }
