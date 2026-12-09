@@ -102,7 +102,7 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	}
 	checksums := ""
 	for _, arch := range []string{"amd64", "arm64"} {
-		name := "machinarchy-agent_v0.11.0_linux_" + arch
+		name := "machinarchy-agent_v0.12.0_linux_" + arch
 		secretFile(t, executors, name, string(data))
 		checksums += fmt.Sprintf("%x  %s\n", sha256.Sum256(data), name)
 	}

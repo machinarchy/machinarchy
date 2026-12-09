@@ -67,8 +67,10 @@ type ConfigPlanHostView struct {
 
 // ConfigPlanItemView is one item on one Host (item provider contract §4).
 type ConfigPlanItemView struct {
-	ID        string                        `json:"id"`
-	Type      string                        `json:"type"`
+	ID   string `json:"id"`
+	Type string `json:"type"`
+	// Requires lists the items this one is applied after (ADR-084).
+	Requires  []string                      `json:"requires,omitempty"`
 	Status    configv1.Status               `json:"status" swaggertype:"string" enums:"compliant,drifted,failed,not_run"`
 	Error     *configv1.ItemError           `json:"error,omitempty" swaggertype:"object"`
 	Changes   []configv1.Change             `json:"changes,omitempty" swaggertype:"array,object"`
@@ -254,7 +256,7 @@ func (s *ManagedResourceService) newConfigPlan(principal domain.Principal, assig
 	plan := &resource.ConfigPlan{ID: id, WorkspaceID: assignment.WorkspaceID, AssignmentID: assignment.ID, AssignmentVersion: assignment.ResourceVersion,
 		ConfigurationID: assignment.ConfigurationID, Revision: assignment.Revision, DocumentSHA256: parsed.SHA256, CreatedAt: now, CreatedBy: actor}
 	for _, item := range parsed.Document.Items {
-		plan.Items = append(plan.Items, resource.ConfigPlanItem{ID: item.ID, Type: item.Type})
+		plan.Items = append(plan.Items, resource.ConfigPlanItem{ID: item.ID, Type: item.Type, Requires: item.Requires})
 	}
 
 	type group struct {
@@ -268,9 +270,15 @@ func (s *ManagedResourceService) newConfigPlan(principal domain.Principal, assig
 		host := resource.ConfigPlanHost{Target: target, Conflicts: conflicts[target.HostID]}
 		var items []configv1.TaskItem
 		var names []string
+		included := map[string]bool{}
 		for _, item := range parsed.Document.Items {
 			if !slices.ContainsFunc(host.Conflicts, func(c resource.ConfigPlanConflict) bool { return c.ItemID == item.ID }) {
-				items = append(items, configv1.TaskItem{ID: item.ID, Type: item.Type, Spec: item.Spec})
+				included[item.ID] = true
+			}
+		}
+		for _, item := range parsed.Document.Items {
+			if included[item.ID] {
+				items = append(items, configv1.TaskItem{ID: item.ID, Type: item.Type, Spec: item.Spec, Requires: resource.RequiresAmong(item.Requires, included)})
 				names = append(names, item.ID)
 			}
 		}
@@ -418,7 +426,7 @@ func planHostView(plan *resource.ConfigPlan, host resource.ConfigPlanHost, targe
 	}
 	next := 0
 	for _, item := range plan.Items {
-		entry := ConfigPlanItemView{ID: item.ID, Type: item.Type}
+		entry := ConfigPlanItemView{ID: item.ID, Type: item.Type, Requires: item.Requires}
 		switch {
 		case conflicts[item.ID] != nil:
 			entry.Status, entry.Error = configv1.StatusNotRun, &configv1.ItemError{Class: configv1.ClassConflict}
@@ -439,7 +447,7 @@ func planHostView(plan *resource.ConfigPlan, host resource.ConfigPlanHost, targe
 // itemsFailed says the target failed only because of its items, so its output
 // is a task result.
 func itemsFailed(target *resource.OperationTarget) bool {
-	return target.State == resource.TargetFailed && target.Result != nil && target.Result.ErrorClass == resource.ErrorClassItemsFailed
+	return target.State == resource.TargetFailed && target.Result != nil && resource.ItemsStopped(target.Result.ErrorClass)
 }
 
 // observedItems decodes a config.observe output against the items asked.

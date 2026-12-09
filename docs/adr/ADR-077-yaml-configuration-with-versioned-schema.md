@@ -27,7 +27,7 @@ items:
 ```
 
 - The top level holds `apiVersion` and `items` only. The name belongs to the Configuration resource (ADR-076), not to the document.
-- Each item holds `id`, `type` and `spec`. Dependencies between items are not part of `v1` (vision E5); until then the order of items is the order of observation and apply, and a failed item does not stop the others.
+- Each item holds `id`, `type` and `spec`. An item may hold `requires`, a list of item `id`s (ADR-084); items run in a topological order, ties broken by document order, and a failed item skips only its dependents.
 - `type` and `spec` shown here are an example. Each item type, with its fields and defaults, is defined when it is added.
 
 ### 2. Parsing

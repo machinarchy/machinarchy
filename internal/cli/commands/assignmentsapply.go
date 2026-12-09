@@ -331,6 +331,9 @@ func showApply(out io.Writer, apply *api.ConfigApply) {
 					line += ", " + sanitize.Line(item.Error.Message)
 				}
 			}
+			if len(item.BlockedBy) > 0 {
+				line += " (blocked by " + sanitize.Line(strings.Join(item.BlockedBy, ", ")) + ")"
+			}
 			if item.Status != itemChanged && item.HostMayHaveChanged {
 				line += " (the host may have changed)"
 			}
@@ -346,7 +349,7 @@ func showApply(out io.Writer, apply *api.ConfigApply) {
 	}
 
 	var counts []string
-	for _, status := range []string{itemChanged, itemUnchanged, "failed", itemNotRun, "unknown"} {
+	for _, status := range []string{itemChanged, itemUnchanged, "failed", itemNotRun, "unknown", "skipped"} {
 		if totals[status] > 0 {
 			counts = append(counts, fmt.Sprintf("%d %s", totals[status], status))
 		}

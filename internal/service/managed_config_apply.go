@@ -210,13 +210,20 @@ func (s *ManagedResourceService) newApplyOperations(ctx context.Context, princip
 	for _, signature := range order {
 		group := groups[signature]
 		var items []configv1.TaskItem
+		// An item the apply leaves out was compliant at plan time and counts as
+		// satisfied, so the input holds only the edges between its items.
+		included := map[string]bool{}
+		for _, change := range changes[group[0].HostID] {
+			included[change.itemID] = true
+		}
 		for _, change := range changes[group[0].HostID] {
 			i := slices.IndexFunc(parsed.Document.Items, func(item configv1.Item) bool { return item.ID == change.itemID })
 			if i < 0 {
 				return nil, errors.New("a config plan names an item its revision lacks")
 			}
 			item := parsed.Document.Items[i]
-			items = append(items, configv1.TaskItem{ID: item.ID, Type: item.Type, Spec: item.Spec, Fingerprint: change.fingerprint})
+			items = append(items, configv1.TaskItem{ID: item.ID, Type: item.Type, Spec: item.Spec, Fingerprint: change.fingerprint,
+				Requires: resource.RequiresAmong(item.Requires, included)})
 		}
 		input, err := json.Marshal(configv1.TaskInput{FingerprintKey: key, Items: items})
 		if err != nil {
