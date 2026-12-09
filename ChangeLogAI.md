@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-09 — `user` and `group` items (Phase 55.2)
+
+- **Added:** configurations accept `user` and `group` items for local accounts (the rules are the agent's ADR-0013); two users or two groups with one name conflict, and a user and a group may share a name. Parser tests cover the refusals. The root-executor end-to-end test creates a group and a user over SSH and agent, requires identical results, an unchanged second apply and a refusal outside the scope.
+- **Changed:** pins agent protocol v0.1.11 and executor v0.11.0; the checksums are the release asset digests GitHub reports. The default 60 s limit still applies to account items.
+- **Security:** account changes run as root, limited by `config.observe|apply user|group NAME` allow-list lines, one exact name each, plus `config.apply group G` for each group a user would join, leave or have as primary; the executor refuses protected accounts and groups whatever the scope says. Membership of a privileged group such as `sudo` gives root once the account can log in.
+- **Limitations:** a Host needs a root executor service of 0.11.0 or later. Passwords, SSH keys, sudo rules and home directories are not managed. Items are not ordered, so a user whose group is new takes a second apply. A started `useradd`/`usermod`/`userdel` outlasts a cancel or deadline. End-to-end covers creating a group and a user on Debian 12; modification, removal and protected accounts are left to the agent repository's harness.
+- **Checks run:** with `GOWORK=off`: `make fmt fmt-check tidy-check vet build lint vuln smoke` pass; `make test-race` passes (SQLite only; no PostgreSQL or RabbitMQ run); a 20 s fuzz run of the `FuzzParseConfiguration*` target passes. the root-executor end-to-end test passes locally on SQLite (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`, v0.11.0 binary, Debian 12 containers; not run by CI) after the test items were given fixed `uid` and `gid`: without them the two hosts picked different IDs and the account items' fingerprints differed between SSH and agent. **Not run:** the PostgreSQL race run, HA, image builds.
+
 ## 2026-12-09 — Block releases on a cancelled check
 
 - **Changed:** the release job does not run when a job it needs ends as `cancelled`.

@@ -362,7 +362,7 @@ machinarchy assignments apply PLAN-ID --status             # read the latest app
 | `hosts[].items[].status` | `compliant`, `drifted`, `failed` or `not_run` |
 
 - Each host needs the [root executor service](../operator/execution.md) and lines in its allow list for the paths, such as `config.observe file /etc/myapp/`.
-- Items are `file`, `directory`, [`package`](#package-items) or [`service`](#service-items). `file` and `directory` name an absolute `path`, so one configuration cannot manage a path with two items. A `directory` item takes `path`, `state` (`present` or `absent`), `owner`, `group` and `mode` (defaults `root`, `root`, `0755`). It never creates parents or touches content, and removes only an empty directory.
+- Items are `file`, `directory`, [`package`](#package-items), [`service`](#service-items), [`user` or `group`](#user-and-group-items). `file` and `directory` name an absolute `path`, so one configuration cannot manage a path with two items. A `directory` item takes `path`, `state` (`present` or `absent`), `owner`, `group` and `mode` (defaults `root`, `root`, `0755`). It never creates parents or touches content, and removes only an empty directory.
 - `directory` items need allow-list lines of their own, such as `config.observe directory /srv/app` (a prefix ending in `/` does not cover the directory itself), and a root executor service of 0.8.0 or later; an older one fails the item.
 - Items are not ordered: a `file` item inside a directory that the same configuration creates fails with `precondition_failed` until the directory exists, so it takes a second plan and apply.
 - An item whose target another assignment also manages on that host is `not_run` with error `conflict`, names that assignment and is not sent to the host.
@@ -394,6 +394,20 @@ A `service` item takes `name` and at least one of `state` (`running` or `stopped
 - **Protected units.** `stopped` and `enabled: false` are `not_allowed`, whatever the allow list says, for `machinarchy-*`, `ssh`, `sshd`, `dbus`, `dbus-broker`, `NetworkManager` and every `systemd-*` service.
 - **Time limit.** An apply with a service item gets 5 minutes per host instead of 60 seconds, or 15 with a package item. A plan keeps 60 seconds.
 - **Cancel and timeout.** They stop an item before its first change. A started systemd job is left to finish, so a cancelled or timed-out apply can still change the host: plan again to see it.
+
+### User and group items
+
+A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, for a present user, `uid`, `system`, `group` (primary), `groups` (supplementary), `home`, `shell` and `comment`. A `group` item takes `name`, `state`, `gid` and `system`. An absent account takes `name` and `state` only. Names match `[a-z_][a-z0-9_-]{0,31}`. What is left out is not managed. A user and a group may share a name; two users or two groups with one name conflict.
+
+- **Allow list.** One line per task and exact name, with no wildcard: `config.observe|apply user NAME` and `config.observe|apply group NAME`. A `user` item also needs `config.apply group G` for every group it would add, remove or set as primary, so a host decides who may join `sudo` or `docker`.
+- **Minimum version.** The root executor service must be 0.11.0 or later; an older one fails the item with `unsupported_item`.
+- **Set at creation only.** `uid`, `gid` and `home` apply when the account is created; a different value on an existing account fails with `precondition_failed`. `groups`, when given, is the exact list of supplementary groups; an empty list removes all.
+- **Not managed.** Passwords (a new account has a locked one), SSH keys, sudo rules and home directories: the home is never created, moved or removed, so a person's account needs its home made by other means before key login works.
+- **Order.** Items are not ordered: a `user` whose `group` does not exist yet fails with `precondition_failed` until the group exists, so it takes a second apply.
+- **Protected accounts.** `not_allowed`, whatever the allow list says: any change to UID 0, `nobody`, `machagent` or a member of `machinarchy-exec`; adding, removing or setting as primary `root`, `shadow`, `disk`, `machagent` or `machinarchy-exec`; any change to those groups; removing a user or group with an ID below 1000.
+- **Removal.** A user with running processes, and a group that is a user's primary group or has members, fail with `precondition_failed`. Files are never searched for or deleted, and a later account may be given the removed account's ID and so its files.
+- **Local accounts only.** Accounts from LDAP or another source are not managed; a name one of them holds fails with `precondition_failed`.
+- **Time limit.** The default of 60 seconds applies. **Cancel and timeout** stop an item before its change; a started `useradd`, `usermod` or `userdel` is left to finish.
 
 ### Applying a plan
 
