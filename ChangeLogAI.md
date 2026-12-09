@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-09 — Propose ADR-084 for item dependencies (Phase 56.1)
+
+- **Added:** `docs/adr/ADR-084-item-dependencies.md`, status Proposed: `requires` between items of one revision, topological order with document-order ties, cycles refused on write, a `skipped` result with `blockedBy` and class `dependency_failed`, `items_skipped` in reports. Indexed in `docs/adr/README.md`.
+- **Planned, not implemented:** all of it; it amends ADR-077 and the provider contract only when the owner accepts it (step 56.2). Two open points are listed for the owner.
+- **Checks run:** none applicable (docs only). **Not run:** a link check (the repository has none).
+
 ## 2026-12-09 — `user` and `group` items (Phase 55.2)
 
 - **Added:** configurations accept `user` and `group` items for local accounts (the rules are the agent's ADR-0013); two users or two groups with one name conflict, and a user and a group may share a name. Parser tests cover the refusals. The root-executor end-to-end test creates a group and a user over SSH and agent, requires identical results, an unchanged second apply and a refusal outside the scope.
