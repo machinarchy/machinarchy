@@ -5545,6 +5545,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only. Hot-reloadable settings apply at once. A change to a restart-required setting (worker counts, resync interval, ...) is stored too and applies when each process next starts; the response lists those settings in `restartRequired`, and `GET /runtime-config/status` shows `restartPending` for the processes that started without them.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5729,6 +5732,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only. Like publish, it lists changed restart-required settings in `restartRequired`.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5834,6 +5840,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5931,6 +5940,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -5992,6 +6004,9 @@
                     }
                 ],
                 "description": "Moves secrets and Operation data off oldKeyId to the current key, batchSize at a time per kind; repeat until done. Workspace owner, human session only.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -6152,6 +6167,9 @@
                     }
                 ],
                 "description": "Workspace owner, human session only.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],

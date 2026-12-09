@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-10 — One strict JSON body decoder for the API (Phase 59.1)
+
+- **Changed (security):** every route with a body decodes it with `internal/transport/http/jsonbody`. A body that is not `application/json` (form, `text/plain`, none declared) gets 415 and is not read, so an HTML form can no longer post to the API. Unknown members and trailing values get 400. Replaces `c.Bind`, `bindStrict` and the runtime-config decoder.
+- **Upgrade note:** clients that send extra fields or a non-JSON content type now fail.
+- **Changed:** the runtime-config routes are bounded by the server body limit (default 1 MiB) instead of their own 2 MiB truncation.
+- **Not done:** the CSRF guard for cookie sessions (59.2); routes without a body still accept any request.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go test` for `internal/transport/...`, `internal/cli/...`, `internal/bootstrap`, `internal`, `docs` and `test/e2e`, `go test -race` for `internal/transport/http/...` and `internal/bootstrap`, and `make smoke` pass. PostgreSQL, `make test-ha` and the full suite not run.
+- **Docs:** `docs/api/README.md`, regenerated OpenAPI files.
+
 ## 2026-12-09 — JSON logging before configuration loads (Phase 58.3)
 
 - **Fixed:** `api`, `controlmanager` and `monolith` install the JSON logger at `info` before loading configuration, so a configuration error is a JSON line on stdout (before: plain text on stderr). The configured level applies once it is loaded.

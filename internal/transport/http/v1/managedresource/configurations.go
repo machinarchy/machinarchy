@@ -101,7 +101,7 @@ func (h *Handler) ListConfigurations(c echo.Context) error {
 // @Router /api/v1/managed/configurations [post]
 func (h *Handler) CreateConfiguration(c echo.Context) error {
 	var request configurationRequest
-	return call(c, http.StatusCreated, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
+	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
 		return h.service.CreateConfiguration(ctx, p, request.Name, []byte(request.Document))
 	})
 }
@@ -187,7 +187,7 @@ func (h *Handler) ListConfigurationRevisions(c echo.Context) error {
 func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 	var id resource.ID
 	var request configurationRevisionRequest
-	return call(c, http.StatusCreated, all(pathID(c, &id), bindStrict(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.ConfigurationRevision, error) {
+	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.ConfigurationRevision, error) {
 		return h.service.PublishConfigurationRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document))
 	})
 }
@@ -248,7 +248,7 @@ func (h *Handler) ListConfigAssignments(c echo.Context) error {
 // @Router /api/v1/managed/config-assignments [post]
 func (h *Handler) CreateConfigAssignment(c echo.Context) error {
 	var request assignmentRequest
-	return call(c, http.StatusCreated, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
+	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
 		return h.service.CreateConfigAssignment(ctx, p, request.Name, request.spec(), request.ExpectTargetsHash)
 	})
 }
@@ -288,7 +288,7 @@ func (h *Handler) GetConfigAssignment(c echo.Context) error {
 func (h *Handler) UpdateConfigAssignment(c echo.Context) error {
 	var id resource.ID
 	var request assignmentUpdateRequest
-	return call(c, http.StatusOK, all(pathID(c, &id), bindStrict(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
+	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
 		return h.service.UpdateConfigAssignment(ctx, p, id, request.ExpectedResourceVersion, request.spec(), request.ExpectTargetsHash)
 	})
 }
@@ -338,7 +338,7 @@ type enforcementApprovalRequest struct {
 // @Router /api/v1/managed/config-assignments/{id}/approval [post]
 func (h *Handler) ApproveConfigEnforcement(c echo.Context) error {
 	var request enforcementApprovalRequest
-	return call(c, http.StatusOK, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
+	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
 		return h.service.ApproveConfigEnforcement(ctx, p, c.Param("id"), request.ExpectedResourceVersion)
 	})
 }
@@ -407,7 +407,7 @@ type configApplyRequest struct {
 func (h *Handler) ApplyConfigPlan(c echo.Context) error {
 	var id resource.ID
 	var request configApplyRequest
-	return call(c, http.StatusCreated, all(pathID(c, &id), bindStrict(c, &request)), func(ctx context.Context, p domain.Principal) (*service.ConfigApplyView, error) {
+	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*service.ConfigApplyView, error) {
 		return h.service.ApplyConfigPlan(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, id, request.Hash)
 	})
 }

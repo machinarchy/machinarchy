@@ -5,12 +5,8 @@ package managedresource
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -18,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 )
 
@@ -113,7 +110,7 @@ func call[T any](c echo.Context, status int, parse func() error, run func(contex
 	}
 	if parse != nil {
 		if err := parse(); err != nil {
-			return httperr.BadRequest(c, "")
+			return jsonbody.Write(c, err, "")
 		}
 	}
 	result, err := run(c.Request().Context(), principal)
@@ -133,35 +130,8 @@ func call[T any](c echo.Context, status int, parse func() error, run func(contex
 	return c.JSON(status, result)
 }
 
-func bind(c echo.Context, target any) func() error { return func() error { return c.Bind(target) } }
-
-// bindStrict is bind for a body that must not be half-accepted: one JSON value
-// with no unknown members, so an old request shape is refused (ADR-081 §3).
-// The server's body limit bounds it.
-func bindStrict(c echo.Context, target any) func() error {
-	return func() error {
-		request := c.Request()
-		decoder := json.NewDecoder(request.Body)
-		decoder.DisallowUnknownFields()
-		if content := request.Header.Get(echo.HeaderContentType); request.ContentLength != 0 && !strings.HasPrefix(content, echo.MIMEApplicationJSON) {
-			return echo.ErrUnsupportedMediaType
-		}
-		if err := decoder.Decode(target); err != nil {
-			// No body: the checks of the empty request say what is missing.
-			if errors.Is(err, io.EOF) {
-				return nil
-			}
-			var tooLarge *echo.HTTPError
-			if errors.As(err, &tooLarge) {
-				return tooLarge
-			}
-			return domainInput("invalid request body: " + err.Error())
-		}
-		if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
-			return domainInput("send one JSON object")
-		}
-		return nil
-	}
+func bind(c echo.Context, target any) func() error {
+	return func() error { return jsonbody.Decode(c, target) }
 }
 
 func pathID(c echo.Context, id *resource.ID) func() error {
@@ -621,7 +591,7 @@ func (h *Handler) ListOperations(c echo.Context) error {
 // @Router /api/v1/managed/operations [post]
 func (h *Handler) SubmitOperation(c echo.Context) error {
 	var request operationRequest
-	return call(c, http.StatusAccepted, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
+	return call(c, http.StatusAccepted, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
 		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
 		// Permission first: a reader learns nothing about the request's shape.
 		if !p.Role.Allows(domain.PermissionRunsExecute) {

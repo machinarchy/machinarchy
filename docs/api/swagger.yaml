@@ -6194,6 +6194,8 @@ paths:
       tags:
       - Runtime configuration
     put:
+      consumes:
+      - application/json
       description: Workspace owner, human session only. Hot-reloadable settings apply
         at once. A change to a restart-required setting (worker counts, resync interval,
         ...) is stored too and applies when each process next starts; the response
@@ -6316,6 +6318,8 @@ paths:
       - Runtime configuration
   /api/v1/runtime-config/rollback:
     post:
+      consumes:
+      - application/json
       description: Workspace owner, human session only. Like publish, it lists changed
         restart-required settings in `restartRequired`.
       parameters:
@@ -6384,6 +6388,8 @@ paths:
       - Runtime configuration
   /api/v1/runtime-config/validate:
     post:
+      consumes:
+      - application/json
       description: Workspace owner, human session only.
       parameters:
       - description: '{\'
@@ -6446,6 +6452,8 @@ paths:
       tags:
       - Secrets
     post:
+      consumes:
+      - application/json
       description: Workspace owner, human session only.
       parameters:
       - description: '{\'
@@ -6549,6 +6557,8 @@ paths:
       - Secrets
   /api/v1/secrets/{id}/rotate:
     post:
+      consumes:
+      - application/json
       description: Workspace owner, human session only.
       parameters:
       - description: Secret ID
@@ -6676,6 +6686,8 @@ paths:
       - Secrets
   /api/v1/secrets/rewrap:
     post:
+      consumes:
+      - application/json
       description: Moves secrets and Operation data off oldKeyId to the current key,
         batchSize at a time per kind; repeat until done. Workspace owner, human session
         only.

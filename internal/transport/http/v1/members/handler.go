@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -76,8 +77,8 @@ func (h *Handler) SetRole(c echo.Context) error {
 		return httperr.Status(c, http.StatusBadRequest, "invalid user ID")
 	}
 	var request SetRoleRequest
-	if err := c.Bind(&request); err != nil {
-		return httperr.Status(c, http.StatusBadRequest, "invalid request body")
+	if err := jsonbody.Decode(c, &request); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	member, err := h.service.SetRole(c.Request().Context(), principal, id,
 		domain.Role(strings.ToLower(strings.TrimSpace(request.Role))))

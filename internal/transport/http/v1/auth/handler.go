@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 
 	"github.com/labstack/echo/v4"
@@ -137,8 +138,8 @@ func (h *Handler) SignUp(c echo.Context) error {
 	}
 
 	var req SignUpRequest
-	if err := c.Bind(&req); err != nil {
-		return httperr.Status(c, http.StatusBadRequest, "Invalid request payload")
+	if err := jsonbody.Decode(c, &req); err != nil {
+		return jsonbody.Write(c, err, "Invalid request payload")
 	}
 
 	if req.Username == "" || req.Password == "" {
@@ -184,8 +185,8 @@ func (h *Handler) SignUp(c echo.Context) error {
 // @Router /api/auth/login [post]
 func (h *Handler) Login(c echo.Context) error {
 	var req LoginRequest
-	if err := c.Bind(&req); err != nil {
-		return httperr.Status(c, http.StatusBadRequest, "Invalid request body")
+	if err := jsonbody.Decode(c, &req); err != nil {
+		return jsonbody.Write(c, err, "Invalid request body")
 	}
 
 	if req.Password == "" || (req.Email == "" && req.Username == "") {
@@ -396,8 +397,8 @@ func (h *Handler) RevokeAllSessions(c echo.Context) error {
 // @Router /api/v1/me/password [post]
 func (h *Handler) ChangePassword(c echo.Context) error {
 	var req PasswordChangeRequest
-	if err := c.Bind(&req); err != nil || req.CurrentPassword == "" || req.NewPassword == "" {
-		return httperr.Status(c, http.StatusBadRequest, "currentPassword and newPassword are required")
+	if err := jsonbody.Decode(c, &req); err != nil || req.CurrentPassword == "" || req.NewPassword == "" {
+		return jsonbody.Write(c, err, "currentPassword and newPassword are required")
 	}
 	err := h.authService.ChangePassword(c.Request().Context(), principalOf(c), req.CurrentPassword, req.NewPassword)
 	if throttled(c, err) {

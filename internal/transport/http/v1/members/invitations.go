@@ -10,6 +10,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 )
 
@@ -105,8 +106,8 @@ func (h *InvitationHandler) Invite(c echo.Context) error {
 		return httperr.Unauthorized(c)
 	}
 	var request InviteRequest
-	if err := c.Bind(&request); err != nil {
-		return httperr.Status(c, http.StatusBadRequest, "invalid request body")
+	if err := jsonbody.Decode(c, &request); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	invitation, err := h.service.Invite(c.Request().Context(), principal, domain.InvitationRequest{
 		Email: request.Email, Role: domain.Role(strings.ToLower(strings.TrimSpace(request.Role))),
@@ -186,8 +187,8 @@ func (h *InvitationHandler) AddMember(c echo.Context) error {
 		return httperr.Unauthorized(c)
 	}
 	var request AddMemberRequest
-	if err := c.Bind(&request); err != nil {
-		return httperr.Status(c, http.StatusBadRequest, "invalid request body")
+	if err := jsonbody.Decode(c, &request); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	link, err := h.service.AddMember(c.Request().Context(), principal, request.Username, request.Email,
 		domain.Role(strings.ToLower(strings.TrimSpace(request.Role))))
@@ -247,8 +248,8 @@ func writeLink(c echo.Context, status int, link *domain.MemberLink) error {
 // @Router /api/auth/invitations/accept [post]
 func (h *InvitationHandler) Accept(c echo.Context) error {
 	var request AcceptRequest
-	if err := c.Bind(&request); err != nil {
-		return httperr.Status(c, http.StatusBadRequest, "invalid request body")
+	if err := jsonbody.Decode(c, &request); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	user, err := h.service.Accept(c.Request().Context(), request.Token, request.Username, request.Password)
 	if err != nil {

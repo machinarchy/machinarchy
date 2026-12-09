@@ -4,13 +4,12 @@
 package configuration
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -108,6 +107,7 @@ type publishRequest struct {
 // @Summary Validate a configuration document
 // @Description Workspace owner, human session only.
 // @Tags Runtime configuration
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param request body object true "{\"config\": {...}}"
@@ -121,8 +121,8 @@ func (h *Handler) Validate(c echo.Context) error {
 	var body struct {
 		Config runtimeconfig.Config `json:"config"`
 	}
-	if err := decode(c, &body); err != nil {
-		return httperr.Status(c, 400, "invalid request body")
+	if err := jsonbody.Decode(c, &body); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	if err := body.Config.Validate(); err != nil {
 		return httperr.Status(c, 422, err.Error())
@@ -133,6 +133,7 @@ func (h *Handler) Validate(c echo.Context) error {
 // @Summary Publish a new configuration revision
 // @Description Workspace owner, human session only. Hot-reloadable settings apply at once. A change to a restart-required setting (worker counts, resync interval, ...) is stored too and applies when each process next starts; the response lists those settings in `restartRequired`, and `GET /runtime-config/status` shows `restartPending` for the processes that started without them.
 // @Tags Runtime configuration
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param request body object true "{\"expectedRevision\", \"config\", \"changeNote\"}"
@@ -145,8 +146,8 @@ func (h *Handler) Validate(c echo.Context) error {
 // @Router /api/v1/runtime-config [put]
 func (h *Handler) Publish(c echo.Context) error {
 	var req publishRequest
-	if err := decode(c, &req); err != nil {
-		return httperr.Status(c, 400, "invalid request body")
+	if err := jsonbody.Decode(c, &req); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	p, ok := middleware.Principal(c)
 	if !ok {
@@ -165,6 +166,7 @@ func (h *Handler) Publish(c echo.Context) error {
 // @Summary Copy an earlier revision into a new one
 // @Description Workspace owner, human session only. Like publish, it lists changed restart-required settings in `restartRequired`.
 // @Tags Runtime configuration
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param request body object true "{\"expectedRevision\", \"targetRevision\", \"changeNote\"}"
@@ -181,8 +183,8 @@ func (h *Handler) Rollback(c echo.Context) error {
 		TargetRevision   uint64 `json:"targetRevision"`
 		ChangeNote       string `json:"changeNote,omitempty"`
 	}
-	if err := decode(c, &req); err != nil {
-		return httperr.Status(c, 400, "invalid request body")
+	if err := jsonbody.Decode(c, &req); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	p, ok := middleware.Principal(c)
 	if !ok {
@@ -213,18 +215,6 @@ func (h *Handler) Status(c echo.Context) error {
 		return respondError(c, err)
 	}
 	return c.JSON(200, rows)
-}
-func decode(c echo.Context, dst any) error {
-	dec := json.NewDecoder(io.LimitReader(c.Request().Body, 2<<20))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil {
-		return err
-	}
-	var extra any
-	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
-		return errors.New("multiple JSON values")
-	}
-	return nil
 }
 
 var errorMappings = []httperr.Mapping{

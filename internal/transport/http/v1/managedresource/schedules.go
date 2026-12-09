@@ -86,7 +86,7 @@ func (h *Handler) ListSchedules(c echo.Context) error {
 // @Router /api/v1/managed/schedules [post]
 func (h *Handler) CreateSchedule(c echo.Context) error {
 	var request scheduleRequest
-	return call(c, http.StatusCreated, bindStrict(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
+	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
 		return h.service.CreateSchedule(ctx, p, request.Name, request.spec(), request.ExpectTargetsHash)
 	})
 }
@@ -126,7 +126,7 @@ func (h *Handler) GetSchedule(c echo.Context) error {
 func (h *Handler) UpdateSchedule(c echo.Context) error {
 	var id resource.ID
 	var request scheduleUpdateRequest
-	return call(c, http.StatusOK, all(pathID(c, &id), bindStrict(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
+	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
 		return h.service.UpdateSchedule(ctx, p, id, request.ExpectedRevision, request.spec(), request.ExpectTargetsHash)
 	})
 }

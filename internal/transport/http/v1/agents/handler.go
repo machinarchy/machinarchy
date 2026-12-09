@@ -16,6 +16,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
+	"github.com/machinarchy/machinarchy/internal/transport/http/jsonbody"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 )
 
@@ -116,10 +117,8 @@ func (h *Handler) CreateToken(c echo.Context) error {
 		return httperr.Unauthorized(c)
 	}
 	var request createTokenRequest
-	if c.Request().ContentLength != 0 {
-		if err := c.Bind(&request); err != nil {
-			return httperr.BadRequest(c, "invalid request body")
-		}
+	if err := jsonbody.Decode(c, &request); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
 	}
 	if request.TTLSeconds < 0 {
 		return httperr.BadRequest(c, "ttlSeconds must be positive")
