@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/machinarchy/machinarchy/compare/v0.20.0...v0.21.0) (2026-12-09)
+
+
+### Features
+
+* flapping suspension, maintenance windows and suppression (phase 70) ([#113](https://github.com/machinarchy/machinarchy/issues/113)) ([91b776e](https://github.com/machinarchy/machinarchy/commit/91b776eead618077448de387c32230690d27dbf1))
+
 ## [0.20.0](https://github.com/machinarchy/machinarchy/compare/v0.19.0...v0.20.0) (2026-12-09)
 
 
