@@ -410,6 +410,24 @@ jobs:
           docker run --rm machinarchy-cli:ci version
           docker run --rm machinarchy-agent:ci --version
 
+  # The only check a ruleset requires (.github/WORKFLOWS.md, "Required check").
+  # Jobs that run only on a push (ha, release, image publish) or only on some
+  # pull requests must never be required: they never report on a pull request.
+  # Add a new pull request job to `needs` in the pull request that adds it.
+  # Skipped jobs pass; failed or cancelled ones fail.
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs: [changes, docs, verify, security, images]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Fail if a needed job failed or was cancelled
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if echo "$RESULTS" | grep -Eq '"(failure|cancelled)"'; then exit 1; fi
+
   orchestrate-release:
     name: Evaluate and create semantic release
     # The checks are skipped on a release merge, and a skipped need would skip

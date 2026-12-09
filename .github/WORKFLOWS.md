@@ -135,7 +135,12 @@ data may change between alphas; the README already warns that databases may
 need to be recreated during development.
 
 **Set up once:** create the branches `beta` and `alpha` from `main`, protect
-all three like `main` (required, up-to-date CI checks, no force pushes). The
+all three like `main` (one required, up-to-date check, `ci-gate`, which needs
+`changes`, `docs`, `verify`, `security` and `images`; no force pushes). Never
+require a job that runs only on a push (`ha`, release, image publish, scan, sign)
+or only on some pull requests: it would never report and block every pull
+request. A job added to the pull request checks goes into `needs` of `ci-gate`.
+Release merges rely on this check. The
 `manifest.*.json` files record the last released version of that channel and
 start empty: the first release of every channel is `0.0.1` (`initial-version`),
 so the first tags are `v0.0.1-alpha.1`, `v0.0.1-beta.1` and `v0.0.1`. After

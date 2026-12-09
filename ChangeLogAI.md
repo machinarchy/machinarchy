@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-09 — `ci-gate` job as the only required check
+
+- **Changed:** `ci.yml` has a `ci-gate` job that needs `changes`, `docs`, `verify`, `security` and `images` and fails when one failed or was cancelled (skipped passes); `WORKFLOWS.md` says to require only it.
+- **Why:** the rulesets `protect-main` and `protect-release-branches` require push-only jobs (`ha`, release, publish, scan, sign) that never report on a pull request, so pull requests wait forever. Same fix as in machinarchy-agent.
+- **Not done:** the live rulesets still list the old checks. After this merges and `ci-gate` has reported once, the owner replaces the required checks with `ci-gate` alone (a security setting, not changed here).
+- **Checks run:** YAML parse of `ci.yml`. **Not run:** actionlint, and no run on GitHub yet.
+
 ## 2026-12-09 — `user` and `group` items (Phase 55.2)
 
 - **Added:** configurations accept `user` and `group` items for local accounts (the rules are the agent's ADR-0013); two users or two groups with one name conflict, and a user and a group may share a name. Parser tests cover the refusals. The root-executor end-to-end test creates a group and a user over SSH and agent, requires identical results, an unchanged second apply and a refusal outside the scope.
