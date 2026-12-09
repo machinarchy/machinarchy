@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Refuse to push unsigned commits (CONTRIBUTING.md, "Signed commits").
+# Checks that a signature is present; GitHub decides whether it is Verified.
+set -Eeuo pipefail
+
+unsigned=0
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  # An all-zero object name means the ref is being deleted.
+  [[ "$local_sha" =~ ^0+$ ]] && continue
+
+  # Only commits that no remote-tracking branch already has.
+  commits="$(git rev-list "$local_sha" --not --remotes)"
+  for commit in $commits; do
+    header="$(git cat-file commit "$commit" | sed '/^$/q')"
+    if [[ "$header" != *$'\ngpgsig'* ]]; then
+      printf 'Error: unsigned commit: %s\n' "$(git log -1 --format='%h %s' "$commit")" >&2
+      unsigned=1
+    fi
+  done
+done
+
+if [[ "$unsigned" -ne 0 ]]; then
+  echo "Sign these commits before pushing (CONTRIBUTING.md, \"Signed commits\")." >&2
+  exit 1
+fi

@@ -26,6 +26,9 @@ git config --global user.signingkey ~/.ssh/id_ed25519.pub
 git config --global commit.gpgsign true
 ```
 
+The `pre-push` hook in `.githooks/` refuses to push a new commit that has no
+signature (`make setup-local` enables the hooks).
+
 Release Please acts as a GitHub App, so GitHub signs its commits
 ([setup](.github/WORKFLOWS.md#required-repository-secrets)). If a release pull
 request still shows an unsigned commit, for example one created before the App

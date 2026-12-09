@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-09 — `pre-push` hook refuses unsigned commits
+
+- **Added:** `.githooks/pre-push` blocks pushing commits that no remote has and that carry no signature; `scripts/dev/setup-local.sh` requires it with the other hooks; `CONTRIBUTING.md` says so. (Branch written 2026-12-05, merged 2026-12-09.)
+- **Limits:** it checks that a signature exists, not that GitHub shows it as Verified, and runs only where `core.hooksPath` is `.githooks`.
+- **Checks run:** manual push test in a scratch repository (unsigned refused, signed accepted, branch deletion accepted); `shellcheck .githooks/pre-push`. No Go tests (no Go change).
+
 ## 2026-12-09 — CLI schema goldens for `hosts packages`, `hosts import`, `config show` (Phase 57.1)
 
 - **Added:** `-o json|yaml` schema goldens (names and types, N-01/N-02) for `hosts packages`, `hosts import` and `config show` in `internal/cli/commands/testdata/schema/`, run by `TestOutputSchemas`. `config show` is shape-only because it prints file paths.

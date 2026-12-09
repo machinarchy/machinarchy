@@ -351,7 +351,7 @@ setup_git_hooks() {
 
     local hook
 
-    for hook in pre-commit commit-msg; do
+    for hook in pre-commit commit-msg pre-push; do
         if [[ ! -f "$HOOKS_DIR/$hook" ]]; then
             error "Required Git hook is missing: $HOOKS_DIR/$hook"
             return 1
