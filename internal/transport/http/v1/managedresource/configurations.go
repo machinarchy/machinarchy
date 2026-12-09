@@ -227,7 +227,7 @@ func (h *Handler) ListConfigAssignments(c echo.Context) error {
 }
 
 // @Summary Create a config assignment
-// @Description Pins a revision to a target rule in detect mode (ADR-078); enforce is refused. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
+// @Description Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; enforce is refused where applying needs approval. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
 // @Tags Managed
 // @Produce json
 // @Accept json

@@ -35,7 +35,14 @@ var (
 // schedulePrincipal rebuilds who the schedule runs as. A non-empty reason
 // says why that principal may no longer run anything.
 func (s *ManagedResourceService) schedulePrincipal(ctx context.Context, schedule *resource.Schedule, now time.Time) (domain.Principal, string, error) {
-	principal := domain.Principal{UserID: schedule.RunsAs.UserID, APITokenID: schedule.RunsAs.APITokenID, WorkspaceID: schedule.WorkspaceID}
+	return s.storedPrincipal(ctx, schedule.RunsAs.UserID, schedule.RunsAs.APITokenID, schedule.WorkspaceID, now)
+}
+
+// storedPrincipal rebuilds a member, or an API token of a member, from storage
+// as a stored actor (a schedule, an enforce assignment) acts. A non-empty
+// reason says why that principal may no longer run anything.
+func (s *ManagedResourceService) storedPrincipal(ctx context.Context, userID, apiTokenID, workspaceID int, now time.Time) (domain.Principal, string, error) {
+	principal := domain.Principal{UserID: userID, APITokenID: apiTokenID, WorkspaceID: workspaceID}
 	role, err := s.identities.GetWorkspaceRole(ctx, principal.UserID, principal.WorkspaceID)
 	if errors.Is(err, domain.ErrMembershipNotFound) {
 		return principal, "member_removed", nil

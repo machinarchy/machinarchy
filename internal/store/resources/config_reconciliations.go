@@ -79,7 +79,7 @@ func (s *Store) ListConfigWorkspaces(ctx context.Context, after int, limit int) 
 
 // ListConfigAssignmentsDueForCheck implements resource.ConfigReconciliationRepository.
 func (s *Store) ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
-	return s.queryAssignments(ctx, s.db, `workspace_id=? AND mode=? AND id>? AND NOT EXISTS (SELECT 1 FROM config_reconciliations r
+	return s.queryAssignments(ctx, s.db, `workspace_id=? AND mode IN (?,?) AND id>? AND NOT EXISTS (SELECT 1 FROM config_reconciliations r
 		WHERE r.workspace_id=config_assignments.workspace_id AND r.assignment_id=config_assignments.id AND r.started_at>?)
-		ORDER BY id LIMIT ?`, workspaceID, resource.ModeDetect, string(after), sqldialect.Time(cutoff), resource.PageLimit(limit))
+		ORDER BY id LIMIT ?`, workspaceID, resource.ModeDetect, resource.ModeEnforce, string(after), sqldialect.Time(cutoff), resource.PageLimit(limit))
 }

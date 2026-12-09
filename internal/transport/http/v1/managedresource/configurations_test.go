@@ -46,8 +46,8 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	assignment := map[string]any{"name": "web", "configurationId": created.body["id"], "revision": 2,
 		"targets": map[string]any{"selector": "tier=web"}, "maxTargets": 2}
 	f.expect(f.do(reader, http.MethodPost, assignments, assignment), http.StatusForbidden, "reader assign")
-	assignment["mode"] = "enforce"
-	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "enforce")
+	assignment["mode"] = "apply"
+	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "unknown mode")
 	delete(assignment, "mode")
 	assignment["revision"] = uint64(1) << 63
 	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "revision out of range")

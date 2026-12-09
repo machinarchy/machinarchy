@@ -55,15 +55,7 @@ func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal 
 		return nil, notApplicable("the revision is not the planned one")
 	}
 
-	changes := plannedChanges(view)
-	if len(changes) == 0 {
-		return nil, notApplicable("it found nothing to change")
-	}
-	targets, err := s.applyTargets(ctx, assignment, parsed, plan, changes)
-	if err != nil {
-		return nil, err
-	}
-	operations, err := s.newApplyOperations(ctx, principal, plan, parsed, targets, changes)
+	operations, err := s.prepareApply(ctx, principal, plan, assignment, parsed, plannedChanges(view))
 	if err != nil {
 		return nil, err
 	}
@@ -71,6 +63,20 @@ func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal 
 		return nil, err
 	}
 	return configApplyView(plan, operations, true)
+}
+
+// prepareApply checks that the Hosts and items still are as planned and builds
+// the Operations of an apply of changes, without storing them.
+func (s *ManagedResourceService) prepareApply(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan,
+	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, changes map[resource.ID][]plannedChange) ([]*resource.Operation, error) {
+	if len(changes) == 0 {
+		return nil, notApplicable("it found nothing to change")
+	}
+	targets, err := s.applyTargets(ctx, assignment, parsed, plan, changes)
+	if err != nil {
+		return nil, err
+	}
+	return s.newApplyOperations(ctx, principal, plan, parsed, targets, changes)
 }
 
 func notApplicable(format string, args ...any) error {

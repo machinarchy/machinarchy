@@ -94,7 +94,7 @@ An agent result is stored only while the host binding its command was issued und
 
 ## Configurations and config assignments
 
-`/api/v1/managed/configurations` and `/api/v1/managed/config-assignments` store desired state (ADR-076 to ADR-079). A requested plan observes Hosts with `config.observe`; nothing changes a Host from it yet, and `enforce` is refused. The plan's fingerprint key is stored only in the encrypted task input and is removed from every Operation response. A result from a Host is accepted only if it answers exactly the items asked. Secret-bearing revisions are planned on SSH Hosts only (see below).
+`/api/v1/managed/configurations` and `/api/v1/managed/config-assignments` store desired state (ADR-076 to ADR-079). A requested plan observes Hosts with `config.observe`; a plan changes no Host. An `enforce` assignment lets the Control Manager apply drifted items on its own (see [observability](observability.md#enforce-mode)); it fails closed, acting as detect where a policy asks approval, for secret references or in a protected environment, and the assignment's last editor must still hold `runs:execute`. The plan's fingerprint key is stored only in the encrypted task input and is removed from every Operation response. A result from a Host is accepted only if it answers exactly the items asked. Secret-bearing revisions are planned on SSH Hosts only (see below).
 
 | Action | Needs |
 |---|---|

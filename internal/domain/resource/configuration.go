@@ -11,9 +11,14 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
-// ModeDetect observes and records drift without changing a Host (ADR-078 §1).
-// It is the only mode offered: enforce is not implemented.
-const ModeDetect = "detect"
+// Modes of a Config Assignment (ADR-078 §1).
+const (
+	// ModeDetect observes and records drift without changing a Host.
+	ModeDetect = "detect"
+	// ModeEnforce is detect, then applies the drifted items, bounded by
+	// backoff and an attempt cap (vision F2).
+	ModeEnforce = "enforce"
+)
 
 var (
 	ErrConfigurationNotFound         = errors.New("configuration not found")
@@ -199,8 +204,8 @@ func (s *ConfigAssignmentSpec) Validate() error {
 		return fmt.Errorf("%w: an assignment needs a configuration ID", domain.ErrInvalidInput)
 	case s.Revision < 1 || s.Revision > math.MaxInt64: // the stores keep a signed number
 		return fmt.Errorf("%w: an assignment pins a revision number", domain.ErrInvalidInput)
-	case s.Mode != ModeDetect:
-		return fmt.Errorf("%w: the only supported mode is %q", domain.ErrInvalidInput, ModeDetect)
+	case s.Mode != ModeDetect && s.Mode != ModeEnforce:
+		return fmt.Errorf("%w: mode is %q or %q", domain.ErrInvalidInput, ModeDetect, ModeEnforce)
 	case s.MaxTargets < 1 || s.MaxTargets > MaxOperationTargets:
 		return fmt.Errorf("%w: an assignment needs maxTargets from 1 to %d", domain.ErrInvalidInput, MaxOperationTargets)
 	case len(s.ConfirmEnvironment) > maxConfirmedNames:

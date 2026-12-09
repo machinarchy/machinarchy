@@ -1,0 +1,244 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// Enforce mode (vision F2, ADR-078 §1–§4). When a drift check of an enforce
+// assignment completes, the Control Manager applies the items it found
+// drifted, as the assignment's last editor and through the ordinary apply path:
+// the same Hosts, fingerprints, allow lists and audit as a person's apply.
+// Enforcement fails closed. Where the policy asks approval for config.apply,
+// for a revision with secret references, or in a protected environment it
+// acts as detect and says why; standing approval (ADR-078 §3) is not built yet.
+
+// ErrNoEnforcement: this server cannot enforce.
+var ErrNoEnforcement = fmt.Errorf("%w: this server cannot enforce config assignments", domain.ErrInvalidInput)
+
+// ErrEnforceNeedsApproval refuses enforce mode while an apply would wait for approval.
+var ErrEnforceNeedsApproval = fmt.Errorf("%w: enforce needs config.apply to run without approval under the current policy; standing approval is not available yet", domain.ErrInvalidInput)
+
+// EnforceChecks lists the checks to enforce.
+type EnforceChecks interface {
+	ListConfigChecksToEnforce(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error)
+}
+
+// EnforceSource finds the checks to enforce.
+func (s *ManagedResourceService) EnforceSource() (EnforceChecks, error) {
+	if s.enforcements == nil || s.reconciliations == nil || s.configurations == nil || s.identities == nil {
+		return nil, ErrNoEnforcement
+	}
+	return s.enforcements, nil
+}
+
+// enforceCalm is how long an item must stay compliant after its last apply
+// before its attempts are forgotten, so that drift which keeps returning after
+// a successful apply is counted too.
+func enforceCalm(interval time.Duration) time.Duration {
+	return interval << resource.MaxEnforceAttempts
+}
+
+// enforceBackoff is the wait before attempt number attempts+1.
+func enforceBackoff(interval time.Duration, attempts int) time.Duration {
+	return interval << (attempts - 1)
+}
+
+// refuseEnforce says whether the policy would hold an apply of hosts Hosts.
+func (s *ManagedResourceService) enforceNeedsApproval(hosts int) bool {
+	return resource.TaskSpec{Name: agentv1.TaskConfigApply}.NeedsApproval(s.approval, hosts)
+}
+
+// EnforceConfigCheck handles one completed check of an enforce assignment. It
+// returns nil with no error when there is nothing to do yet (the plan still
+// runs) or another replica handled the check. Every check is handled once; the
+// attempts it counts are recorded before the apply is requested, so a failure
+// can only count too much, never too little.
+func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check resource.ConfigReconciliation, interval time.Duration, now time.Time) (*resource.EnforceResult, error) {
+	if _, err := s.EnforceSource(); err != nil {
+		return nil, err
+	}
+	record := &resource.ConfigEnforcement{ReconciliationID: check.ID, WorkspaceID: check.WorkspaceID, AssignmentID: check.AssignmentID, HandledAt: now.UTC()}
+	finish := func(outcome, message string, attempts []resource.ConfigEnforcementAttempt, cleared []resource.ConfigEnforcementKey) (*resource.EnforceResult, error) {
+		record.Outcome, record.Message = outcome, message
+		if err := s.enforcements.RecordConfigEnforcement(ctx, record, attempts, cleared); err != nil {
+			if errors.Is(err, resource.ErrConflict) {
+				return nil, nil
+			}
+			return nil, err
+		}
+		return &resource.EnforceResult{Outcome: outcome, Message: message}, nil
+	}
+	skip := func(message string) (*resource.EnforceResult, error) {
+		return finish(resource.EnforceSkipped, message, nil, nil)
+	}
+	hold := func(message string) (*resource.EnforceResult, error) {
+		return finish(resource.EnforceHeld, message, nil, nil)
+	}
+
+	assignment, err := s.configurations.GetConfigAssignment(ctx, check.WorkspaceID, string(check.AssignmentID))
+	if errors.Is(err, resource.ErrConfigAssignmentNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if check.Outcome != resource.ReconcileObserving || check.PlanID == "" {
+		return skip("the check was refused")
+	}
+	if assignment.Mode != resource.ModeEnforce || assignment.ResourceVersion != check.AssignmentVersion {
+		return skip("the assignment changed since the check")
+	}
+	latest, err := s.reconciliations.ListConfigReconciliations(ctx, check.WorkspaceID, check.AssignmentID, 1)
+	if err != nil {
+		return nil, err
+	}
+	if len(latest) == 1 && latest[0].ID != check.ID {
+		return skip("a later check superseded it")
+	}
+	plan, err := s.configurations.GetConfigPlan(ctx, check.WorkspaceID, check.PlanID)
+	if errors.Is(err, resource.ErrConfigPlanNotFound) {
+		return skip("the plan is gone")
+	}
+	if err != nil {
+		return nil, err
+	}
+	view, err := s.configPlanView(ctx, plan, true)
+	if err != nil {
+		return nil, err
+	}
+	switch view.State {
+	case ConfigPlanPending:
+		return nil, nil
+	case ConfigPlanExpired:
+		return skip("the plan's results expired")
+	}
+	parsed, err := s.parsedRevision(ctx, check.WorkspaceID, assignment)
+	if errors.Is(err, resource.ErrConfigurationRevisionNotFound) || errors.Is(err, resource.ErrConfigurationNotFound) {
+		return skip("the revision is gone")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if parsed.SHA256 != plan.DocumentSHA256 {
+		return skip("the revision is not the planned one")
+	}
+	if len(parsed.SecretRefs) > 0 {
+		return hold("a revision with secret references needs standing approval, which is not available yet; acting as detect")
+	}
+	if s.enforceNeedsApproval(len(plan.Hosts)) {
+		return hold("config.apply needs approval under the current policy; acting as detect")
+	}
+	principal, reason, err := s.storedPrincipal(ctx, assignment.UpdatedBy, assignment.UpdatedByTokenID, assignment.WorkspaceID, now)
+	if err != nil {
+		return nil, err
+	}
+	if reason != "" {
+		return hold("the assignment's last editor can no longer run it: " + reason)
+	}
+
+	stored, err := s.enforcements.ListConfigEnforcementAttempts(ctx, check.WorkspaceID, check.AssignmentID)
+	if err != nil {
+		return nil, err
+	}
+	changes, attempts, cleared := s.enforcementDecision(view, parsed, assignment, stored, check.StartedAt, interval)
+	if len(changes) == 0 {
+		return finish(resource.EnforceClean, "", attempts, cleared)
+	}
+	// Protected environments are not confirmed here: ADR-078 §3 binds enforcement
+	// there to approved Hosts, so such an apply is refused and held.
+	operations, err := s.prepareApply(ctx, principal, plan, assignment, parsed, changes)
+	var protected *domain.ProtectedEnvironmentError
+	switch {
+	case errors.As(err, &protected):
+		return hold("a Host is in a protected environment, which enforcement does not change yet; acting as detect")
+	case errors.Is(err, resource.ErrConfigPlanNotApplicable):
+		return skip(err.Error())
+	case err != nil:
+		return nil, err
+	}
+	if _, err := finish(resource.EnforceApplying, "", attempts, cleared); err != nil {
+		return nil, err
+	}
+	if err := s.configurations.CreateConfigApply(ctx, plan, operations); err != nil {
+		return nil, err
+	}
+	return &resource.EnforceResult{Outcome: resource.EnforceApplying, Operations: len(operations)}, nil
+}
+
+// enforcementDecision picks the drifted items to apply: those under the attempt
+// cap whose backoff has passed, without any that need an item held back. It
+// returns the attempts to store and the ones to forget.
+func (s *ManagedResourceService) enforcementDecision(view *ConfigPlanView, parsed *resource.ParsedConfiguration, assignment *resource.ConfigAssignment,
+	stored []resource.ConfigEnforcementAttempt, checked time.Time, interval time.Duration) (map[resource.ID][]plannedChange, []resource.ConfigEnforcementAttempt, []resource.ConfigEnforcementKey) {
+	byKey := map[resource.ConfigEnforcementKey]resource.ConfigEnforcementAttempt{}
+	for _, row := range stored {
+		byKey[resource.ConfigEnforcementKey{HostID: row.HostID, ItemID: row.ItemID}] = row
+	}
+	requires := map[string][]string{}
+	for _, item := range parsed.Document.Items {
+		requires[item.ID] = item.Requires
+	}
+	changes := map[resource.ID][]plannedChange{}
+	var attempts []resource.ConfigEnforcementAttempt
+	var cleared []resource.ConfigEnforcementKey
+	for _, host := range view.Hosts {
+		if host.State != ConfigHostObserved {
+			continue
+		}
+		held := map[string]bool{}
+		var drifted []ConfigPlanItemView
+		for _, item := range host.Items {
+			key := resource.ConfigEnforcementKey{HostID: host.HostID, ItemID: item.ID}
+			row, seen := byKey[key]
+			switch item.Status {
+			case configv1.StatusCompliant:
+				// A row of an older assignment version, or one that stayed calm, is forgotten.
+				if seen && (row.AssignmentVersion != assignment.ResourceVersion || checked.Sub(row.LastAttemptAt) >= enforceCalm(interval)) {
+					cleared = append(cleared, key)
+				}
+			case configv1.StatusDrifted:
+				drifted = append(drifted, item)
+				if seen && row.AssignmentVersion != assignment.ResourceVersion {
+					seen = false
+				}
+				if seen && (row.Attempts >= resource.MaxEnforceAttempts || checked.Before(row.LastAttemptAt.Add(enforceBackoff(interval, row.Attempts)))) {
+					held[item.ID] = true
+				}
+			}
+		}
+		// An item whose dependency is held back is held too.
+		for changed := true; changed; {
+			changed = false
+			for _, item := range drifted {
+				if !held[item.ID] && slices.ContainsFunc(requires[item.ID], func(id string) bool { return held[id] }) {
+					held[item.ID], changed = true, true
+				}
+			}
+		}
+		for _, item := range drifted {
+			if held[item.ID] {
+				continue
+			}
+			key := resource.ConfigEnforcementKey{HostID: host.HostID, ItemID: item.ID}
+			row, seen := byKey[key]
+			count := 1
+			if seen && row.AssignmentVersion == assignment.ResourceVersion {
+				count = row.Attempts + 1
+			}
+			attempts = append(attempts, resource.ConfigEnforcementAttempt{AssignmentID: assignment.ID, AssignmentVersion: assignment.ResourceVersion,
+				HostID: host.HostID, ItemID: item.ID, Attempts: count, LastAttemptAt: checked.UTC()})
+			changes[host.HostID] = append(changes[host.HostID], plannedChange{itemID: item.ID, fingerprint: item.Fingerprint})
+		}
+	}
+	return changes, attempts, cleared
+}

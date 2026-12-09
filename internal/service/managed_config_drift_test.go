@@ -82,11 +82,11 @@ func TestCheckConfigAssignment(t *testing.T) {
 			t.Fatalf("due after the interval = %+v, %v", due, err)
 		}
 
-		// Only detect mode is checked.
-		enforce := *assignment
-		enforce.Mode = "enforce"
-		if _, err := s.CheckConfigAssignment(ctx, &enforce, now); !errors.Is(err, domain.ErrInvalidInput) {
-			t.Fatalf("enforce = %v", err)
+		// Only detect and enforce mode are checked.
+		unknown := *assignment
+		unknown.Mode = "apply"
+		if _, err := s.CheckConfigAssignment(ctx, &unknown, now); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Fatalf("unknown mode = %v", err)
 		}
 	})
 }

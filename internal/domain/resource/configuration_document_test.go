@@ -416,10 +416,14 @@ func TestConfigAssignmentSpec(t *testing.T) {
 	if err := spec.Validate(); err != nil || spec.Mode != ModeDetect {
 		t.Fatalf("mode %q: %v", spec.Mode, err)
 	}
+	enforcing := valid()
+	enforcing.Mode = ModeEnforce
+	if err := enforcing.Validate(); err != nil {
+		t.Fatalf("enforce: %v", err)
+	}
 	for name, change := range map[string]func(*ConfigAssignmentSpec){
 		"no configuration": func(s *ConfigAssignmentSpec) { s.ConfigurationID = "" },
 		"no revision":      func(s *ConfigAssignmentSpec) { s.Revision = 0 },
-		"enforce":          func(s *ConfigAssignmentSpec) { s.Mode = "enforce" },
 		"unknown mode":     func(s *ConfigAssignmentSpec) { s.Mode = "apply" },
 		"no bound":         func(s *ConfigAssignmentSpec) { s.MaxTargets = 0 },
 		"bound too high":   func(s *ConfigAssignmentSpec) { s.MaxTargets = MaxOperationTargets + 1 },

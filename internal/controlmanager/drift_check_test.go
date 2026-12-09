@@ -241,3 +241,98 @@ func TestDriftCheckerStopsWhenCancelled(t *testing.T) {
 		t.Fatalf("cancelled step = %v, checked %d", err, len(f.checked))
 	}
 }
+
+// enforceFleet is an in-memory list of checks waiting to be enforced.
+type enforceFleet struct {
+	checks   []resource.ConfigReconciliation
+	pending  map[resource.ID]bool // its plan still runs
+	fail     map[resource.ID]error
+	handled  []resource.ID
+	actors   []domain.AuditActor
+	cutoffs  []time.Time
+	outcomes map[resource.ID]string
+}
+
+func (f *enforceFleet) ListConfigChecksToEnforce(_ context.Context, _ int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error) {
+	f.cutoffs = append(f.cutoffs, cutoff)
+	var found []resource.ConfigReconciliation
+	for _, check := range f.checks {
+		if check.ID > after && len(found) < limit && !slices.Contains(f.handled, check.ID) {
+			found = append(found, check)
+		}
+	}
+	return found, nil
+}
+
+func (f *enforceFleet) EnforceConfigCheck(ctx context.Context, check resource.ConfigReconciliation, _ time.Duration, _ time.Time) (*resource.EnforceResult, error) {
+	actor, _ := domain.AuditActorFrom(ctx)
+	f.actors = append(f.actors, actor)
+	if err := f.fail[check.ID]; err != nil {
+		return nil, err
+	}
+	if f.pending[check.ID] {
+		return nil, nil
+	}
+	f.handled = append(f.handled, check.ID)
+	return &resource.EnforceResult{Outcome: f.outcomes[check.ID]}, nil
+}
+
+func TestDriftCheckerEnforcesCompletedChecksInBounds(t *testing.T) {
+	fleet := newDriftFleet()
+	fleet.add(1, 1)
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	enforce := &enforceFleet{pending: map[resource.ID]bool{}, fail: map[resource.ID]error{}, outcomes: map[resource.ID]string{}}
+	for i := range enforceChecksPerStep + 5 {
+		enforce.checks = append(enforce.checks, resource.ConfigReconciliation{ID: resource.ID(fmt.Sprintf("%036d", i+1))})
+	}
+	registry := prometheus.NewRegistry()
+	checker, err := NewDriftChecker(DriftCheckerDependencies{Due: fleet, Checker: fleet, Enforce: enforce, Enforcer: enforce, Registerer: registry}, 15*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checker.now = func() time.Time { return now }
+	key := ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}
+
+	// Plans that still run stay for the next step and use no budget; a failure
+	// does not stop the others and is retried.
+	enforce.pending[enforce.checks[0].ID] = true
+	enforce.fail[enforce.checks[1].ID] = errors.New("storage is down")
+	if _, err := checker.Reconcile(context.Background(), key); err == nil {
+		t.Fatal("a failed enforcement was not reported")
+	}
+	if len(enforce.handled) != enforceChecksPerStep {
+		t.Fatalf("handled %d checks in one step, want %d", len(enforce.handled), enforceChecksPerStep)
+	}
+	if slices.Contains(enforce.handled, enforce.checks[0].ID) || slices.Contains(enforce.handled, enforce.checks[1].ID) {
+		t.Fatal("a pending or failed check was marked handled")
+	}
+	for _, actor := range enforce.actors {
+		if actor.Source != EnforceAuditSource {
+			t.Fatalf("enforcement audited as %q", actor.Source)
+		}
+	}
+	// Only checks started within the interval are enforced.
+	if want := now.Add(-15 * time.Minute); !enforce.cutoffs[0].Equal(want) {
+		t.Fatalf("cutoff = %s, want %s", enforce.cutoffs[0], want)
+	}
+
+	delete(enforce.pending, enforce.checks[0].ID)
+	delete(enforce.fail, enforce.checks[1].ID)
+	if _, err := checker.Reconcile(context.Background(), key); err != nil {
+		t.Fatal(err)
+	}
+	if len(enforce.handled) != len(enforce.checks) {
+		t.Fatalf("handled %d of %d checks", len(enforce.handled), len(enforce.checks))
+	}
+}
+
+func TestNewDriftCheckerNeedsBothEnforcementParts(t *testing.T) {
+	f := newDriftFleet()
+	enforce := &enforceFleet{}
+	if _, err := NewDriftChecker(DriftCheckerDependencies{Due: f, Checker: f, Enforce: enforce}, time.Hour); err == nil {
+		t.Error("a source without an enforcer was accepted")
+	}
+	if _, err := NewDriftChecker(DriftCheckerDependencies{Due: f, Checker: f, Enforcer: enforce}, time.Hour); err == nil {
+		t.Error("an enforcer without a source was accepted")
+	}
+}
