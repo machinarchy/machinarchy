@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/machinarchy/machinarchy/compare/v0.19.0...v0.20.0) (2026-12-09)
+
+
+### Features
+
+* enforce mode for managed config drift (phase 69) ([#111](https://github.com/machinarchy/machinarchy/issues/111)) ([35a84cb](https://github.com/machinarchy/machinarchy/commit/35a84cb72af9137f79bd55b18f64578e76f7aa79))
+
 ## [0.19.0](https://github.com/machinarchy/machinarchy/compare/v0.18.0...v0.19.0) (2026-12-09)
 
 
