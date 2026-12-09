@@ -86,6 +86,10 @@ func configsServer(t *testing.T) *apiServer {
 			write(201, webAssignment)
 		case "POST " + assignments + "/a1/approval":
 			write(200, strings.Replace(webAssignment, `"resourceVersion":3`, `"resourceVersion":3,"enforcement":{"state":"active","approvedBy":4}`, 1))
+		case "POST " + assignments + "/a1/pauses":
+			write(201, `{"id":"p1","kind":"suppression","startsAt":"2027-01-15T01:00:00Z","endsAt":"2027-01-15T06:00:00Z","reason":"kernel upgrade","createdBy":4}`)
+		case "DELETE " + assignments + "/a1/pauses/p1":
+			w.WriteHeader(http.StatusNoContent)
 		case "DELETE " + assignments + "/a1":
 			w.WriteHeader(http.StatusNoContent)
 		default:
@@ -247,6 +251,15 @@ func TestAssignmentsCommands(t *testing.T) {
 			want: "Enforcement of web-motd: active, approved by user 4", writes: []string{`Bearer sess POST config-assignments/a1/approval {"expectedResourceVersion":3}`}},
 		{name: "approving needs a confirmation", args: []string{"assignments", "approve", "web-motd"}, code: 2, want: "--yes"},
 		{name: "approving needs a name", args: []string{"assignments", "approve"}, code: 2, want: "accepts 1 arg"},
+		{name: "pausing sets a suppression", args: []string{"assignments", "pause", "web-motd", "--until", "2027-01-15T06:00:00Z", "--reason", "kernel upgrade"},
+			want: "Suppression of web-motd", writes: []string{`Bearer pat POST config-assignments/a1/pauses {"kind":"suppression","endsAt":"2027-01-15T06:00:00Z","reason":"kernel upgrade"}`}},
+		{name: "pausing with --from sets a window", args: []string{"assignments", "pause", "web-motd", "--from", "2027-01-15T01:00:00Z", "--until", "2027-01-15T06:00:00Z", "--reason", "kernel upgrade"},
+			want: "Suppression of web-motd", writes: []string{`Bearer pat POST config-assignments/a1/pauses {"kind":"window","startsAt":"2027-01-15T01:00:00Z","endsAt":"2027-01-15T06:00:00Z","reason":"kernel upgrade"}`}},
+		{name: "a pause needs a reason", args: []string{"assignments", "pause", "web-motd", "--until", "2027-01-15T06:00:00Z"}, code: 2, want: "reason"},
+		{name: "a pause needs a time", args: []string{"assignments", "pause", "web-motd", "--until", "tomorrow", "--reason", "x"}, code: 2, want: "RFC 3339"},
+		{name: "a window covers the whole assignment", args: []string{"assignments", "pause", "web-motd", "--from", "2027-01-15T01:00:00Z", "--until", "2027-01-15T06:00:00Z", "--host", "web-01", "--reason", "x"}, code: 2, want: "whole assignment"},
+		{name: "resuming ends a pause", args: []string{"assignments", "resume", "web-motd", "p1"}, want: "Ended the pause",
+			writes: []string{"Bearer pat DELETE config-assignments/a1/pauses/p1"}},
 		{name: "delete", args: []string{"assignments", "delete", "web-motd", "--yes"}, want: "Deleted",
 			writes: []string{"Bearer pat DELETE config-assignments/a1"}},
 	}

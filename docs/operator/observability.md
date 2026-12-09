@@ -334,11 +334,36 @@ last editor, rebuilt from storage each time; if that member left, lost
   (`applying`, `nothing_to_apply`, `held`, `skipped` and the reason); counts are
   in `config_enforcement_attempts`.
 - Metric: `machinarchy_drift_enforcements_total{outcome}`.
-- Limitations: no API or CLI yet shows the attempts or the reason an item stopped
-  (see the logs: `drift enforcement handled`); flapping detection, maintenance
-  windows and suspension are phase F3; a check counts its attempts before the
-  apply is stored, so an apply that fails to start (for example because the
-  previous apply still runs) still uses one.
+- Suspension (F3): an item that drifts again after its third apply is
+  suspended once, with a reason and the time (`suspended_at`,
+  `suspended_reason` in `config_enforcement_attempts`, migration `000025`). It is
+  not applied again until the assignment is edited or the item stays compliant
+  for the calm period. The assignment's drift API (`GET .../drift`, field
+  `suspended`) and `machinarchy assignments drift` list suspended items. This
+  covers both an apply that fails and drift that returns after a successful one;
+  the two are not told apart.
+- Maintenance windows and suppression (F3, migration `000026`, table
+  `config_enforcement_pauses`): a pause keeps the controller from applying drift
+  of one assignment for a bounded time. Drift is still checked and reported; no
+  attempt is counted; the check is recorded as `held` with the reason, and the
+  assignment shows `paused` while one holds. A **window** is set ahead
+  (`startsAt`, `endsAt`, at most 7 days long, starting within a year) and covers
+  the whole assignment. A **suppression** starts when it is set (`endsAt` at
+  most 30 days away) and covers the assignment or one Host (`hostId`). An
+  assignment holds at most 20 pauses that have not ended; ended ones are
+  dropped when the next is set. A reason of 1 to 200 characters is required.
+  Setting and ending one are audited (`config_assignment.enforcement_paused`,
+  `config_assignment.enforcement_resumed`, with the reason and times). Anyone
+  who may edit assignments (`inventory:write` and `runs:execute`) may set or end
+  one: a pause only lowers what the controller does, and an editor can already
+  switch an assignment to `detect`. Edits to the assignment do not end a pause.
+  `GET|POST /api/v1/managed/config-assignments/{id}/pauses`, `DELETE .../pauses/{pauseId}`;
+  `machinarchy assignments pause|resume`; `assignments drift` lists them.
+  Times are absolute UTC instants: there is no recurrence or time zone.
+- Limitations: no API or CLI shows the attempt counts; a pause covers an
+  assignment or a Host, not one item; no notification when a pause ends; a
+  check counts its attempts before the apply is stored, so an apply that fails
+  to start (for example because the previous apply still runs) still uses one.
 
 ## Host fact history
 

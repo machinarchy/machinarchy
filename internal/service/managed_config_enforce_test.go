@@ -390,6 +390,28 @@ func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
 			t.Fatalf("applies = %d, want 3 (cap)", len(events))
 		}
 
+		// The loop is reported, not just held: both Hosts' items are suspended with a reason (F3).
+		drift, err := s.GetConfigAssignmentDrift(ctx, f.operator, string(assignment.ID))
+		if err != nil || len(drift.Suspended) != 2 {
+			t.Fatalf("suspended = %+v, %v", drift, err)
+		}
+		for _, item := range drift.Suspended {
+			if item.ItemID != "motd" || item.Attempts != resource.MaxEnforceAttempts || item.Reason == "" || item.Since.IsZero() {
+				t.Fatalf("suspended item = %+v", item)
+			}
+		}
+		since := drift.Suspended[0].Since
+		// A further drifted check keeps the first suspension time and applies nothing.
+		if got, _ := enforceRound(t, f, assignment, start.Add(9*enforceInterval+time.Minute), drifted("motd")); got == nil || got.Outcome != resource.EnforceClean {
+			t.Fatalf("suspended handling = %+v", got)
+		}
+		if again, _ := s.GetConfigAssignmentDrift(ctx, f.operator, string(assignment.ID)); len(again.Suspended) != 2 || !again.Suspended[0].Since.Equal(since) {
+			t.Fatalf("suspension changed: %+v", again.Suspended)
+		}
+		if events := auditActions(t, f, domain.AuditConfigAssignmentApplied); len(events) != 3 {
+			t.Fatalf("applies while suspended = %d, want 3", len(events))
+		}
+
 		// An item that stays compliant for long enough is forgotten; one that does not is kept.
 		if got, _ := enforceRound(t, f, assignment, start.Add(10*enforceInterval), compliant("motd")); got == nil || got.Outcome != resource.EnforceClean {
 			t.Fatalf("compliant = %+v", got)
@@ -399,6 +421,9 @@ func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
 		}
 		if _, _ = enforceRound(t, f, assignment, start.Add(12*enforceInterval), compliant("motd")); len(attemptsOf(t, f, assignment)) != 0 {
 			t.Fatalf("attempts not forgotten after a calm period: %v", attemptsOf(t, f, assignment))
+		}
+		if calm, err := s.GetConfigAssignmentDrift(ctx, f.operator, string(assignment.ID)); err != nil || len(calm.Suspended) != 0 {
+			t.Fatalf("suspension kept after a calm period: %+v, %v", calm, err)
 		}
 	})
 }

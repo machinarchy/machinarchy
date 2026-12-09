@@ -34,6 +34,11 @@ type ConfigurationClient interface {
 	// assignment at the version they reviewed (ADR-078 §3).
 	ApproveConfigEnforcement(ctx context.Context, id string, version uint64) (*ConfigAssignment, error)
 
+	// PauseConfigEnforcement sets a maintenance window or a suppression;
+	// ResumeConfigEnforcement ends one early (vision F3).
+	PauseConfigEnforcement(ctx context.Context, assignment string, pause ConfigPauseSpec) (*ConfigPause, error)
+	ResumeConfigEnforcement(ctx context.Context, assignment, pauseID string) error
+
 	// PlanConfigAssignment and GetConfigPlan observe hosts and read what was
 	// found (ADR-078).
 	PlanConfigAssignment(ctx context.Context, assignment string) (*ConfigPlan, error)
@@ -218,6 +223,41 @@ func (c *HTTPClient) CreateConfigAssignment(ctx context.Context, name string, sp
 func (c *HTTPClient) UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error) {
 	return c.writeConfigAssignment(ctx, http.MethodPut, managedPath("config-assignments", id),
 		configAssignmentBody{ExpectedResourceVersion: version, ConfigAssignmentSpec: spec, ExpectTargetsHash: expectTargetsHash})
+}
+
+// ConfigPauseSpec asks for a maintenance window (Kind "window", StartsAt and
+// EndsAt) or a suppression (Kind "suppression", EndsAt, optionally one HostID).
+type ConfigPauseSpec struct {
+	Kind     string     `json:"kind"`
+	StartsAt *time.Time `json:"startsAt,omitempty"`
+	EndsAt   time.Time  `json:"endsAt"`
+	HostID   string     `json:"hostId,omitempty"`
+	Reason   string     `json:"reason"`
+}
+
+// ConfigPause is a window or suppression that has not ended.
+type ConfigPause struct {
+	ID        string    `json:"id" yaml:"id"`
+	Kind      string    `json:"kind" yaml:"kind"`
+	HostID    string    `json:"hostId,omitempty" yaml:"hostId,omitempty"`
+	StartsAt  time.Time `json:"startsAt" yaml:"startsAt"`
+	EndsAt    time.Time `json:"endsAt" yaml:"endsAt"`
+	Reason    string    `json:"reason" yaml:"reason"`
+	CreatedBy int       `json:"createdBy" yaml:"createdBy"`
+}
+
+// PauseConfigEnforcement sets a window or suppression on the assignment.
+func (c *HTTPClient) PauseConfigEnforcement(ctx context.Context, assignment string, pause ConfigPauseSpec) (*ConfigPause, error) {
+	var created ConfigPause
+	if err := c.request(ctx, http.MethodPost, managedPath("config-assignments", assignment, "pauses"), pause, &created); err != nil {
+		return nil, err
+	}
+	return &created, nil
+}
+
+// ResumeConfigEnforcement ends a pause early.
+func (c *HTTPClient) ResumeConfigEnforcement(ctx context.Context, assignment, pauseID string) error {
+	return c.request(ctx, http.MethodDelete, managedPath("config-assignments", assignment, "pauses", pauseID), nil, nil)
 }
 
 // ApproveConfigEnforcement approves enforcement of the assignment as it is at version.

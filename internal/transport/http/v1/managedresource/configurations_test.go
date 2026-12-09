@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
@@ -73,6 +74,27 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	f.expect(f.do(domain.RoleOwner, http.MethodPost, two+"/approval", map[string]any{"expectedResourceVersion": 1}), http.StatusConflict, "stale approval")
 	f.expect(f.do(domain.RoleOwner, http.MethodPost, two+"/approval", approval), http.StatusBadRequest, "approving a detect assignment")
 	f.expect(f.do(domain.RoleOwner, http.MethodPost, assignments+"/missing/approval", approval), http.StatusNotFound, "approving an unknown assignment")
+	// Maintenance windows and suppressions: anyone who may edit an assignment sets them, readers only list.
+	pauses := two + "/pauses"
+	until := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	suppress := map[string]any{"kind": "suppression", "endsAt": until, "reason": "investigating"}
+	f.expect(f.do(reader, http.MethodPost, pauses, suppress), http.StatusForbidden, "reader pauses")
+	f.expect(f.do(operator, http.MethodPost, pauses, map[string]any{"kind": "suppression", "endsAt": until, "reason": "x", "extra": 1}), http.StatusBadRequest, "unknown member")
+	f.expect(f.do(operator, http.MethodPost, pauses, map[string]any{"kind": "suppression", "endsAt": until, "reason": ""}), http.StatusBadRequest, "pause without a reason")
+	f.expect(f.do(operator, http.MethodPost, pauses, map[string]any{"kind": "window", "startsAt": until, "endsAt": until, "reason": "empty"}), http.StatusBadRequest, "empty window")
+	f.expect(f.do(operator, http.MethodPost, assignments+"/missing/pauses", suppress), http.StatusNotFound, "pausing an unknown assignment")
+	paused := f.expect(f.do(operator, http.MethodPost, pauses, suppress), http.StatusCreated, "pause")
+	if paused.body["kind"] != "suppression" || paused.body["reason"] != "investigating" {
+		t.Fatalf("pause = %s", paused.raw)
+	}
+	if got := f.expect(f.do(reader, http.MethodGet, pauses, nil), http.StatusOK, "list pauses"); !strings.Contains(got.raw, paused.body["id"].(string)) {
+		t.Fatalf("pauses = %s", got.raw)
+	}
+	pauseID := pauses + "/" + paused.body["id"].(string)
+	f.expect(f.do(reader, http.MethodDelete, pauseID, nil), http.StatusForbidden, "reader resumes")
+	f.expect(f.do(operator, http.MethodDelete, pauses+"/x", nil), http.StatusBadRequest, "resume with a bad ID")
+	f.expect(f.do(operator, http.MethodDelete, pauseID, nil), http.StatusNoContent, "resume")
+	f.expect(f.do(operator, http.MethodDelete, pauseID, nil), http.StatusNotFound, "resume twice")
 	f.expect(f.do(operator, http.MethodDelete, one+"?revision=2", nil), http.StatusConflict, "configuration in use")
 	f.expect(f.do(reader, http.MethodDelete, two+"?resourceVersion=2", nil), http.StatusForbidden, "reader delete assignment")
 	f.expect(f.do(operator, http.MethodDelete, two, nil), http.StatusBadRequest, "delete without a version")

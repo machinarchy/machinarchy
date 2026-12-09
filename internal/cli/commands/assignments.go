@@ -112,8 +112,8 @@ func NewAssignmentsCommand(f *cli.Factory) *cobra.Command {
 	}
 	command.AddCommand(newAssignmentShowCommand(f), newAssignmentCreateCommand(f), newAssignmentUpdateCommand(f),
 		newAssignmentDeleteCommand(f), newAssignmentPlanCommand(f), newAssignmentApplyCommand(f), newAssignmentDriftCommand(f),
-		newAssignmentApproveCommand(f))
-	completeChildren(command, completeAssignmentNames(f), "show", "update", "delete", "plan", "drift", "approve")
+		newAssignmentApproveCommand(f), newAssignmentPauseCommand(f), newAssignmentResumeCommand(f))
+	completeChildren(command, completeAssignmentNames(f), "show", "update", "delete", "plan", "drift", "approve", "pause", "resume")
 
 	return command
 }
@@ -536,7 +536,7 @@ func enforcementText(e *api.EnforcementStatus) string {
 			return fmt.Sprintf("active, approved by user %d", e.ApprovedBy)
 		}
 		return "active"
-	case "awaiting_approval", "approval_outdated", "held":
+	case "awaiting_approval", "approval_outdated", "held", "paused":
 		return sanitize.Line(e.State) + ": " + sanitize.Line(e.Message)
 	}
 

@@ -74,6 +74,11 @@ type ConfigEnforcementAttempt struct {
 	ItemID            string
 	Attempts          int
 	LastAttemptAt     time.Time
+	// SuspendedAt and SuspendedReason are set once the item drifted again with
+	// no attempt left: enforcement of it stopped, and the reason says so. They
+	// end with the row (a changed assignment version, or a calm period).
+	SuspendedAt     time.Time
+	SuspendedReason string
 }
 
 // ConfigEnforcementKey names an attempt row.

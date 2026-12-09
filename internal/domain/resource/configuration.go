@@ -106,6 +106,9 @@ const (
 	EnforcementApprovalOutdated = "approval_outdated"
 	// EnforcementHeld: it acts as detect for a reason approval cannot lift.
 	EnforcementHeld = "held"
+	// EnforcementPaused: a maintenance window or suppression of the whole
+	// assignment holds now; it acts as detect until it ends.
+	EnforcementPaused = "paused"
 )
 
 // EnforcementStatus is the state of an enforce assignment.
