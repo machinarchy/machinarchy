@@ -41,6 +41,7 @@ type ConfigPlanHost struct {
 type ConfigPlanItem struct {
 	ID          string               `json:"id" yaml:"id"`
 	Type        string               `json:"type" yaml:"type"`
+	Requires    []string             `json:"requires,omitempty" yaml:"requires,omitempty"`
 	Status      string               `json:"status" yaml:"status"`
 	Error       *ConfigItemError     `json:"error,omitempty" yaml:"error,omitempty"`
 	Changes     []ConfigItemChange   `json:"changes,omitempty" yaml:"changes,omitempty"`

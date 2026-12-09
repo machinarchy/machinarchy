@@ -51,13 +51,15 @@ type ConfigApplyHostView struct {
 
 // ConfigApplyItemView is one item on one Host (item provider contract §4).
 type ConfigApplyItemView struct {
-	ID                 string              `json:"id"`
-	Type               string              `json:"type"`
-	Status             configv1.Status     `json:"status" swaggertype:"string" enums:"unchanged,changed,failed,not_run,unknown"`
-	Error              *configv1.ItemError `json:"error,omitempty" swaggertype:"object"`
-	Changes            []configv1.Change   `json:"changes,omitempty" swaggertype:"array,object"`
-	HostMayHaveChanged bool                `json:"hostMayHaveChanged"`
-	Truncated          bool                `json:"truncated,omitempty"`
+	ID     string              `json:"id"`
+	Type   string              `json:"type"`
+	Status configv1.Status     `json:"status" swaggertype:"string" enums:"unchanged,changed,failed,not_run,unknown,skipped"`
+	Error  *configv1.ItemError `json:"error,omitempty" swaggertype:"object"`
+	// BlockedBy lists the direct dependencies that stopped a skipped item.
+	BlockedBy          []string          `json:"blockedBy,omitempty"`
+	Changes            []configv1.Change `json:"changes,omitempty" swaggertype:"array,object"`
+	HostMayHaveChanged bool              `json:"hostMayHaveChanged"`
+	Truncated          bool              `json:"truncated,omitempty"`
 }
 
 // GetConfigApply reads the latest apply of a plan. Without runs:execute the
@@ -148,7 +150,7 @@ func applyHostView(operation *resource.Operation, target *resource.OperationTarg
 	}
 	for _, result := range results {
 		item := ConfigApplyItemView{ID: result.ID, Type: result.Type, Status: result.Status, Error: result.Error,
-			HostMayHaveChanged: result.HostMayHaveChanged}
+			HostMayHaveChanged: result.HostMayHaveChanged, BlockedBy: result.BlockedBy}
 		if detailed {
 			item.Changes, item.Truncated = result.Changes, result.Truncated
 		} else if item.Error != nil {

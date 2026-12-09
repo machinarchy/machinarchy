@@ -9292,6 +9292,13 @@
         "service.ConfigApplyItemView": {
             "type": "object",
             "properties": {
+                "blockedBy": {
+                    "description": "BlockedBy lists the direct dependencies that stopped a skipped item.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "changes": {
                     "type": "array",
                     "items": {
@@ -9314,7 +9321,8 @@
                         "changed",
                         "failed",
                         "not_run",
-                        "unknown"
+                        "unknown",
+                        "skipped"
                     ]
                 },
                 "truncated": {
@@ -9404,6 +9412,13 @@
                 },
                 "id": {
                     "type": "string"
+                },
+                "requires": {
+                    "description": "Requires lists the items this one is applied after (ADR-084).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "status": {
                     "type": "string",

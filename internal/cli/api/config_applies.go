@@ -32,6 +32,7 @@ type ConfigApplyItem struct {
 	Type               string             `json:"type" yaml:"type"`
 	Status             string             `json:"status" yaml:"status"`
 	Error              *ConfigItemError   `json:"error,omitempty" yaml:"error,omitempty"`
+	BlockedBy          []string           `json:"blockedBy,omitempty" yaml:"blockedBy,omitempty"`
 	Changes            []ConfigItemChange `json:"changes,omitempty" yaml:"changes,omitempty"`
 	HostMayHaveChanged bool               `json:"hostMayHaveChanged" yaml:"hostMayHaveChanged"`
 	Truncated          bool               `json:"truncated,omitempty" yaml:"truncated,omitempty"`

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -437,5 +438,39 @@ func TestConfigAssignmentSpec(t *testing.T) {
 	}
 	if err := ValidateConfigurationName("web.base_1"); err != nil {
 		t.Error(err)
+	}
+}
+
+// TestParseConfigurationRequires covers ADR-084 §2: edges are checked on write.
+func TestParseConfigurationRequires(t *testing.T) {
+	item := func(id string, requires string) string {
+		return "  - id: " + id + "\n    type: file\n    spec: {path: /etc/" + id + ", content: x}\n" + requires
+	}
+	header := "apiVersion: machinarchy.io/config/v1\nitems:\n"
+	parsed, err := ParseConfigurationDocument([]byte(header + item("a", "") + item("b", "    requires: [a]\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := parsed.Document.Items[1].Requires; len(got) != 1 || got[0] != "a" {
+		t.Fatalf("requires = %v", got)
+	}
+	if !strings.Contains(string(parsed.Canonical), `"requires":["a"]`) {
+		t.Errorf("canonical form drops the edge: %s", parsed.Canonical)
+	}
+	for name, document := range map[string]string{
+		"cycle":     header + item("a", "    requires: [b]\n") + item("b", "    requires: [a]\n"),
+		"self":      header + item("a", "    requires: [a]\n"),
+		"unknown":   header + item("a", "    requires: [nothing]\n"),
+		"duplicate": header + item("a", "") + item("b", "    requires: [a, a]\n"),
+	} {
+		refused := configurationRefusals(t, []byte(document))
+		if shown := refused.Error(); strings.Contains(shown, "nothing") && name != "unknown" {
+			t.Errorf("%s: %s", name, shown)
+		}
+	}
+	// The cycle names its items and nothing else.
+	refused := configurationRefusals(t, []byte(header+item("a", "    requires: [b]\n")+item("b", "    requires: [a]\n")))
+	if !slices.ContainsFunc(refused, func(e configv1.FieldError) bool { return e.Code == configv1.CodeDependencyCycle && e.ItemID == "a" }) {
+		t.Errorf("cycle refusals = %+v", refused)
 	}
 }

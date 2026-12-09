@@ -2057,6 +2057,12 @@ definitions:
     type: object
   service.ConfigApplyItemView:
     properties:
+      blockedBy:
+        description: BlockedBy lists the direct dependencies that stopped a skipped
+          item.
+        items:
+          type: string
+        type: array
       changes:
         items:
           type: object
@@ -2074,6 +2080,7 @@ definitions:
         - failed
         - not_run
         - unknown
+        - skipped
         type: string
       truncated:
         type: boolean
@@ -2133,6 +2140,11 @@ definitions:
         type: string
       id:
         type: string
+      requires:
+        description: Requires lists the items this one is applied after (ADR-084).
+        items:
+          type: string
+        type: array
       status:
         enum:
         - compliant

@@ -42,6 +42,8 @@ type ConfigPlan struct {
 type ConfigPlanItem struct {
 	ID   string `json:"id"`
 	Type string `json:"type"`
+	// Requires lists the items this one is applied after (ADR-084).
+	Requires []string `json:"requires,omitempty"`
 }
 
 // ConfigPlanHost is one matched Host.

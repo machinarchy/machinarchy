@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-09 — Item dependencies: `requires`, ordering and skipped results (Phase 56.4)
+
+- **Added:** a configuration item may hold `requires`. The protocol's document check (ADR-084 §2) refuses unknown ids, self-references, duplicates, over-limit lists and cycles on write; tests cover each refusal and that the canonical form keeps the edge. Plan and apply inputs carry `requires` only between the items they include (a conflicting item at plan time, a compliant one at apply time). The plan lists each item's `requires`; the apply shows `skipped` items with class `dependency_failed` and `blockedBy`; the CLI prints "(after …)" in plans and "(blocked by …)" plus a `skipped` count in applies. API: `requires` on plan items and `blockedBy` on apply items; swagger regenerated.
+- **Changed:** pins agent protocol v0.1.12 and executor v0.12.0 (checksums are the release's `checksums.txt` digests). The controller accepts `skipped` only from `config.apply`, only with class `dependency_failed` and one to 16 `blockedBy` ids it sent as that item's `requires`; anything else is an invalid result. A target with a skipped item and no failed one ends `items_skipped`; with a failure it stays `items_failed`.
+- **Limitations:** edges exist inside one revision only; a dependency compliant at plan time is not observed again at apply. The stage E exit checks and a real-host run of ordering are owner steps (56.5). The end-to-end test was not extended for `requires`.
+- **Checks run:** with `GOWORK=off` (the parent `go.work` points at an agent checkout still at v0.11.0): `go test` for `internal/domain/...`, `internal/service`, `internal/cli/...`, `internal/transport/...` (before the new tests, then the new ones focused), `make api-docs`, `make fmt`.
+
 ## 2026-12-09 — Accept ADR-084 and amend ADR-076, ADR-077 and the provider contract (Phase 56.2)
 
 - **Changed:** ADR-084 is Accepted (owner, with the proposed answers to its two open points: `blockedBy` lists direct dependencies; compliant dependencies are not observed again at apply). ADR-077 §1 now allows `requires`; ADR-076 §5 says a dependency is not a conflict; the provider contract gets the ordering rule, the `skipped` status, the `dependency_failed` class and a test line.

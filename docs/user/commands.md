@@ -400,7 +400,7 @@ A `service` item takes `name` and at least one of `state` (`running` or `stopped
 A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, for a present user, `uid`, `system`, `group` (primary), `groups` (supplementary), `home`, `shell` and `comment`. A `group` item takes `name`, `state`, `gid` and `system`. An absent account takes `name` and `state` only. Names match `[a-z_][a-z0-9_-]{0,31}`. What is left out is not managed. A user and a group may share a name; two users or two groups with one name conflict.
 
 - **Allow list.** One line per task and exact name, with no wildcard: `config.observe|apply user NAME` and `config.observe|apply group NAME`. A `user` item also needs `config.apply group G` for every group it would add, remove or set as primary, so a host decides who may join `sudo` or `docker`.
-- **Minimum version.** The root executor service must be 0.11.0 or later; an older one fails the item with `unsupported_item`.
+- **Minimum version.** The root executor service must be 0.12.0 or later; an older one fails the item with `unsupported_item`.
 - **Set at creation only.** `uid`, `gid` and `home` apply when the account is created; a different value on an existing account fails with `precondition_failed`. `groups`, when given, is the exact list of supplementary groups; an empty list removes all.
 - **Not managed.** Passwords (a new account has a locked one), SSH keys, sudo rules and home directories: the home is never created, moved or removed, so a person's account needs its home made by other means before key login works.
 - **Order.** Items are not ordered: a `user` whose `group` does not exist yet fails with `precondition_failed` until the group exists, so it takes a second apply.
@@ -432,9 +432,18 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 | 10 | Waits for approval; the command names the runs to approve |
 
 - An apply is one or more runs: hosts with the same changes share one. Cancel with `machinarchy run ID --cancel`. A host cancelled after the task was sent has an unknown outcome and no item results.
-- A failed item does not stop the others, and fails its host's target (`items_failed`).
+- A failed item does not stop the others, except the items that `requires` it (see [Item order](#item-order)). It fails its host's target (`items_failed`).
 - The host's allow list needs `config.apply` lines, such as `config.apply file /etc/myapp/`.
 - The approval policy counts every host of the apply. A held apply is approved one run at a time, and cannot be approved once the assignment changed.
+
+### Item order
+
+An item may list `requires: [ID, ...]`, the ids of other items of the same revision ([ADR-084](../adr/ADR-084-item-dependencies.md)). Items run in an order that puts each one after what it requires; among items that are ready, the earlier one in the document goes first, so a document without `requires` runs as before. At most 16 entries per item and 256 per revision. Self-references, repeated entries, unknown ids and cycles are refused when the revision is written, naming the items involved.
+
+- `requires` means "apply after, and only if". It is not reversed for `state: absent`: to remove a service before its package, list the service item in the package item's `requires`.
+- When an item fails, ends `unknown` or is `not_run`, the items that require it are not started. They show `skipped` with class `dependency_failed` and `blockedBy`, the direct dependencies that stopped them; follow the chain to the cause. The host's target counts as failed (`items_failed`, or `items_skipped` when no item failed). A plan only observes, so nothing is skipped there; it shows each item's `requires`.
+- An item that was compliant when the plan was made is not sent again and counts as satisfied. A change since then shows in the next plan.
+- Needs a root executor service of 0.12.0 or later; an older one fails the item with `unsupported_item`.
 
 ## `version`
 
