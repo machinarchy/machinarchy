@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/machinarchy/machinarchy/compare/v0.22.0...v0.23.0) (2026-12-09)
+
+
+### Features
+
+* check config assignments early after events (phase 72) ([#117](https://github.com/machinarchy/machinarchy/issues/117)) ([c1f3b64](https://github.com/machinarchy/machinarchy/commit/c1f3b64de7bc20abe4ba6a82f12ecdbe70934d27))
+
 ## [0.22.0](https://github.com/machinarchy/machinarchy/compare/v0.21.0...v0.22.0) (2026-12-09)
 
 
