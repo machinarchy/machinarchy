@@ -99,16 +99,8 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
-		var running int
-		if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_plans p
-			JOIN config_apply_operations a ON a.plan_id=p.id JOIN operations o ON o.id=a.operation_id
-			WHERE p.workspace_id=? AND p.assignment_id=? AND o.state IN (?,?,?,?)`),
-			plan.WorkspaceID, string(plan.AssignmentID), string(resource.OperationPendingApproval), string(resource.OperationQueued),
-			string(resource.OperationRunning), string(resource.OperationCancelRequested)).Scan(&running); err != nil {
-			return fmt.Errorf("find running config applies: %w", err)
-		}
-		if running > 0 {
-			return resource.ErrConfigApplyInProgress
+		if err := s.refuseUnfinishedApply(ctx, tx, plan); err != nil {
+			return err
 		}
 		for i, operation := range operations {
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
@@ -123,6 +115,31 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 			"plan_id": string(plan.ID), "revision": strconv.FormatUint(plan.Revision, 10),
 			"hosts": strconv.Itoa(hosts), "operations": strconv.Itoa(len(operations))})
 	})
+}
+
+// refuseUnfinishedApply refuses while a rollout or an apply of the plan's
+// assignment is unfinished. The caller holds the assignment's row.
+func (s *Store) refuseUnfinishedApply(ctx context.Context, tx *sql.Tx, plan *resource.ConfigPlan) error {
+	var rollouts int
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_rollouts WHERE workspace_id=? AND assignment_id=? AND state NOT IN (?,?)`),
+		plan.WorkspaceID, string(plan.AssignmentID), string(resource.RolloutCompleted), string(resource.RolloutAborted)).Scan(&rollouts); err != nil {
+		return fmt.Errorf("find unfinished config rollouts: %w", err)
+	}
+	if rollouts > 0 {
+		return resource.ErrConfigRolloutInProgress
+	}
+	var running int
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_plans p
+		JOIN config_apply_operations a ON a.plan_id=p.id JOIN operations o ON o.id=a.operation_id
+		WHERE p.workspace_id=? AND p.assignment_id=? AND o.state IN (?,?,?,?)`),
+		plan.WorkspaceID, string(plan.AssignmentID), string(resource.OperationPendingApproval), string(resource.OperationQueued),
+		string(resource.OperationRunning), string(resource.OperationCancelRequested)).Scan(&running); err != nil {
+		return fmt.Errorf("find running config applies: %w", err)
+	}
+	if running > 0 {
+		return resource.ErrConfigApplyInProgress
+	}
+	return nil
 }
 
 func (s *Store) GetConfigPlan(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {

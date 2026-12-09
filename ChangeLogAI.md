@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-10 — Rollout state is stored (Phase 73.3)
+
+- **Added:** a rollout type with its validation (ADR-085): batch size, failure threshold (default 1), batches fixed at creation in plan order, per-Host planned items and fingerprints, per-batch status. Migration 000031 adds `config_rollouts` and `config_rollout_hosts` (both engines, additive). Creating a rollout is audited as `config_assignment.rollout_created`.
+- **Rules:** an assignment has at most one unfinished rollout and takes no apply while it has one; assignments in `enforce` mode are refused. Applies without a rollout behave as before. Deleting an assignment removes its rollouts, as it removes its plans.
+- **Not implemented:** nothing creates, releases or pauses a rollout yet (73.4), and there is no API or CLI (73.5).
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go test -race ./internal/domain/... ./internal/store/...`, `make test-postgres POSTGRES_IMAGE=postgres:15-alpine`, and `go test` for `internal`, `internal/service`, `internal/bootstrap`, `internal/transport/...`, `internal/controlmanager` and `docs` pass. `make test-ha`, e2e and the full suite not run.
+
 ## 2026-12-10 — ADR-085 accepted (Phase 73.2)
 
 - **Changed (docs only):** the owner accepted ADR-085 (batched rollouts). The Proposed status added to the ADR index for it is removed again.

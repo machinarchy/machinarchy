@@ -80,6 +80,7 @@ const (
 	AuditConfigAssignmentDeleted             = "config_assignment.deleted"
 	AuditConfigAssignmentPlanned             = "config_assignment.planned"
 	AuditConfigAssignmentApplied             = "config_assignment.applied"
+	AuditConfigAssignmentRolloutCreated      = "config_assignment.rollout_created"
 	AuditConfigAssignmentEnforcementApproved = "config_assignment.enforcement_approved"
 	// A maintenance window or suppression was set or ended early (vision F3).
 	AuditConfigAssignmentEnforcementPaused  = "config_assignment.enforcement_paused"

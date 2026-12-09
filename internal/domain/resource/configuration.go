@@ -172,8 +172,9 @@ type ConfigurationRepository interface {
 	GetConfigPlanByOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
 	// CreateConfigApply stores the config.apply Operations of a plan in one
 	// transaction. It refuses with ErrConflict when the assignment is no longer
-	// at the planned resource version, and with ErrConfigApplyInProgress while
-	// an apply of the assignment is unfinished.
+	// at the planned resource version, with ErrConfigApplyInProgress while an
+	// apply of the assignment is unfinished, and with
+	// ErrConfigRolloutInProgress while a rollout of it is.
 	CreateConfigApply(ctx context.Context, plan *ConfigPlan, operations []*Operation) error
 	// ListConfigApplyOperations returns the Operations of the latest apply of a
 	// plan, none when it was never applied.
