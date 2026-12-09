@@ -144,6 +144,7 @@ func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, er
 		ConnectTimeout: cfg.Database.ConnectTimeout, MigrationTimeout: cfg.Database.MigrationTimeout, EncryptionSecret: cfg.EncryptionSecret,
 		StatementTimeout: cfg.HTTP.StatementTimeout(),
 		Keys:             keys, PreviousSecrets: previousSecrets,
+		Logger: slog.Default(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open datastore: %w", err)
@@ -244,7 +245,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if !ok {
 		return nil, errors.New("operation store cannot audit secret resolutions")
 	}
-	agentSecrets, err := dispatchagent.NewCommandSecrets(itemSecretService, itemAuthorizer, auditor, slog.Default())
+	agentSecrets, err := dispatchagent.NewCommandSecrets(itemSecretService, itemAuthorizer, auditor, componentLogger("agent-secrets"))
 	if err != nil {
 		return nil, err
 	}
@@ -252,7 +253,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	var listenAgentCommands func(context.Context, func(string))
 	if stores.Engine() == store.EnginePostgres {
 		listenAgentCommands = func(ctx context.Context, wake func(string)) {
-			postgres.Listen(ctx, cfg.Database.URL, resources.AgentCommandChannel, wake, slog.Default())
+			postgres.Listen(ctx, cfg.Database.URL, resources.AgentCommandChannel, wake, componentLogger("agent-delivery"))
 		}
 	}
 	gateway, agentKeys, err := newAgentGateway(ctx, cfg.AgentGateway, stores, secretService, agentSecrets, metrics, listenAgentCommands)
@@ -263,7 +264,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 		// No gateway here (an API replica): serve the keys agents pin and the
 		// rotation endpoints from the shared store, without the private key
 		// (AUDIT/20 F20-02). Keys appear once a gateway has created them.
-		if agentKeys, err = agentkeys.NewPublicOnly(stores.Agents, secretService, slog.Default()); err != nil {
+		if agentKeys, err = agentkeys.NewPublicOnly(stores.Agents, secretService, componentLogger("agent-keys")); err != nil {
 			return nil, errors.Join(err, wrapCloseError("close datastore after agent key failure", stores.Close()))
 		}
 		if err := agentKeys.Refresh(ctx); err != nil && !errors.Is(err, resource.ErrNoActiveSigningKey) {
@@ -291,7 +292,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 			cancel()
 			return nil, errors.Join(errors.New("operation store does not support run output retention"), wrapCloseError("close datastore after retention failure", stores.Close()))
 		}
-		if runtime.outputSweeper, err = outputretention.New(expirer, cfg.RunOutputRetention, metrics, slog.Default()); err != nil {
+		if runtime.outputSweeper, err = outputretention.New(expirer, cfg.RunOutputRetention, metrics, componentLogger("output-retention")); err != nil {
 			cancel()
 			return nil, errors.Join(err, wrapCloseError("close datastore after retention failure", stores.Close()))
 		}
@@ -302,7 +303,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 			cancel()
 			return nil, errors.Join(errors.New("operation store does not support fact history"), wrapCloseError("close datastore after fact history failure", stores.Close()))
 		}
-		if runtime.factsHistorySweeper, err = factshistory.New(history, cfg.FactsHistoryRetention, metrics, slog.Default()); err != nil {
+		if runtime.factsHistorySweeper, err = factshistory.New(history, cfg.FactsHistoryRetention, metrics, componentLogger("facts-history")); err != nil {
 			cancel()
 			return nil, errors.Join(err, wrapCloseError("close datastore after fact history failure", stores.Close()))
 		}
@@ -348,7 +349,7 @@ func newFactsRefresher(stores *store.Stores, interval time.Duration, agents, ssh
 		return nil, errors.New("operation store does not support fact refresh")
 	}
 	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: due, Hosts: stores.ResourceHosts,
-		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Agents: agents, SSH: ssh, Registerer: registerer, Logger: slog.Default()}, interval)
+		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Agents: agents, SSH: ssh, Registerer: registerer, Logger: componentLogger("facts-refresh")}, interval)
 }
 
 // packagesDue adapts the inventory's due query to the refresher.
@@ -367,7 +368,7 @@ func newPackagesRefresher(stores *store.Stores, interval time.Duration, register
 	}
 	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: packagesDue{packages}, Hosts: stores.ResourceHosts,
 		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Agents: true, Packages: true,
-		Registerer: registerer, Logger: slog.Default()}, interval)
+		Registerer: registerer, Logger: componentLogger("packages-refresh")}, interval)
 }
 
 type runtimeProfileBindings struct {
@@ -512,7 +513,7 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	}
 	engine, err := controlmanager.NewEngine(controlmanager.Dependencies{
 		Profiles: r.stores.ResourceProfiles, Outbox: r.stores.Outbox, Leases: leases,
-		Registerer: r.metrics,
+		Registerer: r.metrics, Logger: componentLogger("control-manager"),
 	}, engineConfig)
 	if err != nil {
 		return nil, err
@@ -529,7 +530,7 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	}
 	r.prober, err = probe.New(probe.Dependencies{Hosts: r.stores.ResourceHosts, Checker: converger, Leases: leases,
 		Slots: r.probeSlots, Capacity: engineConfig.QueueCapacity, Timeout: engineConfig.ReconcileTimeout,
-		Metrics: r.dispatchSlots(), Logger: slog.Default()})
+		Metrics: r.dispatchSlots(), Logger: componentLogger("host-prober")})
 	if err != nil {
 		return nil, fmt.Errorf("construct Host prober: %w", err)
 	}
@@ -601,7 +602,7 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 	slog.Info("scheduled runs use this approval policy", "min_targets", r.runApproval.MinTargets,
 		"programs", r.runApproval.Programs, "ttl", r.runApproval.TTL)
 	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Schedules: schedules, Firer: managed,
-		Registerer: r.metrics, Logger: slog.Default()})
+		Registerer: r.metrics, Logger: componentLogger("scheduler")})
 }
 
 // newDriftChecker plans assignments through the same service, with the same
@@ -638,7 +639,7 @@ func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
 	}
 	slog.Info("drift checks are on", "interval", r.driftInterval)
 	return controlmanager.NewDriftChecker(controlmanager.DriftCheckerDependencies{Due: due, Checker: managed, Enforce: enforce, Enforcer: managed,
-		Catalogs: managed, Registerer: r.metrics, Logger: slog.Default()}, r.driftInterval)
+		Catalogs: managed, Registerer: r.metrics, Logger: componentLogger("drift-checker")}, r.driftInterval)
 }
 
 // NewDispatcher constructs the dispatcher of Operation targets and
@@ -704,7 +705,7 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 	}
 	deps := dispatch.Dependencies{Executor: installer, LeaseTTL: targetLease, Operations: r.stores.Operations, Hosts: r.stores.ResourceHosts,
 		Profiles: r.stores.ResourceProfiles, Connector: connector,
-		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}), Logger: slog.Default(), Leases: operationLeases,
+		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}), Logger: componentLogger("dispatcher"), Leases: operationLeases,
 		Registerer: r.metrics, Slots: r.dispatchSlots(), ItemSecrets: r.itemSecrets, AgentSecrets: r.agentSecrets,
 		Wake: func(key resource.OperationKey) {
 			engine.Wake(controlmanager.ResourceKey{Kind: controlmanager.OperationResourceKind, WorkspaceID: key.WorkspaceID, ID: string(key.ID)})
@@ -723,7 +724,7 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 		return nil, err
 	}
 	controller, err = controlmanager.NewOperationController(controlmanager.OperationControllerDependencies{
-		Operations: operationStore, Dispatcher: worker, ExecutionPolicy: deps.ExecutionPolicy, Logger: slog.Default(),
+		Operations: operationStore, Dispatcher: worker, ExecutionPolicy: deps.ExecutionPolicy, Logger: componentLogger("operation-controller"),
 		LeaseTTL: deps.LeaseTTL})
 	if err != nil {
 		return nil, fmt.Errorf("construct Operation controller: %w", err)
@@ -799,7 +800,7 @@ func (r *Runtime) NewAPIServer(
 		Invitations: invitations,
 		Users:       r.stores.Users, Environments: r.stores.Environments, Access: r.stores.Access,
 		Sessions: r.stores.Sessions, SessionKeys: sessionKeys, SessionTTL: sessionTTL,
-		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, slog.Default()), TokenAudit: middleware.NewTokenAuditor(r.stores.TokenRejections, r.metrics, slog.Default()), AnchorGuard: r.anchorGuard, Configuration: r.configuration, Secrets: r.secrets, OperationData: operationData(r.stores), ManagedResources: managedResources,
+		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, componentLogger("denial-audit")), TokenAudit: middleware.NewTokenAuditor(r.stores.TokenRejections, r.metrics, componentLogger("token-audit")), AnchorGuard: r.anchorGuard, Configuration: r.configuration, Secrets: r.secrets, OperationData: operationData(r.stores), ManagedResources: managedResources,
 		Agents:    r.stores.Agents,
 		AgentKeys: agentKeyAPI(r.agentKeys),
 		SignupEnabled: func() bool {
@@ -849,6 +850,13 @@ func ConfigureLogging(level string) {
 }
 
 var processLogLevel = &slog.LevelVar{}
+
+// componentLogger is the process logger for one part of it: every line carries
+// the component. The broker, delivery, gateway and gRPC packages add their own,
+// so they get the process logger as it is.
+func componentLogger(component string) *slog.Logger {
+	return slog.Default().With("component", component)
+}
 
 func parseLogLevel(level string) slog.Level {
 	switch level {
@@ -982,7 +990,7 @@ func (r *Runtime) taskSigner(ctx context.Context) (crypto.Signer, error) {
 		return r.agentKeys.Signer(), nil
 	}
 	if r.taskKeys == nil {
-		keys, err := agentkeys.New(r.stores.Agents, r.secrets, slog.Default())
+		keys, err := agentkeys.New(r.stores.Agents, r.secrets, componentLogger("agent-keys"))
 		if err != nil {
 			return nil, err
 		}

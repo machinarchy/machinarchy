@@ -57,6 +57,17 @@ type Config struct {
 	// PreviousSecrets are earlier encryption secrets, to read Operation data
 	// written before Phase 16 under a secret that has since been rotated.
 	PreviousSecrets []string
+	// Logger is the process logger; each repository adds its own component
+	// attribute to it. Nil takes slog.Default().
+	Logger *slog.Logger
+}
+
+func (c Config) logger(component string) *slog.Logger {
+	root := c.Logger
+	if root == nil {
+		root = slog.Default()
+	}
+	return root.With("component", component)
 }
 
 // Stores provides access to the configured persistence backends and manages
@@ -150,7 +161,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	}
 	migrationCtx, cancelMigrations := context.WithTimeout(parent, migrationTimeout)
 	defer cancelMigrations()
-	migrator := NewMigrator(db, engine, slog.Default())
+	migrator := NewMigrator(db, engine, cfg.logger("store-migrations"))
 	if err := migrator.Up(migrationCtx); err != nil {
 		return fail(fmt.Errorf("migrate %s database: %w", engine, err))
 	}
@@ -172,7 +183,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	if engine == EnginePostgres {
 		dialect = sqldialect.PostgreSQL
 	}
-	accountStore, err := accounts.New(db, dialect, slog.Default())
+	accountStore, err := accounts.New(db, dialect, cfg.logger("store-accounts"))
 	if err != nil {
 		return fail(err)
 	}
@@ -199,7 +210,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	if err != nil {
 		return fail(err)
 	}
-	resourceStore, err := resources.New(db, dialect, cipher, slog.Default(), accountStore.AppendAudit)
+	resourceStore, err := resources.New(db, dialect, cipher, cfg.logger("store-resources"), accountStore.AppendAudit)
 	if err != nil {
 		return fail(fmt.Errorf("initialize managed resource repositories: %w", err))
 	}
@@ -209,10 +220,10 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	stores.TokenRejections = accountStore
 	stores.ResourceHosts, stores.ResourceProfiles, stores.Operations = resourceStore, resourceStore, resourceStore
 	stores.Outbox, stores.ResourceLeases = resourceStore, resourceStore
-	if stores.Agents, err = agents.New(db, dialect, accountStore.AppendAudit, slog.Default()); err != nil {
+	if stores.Agents, err = agents.New(db, dialect, accountStore.AppendAudit, cfg.logger("store-agents")); err != nil {
 		return fail(err)
 	}
-	managementStore, err := management.New(db, dialect, slog.Default(), accountStore.AppendAudit)
+	managementStore, err := management.New(db, dialect, cfg.logger("store-management"), accountStore.AppendAudit)
 	if err != nil {
 		return fail(fmt.Errorf("initialize configuration and Secret Store repositories: %w", err))
 	}

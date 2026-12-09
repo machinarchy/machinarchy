@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"fmt"
-	"log/slog"
 
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -27,7 +26,7 @@ func newAuditAnchor(cfg bootconfig.AuditAnchorConfig, store auditanchor.Store, r
 	default:
 		return nil, nil, fmt.Errorf("unknown audit anchor sink %q", cfg.Sink)
 	}
-	anchorer, err := job.New(store, sink, cfg.Interval, registerer, slog.Default())
+	anchorer, err := job.New(store, sink, cfg.Interval, registerer, componentLogger("audit-anchor"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("construct audit anchor: %w", err)
 	}
