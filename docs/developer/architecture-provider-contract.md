@@ -38,7 +38,7 @@ Rules:
 | `config.observe` | `items`; the fingerprint key | `validate`, `observe`, `diff` |
 | `config.apply` | The items to change, each with its planned fingerprint; the fingerprint key | `validate`, `observe`, compare, `apply` |
 
-Items run one at a time in document order. A failed item does not stop the others. Every item of the input has exactly one result, in the same order.
+Items run one at a time in the order of ADR-084 (topological, ties by document order; document order when no item has `requires`). A failed item skips only the items that require it, directly or not. Every item of the input has exactly one result, in the same order as the input.
 
 ## 4. Item results
 
@@ -52,6 +52,7 @@ Items run one at a time in document order. A failed item does not stop the other
 | `changed` | apply | Changed and verified |
 | `failed` | both | Has an `error`; `hostMayHaveChanged` says whether anything may have been written |
 | `not_run` | both | Never started; `error` is `cancelled`, `timed_out` or `conflict` |
+| `skipped` | apply | Not started because a dependency ended `failed`, `unknown`, `not_run` or `skipped`; `error` is `dependency_failed`; `blockedBy` lists up to 16 direct dependencies (ADR-084) |
 | `unknown` | apply | Started, and the outcome could not be established |
 
 ```json
@@ -75,6 +76,7 @@ The set is closed; adding one is a protocol change, and an unknown class is show
 | `permission_denied` | The operating system refused | No |
 | `precondition_failed` | The host is not in a state the item can start from | No |
 | `conflict` | Another assignment's item has the same target (decided by the controller, ADR-076 §5) | No |
+| `dependency_failed` | A required item did not succeed (ADR-084); the item was not started | No |
 | `stale_plan` | The host changed since the plan; plan again | Yes, with a new observation |
 | `secret_unavailable` | A value could not be resolved or delivered | Yes |
 | `insufficient_resources` | No space, memory or file handles | Yes |
@@ -88,7 +90,7 @@ The set is closed; adding one is a protocol change, and an unknown class is show
 
 A task that is refused or dies as a whole has no item results. It keeps the existing protocol codes (`invalid_input`, `capability_unavailable`, `queue_full`, `expired_before_execution`, `execution_failed`, `output_too_large`, `timed_out`, `cancelled`, `agent_restarted_during_execution`, `agent_shutdown`) and, for privileged tasks, `privileged_executor_missing` and `task_not_allowed_on_host` (ADR-075 §4). An `apply` that dies after starting leaves the outcome unknown; it is not retried, and the next observation shows the state.
 
-A target succeeds when no item is `failed`, `not_run` or `unknown`. `drifted` alone does not fail it.
+A target succeeds when no item is `failed`, `not_run`, `unknown` or `skipped`. `drifted` alone does not fail it.
 
 ## 7. Bounds
 
@@ -99,4 +101,4 @@ A target succeeds when no item is `failed`, `not_run` or `unknown`. `drifted` al
 
 ## 8. Tests every provider needs
 
-Apply then apply reports `unchanged`; observe changes nothing; a change between plan and apply gives `stale_plan`; each error class the type can return; cancellation; the same results over SSH and the agent.
+Apply then apply reports `unchanged`; observe changes nothing; a change between plan and apply gives `stale_plan`; each error class the type can return; cancellation; the same results over SSH and the agent; for `requires`: order, cycle refusal, and a skipped dependent with `blockedBy`.

@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-09 — Accept ADR-084 and amend ADR-076, ADR-077 and the provider contract (Phase 56.2)
+
+- **Changed:** ADR-084 is Accepted (owner, with the proposed answers to its two open points: `blockedBy` lists direct dependencies; compliant dependencies are not observed again at apply). ADR-077 §1 now allows `requires`; ADR-076 §5 says a dependency is not a conflict; the provider contract gets the ordering rule, the `skipped` status, the `dependency_failed` class and a test line.
+- **Planned, not implemented:** the agent protocol field and executor (56.3), and the controller side (56.4).
+- **Checks run:** none applicable (docs only).
+
 ## 2026-12-09 — Propose ADR-084 for item dependencies (Phase 56.1)
 
 - **Added:** `docs/adr/ADR-084-item-dependencies.md`, status Proposed: `requires` between items of one revision, topological order with document-order ties, cycles refused on write, a `skipped` result with `blockedBy` and class `dependency_failed`, `items_skipped` in reports. Indexed in `docs/adr/README.md`.

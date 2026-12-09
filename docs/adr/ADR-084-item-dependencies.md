@@ -1,9 +1,9 @@
 # ADR-084: Items may require other items; a failed dependency skips its dependents
 
-**Status:** Proposed 2026-12-09 (roadmap 56.1). Not accepted: the owner decides in step 56.2. Nothing here is implemented.
+**Status:** Accepted 2026-12-09 (owner, with the proposed answers to both open points; roadmap 56.2). Proposed in roadmap 56.1. Nothing here is implemented.
 **Date:** 2026-12-09
 **Decides:** `docs/product/product-vision.md` E5 (dependencies)
-**Amends (on acceptance):** ADR-077 §1 and §3 (document, versions), the provider contract §3–§5 and §8 (tasks, results, error classes, tests). ADR-076 §5 gains one sentence: a dependency is not a conflict.
+**Amends:** ADR-077 §1 and §3 (document, versions), the provider contract §3–§5 and §8 (tasks, results, error classes, tests). ADR-076 §5 gains one sentence: a dependency is not a conflict.
 **Builds on:** ADR-076 (items), ADR-077 (document), ADR-078 (modes), provider contract
 
 ## Context
@@ -41,7 +41,7 @@
 - **Cross-revision or cross-configuration references:** needs a revision resolution rule and breaks the pinned-revision guarantee (ADR-076 §3).
 - **Notify and subscribe (restart a service when a file changes):** a different feature; decide separately if needed.
 
-## Open points for the owner
+## Decided points
 
-- Whether `blockedBy` should list only direct dependencies (proposed) or the root failure.
-- Whether point 6 (no recheck of satisfied dependencies) is acceptable or apply must observe every dependency.
+- `blockedBy` lists only the direct dependencies that stopped the item; the root failure is found by following the chain.
+- A dependency that was compliant at plan time is not observed again at apply (point 6).
