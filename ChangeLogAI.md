@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-09 — `ci-gate` job as the only required check
+
+- **Changed:** `ci.yml` has a `ci-gate` job that needs `changes`, `docs`, `verify`, `security` and `images` and fails when one failed or was cancelled (skipped passes); `WORKFLOWS.md` says to require only it.
+- **Why:** the rulesets `protect-main` and `protect-release-branches` require push-only jobs (`ha`, release, publish, scan, sign) that never report on a pull request, so pull requests wait forever. Same fix as in machinarchy-agent.
+- **Not done:** the live rulesets still list the old checks. After this merges and `ci-gate` has reported once, the owner replaces the required checks with `ci-gate` alone (a security setting, not changed here).
+- **Checks run:** YAML parse of `ci.yml`. **Not run:** actionlint, and no run on GitHub yet.
+
 ## 2026-12-09 — Item dependencies: `requires`, ordering and skipped results (Phase 56.4)
 
 - **Added:** a configuration item may hold `requires`. The protocol's document check (ADR-084 §2) refuses unknown ids, self-references, duplicates, over-limit lists and cycles on write; tests cover each refusal and that the canonical form keeps the edge. Plan and apply inputs carry `requires` only between the items they include (a conflicting item at plan time, a compliant one at apply time). The plan lists each item's `requires`; the apply shows `skipped` items with class `dependency_failed` and `blockedBy`; the CLI prints "(after …)" in plans and "(blocked by …)" plus a `skipped` count in applies. API: `requires` on plan items and `blockedBy` on apply items; swagger regenerated.
