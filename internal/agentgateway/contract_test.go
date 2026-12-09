@@ -37,6 +37,25 @@ func TestProtocolGoldenFixtures(t *testing.T) {
 			var cmd agentv1.Command
 			return agentv1.Open(controller, agentv1.KindCommand, raw, agentv1.MaxCommandMessageBytes, &cmd)
 		},
+		"catalog.json": func(raw []byte, controller, _ ed25519.PublicKey) error {
+			var catalog agentv1.Catalog
+			return agentv1.Open(controller, agentv1.KindCatalog, raw, agentv1.MaxCommandMessageBytes, &catalog)
+		},
+		"catalog_install_command.json": func(raw []byte, controller, _ ed25519.PublicKey) error {
+			var cmd agentv1.Command
+			if err := agentv1.Open(controller, agentv1.KindCommand, raw, agentv1.MaxCommandMessageBytes, &cmd); err != nil {
+				return err
+			}
+			if cmd.Type != agentv1.CommandCatalogInstall {
+				return errors.New("not a catalog.install command")
+			}
+			return nil
+		},
+		"catalog_result.json": func(raw []byte, _, agent ed25519.PublicKey) error {
+			var result agentv1.Result
+			keyFor := func(string) (ed25519.PublicKey, bool) { return agent, true }
+			return agentv1.OpenFromAgent(agentv1.KindResult, raw, agentv1.MaxResultMessageBytes, keyFor, &result)
+		},
 		"privileged_command.json": func(raw []byte, controller, _ ed25519.PublicKey) error {
 			var cmd agentv1.Command
 			if err := agentv1.Open(controller, agentv1.KindCommand, raw, agentv1.MaxCommandMessageBytes, &cmd); err != nil {

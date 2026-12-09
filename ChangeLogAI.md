@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-09 — Controller signs agent-local convergence catalogs (Phase 71.2a)
+
+- **Implemented:** the controller pins `machinarchy-agent/protocol` v0.1.14, the release with catalogs that carry no fingerprints (ADR-0015 D9). An enforce assignment may set `localConvergence` (API, CLI `--local-convergence`, `--local-interval` default 15m, 5m to 24h, `--local-window` default 1h, at least twice the interval, at most 24h); other modes refuse it. Migration `000027_config_local_convergence` (SQLite and PostgreSQL) adds those columns and the table `config_catalogs`: the last signed catalog per assignment and Host, with its revision, validity and the excluded items.
+- **Implemented:** `SyncConfigCatalogs`, run by the drift checker after each step, signs one `agentv1.Catalog` per matched Host that an agent serves, and signs it again at half its validity or when the assignment changes (the catalog revision grows each time). It issues only where an enforce apply would act: standing approval valid, last editor still able, no whole-assignment pause or Host suppression, protected-environment Hosts only if the approval names them, at most `maxTargets` Hosts. Items that use a secret, items that require one, and items another assignment also manages are left out and listed on the stored catalog.
+- **Not implemented (71.2b, 71.2c):** delivery of `catalog.install`/`catalog.remove`, removal on pause or suspension, storing local results, not-converging-locally state, offline and reconnect tests. No audit event per issued catalog (the assignment's approval and changes are audited). The controller does not yet verify that the agent runs a version with catalog support.
+- **Checks (GOWORK=off):** `go test -race ./...` (SQLite), `make lint`, and `internal/store`, `internal/service`, `internal/controlmanager` on PostgreSQL 15 pass; smoke and HA not run. `TestProtocolGoldenFixtures` now also verifies the three catalog fixtures of the protocol module.
+- **Docs:** `docs/user/commands.md`; swagger regenerated.
+
 ## 2026-12-09 — Maintenance windows and suppression of enforcement (Phase 70.2)
 
 - **Decision (owner, 2026-12-09, recommendation accepted):** windows live on the assignment; a window is a blackout (no enforcing inside it), not an allow-window; suppression covers enforcement only and never hides drift. Deviation from the recommendation: setting a pause needs what editing an assignment needs (`inventory:write` and `runs:execute`), not an owner, because an editor can already switch the assignment to `detect`; every pause is audited with its reason.

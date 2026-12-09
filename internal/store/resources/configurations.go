@@ -14,7 +14,7 @@ import (
 const (
 	configurationColumns    = `id,workspace_id,name,latest_revision,created_at,created_by`
 	revisionColumns         = `workspace_id,configuration_id,number,document,sha256,created_at,created_by`
-	configAssignmentColumns = `id,workspace_id,name,configuration_id,revision,mode,targets,max_targets,confirm_environment,accepted_hosts,resource_version,created_at,updated_at,created_by,updated_by,updated_by_token`
+	configAssignmentColumns = `id,workspace_id,name,configuration_id,revision,mode,targets,max_targets,confirm_environment,accepted_hosts,resource_version,created_at,updated_at,created_by,updated_by,updated_by_token,local_convergence,local_interval_seconds,local_window_seconds`
 )
 
 // inTx runs write in one transaction.
@@ -266,10 +266,11 @@ func (s *Store) CreateConfigAssignment(ctx context.Context, assignment *resource
 			return err
 		}
 		// #nosec G202 -- configAssignmentColumns is a constant.
-		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_assignments(`+configAssignmentColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_assignments(`+configAssignmentColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
 			string(assignment.ID), assignment.WorkspaceID, assignment.Name, string(assignment.ConfigurationID), assignment.Revision,
 			assignment.Mode, targets, assignment.MaxTargets, confirmed, accepted, assignment.ResourceVersion,
-			sqldialect.Time(assignment.CreatedAt), sqldialect.Time(assignment.UpdatedAt), assignment.CreatedBy, assignment.UpdatedBy, assignment.UpdatedByTokenID); err != nil {
+			sqldialect.Time(assignment.CreatedAt), sqldialect.Time(assignment.UpdatedAt), assignment.CreatedBy, assignment.UpdatedBy, assignment.UpdatedByTokenID,
+			assignment.LocalConvergence, assignment.LocalIntervalSeconds, assignment.LocalWindowSeconds); err != nil {
 			if sqldialect.IsUniqueViolation(err) {
 				return resource.ErrAlreadyExists
 			}
@@ -302,9 +303,11 @@ func (s *Store) UpdateConfigAssignment(ctx context.Context, assignment *resource
 		stored.Name, stored.CreatedAt, stored.CreatedBy = current[0].Name, current[0].CreatedAt, current[0].CreatedBy
 		stored.ResourceVersion = expected + 1
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET configuration_id=?,revision=?,mode=?,targets=?,max_targets=?,
-			confirm_environment=?,accepted_hosts=?,resource_version=?,updated_at=?,updated_by=?,updated_by_token=? WHERE workspace_id=? AND id=? AND resource_version=?`),
+			confirm_environment=?,accepted_hosts=?,resource_version=?,updated_at=?,updated_by=?,updated_by_token=?,
+			local_convergence=?,local_interval_seconds=?,local_window_seconds=? WHERE workspace_id=? AND id=? AND resource_version=?`),
 			string(stored.ConfigurationID), stored.Revision, stored.Mode, targets, stored.MaxTargets, confirmed, accepted,
-			stored.ResourceVersion, sqldialect.Time(stored.UpdatedAt), stored.UpdatedBy, stored.UpdatedByTokenID, stored.WorkspaceID, string(stored.ID), expected)
+			stored.ResourceVersion, sqldialect.Time(stored.UpdatedAt), stored.UpdatedBy, stored.UpdatedByTokenID,
+			stored.LocalConvergence, stored.LocalIntervalSeconds, stored.LocalWindowSeconds, stored.WorkspaceID, string(stored.ID), expected)
 		if err != nil {
 			return fmt.Errorf("update config assignment: %w", err)
 		}
@@ -345,7 +348,8 @@ func (s *Store) auditAssignment(ctx context.Context, tx *sql.Tx, action string, 
 	return s.audit(ctx, tx, assignment.WorkspaceID, action, domain.AuditTargetAssignment, string(assignment.ID), map[string]string{
 		"name": assignment.Name, "configuration_id": string(assignment.ConfigurationID),
 		"revision": strconv.FormatUint(assignment.Revision, 10), "mode": assignment.Mode,
-		"max_targets": strconv.Itoa(assignment.MaxTargets), "accepted_hosts": strconv.Itoa(len(assignment.AcceptedHosts))})
+		"max_targets": strconv.Itoa(assignment.MaxTargets), "accepted_hosts": strconv.Itoa(len(assignment.AcceptedHosts)),
+		"local_convergence": strconv.FormatBool(assignment.LocalConvergence)})
 }
 
 func (s *Store) GetConfigAssignment(ctx context.Context, workspaceID int, ref string) (*resource.ConfigAssignment, error) {
@@ -379,7 +383,8 @@ func (s *Store) queryAssignments(ctx context.Context, q rowsQueryer, where strin
 		var item resource.ConfigAssignment
 		var targets, confirmed, accepted, created, updated string
 		if err := rows.Scan(&item.ID, &item.WorkspaceID, &item.Name, &item.ConfigurationID, &item.Revision, &item.Mode, &targets,
-			&item.MaxTargets, &confirmed, &accepted, &item.ResourceVersion, &created, &updated, &item.CreatedBy, &item.UpdatedBy, &item.UpdatedByTokenID); err != nil {
+			&item.MaxTargets, &confirmed, &accepted, &item.ResourceVersion, &created, &updated, &item.CreatedBy, &item.UpdatedBy, &item.UpdatedByTokenID,
+			&item.LocalConvergence, &item.LocalIntervalSeconds, &item.LocalWindowSeconds); err != nil {
 			return nil, fmt.Errorf("read config assignment: %w", err)
 		}
 		if err := decodeJSON(targets, &item.Targets); err != nil {

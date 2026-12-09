@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto"
 	"errors"
 	"fmt"
 	"slices"
@@ -47,6 +48,9 @@ type ManagedResourceService struct {
 	// pauses holds maintenance windows and suppressions (vision F3).
 	pauses        resource.ConfigEnforcementPauseRepository
 	agentBindings AgentBindings
+	// catalogs and catalogSigner issue agent-local convergence catalogs (vision F4).
+	catalogs      resource.ConfigCatalogRepository
+	catalogSigner crypto.Signer
 }
 
 type SecretReferenceReader interface {
@@ -69,6 +73,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.enforcements, _ = hosts.(resource.ConfigEnforcementRepository)
 	service.standing, _ = hosts.(resource.ConfigStandingApprovalRepository)
 	service.pauses, _ = hosts.(resource.ConfigEnforcementPauseRepository)
+	service.catalogs, _ = hosts.(resource.ConfigCatalogRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}

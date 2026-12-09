@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -29,6 +30,8 @@ type assignmentFlags struct {
 	groups                          []string
 	revision                        uint64
 	maxTargets                      int
+	localConvergence                bool
+	localInterval, localWindow      time.Duration
 }
 
 func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
@@ -40,7 +43,27 @@ func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.StringArrayVar(&o.groups, "group", nil, "Which hosts: those of this group (repeatable)")
 	flags.StringVar(&o.mode, "mode", "", "detect (default: only record drift) or enforce (apply drifted items on its own, a few times, with backoff)")
 	flags.IntVar(&o.maxTargets, "max-targets", 0, "Refuse the assignment when it matches more hosts than this, 1 to 200")
+	flags.BoolVar(&o.localConvergence, "local-convergence", false, "Let each agent re-apply a signed catalog of this enforce assignment on its own (--local-convergence=false turns it off)")
+	flags.DurationVar(&o.localInterval, "local-interval", 0, "How often an agent re-applies its catalog, 5m to 24h (default 15m)")
+	flags.DurationVar(&o.localWindow, "local-window", 0, "How long each catalog stays valid, at least twice the interval, at most 24h (default 1h)")
 	registerGroupFlagCompletion(command, f, "group")
+}
+
+// apply copies the local convergence flags that were set into spec.
+func (o *assignmentFlags) applyLocal(command *cobra.Command, spec *api.ConfigAssignmentSpec) {
+	flags := command.Flags()
+	if flags.Changed("local-convergence") {
+		spec.LocalConvergence = o.localConvergence
+		if !o.localConvergence {
+			spec.LocalIntervalSeconds, spec.LocalWindowSeconds = 0, 0
+		}
+	}
+	if flags.Changed("local-interval") {
+		spec.LocalIntervalSeconds = int(o.localInterval / time.Second)
+	}
+	if flags.Changed("local-window") {
+		spec.LocalWindowSeconds = int(o.localWindow / time.Second)
+	}
 }
 
 // check refuses flag values before anything is sent.
@@ -59,6 +82,10 @@ func (o *assignmentFlags) check(command *cobra.Command) error {
 		return clierr.Usagef("--revision must be 1 or more")
 	case flags.Changed("max-targets") && (o.maxTargets < 1 || o.maxTargets > maxRunTargets):
 		return clierr.Usagef("--max-targets must be 1 to %d", maxRunTargets)
+	case flags.Changed("local-interval") && (o.localInterval < 5*time.Minute || o.localInterval > 24*time.Hour):
+		return clierr.Usagef("--local-interval must be 5m to 24h")
+	case flags.Changed("local-window") && (o.localWindow <= 0 || o.localWindow > 24*time.Hour):
+		return clierr.Usagef("--local-window must be at most 24h")
 	}
 
 	return nil
@@ -256,6 +283,9 @@ func showAssignment(command *cobra.Command, client api.Client, configurations ap
 	row("Mode", sanitize.Line(a.Mode))
 	row("Targets", fmt.Sprintf("%s (at most %d hosts)", ruleText(a.Targets), a.MaxTargets))
 	row("Confirmed", valueOrDash(sanitize.Line(strings.Join(a.ConfirmEnvironment, ", "))))
+	if a.LocalConvergence {
+		row("Local", fmt.Sprintf("agents re-apply a signed catalog every %s, valid %s", time.Duration(a.LocalIntervalSeconds)*time.Second, time.Duration(a.LocalWindowSeconds)*time.Second))
+	}
 	if len(accepted) > 0 {
 		row("Accepted", summarize(accepted, 10))
 	}
@@ -379,6 +409,7 @@ func newAssignmentCreateCommand(f *cli.Factory) *cobra.Command {
 				return err
 			}
 			spec := api.ConfigAssignmentSpec{ConfigurationID: configuration.ID, Revision: o.revision, Mode: cmp.Or(o.mode, "detect"), MaxTargets: o.maxTargets}
+			o.applyLocal(command, &spec)
 			if spec.Revision == 0 {
 				spec.Revision = configuration.LatestRevision
 			}
@@ -427,7 +458,7 @@ func newAssignmentUpdateCommand(f *cli.Factory) *cobra.Command {
 		Annotations: map[string]string{cli.AnnotationDryRun: "true"},
 		RunE: func(command *cobra.Command, args []string) error {
 			flags := command.Flags()
-			if !accept && !slices.ContainsFunc([]string{"configuration", "revision", "on", "group", "except", "max-targets"}, flags.Changed) {
+			if !accept && !slices.ContainsFunc([]string{"configuration", "revision", "on", "group", "except", "max-targets", "local-convergence", "local-interval", "local-window"}, flags.Changed) {
 				return clierr.Usagef("say what to change, for example --revision or --on, or --accept")
 			}
 			if err := o.check(command); err != nil {
@@ -459,6 +490,7 @@ func newAssignmentUpdateCommand(f *cli.Factory) *cobra.Command {
 			if flags.Changed("mode") {
 				spec.Mode = o.mode
 			}
+			o.applyLocal(command, &spec)
 			// Replacing secret content needs the owner as much as adding it.
 			secrets, err := secretRevision(ctx, configurations, spec.ConfigurationID, spec.Revision)
 			if err != nil {

@@ -60,6 +60,11 @@ type DriftCheckerDependencies struct {
 	Enforcer interface {
 		EnforceConfigCheck(ctx context.Context, check resource.ConfigReconciliation, interval time.Duration, now time.Time) (*resource.EnforceResult, error)
 	}
+	// Catalogs, when set, issues and re-signs the catalogs of assignments with
+	// local convergence after each step (vision F4).
+	Catalogs interface {
+		SyncConfigCatalogs(ctx context.Context, workspaceID int, now time.Time) error
+	}
 	Registerer prometheus.Registerer
 	Logger     *slog.Logger
 }
@@ -177,7 +182,13 @@ func (c *DriftChecker) step(ctx context.Context, workspaceID int) error {
 			break
 		}
 	}
-	return errors.Join(failed, c.enforce(ctx, workspaceID, now))
+	failed = errors.Join(failed, c.enforce(ctx, workspaceID, now))
+	if c.deps.Catalogs != nil {
+		if err := c.deps.Catalogs.SyncConfigCatalogs(ctx, workspaceID, now); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("sync catalogs: %w", err))
+		}
+	}
+	return failed
 }
 
 // enforce applies what completed checks of enforce assignments found. A check

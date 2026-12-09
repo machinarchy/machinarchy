@@ -63,6 +63,13 @@ type ConfigAssignmentSpec struct {
 	// MaxTargets bounds the rule: a larger match is refused, never truncated.
 	MaxTargets         int      `json:"maxTargets"`
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
+	// LocalConvergence lets the agent of a Host re-apply a signed catalog of
+	// this assignment on its own, between the controller's checks (vision F4,
+	// ADR-080 §2). Enforce mode only. LocalIntervalSeconds is the cadence and
+	// LocalWindowSeconds the validity of each catalog; Validate fills defaults.
+	LocalConvergence     bool `json:"localConvergence,omitempty"`
+	LocalIntervalSeconds int  `json:"localIntervalSeconds,omitempty"`
+	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty"`
 }
 
 // ConfigAssignment is a stored assignment.
@@ -240,5 +247,48 @@ func (s *ConfigAssignmentSpec) Validate() error {
 	case len(s.ConfirmEnvironment) > maxConfirmedNames:
 		return fmt.Errorf("%w: confirmEnvironment holds at most %d names", domain.ErrInvalidInput, maxConfirmedNames)
 	}
+	if err := s.validateLocal(); err != nil {
+		return err
+	}
 	return s.Targets.Validate()
+}
+
+// Defaults and bounds of local convergence (agentv1.Catalog limits).
+const (
+	DefaultLocalInterval = 15 * time.Minute
+	DefaultLocalWindow   = time.Hour
+	MinLocalInterval     = 5 * time.Minute
+	MaxLocalWindow       = 24 * time.Hour
+)
+
+// validateLocal checks the local convergence fields and fills their defaults.
+// A window shorter than two intervals would let a catalog expire before it
+// is re-signed at half its validity and run once.
+func (s *ConfigAssignmentSpec) validateLocal() error {
+	if !s.LocalConvergence {
+		if s.LocalIntervalSeconds != 0 || s.LocalWindowSeconds != 0 {
+			return fmt.Errorf("%w: localIntervalSeconds and localWindowSeconds need localConvergence", domain.ErrInvalidInput)
+		}
+		return nil
+	}
+	if s.Mode != ModeEnforce {
+		return fmt.Errorf("%w: localConvergence needs mode %q", domain.ErrInvalidInput, ModeEnforce)
+	}
+	if s.LocalIntervalSeconds == 0 {
+		s.LocalIntervalSeconds = int(DefaultLocalInterval / time.Second)
+	}
+	if s.LocalWindowSeconds == 0 {
+		s.LocalWindowSeconds = int(DefaultLocalWindow / time.Second)
+		if floor := 2 * s.LocalIntervalSeconds; s.LocalWindowSeconds < floor {
+			s.LocalWindowSeconds = floor
+		}
+	}
+	interval, window := time.Duration(s.LocalIntervalSeconds)*time.Second, time.Duration(s.LocalWindowSeconds)*time.Second
+	switch {
+	case interval < MinLocalInterval || interval > MaxLocalWindow:
+		return fmt.Errorf("%w: localIntervalSeconds is from %d to %d", domain.ErrInvalidInput, int(MinLocalInterval/time.Second), int(MaxLocalWindow/time.Second))
+	case window > MaxLocalWindow || window < 2*interval:
+		return fmt.Errorf("%w: localWindowSeconds is at least twice the interval and at most %d", domain.ErrInvalidInput, int(MaxLocalWindow/time.Second))
+	}
+	return nil
 }

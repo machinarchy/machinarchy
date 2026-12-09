@@ -620,9 +620,19 @@ func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Catalogs of agent-local convergence are signed with the controller's
+	// signing key, as agent commands are.
+	signer, err := r.taskSigner(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("catalog signing key: %w", err)
+	}
+	managed.UseCatalogSigner(signer)
+	if _, err := managed.CatalogSource(); err != nil {
+		return nil, err
+	}
 	slog.Info("drift checks are on", "interval", r.driftInterval)
 	return controlmanager.NewDriftChecker(controlmanager.DriftCheckerDependencies{Due: due, Checker: managed, Enforce: enforce, Enforcer: managed,
-		Registerer: r.metrics, Logger: slog.Default()}, r.driftInterval)
+		Catalogs: managed, Registerer: r.metrics, Logger: slog.Default()}, r.driftInterval)
 }
 
 // NewDispatcher constructs the dispatcher of Operation targets and

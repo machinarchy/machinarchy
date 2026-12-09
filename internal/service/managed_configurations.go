@@ -241,6 +241,9 @@ func (s *ManagedResourceService) checkEnforceMode(spec resource.ConfigAssignment
 	if spec.Mode != resource.ModeEnforce {
 		return nil
 	}
+	if spec.LocalConvergence && s.catalogs == nil {
+		return fmt.Errorf("%w: this server cannot issue catalogs for local convergence", domain.ErrInvalidInput)
+	}
 	if s.enforcements == nil || s.reconciliations == nil || s.standing == nil {
 		return ErrNoEnforcement
 	}
