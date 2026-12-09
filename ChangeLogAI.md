@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-09 — CLI schema goldens for `hosts packages`, `hosts import`, `config show` (Phase 57.1)
+
+- **Added:** `-o json|yaml` schema goldens (names and types, N-01/N-02) for `hosts packages`, `hosts import` and `config show` in `internal/cli/commands/testdata/schema/`, run by `TestOutputSchemas`. `config show` is shape-only because it prints file paths.
+- **Limitations:** other `-o` commands still lack goldens (`hosts agent`, `audit prune`, `run` approve/cancel/exec results, `switch` server list, schedule and host-group writes); not planned further. The parent `go.work` shadows the pinned agent module, so checks ran with `GOWORK=off`.
+- **Checks run:** `go test ./internal/cli/...` and `golangci-lint run ./internal/cli/...` (both with `GOWORK=off`), `go vet`, `make fmt`. **Not run:** full suite, PostgreSQL, e2e.
+
 ## 2026-12-09 — `ci-gate` job as the only required check
 
 - **Changed:** `ci.yml` has a `ci-gate` job that needs `changes`, `docs`, `verify`, `security` and `images` and fails when one failed or was cancelled (skipped passes); `WORKFLOWS.md` says to require only it.

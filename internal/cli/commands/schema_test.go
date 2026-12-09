@@ -3,6 +3,7 @@ package commands_test
 import (
 	"encoding/json"
 	"flag"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
@@ -143,7 +144,42 @@ func schemaCases(t *testing.T) []schemaCase {
 	applyConfig := writeConfig(t, applyServer(t, "", "", "", &submits, applyJSON("complete",
 		planHostJSON("web-01", "failed", `,"errorClass":"timeout"`), planHostJSON("web-02", "applied", "", changedItem, staleItem))).URL, "tok")
 
+	packagesServer := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		routes := map[string]string{
+			"GET /api/v1/environments":              `[{"id":1,"name":"production","description":""}]`,
+			"GET /api/v1/managed/hosts":             `{"items":[` + hostJSON("h1", "web-01", 1, "prof", "Active", "True", "Ready", `{}`) + `]}`,
+			"GET /api/v1/managed/hosts/h1/packages": `{"inventory":{"collectedAt":"2026-11-26T10:00:00Z","manager":"dpkg","truncated":true,"packages":[{"name":"bash","version":"5.2","architecture":"amd64"},{"name":"tzdata","version":"2026a"}]}}`,
+		}
+		body, ok := routes[r.Method+" "+r.URL.Path]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"no route","code":"not_found"}`))
+
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(body))
+	})
+	packagesConfig := writeConfig(t, packagesServer.URL, "tok")
+
+	var batches []batchBody
+	importConfig := writeConfig(t, importServer(t, &batches).URL, "tok")
+	importFile := writeImport(t, "fleet.yaml", importYAMLFile)
+
 	return []schemaCase{
+		{"hosts-packages", api(packagesConfig, "hosts", "packages", "web-01"), true},
+		// The config document carries file paths of the test, so only its shape is promised.
+		{"config-show", func(t *testing.T, format string) string {
+			return runAuth(t, authRun{config: ownerPath}, "config", "show", "-o", format).stdout
+		}, false},
+		{"hosts-import", func(t *testing.T, format string) string {
+			got := execute(t, nil, "", "--config", importConfig, "hosts", "import", importFile, "--yes", "-o", format)
+			if got.code != 0 {
+				t.Fatalf("hosts import -o %s = %+v", format, got)
+			}
+
+			return got.stdout
+		}, true},
 		{"configs", api(configsConfig, "configs"), true},
 		{"configs-show", api(configsConfig, "configs", "show", "motd"), true},
 		{"configs-revisions", api(configsConfig, "configs", "revisions", "motd"), true},

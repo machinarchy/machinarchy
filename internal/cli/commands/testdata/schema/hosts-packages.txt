@@ -1,0 +1,10 @@
+$ object
+$.inventory object
+$.inventory.collectedAt string
+$.inventory.manager string
+$.inventory.packages array
+$.inventory.packages[] object
+$.inventory.packages[].architecture string
+$.inventory.packages[].name string
+$.inventory.packages[].version string
+$.inventory.truncated boolean
