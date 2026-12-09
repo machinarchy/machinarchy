@@ -57,9 +57,12 @@ type Config struct {
 	EncryptionKeyID        string
 	EncryptionPreviousKeys map[string]string
 	LogLevel               string
-	ShutdownTimeout        time.Duration
-	Database               DatabaseConfig
-	BootstrapAdmin         BootstrapAdminConfig
+	// LogLevelPinned reports that MACHINARCHY_LOG_LEVEL was set, so this
+	// process keeps LogLevel whatever the runtime configuration says.
+	LogLevelPinned  bool
+	ShutdownTimeout time.Duration
+	Database        DatabaseConfig
+	BootstrapAdmin  BootstrapAdminConfig
 	// Mail is the optional outgoing mail setup for invitations (ADR-060).
 	Mail MailConfig
 	// AuditAnchor sends audit head hashes outside the database (ADR-063).
@@ -120,6 +123,7 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 		LogLevel:      strings.ToLower(get("MACHINARCHY_LOG_LEVEL", "info")),
 		Database:      loadDatabaseTarget(get),
 	}
+	cfg.LogLevelPinned = get("MACHINARCHY_LOG_LEVEL") != ""
 
 	// Structural Domain Validation
 	if err := cfg.Environment.Validate(); err != nil {

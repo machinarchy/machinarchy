@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-09 — `MACHINARCHY_LOG_LEVEL` overrides the stored log level (Phase 58.1)
+
+- **Fixed:** the variable (or `--log-level`, or the bootstrap file) was replaced by the stored `logging.level` right after start. When set, it now pins the level of that process, also across later configuration publishes. Unset, the stored level applies and hot reload works as before. A `log level` line at start shows level and source.
+- **Upgrade note:** a deployment that already sets the variable (the old `.env.example` set `info`) no longer follows `logging.level`; remove it to change the level at runtime. `.env.example` now leaves it commented out.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go test -race` for `internal/bootconfig`, `bootstrap` and `runtimeconfig`, `go test ./internal/ ./docs/...` and `make smoke` pass. PostgreSQL, `make test-ha` and the full suite not run.
+- **Docs:** `docs/operator/settings.md`, `docs/developer/local-environment.md`.
+
 ## 2026-12-09 — Events trigger early drift checks (Phase 72.1)
 
 - **Implemented:** a `detect` or `enforce` assignment is checked before its interval when it changed, or when a Host it matches had an event (agent enrolment, agent reconnect after an expired lease, changed facts). At most once per 5 minutes after its previous check; events in between collapse into one. Early checks share the 20-per-step budget. Log line `drift check handled` has a `trigger` field.

@@ -168,7 +168,8 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err != nil {
 		return nil, err
 	}
-	snapshots, err := runtimeconfig.NewSnapshotManager(stores.Management, string(processID), role, logLevelApplier{level: processLogLevel})
+	snapshots, err := runtimeconfig.NewSnapshotManager(stores.Management, string(processID), role,
+		logLevelApplier{level: processLogLevel, pinned: cfg.LogLevelPinned})
 	if err != nil {
 		return nil, err
 	}
@@ -200,6 +201,11 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err = configuration.Bootstrap(ctx, defaults); err != nil {
 		return nil, fmt.Errorf("initialize runtime configuration: %w", err)
 	}
+	logLevelSource := "runtime_config"
+	if cfg.LogLevelPinned {
+		logLevelSource = "environment"
+	}
+	slog.Info("log level", "level", strings.ToLower(processLogLevel.Level().String()), "source", logLevelSource)
 	bindings := runtimeProfileBindings{profiles: stores.ResourceProfiles, hosts: stores.ResourceHosts, operations: stores.Operations}
 	cmAuthorizer, err := secrets.NewProfileAuthorizer(bindings, secrets.WorkloadControlManager)
 	if err != nil {
@@ -857,11 +863,19 @@ func parseLogLevel(level string) slog.Level {
 	}
 }
 
-type logLevelApplier struct{ level *slog.LevelVar }
+// logLevelApplier applies logging.level of the runtime configuration. When
+// pinned, the level set at start stays.
+type logLevelApplier struct {
+	level  *slog.LevelVar
+	pinned bool
+}
 
 func (a logLevelApplier) Prepare(_ context.Context, s runtimeconfig.Snapshot) (runtimeconfig.PreparedApply, error) {
 	if a.level == nil {
 		return runtimeconfig.PreparedApply{}, errors.New("logger level adapter is unavailable")
+	}
+	if a.pinned {
+		return runtimeconfig.PreparedApply{Commit: func() error { return nil }, Rollback: func() {}}, nil
 	}
 	next := parseLogLevel(s.Revision.Config.Logging.Level)
 	previous := a.level.Level()
