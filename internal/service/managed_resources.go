@@ -39,7 +39,9 @@ type ManagedResourceService struct {
 	// configurations is nil when the store keeps none; agentBindings is needed
 	// to accept agent Hosts for secret-bearing assignments.
 	configurations resource.ConfigurationRepository
-	agentBindings  AgentBindings
+	// reconciliations holds the history of drift checks (vision F1).
+	reconciliations resource.ConfigReconciliationRepository
+	agentBindings   AgentBindings
 }
 
 type SecretReferenceReader interface {
@@ -58,6 +60,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.groups, _ = hosts.(resource.HostGroupRepository)
 	service.schedules, _ = operations.(resource.ScheduleRepository)
 	service.configurations, _ = hosts.(resource.ConfigurationRepository)
+	service.reconciliations, _ = hosts.(resource.ConfigReconciliationRepository)
 	if len(secretReaders) > 0 {
 		service.secretReader = secretReaders[0]
 	}

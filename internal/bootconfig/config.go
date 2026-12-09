@@ -78,6 +78,9 @@ type Config struct {
 	// PackagesRefreshInterval keeps the package inventory of agent Hosts no
 	// older than this; 0 turns the refresh off.
 	PackagesRefreshInterval time.Duration
+	// DriftCheckInterval is how often config assignments in detect mode are
+	// observed again; 0 turns the checks off.
+	DriftCheckInterval time.Duration
 	// RunApproval says which runs wait for a second owner's approval (ADR-066).
 	RunApproval     domain.RunApprovalPolicy
 	SSHTargetPolicy netpolicy.Policy
@@ -316,6 +319,10 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	}
 
 	if cfg.PackagesRefreshInterval, err = loadPackagesRefreshInterval(get); err != nil {
+		return Config{}, err
+	}
+
+	if cfg.DriftCheckInterval, err = loadDriftCheckInterval(get); err != nil {
 		return Config{}, err
 	}
 

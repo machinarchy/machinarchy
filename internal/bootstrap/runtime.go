@@ -84,6 +84,9 @@ type Runtime struct {
 	factsRefresher *controlmanager.FactsRefresher
 	// packagesRefresher does the same for package inventories; nil when off.
 	packagesRefresher *controlmanager.FactsRefresher
+	// driftInterval is how often detect-mode config assignments are observed
+	// again; zero turns the drift checker off.
+	driftInterval time.Duration
 	// runApproval holds scheduled runs as it holds submitted ones (ADR-073 §6).
 	runApproval domain.RunApprovalPolicy
 	// scheduler fires due schedules; set with the Control Manager.
@@ -266,7 +269,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gRPC failure", stores.Close()))
 	}
 	watchCtx, cancel := context.WithCancel(ctx)
-	runtime := &Runtime{executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
+	runtime := &Runtime{executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, driftInterval: cfg.DriftCheckInterval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, itemSecrets: itemSecretService, agentSecrets: agentSecrets, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
 		metrics: metrics, agentGateway: gateway, agentGRPC: grpcService, agentKeys: agentKeys}
 	if stores.Engine() == store.EngineSQLite {
@@ -542,6 +545,15 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if err := engine.Register(r.scheduler, r.scheduler.Settings()); err != nil {
 		return nil, err
 	}
+	if r.driftInterval > 0 {
+		checker, err := r.newDriftChecker()
+		if err != nil {
+			return nil, fmt.Errorf("construct drift checker: %w", err)
+		}
+		if err := engine.Register(checker, checker.Settings()); err != nil {
+			return nil, err
+		}
+	}
 	for _, refresher := range []*controlmanager.FactsRefresher{r.factsRefresher, r.packagesRefresher} {
 		if refresher == nil {
 			continue
@@ -584,6 +596,27 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 		"programs", r.runApproval.Programs, "ttl", r.runApproval.TTL)
 	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Schedules: schedules, Firer: managed,
 		Registerer: r.metrics, Logger: slog.Default()})
+}
+
+// newDriftChecker plans assignments through the same service, with the same
+// policies, as a plan requested through the API (vision F1).
+func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
+	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
+		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
+	if err != nil {
+		return nil, err
+	}
+	managed.UseEnvironments(r.stores.Environments)
+	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
+	managed.SetRunApprovalPolicy(r.runApproval)
+	managed.UseAgentBindings(r.stores.Agents)
+	due, err := managed.DriftCheckSource()
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("drift checks are on", "interval", r.driftInterval)
+	return controlmanager.NewDriftChecker(controlmanager.DriftCheckerDependencies{Due: due, Checker: managed,
+		Registerer: r.metrics, Logger: slog.Default()}, r.driftInterval)
 }
 
 // NewDispatcher constructs the dispatcher of Operation targets and

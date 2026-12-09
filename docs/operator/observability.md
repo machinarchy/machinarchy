@@ -231,6 +231,43 @@ stale:
   `machinarchy_facts_refresh_targets_total`,
   `machinarchy_facts_refresh_failures_total`.
 
+## Drift checks
+
+Phase F1 of the [product vision](../product/product-vision.md): the Control
+Manager observes the hosts of every [configuration assignment](../user/commands.md)
+in `detect` mode again and again, so drift is found without anyone asking for a
+plan. A check is an ordinary plan: it runs `config.observe` on the matched
+hosts and changes none. It reports through the same plan, so its results are
+read like those of a requested plan. Classifying and showing the drift on the
+host and the assignment is not part of this release.
+
+- `MACHINARCHY_DRIFT_CHECK_INTERVAL` (default `15m`, the interval of decision
+  D6 for about 500 hosts; minimum `1m`; `0` = off) is the time between two
+  checks of one assignment. A value below the minimum stops the process at
+  start.
+- The Control Manager steps once a minute, one key per workspace under its
+  lease, and makes at most 20 checks per step. An assignment is due when its
+  last recorded check is older than the interval, so a restart or a second
+  replica repeats nothing. An assignment whose previous plan is still running
+  is skipped and tried at the next step; it never gets two plans at once.
+- A check that cannot be planned (the rule matches no host or more than
+  `maxTargets`, or the revision is gone) is recorded as `refused` with its
+  reason and is tried again only after the interval, never in a loop. Other
+  failures, such as a database error, are retried at the next step.
+- Every check is a row in `config_reconciliations` (outcome `observing` with
+  the plan ID, or `refused`). The plan, its Operations and its audit event are
+  those of a requested plan, with no creator and the audit source
+  `drift-check`. A plan whose hosts need an owner's acceptance (secret
+  references) observes only the accepted hosts, as a requested plan does.
+- Limitation: the history row is written after the plan, not in the same
+  transaction. A failure between the two leaves a plan without a row; the next
+  step sees it running, skips the assignment, and checks it after it finishes.
+- Cost: every check is a stored, audited plan with one Operation per distinct
+  item set, so 500 hosts at 15 minutes make about 2000 host observations an
+  hour. Measure before lowering the interval.
+- Metrics: `machinarchy_drift_checks_total{outcome}` (`observing`, `refused`,
+  `skipped`) and `machinarchy_drift_check_failures_total`.
+
 ## Host fact history
 
 Besides the latest facts, the controller keeps what changed, for each host:

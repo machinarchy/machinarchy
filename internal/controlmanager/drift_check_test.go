@@ -1,0 +1,243 @@
+package controlmanager
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/prometheus/client_golang/prometheus"
+	dto "github.com/prometheus/client_model/go"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// driftFleet is an in-memory set of assignments with the history that decides
+// which are due, as the store does.
+type driftFleet struct {
+	assignments map[int][]resource.ConfigAssignment // by workspace, in ID order
+	lastCheck   map[resource.ID]time.Time
+	running     map[resource.ID]bool // a plan of it is still running
+	fail        map[resource.ID]error
+	checked     []resource.ID
+	actors      []domain.AuditActor
+	cutoffs     []time.Time
+}
+
+func newDriftFleet() *driftFleet {
+	return &driftFleet{assignments: map[int][]resource.ConfigAssignment{}, lastCheck: map[resource.ID]time.Time{},
+		running: map[resource.ID]bool{}, fail: map[resource.ID]error{}}
+}
+
+func (f *driftFleet) add(workspace, n int) {
+	for range n {
+		id := resource.ID(fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.assignments[workspace])+1+workspace*1000))
+		f.assignments[workspace] = append(f.assignments[workspace], resource.ConfigAssignment{ID: id, WorkspaceID: workspace,
+			ConfigAssignmentSpec: resource.ConfigAssignmentSpec{Mode: resource.ModeDetect}})
+	}
+}
+
+func (f *driftFleet) ListConfigWorkspaces(_ context.Context, after int, limit int) ([]int, error) {
+	var ids []int
+	for workspace := range f.assignments {
+		if workspace > after {
+			ids = append(ids, workspace)
+		}
+	}
+	slices.Sort(ids)
+	return ids[:min(limit, len(ids))], nil
+}
+
+func (f *driftFleet) ListConfigAssignmentsDueForCheck(ctx context.Context, workspace int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	f.cutoffs = append(f.cutoffs, cutoff)
+	var due []resource.ConfigAssignment
+	for _, assignment := range f.assignments[workspace] {
+		if assignment.ID > after && len(due) < limit && !f.lastCheck[assignment.ID].After(cutoff) {
+			due = append(due, assignment)
+		}
+	}
+	return due, nil
+}
+
+func (f *driftFleet) CheckConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error) {
+	actor, _ := domain.AuditActorFrom(ctx)
+	f.actors = append(f.actors, actor)
+	if err := f.fail[assignment.ID]; err != nil {
+		return nil, err
+	}
+	if f.running[assignment.ID] {
+		return nil, nil
+	}
+	f.lastCheck[assignment.ID] = now
+	f.checked = append(f.checked, assignment.ID)
+	return &resource.ConfigReconciliation{AssignmentID: assignment.ID, Outcome: resource.ReconcileObserving, PlanID: "plan"}, nil
+}
+
+func counterValue(t *testing.T, counter prometheus.Metric) float64 {
+	t.Helper()
+	var metric dto.Metric
+	if err := counter.Write(&metric); err != nil {
+		t.Fatal(err)
+	}
+	return metric.GetCounter().GetValue()
+}
+
+func newTestDriftChecker(t *testing.T, f *driftFleet, now *time.Time) *DriftChecker {
+	t.Helper()
+	registry := prometheus.NewRegistry()
+	checker, err := NewDriftChecker(DriftCheckerDependencies{Due: f, Checker: f, Registerer: registry}, 15*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checker.now = func() time.Time { return *now }
+	return checker
+}
+
+func TestNewDriftCheckerRefusesWhatCannotRun(t *testing.T) {
+	f := newDriftFleet()
+	for name, test := range map[string]struct {
+		deps     DriftCheckerDependencies
+		interval time.Duration
+	}{
+		"no due":     {DriftCheckerDependencies{Checker: f}, time.Hour},
+		"no checker": {DriftCheckerDependencies{Due: f}, time.Hour},
+		"too short":  {DriftCheckerDependencies{Due: f, Checker: f}, MinDriftCheckInterval - time.Second},
+		"zero":       {DriftCheckerDependencies{Due: f, Checker: f}, 0},
+		"a negative": {DriftCheckerDependencies{Due: f, Checker: f}, -time.Hour},
+	} {
+		if _, err := NewDriftChecker(test.deps, test.interval); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
+
+func TestDriftCheckerListsWorkspacesWithAssignments(t *testing.T) {
+	f := newDriftFleet()
+	f.add(4, 1)
+	f.add(2, 1)
+	now := time.Now()
+	checker := newTestDriftChecker(t, f, &now)
+	keys, err := checker.List(context.Background(), ResourceKey{}, 10)
+	if err != nil || len(keys) != 2 || keys[0].WorkspaceID != 2 || keys[1].WorkspaceID != 4 || keys[0].Kind != checker.Kind() {
+		t.Fatalf("keys = %+v, %v", keys, err)
+	}
+	if keys, err := checker.List(context.Background(), keys[0], 10); err != nil || len(keys) != 1 || keys[0].WorkspaceID != 4 {
+		t.Fatalf("keys after the first = %+v, %v", keys, err)
+	}
+}
+
+// A check is made once per interval: not again before it, and again after it.
+func TestDriftCheckerChecksOncePerInterval(t *testing.T) {
+	f := newDriftFleet()
+	f.add(1, 3)
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	checker := newTestDriftChecker(t, f, &now)
+	key := ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}
+	reconcile := func() {
+		t.Helper()
+		result, err := checker.Reconcile(context.Background(), key)
+		if err != nil || result.RequeueAfter != driftCadence {
+			t.Fatalf("reconcile = %+v, %v", result, err)
+		}
+	}
+
+	reconcile()
+	if len(f.checked) != 3 {
+		t.Fatalf("first step checked %d assignments", len(f.checked))
+	}
+	if got := f.cutoffs[0]; !got.Equal(now.Add(-15 * time.Minute)) {
+		t.Fatalf("cutoff = %s, want one interval before now", got)
+	}
+	for _, actor := range f.actors {
+		if actor.Source != DriftAuditSource || actor.UserID != 0 {
+			t.Fatalf("a check is audited as %+v", actor)
+		}
+	}
+	now = now.Add(14 * time.Minute)
+	reconcile()
+	if len(f.checked) != 3 {
+		t.Fatalf("checked again inside the interval: %d", len(f.checked))
+	}
+	now = now.Add(2 * time.Minute)
+	reconcile()
+	if len(f.checked) != 6 {
+		t.Fatalf("checked %d after the interval, want 6", len(f.checked))
+	}
+	if got := counterValue(t, checker.checks.WithLabelValues(resource.ReconcileObserving)); got != 6 {
+		t.Fatalf("observing checks counted = %v", got)
+	}
+}
+
+// One step makes at most driftChecksPerStep checks; the rest follow.
+func TestDriftCheckerBoundsAStep(t *testing.T) {
+	f := newDriftFleet()
+	f.add(1, driftChecksPerStep+5)
+	now := time.Now()
+	checker := newTestDriftChecker(t, f, &now)
+	key := ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}
+	if _, err := checker.Reconcile(context.Background(), key); err != nil || len(f.checked) != driftChecksPerStep {
+		t.Fatalf("first step checked %d, %v; want %d", len(f.checked), err, driftChecksPerStep)
+	}
+	if _, err := checker.Reconcile(context.Background(), key); err != nil || len(f.checked) != driftChecksPerStep+5 {
+		t.Fatalf("second step left %d checked, %v; want %d", len(f.checked), err, driftChecksPerStep+5)
+	}
+}
+
+// Assignments whose plan still runs are skipped and do not use the budget of
+// the ones behind them.
+func TestDriftCheckerSkipsRunningPlansWithoutStarvingTheRest(t *testing.T) {
+	f := newDriftFleet()
+	f.add(1, driftChecksPerStep+3)
+	for _, assignment := range f.assignments[1][:driftChecksPerStep] {
+		f.running[assignment.ID] = true
+	}
+	now := time.Now()
+	checker := newTestDriftChecker(t, f, &now)
+	key := ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}
+	if _, err := checker.Reconcile(context.Background(), key); err != nil || len(f.checked) != 3 {
+		t.Fatalf("checked %d behind %d running plans, %v; want 3", len(f.checked), driftChecksPerStep, err)
+	}
+	if got := counterValue(t, checker.checks.WithLabelValues("skipped")); got != driftChecksPerStep {
+		t.Fatalf("skipped = %v", got)
+	}
+}
+
+// A failed check does not stop the others, and the step is retried.
+func TestDriftCheckerFailureStopsNothingElse(t *testing.T) {
+	f := newDriftFleet()
+	f.add(1, 3)
+	boom := errors.New("store down")
+	f.fail[f.assignments[1][1].ID] = boom
+	now := time.Now()
+	checker := newTestDriftChecker(t, f, &now)
+	key := ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}
+	result, err := checker.Reconcile(context.Background(), key)
+	if !errors.Is(err, boom) || result.RequeueAfter != 0 || len(f.checked) != 2 {
+		t.Fatalf("reconcile = %+v, %v; checked %d", result, err, len(f.checked))
+	}
+	if got := counterValue(t, checker.failures); got != 1 {
+		t.Fatalf("failures = %v", got)
+	}
+	delete(f.fail, f.assignments[1][1].ID)
+	if _, err := checker.Reconcile(context.Background(), key); err != nil || len(f.checked) != 3 {
+		t.Fatalf("retry checked %d, %v; want 3", len(f.checked), err)
+	}
+}
+
+func TestDriftCheckerStopsWhenCancelled(t *testing.T) {
+	f := newDriftFleet()
+	f.add(1, 2)
+	now := time.Now()
+	checker := newTestDriftChecker(t, f, &now)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := checker.Reconcile(ctx, ResourceKey{Kind: checker.Kind(), WorkspaceID: 1, ID: driftKeyID}); !errors.Is(err, context.Canceled) || len(f.checked) != 0 {
+		t.Fatalf("cancelled step = %v, checked %d", err, len(f.checked))
+	}
+}
