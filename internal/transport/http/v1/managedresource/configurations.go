@@ -397,3 +397,40 @@ func (h *Handler) GetConfigApply(c echo.Context) error {
 		return h.service.GetConfigApply(ctx, p, id)
 	})
 }
+
+// @Summary Get the drift of a config assignment
+// @Description What the latest periodic drift check found, classified as compliant, drift, error (the check could not observe; tried again at the next check), acknowledged (the assignment changed after the check) or checking, with the class of each matched Host and the recent history of checks. Only statuses and error classes are shown. Needs inventory:read and operations:read.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Assignment ID or name"
+// @Success 200 {object} service.ConfigDriftView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id}/drift [get]
+func (h *Handler) GetConfigAssignmentDrift(c echo.Context) error {
+	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*service.ConfigDriftView, error) {
+		return h.service.GetConfigAssignmentDrift(ctx, p, c.Param("id"))
+	})
+}
+
+// @Summary Get the drift of a managed host
+// @Description What the latest periodic drift checks of the config assignments that match the host found, with the class that needs attention first. Needs inventory:read and operations:read.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Host ID"
+// @Success 200 {object} service.HostDrift
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/hosts/{id}/drift [get]
+func (h *Handler) GetHostDrift(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.HostDrift, error) {
+		return h.service.GetHostDrift(ctx, p, id)
+	})
+}

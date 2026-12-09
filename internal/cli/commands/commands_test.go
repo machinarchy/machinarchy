@@ -372,7 +372,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"envs":           {"add", "remove", "use"},
 		"schedules":      {"create", "delete", "disable", "enable", "show", "update"},
 		"configs":        {"create", "delete", "publish", "revisions", "show"},
-		"assignments":    {"apply", "create", "delete", "plan", "show", "update"},
+		"assignments":    {"apply", "create", "delete", "drift", "plan", "show", "update"},
 		"run":            nil,
 		"config":         {"path", "show"},
 		"tokens":         {"create", "revoke"},
@@ -386,7 +386,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"version":        nil,
 		"login":          nil,
 		"access":         {"add", "remove", "rotate", "show"},
-		"hosts":          {"add", "agent-tokens", "check", "enroll", "groups", "import", "move", "packages", "prepare", "remove", "revoke-agent", "show", "tag", "trust"},
+		"hosts":          {"add", "agent-tokens", "check", "drift", "enroll", "groups", "import", "move", "packages", "prepare", "remove", "revoke-agent", "show", "tag", "trust"},
 	}
 
 	var top []string

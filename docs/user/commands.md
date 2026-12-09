@@ -331,6 +331,8 @@ machinarchy assignments plan web-motd                      # observe the hosts; 
 machinarchy assignments plan --id PLAN-ID                  # read it again
 machinarchy assignments apply PLAN-ID                      # change the hosts as the plan showed
 machinarchy assignments apply PLAN-ID --status             # read the latest apply of the plan
+machinarchy assignments drift web-motd                     # what the periodic drift check found
+machinarchy hosts drift web-01                             # the same, per host
 ```
 
 **Hosts.** `--on`, `--except` and `--group` work as in `run`. The rule is stored, with the active env as part of it, and `--max-targets` (1 to 200) is required: a larger match is refused, never cut short. `create` and `update` show the hosts and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`); if the hosts change meanwhile, nothing is saved. The only mode is `detect`.
@@ -342,6 +344,8 @@ machinarchy assignments apply PLAN-ID --status             # read the latest app
 ### Planning an assignment
 
 `machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`.
+
+`machinarchy assignments drift NAME` and `machinarchy hosts drift NAME` show what the Control Manager's periodic checks found (compliant, drift, error, acknowledged, checking, unknown; see [drift checks](../operator/observability.md#drift-checks)), with the recent checks. They read stored results and ask nothing of the hosts, need `inventory:read` and `operations:read`, and exit 0 whatever the state: read the state, or `-o json`. An unknown class from a newer server is shown as `unknown`.
 
 | Exit code | The plan |
 | ---: | --- |

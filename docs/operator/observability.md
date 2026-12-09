@@ -238,8 +238,27 @@ Manager observes the hosts of every [configuration assignment](../user/commands.
 in `detect` mode again and again, so drift is found without anyone asking for a
 plan. A check is an ordinary plan: it runs `config.observe` on the matched
 hosts and changes none. It reports through the same plan, so its results are
-read like those of a requested plan. Classifying and showing the drift on the
-host and the assignment is not part of this release.
+read like those of a requested plan.
+
+What the latest check found is classified, per assignment and per host, by
+`machinarchy assignments drift NAME` / `GET /api/v1/managed/config-assignments/{id}/drift`
+and `machinarchy hosts drift NAME` / `GET /api/v1/managed/hosts/{id}/drift`
+(`inventory:read` and `operations:read`; statuses, item IDs and error classes
+only, no file content):
+
+| Class | Meaning |
+|---|---|
+| `compliant` | every observed item matches |
+| `drift` | an observed item differs; wins over `error` on the same host |
+| `error` | the check could not observe (refused rule, unreachable or excluded host, failed item). Transient: tried again at the next check, and says nothing about drift |
+| `acknowledged` | the assignment was edited after the check, so the result describes the previous rule; the next check replaces it |
+| `checking` | the check's plan is still running |
+| `unknown` | no check yet, or output retention cleared its results |
+
+A host's class is the one that needs attention first across the assignments
+whose latest check matched it (`drift`, `error`, `checking`, `acknowledged`,
+`compliant`). A host is reported only for assignments whose latest check
+matched it, and at most 200 assignments are read per request.
 
 - `MACHINARCHY_DRIFT_CHECK_INTERVAL` (default `15m`, the interval of decision
   D6 for about 500 hosts; minimum `1m`; `0` = off) is the time between two

@@ -1,0 +1,76 @@
+package api
+
+import (
+	"context"
+	"time"
+)
+
+// ConfigDrift is what the latest periodic drift check of an assignment found.
+// State is compliant, drift, error, acknowledged, checking or unknown. Any
+// other value a server sends counts as unknown.
+type ConfigDrift struct {
+	AssignmentID      string                 `json:"assignmentId" yaml:"assignmentId"`
+	Name              string                 `json:"name" yaml:"name"`
+	State             string                 `json:"state" yaml:"state"`
+	AssignmentVersion uint64                 `json:"assignmentVersion" yaml:"assignmentVersion"`
+	CheckedVersion    uint64                 `json:"checkedVersion,omitempty" yaml:"checkedVersion,omitempty"`
+	CheckedAt         *time.Time             `json:"checkedAt,omitempty" yaml:"checkedAt,omitempty"`
+	PlanID            string                 `json:"planId,omitempty" yaml:"planId,omitempty"`
+	Message           string                 `json:"message,omitempty" yaml:"message,omitempty"`
+	Hosts             []ConfigDriftHost      `json:"hosts" yaml:"hosts"`
+	History           []ConfigReconciliation `json:"history" yaml:"history"`
+}
+
+// ConfigDriftHost is the class of one Host in the latest check.
+type ConfigDriftHost struct {
+	HostID       string   `json:"hostId" yaml:"hostId"`
+	Name         string   `json:"name" yaml:"name"`
+	State        string   `json:"state" yaml:"state"`
+	ErrorClass   string   `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
+	DriftedItems []string `json:"driftedItems,omitempty" yaml:"driftedItems,omitempty"`
+}
+
+// ConfigReconciliation is one drift check; Outcome is observing or refused.
+type ConfigReconciliation struct {
+	ID                string    `json:"id" yaml:"id"`
+	AssignmentVersion uint64    `json:"assignmentVersion" yaml:"assignmentVersion"`
+	PlanID            string    `json:"planId,omitempty" yaml:"planId,omitempty"`
+	StartedAt         time.Time `json:"startedAt" yaml:"startedAt"`
+	Outcome           string    `json:"outcome" yaml:"outcome"`
+	Message           string    `json:"message,omitempty" yaml:"message,omitempty"`
+}
+
+// HostDrift is what the drift checks found on one Host.
+type HostDrift struct {
+	HostID      string           `json:"hostId" yaml:"hostId"`
+	State       string           `json:"state" yaml:"state"`
+	Assignments []HostDriftEntry `json:"assignments" yaml:"assignments"`
+}
+
+// HostDriftEntry is the latest check of one assignment on a Host.
+type HostDriftEntry struct {
+	AssignmentID   string     `json:"assignmentId" yaml:"assignmentId"`
+	AssignmentName string     `json:"assignmentName" yaml:"assignmentName"`
+	State          string     `json:"state" yaml:"state"`
+	CheckedAt      *time.Time `json:"checkedAt,omitempty" yaml:"checkedAt,omitempty"`
+	ErrorClass     string     `json:"errorClass,omitempty" yaml:"errorClass,omitempty"`
+	DriftedItems   []string   `json:"driftedItems,omitempty" yaml:"driftedItems,omitempty"`
+}
+
+// GetConfigAssignmentDrift reads the latest drift check of an assignment.
+func (c *HTTPClient) GetConfigAssignmentDrift(ctx context.Context, assignment string) (*ConfigDrift, error) {
+	var drift ConfigDrift
+	if err := c.get(ctx, managedPath("config-assignments", assignment, "drift"), &drift); err != nil {
+		return nil, err
+	}
+	return &drift, nil
+}
+
+// GetHostDrift reads what the drift checks found on a Host.
+func (c *HTTPClient) GetHostDrift(ctx context.Context, host string) (*HostDrift, error) {
+	var drift HostDrift
+	if err := c.get(ctx, managedPath("hosts", host, "drift"), &drift); err != nil {
+		return nil, err
+	}
+	return &drift, nil
+}

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -15,7 +16,7 @@ import (
 // reconciliation history of the assignment.
 
 // ErrNoDriftChecks: this server stores no reconciliation history.
-var ErrNoDriftChecks = errors.New("this server stores no reconciliation history")
+var ErrNoDriftChecks = fmt.Errorf("%w: this server stores no reconciliation history", domain.ErrInvalidInput)
 
 // DriftCheckAssignments lists the assignments whose check is due, with the
 // workspaces that have any.
