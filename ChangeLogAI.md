@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — Agent gateway store calls have a deadline (Phase 59.4)
+
+- **Fixed:** the store calls of agent registration, lease renewal and signature-key lookup, and delivery provisioning, are bounded by the gateway's connect timeout (default 5s) and end when the request is cancelled; before, a hung database held them forever. Register and renew answer a retryable `unavailable`; a message whose key cannot be looked up is refused as before.
+- **Known limitation:** the live-lease check for results and command streams still uses the caller's context only.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go test -race` for `internal/agentgateway`, `internal/transport/grpc` and `internal/bootstrap`, `go test` for `internal`, `docs` and `test/e2e`, and `make smoke` pass. PostgreSQL, `make test-ha` and the full suite not run.
+
 ## 2026-12-10 — `__Host-` session cookie that expires with the session (Phase 59.3)
 
 - **Changed (security):** in production the session cookie is `__Host-auth_token`, so a sibling subdomain cannot plant it; `auth_token` is ignored there. Development keeps `auth_token`.

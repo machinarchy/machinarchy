@@ -197,7 +197,7 @@ func randomID(prefix string) (string, error) {
 
 // handleRegister returns nil data to send no answer, and ErrNotAuthorized
 // when the client certificate is refused (before the token is looked at).
-func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert) ([]byte, error) {
+func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCert) ([]byte, error) {
 	request, err := agentv1.OpenRegisterRequest(data)
 	if err != nil {
 		g.metrics.registrations.WithLabelValues("invalid").Inc()
@@ -219,18 +219,20 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert
 	if err == nil {
 		var id string
 		if id, err = randomID("agent-"); err == nil {
+			storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
+			defer cancel()
 			var agent resource.Agent
-			agent, err = g.store.RegisterAgent(context.Background(), resource.Agent{ID: id, Hostname: request.Hostname,
+			agent, err = g.store.RegisterAgent(storeCtx, resource.Agent{ID: id, Hostname: request.Hostname,
 				AgentVersion: request.AgentVersion, OS: request.OS, Architecture: request.Architecture,
 				Capabilities: request.Capabilities, PublicKey: ed25519.PublicKey(request.AgentPublicKey),
 				LeaseID: lease.LeaseID, LeaseExpiresAt: lease.ExpiresAt, RegisteredAt: now, LastSeenAt: now,
 				ClientCert: cert.Presented}, request.RequestID, enrollment)
 			if err == nil && agent.ID != id {
 				// A known key re-enrolled: record the lease it is about to get.
-				err = g.store.RenewAgentLease(context.Background(), agent.ID, lease.LeaseID, lease.ExpiresAt, now, cert.Presented)
+				err = g.store.RenewAgentLease(storeCtx, agent.ID, lease.LeaseID, lease.ExpiresAt, now, cert.Presented)
 			}
 			if err == nil {
-				err = g.provision(agent.ID)
+				err = g.provision(ctx, agent.ID)
 				response.AgentID, response.HostID = agent.ID, agent.ID
 			}
 		}
@@ -264,26 +266,35 @@ func (g *Gateway) handleRegister(_ context.Context, data []byte, cert ClientCert
 }
 
 // provision prepares delivery for the agent (M-6).
-func (g *Gateway) provision(agentID string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), g.cfg.ConnectTimeout)
+func (g *Gateway) provision(ctx context.Context, agentID string) error {
+	ctx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
 	defer cancel()
 	return g.cfg.Delivery.Provision(ctx, agentID)
 }
 
-// keyFor returns a live agent's public key for signature checks.
-func (g *Gateway) keyFor(agentID string) (ed25519.PublicKey, bool) {
-	agent, err := g.store.GetAgent(context.Background(), agentID)
-	if err != nil || agent.RevokedAt != nil {
-		return nil, false
+// keyFor returns the lookup of a live agent's public key for signature
+// checks, bounded by ctx and ConnectTimeout.
+func (g *Gateway) keyFor(ctx context.Context) func(agentID string) (ed25519.PublicKey, bool) {
+	return func(agentID string) (ed25519.PublicKey, bool) {
+		agent, err := g.lookupAgent(ctx, agentID)
+		if err != nil || agent.RevokedAt != nil {
+			return nil, false
+		}
+		return agent.PublicKey, true
 	}
-	return agent.PublicKey, true
 }
 
-func (g *Gateway) handleRenew(_ context.Context, data []byte, cert ClientCert) ([]byte, error) {
+func (g *Gateway) lookupAgent(ctx context.Context, agentID string) (*resource.Agent, error) {
+	ctx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
+	defer cancel()
+	return g.store.GetAgent(ctx, agentID)
+}
+
+func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert) ([]byte, error) {
 	var request agentv1.RenewRequest
 	var agentKey ed25519.PublicKey
 	keyFor := func(agentID string) (ed25519.PublicKey, bool) {
-		key, ok := g.keyForRenewal(agentID)
+		key, ok := g.keyForRenewal(ctx, agentID)
 		agentKey = key
 		return key, ok
 	}
@@ -301,7 +312,9 @@ func (g *Gateway) handleRenew(_ context.Context, data []byte, cert ClientCert) (
 	now := time.Now().UTC()
 	lease, err := g.newLease(now)
 	if err == nil {
-		err = g.store.RenewAgentLease(context.Background(), request.AgentID, lease.LeaseID, lease.ExpiresAt, now, cert.Presented)
+		storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
+		defer cancel()
+		err = g.store.RenewAgentLease(storeCtx, request.AgentID, lease.LeaseID, lease.ExpiresAt, now, cert.Presented)
 	}
 	switch {
 	case err == nil:
@@ -323,8 +336,8 @@ func (g *Gateway) handleRenew(_ context.Context, data []byte, cert ClientCert) (
 
 // keyForRenewal also accepts revoked agents, so they learn they are revoked
 // from a signed answer rather than a timeout.
-func (g *Gateway) keyForRenewal(agentID string) (ed25519.PublicKey, bool) {
-	agent, err := g.store.GetAgent(context.Background(), agentID)
+func (g *Gateway) keyForRenewal(ctx context.Context, agentID string) (ed25519.PublicKey, bool) {
+	agent, err := g.lookupAgent(ctx, agentID)
 	if err != nil {
 		return nil, false
 	}

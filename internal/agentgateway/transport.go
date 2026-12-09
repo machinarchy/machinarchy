@@ -50,7 +50,7 @@ func (g *Gateway) liveAgent(ctx context.Context, agentID string) (*resource.Agen
 // result is processed; false yields ErrRateLimited.
 func (g *Gateway) ReceiveResult(ctx context.Context, data []byte, cert ClientCert, allow func(agentID string) bool) error {
 	var result agentv1.Result
-	if err := agentv1.OpenFromAgent(agentv1.KindResult, data, agentv1.MaxResultMessageBytes, g.keyFor, &result); err != nil {
+	if err := agentv1.OpenFromAgent(agentv1.KindResult, data, agentv1.MaxResultMessageBytes, g.keyFor(ctx), &result); err != nil {
 		g.metrics.results.WithLabelValues("invalid").Inc()
 		return ErrNotAuthorized
 	}
@@ -76,7 +76,7 @@ func (g *Gateway) ReceiveResult(ctx context.Context, data []byte, cert ClientCer
 // the stream is bound to.
 func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert ClientCert) (string, error) {
 	var request agentv1.RenewRequest
-	if err := agentv1.OpenFromAgent(agentv1.KindRenewRequest, data, agentv1.MaxControlMessageBytes, g.keyFor, &request); err != nil {
+	if err := agentv1.OpenFromAgent(agentv1.KindRenewRequest, data, agentv1.MaxControlMessageBytes, g.keyFor(ctx), &request); err != nil {
 		return "", ErrNotAuthorized
 	}
 	now := time.Now()
@@ -90,7 +90,7 @@ func (g *Gateway) AuthenticateStream(ctx context.Context, data []byte, cert Clie
 	if err := g.checkClientCert("commands", cert, agent.PublicKey); err != nil {
 		return "", err
 	}
-	if err := g.provision(agent.ID); err != nil {
+	if err := g.provision(ctx, agent.ID); err != nil {
 		return "", ErrUnavailable
 	}
 	return agent.ID, nil
