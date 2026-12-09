@@ -552,6 +552,13 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if err := engine.Register(r.scheduler, r.scheduler.Settings()); err != nil {
 		return nil, err
 	}
+	rollouts, err := r.newRolloutController()
+	if err != nil {
+		return nil, fmt.Errorf("construct rollout controller: %w", err)
+	}
+	if err := engine.Register(rollouts, rollouts.Settings()); err != nil {
+		return nil, err
+	}
 	if r.driftInterval > 0 {
 		checker, err := r.newDriftChecker()
 		if err != nil {
@@ -603,6 +610,28 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 		"programs", r.runApproval.Programs, "ttl", r.runApproval.TTL)
 	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Schedules: schedules, Firer: managed,
 		Registerer: r.metrics, Logger: componentLogger("scheduler")})
+}
+
+// newRolloutController releases rollout batches through the same service, with
+// the same policies, as an apply requested through the API (ADR-085).
+func (r *Runtime) newRolloutController() (*controlmanager.RolloutController, error) {
+	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
+		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
+	if err != nil {
+		return nil, err
+	}
+	managed.UseEnvironments(r.stores.Environments)
+	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
+	managed.SetRunApprovalPolicy(r.runApproval)
+	managed.UseAgentBindings(r.stores.Agents)
+	// A batch runs as whoever started or last resumed the rollout, rebuilt from storage.
+	managed.UseScheduleIdentities(r.stores.Access)
+	rollouts, err := managed.RolloutSource()
+	if err != nil {
+		return nil, err
+	}
+	return controlmanager.NewRolloutController(controlmanager.RolloutControllerDependencies{Rollouts: rollouts, Stepper: managed,
+		Logger: componentLogger("rollout-controller")})
 }
 
 // newDriftChecker plans assignments through the same service, with the same

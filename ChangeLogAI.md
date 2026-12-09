@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-10 — Rollouts release one batch at a time and pause on failures (Phase 73.4)
+
+- **Added:** a `config_rollout` controller (ADR-085 §2–§5). It records each released Host's result, releases the next batch only when the previous one's Operations have ended, and pauses when failures reach the threshold. A Host that no longer matches the rule, changed, or gained a conflicting item is sent nothing and counts as failed. State and Operations are written in one version-checked transaction, so a restart or second replica cannot release a batch twice.
+- **Fails closed:** the rollout is aborted when its assignment changed, after 24 hours, or when nobody approved it in time; it pauses when its actor or approver lost the permission, the policy newly requires approval, a Host is in an unconfirmed protected environment, or the rule matches more than `maxTargets`.
+- **Audit:** `config_assignment.rollout_batch_released`, `rollout_paused`, `rollout_aborted`, `rollout_completed`, by `rollout-controller`.
+- **Not implemented:** there is no API or CLI, so nothing can start, approve, resume or abort a rollout yet (73.5); reading the apply of a rolled-out plan still shows only its latest batch.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make test-postgres POSTGRES_IMAGE=postgres:15-alpine`, the rollout and apply service tests on PostgreSQL 15, `make vuln` and `make smoke` pass. `make test-ha` not run.
+
+
 ## 2026-12-10 — Rollout state is stored (Phase 73.3)
 
 - **Added:** a rollout type with its validation (ADR-085): batch size, failure threshold (default 1), batches fixed at creation in plan order, per-Host planned items and fingerprints, per-batch status. Migration 000031 adds `config_rollouts` and `config_rollout_hosts` (both engines, additive). Creating a rollout is audited as `config_assignment.rollout_created`.

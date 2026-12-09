@@ -1,0 +1,313 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// Advancing a rollout (ADR-085 §2–§5). Each step records the results of
+// released Hosts and then does at most one thing: abort, complete, pause or
+// release the next batch. It writes once, against the version it read, so a
+// restart or a second replica cannot release a batch twice. Whatever cannot be
+// verified before a release stops it.
+
+// rolloutSource is the actor of the audit events of automatic steps.
+const rolloutSource = "rollout-controller"
+
+// Error classes of a rollout Host that has no target result of its own.
+const (
+	rolloutOperationMissing = "operation_missing"
+	rolloutNotMatched       = "not_matched"
+	rolloutConflict         = "item_conflict"
+	rolloutHostChanged      = "host_changed"
+)
+
+// RolloutSource finds the rollouts to advance.
+type RolloutSource interface {
+	ListActiveConfigRolloutKeys(ctx context.Context, after resource.ConfigRolloutKey, limit int) ([]resource.ConfigRolloutKey, error)
+}
+
+// RolloutSource finds the rollouts this service can advance.
+func (s *ManagedResourceService) RolloutSource() (RolloutSource, error) {
+	if s.rollouts == nil || s.configurations == nil || s.identities == nil {
+		return nil, errors.New("this service cannot advance config rollouts")
+	}
+	return s.rollouts, nil
+}
+
+// StepConfigRollout advances one rollout as far as it can go now and returns it
+// as stored, with changed true if this call wrote it. It returns nil for a
+// rollout that is gone or that someone else wrote first.
+func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ConfigRollout, bool, error) {
+	if _, err := s.RolloutSource(); err != nil {
+		return nil, false, err
+	}
+	rollout, err := s.rollouts.GetConfigRollout(ctx, workspaceID, id)
+	if errors.Is(err, resource.ErrConfigRolloutNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	changed, finished, err := s.recordRolloutResults(ctx, rollout)
+	if err != nil {
+		return nil, false, err
+	}
+	var operations []*resource.Operation
+	var assignmentVersion uint64
+	if !rollout.State.Final() {
+		assignment, err := s.configurations.GetConfigAssignment(ctx, workspaceID, string(rollout.AssignmentID))
+		if errors.Is(err, resource.ErrConfigAssignmentNotFound) {
+			return nil, false, nil // its rollouts went with it
+		}
+		if err != nil {
+			return nil, false, err
+		}
+		plan, err := s.configurations.GetConfigPlan(ctx, workspaceID, rollout.PlanID)
+		if err != nil {
+			return nil, false, err
+		}
+		last := rollout.Hosts[len(rollout.Hosts)-1].Batch
+		to := func(state resource.ConfigRolloutState, reason string) {
+			rollout.State, rollout.Reason, changed = state, reason, true
+		}
+		switch {
+		case assignment.ResourceVersion != plan.AssignmentVersion:
+			to(resource.RolloutAborted, "the assignment changed since the plan")
+		case rollout.ReleasedBatch == last && finished:
+			to(resource.RolloutCompleted, "")
+		case !now.Before(rollout.ExpiresAt):
+			to(resource.RolloutAborted, "the rollout is older than its lifetime; plan again")
+		case rollout.State == resource.RolloutPendingApproval:
+			if rollout.Approval == nil || !now.Before(rollout.Approval.ExpiresAt) {
+				to(resource.RolloutAborted, "nobody approved the rollout in time")
+			}
+		case rollout.State != resource.RolloutRunning || rollout.ReleasedBatch == last:
+		case rollout.Failures >= rollout.FailureThreshold:
+			to(resource.RolloutPaused, thresholdReason(rollout))
+		case finished:
+			var reason string
+			operations, reason, err = s.releaseBatch(ctx, rollout, assignment, plan, now)
+			if err != nil {
+				return nil, false, err
+			}
+			changed = true
+			switch {
+			case reason != "":
+				to(resource.RolloutPaused, reason)
+			case rollout.Failures >= rollout.FailureThreshold && rollout.ReleasedBatch < last:
+				// Hosts refused at release reached the threshold.
+				to(resource.RolloutPaused, thresholdReason(rollout))
+			}
+		}
+		assignmentVersion = plan.AssignmentVersion
+	}
+	if !changed {
+		return rollout, false, nil
+	}
+	rollout.UpdatedAt = now.UTC()
+	err = s.rollouts.CommitConfigRollout(domain.WithAuditActor(ctx, domain.AuditActor{Source: rolloutSource}), rollout, assignmentVersion, operations)
+	if errors.Is(err, resource.ErrConflict) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return rollout, true, nil
+}
+
+func thresholdReason(rollout *resource.ConfigRollout) string {
+	return fmt.Sprintf("%d Host(s) failed, reaching the failure threshold of %d", rollout.Failures, rollout.FailureThreshold)
+}
+
+// recordRolloutResults takes over the final target states of the released
+// Operations. finished is true when every one of them has ended and every
+// released Host has its result.
+func (s *ManagedResourceService) recordRolloutResults(ctx context.Context, rollout *resource.ConfigRollout) (changed, finished bool, err error) {
+	finished = true
+	operations := map[resource.ID]*resource.Operation{}
+	for i := range rollout.Hosts {
+		host := rollout.Hosts[i]
+		// Operations of earlier batches ended before the next was released.
+		if host.OperationID == "" || (host.State != resource.RolloutHostReleased && host.Batch != rollout.ReleasedBatch) {
+			continue
+		}
+		op, read := operations[host.OperationID]
+		if !read {
+			op, err = s.operations.GetOperation(ctx, rollout.WorkspaceID, host.OperationID)
+			if err != nil && !errors.Is(err, resource.ErrOperationNotFound) {
+				return false, false, err
+			}
+			operations[host.OperationID] = op
+		}
+		if op != nil && !op.IsTerminal() {
+			finished = false
+		}
+		if host.State != resource.RolloutHostReleased {
+			continue
+		}
+		if op == nil {
+			rollout.Fail(i, rolloutOperationMissing)
+			changed = true
+			continue
+		}
+		j := slices.IndexFunc(op.Status.Targets, func(t resource.OperationTarget) bool { return t.Spec.HostID == host.Target.HostID })
+		switch {
+		case j >= 0 && op.Status.Targets[j].State == resource.TargetSucceeded:
+			rollout.Hosts[i].State = resource.RolloutHostSucceeded
+		case j >= 0 && resource.TargetProgress(op.Status.Targets[j].State) == 2:
+			class := string(op.Status.Targets[j].State)
+			if result := op.Status.Targets[j].Result; result != nil && result.ErrorClass != "" {
+				class = result.ErrorClass
+			}
+			rollout.Fail(i, class)
+		case op.IsTerminal():
+			// An Operation that ended without an answer for the Host.
+			rollout.Fail(i, string(op.Status.State))
+		default:
+			finished = false
+			continue
+		}
+		changed = true
+	}
+	return changed, finished, nil
+}
+
+// releaseBatch builds the Operations of the next batch and marks its Hosts. A
+// reason instead says why the rollout must pause; rollout is then unchanged. A
+// Host that is no longer as planned is sent nothing and counts as failed.
+func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
+	plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, string, error) {
+	principal, reason, err := s.storedPrincipal(ctx, rollout.Actor.UserID, rollout.Actor.APITokenID, rollout.WorkspaceID, now)
+	if err != nil {
+		return nil, "", err
+	}
+	if reason != "" {
+		return nil, "whoever started or last resumed the rollout can no longer run it: " + reason, nil
+	}
+	if reason, err := s.rolloutApprovalReason(ctx, rollout); err != nil || reason != "" {
+		return nil, reason, err
+	}
+	parsed, err := s.parsedRevision(ctx, rollout.WorkspaceID, assignment)
+	if err != nil {
+		return nil, "", err
+	}
+	if parsed.SHA256 != plan.DocumentSHA256 {
+		return nil, "the revision is not the planned one", nil
+	}
+	set, err := s.resolveTargets(ctx, rollout.WorkspaceID, assignment.Targets)
+	if errors.Is(err, resource.ErrHostGroupNotFound) {
+		return nil, "a group of the assignment's target rule is gone", nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	if len(set.Matched) > assignment.MaxTargets {
+		return nil, fmt.Sprintf("the rule matches %d hosts, more than maxTargets %d", len(set.Matched), assignment.MaxTargets), nil
+	}
+	batch := rollout.ReleasedBatch + 1
+	var ids []resource.ID
+	for _, host := range rollout.Hosts {
+		if host.Batch == batch {
+			ids = append(ids, host.Target.HostID)
+		}
+	}
+	conflicts, err := s.planConflicts(ctx, assignment, parsed, ids)
+	if err != nil {
+		return nil, "", err
+	}
+	ctx = domain.WithConfirmedEnvironments(ctx, rollout.ConfirmedEnvironments)
+	var targets []resource.OperationTargetSpec
+	changes := map[resource.ID][]plannedChange{}
+	refused := map[int]string{}
+	for i, host := range rollout.Hosts {
+		if host.Batch != batch {
+			continue
+		}
+		id := host.Target.HostID
+		if !slices.ContainsFunc(set.Matched, func(h resource.Host) bool { return h.Metadata.ID == id }) {
+			refused[i] = rolloutNotMatched
+			continue
+		}
+		if slices.ContainsFunc(conflicts[id], func(c resource.ConfigPlanConflict) bool {
+			return slices.ContainsFunc(host.Items, func(item resource.ConfigRolloutItem) bool { return item.ID == c.ItemID })
+		}) {
+			refused[i] = rolloutConflict
+			continue
+		}
+		current, err := s.operationTargets(ctx, rollout.WorkspaceID, []resource.ID{id}, resource.ConnectorAgent, resource.ConnectorSSH)
+		var protected *domain.ProtectedEnvironmentError
+		switch {
+		case errors.As(err, &protected):
+			return nil, "a Host is in a protected environment the rollout does not confirm", nil
+		case errors.Is(err, resource.ErrHostNotFound), errors.Is(err, resource.ErrAccessProfileNotFound),
+			errors.Is(err, resource.ErrInvalidResource), errors.Is(err, domain.ErrInvalidInput):
+			refused[i] = rolloutHostChanged
+			continue
+		case err != nil:
+			return nil, "", err
+		}
+		then := host.Target
+		if current[0].HostGeneration != then.HostGeneration || current[0].AccessProfileID != then.AccessProfileID ||
+			current[0].AccessProfileRevision != then.AccessProfileRevision {
+			refused[i] = rolloutHostChanged
+			continue
+		}
+		targets = append(targets, current[0])
+		for _, item := range host.Items {
+			changes[id] = append(changes[id], plannedChange{itemID: item.ID, fingerprint: item.Fingerprint})
+		}
+	}
+	var operations []*resource.Operation
+	if len(targets) > 0 {
+		// The rollout's approval, or the policy asking for none, covers each batch.
+		if operations, err = s.newApplyOperations(ctx, principal, plan, parsed, targets, changes, true); err != nil {
+			return nil, "", err
+		}
+	}
+	for _, op := range operations {
+		op.OwnerKind, op.OwnerID = resource.RolloutOwnerKind, rollout.ID
+		for _, target := range op.Spec.Targets {
+			i := slices.IndexFunc(rollout.Hosts, func(h resource.ConfigRolloutHost) bool { return h.Target.HostID == target.HostID })
+			rollout.Hosts[i].State, rollout.Hosts[i].OperationID = resource.RolloutHostReleased, op.ID
+		}
+	}
+	for i := range rollout.Hosts {
+		if class := refused[i]; class != "" {
+			rollout.Fail(i, class)
+		}
+	}
+	rollout.ReleasedBatch = batch
+	return operations, "", nil
+}
+
+// rolloutApprovalReason says why the rollout's approval, or the lack of one, no
+// longer allows a release (ADR-085 §5).
+func (s *ManagedResourceService) rolloutApprovalReason(ctx context.Context, rollout *resource.ConfigRollout) (string, error) {
+	approval := rollout.Approval
+	if approval == nil {
+		if (resource.TaskSpec{Name: agentv1.TaskConfigApply}).NeedsApproval(s.approval, len(rollout.Hosts)) {
+			return "the policy now requires approval and the rollout has none", nil
+		}
+		return "", nil
+	}
+	if approval.Decision != resource.ApprovalApproved {
+		return "the rollout is not approved", nil
+	}
+	role, err := s.identities.GetWorkspaceRole(ctx, approval.DecidedByUserID, rollout.WorkspaceID)
+	if errors.Is(err, domain.ErrMembershipNotFound) || err == nil && !role.Allows(domain.PermissionRunsApprove) {
+		return "whoever approved the rollout can no longer approve", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read the approver's membership: %w", err)
+	}
+	return "", nil
+}

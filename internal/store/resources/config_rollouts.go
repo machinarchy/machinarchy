@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strconv"
 
@@ -136,4 +137,147 @@ func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resour
 		return nil, resource.ErrConfigRolloutNotFound
 	}
 	return rollout, nil
+}
+
+func (s *Store) ListActiveConfigRolloutKeys(ctx context.Context, after resource.ConfigRolloutKey, limit int) ([]resource.ConfigRolloutKey, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.workspace_id,r.id FROM config_rollouts r
+		WHERE (r.workspace_id>? OR (r.workspace_id=? AND r.id>?))
+		AND (r.state NOT IN (?,?) OR EXISTS(SELECT 1 FROM config_rollout_hosts h WHERE h.rollout_id=r.id AND h.state=?))
+		ORDER BY r.workspace_id,r.id LIMIT ?`), after.WorkspaceID, after.WorkspaceID, string(after.ID),
+		string(resource.RolloutCompleted), string(resource.RolloutAborted), string(resource.RolloutHostReleased), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list active config rollouts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var keys []resource.ConfigRolloutKey
+	for rows.Next() {
+		var key resource.ConfigRolloutKey
+		if err := rows.Scan(&key.WorkspaceID, &key.ID); err != nil {
+			return nil, fmt.Errorf("read active config rollout: %w", err)
+		}
+		keys = append(keys, key)
+	}
+	return keys, rows.Err()
+}
+
+func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.ConfigRollout, assignmentVersion uint64, operations []*resource.Operation) error {
+	if err := rollout.Validate(); err != nil {
+		return err
+	}
+	// Sealed before the transaction: SQLite has one writer.
+	sealed := make([]sealedOperation, len(operations))
+	for i, operation := range operations {
+		if operation == nil || operation.WorkspaceID != rollout.WorkspaceID ||
+			operation.OwnerKind != resource.RolloutOwnerKind || operation.OwnerID != rollout.ID {
+			return fmt.Errorf("%w: a rollout's Operations are its own", resource.ErrInvalidResource)
+		}
+		var err error
+		if sealed[i], err = s.sealOperation(ctx, operation); err != nil {
+			return err
+		}
+	}
+	approval, err := encodeJSON(rollout.Approval)
+	if err != nil {
+		return err
+	}
+	environments, err := encodeJSON(rollout.ConfirmedEnvironments)
+	if err != nil {
+		return err
+	}
+	err = s.inTx(ctx, "config rollout step", func(tx *sql.Tx) error {
+		var state resource.ConfigRolloutState
+		var released int
+		err := tx.QueryRowContext(ctx, s.bind(`SELECT state,released_batch FROM config_rollouts WHERE workspace_id=? AND id=? AND version=?`),
+			rollout.WorkspaceID, string(rollout.ID), rollout.Version).Scan(&state, &released)
+		if errors.Is(err, sql.ErrNoRows) {
+			return resource.ErrConflict
+		}
+		if err != nil {
+			return fmt.Errorf("read config rollout: %w", err)
+		}
+		release := rollout.ReleasedBatch != released
+		switch {
+		case release && (rollout.ReleasedBatch != released+1 || state != resource.RolloutRunning):
+			return resource.ErrConflict
+		case !release && len(operations) > 0:
+			return fmt.Errorf("%w: only a released batch has Operations", resource.ErrInvalidResource)
+		}
+		if release {
+			// Holds the assignment's row until commit, as an apply does.
+			result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
+				rollout.WorkspaceID, string(rollout.AssignmentID), assignmentVersion)
+			if err != nil {
+				return fmt.Errorf("lock config assignment: %w", err)
+			}
+			if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+				return err
+			}
+		}
+		// The version in the condition lets only one writer through.
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_rollouts SET state=?,reason=?,released_batch=?,failures=?,total_failures=?,
+			actor_user_id=?,actor_token_id=?,confirmed_environments=?,approval=?,updated_at=?,version=version+1
+			WHERE workspace_id=? AND id=? AND version=?`),
+			string(rollout.State), rollout.Reason, rollout.ReleasedBatch, rollout.Failures, rollout.TotalFailures,
+			rollout.Actor.UserID, rollout.Actor.APITokenID, environments, approval, sqldialect.Time(rollout.UpdatedAt),
+			rollout.WorkspaceID, string(rollout.ID), rollout.Version)
+		if err != nil {
+			return fmt.Errorf("update config rollout: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		for _, host := range rollout.Hosts {
+			if host.State == resource.RolloutHostPending {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, s.bind(`UPDATE config_rollout_hosts SET state=?,error_class=?,operation_id=? WHERE rollout_id=? AND host_id=?`),
+				string(host.State), host.ErrorClass, string(host.OperationID), string(rollout.ID), string(host.Target.HostID)); err != nil {
+				return fmt.Errorf("update config rollout Host: %w", err)
+			}
+		}
+		for i, operation := range operations {
+			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_apply_operations(operation_id,plan_id) VALUES(?,?)`),
+				string(operation.ID), string(rollout.PlanID)); err != nil {
+				return fmt.Errorf("insert config apply Operation: %w", err)
+			}
+		}
+		audit := func(action string, details map[string]string) error {
+			details["rollout_id"], details["plan_id"] = string(rollout.ID), string(rollout.PlanID)
+			return s.audit(ctx, tx, rollout.WorkspaceID, action, domain.AuditTargetAssignment, string(rollout.AssignmentID), details)
+		}
+		if release {
+			hosts, refused := 0, 0
+			for _, host := range rollout.Hosts {
+				if host.Batch != rollout.ReleasedBatch {
+					continue
+				}
+				hosts++
+				if host.OperationID == "" {
+					refused++
+				}
+			}
+			if err := audit(domain.AuditConfigAssignmentRolloutReleased, map[string]string{"batch": strconv.Itoa(rollout.ReleasedBatch),
+				"hosts": strconv.Itoa(hosts), "refused": strconv.Itoa(refused), "operations": strconv.Itoa(len(operations))}); err != nil {
+				return err
+			}
+		}
+		if rollout.State == state {
+			return nil
+		}
+		action := map[resource.ConfigRolloutState]string{resource.RolloutPaused: domain.AuditConfigAssignmentRolloutPaused,
+			resource.RolloutAborted: domain.AuditConfigAssignmentRolloutAborted, resource.RolloutCompleted: domain.AuditConfigAssignmentRolloutCompleted}[rollout.State]
+		if action == "" {
+			return nil
+		}
+		return audit(action, map[string]string{"reason": rollout.Reason, "released_batch": strconv.Itoa(rollout.ReleasedBatch),
+			"failures": strconv.Itoa(rollout.Failures), "total_failures": strconv.Itoa(rollout.TotalFailures)})
+	})
+	if err != nil {
+		return err
+	}
+	rollout.Version++
+	return nil
 }

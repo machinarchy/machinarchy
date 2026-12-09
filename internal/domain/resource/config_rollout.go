@@ -37,6 +37,19 @@ const (
 	RolloutAborted         ConfigRolloutState = "aborted"
 )
 
+// Final reports a state a rollout never leaves.
+func (s ConfigRolloutState) Final() bool { return s == RolloutCompleted || s == RolloutAborted }
+
+// RolloutOwnerKind marks the Operations of a rollout's batches, so that a
+// finished one wakes the rollout's controller.
+const RolloutOwnerKind = "config_rollout"
+
+// ConfigRolloutKey names a rollout across workspaces.
+type ConfigRolloutKey struct {
+	WorkspaceID int
+	ID          ID
+}
+
 // ConfigRolloutHostState is where one Host of a rollout is.
 type ConfigRolloutHostState string
 
@@ -202,6 +215,18 @@ func (r *ConfigRollout) Validate() error {
 	return nil
 }
 
+// Unreported reports whether a released Host has no result yet.
+func (r *ConfigRollout) Unreported() bool {
+	return slices.ContainsFunc(r.Hosts, func(h ConfigRolloutHost) bool { return h.State == RolloutHostReleased })
+}
+
+// Fail marks a Host failed and counts it (ADR-085 §3).
+func (r *ConfigRollout) Fail(host int, class string) {
+	r.Hosts[host].State, r.Hosts[host].ErrorClass = RolloutHostFailed, class
+	r.Failures++
+	r.TotalFailures++
+}
+
 // ConfigRolloutBatchState says how far one batch is.
 type ConfigRolloutBatchState string
 
@@ -260,4 +285,13 @@ type ConfigRolloutRepository interface {
 	// apply of it is.
 	CreateConfigRollout(ctx context.Context, plan *ConfigPlan, rollout *ConfigRollout) error
 	GetConfigRollout(ctx context.Context, workspaceID int, id ID) (*ConfigRollout, error)
+	// ListActiveConfigRolloutKeys pages through the rollouts that are not final
+	// or still await a released Host's result.
+	ListActiveConfigRolloutKeys(ctx context.Context, after ConfigRolloutKey, limit int) ([]ConfigRolloutKey, error)
+	// CommitConfigRollout writes the state, counts and Host results of rollout
+	// if it is still at rollout.Version, and advances that version. Releasing
+	// the next batch also stores its Operations in the same transaction, and
+	// requires the stored rollout to be running and the assignment to be at
+	// assignmentVersion. It returns ErrConflict, writing nothing, otherwise.
+	CommitConfigRollout(ctx context.Context, rollout *ConfigRollout, assignmentVersion uint64, operations []*Operation) error
 }
