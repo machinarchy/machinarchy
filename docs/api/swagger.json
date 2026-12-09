@@ -63,7 +63,7 @@
         },
         "/api/auth/login": {
             "post": {
-                "description": "Authenticates an account, returns a JWT, and sets the auth_token cookie.",
+                "description": "Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).",
                 "consumes": [
                     "application/json"
                 ],
@@ -141,7 +141,7 @@
         },
         "/api/auth/signup": {
             "post": {
-                "description": "Creates an account, returns a JWT, and sets the auth_token cookie.",
+                "description": "Creates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).",
                 "consumes": [
                     "application/json"
                 ],
@@ -10321,7 +10321,7 @@
     },
     "securityDefinitions": {
         "BearerAuth": {
-            "description": "Supply a JWT as `Bearer \u003ctoken\u003e`. The API also accepts the auth_token cookie.",
+            "description": "Supply a JWT as `Bearer \u003ctoken\u003e`. The API also accepts the session cookie (__Host-auth_token in production, auth_token in development).",
             "type": "apiKey",
             "name": "Authorization",
             "in": "header"

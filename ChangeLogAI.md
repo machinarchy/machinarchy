@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — `__Host-` session cookie that expires with the session (Phase 59.3)
+
+- **Changed (security):** in production the session cookie is `__Host-auth_token`, so a sibling subdomain cannot plant it; `auth_token` is ignored there. Development keeps `auth_token`.
+- **Fixed:** the cookie's `Max-Age` and `Expires` follow `MACHINARCHY_SESSION_TTL` instead of a fixed 24h.
+- **Upgrade note:** existing browser sessions end; log in again. Scripts that send the cookie must use the new name. Bearer tokens are not affected.
+- **Checks (GOWORK=off):** `make fmt`, `make api-docs`, `make fmt-check vet lint`, `go test` for `internal/transport/...`, `internal/cli/...`, `internal/bootstrap`, `internal`, `docs` and `test/e2e`, `go test -race` for `internal/transport/http/...` and `internal/bootstrap`, and `make smoke` pass. Not tried with a real browser. PostgreSQL, `make test-ha` and the full suite not run.
+- **Docs:** `docs/operator/settings.md`, regenerated OpenAPI files.
+
 ## 2026-12-10 — Cookie-authenticated writes must be same-origin (Phase 59.2)
 
 - **Added (security):** a `POST`, `PUT`, `PATCH` or `DELETE` under `/api/v1` authenticated by the session cookie needs `Sec-Fetch-Site: same-origin`, or an `Origin` that is the request host or in `MACHINARCHY_CORS_ALLOWED_ORIGINS`; otherwise 403, audited as `authz.denied` with target `cross_origin`. In production a plain-http origin of the same host is refused. Bearer requests are exempt.

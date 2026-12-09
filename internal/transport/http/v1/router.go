@@ -77,7 +77,7 @@ func RegisterRoutes(
 	memberService domain.MemberService,
 	auditService domain.AuditService,
 ) {
-	authHandler := auth.NewHandler(authServ, secureCookies, signupEnabled)
+	authHandler := auth.NewHandler(authServ, secureCookies, signupEnabled, repos.SessionTTL)
 	if repos.SignupEnabled != nil {
 		authHandler.SetSignupEnabledProvider(repos.SignupEnabled)
 	}
@@ -91,7 +91,7 @@ func RegisterRoutes(
 
 	// Everything else needs a valid session or API token.
 	chain := []echo.MiddlewareFunc{
-		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, repos.Access, repos.Sessions, repos.TokenAudit), middleware.AuditActor()}
+		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, secureCookies, repos.Access, repos.Sessions, repos.TokenAudit), middleware.AuditActor()}
 	if repos.DenialAudit != nil {
 		chain = append(chain, repos.DenialAudit.Middleware())
 	}

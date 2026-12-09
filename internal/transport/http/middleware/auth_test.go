@@ -58,7 +58,7 @@ func patAuth(t *testing.T, access domain.AccessStore) echo.MiddlewareFunc {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return middleware.JWTAuth(keys, time.Hour, access, sessionStoreStub{}, nil)
+	return middleware.JWTAuth(keys, time.Hour, false, access, sessionStoreStub{}, nil)
 }
 
 func TestAPITokenAuthenticationUsesScopedPrincipalAndPermissions(t *testing.T) {

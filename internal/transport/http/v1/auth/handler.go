@@ -24,6 +24,7 @@ import (
 type Handler struct {
 	authService    domain.AuthService
 	secureCookie   bool
+	sessionTTL     time.Duration
 	signupEnabled  atomic.Bool
 	signupProvider func() bool
 	tokens         TokenLookup
@@ -53,9 +54,10 @@ type MeResponse struct {
 }
 
 // NewHandler creates an authentication HTTP handler using the provided
-// authentication service and cookie and signup settings.
-func NewHandler(as domain.AuthService, secureCookie, signupEnabled bool) *Handler {
-	h := &Handler{authService: as, secureCookie: secureCookie}
+// authentication service and cookie and signup settings. sessionTTL is the
+// lifetime of a login session, and so of its cookie.
+func NewHandler(as domain.AuthService, secureCookie, signupEnabled bool, sessionTTL time.Duration) *Handler {
+	h := &Handler{authService: as, secureCookie: secureCookie, sessionTTL: sessionTTL}
 	h.signupEnabled.Store(signupEnabled)
 	return h
 }
@@ -84,12 +86,13 @@ type MessageResponse struct {
 	Message string `json:"message"`
 }
 
-func setAuthCookie(c echo.Context, token string, secure bool) {
+func setAuthCookie(c echo.Context, token string, secure bool, ttl time.Duration) {
 	// #nosec G124 -- Secure is controlled by the application's HTTPS configuration.
 	cookie := &http.Cookie{
-		Name:     "auth_token",
+		Name:     middleware.SessionCookieName(secure),
 		Value:    token,
-		Expires:  time.Now().Add(24 * time.Hour),
+		Expires:  time.Now().Add(ttl),
+		MaxAge:   int(ttl.Seconds()),
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteLaxMode,
@@ -102,7 +105,7 @@ func setAuthCookie(c echo.Context, token string, secure bool) {
 func clearAuthCookie(c echo.Context, secure bool) {
 	// #nosec G124 -- Secure matches the application's HTTPS configuration.
 	cookie := &http.Cookie{
-		Name:     "auth_token",
+		Name:     middleware.SessionCookieName(secure),
 		Value:    "",
 		Path:     "/",
 		MaxAge:   -1,
@@ -117,7 +120,7 @@ func clearAuthCookie(c echo.Context, secure bool) {
 
 // SignUp creates a user account and sets the session cookie.
 // @Summary Create an account
-// @Description Creates an account, returns a JWT, and sets the auth_token cookie.
+// @Description Creates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).
 // @Tags Authentication
 // @Accept json
 // @Produce json
@@ -167,13 +170,13 @@ func (h *Handler) SignUp(c echo.Context) error {
 		return httperr.FromError(c, err)
 	}
 
-	setAuthCookie(c, res.Token, h.secureCookie)
+	setAuthCookie(c, res.Token, h.secureCookie, h.sessionTTL)
 	return c.JSON(http.StatusCreated, res)
 }
 
 // Login authenticates a user by email or username.
 // @Summary Log in
-// @Description Authenticates an account, returns a JWT, and sets the auth_token cookie.
+// @Description Authenticates an account, returns a JWT, and sets the session cookie (__Host-auth_token in production, auth_token in development).
 // @Tags Authentication
 // @Accept json
 // @Produce json
@@ -210,7 +213,7 @@ func (h *Handler) Login(c echo.Context) error {
 		return httperr.FromError(c, err)
 	}
 
-	setAuthCookie(c, res.Token, h.secureCookie)
+	setAuthCookie(c, res.Token, h.secureCookie, h.sessionTTL)
 	return c.JSON(http.StatusOK, res)
 }
 
@@ -281,7 +284,7 @@ func (h *Handler) describeToken(ctx context.Context, principal domain.Principal,
 // @Router /api/auth/logout [post]
 func (h *Handler) Logout(c echo.Context) error {
 	clearAuthCookie(c, h.secureCookie)
-	if err := h.authService.Logout(c.Request().Context(), sessionToken(c)); err != nil {
+	if err := h.authService.Logout(c.Request().Context(), h.sessionToken(c)); err != nil {
 		return httperr.FromError(c, err)
 	}
 	return c.JSON(http.StatusOK, MessageResponse{Message: "Operation completed successfully"})
@@ -289,13 +292,13 @@ func (h *Handler) Logout(c echo.Context) error {
 
 // sessionToken returns the login-session token of the request (bearer first,
 // then cookie); API tokens are ignored.
-func sessionToken(c echo.Context) string {
+func (h *Handler) sessionToken(c echo.Context) string {
 	if value, ok := strings.CutPrefix(c.Request().Header.Get(echo.HeaderAuthorization), "Bearer "); ok {
 		if value = strings.TrimSpace(value); value != "" && !strings.HasPrefix(value, "mch_pat_") {
 			return value
 		}
 	}
-	if cookie, err := c.Cookie("auth_token"); err == nil {
+	if cookie, err := c.Cookie(middleware.SessionCookieName(h.secureCookie)); err == nil {
 		return cookie.Value
 	}
 	return ""

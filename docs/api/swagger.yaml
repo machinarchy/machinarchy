@@ -2563,8 +2563,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Authenticates an account, returns a JWT, and sets the auth_token
-        cookie.
+      description: Authenticates an account, returns a JWT, and sets the session cookie
+        (__Host-auth_token in production, auth_token in development).
       parameters:
       - description: Credentials
         in: body
@@ -2616,7 +2616,8 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates an account, returns a JWT, and sets the auth_token cookie.
+      description: Creates an account, returns a JWT, and sets the session cookie
+        (__Host-auth_token in production, auth_token in development).
       parameters:
       - description: Account details
         in: body
@@ -6997,8 +6998,8 @@ paths:
       - Operations
 securityDefinitions:
   BearerAuth:
-    description: Supply a JWT as `Bearer <token>`. The API also accepts the auth_token
-      cookie.
+    description: Supply a JWT as `Bearer <token>`. The API also accepts the session
+      cookie (__Host-auth_token in production, auth_token in development).
     in: header
     name: Authorization
     type: apiKey
