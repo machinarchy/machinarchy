@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/machinarchy/machinarchy/compare/v0.15.0...v0.16.0) (2026-12-09)
+
+
+### Features
+
+* accept service items and pin agent 0.10.0 (54.2) ([#99](https://github.com/machinarchy/machinarchy/issues/99)) ([47ae8c5](https://github.com/machinarchy/machinarchy/commit/47ae8c5c2795086fc4814ab108d668a8e34b5acd))
+
 ## [0.15.0](https://github.com/machinarchy/machinarchy/compare/v0.14.0...v0.15.0) (2026-12-08)
 
 
