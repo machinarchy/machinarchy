@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-085 proposed: batched rollouts (Phase 73.1)
+
+- **Added (docs only):** `docs/adr/ADR-085-rollouts.md`, status Proposed: a config apply may be released in batches that pause at a failure threshold. The ADR index gains a Proposed status.
+- **Not implemented:** nothing in the code changes until the owner accepts the ADR (73.2).
+- **Checks (GOWORK=off):** `go test ./docs/...` passes.
+
 ## 2026-12-10 — Agent gateway store calls have a deadline (Phase 59.4)
 
 - **Fixed:** the store calls of agent registration, lease renewal and signature-key lookup, and delivery provisioning, are bounded by the gateway's connect timeout (default 5s) and end when the request is cancelled; before, a hung database held them forever. Register and renew answer a retryable `unavailable`; a message whose key cannot be looked up is refused as before.
