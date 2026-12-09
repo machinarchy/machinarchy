@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/machinarchy/machinarchy/compare/v0.16.0...v0.17.0) (2026-12-09)
+
+
+### Features
+
+* accept user and group items and pin agent 0.11.0 (55.2) ([#102](https://github.com/machinarchy/machinarchy/issues/102)) ([b8501f9](https://github.com/machinarchy/machinarchy/commit/b8501f9b960fd4d7c937ee6fc58df638fd8b1961))
+
 ## [0.16.0](https://github.com/machinarchy/machinarchy/compare/v0.15.0...v0.16.0) (2026-12-09)
 
 
