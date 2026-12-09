@@ -140,6 +140,9 @@ func (g *Gateway) prepare(ctx context.Context, agentID, id string) (resource.Age
 	}
 	command := agentv1.Command{ProtocolVersion: agentv1.ProtocolVersion, Type: agentv1.CommandType(row.Type), CommandID: row.CommandID,
 		AgentID: row.AgentID, OperationID: row.AgentOperationID, IssuedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt}
+	if row.Type == resource.AgentCommandCatalogInstall || row.Type == resource.AgentCommandCatalogRemove {
+		command.Input = row.Input
+	}
 	if row.Type == resource.AgentCommandRequest {
 		op, err := g.cfg.Commands.GetOperation(ctx, row.WorkspaceID, row.OperationID)
 		if err != nil {

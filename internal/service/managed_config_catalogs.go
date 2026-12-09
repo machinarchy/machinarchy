@@ -29,10 +29,21 @@ import (
 // in a protected environment is one the approval names. Items that refer to a
 // secret are never in a catalog, nor are items that require one, nor items a
 // second assignment also manages (ADR-079 §4: no secret values at rest on a
-// Host); they are listed on the stored catalog. Delivery and removal are 71.2b.
+// Host); they are listed on the stored catalog.
+//
+// A new catalog is queued for the agent as catalog.install, and sent again if
+// that command expired undelivered. The controller's state wins: as soon as a
+// Host may no longer hold its catalog (a pause or suppression, a suspended
+// item, a lost approval, a changed assignment or targets) it queues
+// catalog.remove, again until the agent answers or the catalog expires. A Host
+// that is offline runs its catalog until then. A deleted assignment takes its
+// catalog records with it, so those catalogs only expire.
 
 // maxCatalogTimeout bounds one local run; it is shorter than the interval.
 const maxCatalogTimeout = 15 * time.Minute
+
+// catalogCommandLifetime is how long an agent accepts a catalog command.
+const catalogCommandLifetime = 5 * time.Minute
 
 // ErrNoCatalogs: this server cannot issue catalogs.
 var ErrNoCatalogs = errors.New("this server cannot issue config catalogs")
@@ -44,7 +55,7 @@ func (s *ManagedResourceService) UseCatalogSigner(signer crypto.Signer) { s.cata
 // CatalogSource returns the store of issued catalogs, or ErrNoCatalogs.
 func (s *ManagedResourceService) CatalogSource() (resource.ConfigCatalogRepository, error) {
 	if s.catalogs == nil || s.catalogSigner == nil || s.configurations == nil || s.agentBindings == nil ||
-		s.standing == nil || s.identities == nil {
+		s.standing == nil || s.identities == nil || s.enforcements == nil {
 		return nil, ErrNoCatalogs
 	}
 	return s.catalogs, nil
@@ -53,8 +64,8 @@ func (s *ManagedResourceService) CatalogSource() (resource.ConfigCatalogReposito
 // catalogsPerStep bounds the assignments one call looks at.
 const catalogsPerStep = 200
 
-// SyncConfigCatalogs issues or re-signs the catalogs of the workspace's
-// assignments that opted in. One assignment's failure does not stop the others.
+// SyncConfigCatalogs issues, re-signs and withdraws the catalogs of the
+// workspace's assignments. One assignment's failure does not stop the others.
 func (s *ManagedResourceService) SyncConfigCatalogs(ctx context.Context, workspaceID int, now time.Time) error {
 	if _, err := s.CatalogSource(); err != nil {
 		return err
@@ -68,11 +79,8 @@ func (s *ManagedResourceService) SyncConfigCatalogs(ctx context.Context, workspa
 		}
 		for i := range page {
 			after = page[i].ID
-			if !page[i].LocalConvergence || page[i].Mode != resource.ModeEnforce {
-				continue
-			}
-			if err := s.issueCatalogs(ctx, &page[i], now); err != nil {
-				failed = errors.Join(failed, fmt.Errorf("issue catalogs of assignment %s: %w", page[i].ID, err))
+			if err := s.syncAssignmentCatalogs(ctx, &page[i], now); err != nil {
+				failed = errors.Join(failed, fmt.Errorf("sync catalogs of assignment %s: %w", page[i].ID, err))
 			}
 		}
 		if len(page) < catalogsPerStep {
@@ -81,36 +89,87 @@ func (s *ManagedResourceService) SyncConfigCatalogs(ctx context.Context, workspa
 	}
 }
 
-// issueCatalogs signs the catalogs the assignment's Hosts need now.
-func (s *ManagedResourceService) issueCatalogs(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) error {
-	parsed, err := s.parsedRevision(ctx, assignment.WorkspaceID, assignment)
-	if errors.Is(err, resource.ErrConfigurationRevisionNotFound) || errors.Is(err, resource.ErrConfigurationNotFound) {
-		return nil
-	}
+// syncAssignmentCatalogs gives every Host that may hold a catalog of the
+// assignment a current one, and withdraws the others. When it cannot tell which
+// Hosts may, it changes nothing.
+func (s *ManagedResourceService) syncAssignmentCatalogs(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) error {
+	stored, err := s.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
 	if err != nil {
 		return err
+	}
+	var parsed *resource.ParsedConfiguration
+	var hostIDs []resource.ID
+	var conflicts map[resource.ID][]resource.ConfigPlanConflict
+	if assignment.LocalConvergence && assignment.Mode == resource.ModeEnforce {
+		if parsed, hostIDs, err = s.catalogHosts(ctx, assignment, now); err != nil {
+			return err
+		}
+		if len(hostIDs) > 0 {
+			if conflicts, err = s.planConflicts(ctx, assignment, parsed, hostIDs); err != nil {
+				return err
+			}
+		}
+	}
+	var failed error
+	held := map[resource.ID]bool{}
+	for _, id := range hostIDs {
+		ok, err := s.issueCatalog(ctx, assignment, parsed, id, conflicts[id], now)
+		if err != nil {
+			failed = errors.Join(failed, fmt.Errorf("host %s: %w", id, err))
+		}
+		held[id] = ok || err != nil
+	}
+	for i := range stored {
+		if held[stored[i].HostID] {
+			continue
+		}
+		if err := s.withdrawCatalog(ctx, &stored[i], now); err != nil {
+			failed = errors.Join(failed, fmt.Errorf("withdraw from host %s: %w", stored[i].HostID, err))
+		}
+	}
+	return failed
+}
+
+// catalogHosts returns the Hosts that may hold a catalog of the assignment now.
+func (s *ManagedResourceService) catalogHosts(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ParsedConfiguration, []resource.ID, error) {
+	parsed, err := s.parsedRevision(ctx, assignment.WorkspaceID, assignment)
+	if errors.Is(err, resource.ErrConfigurationRevisionNotFound) || errors.Is(err, resource.ErrConfigurationNotFound) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, err
 	}
 	need, err := s.enforceNeed(ctx, assignment)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	approval, _, reason, err := s.standingApproval(ctx, assignment, parsed, need)
 	if err != nil || reason != "" {
-		return err
+		return nil, nil, err
 	}
 	if _, reason, err = s.storedPrincipal(ctx, assignment.UpdatedBy, assignment.UpdatedByTokenID, assignment.WorkspaceID, now); err != nil || reason != "" {
-		return err
+		return nil, nil, err
 	}
 	whole, suppressed, err := s.activePauses(ctx, assignment, now)
 	if err != nil || whole != nil {
-		return err
+		return nil, nil, err
 	}
 	set, err := s.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	if len(set.Matched) > assignment.MaxTargets {
-		return nil
+		return nil, nil, nil
+	}
+	attempts, err := s.enforcements.ListConfigEnforcementAttempts(ctx, assignment.WorkspaceID, assignment.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	// One suspended item stops the Host's whole catalog.
+	for _, a := range attempts {
+		if a.AssignmentVersion == assignment.ResourceVersion && !a.SuspendedAt.IsZero() {
+			suppressed = append(suppressed, a.HostID)
+		}
 	}
 	var hostIDs []resource.ID
 	for i := range set.Matched {
@@ -120,29 +179,94 @@ func (s *ManagedResourceService) issueCatalogs(ctx context.Context, assignment *
 		}
 		hostIDs = append(hostIDs, id)
 	}
-	conflicts, err := s.planConflicts(ctx, assignment, parsed, hostIDs)
-	if err != nil {
-		return err
-	}
-	var failed error
-	for _, id := range hostIDs {
-		if err := s.issueCatalog(ctx, assignment, parsed, id, conflicts[id], now); err != nil {
-			failed = errors.Join(failed, fmt.Errorf("host %s: %w", id, err))
-		}
-	}
-	return failed
+	return parsed, hostIDs, nil
 }
 
-// issueCatalog signs the catalog of one Host unless the stored one still has
-// at least half its validity and was made from this version of the assignment.
-func (s *ManagedResourceService) issueCatalog(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
-	hostID resource.ID, conflicts []resource.ConfigPlanConflict, now time.Time) error {
-	agent, err := s.agentBindings.HostAgent(ctx, assignment.WorkspaceID, string(hostID))
-	if errors.Is(err, resource.ErrHostNotBound) {
-		return nil // not served by an agent
+// withdrawCatalog tells the agent to forget a catalog it may still run.
+func (s *ManagedResourceService) withdrawCatalog(ctx context.Context, catalog *resource.ConfigCatalog, now time.Time) error {
+	if !now.Before(catalog.ExpiresAt) || catalog.Delivery == resource.CatalogRemoved ||
+		catalog.Delivery == resource.CatalogRemoving && now.Before(catalog.CommandExpiresAt) {
+		return nil
 	}
+	command, err := removeCatalogCommand(catalog, now)
 	if err != nil {
 		return err
+	}
+	err = s.catalogs.QueueConfigCatalogCommand(ctx, catalog, resource.CatalogRemoving, command)
+	if errors.Is(err, resource.ErrConflict) {
+		return nil // another replica was first
+	}
+	return err
+}
+
+func removeCatalogCommand(catalog *resource.ConfigCatalog, now time.Time) (resource.AgentCommand, error) {
+	input, err := json.Marshal(agentv1.CatalogRemoveInput{CatalogID: catalog.CatalogID})
+	if err != nil {
+		return resource.AgentCommand{}, fmt.Errorf("encode the catalog removal: %w", err)
+	}
+	return catalogCommand(resource.AgentCommandCatalogRemove, catalog.AgentID, input, now, now.Add(catalogCommandLifetime))
+}
+
+func catalogCommand(kind resource.AgentCommandType, agentID string, input []byte, now, expires time.Time) (resource.AgentCommand, error) {
+	commandID, err := resource.NewResourceID()
+	if err != nil {
+		return resource.AgentCommand{}, err
+	}
+	operationID, err := resource.NewResourceID()
+	if err != nil {
+		return resource.AgentCommand{}, err
+	}
+	return resource.AgentCommand{CommandID: "cmd-" + string(commandID), AgentID: agentID, AgentOperationID: "op-" + string(operationID),
+		Type: kind, Input: input, CreatedAt: now.UTC(), ExpiresAt: expires.UTC()}, nil
+}
+
+func installExpiry(now, catalogExpires time.Time) time.Time {
+	if end := now.Add(catalogCommandLifetime); end.Before(catalogExpires) {
+		return end
+	}
+	return catalogExpires
+}
+
+// keepCatalog handles a stored catalog that needs no new signature: it records
+// an install the agent took but never answered, and sends again one that did not
+// reach the agent. false means a new catalog must be signed.
+func (s *ManagedResourceService) keepCatalog(ctx context.Context, catalog *resource.ConfigCatalog, now time.Time) (bool, error) {
+	switch catalog.Delivery {
+	case resource.CatalogInstalled, resource.CatalogRefused:
+		return true, nil
+	case resource.CatalogInstalling:
+	default: // never sent, or withdrawn: a new revision
+		return false, nil
+	}
+	if now.Before(catalog.CommandExpiresAt) {
+		return true, nil
+	}
+	if catalog.CommandDelivered {
+		_, err := s.catalogs.RecordConfigCatalogResult(ctx, catalog.AgentID, catalog.OperationID, false, resource.CatalogUnanswered)
+		return true, err
+	}
+	command, err := catalogCommand(resource.AgentCommandCatalogInstall, catalog.AgentID, catalog.Envelope, now, installExpiry(now, catalog.ExpiresAt))
+	if err != nil {
+		return true, err
+	}
+	err = s.catalogs.QueueConfigCatalogCommand(ctx, catalog, resource.CatalogInstalling, command)
+	if errors.Is(err, resource.ErrConflict) {
+		return true, nil
+	}
+	return true, err
+}
+
+// issueCatalog signs and queues the catalog of one Host unless the stored one
+// still has at least half its validity and was made from this version of the
+// assignment. false means the Host has nothing it may hold.
+func (s *ManagedResourceService) issueCatalog(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
+	hostID resource.ID, conflicts []resource.ConfigPlanConflict, now time.Time) (bool, error) {
+	agent, err := s.agentBindings.HostAgent(ctx, assignment.WorkspaceID, string(hostID))
+	if errors.Is(err, resource.ErrHostNotBound) {
+		return false, nil // not served by an agent
+	}
+	if err != nil {
+		return false, err
 	}
 	window := time.Duration(assignment.LocalWindowSeconds) * time.Second
 	interval := time.Duration(assignment.LocalIntervalSeconds) * time.Second
@@ -151,27 +275,29 @@ func (s *ManagedResourceService) issueCatalog(ctx context.Context, assignment *r
 	case errors.Is(err, resource.ErrConfigCatalogNotFound):
 		previous = nil
 	case err != nil:
-		return err
+		return false, err
 	case previous.AssignmentVersion == assignment.ResourceVersion && previous.AgentID == agent.ID &&
 		previous.IntervalSeconds == assignment.LocalIntervalSeconds && now.Before(previous.IssuedAt.Add(window/2)) &&
 		now.Before(previous.ExpiresAt):
-		return nil
+		if kept, err := s.keepCatalog(ctx, previous, now); kept || err != nil {
+			return true, err
+		}
 	}
 
 	items, excluded, err := catalogItems(parsed, conflicts)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if len(items) == 0 {
-		return nil
+		return false, nil
 	}
 	key := make([]byte, configv1.FingerprintKeyBytes)
 	if _, err := rand.Read(key); err != nil {
-		return fmt.Errorf("make a fingerprint key: %w", err)
+		return false, fmt.Errorf("make a fingerprint key: %w", err)
 	}
 	input, err := json.Marshal(configv1.TaskInput{FingerprintKey: key, Items: items})
 	if err != nil {
-		return fmt.Errorf("encode the catalog input: %w", err)
+		return false, fmt.Errorf("encode the catalog input: %w", err)
 	}
 	revision := int64(1)
 	if previous != nil {
@@ -184,17 +310,36 @@ func (s *ManagedResourceService) issueCatalog(ctx context.Context, assignment *r
 		TimeoutMillis: timeout.Milliseconds(), Input: input}
 	envelope, err := agentv1.SealWith(s.catalogSigner, agentv1.KindCatalog, catalog)
 	if err != nil {
-		return fmt.Errorf("sign the catalog: %w", err)
+		return false, fmt.Errorf("sign the catalog: %w", err)
 	}
-	err = s.catalogs.SaveConfigCatalog(ctx, &resource.ConfigCatalog{WorkspaceID: assignment.WorkspaceID, AssignmentID: assignment.ID, HostID: hostID,
+	install, err := catalogCommand(resource.AgentCommandCatalogInstall, agent.ID, envelope, now, installExpiry(now, catalog.ExpiresAt))
+	if err != nil {
+		return false, err
+	}
+	record := &resource.ConfigCatalog{WorkspaceID: assignment.WorkspaceID, AssignmentID: assignment.ID, HostID: hostID,
 		CatalogID: catalog.CatalogID, AgentID: agent.ID, AssignmentVersion: assignment.ResourceVersion, Revision: revision,
 		IssuedAt: catalog.IssuedAt, ExpiresAt: catalog.ExpiresAt, IntervalSeconds: assignment.LocalIntervalSeconds,
-		ExcludedItems: excluded, Envelope: envelope})
+		ExcludedItems: excluded, Envelope: envelope,
+		Delivery: resource.CatalogInstalling, OperationID: install.AgentOperationID, CommandExpiresAt: install.ExpiresAt}
+	commands := []resource.AgentCommand{install}
+	switch {
+	case previous == nil:
+	case previous.AgentID == agent.ID:
+		record.ResultCode = previous.ResultCode
+	case now.Before(previous.ExpiresAt) && previous.Delivery != resource.CatalogRemoved:
+		// The Host moved to another agent: the old one forgets its catalog.
+		remove, err := removeCatalogCommand(previous, now)
+		if err != nil {
+			return false, err
+		}
+		commands = append(commands, remove)
+	}
+	err = s.catalogs.SaveConfigCatalog(ctx, record, commands...)
 	// Another replica signed first, or the assignment changed: the next step decides again.
 	if errors.Is(err, resource.ErrConflict) || errors.Is(err, resource.ErrConfigAssignmentNotFound) {
-		return nil
+		return true, nil
 	}
-	return err
+	return true, err
 }
 
 // catalogItems returns the items of the revision a catalog may carry, without

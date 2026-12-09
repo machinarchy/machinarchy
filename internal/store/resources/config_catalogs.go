@@ -12,13 +12,14 @@ import (
 
 var _ resource.ConfigCatalogRepository = (*Store)(nil)
 
-const catalogColumns = `workspace_id,assignment_id,host_id,catalog_id,agent_id,assignment_version,revision,issued_at,expires_at,interval_seconds,excluded_items,envelope`
+const catalogColumns = `workspace_id,assignment_id,host_id,catalog_id,agent_id,assignment_version,revision,issued_at,expires_at,interval_seconds,excluded_items,envelope,delivery,operation_id,command_expires_at,command_delivered,result_code`
 
 func scanCatalog(row rowScanner) (*resource.ConfigCatalog, error) {
 	var c resource.ConfigCatalog
-	var issued, expires, excluded, envelope string
+	var issued, expires, excluded, envelope, commandExpires string
+	var delivered int
 	if err := row.Scan(&c.WorkspaceID, &c.AssignmentID, &c.HostID, &c.CatalogID, &c.AgentID, &c.AssignmentVersion, &c.Revision,
-		&issued, &expires, &c.IntervalSeconds, &excluded, &envelope); err != nil {
+		&issued, &expires, &c.IntervalSeconds, &excluded, &envelope, &c.Delivery, &c.OperationID, &commandExpires, &delivered, &c.ResultCode); err != nil {
 		return nil, err
 	}
 	var err error
@@ -31,7 +32,12 @@ func scanCatalog(row rowScanner) (*resource.ConfigCatalog, error) {
 	if err := decodeJSON(excluded, &c.ExcludedItems); err != nil {
 		return nil, err
 	}
-	c.Envelope = []byte(envelope)
+	if commandExpires != "" {
+		if c.CommandExpiresAt, err = sqldialect.ParseTime(commandExpires); err != nil {
+			return nil, err
+		}
+	}
+	c.Envelope, c.CommandDelivered = []byte(envelope), delivered != 0
 	return &c, nil
 }
 
@@ -76,16 +82,25 @@ func (s *Store) ListConfigCatalogs(ctx context.Context, workspaceID int, assignm
 // refused with ErrConflict unless its revision is higher than the stored one, and
 // with ErrConfigAssignmentNotFound when the assignment is gone or changed since
 // the catalog was made.
-func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog) error {
+func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog, commands ...resource.AgentCommand) error {
 	if c == nil || c.WorkspaceID <= 0 || c.AssignmentID.Validate() != nil || c.HostID.Validate() != nil || c.CatalogID == "" ||
 		c.AgentID == "" || c.Revision < 1 || len(c.Envelope) == 0 {
 		return fmt.Errorf("%w: invalid config catalog", resource.ErrInvalidResource)
+	}
+	for i := range commands {
+		if err := validCatalogCommand(commands[i]); err != nil {
+			return err
+		}
 	}
 	excluded, err := encodeJSON(c.ExcludedItems)
 	if err != nil {
 		return err
 	}
-	return s.inTx(ctx, "config catalog save", func(tx *sql.Tx) error {
+	commandExpires := ""
+	if !c.CommandExpiresAt.IsZero() {
+		commandExpires = sqldialect.Time(c.CommandExpiresAt)
+	}
+	err = s.inTx(ctx, "config catalog save", func(tx *sql.Tx) error {
 		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, c.WorkspaceID, string(c.AssignmentID))
 		if err != nil {
 			return err
@@ -94,16 +109,83 @@ func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog
 			return resource.ErrConfigAssignmentNotFound
 		}
 		// #nosec G202 -- catalogColumns is a constant.
-		result, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_catalogs(`+catalogColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+		result, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_catalogs(`+catalogColumns+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 			ON CONFLICT(assignment_id,host_id) DO UPDATE SET catalog_id=excluded.catalog_id, agent_id=excluded.agent_id,
 			assignment_version=excluded.assignment_version, revision=excluded.revision, issued_at=excluded.issued_at,
 			expires_at=excluded.expires_at, interval_seconds=excluded.interval_seconds, excluded_items=excluded.excluded_items,
-			envelope=excluded.envelope WHERE config_catalogs.revision<excluded.revision`),
+			envelope=excluded.envelope, delivery=excluded.delivery, operation_id=excluded.operation_id,
+			command_expires_at=excluded.command_expires_at, command_delivered=excluded.command_delivered,
+			result_code=excluded.result_code WHERE config_catalogs.revision<excluded.revision`),
 			c.WorkspaceID, string(c.AssignmentID), string(c.HostID), c.CatalogID, c.AgentID, c.AssignmentVersion, c.Revision,
-			sqldialect.Time(c.IssuedAt), sqldialect.Time(c.ExpiresAt), c.IntervalSeconds, excluded, string(c.Envelope))
+			sqldialect.Time(c.IssuedAt), sqldialect.Time(c.ExpiresAt), c.IntervalSeconds, excluded, string(c.Envelope),
+			string(c.Delivery), c.OperationID, commandExpires, 0, c.ResultCode)
 		if err != nil {
 			return fmt.Errorf("save config catalog: %w", err)
 		}
-		return sqldialect.RowsAffected(result, resource.ErrConflict)
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		for i := range commands {
+			if err := s.queueStandalone(ctx, tx, commands[i]); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
+	if err != nil {
+		return err
+	}
+	for i := range commands {
+		s.agentQueued(commands[i].AgentID)
+	}
+	return nil
+}
+
+func validCatalogCommand(c resource.AgentCommand) error {
+	if (c.Type != resource.AgentCommandCatalogInstall && c.Type != resource.AgentCommandCatalogRemove) || c.CommandID == "" ||
+		c.AgentID == "" || c.AgentOperationID == "" || len(c.Input) == 0 || !c.ExpiresAt.After(c.CreatedAt) {
+		return fmt.Errorf("%w: a complete catalog command is required", resource.ErrInvalidResource)
+	}
+	return nil
+}
+
+// QueueConfigCatalogCommand implements resource.ConfigCatalogRepository.
+func (s *Store) QueueConfigCatalogCommand(ctx context.Context, c *resource.ConfigCatalog, delivery resource.CatalogDelivery,
+	command resource.AgentCommand) error {
+	if err := validCatalogCommand(command); err != nil {
+		return err
+	}
+	err := s.inTx(ctx, "config catalog command", func(tx *sql.Tx) error {
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_catalogs SET delivery=?, operation_id=?, command_expires_at=?, command_delivered=0
+			WHERE workspace_id=? AND assignment_id=? AND host_id=? AND revision=? AND operation_id=?`),
+			string(delivery), command.AgentOperationID, sqldialect.Time(command.ExpiresAt),
+			c.WorkspaceID, string(c.AssignmentID), string(c.HostID), c.Revision, c.OperationID)
+		if err != nil {
+			return fmt.Errorf("update config catalog: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		return s.queueStandalone(ctx, tx, command)
+	})
+	if err != nil {
+		return err
+	}
+	s.agentQueued(command.AgentID)
+	return nil
+}
+
+// RecordConfigCatalogResult implements resource.ConfigCatalogRepository. A
+// removal the agent refused stays removing, so it is sent again.
+func (s *Store) RecordConfigCatalogResult(ctx context.Context, agentID, operationID string, succeeded bool, code string) (bool, error) {
+	if agentID == "" || operationID == "" {
+		return false, nil
+	}
+	installed, removed := resource.CatalogInstalled, resource.CatalogRemoved
+	if !succeeded {
+		installed, removed = resource.CatalogRefused, resource.CatalogRemoving
+	}
+	return s.changed(ctx, `UPDATE config_catalogs SET delivery = CASE WHEN delivery IN (?, ?) THEN ? ELSE ? END, result_code = ?
+		WHERE operation_id = ? AND agent_id = ?`,
+		string(resource.CatalogRemoving), string(resource.CatalogRemoved), string(removed), string(installed), code, operationID, agentID)
 }

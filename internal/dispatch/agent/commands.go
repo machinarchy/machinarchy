@@ -186,6 +186,9 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 	}
 	c, err := a.capabilities.GetAgentRequest(ctx, result.OperationID)
 	if errors.Is(err, resource.ErrAgentCommandNotFound) {
+		if found, err := a.catalogResult(ctx, result); found || err != nil {
+			return err
+		}
 		// Not an Operation of ours (or deleted): acknowledge so the agent stops.
 		a.sink.Logger.Info("result for an unknown agent operation acknowledged", "agent_id", result.AgentID, "operation_id", result.OperationID)
 		return nil
@@ -300,4 +303,23 @@ func (a *Adapter) Cancel(ctx context.Context, key resource.OperationKey) {
 	if _, err := a.capabilities.AddCancelCommands(ctx, key.WorkspaceID, key.ID, time.Now().UTC(), a.deps.Transport.CommandLifetime()); err != nil {
 		a.sink.Logger.Warn("record capability cancel commands failed", "operation_id", key.ID, "error", err)
 	}
+}
+
+// catalogResult stores the answer to a catalog.install or catalog.remove.
+// false means the result answers neither.
+func (a *Adapter) catalogResult(ctx context.Context, result agentv1.Result) (bool, error) {
+	if a.catalogs == nil || !result.Status.Terminal() ||
+		result.Capability != agentv1.CapabilityCatalogInstall && result.Capability != agentv1.CapabilityCatalogRemove {
+		return false, nil
+	}
+	succeeded := result.Status == agentv1.StatusSucceeded
+	found, err := a.catalogs.RecordConfigCatalogResult(ctx, result.AgentID, result.OperationID, succeeded, result.Code)
+	if err != nil {
+		return false, fmt.Errorf("store catalog result: %w", err)
+	}
+	if found && !succeeded {
+		a.sink.Logger.Warn("agent refused a catalog command", "agent_id", result.AgentID, "operation_id", result.OperationID,
+			"command", result.Capability, "code", result.Code)
+	}
+	return found, nil
 }

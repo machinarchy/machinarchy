@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 )
 
 // Catalogs of agent-local convergence (vision F4, ADR-080 §2, agent ADR-0015).
@@ -14,6 +16,22 @@ import (
 
 // ErrConfigCatalogNotFound: no catalog was issued for the assignment and Host.
 var ErrConfigCatalogNotFound = errors.New("config catalog not found")
+
+// CatalogDelivery is what became of the last command about a catalog.
+type CatalogDelivery string
+
+// Catalog delivery states. A catalog never sent has none.
+const (
+	CatalogInstalling CatalogDelivery = "installing"
+	CatalogInstalled  CatalogDelivery = "installed"
+	CatalogRefused    CatalogDelivery = "refused"
+	CatalogRemoving   CatalogDelivery = "removing"
+	CatalogRemoved    CatalogDelivery = "removed"
+)
+
+// CatalogUnanswered is the result code of an install the agent took but never
+// answered, which is what an agent too old to know the command does.
+const CatalogUnanswered = "unanswered"
 
 // ConfigCatalog is the last catalog issued for one assignment on one Host.
 type ConfigCatalog struct {
@@ -35,6 +53,22 @@ type ConfigCatalog struct {
 	ExcludedItems []string
 	// Envelope is the signed catalog as the agent receives it.
 	Envelope []byte
+
+	// Delivery is the state of the last command, OperationID the one its
+	// result carries. CommandExpiresAt ends its lifetime; CommandDelivered
+	// says the agent acknowledged receiving it.
+	Delivery         CatalogDelivery
+	OperationID      string
+	CommandExpiresAt time.Time
+	CommandDelivered bool
+	// ResultCode is why the agent refused, kept until another answer.
+	ResultCode string
+}
+
+// NotConvergingLocally reports that the Host's agent does not run catalogs, so
+// only the controller's own applies reach it.
+func (c *ConfigCatalog) NotConvergingLocally() bool {
+	return c.ResultCode == agentv1.CodeLocalConvergenceDisabled || c.ResultCode == CatalogUnanswered
 }
 
 // ConfigCatalogRepository keeps the issued catalogs.
@@ -44,5 +78,13 @@ type ConfigCatalogRepository interface {
 	ListConfigCatalogs(ctx context.Context, workspaceID int, assignmentID ID) ([]ConfigCatalog, error)
 	// SaveConfigCatalog stores the catalog; ErrConflict when a catalog of an
 	// equal or higher revision is stored (another replica issued it first).
-	SaveConfigCatalog(ctx context.Context, catalog *ConfigCatalog) error
+	// commands are queued for their agents in the same transaction.
+	SaveConfigCatalog(ctx context.Context, catalog *ConfigCatalog, commands ...AgentCommand) error
+	// QueueConfigCatalogCommand queues another command about a stored catalog
+	// and makes it the awaited one, in one transaction. ErrConflict when the
+	// stored catalog is no longer as given.
+	QueueConfigCatalogCommand(ctx context.Context, catalog *ConfigCatalog, delivery CatalogDelivery, command AgentCommand) error
+	// RecordConfigCatalogResult stores an agent's answer to the awaited command
+	// of a catalog. false means no catalog awaits that operation of that agent.
+	RecordConfigCatalogResult(ctx context.Context, agentID, operationID string, succeeded bool, code string) (bool, error)
 }

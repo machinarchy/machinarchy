@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-09 — Controller delivers and withdraws agent-local catalogs (Phase 71.2b)
+
+- **Implemented:** a newly signed catalog is queued for the agent as `catalog.install`, in the same transaction, and sent again if that command expired undelivered. `catalog.remove` is queued, and repeated until answered or the catalog expires, when the Host may no longer hold it: a maintenance window or suppression, a suspended item (70.1; the Host's whole catalog goes), a lost standing approval or editor permission, a changed assignment (local convergence or enforce turned off), a Host that no longer matches, or a Host moved to another agent. Migration `000028_config_catalog_delivery` (SQLite and PostgreSQL): catalog commands share the `agent_result_acks` queue (new `type`, `input`); `config_catalogs` records the delivery state and the agent's result code.
+- **Implemented:** a Host is stored as not converging locally when the agent answers `local_convergence_disabled`, or takes an install and never answers (`unanswered`: an agent too old to know the command discards it). The next signature tries again; pushed applies are unaffected.
+- **Limitations:** the delivery state is stored and a refusal is logged, but no API or CLI shows it yet. Results of local runs are still acknowledged and dropped (71.2c). A deleted assignment sends no removal; its catalogs run until they expire, as on an offline Host. Not tried against a real agent.
+- **Checks (GOWORK=off):** `go test -race ./...` (SQLite) pass; `make lint`; `internal/store/...`, `internal/service`, `internal/agentgateway`, `internal/controlmanager` on PostgreSQL 15 pass. Smoke, HA and `make security` not run.
+- **Docs:** `docs/user/commands.md`.
+
 ## 2026-12-09 — Controller signs agent-local convergence catalogs (Phase 71.2a)
 
 - **Implemented:** the controller pins `machinarchy-agent/protocol` v0.1.14, the release with catalogs that carry no fingerprints (ADR-0015 D9). An enforce assignment may set `localConvergence` (API, CLI `--local-convergence`, `--local-interval` default 15m, 5m to 24h, `--local-window` default 1h, at least twice the interval, at most 24h); other modes refuse it. Migration `000027_config_local_convergence` (SQLite and PostgreSQL) adds those columns and the table `config_catalogs`: the last signed catalog per assignment and Host, with its revision, validity and the excluded items.

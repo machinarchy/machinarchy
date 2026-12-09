@@ -73,7 +73,8 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 	// Undo everything after the baseline, as a database of release 0.8.0 is.
 	for _, statement := range []string{`DROP TABLE config_catalogs`, `DROP TABLE config_enforcement_pauses`, `DROP TABLE config_standing_approvals`, `DROP TABLE config_enforcement_attempts`, `DROP TABLE config_enforcements`, `DROP TABLE config_reconciliations`, `DROP TABLE config_apply_operations`, `DROP TABLE config_plan_operations`, `DROP TABLE config_plans`, `DROP TABLE config_assignments`, `DROP TABLE configuration_revisions`, `DROP TABLE configurations`,
 		postgresOnly(f, `DROP FUNCTION configuration_revisions_immutable()`),
-		`DROP TABLE managed_host_root_executors`, `DELETE FROM schema_migrations WHERE version > 17`} {
+		`DROP TABLE managed_host_root_executors`,
+		`ALTER TABLE agent_result_acks DROP COLUMN type`, `ALTER TABLE agent_result_acks DROP COLUMN input`, `DELETE FROM schema_migrations WHERE version > 17`} {
 		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
