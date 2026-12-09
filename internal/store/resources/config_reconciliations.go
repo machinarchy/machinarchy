@@ -83,3 +83,37 @@ func (s *Store) ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceI
 		WHERE r.workspace_id=config_assignments.workspace_id AND r.assignment_id=config_assignments.id AND r.started_at>?)
 		ORDER BY id LIMIT ?`, workspaceID, resource.ModeDetect, resource.ModeEnforce, string(after), sqldialect.Time(cutoff), resource.PageLimit(limit))
 }
+
+// ListConfigAssignmentsWithEvents implements resource.ConfigReconciliationRepository.
+// An assignment with no check yet has no latest start, so neither comparison
+// holds: it is due by its interval instead.
+func (s *Store) ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+	const lastCheck = `(SELECT MAX(r.started_at) FROM config_reconciliations r
+		WHERE r.workspace_id=config_assignments.workspace_id AND r.assignment_id=config_assignments.id)`
+	return s.queryAssignments(ctx, s.db, `workspace_id=? AND mode IN (?,?) AND id>? AND `+lastCheck+`<=?
+		AND (updated_at>`+lastCheck+` OR EXISTS (SELECT 1 FROM config_host_events e
+			WHERE e.workspace_id=config_assignments.workspace_id AND e.occurred_at>`+lastCheck+`))
+		ORDER BY id LIMIT ?`, workspaceID, resource.ModeDetect, resource.ModeEnforce, string(after), sqldialect.Time(cutoff), resource.PageLimit(limit))
+}
+
+// ListConfigHostEvents implements resource.ConfigReconciliationRepository.
+func (s *Store) ListConfigHostEvents(ctx context.Context, workspaceID int, since time.Time) ([]resource.ID, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT host_id FROM config_host_events WHERE workspace_id=? AND occurred_at>? ORDER BY host_id`),
+		workspaceID, sqldialect.Time(since))
+	if err != nil {
+		return nil, fmt.Errorf("list config host events: %w", err)
+	}
+	defer sqldialect.CloseRows(rows, s.logger, "list config host events")
+	var ids []resource.ID
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("read config host event: %w", err)
+		}
+		ids = append(ids, resource.ID(id))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate config host events: %w", err)
+	}
+	return ids, nil
+}

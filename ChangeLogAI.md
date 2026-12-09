@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-09 — Events trigger early drift checks (Phase 72.1)
+
+- **Implemented:** a `detect` or `enforce` assignment is checked before its interval when it changed, or when a Host it matches had an event (agent enrolment, agent reconnect after an expired lease, changed facts). At most once per 5 minutes after its previous check; events in between collapse into one. Early checks share the 20-per-step budget. Log line `drift check handled` has a `trigger` field.
+- **Schema:** migration `000030_config_host_events` (SQLite and PostgreSQL), one row per Host.
+- **Known limitations:** the cooldown is fixed, not configurable; it is per assignment, so a Host matched by several assignments can get one early check from each. A Host that starts matching only through a label or group change triggers nothing. Not tried against a real agent.
+- **Checks (GOWORK=off):** `make fmt`, `make vet`, `make lint`, `go test -race ./...` (SQLite), PostgreSQL 15 for `internal/store/...`, `service`, `agentgateway`, `controlmanager`, `bootstrap` and `transport/...`, `make smoke`, `make test-ha`, `make vuln` and `make tidy-check` pass. With the default PostgreSQL 16 image, `TestRestoreExercise` fails locally because the installed `pg_dump` is 15. Fuzz, `make images` and a run with a real agent not done.
+- **Docs:** `docs/operator/observability.md`, `docs/developer/architecture.md`.
+
 ## 2026-12-09 — Local runs of agent catalogs are stored and shown (Phase 71.2c)
 
 - **Implemented:** results of runs an agent made on its own are stored once by agent and `operation_id`, however often it repeats them after reconnecting (migration `000029_config_local_runs`, SQLite and PostgreSQL). A run is kept only if that agent holds the catalog at that revision or a later one; of its output only item IDs, statuses and error classes are kept; the newest 20 per assignment and Host stay. Local runs are not enforcement attempts.
