@@ -1,0 +1,10 @@
+$ object
+$.created number
+$.failed number
+$.results array
+$.results[] object
+$.results[].id string
+$.results[].index number
+$.results[].name string
+$.results[].status string
+$.validateOnly boolean
