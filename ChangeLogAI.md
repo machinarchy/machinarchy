@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — Host Relationships are stored (Phase 81.5)
+
+- **Added:** the Host Relationship type, migration 000042 (`host_relationships`, SQLite and PostgreSQL) and its repository: at most 1000 per workspace and 100 per Host, each create and delete audited (`host_relationship.created`, `host_relationship.deleted`). Deleting a Host deletes the relationships naming it in the same transaction.
+- **Not implemented:** nothing can declare one yet. The API and CLI are roadmap 81.7, the plan's `impact` section 81.8.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/store/... ./internal/domain/...` on SQLite and PostgreSQL 16 pass except `TestRestoreExercise/postgres` (local `pg_dump` 15 is older than the server); that test and the new ones pass on PostgreSQL 15. `go test ./internal/service/ ./internal/ ./docs/...`, `make fmt-check vet lint` pass. The full suite and `make test-ha` not run.
+
 ## 2026-12-10 — Plans show what depends on a drifted item (Phase 81.4)
 
 - **Added:** in a plan, each drifted item lists as `dependents` every item of that Host that `requires` it, directly or through others, including compliant ones; `machinarchy assignments plan` prints them as `required by`. Items in conflict on the Host are left out.

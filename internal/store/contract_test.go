@@ -225,6 +225,8 @@ var contractTests = []struct {
 	{"host package inventory is replaced whole", testHostPackages},
 	{"agents", testAgents},
 	{"host groups", testHostGroups},
+	{"host relationships", testHostRelationships},
+	{"concurrent host relationship writes keep the per-Host limit", testHostRelationshipLimitRace},
 	{"configurations", testConfigurations},
 	{"config assignments", testConfigAssignments},
 	{"config reconciliation history", testConfigReconciliations},
