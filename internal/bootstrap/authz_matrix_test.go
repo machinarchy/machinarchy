@@ -101,9 +101,10 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/config-policies":        readers, "GET /api/v1/managed/config-policies/{id}": readers,
 	"GET /api/v1/managed/config-policies/{id}/revisions": readers, "GET /api/v1/managed/config-policies/{id}/revisions/{number}": readers,
 	"POST /api/v1/managed/config-policies": ownerHuman, "POST /api/v1/managed/config-policies/{id}/revisions": ownerHuman,
-	"DELETE /api/v1/managed/config-policies/{id}": ownerHuman,
-	"POST /api/v1/managed/config-policy-tests":    readers,
-	"GET /api/v1/managed/config-assignments":      readers, "GET /api/v1/managed/config-assignments/{id}": readers,
+	"DELETE /api/v1/managed/config-policies/{id}":           ownerHuman,
+	"POST /api/v1/managed/config-policy-tests":              readers,
+	"GET /api/v1/managed/config-assignments/{id}/decisions": readers,
+	"GET /api/v1/managed/config-assignments":                readers, "GET /api/v1/managed/config-assignments/{id}": readers,
 	"POST /api/v1/managed/config-assignments": writers, "PUT /api/v1/managed/config-assignments/{id}": writers,
 	"DELETE /api/v1/managed/config-assignments/{id}": writers,
 	// A plan observes hosts as root, so it also needs runs:execute.

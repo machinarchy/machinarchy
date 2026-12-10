@@ -206,3 +206,51 @@ func TestConfigPolicyBlocksApproval(t *testing.T) {
 		}
 	})
 }
+
+func TestListConfigPolicyDecisions(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		s := f.service
+		approvalHosts(t, f, 1)
+		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
+		plan := observedPlan(t, f, "motd", func(resource.ID) []configv1.ItemResult { return []configv1.ItemResult{drifted("motd")} })
+
+		none, err := s.ListConfigPolicyDecisions(ctx, f.operator, "motd")
+		if err != nil || none == nil || len(none) != 0 {
+			t.Fatalf("before any policy = %+v, %v", none, err)
+		}
+		policy, err := s.CreateConfigPolicy(ctx, f.owner, "no-etc", forbidding("enforce", "/etc"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ApplyConfigPlan(ctx, f.operator, plan.ID, plan.Hash); !errors.Is(err, resource.ErrConfigPolicyBlocked) {
+			t.Fatalf("apply = %v", err)
+		}
+		if _, err := s.PublishConfigPolicyRevision(ctx, f.owner, policy.ID, 1, forbidding("enforce", "/srv")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.ApplyConfigPlan(ctx, f.operator, plan.ID, plan.Hash); err != nil {
+			t.Fatalf("apply = %v", err)
+		}
+
+		// By name or ID, newest first.
+		for _, ref := range []string{"motd", string(assignment.ID)} {
+			found, err := s.ListConfigPolicyDecisions(ctx, f.operator, ref)
+			if err != nil || len(found) != 2 || found[0].Outcome != resource.ConfigPolicyAllowed || found[1].Outcome != resource.ConfigPolicyBlocked {
+				t.Fatalf("%s: decisions = %+v, %v", ref, found, err)
+			}
+		}
+		if _, err := s.ListConfigPolicyDecisions(ctx, f.operator, "absent"); !errors.Is(err, resource.ErrConfigAssignmentNotFound) {
+			t.Fatalf("unknown assignment = %v", err)
+		}
+		// Another workspace sees nothing of it.
+		stranger := f.owner
+		stranger.WorkspaceID++
+		if _, err := s.ListConfigPolicyDecisions(ctx, stranger, string(assignment.ID)); !errors.Is(err, resource.ErrConfigAssignmentNotFound) {
+			t.Fatalf("other workspace = %v", err)
+		}
+		if _, err := s.ListConfigPolicyDecisions(ctx, domain.Principal{UserID: 1, WorkspaceID: f.owner.WorkspaceID}, "motd"); !errors.Is(err, domain.ErrPermissionDenied) {
+			t.Fatalf("no role = %v", err)
+		}
+	})
+}

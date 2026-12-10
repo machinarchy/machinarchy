@@ -1824,6 +1824,61 @@
                 }
             }
         },
+        "/api/v1/managed/config-assignments/{id}/decisions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the enforcing config policy revisions said when hosts of this assignment were about to be changed, allowed or blocked, newest first (ADR-092 §5). The latest 100 are kept, and an identical decision is stored once.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the config policy decisions of a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/resource.ConfigPolicyDecision"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-assignments/{id}/drift": {
             "get": {
                 "security": [
@@ -10903,6 +10958,78 @@
                 },
                 "workspaceId": {
                     "type": "integer"
+                }
+            }
+        },
+        "resource.ConfigPolicyDecision": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "assignmentId": {
+                    "type": "string"
+                },
+                "assignmentVersion": {
+                    "type": "integer"
+                },
+                "decidedAt": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPolicyDecisionHost"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "planId": {
+                    "description": "PlanID is empty for a catalog, which is made without a plan.",
+                    "type": "string"
+                },
+                "policies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPolicyEvaluation"
+                    }
+                },
+                "totalViolations": {
+                    "type": "integer"
+                },
+                "violations": {
+                    "description": "Violations holds at most MaxConfigPolicyViolations; TotalViolations\ncounts them all.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPolicyViolation"
+                    }
+                },
+                "workspaceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.ConfigPolicyDecisionHost": {
+            "type": "object",
+            "properties": {
+                "blocked": {
+                    "type": "boolean"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
                 }
             }
         },

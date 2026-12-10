@@ -191,3 +191,20 @@ func (h *Handler) TestConfigPolicy(c echo.Context) error {
 		return h.service.TestConfigPolicy(ctx, p, []byte(request.Document))
 	})
 }
+
+// @Summary List the config policy decisions of a config assignment
+// @Description What the enforcing config policy revisions said when hosts of this assignment were about to be changed, allowed or blocked, newest first (ADR-092 §5). The latest 100 are kept, and an identical decision is stored once.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Assignment ID or name"
+// @Success 200 {array} resource.ConfigPolicyDecision
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id}/decisions [get]
+func (h *Handler) ListConfigPolicyDecisions(c echo.Context) error {
+	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) ([]resource.ConfigPolicyDecision, error) {
+		return h.service.ListConfigPolicyDecisions(ctx, p, c.Param("id"))
+	})
+}

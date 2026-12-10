@@ -63,6 +63,7 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.POST("/config-assignments/:id/plans", h.PlanConfigAssignment)
 	g.POST("/config-assignments/:id/approval", h.ApproveConfigEnforcement)
 	g.GET("/config-assignments/:id/drift", h.GetConfigAssignmentDrift)
+	g.GET("/config-assignments/:id/decisions", h.ListConfigPolicyDecisions)
 	g.GET("/config-assignments/:id/items/:item/explain", h.ExplainConfigItem)
 	g.GET("/config-assignments/:id/pauses", h.ListConfigEnforcementPauses)
 	g.POST("/config-assignments/:id/pauses", h.PauseConfigEnforcement)

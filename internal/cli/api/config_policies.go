@@ -24,6 +24,9 @@ type ConfigPolicyClient interface {
 	// TestConfigPolicy says what a document would block if it were enforced.
 	// It changes nothing (ADR-092 §6).
 	TestConfigPolicy(ctx context.Context, document string) (*ConfigPolicyTestResult, error)
+	// ListConfigPolicyDecisions returns the decisions about an assignment,
+	// newest first (ADR-092 §5).
+	ListConfigPolicyDecisions(ctx context.Context, assignmentID string) ([]ConfigPolicyDecision, error)
 }
 
 var _ ConfigPolicyClient = (*HTTPClient)(nil)
@@ -148,4 +151,35 @@ func (c *HTTPClient) TestConfigPolicy(ctx context.Context, document string) (*Co
 		return nil, err
 	}
 	return &result, nil
+}
+
+// ConfigPolicyDecision is what the enforcing revisions said when hosts of an
+// assignment were about to be changed.
+type ConfigPolicyDecision struct {
+	ID                string                     `json:"id" yaml:"id"`
+	AssignmentID      string                     `json:"assignmentId" yaml:"assignmentId"`
+	AssignmentVersion uint64                     `json:"assignmentVersion" yaml:"assignmentVersion"`
+	PlanID            string                     `json:"planId,omitempty" yaml:"planId,omitempty"`
+	Path              string                     `json:"path" yaml:"path"`
+	Outcome           string                     `json:"outcome" yaml:"outcome"`
+	Actor             PlanActor                  `json:"actor" yaml:"actor"`
+	DecidedAt         time.Time                  `json:"decidedAt" yaml:"decidedAt"`
+	Policies          []ConfigPolicyEvaluation   `json:"policies" yaml:"policies"`
+	Violations        []ConfigPolicyViolation    `json:"violations" yaml:"violations"`
+	TotalViolations   int                        `json:"totalViolations" yaml:"totalViolations"`
+	Hosts             []ConfigPolicyDecisionHost `json:"hosts" yaml:"hosts"`
+}
+
+// ConfigPolicyDecisionHost is a host that was to be changed.
+type ConfigPolicyDecisionHost struct {
+	HostID        string `json:"hostId" yaml:"hostId"`
+	Name          string `json:"name" yaml:"name"`
+	EnvironmentID int    `json:"environmentId" yaml:"environmentId"`
+	Blocked       bool   `json:"blocked" yaml:"blocked"`
+}
+
+func (c *HTTPClient) ListConfigPolicyDecisions(ctx context.Context, assignmentID string) ([]ConfigPolicyDecision, error) {
+	var decisions []ConfigPolicyDecision
+	err := c.get(ctx, managedPath("config-assignments", assignmentID, "decisions"), &decisions)
+	return decisions, err
 }

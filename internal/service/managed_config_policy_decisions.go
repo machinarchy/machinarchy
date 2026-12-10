@@ -14,6 +14,22 @@ import (
 // a change is about to be made, never the result stored with the plan, and
 // fails closed: any error means nothing is sent.
 
+// ListConfigPolicyDecisions returns the kept decisions about an assignment,
+// given by ID or name, newest first. It needs inventory:read (ADR-092 §5).
+func (s *ManagedResourceService) ListConfigPolicyDecisions(ctx context.Context, principal domain.Principal, ref string) ([]resource.ConfigPolicyDecision, error) {
+	if err := s.authorizeConfigPolicyRead(principal); err != nil {
+		return nil, err
+	}
+	if s.configurations == nil {
+		return nil, errNoConfigurations
+	}
+	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
+	if err != nil {
+		return nil, err
+	}
+	return s.configPolicies.ListConfigPolicyDecisions(ctx, principal.WorkspaceID, assignment.ID, resource.MaxConfigPolicyDecisions)
+}
+
 // enforceConfigPolicies decides whether the Hosts may be changed. If an
 // enforcing revision blocks one, it records the decision and returns
 // ErrConfigPolicyBlocked. Otherwise it returns the decision for the caller to

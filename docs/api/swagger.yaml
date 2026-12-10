@@ -1299,6 +1299,56 @@ definitions:
       workspaceId:
         type: integer
     type: object
+  resource.ConfigPolicyDecision:
+    properties:
+      actor:
+        $ref: '#/definitions/resource.ActorRef'
+      assignmentId:
+        type: string
+      assignmentVersion:
+        type: integer
+      decidedAt:
+        type: string
+      hosts:
+        items:
+          $ref: '#/definitions/resource.ConfigPolicyDecisionHost'
+        type: array
+      id:
+        type: string
+      outcome:
+        type: string
+      path:
+        type: string
+      planId:
+        description: PlanID is empty for a catalog, which is made without a plan.
+        type: string
+      policies:
+        items:
+          $ref: '#/definitions/resource.ConfigPolicyEvaluation'
+        type: array
+      totalViolations:
+        type: integer
+      violations:
+        description: |-
+          Violations holds at most MaxConfigPolicyViolations; TotalViolations
+          counts them all.
+        items:
+          $ref: '#/definitions/resource.ConfigPolicyViolation'
+        type: array
+      workspaceId:
+        type: integer
+    type: object
+  resource.ConfigPolicyDecisionHost:
+    properties:
+      blocked:
+        type: boolean
+      environmentId:
+        type: integer
+      hostId:
+        type: string
+      name:
+        type: string
+    type: object
   resource.ConfigPolicyEvaluation:
     properties:
       name:
@@ -4950,6 +5000,43 @@ paths:
       security:
       - BearerAuth: []
       summary: Approve enforcement of a config assignment
+      tags:
+      - Managed
+  /api/v1/managed/config-assignments/{id}/decisions:
+    get:
+      description: What the enforcing config policy revisions said when hosts of this
+        assignment were about to be changed, allowed or blocked, newest first (ADR-092
+        §5). The latest 100 are kept, and an identical decision is stored once.
+      parameters:
+      - description: Assignment ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/resource.ConfigPolicyDecision'
+            type: array
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List the config policy decisions of a config assignment
       tags:
       - Managed
   /api/v1/managed/config-assignments/{id}/drift:

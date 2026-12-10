@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — List Config Policy decisions (Phase 82.10)
+
+- **Added:** `GET /api/v1/managed/config-assignments/{id}/decisions` and `machinarchy assignments decisions NAME` list what enforcing Config Policy revisions allowed or blocked, newest first, at most 100 (ADR-092 §5). Needs `inventory:read`.
+- **Docs:** `docs/user/commands.md` (new "Enforcing a config policy" section: test, publish, read decisions), API spec, ADR-092 status.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint smoke` pass; `make test-race` (full suite, SQLite) failed only on the pinned CLI command list, and `./internal/cli/...` passes with `-race` after adding `decisions` to it; `make test-postgres` passes on PostgreSQL 15. Fail, in code or versions this step did not change: `make vuln` (advisories fixed in Go 1.27.5 and `golang.org/x/net` v0.64.0), standalone `make gosec`, `make shellcheck` (`scripts/dev/setup-local.sh` SC1128). `make test-ha`, PostgreSQL 16 and a real agent not run.
+
 ## 2026-12-11 — An enforcing Config Policy stops enforce mode and agent catalogs (Phase 82.9)
 
 - **Added:** enforce mode leaves out the Hosts an enforcing Config Policy blocks, using no attempt, and applies the others. If all are blocked the check is held with the policy, revision and rule (ADR-092 §3).
