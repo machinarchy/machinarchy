@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-089: detect-only Config Policies (Phase 79.1)
+
+- **Docs:** proposed `docs/adr/ADR-089-config-policies.md`: owner-managed, versioned rules from a closed set, evaluated when a plan is created and shown in it, changing no hash, approval or apply. Indexed in `docs/adr/README.md`.
+- **Planned, not implemented:** no code or schema changed; the ADR awaits the owner's decision.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...` pass.
+
 ## 2026-12-10 — `trace` command for applied configuration (Phase 78.2)
 
 - **Added:** `machinarchy trace run RUN-ID` and `machinarchy trace plan PLAN-ID`: the revision and who published it, who requested the plan, every apply with its runs, hosts and approval decisions, and (owner login session) the audit events. `-o json|yaml` prints the whole record.
