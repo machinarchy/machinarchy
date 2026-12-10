@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — ADR-092 proposed: Config Policy enforcement (Phase 82.1)
+
+- **Docs:** `docs/adr/ADR-092-config-policy-enforcement.md` proposes an `enforce` mode and a Host/environment scope on Config Policy revisions, which paths a violation stops, a record of every decision, and a read-only test before publishing. ADR index updated.
+- **Not implemented:** nothing in the code changes; the ADR waits for the owner (82.2).
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
 ## 2026-12-11 — Plans show their declared impact (Phase 81.8)
 
 - **Added:** a plan view has an `impact` section: the declared Host Relationships that lead to a Host the plan may change, direct and transitive, at most 5 steps and 100 entries (`truncated` when more). `machinarchy assignments plan` prints it.
