@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-090 proposed: Git source (Phase 80.1)
+
+- **Docs:** `docs/adr/ADR-090-git-source.md` proposes that the CLI publishes revisions from a Git commit and records commit, path and repository on each; the server never contacts Git, and the source is not verified by it. ADR index updated.
+- **Not implemented:** nothing in the code changes; the ADR waits for the owner (80.2).
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
 ## 2026-12-10 — Plans show Config Policy violations (Phase 79.4)
 
 - **Added:** each new plan (requested or drift check) is evaluated against the latest revision of every Config Policy (ADR-089 §3). The result is stored with the plan and shown as `configPolicies` in the plan API and by `machinarchy assignments plan`.
