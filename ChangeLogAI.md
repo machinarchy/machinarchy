@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — ADR-092 accepted (Phase 82.2)
+
+- **Docs:** the owner accepted ADR-092 (Config Policy enforcement); its status and the ADR index say so.
+- **Not implemented:** scope, testing and enforcement are roadmap 82.3–82.5.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
 ## 2026-12-11 — ADR-092 proposed: Config Policy enforcement (Phase 82.1)
 
 - **Docs:** `docs/adr/ADR-092-config-policy-enforcement.md` proposes an `enforce` mode and a Host/environment scope on Config Policy revisions, which paths a violation stops, a record of every decision, and a read-only test before publishing. ADR index updated.
