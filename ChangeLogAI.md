@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Versioned workflow resource with validation (Phase 76.3)
+
+- **Added:** workflows with numbered, immutable versions (ADR-088 §1): strict YAML or JSON parsing, the five step kinds, size and count bounds, and the execution policy applied to every command when a version is written. Domain, service and store only.
+- **Security:** writing needs `runs:execute`, reading `operations:read`. Documents are sealed at rest and included in key rewrap; arguments, task input and the digest are hidden without `runs:execute`; audit events (`workflow.created`, `workflow.published`) record the name and version only.
+- **Schema:** migration 000036 adds `workflows` and `workflow_versions`.
+- **Not implemented:** no API, CLI, delete or execution. `parallel`, `when` and `compensate` are validated and stored, but nothing acts on them.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `go test ./...` (SQLite), and on PostgreSQL 15 `go test ./internal/store/` and the workflow service test pass. `make test-postgres` (PostgreSQL 16) failed only in `TestRestoreExercise` because the local `pg_dump` is version 15. Race detector, `make vuln`, `make smoke` and `make test-ha` not run.
+
 ## 2026-12-10 — ADR-088 accepted (Phase 76.2)
 
 - **Changed (docs only):** the owner accepted ADR-088 (multi-step workflows).

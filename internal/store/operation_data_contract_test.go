@@ -120,9 +120,23 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	storedSchedule := func() []string {
 		return column(`SELECT definition_sealed FROM schedules WHERE workspace_id = ?`, workspaceID)
 	}
-	all := append(append(stored(), storedLive()...), storedSchedule()...)
-	if len(all) != 5 {
-		t.Fatalf("expected spec, request, output, progress and schedule, got %d values", len(all))
+	parsed, err := resource.ParseWorkflowDocument([]byte(`{"apiVersion":"machinarchy.io/workflow/v1","stages":[{"steps":[{"id":"one","kind":"run","argv":["echo","secret-step"],"timeoutSeconds":60}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow, version, err := resource.NewWorkflow(workspaceID, "sealed-workflow", parsed, 7, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.Operations.(resource.WorkflowRepository).CreateWorkflow(ctx, workflow, version); err != nil {
+		t.Fatal(err)
+	}
+	storedWorkflow := func() []string {
+		return column(`SELECT definition_sealed FROM workflow_versions WHERE workspace_id = ?`, workspaceID)
+	}
+	all := append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...)
+	if len(all) != 6 {
+		t.Fatalf("expected spec, request, output, progress, schedule and workflow, got %d values", len(all))
 	}
 	for _, value := range all {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:bootstrap-v1",`) || strings.Contains(value, "secret-") {
@@ -209,11 +223,11 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 		}
 	}
 	// 3 Operations' specs, one request, 2 outputs (one legacy), one progress
-	// value and one schedule.
-	if total != 8 {
-		t.Fatalf("rewrapped %d values, want 8", total)
+	// value, one schedule and one workflow version.
+	if total != 9 {
+		t.Fatalf("rewrapped %d values, want 9", total)
 	}
-	for _, value := range append(append(stored(), storedLive()...), storedSchedule()...) {
+	for _, value := range append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...) {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:v2",`) {
 			t.Fatalf("value not on the new key after rewrap: %.60s", value)
 		}
@@ -230,6 +244,9 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	}
 	if got, err := final.Operations.(resource.ScheduleRepository).GetSchedule(ctx, workspaceID, "sealed"); err != nil || got.Spec.Task.Argv()[1] != "secret-scheduled-argument" {
 		t.Fatalf("schedule unreadable after the old key was removed: %v", err)
+	}
+	if got, err := final.Operations.(resource.WorkflowRepository).GetWorkflowVersion(ctx, workspaceID, workflow.ID, 1); err != nil || got.SHA256 != parsed.SHA256 {
+		t.Fatalf("workflow unreadable after the old key was removed: %v", err)
 	}
 	if got := read(final, first.ID); got.Status.Targets[0].Result.Stdout != "secret-output" {
 		t.Fatal("output unreadable after the old key was removed")

@@ -1,6 +1,6 @@
 # ADR-088: A workflow runs versioned steps over Hosts in batches, through ordinary Operations
 
-**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. Not implemented.
+**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3); nothing runs a workflow yet.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G4 (multi-step workflows)
 **Amends:** ADR-085 §4 (an assignment named by an apply step of an unfinished workflow run takes no other apply or rollout)
@@ -113,3 +113,14 @@ A Host takes part in at most one run that is not `completed` or `aborted`. An as
 - **Run each step over all Hosts before the next step:** every Host would be drained at once, which defeats a maintenance sequence.
 - **Approve every step, or every batch at an approval step:** unusable for many Hosts (ADR-087).
 - **A new Host maintenance state now:** affects scheduling, drift and other Operations, with no measured need yet.
+
+## Implementation notes
+
+Roadmap 76.3 settled these details:
+
+- The document's `apiVersion` is `machinarchy.io/workflow/v1`.
+- Compensation steps have ids unique within the version and do not count toward the 50 steps.
+- An `approval` step takes no `when`, `onFailure` or `compensate`: a condition would be a way to skip it.
+- `timeoutSeconds` is accepted on `run` and `capability` steps only. `run` requires it; `capability` defaults to the task's.
+- The document is sealed like Operation data and covered by key rewrap. Without `runs:execute`, `argv`, task input and the version digest are hidden. Audit details hold the name and version only.
+- An assignment named by a step is not looked up when a version is written; a run resolves it.
