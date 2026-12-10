@@ -2383,6 +2383,64 @@
                 }
             }
         },
+        "/api/v1/managed/config-plans/{id}/provenance": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The revision the plan used and who published it, who requested the plan, every apply of it with its Operations, Hosts and approval decisions, and the audit events that name them. Needs inventory:read and operations:read; audit events need an owner login session. Plans are removed with their assignment, so they cannot be traced here afterwards.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Trace a config plan to its revision and people",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Plan ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigProvenance"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-rollouts/{id}": {
             "get": {
                 "security": [
@@ -4860,6 +4918,64 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/operations/{id}/provenance": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Like the provenance of the plan the Operation applied. 404 when the Operation is not a config apply.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Trace an apply Operation to its revision and people",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Operation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigProvenance"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -12175,6 +12291,129 @@
                     "type": "integer"
                 },
                 "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigProvenance": {
+            "type": "object",
+            "properties": {
+                "applies": {
+                    "description": "Applies are every apply of the plan, newest first; none when it was never\napplied.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigProvenanceApply"
+                    }
+                },
+                "assignmentId": {
+                    "type": "string"
+                },
+                "auditIncluded": {
+                    "description": "AuditIncluded says the caller may read the audit trail.",
+                    "type": "boolean"
+                },
+                "events": {
+                    "description": "Events are the audit events of the revision, the plan and its Operations,\nin chain order. Events pruned from the trail are not listed.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.AuditEvent"
+                    }
+                },
+                "plan": {
+                    "$ref": "#/definitions/service.ConfigProvenancePlan"
+                },
+                "revision": {
+                    "description": "Revision is the planned one. createdAt and createdBy are zero when its\nConfiguration was deleted since.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/service.ExplainRevision"
+                        }
+                    ]
+                },
+                "truncated": {
+                    "description": "Truncated: more Operations or events exist than are listed.",
+                    "type": "boolean"
+                }
+            }
+        },
+        "service.ConfigProvenanceApply": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "operations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigProvenanceOperation"
+                    }
+                },
+                "rolloutId": {
+                    "type": "string"
+                },
+                "workflowRunId": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigProvenanceHost": {
+            "type": "object",
+            "properties": {
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.TargetState"
+                }
+            }
+        },
+        "service.ConfigProvenanceOperation": {
+            "type": "object",
+            "properties": {
+                "approval": {
+                    "description": "Approval is set when the Operation needed one, with who decided.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.OperationApproval"
+                        }
+                    ]
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigProvenanceHost"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.OperationState"
+                }
+            }
+        },
+        "service.ConfigProvenancePlan": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "id": {
                     "type": "string"
                 }
             }

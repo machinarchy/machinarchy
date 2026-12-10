@@ -440,6 +440,44 @@ func (h *Handler) GetConfigApply(c echo.Context) error {
 	})
 }
 
+// @Summary Trace a config plan to its revision and people
+// @Description The revision the plan used and who published it, who requested the plan, every apply of it with its Operations, Hosts and approval decisions, and the audit events that name them. Needs inventory:read and operations:read; audit events need an owner login session. Plans are removed with their assignment, so they cannot be traced here afterwards.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Plan ID"
+// @Success 200 {object} service.ConfigProvenance
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-plans/{id}/provenance [get]
+func (h *Handler) GetConfigPlanProvenance(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.ConfigProvenance, error) {
+		return h.service.GetConfigPlanProvenance(ctx, p, id)
+	})
+}
+
+// @Summary Trace an apply Operation to its revision and people
+// @Description Like the provenance of the plan the Operation applied. 404 when the Operation is not a config apply.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Operation ID"
+// @Success 200 {object} service.ConfigProvenance
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/operations/{id}/provenance [get]
+func (h *Handler) GetOperationProvenance(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.ConfigProvenance, error) {
+		return h.service.GetOperationProvenance(ctx, p, id)
+	})
+}
+
 // @Summary Get the drift of a config assignment
 // @Description What the latest periodic drift check found, classified as compliant, drift, error (the check could not observe; tried again at the next check), acknowledged (the assignment changed after the check) or checking, with the class of each matched Host and the recent history of checks. Only statuses and error classes are shown. Needs inventory:read and operations:read.
 // @Tags Managed

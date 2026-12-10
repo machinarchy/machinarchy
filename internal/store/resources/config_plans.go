@@ -194,6 +194,28 @@ func (s *Store) ListConfigApplyOperations(ctx context.Context, workspaceID int, 
 	return ids, rows.Err()
 }
 
+// ListConfigApplyHistory returns the Operations of every apply of a plan,
+// newest first.
+func (s *Store) ListConfigApplyHistory(ctx context.Context, workspaceID int, planID resource.ID, limit int) ([]resource.ID, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT a.operation_id FROM config_apply_operations a
+		JOIN config_plans p ON p.id=a.plan_id JOIN operations o ON o.id=a.operation_id
+		WHERE p.workspace_id=? AND a.plan_id=? ORDER BY o.created_at DESC,a.operation_id DESC LIMIT ?`),
+		workspaceID, string(planID), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list config apply history: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var ids []resource.ID
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("read config apply Operation: %w", err)
+		}
+		ids = append(ids, resource.ID(id))
+	}
+	return ids, rows.Err()
+}
+
 func (s *Store) ListConfigPlans(ctx context.Context, workspaceID int, assignmentID resource.ID, limit int) ([]resource.ConfigPlan, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT body FROM config_plans WHERE workspace_id=? AND assignment_id=?
 		ORDER BY created_at DESC,id DESC LIMIT ?`), workspaceID, string(assignmentID), limit)

@@ -486,6 +486,12 @@ For each assignment and host, `explain` shows, in this order: why anything faile
 
 It needs `inventory:read` and `operations:read`. What differs on a host, and messages from it, need `runs:execute`; without it statuses and error classes remain. Audit events are listed only for an owner's login session. Up to 200 assignments or hosts are listed, and a host's last plan is searched among the 20 newest plans of each assignment. The API is `GET /api/v1/managed/hosts/{id}/explain` and `GET /api/v1/managed/config-assignments/{id or name}/items/{item}/explain`.
 
+## Tracing a change
+
+`GET /api/v1/managed/config-plans/{id}/provenance` traces what a plan changed: the configuration revision and who published it, who requested the plan, every apply of it (not only the latest) with its runs, hosts and approval decisions, and the audit events that name them. Starting from a run ID, use `GET /api/v1/managed/operations/{id}/provenance`. There is no CLI command for it yet.
+
+It needs `inventory:read` and `operations:read`; audit events are listed only for an owner's login session. An apply by enforce mode is recorded under the assignment's last editor. Up to 200 runs are listed. Deleting an assignment removes its plans, so its applies can then be traced only through the audit trail.
+
 ## Workflows
 
 A workflow takes hosts through several steps, a batch at a time. Document format and rules: [Workflows](../operator/execution.md#workflows).

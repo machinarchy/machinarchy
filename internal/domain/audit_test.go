@@ -242,3 +242,15 @@ func TestAuditChainVerifier(t *testing.T) {
 		}
 	})
 }
+
+// Stores match PlanID with LIKE, so wildcards and quotes are refused.
+func TestNormalizeAuditFilterRefusesAPlanIDWithWildcards(t *testing.T) {
+	for _, id := range []string{"%", "a_b", `a"b`} {
+		if _, err := NormalizeAuditFilter(AuditFilter{PlanID: id}); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("%q = %v", id, err)
+		}
+	}
+	if _, err := NormalizeAuditFilter(AuditFilter{PlanID: "0190b3c2-1111-7000-8000-abcdefabcdef"}); err != nil {
+		t.Error(err)
+	}
+}

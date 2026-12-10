@@ -158,6 +158,11 @@ func TestConfigRolloutCompletes(t *testing.T) {
 			len(auditActions(t, f, domain.AuditConfigAssignmentRolloutCompleted)) != 1 {
 			t.Fatalf("rollout = %+v", rollout)
 		}
+		// All batches are one apply in the plan's provenance.
+		trace, err := f.service.GetConfigPlanProvenance(context.Background(), f.operator, rollout.PlanID)
+		if err != nil || len(trace.Applies) != 1 || trace.Applies[0].RolloutID != id || len(trace.Applies[0].Operations) != 2 {
+			t.Fatalf("provenance = %+v, %v", trace, err)
+		}
 	})
 }
 

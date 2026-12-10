@@ -71,6 +71,12 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	f.expect(f.do(reader, http.MethodGet, assignments+"/missing/items/motd/explain", nil), http.StatusNotFound, "explain an unknown assignment")
 	f.expect(f.do(reader, http.MethodGet, "/managed/hosts/00000000-0000-4000-8000-000000000000/explain", nil), http.StatusNotFound, "explain an unknown host")
 	f.expect(f.do(reader, http.MethodGet, "/managed/hosts/x/explain", nil), http.StatusBadRequest, "explain a bad host ID")
+	for _, base := range []string{"/managed/config-plans/", "/managed/operations/"} {
+		unknown := base + "00000000-0000-4000-8000-000000000000/provenance"
+		f.expect(f.do(reader, http.MethodGet, unknown, nil), http.StatusNotFound, "trace something unknown")
+		f.expect(f.do("", http.MethodGet, unknown, nil), http.StatusUnauthorized, "anonymous trace")
+		f.expect(f.do(reader, http.MethodGet, base+"x/provenance", nil), http.StatusBadRequest, "trace a bad ID")
+	}
 	delete(assignment, "name")
 	assignment["expectedResourceVersion"] = 1
 	f.expect(f.do(operator, http.MethodPut, two, assignment), http.StatusOK, "update")

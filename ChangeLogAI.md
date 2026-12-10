@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-10 — Provenance of applied configuration (Phase 78.1)
+
+- **Added:** `GET /api/v1/managed/config-plans/{id}/provenance` and `GET /api/v1/managed/operations/{id}/provenance`: the revision and who published it, who requested the plan, every apply of the plan (older ones included; a rollout or workflow run counts as one) with its Operations, Hosts and approval decisions, and the audit events that name them.
+- **Access:** readers and above; audit events only for an owner's login session.
+- **Store:** reads every apply Operation of a plan; the audit listing can filter by plan ID. No schema change.
+- **Docs:** `docs/user/commands.md`, OpenAPI spec.
+- **Known limitations:** no CLI yet (78.2). Deleting an assignment deletes its plans, so its applies can then be traced only through the audit trail. An enforce apply is recorded under the assignment's last editor; the standing approval's event is not linked. Up to 200 Operations are listed.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint tidy-check vuln smoke` pass; `go test -race -count=1 ./...` on SQLite and PostgreSQL 15 passes. PostgreSQL 16, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run.
+
 ## 2026-12-10 — Migration lock wait no longer hits statement_timeout
 
 - **Fixed:** waiting for the PostgreSQL migration lock was cancelled after `statement_timeout`, so a replica starting during another's long migration failed, and `TestPostgresStatementTimeout` failed in CI when packages migrated in parallel. The wait is now bounded by the migration timeout only.
