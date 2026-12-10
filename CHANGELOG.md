@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.33.0](https://github.com/machinarchy/machinarchy/compare/v0.32.0...v0.33.0) (2026-12-10)
+
+
+### Features
+
+* publish configuration revisions from a Git commit (Phase 80) ([#139](https://github.com/machinarchy/machinarchy/issues/139)) ([8b62c45](https://github.com/machinarchy/machinarchy/commit/8b62c45f4a8ee867416a8fe9f2cb882dd91eaca6))
+
 ## [0.32.0](https://github.com/machinarchy/machinarchy/compare/v0.31.0...v0.32.0) (2026-12-10)
 
 
