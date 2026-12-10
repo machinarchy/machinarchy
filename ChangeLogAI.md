@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-086 proposed: canary batches and health gates (Phase 74.1)
+
+- **Added (docs only):** `docs/adr/ADR-086-canary-health-gates.md`, status Proposed: a rollout may start with a canary batch that must fully succeed, and may observe each batch's items after a delay before releasing the next. The ADR index gains the Proposed status again.
+- **Not implemented:** nothing in the code changes until the owner accepts the ADR (74.2).
+- **Checks (GOWORK=off):** `go test ./docs/...` passes.
+
 ## 2026-12-10 — Start, watch, resume and abort a rollout (Phase 73.5)
 
 - **Added (API):** `POST /config-plans/{id}/apply` takes `rollout` (`batchSize`, `failureThreshold`); `GET /config-rollouts/{id}` returns state, reason and per-batch and per-Host results; `POST .../pause`, `/resume`, `/abort`, `/approve`, `/reject`. CLI: `assignments apply --batch-size --failure-threshold` and `assignments rollout show|pause|resume|abort|approve|reject`.
