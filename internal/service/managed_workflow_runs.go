@@ -93,6 +93,9 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 	if run.Plans, err = s.workflowRunPlans(ctx, principal, document, settings, targets); err != nil {
 		return nil, err
 	}
+	if err := s.enforceWorkflowStart(ctx, principal, run); err != nil {
+		return nil, err
+	}
 	if s.workflowNeedsApproval(document, len(run.Hosts)) {
 		if err := run.RequireApproval(now.Add(s.approvalTTL())); err != nil {
 			return nil, err

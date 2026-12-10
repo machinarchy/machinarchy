@@ -73,3 +73,72 @@ func (s *ManagedResourceService) enforceConfigPolicies(ctx context.Context, path
 	}
 	return nil, fmt.Errorf("%w: %d of %d hosts: %s", resource.ErrConfigPolicyBlocked, decision.BlockedHosts(), len(decision.Hosts), decision.BrokenRules())
 }
+
+// enforceRolloutPolicies refuses to let a rollout go on while an enforcing
+// Config Policy blocks a Host it has yet to release. A Host that is gone is
+// left to the release. Nothing is sent here, so an allowed decision is not
+// stored.
+func (s *ManagedResourceService) enforceRolloutPolicies(ctx context.Context, path string, principal domain.Principal,
+	rollout *resource.ConfigRollout) error {
+	plan, err := s.configurations.GetConfigPlan(ctx, rollout.WorkspaceID, rollout.PlanID)
+	if err != nil {
+		return err
+	}
+	assignment, err := s.plannedAssignment(ctx, plan)
+	if err != nil {
+		return err
+	}
+	parsed, err := s.parsedRevision(ctx, rollout.WorkspaceID, assignment)
+	if err != nil {
+		return err
+	}
+	var pending []resource.ID
+	for _, host := range rollout.Hosts {
+		if host.State != resource.RolloutHostPending {
+			continue
+		}
+		_, err := s.hosts.GetHost(ctx, rollout.WorkspaceID, host.Target.HostID)
+		if errors.Is(err, resource.ErrHostNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		pending = append(pending, host.Target.HostID)
+	}
+	_, err = s.enforceConfigPolicies(ctx, path, principal, plan, assignment, parsed, pending)
+	return err
+}
+
+// enforceWorkflowStart refuses a new run if an enforcing Config Policy blocks a
+// Host one of its apply steps would change, whatever the step's condition. An
+// allowed decision is stored when the step starts.
+func (s *ManagedResourceService) enforceWorkflowStart(ctx context.Context, principal domain.Principal, run *resource.WorkflowRun) error {
+	for _, planned := range run.Plans {
+		var ids []resource.ID
+		for _, host := range run.Hosts {
+			if len(planned.Changes[host.Target.HostID]) > 0 {
+				ids = append(ids, host.Target.HostID)
+			}
+		}
+		if !planned.Apply || len(ids) == 0 {
+			continue
+		}
+		plan, err := s.configurations.GetConfigPlan(ctx, run.WorkspaceID, planned.PlanID)
+		if err != nil {
+			return err
+		}
+		assignment, err := s.plannedAssignment(ctx, plan)
+		if err != nil {
+			return err
+		}
+		parsed, err := s.parsedRevision(ctx, run.WorkspaceID, assignment)
+		if err != nil {
+			return err
+		}
+		if _, err := s.enforceConfigPolicies(ctx, resource.ConfigPolicyPathWorkflowStart, principal, plan, assignment, parsed, ids); err != nil {
+			return err
+		}
+	}
+	return nil
+}

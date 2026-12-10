@@ -362,6 +362,8 @@ type ConfigRolloutRepository interface {
 	// requires the stored rollout to be running, the assignment to be at
 	// assignmentVersion and, with a health gate, the previous batch's gate to
 	// have passed. Starting a gate's check stores its Operations the same way.
-	// It returns ErrConflict, writing nothing, otherwise.
-	CommitConfigRollout(ctx context.Context, rollout *ConfigRollout, assignmentVersion uint64, operations []*Operation) error
+	// It returns ErrConflict, writing nothing, otherwise. The Config Policy
+	// decisions that allowed a release are stored with it.
+	CommitConfigRollout(ctx context.Context, rollout *ConfigRollout, assignmentVersion uint64, operations []*Operation,
+		decisions ...*ConfigPolicyDecision) error
 }

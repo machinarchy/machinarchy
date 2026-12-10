@@ -306,7 +306,8 @@ func (s *Store) ListActiveWorkflowRunKeys(ctx context.Context, after resource.Wo
 	return keys, rows.Err()
 }
 
-func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun, operations []*resource.Operation) error {
+func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun, operations []*resource.Operation,
+	decisions ...*resource.ConfigPolicyDecision) error {
 	if err := run.Validate(); err != nil {
 		return err
 	}
@@ -403,6 +404,11 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_apply_operations(operation_id,plan_id) VALUES(?,?)`),
 				string(operation.ID), string(plans[i].PlanID)); err != nil {
 				return fmt.Errorf("insert config apply Operation: %w", err)
+			}
+		}
+		for _, decision := range decisions {
+			if err := s.insertConfigPolicyDecision(ctx, tx, decision); err != nil {
+				return err
 			}
 		}
 		for _, step := range run.Results {

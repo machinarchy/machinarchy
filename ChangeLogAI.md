@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-11 — An enforcing Config Policy stops rollouts and workflow runs (Phase 82.8)
+
+- **Added:** starting, approving and resuming a rollout, and starting a workflow run with an apply step, are refused with HTTP 409 when an enforcing Config Policy blocks a Host to be changed (ADR-092 §3).
+- **Added:** a rollout pauses instead of releasing a blocked batch, and a workflow run pauses before a blocked apply step, including the other steps of its parallel stage. The reason names the policy, revision and rule.
+- **Added:** the decision that allows a batch or apply step is stored in the same transaction as its Operations. A start, approval or resume sends nothing, so only its refusals are stored.
+- **Note:** starting a workflow run checks every Host its apply steps would change, whatever the step's condition.
+- **Not implemented:** enforce mode and agent catalogs (82.9) are not stopped; decisions are not listed by API or CLI (82.10).
+- **Docs:** `docs/user/commands.md`, ADR-092 status.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/store/... ./internal/service/ ./internal/dispatch/... ./internal/controlmanager/... ./internal/cli/... ./internal/transport/http/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite), `make fmt-check vet lint`, and on PostgreSQL 15 `./internal/store/` and `./internal/service/ -run 'ConfigPolic|ConfigRollout|WorkflowRun|ConfigApply|Approv'` pass. PostgreSQL 16, the full suite and `make test-ha` not run.
+
 ## 2026-12-11 — Add `.claudeignore`
 
 - **Added:** `.claudeignore` lists build output, local data, `go.sum` and `docs/history/archive/` as paths an AI assistant should not scan. It is a convention only, not an access control.

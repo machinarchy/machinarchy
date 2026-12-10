@@ -62,6 +62,7 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 		return nil, false, err
 	}
 	var operations []*resource.Operation
+	var decision *resource.ConfigPolicyDecision
 	var assignmentVersion uint64
 	if !rollout.State.Final() {
 		assignment, err := s.configurations.GetConfigAssignment(ctx, workspaceID, string(rollout.AssignmentID))
@@ -113,7 +114,7 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 			changed = true
 		case finished:
 			var reason string
-			operations, reason, err = s.releaseBatch(ctx, rollout, assignment, plan, now)
+			operations, decision, reason, err = s.releaseBatch(ctx, rollout, assignment, plan, now)
 			if err != nil {
 				return nil, false, err
 			}
@@ -135,7 +136,7 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 		return rollout, false, nil
 	}
 	rollout.UpdatedAt = now.UTC()
-	err = s.rollouts.CommitConfigRollout(domain.WithAuditActor(ctx, domain.AuditActor{Source: rolloutSource}), rollout, assignmentVersion, operations)
+	err = s.rollouts.CommitConfigRollout(domain.WithAuditActor(ctx, domain.AuditActor{Source: rolloutSource}), rollout, assignmentVersion, operations, decision)
 	if errors.Is(err, resource.ErrConflict) {
 		return nil, false, nil
 	}
@@ -273,12 +274,14 @@ func (s *ManagedResourceService) rolloutTarget(ctx context.Context, workspaceID 
 // releaseBatch builds the Operations of the next batch and marks its Hosts. A
 // reason instead says why the rollout must pause; rollout is then unchanged. A
 // Host that is no longer as planned is sent nothing and counts as failed. If it
-// is a canary Host, nothing is sent to any Host and no batch is released.
+// is a canary Host, nothing is sent to any Host and no batch is released. An
+// enforcing Config Policy that blocks a Host to be sent pauses the rollout;
+// otherwise the decision to store with the release is returned, if any.
 func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
-	plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, string, error) {
+	plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, *resource.ConfigPolicyDecision, string, error) {
 	run, reason, err := s.checkRolloutRun(ctx, rollout, assignment, plan, now)
 	if err != nil || reason != "" {
-		return nil, reason, err
+		return nil, nil, reason, err
 	}
 	principal, parsed, set := run.principal, run.parsed, run.matched
 	batch := rollout.ReleasedBatch + 1
@@ -289,11 +292,11 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 		}
 	}
 	if assignment.ExceedsBatchLimit(len(ids)) {
-		return nil, fmt.Sprintf("batch %d has %d hosts, more than the assignment's maxBatchSize %d", batch, len(ids), assignment.MaxBatchSize), nil
+		return nil, nil, fmt.Sprintf("batch %d has %d hosts, more than the assignment's maxBatchSize %d", batch, len(ids), assignment.MaxBatchSize), nil
 	}
 	conflicts, err := s.planConflicts(ctx, assignment, parsed, ids)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	ctx = domain.WithConfirmedEnvironments(ctx, rollout.ConfirmedEnvironments)
 	var targets []resource.OperationTargetSpec
@@ -317,7 +320,7 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 		current, class, reason, err := s.rolloutTarget(ctx, rollout.WorkspaceID, host.Target)
 		switch {
 		case err != nil || reason != "":
-			return nil, reason, err
+			return nil, nil, reason, err
 		case class != "":
 			refused[i] = class
 			continue
@@ -331,13 +334,26 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 		for i, class := range refused {
 			rollout.Fail(i, class)
 		}
-		return nil, "", nil
+		return nil, nil, "", nil
 	}
 	var operations []*resource.Operation
+	var decision *resource.ConfigPolicyDecision
 	if len(targets) > 0 {
+		ids := make([]resource.ID, len(targets))
+		for i, target := range targets {
+			ids[i] = target.HostID
+		}
+		decision, err = s.enforceConfigPolicies(domain.WithAuditActor(ctx, domain.AuditActor{Source: rolloutSource}),
+			resource.ConfigPolicyPathRolloutBatch, principal, plan, assignment, parsed, ids)
+		if errors.Is(err, resource.ErrConfigPolicyBlocked) {
+			return nil, nil, err.Error(), nil
+		}
+		if err != nil {
+			return nil, nil, "", err
+		}
 		// The rollout's approval, or the policy asking for none, covers each batch.
 		if operations, err = s.newApplyOperations(ctx, principal, plan, parsed, targets, changes, true); err != nil {
-			return nil, "", err
+			return nil, nil, "", err
 		}
 	}
 	for _, op := range operations {
@@ -353,7 +369,7 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 		}
 	}
 	rollout.ReleasedBatch = batch
-	return operations, "", nil
+	return operations, decision, "", nil
 }
 
 // rolloutApprovalReason says why the rollout's approval, or the lack of one, no

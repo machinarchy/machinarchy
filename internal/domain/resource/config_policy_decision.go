@@ -16,8 +16,14 @@ import (
 
 // Paths on which enforcing Config Policies decide (ADR-092 §3).
 const (
-	ConfigPolicyPathApply    = "manual_apply"
-	ConfigPolicyPathApproval = "approval"
+	ConfigPolicyPathApply           = "manual_apply"
+	ConfigPolicyPathApproval        = "approval"
+	ConfigPolicyPathRolloutStart    = "rollout_start"
+	ConfigPolicyPathRolloutApproval = "rollout_approval"
+	ConfigPolicyPathRolloutResume   = "rollout_resume"
+	ConfigPolicyPathRolloutBatch    = "rollout_batch"
+	ConfigPolicyPathWorkflowStart   = "workflow_start"
+	ConfigPolicyPathWorkflowStep    = "workflow_step"
 )
 
 // Outcomes of a ConfigPolicyDecision.
