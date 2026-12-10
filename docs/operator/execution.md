@@ -378,6 +378,64 @@ To compensate, publish a new revision with the earlier items plus the explicit
 removals, move the assignment to it and plan again. To remove items in order, use
 [`requires`](../user/commands.md#item-order).
 
+## Workflows
+
+A workflow is a named, versioned list of stages of steps that the server takes a
+set of hosts through, a batch at a time
+([ADR-088](../adr/ADR-088-workflows.md)). Commands:
+[workflows](../user/commands.md#workflows).
+
+```yaml
+apiVersion: machinarchy.io/workflow/v1
+stages:
+  - steps:
+      - id: drain
+        kind: run
+        argv: [/usr/local/bin/lb-client, drain]
+        timeoutSeconds: 120
+        compensate:
+          - {id: restore, kind: run, argv: [/usr/local/bin/lb-client, enable], timeoutSeconds: 120}
+  - steps:
+      - {id: restart, kind: run, argv: [systemctl, restart, app], timeoutSeconds: 300, onFailure: compensate}
+  - steps:
+      - {id: confirm, kind: approval}
+  - steps:
+      - {id: enable, kind: run, argv: [/usr/local/bin/lb-client, enable], timeoutSeconds: 120}
+```
+
+| Step kind | Does | Fields |
+|---|---|---|
+| `run` | Runs one program | `argv`, `timeoutSeconds` |
+| `capability` | Runs one agent task | `task`, `input`, `timeoutSeconds` (optional) |
+| `apply` | Applies a reviewed plan of an assignment | `assignment` |
+| `health_check` | Observes every item of an assignment's planned revision | `assignment`, `delaySeconds` |
+| `approval` | Waits for another user | none |
+
+- Steps of a stage run one after the other, or together with `parallel: true`.
+- `when: {hostMatches: {selector: "tier=web"}}` skips the step on other hosts.
+- A host that fails a step takes no later step. With `onFailure: compensate`,
+  the `compensate` steps of every step that succeeded on it run first, in
+  reverse order; the default is `stop`.
+- The run pauses when `failureThreshold` hosts failed, or at once when a
+  compensation fails. It ends 24 hours after it started, paused or not.
+- No shell: `argv` is a list, fixed in the version, checked against
+  [the execution setting and allow list](#run-approval) when written, when the
+  run starts and at each step.
+- A run needs approval where the same commands or apply would, over all its
+  hosts. It is approved by someone other than whoever started or last resumed
+  it. An `approval` step always waits.
+- `apply` and `health_check` steps need a plan of the assignment, made and
+  reviewed before the run starts. While the run is unfinished, an assignment it
+  applies takes no other apply or rollout. A host takes part in one unfinished
+  run at most.
+- Pause and abort start nothing further and do not cancel steps already sent.
+- Audit events: `workflow.created`, `workflow.published`, and
+  `workflow.run_created`, `_batch_started`, `_approval_requested`, `_approved`,
+  `_rejected`, `_paused`, `_resumed`, `_aborted`, `_completed`,
+  `_compensation_started`.
+- Not available: deleting a workflow, starting one on a schedule, and a host
+  maintenance state.
+
 ## Scheduled runs
 
 The Control Manager (or the monolith) runs each enabled schedule as its own

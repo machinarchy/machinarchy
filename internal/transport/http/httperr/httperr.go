@@ -168,6 +168,12 @@ var common = []Mapping{
 	{resource.ErrConfigRolloutNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	// The message says what does not hold.
 	{resource.ErrConfigRolloutRefused, http.StatusConflict, CodeConflict, ""},
+	{resource.ErrWorkflowNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrWorkflowVersionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrWorkflowRunNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	// The message says what does not hold.
+	{resource.ErrWorkflowRunRefused, http.StatusConflict, CodeConflict, ""},
+	{resource.ErrWorkflowHostBusy, http.StatusConflict, CodeConflict, resource.ErrWorkflowHostBusy.Error()},
 	// Before ErrConfigApplyInProgress, which it also is.
 	{resource.ErrConfigRolloutInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigRolloutInProgress.Error()},
 	{resource.ErrConfigApplyInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigApplyInProgress.Error()},

@@ -474,6 +474,19 @@ type WorkflowRunKey struct {
 	ID          ID
 }
 
+// WorkflowRunSummary is a run in the history of a workflow.
+type WorkflowRunSummary struct {
+	ID              ID               `json:"id"`
+	Version         uint64           `json:"workflowVersion"`
+	State           WorkflowRunState `json:"state"`
+	Reason          string           `json:"reason,omitempty"`
+	Hosts           int              `json:"hosts"`
+	TotalFailures   int              `json:"totalFailures"`
+	CreatedByUserID int              `json:"createdByUserId"`
+	CreatedAt       time.Time        `json:"createdAt"`
+	UpdatedAt       time.Time        `json:"updatedAt"`
+}
+
 // WorkflowRunRepository stores runs. Every change of state, and every batch
 // start, is audited.
 type WorkflowRunRepository interface {
@@ -484,6 +497,9 @@ type WorkflowRunRepository interface {
 	// unfinished apply, rollout or run.
 	CreateWorkflowRun(ctx context.Context, run *WorkflowRun) error
 	GetWorkflowRun(ctx context.Context, workspaceID int, id ID) (*WorkflowRun, error)
+	// ListWorkflowRuns returns the runs of a workflow, newest first, after the
+	// run with ID after.
+	ListWorkflowRuns(ctx context.Context, workspaceID int, workflowID, after ID, limit int) ([]WorkflowRunSummary, error)
 	// ListActiveWorkflowRunKeys pages through the runs that are not final or
 	// still await a result.
 	ListActiveWorkflowRunKeys(ctx context.Context, after WorkflowRunKey, limit int) ([]WorkflowRunKey, error)

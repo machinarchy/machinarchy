@@ -5353,6 +5353,941 @@
                 }
             }
         },
+        "/api/v1/managed/workflow-runs/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "State, reason for a pause or abort, batches, and for each stage, step and Host the state, the reason for a failure or skip, timing and the Operation. Needs operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get a workflow run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.WorkflowRunView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflow-runs/{id}/abort": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ends the run; Operations already created are not cancelled, and no compensation is sent. Needs runs:execute; audited. 409 when it is already completed or aborted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Abort a workflow run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.WorkflowRunView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflow-runs/{id}/approve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Approves what the run waits for: before its first step (no stepId), or the named approval step. Needs runs:approve, by someone other than whoever created or last resumed the run; audited. 409 when it waits for something else.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Approve a workflow run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Step",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.workflowRunDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.WorkflowRunView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflow-runs/{id}/pause": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Starts no further step; Operations already created go on. Needs runs:execute; audited. 409 unless the run is running.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Pause a workflow run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.WorkflowRunView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflow-runs/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Aborts a run that waits for approval; changes already made stay. Needs runs:approve, by someone other than whoever created or last resumed the run; audited. 409 when it waits for something else.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Reject a workflow run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Step",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.workflowRunDecisionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.WorkflowRunView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflow-runs/{id}/resume": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Goes on from where it stopped with a new failure count, acting for the caller. Needs runs:execute, and confirmEnvironment for the protected environments of the Hosts with steps left; audited. 409 unless the run is paused and within its 24 hour lifetime.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Resume a paused workflow run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow run ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Confirmation",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.workflowRunResumeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.WorkflowRunView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflows": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Needs operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List workflows",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_Workflow"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Stores the document, YAML or JSON text, as version 1 (ADR-088). Nothing runs. Needs runs:execute; audited. Commands must pass the execution setting and allow list.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Create a workflow",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.workflowRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Workflow"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflows/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Needs operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get a workflow",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Workflow"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflows/{id}/runs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Newest first. Needs operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the runs of a workflow",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_WorkflowRunSummary"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Fixes the version, Hosts, batches and reviewed plans, and sends nothing: the Control Manager starts the steps. version 0 or absent means the latest. plans has one reviewed plan, by ID and hash, for each assignment an apply or health_check step names. A run that needs approval waits in pending_approval. Needs runs:execute, and confirmEnvironment for the protected environments of the Hosts; audited. 409 when a Host is in an unfinished run, or an assignment changed or has an unfinished apply.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Start a workflow run",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.workflowRunRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/service.WorkflowRunView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflows/{id}/versions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Without their documents. Needs operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the versions of a workflow",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_WorkflowVersion"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Versions are immutable and a run keeps the one it started with. Needs runs:execute; audited. A stale expectedVersion is refused with 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Publish a workflow version",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.workflowVersionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/resource.WorkflowVersion"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/workflows/{id}/versions/{number}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Needs operations:read. Without runs:execute, arguments, task inputs and the digest are left out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get a workflow version with its canonical document",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Workflow ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Version number",
+                        "name": "number",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.WorkflowVersion"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me": {
             "get": {
                 "security": [
@@ -8414,6 +9349,89 @@
                 }
             }
         },
+        "managedresource.workflowRequest": {
+            "type": "object",
+            "properties": {
+                "document": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "managedresource.workflowRunDecisionRequest": {
+            "type": "object",
+            "properties": {
+                "stepId": {
+                    "description": "StepID is the approval step; left out, the approval before the first step.",
+                    "type": "string"
+                }
+            }
+        },
+        "managedresource.workflowRunRequest": {
+            "type": "object",
+            "properties": {
+                "batchSize": {
+                    "description": "BatchSize is how many Hosts take the steps together.",
+                    "type": "integer"
+                },
+                "confirmEnvironment": {
+                    "description": "ConfirmEnvironment names every protected environment the Hosts are in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "failureThreshold": {
+                    "description": "FailureThreshold is how many failed Hosts pause the run; 0 means 1.",
+                    "type": "integer"
+                },
+                "hostIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "plans": {
+                    "description": "Plans has one reviewed plan for each assignment that an apply or\nhealth_check step names.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.WorkflowPlanReference"
+                    }
+                },
+                "targets": {
+                    "$ref": "#/definitions/domain.TargetRule"
+                },
+                "version": {
+                    "description": "Version of the workflow; 0 means the latest.",
+                    "type": "integer"
+                }
+            }
+        },
+        "managedresource.workflowRunResumeRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "managedresource.workflowVersionRequest": {
+            "type": "object",
+            "properties": {
+                "document": {
+                    "type": "string"
+                },
+                "expectedVersion": {
+                    "description": "ExpectedVersion is the latest version the caller saw.",
+                    "type": "integer"
+                }
+            }
+        },
         "members.AcceptRequest": {
             "type": "object",
             "properties": {
@@ -9000,6 +10018,17 @@
                 "delaySeconds": {
                     "description": "DelaySeconds is how long to wait after a batch before checking it, 0 to\n3600. A request that leaves it out means 60.",
                     "type": "integer"
+                }
+            }
+        },
+        "resource.ConfigRolloutItem": {
+            "type": "object",
+            "properties": {
+                "fingerprint": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
                 }
             }
         },
@@ -9974,6 +11003,48 @@
                 }
             }
         },
+        "resource.Page-resource_Workflow": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.Workflow"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_WorkflowRunSummary": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.WorkflowRunSummary"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_WorkflowVersion": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.WorkflowVersion"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.RetrySpec": {
             "type": "object",
             "properties": {
@@ -10272,6 +11343,242 @@
                 },
                 "timeoutSeconds": {
                     "description": "TimeoutSeconds is the time allowed on each target.",
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.Workflow": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "latestVersion": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "workspaceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.WorkflowHostState": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "succeeded",
+                "failed"
+            ],
+            "x-enum-varnames": [
+                "WorkflowHostPending",
+                "WorkflowHostSucceeded",
+                "WorkflowHostFailed"
+            ]
+        },
+        "resource.WorkflowPlanReference": {
+            "type": "object",
+            "properties": {
+                "hash": {
+                    "type": "string"
+                },
+                "planId": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.WorkflowResultState": {
+            "type": "string",
+            "enum": [
+                "running",
+                "succeeded",
+                "failed",
+                "skipped"
+            ],
+            "x-enum-varnames": [
+                "WorkflowStepRunning",
+                "WorkflowStepSucceeded",
+                "WorkflowStepFailed",
+                "WorkflowStepSkipped"
+            ]
+        },
+        "resource.WorkflowRunHost": {
+            "type": "object",
+            "properties": {
+                "batch": {
+                    "description": "Batch counts from 1.",
+                    "type": "integer"
+                },
+                "errorClass": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.WorkflowHostState"
+                },
+                "target": {
+                    "$ref": "#/definitions/resource.OperationTargetSpec"
+                }
+            }
+        },
+        "resource.WorkflowRunPlan": {
+            "type": "object",
+            "properties": {
+                "apply": {
+                    "description": "Apply is true for an apply step, false for a health_check step.",
+                    "type": "boolean"
+                },
+                "assignmentId": {
+                    "type": "string"
+                },
+                "assignmentVersion": {
+                    "type": "integer"
+                },
+                "changes": {
+                    "description": "Changes are the items an apply step sends to each Host, with the\nfingerprints the plan saw. A Host without one has nothing to change.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/definitions/resource.ConfigRolloutItem"
+                        }
+                    }
+                },
+                "hash": {
+                    "type": "string"
+                },
+                "planId": {
+                    "type": "string"
+                },
+                "stepId": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.WorkflowRunState": {
+            "type": "string",
+            "enum": [
+                "pending_approval",
+                "running",
+                "paused",
+                "completed",
+                "aborted"
+            ],
+            "x-enum-varnames": [
+                "WorkflowRunPendingApproval",
+                "WorkflowRunRunning",
+                "WorkflowRunPaused",
+                "WorkflowRunCompleted",
+                "WorkflowRunAborted"
+            ]
+        },
+        "resource.WorkflowRunSummary": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdByUserId": {
+                    "type": "integer"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.WorkflowRunState"
+                },
+                "totalFailures": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "workflowVersion": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.WorkflowStepApproval": {
+            "type": "object",
+            "properties": {
+                "approval": {
+                    "$ref": "#/definitions/resource.OperationApproval"
+                },
+                "stepId": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.WorkflowStepResult": {
+            "type": "object",
+            "properties": {
+                "dueAt": {
+                    "description": "DueAt is when a Host without a result counts as failed.",
+                    "type": "string"
+                },
+                "errorClass": {
+                    "description": "ErrorClass says why a step failed or was skipped.",
+                    "type": "string"
+                },
+                "finishedAt": {
+                    "type": "string"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "operationId": {
+                    "type": "string"
+                },
+                "startedAt": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.WorkflowResultState"
+                },
+                "step": {
+                    "description": "Step is the position of the step in the version, stages flattened, from 0.\nA compensation step has a position of its own, see Compensation.",
+                    "type": "integer"
+                },
+                "stepId": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.WorkflowVersion": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "document": {
+                    "description": "Document is the canonical form and SHA256 its digest in hexadecimal.\nThe store keeps the document sealed, since it holds arguments.",
+                    "type": "object"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "sha256": {
+                    "type": "string"
+                },
+                "workflowId": {
+                    "type": "string"
+                },
+                "workspaceId": {
                     "type": "integer"
                 }
             }
@@ -11005,6 +12312,286 @@
             "properties": {
                 "inventory": {
                     "$ref": "#/definitions/resource.HostPackages"
+                }
+            }
+        },
+        "service.WorkflowBatchView": {
+            "type": "object",
+            "properties": {
+                "failed": {
+                    "type": "integer"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "running",
+                        "finished"
+                    ]
+                },
+                "succeeded": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.WorkflowHostView": {
+            "type": "object",
+            "properties": {
+                "batch": {
+                    "type": "integer"
+                },
+                "errorClass": {
+                    "type": "string"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "description": "Name is empty when the Host was deleted.",
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.WorkflowHostState"
+                }
+            }
+        },
+        "service.WorkflowPlanView": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "type": "string"
+                },
+                "hash": {
+                    "type": "string"
+                },
+                "planId": {
+                    "type": "string"
+                },
+                "stepId": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.WorkflowResultView": {
+            "type": "object",
+            "properties": {
+                "errorClass": {
+                    "description": "ErrorClass says why the step failed or was skipped.",
+                    "type": "string"
+                },
+                "finishedAt": {
+                    "type": "string"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "operationId": {
+                    "type": "string"
+                },
+                "startedAt": {
+                    "type": "string"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.WorkflowResultState"
+                }
+            }
+        },
+        "service.WorkflowRunView": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "description": "Actor is whoever created or last resumed the run, and\nConfirmedEnvironments the protected environments they confirmed.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ActorRef"
+                        }
+                    ]
+                },
+                "approval": {
+                    "description": "Approval is set for a run that needed approval before its first step.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.OperationApproval"
+                        }
+                    ]
+                },
+                "batch": {
+                    "description": "Batch is the current batch, 0 before the first, and Step the position of\nthe step it is at, the first one of a parallel stage.",
+                    "type": "integer"
+                },
+                "batchSize": {
+                    "type": "integer"
+                },
+                "batches": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.WorkflowBatchView"
+                    }
+                },
+                "checkAt": {
+                    "description": "CheckAt is when the health_check step the run is at observes, nil unless\nthe run waits for that.",
+                    "type": "string"
+                },
+                "confirmedEnvironments": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdByUserId": {
+                    "type": "integer"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "failureThreshold": {
+                    "type": "integer"
+                },
+                "failures": {
+                    "description": "Failures counts failed Hosts since creation or the last resume;\nTotalFailures never restarts.",
+                    "type": "integer"
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.WorkflowHostView"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "plans": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.WorkflowPlanView"
+                    }
+                },
+                "reason": {
+                    "description": "Reason says why the run is paused or aborted, or which step waits for\napproval.",
+                    "type": "string"
+                },
+                "results": {
+                    "description": "Results are ordered by step, then by Host.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.WorkflowStepResult"
+                    }
+                },
+                "revision": {
+                    "description": "Revision orders the writes of a run.",
+                    "type": "integer"
+                },
+                "stages": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.WorkflowStageView"
+                    }
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.WorkflowRunState"
+                },
+                "step": {
+                    "type": "integer"
+                },
+                "stepApprovals": {
+                    "description": "StepApprovals are what approval steps asked for, in the order asked.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.WorkflowStepApproval"
+                    }
+                },
+                "targets": {
+                    "description": "Targets is the rule the Hosts were chosen by, nil when they were named.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.TargetRule"
+                        }
+                    ]
+                },
+                "totalFailures": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "waitingStep": {
+                    "description": "WaitingStep is set in pending_approval: the approval step that waits, \"\"\nfor the approval before the first step.",
+                    "type": "string"
+                },
+                "workflowId": {
+                    "type": "string"
+                },
+                "workflowName": {
+                    "type": "string"
+                },
+                "workflowVersion": {
+                    "type": "integer"
+                },
+                "workspaceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.WorkflowStageView": {
+            "type": "object",
+            "properties": {
+                "failed": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "parallel": {
+                    "type": "boolean"
+                },
+                "running": {
+                    "description": "Running, Succeeded, Failed and Skipped count the results of the stage's\nsteps, compensation not included.",
+                    "type": "integer"
+                },
+                "skipped": {
+                    "type": "integer"
+                },
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.WorkflowStepView"
+                    }
+                },
+                "succeeded": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.WorkflowStepView": {
+            "type": "object",
+            "properties": {
+                "compensation": {
+                    "description": "Compensation are the compensate steps of this step that were taken.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.WorkflowStepView"
+                    }
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.WorkflowResultView"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
                 }
             }
         },

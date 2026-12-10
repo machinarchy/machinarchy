@@ -853,6 +853,8 @@ func (r *Runtime) NewAPIServer(
 		return nil, err
 	}
 	managedResources.UseHostChecker(hostChecker)
+	// A workflow run acts for a stored actor, so the API accepts one only with these.
+	managedResources.UseScheduleIdentities(r.stores.Access)
 	managedResources.UseAgentBindings(r.stores.Agents)
 	invitations, err := newInvitationService(r.stores, cfg)
 	if err != nil {

@@ -1,6 +1,6 @@
 # ADR-088: A workflow runs versioned steps over Hosts in batches, through ordinary Operations
 
-**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3), sequential runs (roadmap 76.4, 76.5), parallel stages and conditions (roadmap 85.1), and compensation (roadmap 85.2). There is no API or CLI yet.
+**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3), sequential runs (roadmap 76.4, 76.5), parallel stages and conditions (roadmap 85.1), compensation (roadmap 85.2), and the API and CLI (roadmap 85.3). Deleting a workflow is not built.
 **Amended:** 2026-12-10 (owner; roadmap 76.5): §4, the caller passes reviewed plans when creating a run; the run makes none.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G4 (multi-step workflows)
@@ -158,3 +158,9 @@ Roadmap 85.2 settled these details:
 - A Host whose compensation failed takes no further compensation, also after a resume. A compensation that may not be sent (execution policy, changed Host) counts as failed, and nothing is sent with it.
 - A step the execution policy refuses is stored as failed, so its `onFailure` applies. A Host that fails a check against its plan, rule or Access Profile is sent nothing, compensation included.
 - A paused, aborted or expired run sends no compensation.
+
+Roadmap 85.3 settled these details:
+
+- A run's status holds no arguments, so it needs `operations:read` only. A step lists the Hosts that took it or skipped it; a Host not listed has not.
+- The runs of a workflow are listed newest first.
+- The CLI sends the Hosts of a run by ID, so a run has exactly the Hosts the person confirmed.

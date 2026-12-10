@@ -475,6 +475,29 @@ An item may list `requires: [ID, ...]`, the ids of other items of the same revis
 - An item that was compliant when the plan was made is not sent again and counts as satisfied. A change since then shows in the next plan.
 - Needs a root executor service of 0.12.0 or later; an older one fails the item with `unsupported_item`.
 
+## Workflows
+
+A workflow takes hosts through several steps, a batch at a time. Document format and rules: [Workflows](../operator/execution.md#workflows).
+
+```sh
+machinarchy workflows create restart-web --file restart-web.yaml
+machinarchy workflows start restart-web --on tier=web --batch-size 2
+machinarchy workflows status 9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10
+```
+
+| Command | Does | Needs |
+|---|---|---|
+| `workflows`, `workflows show NAME`, `workflows versions NAME` | Lists workflows, a version's document, or the versions. Arguments are hidden without `runs:execute` | `operations:read` |
+| `workflows create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new version; nothing runs | `runs:execute` |
+| `workflows start NAME (--on T \| --group G) --batch-size N` | Shows the hosts, asks, and starts a run (`--failure-threshold`, `--version`, `--plan PLAN-ID` once per assignment, `--dry-run`, `--yes`, `--confirm-env`). Exit 10 when it waits for approval | `runs:execute` |
+| `workflows runs NAME` | History: every run, newest first | `operations:read` |
+| `workflows status RUN-ID` | State, reason, batches, and for each stage and step the hosts that run, failed or were skipped, with why (`-o json` adds every host's timing and run ID) | `operations:read` |
+| `workflows pause RUN-ID`, `abort RUN-ID` | Starts no further step; steps already sent are not cancelled | `runs:execute` |
+| `workflows resume RUN-ID` | Goes on with a new failure count (`--yes`, `--confirm-env`) | `runs:execute` |
+| `workflows approve RUN-ID`, `reject RUN-ID` | Decides a run that waits; `--step ID` for an approval step, none before the first step | `runs:approve`, not whoever started or last resumed it |
+
+The API is `/api/v1/managed/workflows` (list, create), `.../{id}`, `.../{id}/versions`, `.../{id}/versions/{number}`, `.../{id}/runs` (history; `POST` starts), `/api/v1/managed/workflow-runs/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stepId": "..."}` for an approval step.
+
 ## `version`
 
 ```sh

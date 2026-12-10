@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Workflow API, CLI and run status (Phase 85.3)
+
+- **Added:** workflows are usable through `/api/v1/managed/workflows` and `/api/v1/managed/workflow-runs/{id}` (create, publish, read, start, pause, resume, abort, approve, reject) and `machinarchy workflows`. A run's status shows batches and, for each stage, step and Host, state, failure or skip reason, timing and Operation; each workflow has a run history, newest first.
+- **Fixed:** the API server's service now gets the identity store that workflow runs require.
+- **Docs:** `docs/user/commands.md`, `docs/operator/execution.md`, `docs/product/status.md`, ADR-088, OpenAPI spec. No schema change.
+- **Not implemented:** deleting a workflow, scheduled workflow runs.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make vuln`, `make smoke` and `go test -race -count=1 ./...` on SQLite and PostgreSQL 15 pass. PostgreSQL 16 not run; `make test-ha` not run. No run against a real Host or agent.
+
 ## 2026-12-10 — Declared compensation in workflow runs (Phase 85.2)
 
 - **Added:** when a step with `onFailure: compensate` fails on a Host, the `compensate` steps of every step that succeeded there run, the last such step's first; then the Host stops (ADR-088 §7). `stop`, the default, sends nothing more. Each compensation Operation is audited (`workflow.run_compensation_started`).
