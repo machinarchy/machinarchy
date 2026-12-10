@@ -24,7 +24,8 @@ type ConfigRolloutView struct {
 	AssignmentID resource.ID                 `json:"assignmentId"`
 	PlanID       resource.ID                 `json:"planId"`
 	State        resource.ConfigRolloutState `json:"state" swaggertype:"string" enums:"pending_approval,running,paused,completed,aborted"`
-	// Reason says why the rollout is paused or aborted.
+	// Reason says why the rollout is paused or aborted, or waits for a second
+	// approval.
 	Reason           string `json:"reason,omitempty"`
 	BatchSize        int    `json:"batchSize"`
 	FailureThreshold int    `json:"failureThreshold"`
@@ -38,13 +39,17 @@ type ConfigRolloutView struct {
 	Failures      int `json:"failures"`
 	TotalFailures int `json:"totalFailures"`
 	// Actor is whoever started or last resumed the rollout.
-	Actor     resource.ActorRef             `json:"actor"`
-	Approval  *resource.OperationApproval   `json:"approval,omitempty"`
-	CreatedAt time.Time                     `json:"createdAt"`
-	UpdatedAt time.Time                     `json:"updatedAt"`
-	ExpiresAt time.Time                     `json:"expiresAt"`
-	Batches   []resource.ConfigRolloutBatch `json:"batches"`
-	Hosts     []ConfigRolloutHostView       `json:"hosts"`
+	Actor resource.ActorRef `json:"actor"`
+	// Approval is the approval of stage 1. With twoStages it covers the canary
+	// alone, and secondApproval, set once asked for, covers the other Hosts.
+	Approval       *resource.OperationApproval   `json:"approval,omitempty"`
+	TwoStages      bool                          `json:"twoStages,omitempty"`
+	SecondApproval *resource.OperationApproval   `json:"secondApproval,omitempty"`
+	CreatedAt      time.Time                     `json:"createdAt"`
+	UpdatedAt      time.Time                     `json:"updatedAt"`
+	ExpiresAt      time.Time                     `json:"expiresAt"`
+	Batches        []resource.ConfigRolloutBatch `json:"batches"`
+	Hosts          []ConfigRolloutHostView       `json:"hosts"`
 }
 
 // ConfigRolloutHostView is one Host of a rollout.
@@ -60,7 +65,7 @@ type ConfigRolloutHostView struct {
 func configRolloutView(r *resource.ConfigRollout) *ConfigRolloutView {
 	view := &ConfigRolloutView{ID: r.ID, AssignmentID: r.AssignmentID, PlanID: r.PlanID, State: r.State, Reason: r.Reason,
 		BatchSize: r.BatchSize, FailureThreshold: r.FailureThreshold, CanarySize: r.CanarySize, HealthGate: r.HealthGate, ReleasedBatch: r.ReleasedBatch, Failures: r.Failures,
-		TotalFailures: r.TotalFailures, Actor: r.Actor, Approval: r.Approval, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		TotalFailures: r.TotalFailures, Actor: r.Actor, Approval: r.Approval, TwoStages: r.TwoStages, SecondApproval: r.SecondApproval, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		ExpiresAt: r.ExpiresAt, Batches: r.Batches(), Hosts: make([]ConfigRolloutHostView, len(r.Hosts))}
 	for i, host := range r.Hosts {
 		view.Hosts[i] = ConfigRolloutHostView{HostID: host.Target.HostID, Name: host.Target.DisplayName, Batch: host.Batch,
@@ -190,25 +195,28 @@ func (s *ManagedResourceService) ResumeConfigRollout(ctx context.Context, princi
 	})
 }
 
-// ApproveConfigRollout accepts a rollout that waits for approval. As for a run,
-// it needs runs:approve and someone other than whoever started it.
-func (s *ManagedResourceService) ApproveConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+// ApproveConfigRollout accepts the stage a rollout waits for. As for a run, it
+// needs runs:approve and someone other than whoever started it. The caller
+// names the stage, so that a decision about the canary never covers the other
+// Hosts (ADR-087 §4).
+func (s *ManagedResourceService) ApproveConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*ConfigRolloutView, error) {
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.ConfigRollout, now time.Time) error {
-		if err := decideRollout(r, principal.UserID, now, resource.ApprovalApproved); err != nil {
+		if err := decideRollout(r, stage, principal.UserID, now, resource.ApprovalApproved); err != nil {
 			return err
 		}
 		if err := s.rolloutStillCurrent(ctx, r, now); err != nil {
 			return err
 		}
-		r.State = resource.RolloutRunning
+		r.State, r.Reason = resource.RolloutRunning, ""
 		return nil
 	})
 }
 
-// RejectConfigRollout ends a rollout that waits for approval; nothing was sent.
-func (s *ManagedResourceService) RejectConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+// RejectConfigRollout ends a rollout that waits for approval. At stage 1
+// nothing was sent; at stage 2 the canary Hosts stay changed.
+func (s *ManagedResourceService) RejectConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*ConfigRolloutView, error) {
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.ConfigRollout, now time.Time) error {
-		if err := decideRollout(r, principal.UserID, now, resource.ApprovalRejected); err != nil {
+		if err := decideRollout(r, stage, principal.UserID, now, resource.ApprovalRejected); err != nil {
 			return err
 		}
 		r.State, r.Reason = resource.RolloutAborted, "the rollout was rejected"
@@ -216,17 +224,23 @@ func (s *ManagedResourceService) RejectConfigRollout(ctx context.Context, princi
 	})
 }
 
-func decideRollout(r *resource.ConfigRollout, by int, now time.Time, decision string) error {
-	if r.State != resource.RolloutPendingApproval || r.Approval == nil {
+// decideRollout records a decision on the waiting stage. Neither whoever started
+// the rollout nor whoever last resumed it may make it.
+func decideRollout(r *resource.ConfigRollout, stage, by int, now time.Time, decision string) error {
+	approval, waiting := r.WaitingApproval()
+	if approval == nil {
 		return resource.ErrNotPendingApproval
 	}
-	if r.Actor.UserID == by {
+	if stage != waiting {
+		return rolloutRefused("it waits for approval of stage %d, not %d", waiting, stage)
+	}
+	if by == r.Actor.UserID || by == r.CreatedByUserID {
 		return resource.ErrSelfApproval
 	}
-	if !now.Before(r.Approval.ExpiresAt) {
+	if !now.Before(approval.ExpiresAt) {
 		return resource.ErrApprovalExpired
 	}
-	r.Approval.Decision, r.Approval.DecidedByUserID, r.Approval.DecidedAt = decision, by, &now
+	approval.Decision, approval.DecidedByUserID, approval.DecidedAt = decision, by, &now
 	return nil
 }
 

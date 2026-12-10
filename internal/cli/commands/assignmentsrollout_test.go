@@ -13,8 +13,13 @@ func rolloutJSON(state string) string {
 	if state == "gate" {
 		gate = `,"gate":{"state":"failed","failedHosts":[{"hostId":"h-web-01","errorClass":"not_compliant"}]}`
 	}
+	stages := ""
+	if state == "second" {
+		state = "pending_approval"
+		stages = `"twoStages":true,"approval":{"decision":"approved","decidedByUserId":8},"secondApproval":{"expiresAt":"2026-12-02T11:00:00Z"},`
+	}
 	return `{"id":"` + rolloutID + `","assignmentId":"a1","planId":"` + applyPlanID + `","state":"` + state + `","reason":"too many` + hostile + `",` +
-		`"batchSize":1,"failureThreshold":1,"releasedBatch":1,"failures":1,"totalFailures":1,"actor":{"userId":7},` +
+		stages + `"batchSize":1,"failureThreshold":1,"releasedBatch":1,"failures":1,"totalFailures":1,"actor":{"userId":7},` +
 		`"createdAt":"2026-12-02T10:00:00Z","updatedAt":"2026-12-02T10:00:00Z","expiresAt":"2026-12-03T10:00:00Z",` +
 		`"batches":[{"number":1,"state":"finished","hosts":1,"succeeded":0,"failed":1` + gate + `},{"number":2,"state":"pending","hosts":1}],` +
 		`"hosts":[{"hostId":"h-web-01","name":"web-01","batch":1,"state":"failed","errorClass":"timeout"},` +
@@ -62,6 +67,14 @@ func TestAssignmentsRollout(t *testing.T) {
 			posts: []string{route + "/resume"}},
 		{name: "abort", state: "running", args: []string{"assignments", "rollout", "abort", rolloutID},
 			posts: []string{route + "/abort"}},
+		{name: "approve names the first stage", state: "running", args: []string{"assignments", "rollout", "approve", rolloutID},
+			posts: []string{route + `/approve {"stage":1}`}},
+		{name: "approve the second stage", state: "running", args: []string{"assignments", "rollout", "approve", rolloutID, "--stage", "2"},
+			posts: []string{route + `/approve {"stage":2}`}},
+		{name: "reject the second stage", state: "running", args: []string{"assignments", "rollout", "reject", rolloutID, "--stage", "2"},
+			posts: []string{route + `/reject {"stage":2}`}},
+		{name: "shows the stage that waits", state: "second", args: []string{"assignments", "rollout", "show", rolloutID},
+			want: []string{"Approval stage 1 (canary): approved by user 8", "Approval stage 2 (other hosts): waiting until", "--stage 2"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

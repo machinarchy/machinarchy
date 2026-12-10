@@ -31,6 +31,9 @@ type assignmentDefinition struct {
 	Mode            string            `json:"mode,omitempty"`
 	Targets         domain.TargetRule `json:"targets"`
 	MaxTargets      int               `json:"maxTargets"`
+	// MaxBatchSize, if set, is the most Hosts one apply or rollout batch may
+	// change. Detect mode only.
+	MaxBatchSize int `json:"maxBatchSize,omitempty"`
 	// ExpectTargetsHash, from a preview, binds the rule to the reviewed Hosts.
 	// Required when the revision has secret references.
 	ExpectTargetsHash  string                    `json:"expectTargetsHash,omitempty"`
@@ -44,7 +47,7 @@ type assignmentDefinition struct {
 
 func (d assignmentDefinition) spec() resource.ConfigAssignmentSpec {
 	return resource.ConfigAssignmentSpec{ConfigurationID: d.ConfigurationID, Revision: d.Revision, Mode: d.Mode,
-		Targets: d.Targets, MaxTargets: d.MaxTargets, ConfirmEnvironment: d.ConfirmEnvironment,
+		Targets: d.Targets, MaxTargets: d.MaxTargets, MaxBatchSize: d.MaxBatchSize, ConfirmEnvironment: d.ConfirmEnvironment,
 		LocalConvergence: d.LocalConvergence, LocalIntervalSeconds: d.LocalIntervalSeconds, LocalWindowSeconds: d.LocalWindowSeconds}
 }
 
@@ -233,7 +236,7 @@ func (h *Handler) ListConfigAssignments(c echo.Context) error {
 }
 
 // @Summary Create a config assignment
-// @Description Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
+// @Description Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.
 // @Tags Managed
 // @Produce json
 // @Accept json

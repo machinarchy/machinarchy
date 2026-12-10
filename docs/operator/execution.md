@@ -277,7 +277,7 @@ since the plan, in which case it is sent nothing.
 
 | State | Meaning |
 |---|---|
-| `pending_approval` | The approval policy counts every host of the rollout; nothing is sent until an owner approves, within `MACHINARCHY_RUN_APPROVAL_TTL` |
+| `pending_approval` | The approval policy counts every host of the rollout; nothing is sent until an owner approves, within `MACHINARCHY_RUN_APPROVAL_TTL`. With a canary, this happens [twice](#second-approval-after-a-canary) |
 | `running` | Releases batches |
 | `paused` | The failure threshold was reached, a health gate failed, someone paused it, or a release is no longer allowed; the reason says which |
 | `completed` | Every batch finished; failures of the last batch do not pause it |
@@ -287,11 +287,27 @@ since the plan, in which case it is sent nothing.
   longer run it, the approver lost `runs:approve`, the policy newly requires
   approval, a host is in a protected environment that was not confirmed, or the
   rule matches more than `maxTargets`.
+- <a id="batch-limit"></a>An assignment may set `maxBatchSize`, the most hosts
+  changed at once (1 to 200, `detect` mode only). An apply without a rollout that
+  would change more hosts is refused, as is a rollout whose `batchSize` or
+  `canarySize` is larger. The limit is checked again before each batch, and a
+  batch over it pauses the rollout. Changing the limit changes the assignment,
+  which aborts its unfinished rollout. It bounds each release, not the total: a
+  rollout still reaches every host of its plan, up to `maxTargets`.
 - A rollout may start with a canary batch of its own size
   ([ADR-086](../adr/ADR-086-canary-health-gates.md)). One failed canary host
   aborts it, whatever the failure threshold, even while it is paused; it cannot
   be resumed. If a canary host changed since the plan, nothing is sent to any
   host.
+- <a id="second-approval-after-a-canary"></a>A rollout that needs approval and
+  has a canary needs two ([ADR-087](../adr/ADR-087-canary-stage-approval.md)).
+  The first covers the canary. When the canary has succeeded, and passed its
+  health gate if there is one, the rollout waits again and sends nothing until
+  an owner approves stage 2, within `MACHINARCHY_RUN_APPROVAL_TTL`; the 24 hour
+  lifetime is not extended. Whoever started the rollout cannot give either
+  approval, and whoever last resumed it cannot give the second. Rejecting stage 2
+  aborts the rollout and leaves the canary hosts changed. Rollouts created before
+  the upgrade keep one approval.
 - A rollout may check health between batches
   ([ADR-086](../adr/ADR-086-canary-health-gates.md) §3). After every batch but
   the last it waits for the delay, then observes **every** item of the revision
@@ -304,10 +320,63 @@ since the plan, in which case it is sent nothing.
 - A rollout ends 24 hours after it started. To continue, plan again.
 - An assignment has one unfinished rollout at most and takes no other apply
   meanwhile. Assignments in `enforce` mode cannot be rolled out.
-- Audit events: `config_assignment.rollout_created`, `_approved`, `_rejected`,
+- Audit events: `config_assignment.rollout_created`, `_approval_requested`,
+  `_approved`, `_rejected` (these three name the stage),
   `_batch_released`, `_gate_started`, `_gate_passed`, `_gate_failed`,
   `_paused`, `_resumed`, `_aborted`, `_completed`. Automatic ones name
   `rollout-controller`.
+
+## Rolling back
+
+There is no rollback command, and no host keeps a copy of its earlier state. To
+roll back, move the assignment to an earlier revision, then plan and apply it as
+any other change:
+
+```bash
+machinarchy assignments update web --revision 1
+```
+
+```bash
+machinarchy assignments plan web
+```
+
+```bash
+machinarchy assignments apply PLAN-ID
+```
+
+- Moving the assignment changes no host in `detect` mode. In `enforce` mode the
+  server may apply the earlier revision on its own; to review a plan first, add
+  `--mode detect` to the update (and `--local-convergence=false` if it is on).
+- An unfinished rollout of the assignment is aborted, and plans made before the
+  move can no longer be applied. Runs already released are not cancelled: wait
+  for them or [cancel them](../user/commands.md#applying-a-plan) before applying.
+- The rollback needs the same permissions and approvals as any apply, and obeys
+  [`maxBatchSize`](#batch-limit). If either revision refers to a secret, moving
+  the assignment is owner-only.
+
+### What an earlier revision restores
+
+A rollback applies **what the earlier revision declares**. An item or setting it
+does not have is left as it is on the host. Only `file` and `service` items are
+fully reversible, and only for what the earlier revision declares; the rest need
+compensation. Nothing enforces this: read the plan before applying it.
+
+| The newer revision | Rolling back | Compensation |
+|---|---|---|
+| Changed a `file` both revisions declare | Restores its content, owner, group and mode | None |
+| Added a `file` or `directory` | Leaves it | Publish a revision that marks it `state: absent` (a directory must be empty) |
+| Took over a file that no earlier revision declared | Leaves the new content | Declare the wanted content in a new revision; the old content is not saved anywhere |
+| Removed a `directory` (`state: absent`) | Creates it again, empty | None: only an empty directory is ever removed |
+| Changed a `service`'s `state` or `enabled` | Restores what the earlier revision declares. A service is never restarted, so it does not reread a restored file | Declare a setting the earlier revision leaves out; restart by hand |
+| Installed a `package` | Leaves it installed unless the earlier revision declares it `absent`; new dependencies stay either way | Publish `state: absent`; remove unwanted dependencies by hand |
+| Removed a `package` | Installs whatever version the repository offers now | Install the old version by hand if it matters |
+| Added a `user` or `group` | Leaves it | Publish `state: absent`; its files stay, and a later account may get the same ID |
+| Removed a `user` or `group` | Creates a new account, with a locked password and possibly another ID | Declare `uid` or `gid` beforehand, or fix file ownership and restore the password by hand |
+| Changed a `user`'s `shell`, `comment`, `group` or `groups` | Restores those the earlier revision declares | Declare the ones it leaves out |
+
+To compensate, publish a new revision with the earlier items plus the explicit
+removals, move the assignment to it and plan again. To remove items in order, use
+[`requires`](../user/commands.md#item-order).
 
 ## Scheduled runs
 

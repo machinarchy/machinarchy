@@ -1,5 +1,45 @@
 # ChangeLogAI
 
+## 2026-12-10 — Data race in a dispatch test fixed
+
+- **Fixed (test only):** the parallel subtests of `TestConfigSecretsOnAgentHosts` shared the parent's `err`, which could fail a run with the race detector.
+- **Checks:** (`GOWORK=off`) `make fmt`, `go test -race -count=20 -run TestConfigSecretsOnAgentHosts ./internal/dispatch/` and `make coverage` (full suite with race detector) pass.
+
+## 2026-12-10 — Rolling back an assignment, documented and tested (Phase 75.5)
+
+- **Docs:** rollback is moving an assignment to an earlier revision, then a normal plan and apply (owner's choice over a rollback command). `docs/operator/execution.md` lists what that restores per item type and how to compensate for the rest; `docs/user/commands.md` links to it.
+- **Tests:** a rollback sends nothing until applied, sends only what the earlier revision declares, and aborts an unfinished rollout; an explicit `absent` item removes what it leaves behind.
+- **Limitations:** no new behavior. Nothing refuses a rollback of items that cannot be undone. The per-type host behavior is taken from the item documentation and was not tried on a real Host.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make fmt-check tidy-check vet lint`, `go test ./docs/...`, `make vuln`, `make smoke`, `make test-postgres` on PostgreSQL 15 and the rollback, rollout and apply service tests on PostgreSQL 16 pass. `make coverage` (race detector) failed once on an existing data race between parallel subtests in `internal/dispatch/config_secrets_test.go`, which this change does not touch; every other package passed, and `go test -race ./internal/dispatch/` passed on rerun. `TestRestoreExercise` failed on PostgreSQL 16 and passed on 15. `make test-ha` not run.
+
+## 2026-12-10 — Batch size limit per assignment (Phase 75.4)
+
+- **Behavior:** an assignment may set `maxBatchSize`, the most Hosts changed at once (owner's choice of blast-radius limit, vision G3). An apply without a rollout that would change more is refused; so is a rollout whose `batchSize` or `canarySize` is larger. The limit is checked again before each batch, which pauses the rollout. Detect mode only, since enforce applies are not batched (ADR-085 §6). Without it nothing changes.
+- **API and CLI:** optional `maxBatchSize` on config assignments; `assignments create|update --max-batch-size N` (`0` removes it). An older client that updates an assignment drops the limit, because an update replaces the whole definition.
+- **Schema:** migration 000035 adds `config_assignments.max_batch_size`; the assignment audit events record it.
+- **Not implemented:** no limit on the total Hosts of a rollout beyond `maxTargets`, and no failure cap.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make api-docs`, `make fmt-check vet lint`, `go test ./...`, `make test-postgres` on PostgreSQL 15, and the service batch-limit, rollout, apply and assignment tests on PostgreSQL 16 pass. Race detector, `make vuln`, `make smoke`, `make test-ha` and real Hosts not run.
+
+## 2026-12-10 — Second approval after a rollout's canary (Phase 75.3)
+
+- **Behavior:** a rollout that needs approval and has a canary now needs two (ADR-087): the first covers the canary, the second is asked once the canary has succeeded and passed its health gate. Nothing is sent while it waits; rejection or expiry aborts. Other rollouts, and those created before the upgrade, keep one approval.
+- **API and CLI:** `POST /config-rollouts/{id}/approve` and `/reject` take `{"stage": 1|2}` (no body means 1) and refuse a stage that is not waiting; `assignments rollout approve|reject --stage`. `GET /config-rollouts/{id}` adds `twoStages` and `secondApproval`.
+- **Security:** neither approval may come from whoever started the rollout, nor the second from whoever last resumed it. The store refuses a release after the canary without a stored second approval. New audit event `config_assignment.rollout_approval_requested`; approval, rejection and request events name the stage.
+- **Schema:** migration 000034 adds `config_rollouts.two_stages`, `created_by_user_id` and `second_approval`.
+- **Checks (GOWORK=off):** `make fmt`, `make api-docs`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make vuln`, `make smoke`, and on PostgreSQL 15 `make test-postgres` plus the rollout and apply service tests pass. No real Hosts; `make test-ha` not run.
+
+## 2026-12-10 — ADR-087 accepted (Phase 75.2)
+
+- **Changed (docs only):** the owner accepted ADR-087 (second approval after a canary). The Proposed status added to the ADR index for it is removed again.
+- **Not implemented:** one approval still covers a whole rollout.
+- **Checks:** `GOWORK=off go test ./docs/...` and `make fmt` pass.
+
+## 2026-12-10 — ADR-087 proposed: second approval after a canary (Phase 75.1)
+
+- **Added (docs only):** `docs/adr/ADR-087-canary-stage-approval.md`, status Proposed: a rollout that needs approval and has a canary asks for a second approval before the other Hosts. The ADR index gains the Proposed status again.
+- **Not implemented:** one approval still covers a whole rollout.
+- **Checks:** `GOWORK=off go test ./docs/...` and `make fmt` pass.
+
 ## 2026-12-10 — Health gates between rollout batches (Phase 74.4)
 
 - **Added:** `rollout.healthGate.delaySeconds` (0–3600, default 60) on `POST /config-plans/{id}/apply`, and `assignments apply --health-gate [--health-gate-delay]` (ADR-086 §3–§6). `GET /config-rollouts/{id}` and `assignments rollout show` show each batch's gate and the Hosts that failed it.

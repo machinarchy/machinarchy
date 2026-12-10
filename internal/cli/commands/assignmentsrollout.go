@@ -38,14 +38,23 @@ func newAssignmentRolloutCommand(f *cli.Factory) *cobra.Command {
 		newRolloutCommand(f, "pause", "Release no further batch", "Batches already released go on. Needs runs:execute."),
 		newRolloutCommand(f, "resume", "Let a paused rollout go on", "The failure count starts again. Needs runs:execute, and the confirmation\nof protected environments (--confirm-env)."),
 		newRolloutCommand(f, "abort", "End a rollout", "Batches already released are not cancelled. Needs runs:execute."),
-		newRolloutCommand(f, "approve", "Approve a rollout that waits for approval", "Needs runs:approve, by someone other than whoever started it."),
-		newRolloutCommand(f, "reject", "Reject a rollout that waits for approval", "Nothing was sent. Needs runs:approve, by someone other than whoever started it."),
+		newRolloutDecisionCommand(f, "approve", "Approve a rollout that waits for approval",
+			"A rollout with a canary is approved twice: --stage 1 covers the canary, --stage 2 the other hosts, once\n"+
+				"the canary has succeeded. Needs runs:approve, by someone other than whoever started or last resumed it."),
+		newRolloutDecisionCommand(f, "reject", "Reject a rollout that waits for approval",
+			"At --stage 1 nothing was sent; at --stage 2 the canary hosts stay changed. Needs runs:approve, by someone\n"+
+				"other than whoever started or last resumed it."),
 	)
 
 	return command
 }
 
 func newRolloutCommand(f *cli.Factory, action, short, long string) *cobra.Command {
+	return newStagedRolloutCommand(f, action, short, long, new(int))
+}
+
+// newStagedRolloutCommand reads stage when the command runs.
+func newStagedRolloutCommand(f *cli.Factory, action, short, long string, stage *int) *cobra.Command {
 	return &cobra.Command{
 		Use:     action + " ROLLOUT-ID",
 		Short:   short,
@@ -57,12 +66,22 @@ func newRolloutCommand(f *cli.Factory, action, short, long string) *cobra.Comman
 				return clierr.Usagef("%q is not a rollout ID", sanitize.Line(args[0]))
 			}
 
-			return runRollout(command, f, action, args[0])
+			return runRollout(command, f, action, args[0], *stage)
 		},
 	}
 }
 
-func runRollout(command *cobra.Command, f *cli.Factory, action, id string) error {
+// newRolloutDecisionCommand is approve or reject. The stage is never taken from
+// the server, so a decision about the canary cannot cover the other hosts.
+func newRolloutDecisionCommand(f *cli.Factory, action, short, long string) *cobra.Command {
+	stage := new(int)
+	command := newStagedRolloutCommand(f, action, short, long, stage)
+	command.Flags().IntVar(stage, "stage", 1, "approval stage: 1, or 2 for the hosts after the canary")
+
+	return command
+}
+
+func runRollout(command *cobra.Command, f *cli.Factory, action, id string, stage int) error {
 	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
 	if err != nil {
 		return err
@@ -105,7 +124,7 @@ func runRollout(command *cobra.Command, f *cli.Factory, action, id string) error
 		}
 	}
 	if action != "show" {
-		if rollout, err = configurations.ChangeConfigRollout(ctx, id, action); err != nil {
+		if rollout, err = configurations.ChangeConfigRollout(ctx, id, action, stage); err != nil {
 			return fmt.Errorf("%s rollout: %w", action, err)
 		}
 	}
@@ -139,6 +158,9 @@ func reportStartedRollout(command *cobra.Command, f *cli.Factory, configurations
 	if rollout.State == rolloutPendingApproval {
 		writeLine(f.Streams.ErrOut, "The rollout waits for approval; nothing is changed yet. An owner other than the person who requested it decides:")
 		writeLine(f.Streams.ErrOut, "  machinarchy assignments rollout approve "+id)
+		if rollout.TwoStages {
+			writeLine(f.Streams.ErrOut, "That approves the canary only. The other hosts need a second approval after it succeeds.")
+		}
 
 		return clierr.Reported(clierr.ExitApprovalPending)
 	}
@@ -171,6 +193,13 @@ func showRollout(out io.Writer, r *api.ConfigRollout) {
 		sanitize.Line(r.PlanID), r.BatchSize, r.FailureThreshold, scheduleTime(r.ExpiresAt)))
 	writeLine(out, fmt.Sprintf("Batches released: %d of %d. Failed hosts: %d (%d since the last resume).",
 		r.ReleasedBatch, len(r.Batches), r.TotalFailures, r.Failures))
+	if r.TwoStages {
+		writeLine(out, "Approval stage 1 (canary): "+rolloutApprovalText(r.Approval))
+		writeLine(out, "Approval stage 2 (other hosts): "+rolloutApprovalText(r.SecondApproval))
+		if r.State == rolloutPendingApproval && r.SecondApproval != nil {
+			writeLine(out, "Approve with: machinarchy assignments rollout approve "+sanitize.Line(r.ID)+" --stage 2")
+		}
+	}
 	writeLine(out, "")
 	for _, batch := range r.Batches {
 		line := fmt.Sprintf("Batch %d  %s  %d host(s), %d succeeded, %d failed",
@@ -192,6 +221,18 @@ func showRollout(out io.Writer, r *api.ConfigRollout) {
 			showRolloutGate(out, r, batch.Gate)
 		}
 	}
+}
+
+// rolloutApprovalText says where one approval stage is.
+func rolloutApprovalText(approval *api.RolloutApproval) string {
+	switch {
+	case approval == nil:
+		return "not asked yet"
+	case approval.Decision == "":
+		return "waiting until " + scheduleTime(approval.ExpiresAt)
+	}
+
+	return fmt.Sprintf("%s by user %d", sanitize.Line(approval.Decision), approval.DecidedByUserID)
 }
 
 // showRolloutGate prints the health gate after a batch.

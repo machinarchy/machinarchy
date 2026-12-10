@@ -89,7 +89,7 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 		case !now.Before(rollout.ExpiresAt):
 			to(resource.RolloutAborted, "the rollout is older than its lifetime; plan again")
 		case rollout.State == resource.RolloutPendingApproval:
-			if rollout.Approval == nil || !now.Before(rollout.Approval.ExpiresAt) {
+			if approval, _ := rollout.WaitingApproval(); approval == nil || !now.Before(approval.ExpiresAt) {
 				to(resource.RolloutAborted, "nobody approved the rollout in time")
 			}
 		case rollout.State != resource.RolloutRunning || rollout.ReleasedBatch == last:
@@ -106,6 +106,11 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 			if reason != "" {
 				to(resource.RolloutPaused, reason)
 			}
+		case finished && rollout.NeedsSecondApproval():
+			if err := rollout.RequireSecondApproval(now.Add(s.approvalTTL())); err != nil {
+				return nil, false, err
+			}
+			changed = true
 		case finished:
 			var reason string
 			operations, reason, err = s.releaseBatch(ctx, rollout, assignment, plan, now)
@@ -283,6 +288,9 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 			ids = append(ids, host.Target.HostID)
 		}
 	}
+	if assignment.ExceedsBatchLimit(len(ids)) {
+		return nil, fmt.Sprintf("batch %d has %d hosts, more than the assignment's maxBatchSize %d", batch, len(ids), assignment.MaxBatchSize), nil
+	}
 	conflicts, err := s.planConflicts(ctx, assignment, parsed, ids)
 	if err != nil {
 		return nil, "", err
@@ -349,16 +357,16 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 }
 
 // rolloutApprovalReason says why the rollout's approval, or the lack of one, no
-// longer allows a release (ADR-085 §5).
+// longer allows a release (ADR-085 §5, ADR-087 §3).
 func (s *ManagedResourceService) rolloutApprovalReason(ctx context.Context, rollout *resource.ConfigRollout) (string, error) {
-	approval := rollout.Approval
-	if approval == nil {
+	approval := rollout.CoveringApproval()
+	if approval == nil && !rollout.TwoStages {
 		if (resource.TaskSpec{Name: agentv1.TaskConfigApply}).NeedsApproval(s.approval, len(rollout.Hosts)) {
 			return "the policy now requires approval and the rollout has none", nil
 		}
 		return "", nil
 	}
-	if approval.Decision != resource.ApprovalApproved {
+	if approval == nil || approval.Decision != resource.ApprovalApproved {
 		return "the rollout is not approved", nil
 	}
 	role, err := s.identities.GetWorkspaceRole(ctx, approval.DecidedByUserID, rollout.WorkspaceID)

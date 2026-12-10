@@ -134,7 +134,7 @@ func testConfigAssignments(t *testing.T, f *fixture) {
 	web := createConfiguration(t, repository, 1, "web")
 	foreign := createConfiguration(t, repository, other, "foreign")
 	spec := resource.ConfigAssignmentSpec{ConfigurationID: web.ID, Revision: 1,
-		Targets: domain.TargetRule{Selector: "role=web"}, MaxTargets: 5, ConfirmEnvironment: []string{"prod"}}
+		Targets: domain.TargetRule{Selector: "role=web"}, MaxTargets: 5, MaxBatchSize: 4, ConfirmEnvironment: []string{"prod"}}
 	build := func(workspaceID int, name string, spec resource.ConfigAssignmentSpec) *resource.ConfigAssignment {
 		t.Helper()
 		assignment, err := resource.NewConfigAssignment(workspaceID, name, spec, 1, time.Now())
@@ -183,6 +183,7 @@ func testConfigAssignments(t *testing.T, f *fixture) {
 
 	change := *assignment
 	change.Name, change.CreatedBy, change.UpdatedBy, change.MaxTargets, change.AcceptedHosts = "renamed", 9, 2, 7, nil
+	change.MaxBatchSize = 2
 	if err := repository.UpdateConfigAssignment(ctx, &change, 9); !errors.Is(err, resource.ErrConflict) {
 		t.Fatalf("stale update = %v", err)
 	}
@@ -190,7 +191,7 @@ func testConfigAssignments(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	got, err := repository.GetConfigAssignment(ctx, 1, "web")
-	if err != nil || got.ResourceVersion != 2 || got.MaxTargets != 7 || got.UpdatedBy != 2 || got.CreatedBy != 1 ||
+	if err != nil || got.ResourceVersion != 2 || got.MaxTargets != 7 || got.MaxBatchSize != 2 || got.UpdatedBy != 2 || got.CreatedBy != 1 ||
 		len(got.AcceptedHosts) != 0 || change.Name != "web" {
 		t.Fatalf("after update = %+v, %v", got, err)
 	}

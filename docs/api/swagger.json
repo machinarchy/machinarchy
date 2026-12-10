@@ -1498,7 +1498,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
+                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2447,7 +2447,10 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Releases a rollout that waits for approval. Needs runs:approve, by someone other than whoever started it; audited.",
+                "description": "Approves the stage a rollout waits for: 1 (the default; the whole rollout, or only the canary when it has two stages) or 2 (the other Hosts, after the canary). Needs runs:approve, by someone other than whoever started the rollout or last resumed it; audited. 409 when it does not wait for that stage.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -2462,6 +2465,14 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Stage",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configRolloutDecisionRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -2575,7 +2586,10 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Aborts a rollout that waits for approval; nothing was sent. Needs runs:approve, by someone other than whoever started it; audited.",
+                "description": "Aborts a rollout that waits for approval of the named stage (default 1). At stage 1 nothing was sent; at stage 2 the canary Hosts stay changed. Needs runs:approve, by someone other than whoever started the rollout or last resumed it; audited. 409 when it does not wait for that stage.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -2590,6 +2604,14 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Stage",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configRolloutDecisionRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -7893,6 +7915,10 @@
                 "localWindowSeconds": {
                     "type": "integer"
                 },
+                "maxBatchSize": {
+                    "description": "MaxBatchSize, if set, is the most Hosts one apply or rollout batch may\nchange. Detect mode only.",
+                    "type": "integer"
+                },
                 "maxTargets": {
                     "type": "integer"
                 },
@@ -7937,6 +7963,10 @@
                     "type": "integer"
                 },
                 "localWindowSeconds": {
+                    "type": "integer"
+                },
+                "maxBatchSize": {
+                    "description": "MaxBatchSize, if set, is the most Hosts one apply or rollout batch may\nchange. Detect mode only.",
                     "type": "integer"
                 },
                 "maxTargets": {
@@ -7995,6 +8025,19 @@
                 },
                 "startsAt": {
                     "type": "string"
+                }
+            }
+        },
+        "managedresource.configRolloutDecisionRequest": {
+            "type": "object",
+            "properties": {
+                "stage": {
+                    "description": "Stage is 1 or 2; left out, it is 1.",
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2
+                    ]
                 }
             }
         },
@@ -8731,6 +8774,10 @@
                     "type": "integer"
                 },
                 "localWindowSeconds": {
+                    "type": "integer"
+                },
+                "maxBatchSize": {
+                    "description": "MaxBatchSize, if not 0, is the most Hosts one release may change: an\napply, or each batch of a rollout including the canary. Detect mode only,\nsince enforce applies are not batched (ADR-085 §6).",
                     "type": "integer"
                 },
                 "maxTargets": {
@@ -10743,7 +10790,12 @@
                     ]
                 },
                 "approval": {
-                    "$ref": "#/definitions/resource.OperationApproval"
+                    "description": "Approval is the approval of stage 1. With twoStages it covers the canary\nalone, and secondApproval, set once asked for, covers the other Hosts.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.OperationApproval"
+                        }
+                    ]
                 },
                 "assignmentId": {
                     "type": "string"
@@ -10795,11 +10847,14 @@
                     "type": "string"
                 },
                 "reason": {
-                    "description": "Reason says why the rollout is paused or aborted.",
+                    "description": "Reason says why the rollout is paused or aborted, or waits for a second\napproval.",
                     "type": "string"
                 },
                 "releasedBatch": {
                     "type": "integer"
+                },
+                "secondApproval": {
+                    "$ref": "#/definitions/resource.OperationApproval"
                 },
                 "state": {
                     "type": "string",
@@ -10813,6 +10868,9 @@
                 },
                 "totalFailures": {
                     "type": "integer"
+                },
+                "twoStages": {
+                    "type": "boolean"
                 },
                 "updatedAt": {
                     "type": "string"

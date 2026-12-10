@@ -52,6 +52,8 @@ type ConfigRollout struct {
 	TotalFailures    int                  `json:"totalFailures" yaml:"totalFailures"`
 	Actor            PlanActor            `json:"actor" yaml:"actor"`
 	Approval         *RolloutApproval     `json:"approval,omitempty" yaml:"approval,omitempty"`
+	TwoStages        bool                 `json:"twoStages,omitempty" yaml:"twoStages,omitempty"`
+	SecondApproval   *RolloutApproval     `json:"secondApproval,omitempty" yaml:"secondApproval,omitempty"`
 	CreatedAt        time.Time            `json:"createdAt" yaml:"createdAt"`
 	UpdatedAt        time.Time            `json:"updatedAt" yaml:"updatedAt"`
 	ExpiresAt        time.Time            `json:"expiresAt" yaml:"expiresAt"`
@@ -109,13 +111,20 @@ func (c *HTTPClient) GetConfigRollout(ctx context.Context, id string) (*ConfigRo
 }
 
 // ChangeConfigRollout does one of pause, resume, abort, approve or reject.
-// Resume takes the environments confirmed in this invocation with it.
-func (c *HTTPClient) ChangeConfigRollout(ctx context.Context, id, action string) (*ConfigRollout, error) {
+// Resume takes the environments confirmed in this invocation with it. stage is
+// the approval stage of an approve or reject; 0 sends none, which the server
+// reads as the first.
+func (c *HTTPClient) ChangeConfigRollout(ctx context.Context, id, action string, stage int) (*ConfigRollout, error) {
 	var body any
-	if action == "resume" {
+	switch {
+	case action == "resume":
 		body = struct {
 			ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
 		}{c.confirmedEnvs()}
+	case stage != 0:
+		body = struct {
+			Stage int `json:"stage"`
+		}{stage}
 	}
 	var rollout ConfigRollout
 	if err := c.request(ctx, http.MethodPost, managedPath("config-rollouts", id, action), body, &rollout); err != nil {
