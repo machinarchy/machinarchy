@@ -46,6 +46,8 @@ func TestItemAuthorizerPlanOfAGateOperation(t *testing.T) {
 		{"an excluded Host", "excluded", resource.RolloutOwnerKind, plan, false},
 		{"a Host not in the plan", "other", resource.RolloutOwnerKind, plan, false},
 		{"the gate is not checking", "sent", resource.RolloutOwnerKind, nil, false},
+		{"a workflow health check", "sent", resource.WorkflowRunOwnerKind, plan, true},
+		{"the workflow is not checking", "sent", resource.WorkflowRunOwnerKind, nil, false},
 		{"no rollout owns the Operation", "sent", "", plan, false},
 	} {
 		operation.OwnerKind = test.owner

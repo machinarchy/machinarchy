@@ -36,6 +36,13 @@ var sealedColumns = []sealedColumn{
 		count:  `SELECT COUNT(*) FROM schedules WHERE %s`,
 	},
 	{
+		// The second key is the version number, bound into the AAD as a host ID is.
+		name:   columnWorkflow,
+		query:  `SELECT workspace_id, workflow_id, CAST(number AS TEXT), definition_sealed FROM workflow_versions WHERE %s LIMIT ?`,
+		update: `UPDATE workflow_versions SET definition_sealed = ? WHERE workflow_id = ? AND number = CAST(? AS BIGINT) AND definition_sealed = ?`,
+		count:  `SELECT COUNT(*) FROM workflow_versions WHERE %s`,
+	},
+	{
 		name: columnOutput,
 		query: `SELECT o.workspace_id, t.operation_id, t.host_id, t.output FROM operation_targets t
 			JOIN operations o ON o.id = t.operation_id WHERE %s LIMIT ?`,
@@ -53,7 +60,7 @@ var sealedColumns = []sealedColumn{
 
 // sealedValueColumns names each column as its queries refer to it.
 var sealedValueColumns = map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed",
-	columnSchedule: "definition_sealed", columnOutput: "t.output", columnLive: "t.live"}
+	columnSchedule: "definition_sealed", columnWorkflow: "definition_sealed", columnOutput: "t.output", columnLive: "t.live"}
 
 // rewrapPredicate selects values to move off oldKeyID: those sealed under it
 // (any spelling) and every value written before Phase 16.

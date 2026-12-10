@@ -50,6 +50,7 @@ type reviewed struct {
 	plan       *resource.ConfigPlan
 	assignment *resource.ConfigAssignment
 	parsed     *resource.ParsedConfiguration
+	view       *ConfigPlanView
 	changes    map[resource.ID][]plannedChange
 }
 
@@ -83,7 +84,7 @@ func (s *ManagedResourceService) reviewedPlan(ctx context.Context, principal dom
 	if parsed.SHA256 != plan.DocumentSHA256 {
 		return nil, notApplicable("the revision is not the planned one")
 	}
-	return &reviewed{plan: plan, assignment: assignment, parsed: parsed, changes: plannedChanges(view)}, nil
+	return &reviewed{plan: plan, assignment: assignment, parsed: parsed, view: view, changes: plannedChanges(view)}, nil
 }
 
 // prepareApply checks that the Hosts and items still are as planned and builds

@@ -109,13 +109,13 @@ func (a *ItemAuthorizer) AuthorizeSecretResolution(ctx context.Context, req Reso
 	return nil
 }
 
-// plan returns the plan the Operation observes or applies, or whose rollout it
-// checks, if it covers the Host. A plan names its observing Operation per Host;
+// plan returns the plan the Operation observes or applies, or whose rollout or
+// workflow run it checks, if it covers the Host. A plan names its observing Operation per Host;
 // an apply or a health gate may only reach a Host the plan was allowed to send
 // to.
 func (a *ItemAuthorizer) plan(ctx context.Context, workspaceID int, operation *resource.Operation, hostID resource.ID) (*resource.ConfigPlan, error) {
 	apply := operation.Spec.Task.Name == agentv1.TaskConfigApply
-	gate := !apply && operation.OwnerKind == resource.RolloutOwnerKind
+	gate := !apply && (operation.OwnerKind == resource.RolloutOwnerKind || operation.OwnerKind == resource.WorkflowRunOwnerKind)
 	read := a.reader.GetConfigPlanByOperation
 	switch {
 	case apply:

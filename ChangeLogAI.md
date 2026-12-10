@@ -1,5 +1,41 @@
 # ChangeLogAI
 
+## 2026-12-10 — Apply and health check steps in workflow runs (Phase 76.5)
+
+- **Added:** workflow runs execute `apply` and `health_check` steps (ADR-088 §2, §4). Whoever starts a run passes one reviewed plan, by ID and hash, for each assignment the steps name (owner decision; ADR-088 §4 amended). An apply step sends only the planned changes; a health check waits its delay, observes every item and fails any Host that is not compliant.
+- **Safety:** each batch is checked against every plan before its first step. The approval policy for `config.apply` holds the whole run. While a run that applies an assignment is unfinished, that assignment takes no other apply, rollout or run; a changed or deleted assignment aborts the run. Secret references resolve for a run's health check under the same rules as a rollout gate.
+- **Schema:** migration 000038 adds `workflow_run_plans` and `workflow_runs.check_at`.
+- **Not implemented:** no API or CLI (85.3). Parallel stages, conditions and compensation are still refused (85.1, 85.2). A version with two apply steps of one assignment is refused.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make vuln`, `make smoke` and `go test -race ./...` on SQLite and PostgreSQL 16 pass, except `TestRestoreExercise` on PostgreSQL 16 (local `pg_dump` is version 15); it passes against PostgreSQL 15. `make test-ha` not run. No run against a real Host or agent.
+
+## 2026-12-10 — Workflow runs execute sequential steps (Phase 76.4)
+
+- **Added:** a workflow run takes fixed Hosts through the steps of one version in batches, each step an ordinary Operation, started by a new workflow controller (ADR-088 §4–§8). A failed Host takes no later step; at the failure threshold (default 1) the run pauses and sends nothing further. A Host without a result 5 minutes after the step's timeout counts as failed and the Operation is cancelled. As for rollouts, a run with no Host left to run ends `completed`, with the failures recorded.
+- **Safety:** the execution setting and allow list, the stored actor, the approvals and each Host's generation and Access Profile are checked again before each step; a Host under an `enforce` assignment without an active window or suppression is sent nothing. Approval is needed when the policy asks for it over all the run's Hosts, and at each `approval` step; never by whoever created or last resumed the run. A Host is in at most one unfinished run.
+- **Schema:** migration 000037 adds `workflow_runs`, `workflow_run_hosts`, `workflow_run_results` and `workflow_run_claims`. New `workflow.run_*` audit events.
+- **Not implemented:** no API or CLI (85.3), so nothing outside the service can start a run yet. A run refuses `apply` and `health_check` steps (76.5), and parallel stages, conditions and compensation (85.1, 85.2). Runs are not pruned by retention.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make vuln`, `make smoke` and `go test -race ./...` on SQLite and PostgreSQL 16 pass, except `TestRestoreExercise` on PostgreSQL 16 (local `pg_dump` is version 15); it passes against PostgreSQL 15. `make test-ha` not run. No run against a real Host or agent.
+
+## 2026-12-10 — Versioned workflow resource with validation (Phase 76.3)
+
+- **Added:** workflows with numbered, immutable versions (ADR-088 §1): strict YAML or JSON parsing, the five step kinds, size and count bounds, and the execution policy applied to every command when a version is written. Domain, service and store only.
+- **Security:** writing needs `runs:execute`, reading `operations:read`. Documents are sealed at rest and included in key rewrap; arguments, task input and the digest are hidden without `runs:execute`; audit events (`workflow.created`, `workflow.published`) record the name and version only.
+- **Schema:** migration 000036 adds `workflows` and `workflow_versions`.
+- **Not implemented:** no API, CLI, delete or execution. `parallel`, `when` and `compensate` are validated and stored, but nothing acts on them.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `go test ./...` (SQLite), and on PostgreSQL 15 `go test ./internal/store/` and the workflow service test pass. `make test-postgres` (PostgreSQL 16) failed only in `TestRestoreExercise` because the local `pg_dump` is version 15. Race detector, `make vuln`, `make smoke` and `make test-ha` not run.
+
+## 2026-12-10 — ADR-088 accepted (Phase 76.2)
+
+- **Changed (docs only):** the owner accepted ADR-088 (multi-step workflows).
+- **Not implemented:** there is no workflow resource or execution yet (76.3, 76.4, 85.1–85.3).
+- **Checks:** `GOWORK=off go test ./docs/...` pass. No code changed, so no other checks run.
+
+## 2026-12-10 — Workflow ADR proposed (Phase 76.1)
+
+- **Docs:** ADR-088 proposes multi-step workflows (vision G4): versioned stages of `run`, `capability`, `apply`, `health_check` and `approval` steps, run over Hosts in batches through ordinary Operations; plans and approval fixed when a run is created; `hostMatches` conditions, per-step timeouts, `stop` or declared `compensate`. It scopes out a Host maintenance state, expressions and step outputs. Indexed in `docs/adr/README.md`.
+- **Status:** proposed only; awaits owner acceptance (76.2). Nothing implemented.
+- **Checks:** `go test ./docs/...` pass. No code changed, so no other checks run.
+
 ## 2026-12-10 — Data race in a dispatch test fixed
 
 - **Fixed (test only):** the parallel subtests of `TestConfigSecretsOnAgentHosts` shared the parent's `err`, which could fail a run with the race detector.

@@ -563,6 +563,13 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if err := engine.Register(rollouts, rollouts.Settings()); err != nil {
 		return nil, err
 	}
+	workflows, err := r.newWorkflowController()
+	if err != nil {
+		return nil, fmt.Errorf("construct workflow controller: %w", err)
+	}
+	if err := engine.Register(workflows, workflows.Settings()); err != nil {
+		return nil, err
+	}
 	if r.driftInterval > 0 {
 		checker, err := r.newDriftChecker()
 		if err != nil {
@@ -636,6 +643,28 @@ func (r *Runtime) newRolloutController() (*controlmanager.RolloutController, err
 	}
 	return controlmanager.NewRolloutController(controlmanager.RolloutControllerDependencies{Rollouts: rollouts, Stepper: managed,
 		Logger: componentLogger("rollout-controller")})
+}
+
+// newWorkflowController starts workflow steps through the same service, with
+// the same policies, as a run submitted to the API (ADR-088).
+func (r *Runtime) newWorkflowController() (*controlmanager.WorkflowController, error) {
+	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
+		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
+	if err != nil {
+		return nil, err
+	}
+	managed.UseEnvironments(r.stores.Environments)
+	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
+	managed.SetRunApprovalPolicy(r.runApproval)
+	managed.UseAgentBindings(r.stores.Agents)
+	// A step runs as whoever created or last resumed the run, rebuilt from storage.
+	managed.UseScheduleIdentities(r.stores.Access)
+	runs, err := managed.WorkflowRunSource()
+	if err != nil {
+		return nil, err
+	}
+	return controlmanager.NewWorkflowController(controlmanager.WorkflowControllerDependencies{Runs: runs, Stepper: managed,
+		Logger: componentLogger("workflow-controller")})
 }
 
 // newDriftChecker plans assignments through the same service, with the same

@@ -67,6 +67,8 @@ const (
 	columnRequest = "request"
 	// columnSchedule is a schedule's definition.
 	columnSchedule = "schedule"
+	// columnWorkflow is the document of a workflow version.
+	columnWorkflow = "workflow"
 )
 
 // dataAAD binds a value to where it is stored.

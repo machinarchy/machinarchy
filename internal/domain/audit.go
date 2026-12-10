@@ -74,6 +74,19 @@ const (
 	AuditConfigurationCreated   = "configuration.created"
 	AuditConfigurationPublished = "configuration.published"
 	AuditConfigurationDeleted   = "configuration.deleted"
+	// Workflow writes (ADR-088 §9); details carry the name and version only.
+	AuditWorkflowCreated   = "workflow.created"
+	AuditWorkflowPublished = "workflow.published"
+	// Workflow runs; the target is the workflow and the details name the run.
+	AuditWorkflowRunCreated           = "workflow.run_created"
+	AuditWorkflowRunBatchStarted      = "workflow.run_batch_started"
+	AuditWorkflowRunApprovalRequested = "workflow.run_approval_requested"
+	AuditWorkflowRunApproved          = "workflow.run_approved"
+	AuditWorkflowRunRejected          = "workflow.run_rejected"
+	AuditWorkflowRunPaused            = "workflow.run_paused"
+	AuditWorkflowRunResumed           = "workflow.run_resumed"
+	AuditWorkflowRunAborted           = "workflow.run_aborted"
+	AuditWorkflowRunCompleted         = "workflow.run_completed"
 
 	AuditConfigAssignmentCreated          = "config_assignment.created"
 	AuditConfigAssignmentUpdated          = "config_assignment.updated"
@@ -172,6 +185,7 @@ const (
 	AuditTargetHostGroup     = "host_group"
 	AuditTargetConfiguration = "configuration"
 	AuditTargetAssignment    = "config_assignment"
+	AuditTargetWorkflow      = "workflow"
 	AuditTargetSchedule      = "schedule"
 	AuditTargetAPIToken      = "api_token"
 	AuditTargetRun           = "run"

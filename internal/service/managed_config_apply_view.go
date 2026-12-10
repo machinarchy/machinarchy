@@ -89,8 +89,21 @@ func (s *ManagedResourceService) GetConfigApply(ctx context.Context, principal d
 		}
 	}
 	view, err := configApplyView(plan, operations, principal.Role.Allows(domain.PermissionRunsExecute))
-	if err != nil || view.RolloutID == "" {
-		return view, err
+	if err != nil {
+		return nil, err
+	}
+	if operations[0].OwnerKind == resource.WorkflowRunOwnerKind && s.workflowRuns != nil {
+		run, err := s.workflowRuns.GetWorkflowRun(ctx, principal.WorkspaceID, operations[0].OwnerID)
+		if err != nil {
+			return nil, err
+		}
+		// Between batches every Operation has ended, but the apply has not.
+		if !run.State.Final() {
+			view.State = ConfigApplyPending
+		}
+	}
+	if view.RolloutID == "" {
+		return view, nil
 	}
 	if s.rollouts == nil {
 		return nil, errNoRollouts
