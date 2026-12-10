@@ -1,0 +1,132 @@
+package managedresource
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/labstack/echo/v4"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/service"
+)
+
+// configRolloutResumeRequest confirms the protected environments again.
+type configRolloutResumeRequest struct {
+	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty" swaggertype:"array,string"`
+}
+
+// @Summary Get a config rollout
+// @Description State, reason for a pause or abort, and the results of every batch and Host. Needs inventory:read and operations:read.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Rollout ID"
+// @Success 200 {object} service.ConfigRolloutView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-rollouts/{id} [get]
+func (h *Handler) GetConfigRollout(c echo.Context) error {
+	return h.rollout(c, h.service.GetConfigRollout)
+}
+
+// @Summary Pause a config rollout
+// @Description Releases no further batch; Operations already released go on. Needs runs:execute; audited. 409 unless the rollout is running.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Rollout ID"
+// @Success 200 {object} service.ConfigRolloutView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-rollouts/{id}/pause [post]
+func (h *Handler) PauseConfigRollout(c echo.Context) error {
+	return h.rollout(c, h.service.PauseConfigRollout)
+}
+
+// @Summary Resume a paused config rollout
+// @Description Starts a new failure count; the rollout acts for the caller from now on. Needs runs:execute, and confirmEnvironment for the protected environments of the Hosts not yet released; audited. 409 unless the rollout is paused, or when its assignment changed, its lifetime ended or its approval no longer holds.
+// @Tags Managed
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Rollout ID"
+// @Param request body configRolloutResumeRequest true "Confirmation"
+// @Success 200 {object} service.ConfigRolloutView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-rollouts/{id}/resume [post]
+func (h *Handler) ResumeConfigRollout(c echo.Context) error {
+	var id resource.ID
+	var request configRolloutResumeRequest
+	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*service.ConfigRolloutView, error) {
+		return h.service.ResumeConfigRollout(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, id)
+	})
+}
+
+// @Summary Abort a config rollout
+// @Description Ends the rollout; Operations already released are not cancelled. Needs runs:execute; audited. 409 when it is already completed or aborted.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Rollout ID"
+// @Success 200 {object} service.ConfigRolloutView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-rollouts/{id}/abort [post]
+func (h *Handler) AbortConfigRollout(c echo.Context) error {
+	return h.rollout(c, h.service.AbortConfigRollout)
+}
+
+// @Summary Approve a config rollout
+// @Description Releases a rollout that waits for approval. Needs runs:approve, by someone other than whoever started it; audited.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Rollout ID"
+// @Success 200 {object} service.ConfigRolloutView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-rollouts/{id}/approve [post]
+func (h *Handler) ApproveConfigRollout(c echo.Context) error {
+	return h.rollout(c, h.service.ApproveConfigRollout)
+}
+
+// @Summary Reject a config rollout
+// @Description Aborts a rollout that waits for approval; nothing was sent. Needs runs:approve, by someone other than whoever started it; audited.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Rollout ID"
+// @Success 200 {object} service.ConfigRolloutView
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body
+// @Router /api/v1/managed/config-rollouts/{id}/reject [post]
+func (h *Handler) RejectConfigRollout(c echo.Context) error {
+	return h.rollout(c, h.service.RejectConfigRollout)
+}
+
+// rollout serves a route that takes only the rollout's ID.
+func (h *Handler) rollout(c echo.Context, do func(context.Context, domain.Principal, resource.ID) (*service.ConfigRolloutView, error)) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.ConfigRolloutView, error) {
+		return do(ctx, p, id)
+	})
+}

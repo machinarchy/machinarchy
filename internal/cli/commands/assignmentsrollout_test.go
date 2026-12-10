@@ -1,0 +1,100 @@
+package commands_test
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+)
+
+const rolloutID = "9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10"
+
+func rolloutJSON(state string) string {
+	return `{"id":"` + rolloutID + `","assignmentId":"a1","planId":"` + applyPlanID + `","state":"` + state + `","reason":"too many` + hostile + `",` +
+		`"batchSize":1,"failureThreshold":1,"releasedBatch":1,"failures":1,"totalFailures":1,"actor":{"userId":7},` +
+		`"createdAt":"2026-12-02T10:00:00Z","updatedAt":"2026-12-02T10:00:00Z","expiresAt":"2026-12-03T10:00:00Z",` +
+		`"batches":[{"number":1,"state":"finished","hosts":1,"succeeded":0,"failed":1},{"number":2,"state":"pending","hosts":1}],` +
+		`"hosts":[{"hostId":"h-web-01","name":"web-01","batch":1,"state":"failed","errorClass":"timeout"},` +
+		`{"hostId":"h-web-02","name":"web-02","batch":2,"state":"pending"}]}`
+}
+
+func TestAssignmentsRollout(t *testing.T) {
+	drifted := strings.Replace(observedPlan, `"id":"p1"`, `"id":"`+applyPlanID+`"`, 1)
+	started := strings.Replace(applyJSON("pending"), `"state"`, `"rolloutId":"`+rolloutID+`","state"`, 1)
+	route := "/api/v1/managed/config-rollouts/" + rolloutID
+	cases := []struct {
+		name  string
+		state string
+		args  []string
+		code  int
+		posts []string
+		want  []string
+	}{
+		{name: "starts in batches", state: "running", args: []string{"assignments", "apply", applyPlanID, "--yes", "--batch-size", "1"},
+			posts: []string{applyRoute + ` "rollout":{"batchSize":1}`}, want: []string{"Rollout " + rolloutID + " requested", "rollout show"}},
+		{name: "held for approval", state: "pending_approval", args: []string{"assignments", "apply", applyPlanID, "--yes", "--batch-size", "1"},
+			code: 10, posts: []string{applyRoute}, want: []string{"rollout approve " + rolloutID}},
+		{name: "threshold without batches", args: []string{"assignments", "apply", applyPlanID, "--failure-threshold", "2"}, code: 2},
+		{name: "no hosts a batch", args: []string{"assignments", "apply", applyPlanID, "--batch-size", "0"}, code: 2},
+		{name: "shows batches and failures", state: "paused", args: []string{"assignments", "rollout", "show", rolloutID},
+			want: []string{"paused", "Reason: too many", "Batches released: 1 of 2", "Batch 2  pending", "failed: web-01 (timeout)"}},
+		{name: "resume asks first", state: "paused", args: []string{"assignments", "rollout", "resume", rolloutID}, code: 2,
+			want: []string{"--yes"}},
+		{name: "resume", state: "paused", args: []string{"assignments", "rollout", "resume", rolloutID, "--yes"},
+			posts: []string{route + "/resume"}},
+		{name: "abort", state: "running", args: []string{"assignments", "rollout", "abort", rolloutID},
+			posts: []string{route + "/abort"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			base := configsServer(t)
+			server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/api/v1/managed/operations/preview":
+					jsonReply(http.StatusOK, `{"hosts":[{"metadata":{"id":"h-web-01","name":"web-01"}}],"targetsHash":"x"}`)(w, r)
+				case r.Method == http.MethodPost && (r.URL.Path == applyRoute || strings.HasPrefix(r.URL.Path, route+"/")):
+					if r.URL.Path == applyRoute {
+						jsonReply(http.StatusCreated, started)(w, r)
+					} else {
+						jsonReply(http.StatusOK, rolloutJSON(tc.state))(w, r)
+					}
+				case r.URL.Path == route:
+					jsonReply(http.StatusOK, rolloutJSON(tc.state))(w, r)
+				case r.URL.Path == "/api/v1/managed/config-plans/"+applyPlanID:
+					jsonReply(http.StatusOK, drifted)(w, r)
+				default:
+					base.Config.Handler.ServeHTTP(w, r)
+				}
+			})
+			result := execute(t, nil, "", append([]string{"--config", writeConfig(t, server.URL, "tok")}, tc.args...)...)
+			all := result.stdout + result.stderr
+			if result.code != tc.code {
+				t.Fatalf("exit %d, want %d:\n%s", result.code, tc.code, all)
+			}
+			var posts []string
+			server.mu.Lock()
+			defer server.mu.Unlock()
+			for _, request := range server.requests {
+				if request.Method == http.MethodPost && (request.Path == applyRoute || strings.HasPrefix(request.Path, route+"/")) {
+					posts = append(posts, request.Path+" "+string(request.Body))
+				}
+			}
+			if len(posts) != len(tc.posts) {
+				t.Fatalf("posts = %q, want %q", posts, tc.posts)
+			}
+			for i, want := range tc.posts {
+				path, part, _ := strings.Cut(want, " ")
+				if !strings.HasPrefix(posts[i], path+" ") || !strings.Contains(posts[i], part) {
+					t.Errorf("post = %q, want %q", posts[i], want)
+				}
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(all, want) {
+					t.Errorf("missing %q in:\n%s", want, all)
+				}
+			}
+			if strings.Contains(all, "\x1b[2J") || strings.Contains(all, "\u202e") {
+				t.Errorf("unsanitized output:\n%s", all)
+			}
+		})
+	}
+}

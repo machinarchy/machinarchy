@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -27,7 +28,11 @@ func approvalHosts(t *testing.T, f *managedFixture, n int) []resource.ID {
 	}
 	var ids []resource.ID
 	for i := range n {
-		host, err := f.service.CreateHost(ctx, f.owner, "web-"+string(rune('a'+i)), nil, resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: profile.ID,
+		name := "web-" + string(rune('a'+i))
+		if i >= 26 {
+			name = fmt.Sprintf("web-%d", i)
+		}
+		host, err := f.service.CreateHost(ctx, f.owner, name, nil, resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: profile.ID,
 			AccessTarget: resource.HostAccessTarget{Endpoint: "192.0.2.10:22", Trust: []string{"SHA256:test"}}})
 		if err != nil {
 			t.Fatal(err)

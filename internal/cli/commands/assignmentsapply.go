@@ -37,6 +37,7 @@ const (
 func newAssignmentApplyCommand(f *cli.Factory) *cobra.Command {
 	var status bool
 	var waitTimeout time.Duration
+	var rollout api.ConfigRolloutSettings
 	command := &cobra.Command{
 		Use:   "apply PLAN-ID",
 		Short: "Change the hosts as a plan showed",
@@ -44,10 +45,14 @@ func newAssignmentApplyCommand(f *cli.Factory) *cobra.Command {
 			"on a host that changed since the plan is refused with stale_plan and nothing is written for it. Applying\n" +
 			"the same plan again reports unchanged for what is already as planned. --status reads the latest apply of\n" +
 			"the plan and changes nothing. Needs runs:execute, except --status.\n\n" +
+			"With --batch-size the server changes that many hosts at a time and pauses when --failure-threshold hosts\n" +
+			"(default 1) have failed. The command then starts the rollout and returns; follow it with\n" +
+			"`assignments rollout show`.\n\n" +
 			"Exit code: 0 every item is changed or unchanged, 8 some hosts failed, 9 all hosts failed, 10 waits for\n" +
 			"approval, 5 --wait-timeout elapsed, 1 results expired. With nothing to apply, the plan's exit code.",
 		Example: "  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10\n" +
 			"  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10 --yes --wait-timeout 5m\n" +
+			"  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10 --batch-size 10 --failure-threshold 3\n" +
 			"  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10 --status -o json",
 		Args:        cobra.ExactArgs(1),
 		Annotations: map[string]string{cli.AnnotationDryRun: "true"},
@@ -58,17 +63,29 @@ func newAssignmentApplyCommand(f *cli.Factory) *cobra.Command {
 			case waitTimeout < 0:
 				return clierr.Usagef("--wait-timeout cannot be negative")
 			}
+			batched := command.Flags().Changed("batch-size")
+			switch {
+			case batched && rollout.BatchSize < 1:
+				return clierr.Usagef("--batch-size is at least 1")
+			case command.Flags().Changed("failure-threshold") && (!batched || rollout.FailureThreshold < 1):
+				return clierr.Usagef("--failure-threshold is at least 1 and needs --batch-size")
+			case batched && (status || waitTimeout > 0):
+				return clierr.Usagef("--batch-size starts a rollout and does not wait; drop --status and --wait-timeout")
+			}
 
-			return runAssignmentApply(command, f, args[0], status, waitTimeout)
+			return runAssignmentApply(command, f, args[0], status, waitTimeout, rollout)
 		},
 	}
 	command.Flags().BoolVar(&status, "status", false, "Read the latest apply of the plan instead of applying it")
 	command.Flags().DurationVar(&waitTimeout, "wait-timeout", 0, "Stop waiting after this long (exit 5); the apply keeps going")
+	command.Flags().IntVar(&rollout.BatchSize, "batch-size", 0, "Roll out this many hosts at a time")
+	command.Flags().IntVar(&rollout.FailureThreshold, "failure-threshold", 0, "Pause the rollout when this many hosts failed (default 1)")
 
 	return command
 }
 
-func runAssignmentApply(command *cobra.Command, f *cli.Factory, planID string, status bool, waitTimeout time.Duration) error {
+func runAssignmentApply(command *cobra.Command, f *cli.Factory, planID string, status bool, waitTimeout time.Duration,
+	rollout api.ConfigRolloutSettings) error {
 	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
 	if err != nil {
 		return err
@@ -90,11 +107,14 @@ func runAssignmentApply(command *cobra.Command, f *cli.Factory, planID string, s
 		if err != nil {
 			return fmt.Errorf("read apply: %w", err)
 		}
-	} else if apply, err = submitApply(command, f, client, configurations, planID); err != nil || apply == nil {
+	} else if apply, err = submitApply(command, f, client, configurations, planID, rollout); err != nil || apply == nil {
 		return err
 	}
 	if err := checkApply(apply); err != nil {
 		return err
+	}
+	if !status && rollout.BatchSize > 0 {
+		return reportStartedRollout(command, f, configurations, apply)
 	}
 	id := sanitize.Line(apply.PlanID)
 	again := "machinarchy assignments apply " + id + " --status"
@@ -105,6 +125,18 @@ func runAssignmentApply(command *cobra.Command, f *cli.Factory, planID string, s
 		writeLine(f.Streams.ErrOut, "Apply of plan "+id+" requested.")
 	}
 
+	if apply.State == applyPending && apply.RolloutID != "" {
+		// A rollout is watched and decided on its own, not run by run.
+		writeLine(f.Streams.ErrOut, "This apply is a rollout; see it with: machinarchy assignments rollout show "+sanitize.Line(apply.RolloutID))
+		if !quiet {
+			if printer.Format() != output.FormatTable {
+				return printer.Document(apply)
+			}
+			showApply(command.OutOrStdout(), apply)
+		}
+
+		return nil
+	}
 	if apply.State == applyPending {
 		var runs []string
 		for _, host := range apply.Hosts {
@@ -163,7 +195,7 @@ func notFound(err error) bool {
 // submitApply shows the plan, asks and applies it. It returns no apply when
 // there is nothing to send: the plan found no drift, or --dry-run.
 func submitApply(command *cobra.Command, f *cli.Factory, client api.Client, configurations api.ConfigurationClient,
-	planID string) (*api.ConfigApply, error) {
+	planID string, rollout api.ConfigRolloutSettings) (*api.ConfigApply, error) {
 	ctx := command.Context()
 	plan, err := configurations.GetConfigPlan(ctx, planID)
 	if notFound(err) {
@@ -223,11 +255,19 @@ func submitApply(command *cobra.Command, f *cli.Factory, client api.Client, conf
 		return nil, nil
 	}
 	prompt := fmt.Sprintf("Change %d item(s) on %d host(s)?", items, len(ids))
+	if rollout.BatchSize > 0 {
+		prompt = fmt.Sprintf("Change %d item(s) on %d host(s), %d host(s) at a time?", items, len(ids), rollout.BatchSize)
+	}
 	if err := confirmRun(f, &runRequest{rule: rule, title: "Apply to"}, set, protectedEnvsOf(f, renv.index, set.Hosts), prompt); err != nil {
 		return nil, err
 	}
 
-	apply, err := configurations.ApplyConfigPlan(ctx, plan.ID, plan.Hash)
+	var apply *api.ConfigApply
+	if rollout.BatchSize > 0 {
+		apply, err = configurations.StartConfigRollout(ctx, plan.ID, plan.Hash, rollout)
+	} else {
+		apply, err = configurations.ApplyConfigPlan(ctx, plan.ID, plan.Hash)
+	}
 	var apiErr *api.Error
 	switch {
 	case notFound(err):

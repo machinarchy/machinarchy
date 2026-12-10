@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
@@ -43,7 +44,7 @@ func TestConfigPlanMatchesTheServer(t *testing.T) {
 
 // The CLI reads every field of an apply the server sends.
 func TestConfigApplyMatchesTheServer(t *testing.T) {
-	served := service.ConfigApplyView{PlanID: "p", AssignmentID: "a", Revision: 2, CreatedBy: resource.ActorRef{UserID: 1, APITokenID: 2}, State: "complete",
+	served := service.ConfigApplyView{PlanID: "p", RolloutID: "r", AssignmentID: "a", Revision: 2, CreatedBy: resource.ActorRef{UserID: 1, APITokenID: 2}, State: "complete",
 		Hosts: []service.ConfigApplyHostView{{HostID: "h", Name: "web", OperationID: "o", State: "failed", ErrorClass: "e",
 			Items: []service.ConfigApplyItemView{{ID: "i", Type: "file", Status: configv1.StatusFailed,
 				Error: &configv1.ItemError{Class: configv1.ClassIOError, Message: "m"}, HostMayHaveChanged: true, Truncated: true, BlockedBy: []string{"j"},
@@ -53,6 +54,34 @@ func TestConfigApplyMatchesTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	var received api.ConfigApply
+	decoder := json.NewDecoder(bytes.NewReader(sent))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&received); err != nil {
+		t.Fatal(err)
+	}
+	again, err := json.Marshal(received)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(sent, again) {
+		t.Errorf("the CLI lost or changed fields:\n server %s\n CLI    %s", sent, again)
+	}
+}
+
+// The CLI reads every field of a rollout the server sends.
+func TestConfigRolloutMatchesTheServer(t *testing.T) {
+	at := time.Date(2026, 12, 10, 1, 2, 3, 0, time.UTC)
+	served := service.ConfigRolloutView{ID: "r", AssignmentID: "a", PlanID: "p", State: resource.RolloutPaused, Reason: "why",
+		BatchSize: 2, FailureThreshold: 1, ReleasedBatch: 1, Failures: 1, TotalFailures: 2, Actor: resource.ActorRef{UserID: 1, APITokenID: 2},
+		Approval:  &resource.OperationApproval{ExpiresAt: at, Decision: resource.ApprovalApproved, DecidedByUserID: 3, DecidedAt: &at},
+		CreatedAt: at, UpdatedAt: at, ExpiresAt: at,
+		Batches: []resource.ConfigRolloutBatch{{Number: 1, State: resource.RolloutBatchFinished, Hosts: 2, Succeeded: 1, Failed: 1}},
+		Hosts:   []service.ConfigRolloutHostView{{HostID: "h", Name: "web", Batch: 1, State: resource.RolloutHostFailed, ErrorClass: "e", OperationID: "o"}}}
+	sent, err := json.Marshal(served)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var received api.ConfigRollout
 	decoder := json.NewDecoder(bytes.NewReader(sent))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&received); err != nil {

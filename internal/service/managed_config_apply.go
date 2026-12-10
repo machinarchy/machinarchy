@@ -26,6 +26,31 @@ import (
 // apply: it never changes a different set of Hosts or items than was shown.
 // Protected environments are confirmed by the caller, as for a run.
 func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) (*ConfigApplyView, error) {
+	reviewed, err := s.reviewedPlan(ctx, principal, planID, hash)
+	if err != nil {
+		return nil, err
+	}
+	operations, err := s.prepareApply(ctx, principal, reviewed.plan, reviewed.assignment, reviewed.parsed, reviewed.changes, false)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.configurations.CreateConfigApply(ctx, reviewed.plan, operations); err != nil {
+		return nil, err
+	}
+	return configApplyView(reviewed.plan, operations, true)
+}
+
+// reviewed is a complete plan the caller named by its hash, with what is needed
+// to apply it.
+type reviewed struct {
+	plan       *resource.ConfigPlan
+	assignment *resource.ConfigAssignment
+	parsed     *resource.ParsedConfiguration
+	changes    map[resource.ID][]plannedChange
+}
+
+// reviewedPlan authorizes an apply and checks that the plan can still be one.
+func (s *ManagedResourceService) reviewedPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) (*reviewed, error) {
 	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
@@ -54,15 +79,7 @@ func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal 
 	if parsed.SHA256 != plan.DocumentSHA256 {
 		return nil, notApplicable("the revision is not the planned one")
 	}
-
-	operations, err := s.prepareApply(ctx, principal, plan, assignment, parsed, plannedChanges(view), false)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.configurations.CreateConfigApply(ctx, plan, operations); err != nil {
-		return nil, err
-	}
-	return configApplyView(plan, operations, true)
+	return &reviewed{plan: plan, assignment: assignment, parsed: parsed, changes: plannedChanges(view)}, nil
 }
 
 // prepareApply checks that the Hosts and items still are as planned and builds
@@ -243,17 +260,21 @@ func (s *ManagedResourceService) newApplyOperations(ctx context.Context, princip
 			return nil, err
 		}
 		if !standing && operation.Spec.Task.NeedsApproval(s.approval, len(targets)) {
-			ttl := s.approval.TTL
-			if ttl <= 0 {
-				ttl = time.Hour
-			}
-			if err := operation.RequireApproval(now.Add(ttl)); err != nil {
+			if err := operation.RequireApproval(now.Add(s.approvalTTL())); err != nil {
 				return nil, err
 			}
 		}
 		operations = append(operations, operation)
 	}
 	return operations, nil
+}
+
+// approvalTTL is how long a held apply or rollout waits for a decision.
+func (s *ManagedResourceService) approvalTTL() time.Duration {
+	if s.approval.TTL <= 0 {
+		return time.Hour
+	}
+	return s.approval.TTL
 }
 
 // planKey reads the fingerprint key from an observation of the plan, the only

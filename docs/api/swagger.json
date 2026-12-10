@@ -2193,7 +2193,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The latest apply of the plan: per Host and item statuses and error classes. Changes and messages also need runs:execute. Cancel it through its Operations. 404 when the plan was never applied.",
+                "description": "The latest apply of the plan: per Host and item statuses and error classes. A rolled-out apply covers all its batches released so far and stays pending until the rollout is completed or aborted. Changes and messages also need runs:execute. Cancel it through its Operations. 404 when the plan was never applied.",
                 "produces": [
                     "application/json"
                 ],
@@ -2249,7 +2249,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates config.apply Operations for the items the plan found drifted, each bound to what was observed: a Host that changed since refuses the item with stale_plan and writes nothing. Needs inventory:read, operations:read and runs:execute, the plan's hash, and confirmEnvironment for protected environments. Refused with 409 when the plan is not complete, anything it showed changed, it found nothing to change or an apply of the assignment is unfinished. The approval policy applies and may hold the Operations.",
+                "description": "Creates config.apply Operations for the items the plan found drifted, each bound to what was observed: a Host that changed since refuses the item with stale_plan and writes nothing. Needs inventory:read, operations:read and runs:execute, the plan's hash, and confirmEnvironment for protected environments. Refused with 409 when the plan is not complete, anything it showed changed, it found nothing to change or an apply of the assignment is unfinished. The approval policy applies and may hold the Operations. With rollout (batchSize, required; failureThreshold, default 1; both counts of Hosts) nothing is sent by this request: the Control Manager releases one batch at a time and pauses when failures reach the threshold. The answer then has rolloutId and no Hosts; follow it at /config-rollouts/{id}. Where approval is required the whole rollout waits for it. Refused with 400 for an assignment in enforce mode.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2283,6 +2283,396 @@
                         "description": "Created",
                         "schema": {
                             "$ref": "#/definitions/service.ConfigApplyView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-rollouts/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "State, reason for a pause or abort, and the results of every batch and Host. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Get a config rollout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Rollout ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigRolloutView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-rollouts/{id}/abort": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Ends the rollout; Operations already released are not cancelled. Needs runs:execute; audited. 409 when it is already completed or aborted.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Abort a config rollout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Rollout ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigRolloutView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-rollouts/{id}/approve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Releases a rollout that waits for approval. Needs runs:approve, by someone other than whoever started it; audited.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Approve a config rollout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Rollout ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigRolloutView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-rollouts/{id}/pause": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Releases no further batch; Operations already released go on. Needs runs:execute; audited. 409 unless the rollout is running.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Pause a config rollout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Rollout ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigRolloutView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-rollouts/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Aborts a rollout that waits for approval; nothing was sent. Needs runs:approve, by someone other than whoever started it; audited.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Reject a config rollout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Rollout ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigRolloutView"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-rollouts/{id}/resume": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Starts a new failure count; the rollout acts for the caller from now on. Needs runs:execute, and confirmEnvironment for the protected environments of the Hosts not yet released; audited. 409 unless the rollout is paused, or when its assignment changed, its lifetime ended or its approval no longer holds.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Resume a paused config rollout",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Rollout ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Confirmation",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configRolloutResumeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigRolloutView"
                         }
                     },
                     "400": {
@@ -7575,6 +7965,14 @@
                 },
                 "hash": {
                     "type": "string"
+                },
+                "rollout": {
+                    "description": "Rollout releases the apply in batches that pause on failures.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigRolloutSettings"
+                        }
+                    ]
                 }
             }
         },
@@ -7597,6 +7995,17 @@
                 },
                 "startsAt": {
                     "type": "string"
+                }
+            }
+        },
+        "managedresource.configRolloutResumeRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -8443,6 +8852,50 @@
                     "type": "string"
                 },
                 "workspaceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.ConfigRolloutBatch": {
+            "type": "object",
+            "properties": {
+                "failed": {
+                    "type": "integer"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "state": {
+                    "$ref": "#/definitions/resource.ConfigRolloutBatchState"
+                },
+                "succeeded": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.ConfigRolloutBatchState": {
+            "type": "string",
+            "enum": [
+                "pending",
+                "running",
+                "finished"
+            ],
+            "x-enum-varnames": [
+                "RolloutBatchPending",
+                "RolloutBatchRunning",
+                "RolloutBatchFinished"
+            ]
+        },
+        "resource.ConfigRolloutSettings": {
+            "type": "object",
+            "properties": {
+                "batchSize": {
+                    "type": "integer"
+                },
+                "failureThreshold": {
                     "type": "integer"
                 }
             }
@@ -9905,6 +10358,10 @@
                 "revision": {
                     "type": "integer"
                 },
+                "rolloutId": {
+                    "description": "RolloutID is set when the apply is released in batches (ADR-085). Hosts\nthen lists only those released so far.",
+                    "type": "string"
+                },
                 "state": {
                     "type": "string"
                 }
@@ -10162,6 +10619,111 @@
                     "type": "integer"
                 },
                 "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigRolloutHostView": {
+            "type": "object",
+            "properties": {
+                "batch": {
+                    "type": "integer"
+                },
+                "errorClass": {
+                    "type": "string"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "operationId": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "released",
+                        "succeeded",
+                        "failed"
+                    ]
+                }
+            }
+        },
+        "service.ConfigRolloutView": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "description": "Actor is whoever started or last resumed the rollout.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ActorRef"
+                        }
+                    ]
+                },
+                "approval": {
+                    "$ref": "#/definitions/resource.OperationApproval"
+                },
+                "assignmentId": {
+                    "type": "string"
+                },
+                "batchSize": {
+                    "type": "integer"
+                },
+                "batches": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigRolloutBatch"
+                    }
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "failureThreshold": {
+                    "type": "integer"
+                },
+                "failures": {
+                    "description": "Failures counts since creation or the last resume.",
+                    "type": "integer"
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigRolloutHostView"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "planId": {
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason says why the rollout is paused or aborted.",
+                    "type": "string"
+                },
+                "releasedBatch": {
+                    "type": "integer"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "pending_approval",
+                        "running",
+                        "paused",
+                        "completed",
+                        "aborted"
+                    ]
+                },
+                "totalFailures": {
+                    "type": "integer"
+                },
+                "updatedAt": {
                     "type": "string"
                 }
             }

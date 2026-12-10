@@ -165,6 +165,11 @@ var common = []Mapping{
 	{resource.ErrConfigPlanInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigPlanInProgress.Error()},
 	// The message says what no longer holds; it names no item content.
 	{resource.ErrConfigPlanNotApplicable, http.StatusConflict, CodeConflict, ""},
+	{resource.ErrConfigRolloutNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	// The message says what does not hold.
+	{resource.ErrConfigRolloutRefused, http.StatusConflict, CodeConflict, ""},
+	// Before ErrConfigApplyInProgress, which it also is.
+	{resource.ErrConfigRolloutInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigRolloutInProgress.Error()},
 	{resource.ErrConfigApplyInProgress, http.StatusConflict, CodeConflict, resource.ErrConfigApplyInProgress.Error()},
 	{resource.ErrConfigurationInUse, http.StatusConflict, CodeConflict, resource.ErrConfigurationInUse.Error()},
 	{resource.ErrHostGroupInUse, http.StatusConflict, CodeConflict, resource.ErrHostGroupInUse.Error()},

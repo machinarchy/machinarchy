@@ -556,6 +556,10 @@ definitions:
         type: array
       hash:
         type: string
+      rollout:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigRolloutSettings'
+        description: Rollout releases the apply in batches that pause on failures.
     type: object
   managedresource.configPauseRequest:
     properties:
@@ -572,6 +576,13 @@ definitions:
         type: string
       startsAt:
         type: string
+    type: object
+  managedresource.configRolloutResumeRequest:
+    properties:
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
     type: object
   managedresource.configurationRequest:
     properties:
@@ -1163,6 +1174,36 @@ definitions:
       startedAt:
         type: string
       workspaceId:
+        type: integer
+    type: object
+  resource.ConfigRolloutBatch:
+    properties:
+      failed:
+        type: integer
+      hosts:
+        type: integer
+      number:
+        type: integer
+      state:
+        $ref: '#/definitions/resource.ConfigRolloutBatchState'
+      succeeded:
+        type: integer
+    type: object
+  resource.ConfigRolloutBatchState:
+    enum:
+    - pending
+    - running
+    - finished
+    type: string
+    x-enum-varnames:
+    - RolloutBatchPending
+    - RolloutBatchRunning
+    - RolloutBatchFinished
+  resource.ConfigRolloutSettings:
+    properties:
+      batchSize:
+        type: integer
+      failureThreshold:
         type: integer
     type: object
   resource.Configuration:
@@ -2220,6 +2261,11 @@ definitions:
         type: string
       revision:
         type: integer
+      rolloutId:
+        description: |-
+          RolloutID is set when the apply is released in batches (ADR-085). Hosts
+          then lists only those released so far.
+        type: string
       state:
         type: string
     type: object
@@ -2410,6 +2456,77 @@ definitions:
       revision:
         type: integer
       state:
+        type: string
+    type: object
+  service.ConfigRolloutHostView:
+    properties:
+      batch:
+        type: integer
+      errorClass:
+        type: string
+      hostId:
+        type: string
+      name:
+        type: string
+      operationId:
+        type: string
+      state:
+        enum:
+        - pending
+        - released
+        - succeeded
+        - failed
+        type: string
+    type: object
+  service.ConfigRolloutView:
+    properties:
+      actor:
+        allOf:
+        - $ref: '#/definitions/resource.ActorRef'
+        description: Actor is whoever started or last resumed the rollout.
+      approval:
+        $ref: '#/definitions/resource.OperationApproval'
+      assignmentId:
+        type: string
+      batchSize:
+        type: integer
+      batches:
+        items:
+          $ref: '#/definitions/resource.ConfigRolloutBatch'
+        type: array
+      createdAt:
+        type: string
+      expiresAt:
+        type: string
+      failureThreshold:
+        type: integer
+      failures:
+        description: Failures counts since creation or the last resume.
+        type: integer
+      hosts:
+        items:
+          $ref: '#/definitions/service.ConfigRolloutHostView'
+        type: array
+      id:
+        type: string
+      planId:
+        type: string
+      reason:
+        description: Reason says why the rollout is paused or aborted.
+        type: string
+      releasedBatch:
+        type: integer
+      state:
+        enum:
+        - pending_approval
+        - running
+        - paused
+        - completed
+        - aborted
+        type: string
+      totalFailures:
+        type: integer
+      updatedAt:
         type: string
     type: object
   service.ConfigSuspendedItem:
@@ -3976,8 +4093,10 @@ paths:
   /api/v1/managed/config-plans/{id}/apply:
     get:
       description: 'The latest apply of the plan: per Host and item statuses and error
-        classes. Changes and messages also need runs:execute. Cancel it through its
-        Operations. 404 when the plan was never applied.'
+        classes. A rolled-out apply covers all its batches released so far and stays
+        pending until the rollout is completed or aborted. Changes and messages also
+        need runs:execute. Cancel it through its Operations. 404 when the plan was
+        never applied.'
       parameters:
       - description: Plan ID
         in: path
@@ -4021,7 +4140,12 @@ paths:
         and runs:execute, the plan''s hash, and confirmEnvironment for protected environments.
         Refused with 409 when the plan is not complete, anything it showed changed,
         it found nothing to change or an apply of the assignment is unfinished. The
-        approval policy applies and may hold the Operations.'
+        approval policy applies and may hold the Operations. With rollout (batchSize,
+        required; failureThreshold, default 1; both counts of Hosts) nothing is sent
+        by this request: the Control Manager releases one batch at a time and pauses
+        when failures reach the threshold. The answer then has rolloutId and no Hosts;
+        follow it at /config-rollouts/{id}. Where approval is required the whole rollout
+        waits for it. Refused with 400 for an assignment in enforce mode.'
       parameters:
       - description: Plan ID
         in: path
@@ -4064,6 +4188,265 @@ paths:
       security:
       - BearerAuth: []
       summary: Apply a config plan
+      tags:
+      - Managed
+  /api/v1/managed/config-rollouts/{id}:
+    get:
+      description: State, reason for a pause or abort, and the results of every batch
+        and Host. Needs inventory:read and operations:read.
+      parameters:
+      - description: Rollout ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigRolloutView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a config rollout
+      tags:
+      - Managed
+  /api/v1/managed/config-rollouts/{id}/abort:
+    post:
+      description: Ends the rollout; Operations already released are not cancelled.
+        Needs runs:execute; audited. 409 when it is already completed or aborted.
+      parameters:
+      - description: Rollout ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigRolloutView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Abort a config rollout
+      tags:
+      - Managed
+  /api/v1/managed/config-rollouts/{id}/approve:
+    post:
+      description: Releases a rollout that waits for approval. Needs runs:approve,
+        by someone other than whoever started it; audited.
+      parameters:
+      - description: Rollout ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigRolloutView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Approve a config rollout
+      tags:
+      - Managed
+  /api/v1/managed/config-rollouts/{id}/pause:
+    post:
+      description: Releases no further batch; Operations already released go on. Needs
+        runs:execute; audited. 409 unless the rollout is running.
+      parameters:
+      - description: Rollout ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigRolloutView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Pause a config rollout
+      tags:
+      - Managed
+  /api/v1/managed/config-rollouts/{id}/reject:
+    post:
+      description: Aborts a rollout that waits for approval; nothing was sent. Needs
+        runs:approve, by someone other than whoever started it; audited.
+      parameters:
+      - description: Rollout ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigRolloutView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Reject a config rollout
+      tags:
+      - Managed
+  /api/v1/managed/config-rollouts/{id}/resume:
+    post:
+      consumes:
+      - application/json
+      description: Starts a new failure count; the rollout acts for the caller from
+        now on. Needs runs:execute, and confirmEnvironment for the protected environments
+        of the Hosts not yet released; audited. 409 unless the rollout is paused,
+        or when its assignment changed, its lifetime ended or its approval no longer
+        holds.
+      parameters:
+      - description: Rollout ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Confirmation
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configRolloutResumeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigRolloutView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Resume a paused config rollout
       tags:
       - Managed
   /api/v1/managed/configurations:

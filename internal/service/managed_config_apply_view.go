@@ -28,7 +28,10 @@ const (
 // ConfigApplyView is the latest apply of a plan with what it has done so far.
 // It lists only the Hosts and items the apply sends.
 type ConfigApplyView struct {
-	PlanID       resource.ID           `json:"planId"`
+	PlanID resource.ID `json:"planId"`
+	// RolloutID is set when the apply is released in batches (ADR-085). Hosts
+	// then lists only those released so far.
+	RolloutID    resource.ID           `json:"rolloutId,omitempty"`
 	AssignmentID resource.ID           `json:"assignmentId"`
 	Revision     uint64                `json:"revision"`
 	CreatedAt    time.Time             `json:"createdAt"`
@@ -85,13 +88,31 @@ func (s *ManagedResourceService) GetConfigApply(ctx context.Context, principal d
 			return nil, err
 		}
 	}
-	return configApplyView(plan, operations, principal.Role.Allows(domain.PermissionRunsExecute))
+	view, err := configApplyView(plan, operations, principal.Role.Allows(domain.PermissionRunsExecute))
+	if err != nil || view.RolloutID == "" {
+		return view, err
+	}
+	if s.rollouts == nil {
+		return nil, errNoRollouts
+	}
+	rollout, err := s.rollouts.GetConfigRollout(ctx, principal.WorkspaceID, view.RolloutID)
+	if err != nil {
+		return nil, err
+	}
+	// Between batches every Operation has ended, but the apply has not.
+	if !rollout.State.Final() {
+		view.State = ConfigApplyPending
+	}
+	return view, nil
 }
 
 // configApplyView reads the Operations of one apply, Hosts in plan order.
 func configApplyView(plan *resource.ConfigPlan, operations []*resource.Operation, detailed bool) (*ConfigApplyView, error) {
 	view := &ConfigApplyView{PlanID: plan.ID, AssignmentID: plan.AssignmentID, Revision: plan.Revision,
 		CreatedAt: operations[0].CreatedAt, CreatedBy: operations[0].CreatedBy, State: ConfigApplyComplete, Hosts: []ConfigApplyHostView{}}
+	if operations[0].OwnerKind == resource.RolloutOwnerKind {
+		view.RolloutID = operations[0].OwnerID
+	}
 	hosts := map[resource.ID]ConfigApplyHostView{}
 	expired := false
 	for _, operation := range operations {

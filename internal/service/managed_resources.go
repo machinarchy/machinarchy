@@ -40,6 +40,7 @@ type ManagedResourceService struct {
 	// configurations is nil when the store keeps none; agentBindings is needed
 	// to accept agent Hosts for secret-bearing assignments.
 	configurations resource.ConfigurationRepository
+	rollouts       resource.ConfigRolloutRepository
 	// reconciliations holds the history of drift checks (vision F1).
 	reconciliations resource.ConfigReconciliationRepository
 	// enforcements holds what enforce mode did (vision F2).
@@ -69,6 +70,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.groups, _ = hosts.(resource.HostGroupRepository)
 	service.schedules, _ = operations.(resource.ScheduleRepository)
 	service.configurations, _ = hosts.(resource.ConfigurationRepository)
+	service.rollouts, _ = hosts.(resource.ConfigRolloutRepository)
 	service.reconciliations, _ = hosts.(resource.ConfigReconciliationRepository)
 	service.enforcements, _ = hosts.(resource.ConfigEnforcementRepository)
 	service.standing, _ = hosts.(resource.ConfigStandingApprovalRepository)

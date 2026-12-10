@@ -331,6 +331,9 @@ machinarchy assignments plan web-motd                      # observe the hosts; 
 machinarchy assignments plan --id PLAN-ID                  # read it again
 machinarchy assignments apply PLAN-ID                      # change the hosts as the plan showed
 machinarchy assignments apply PLAN-ID --status             # read the latest apply of the plan
+machinarchy assignments apply PLAN-ID --batch-size 10      # roll it out 10 hosts at a time
+machinarchy assignments rollout show ROLLOUT-ID            # state of each batch
+machinarchy assignments rollout resume ROLLOUT-ID          # also: pause, abort, approve, reject
 machinarchy assignments drift web-motd                     # what the periodic drift check found
 machinarchy assignments approve web-motd                   # owner: let an enforce assignment act where applying needs approval
 machinarchy assignments pause web-motd --until 2027-01-15T06:00:00Z --reason "kernel upgrade"   # stop enforcing for a while
@@ -442,6 +445,22 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 - A failed item does not stop the others, except the items that `requires` it (see [Item order](#item-order)). It fails its host's target (`items_failed`).
 - The host's allow list needs `config.apply` lines, such as `config.apply file /etc/myapp/`.
 - The approval policy counts every host of the apply. A held apply is approved one run at a time, and cannot be approved once the assignment changed.
+
+### Rolling out in batches
+
+`machinarchy assignments apply PLAN-ID --batch-size N [--failure-threshold M]` changes N hosts at a time and pauses when M hosts (default 1) have failed. It asks as an apply does, starts the rollout, prints its ID and returns; exit code 10 means it waits for approval. What pauses or ends a rollout: [Batched rollouts](../operator/execution.md#batched-rollouts).
+
+| Command | Does | Needs |
+|---|---|---|
+| `assignments rollout show ID` | State, reason, each batch and the failed hosts (`-o json` lists every host) | `inventory:read`, `operations:read` |
+| `assignments rollout pause ID` | Releases no further batch | `runs:execute` |
+| `assignments rollout resume ID` | Goes on, with a new failure count (`--yes`, `--confirm-env`) | `runs:execute` |
+| `assignments rollout abort ID` | Ends it | `runs:execute` |
+| `assignments rollout approve ID`, `reject ID` | Decides a rollout that waits | `runs:approve`, not whoever started it |
+
+These exit 0 whatever the state: read the state. Pause and abort do not cancel batches already released; cancel their runs with `machinarchy run ID --cancel`.
+
+The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`.
 
 ### Item order
 

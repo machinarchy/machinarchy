@@ -1,5 +1,42 @@
 # ChangeLogAI
 
+## 2026-12-10 — Start, watch, resume and abort a rollout (Phase 73.5)
+
+- **Added (API):** `POST /config-plans/{id}/apply` takes `rollout` (`batchSize`, `failureThreshold`); `GET /config-rollouts/{id}` returns state, reason and per-batch and per-Host results; `POST .../pause`, `/resume`, `/abort`, `/approve`, `/reject`. CLI: `assignments apply --batch-size --failure-threshold` and `assignments rollout show|pause|resume|abort|approve|reject`.
+- **Security:** resume needs `runs:execute`, confirms the protected environments of the unreleased Hosts again, and is refused when the approval no longer holds, the assignment changed or the lifetime ended. Approve and reject need `runs:approve` and someone other than whoever started the rollout. New audit events `config_assignment.rollout_approved`, `rollout_rejected`, `rollout_resumed`.
+- **Changed:** reading the apply of a rolled-out plan covers all released batches, has `rolloutId`, and stays `pending` until the rollout ends.
+- **Beyond ADR-085 §4:** abort also withdraws a rollout that waits for approval.
+- **Not implemented:** web UI; listing rollouts (the ID comes from the start request or from reading the plan's apply).
+- **Checks (GOWORK=off):** `make fmt`, `make api-docs`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make vuln`, `make smoke`, and on PostgreSQL 15 the store tests and the rollout and apply service tests pass. The 100-Host exit check is a service test with simulated Host results; no real Hosts. `make test-ha` not run.
+
+## 2026-12-10 — Rollouts release one batch at a time and pause on failures (Phase 73.4)
+
+- **Added:** a `config_rollout` controller (ADR-085 §2–§5). It records each released Host's result, releases the next batch only when the previous one's Operations have ended, and pauses when failures reach the threshold. A Host that no longer matches the rule, changed, or gained a conflicting item is sent nothing and counts as failed. State and Operations are written in one version-checked transaction, so a restart or second replica cannot release a batch twice.
+- **Fails closed:** the rollout is aborted when its assignment changed, after 24 hours, or when nobody approved it in time; it pauses when its actor or approver lost the permission, the policy newly requires approval, a Host is in an unconfirmed protected environment, or the rule matches more than `maxTargets`.
+- **Audit:** `config_assignment.rollout_batch_released`, `rollout_paused`, `rollout_aborted`, `rollout_completed`, by `rollout-controller`.
+- **Not implemented:** there is no API or CLI, so nothing can start, approve, resume or abort a rollout yet (73.5); reading the apply of a rolled-out plan still shows only its latest batch.
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make test-postgres POSTGRES_IMAGE=postgres:15-alpine`, the rollout and apply service tests on PostgreSQL 15, `make vuln` and `make smoke` pass. `make test-ha` not run.
+
+
+## 2026-12-10 — Rollout state is stored (Phase 73.3)
+
+- **Added:** a rollout type with its validation (ADR-085): batch size, failure threshold (default 1), batches fixed at creation in plan order, per-Host planned items and fingerprints, per-batch status. Migration 000031 adds `config_rollouts` and `config_rollout_hosts` (both engines, additive). Creating a rollout is audited as `config_assignment.rollout_created`.
+- **Rules:** an assignment has at most one unfinished rollout and takes no apply while it has one; assignments in `enforce` mode are refused. Applies without a rollout behave as before. Deleting an assignment removes its rollouts, as it removes its plans.
+- **Not implemented:** nothing creates, releases or pauses a rollout yet (73.4), and there is no API or CLI (73.5).
+- **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `go test -race ./internal/domain/... ./internal/store/...`, `make test-postgres POSTGRES_IMAGE=postgres:15-alpine`, and `go test` for `internal`, `internal/service`, `internal/bootstrap`, `internal/transport/...`, `internal/controlmanager` and `docs` pass. `make test-ha`, e2e and the full suite not run.
+
+## 2026-12-10 — ADR-085 accepted (Phase 73.2)
+
+- **Changed (docs only):** the owner accepted ADR-085 (batched rollouts). The Proposed status added to the ADR index for it is removed again.
+- **Not implemented:** rollout code starts with 73.3.
+- **Checks (GOWORK=off):** `go test ./docs/...` passes.
+
+## 2026-12-10 — ADR-085 proposed: batched rollouts (Phase 73.1)
+
+- **Added (docs only):** `docs/adr/ADR-085-rollouts.md`, status Proposed: a config apply may be released in batches that pause at a failure threshold. The ADR index gains a Proposed status.
+- **Not implemented:** nothing in the code changes until the owner accepts the ADR (73.2).
+- **Checks (GOWORK=off):** `go test ./docs/...` passes.
+
 ## 2026-12-10 — Agent gateway store calls have a deadline (Phase 59.4)
 
 - **Fixed:** the store calls of agent registration, lease renewal and signature-key lookup, and delivery provisioning, are bounded by the gateway's connect timeout (default 5s) and end when the request is cancelled; before, a hung database held them forever. Register and renew answer a retryable `unavailable`; a message whose key cannot be looked up is refused as before.
