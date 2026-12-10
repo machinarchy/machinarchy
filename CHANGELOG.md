@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.0](https://github.com/machinarchy/machinarchy/compare/v0.29.0...v0.30.0) (2026-12-10)
+
+
+### Features
+
+* explain API and CLI for hosts and configuration items (Phase 77) ([#133](https://github.com/machinarchy/machinarchy/issues/133)) ([3645424](https://github.com/machinarchy/machinarchy/commit/36454241b591643d964fe52dea30afdcfaa4c7e0))
+
 ## [0.29.0](https://github.com/machinarchy/machinarchy/compare/v0.28.0...v0.29.0) (2026-12-10)
 
 
