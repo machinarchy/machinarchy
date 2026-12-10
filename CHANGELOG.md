@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.34.0](https://github.com/machinarchy/machinarchy/compare/v0.33.0...v0.34.0) (2026-12-10)
+
+
+### Features
+
+* Host Relationships and impact analysis in plans (Phase 81) ([#142](https://github.com/machinarchy/machinarchy/issues/142)) ([d02d5e1](https://github.com/machinarchy/machinarchy/commit/d02d5e1070adcdb3d379ed683b98522ce6f2d3b3))
+
 ## [0.33.0](https://github.com/machinarchy/machinarchy/compare/v0.32.0...v0.33.0) (2026-12-10)
 
 
