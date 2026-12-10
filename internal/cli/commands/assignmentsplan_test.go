@@ -78,8 +78,11 @@ func TestAssignmentsPlan(t *testing.T) {
 	}{
 		{name: "waits and shows drift", created: pendingPlan, runState: "Running", reads: []string{pendingPlan, observedPlan}, args: request,
 			want: []string{"Plan p1 requested", "web-01  observed", "a (file)  drifted", "mode: 0600 -> 0644", "details were cut", "1 compliant, 1 drifted", "Hash sha256:cc"}},
+		{name: "shows what requires a drifted item", reads: []string{planJSON("complete", "", planHostJSON("web-01", "observed", "",
+			`{"id":"a","type":"file","status":"drifted","dependents":["b","c`+hostile+`"]}`))}, args: read,
+			want: []string{"required by: b, c"}},
 		{name: "reads by ID without requesting", reads: []string{observedPlan}, args: read, want: []string{"Assignment a1, revision 2"},
-			absent: []string{"requested. No host"}},
+			absent: []string{"requested. No host", "required by"}},
 		{name: "a reader sees statuses only", reads: []string{planJSON("complete", "", planHostJSON("web-01", "observed", "",
 			`{"id":"a","type":"file","status":"drifted"}`))}, args: read, want: []string{"drifted", "Statuses only"}, absent: []string{"->", "Hash"}},
 		{name: "conflict", reads: []string{planJSON("complete", "", okHost, conflictHost)}, args: read, code: 7,

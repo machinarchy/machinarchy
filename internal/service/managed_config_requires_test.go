@@ -70,6 +70,30 @@ func TestConfigRequires(t *testing.T) {
 		if items := plan.Hosts[0].Items; len(items) != 3 || items[0].Requires != nil || !slices.Equal(items[1].Requires, []string{"a"}) || !slices.Equal(items[2].Requires, []string{"a", "b"}) {
 			t.Fatalf("plan items = %+v", items)
 		}
+		// Only a drifted item names its dependents, and a reader sees them too.
+		read2, err := s.GetConfigPlan(ctx, f.reader, plan.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, view := range []*ConfigPlanView{plan, read2} {
+			items := view.Hosts[0].Items
+			if items[0].Dependents != nil || !slices.Equal(items[1].Dependents, []string{"c"}) || items[2].Dependents != nil {
+				t.Fatalf("plan dependents = %+v", items)
+			}
+		}
+		// The hash does not cover them, so it is the one the plan had before.
+		stored, err := s.configurations.GetConfigPlan(ctx, f.operator.WorkspaceID, plan.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		without := slices.Clone(plan.Hosts)
+		without[0].Items = slices.Clone(without[0].Items)
+		for i := range without[0].Items {
+			without[0].Items[i].Dependents = nil
+		}
+		if hash, err := configPlanHash(stored, without); err != nil || hash != plan.Hash {
+			t.Fatalf("hash without dependents = %q, %v; want %q", hash, err, plan.Hash)
+		}
 
 		// The compliant item is satisfied at plan time and is not sent again.
 		applied, err := applyConfig(t, f, f.operator, plan.ID, plan.Hash)
@@ -105,4 +129,31 @@ func TestConfigRequires(t *testing.T) {
 			t.Fatalf("reader = %+v, %v", redacted, err)
 		}
 	})
+}
+
+func TestSetPlanDependents(t *testing.T) {
+	item := func(id string, status configv1.Status, requires ...string) ConfigPlanItemView {
+		return ConfigPlanItemView{ID: id, Status: status, Requires: requires}
+	}
+	// e is in conflict, so it is no dependent and f does not reach a through it.
+	conflicted := item("e", configv1.StatusNotRun, "a")
+	conflicted.Conflicts = []resource.ConfigPlanConflict{{ItemID: "e"}}
+	items := []ConfigPlanItemView{
+		// c comes before b, which it requires: the result is in plan order.
+		item("a", configv1.StatusDrifted),
+		item("c", configv1.StatusCompliant, "b"),
+		item("b", configv1.StatusCompliant, "a"),
+		item("d", configv1.StatusDrifted),
+		conflicted,
+		item("f", configv1.StatusCompliant, "e"),
+		// g is reached from a twice.
+		item("g", configv1.StatusDrifted, "a", "c"),
+	}
+	setPlanDependents(items)
+	want := map[string][]string{"a": {"c", "b", "g"}}
+	for _, got := range items {
+		if !slices.Equal(got.Dependents, want[got.ID]) {
+			t.Errorf("dependents of %s = %v, want %v", got.ID, got.Dependents, want[got.ID])
+		}
+	}
 }

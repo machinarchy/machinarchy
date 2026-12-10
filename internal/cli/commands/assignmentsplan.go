@@ -439,6 +439,9 @@ func writePlanItem(out io.Writer, item api.ConfigPlanItem) string {
 		line += " (after " + sanitize.Line(strings.Join(item.Requires, ", ")) + ")"
 	}
 	writeLine(out, line)
+	if len(item.Dependents) > 0 {
+		writeLine(out, "      required by: "+sanitize.Line(strings.Join(item.Dependents, ", ")))
+	}
 	for _, c := range item.Conflicts {
 		writeLine(out, fmt.Sprintf("      also in assignment %s, item %s", sanitize.Line(c.AssignmentName), sanitize.Line(c.OtherItemID)))
 	}

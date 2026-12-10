@@ -12852,6 +12852,13 @@
                         "$ref": "#/definitions/resource.ConfigPlanConflict"
                     }
                 },
+                "dependents": {
+                    "description": "Dependents lists, on a drifted item, the items of this Host that require\nit, directly or through others. It is not covered by the plan hash.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "error": {
                     "type": "object"
                 },

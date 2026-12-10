@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Plans show what depends on a drifted item (Phase 81.4)
+
+- **Added:** in a plan, each drifted item lists as `dependents` every item of that Host that `requires` it, directly or through others, including compliant ones; `machinarchy assignments plan` prints them as `required by`. Items in conflict on the Host are left out.
+- **Unchanged:** derived when the plan is read; nothing is stored, and the plan hash, approval and apply are as before.
+- **Not implemented:** Host Relationships (ADR-091) are roadmap 81.5.
+- **Docs:** `docs/user/commands.md`, regenerated `docs/api/`.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./docs/...` (SQLite), `make fmt-check vet lint` pass. PostgreSQL, the full suite and `make test-ha` not run.
+
 ## 2026-12-10 — ADR-091 accepted (Phase 81.2)
 
 - **Docs:** the owner accepted ADR-091 (Host Relationships); its status and the ADR index say so.
