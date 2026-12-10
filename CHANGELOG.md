@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.27.0](https://github.com/machinarchy/machinarchy/compare/v0.26.0...v0.27.0) (2026-12-10)
+
+
+### Features
+
+* add canary approval, batch size limits and documented rollback ([#127](https://github.com/machinarchy/machinarchy/issues/127)) ([beef596](https://github.com/machinarchy/machinarchy/commit/beef596574946642dee5658dded45b04384d6e85))
+
 ## [0.26.0](https://github.com/machinarchy/machinarchy/compare/v0.25.0...v0.26.0) (2026-12-10)
 
 
