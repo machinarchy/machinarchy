@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Upgrade Go to 1.27.5 and `golang.org/x/net` to v0.64.0
+
+- **Security:** clears the called vulnerabilities `make vuln` reported (GO-2026-7037, 7038, 7039, 7049, 7051, 7052).
+- **Changed:** `go.mod` (also `golang.org/x/crypto` v0.60.0, required by the new `x/net`), `go.sum`, the Dockerfile build image digest and the Go version in `README.md`.
+- **Checks:** (`GOWORK=off`) `make vuln tidy-check verify` and `docker build --target build .` pass. Race detector, PostgreSQL, `make test-ha` and the full runtime image not run.
+
 ## 2026-12-11 — Plans show their declared impact (Phase 81.8)
 
 - **Added:** a plan view has an `impact` section: the declared Host Relationships that lead to a Host the plan may change, direct and transitive, at most 5 steps and 100 entries (`truncated` when more). `machinarchy assignments plan` prints it.

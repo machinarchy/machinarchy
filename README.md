@@ -48,7 +48,7 @@ More in [docs/developer/architecture.md](docs/developer/architecture.md) and the
 
 ## Requirements
 
-- Go 1.27.4+. The agent wire contract,
+- Go 1.27.5+. The agent wire contract,
   `github.com/machinarchy/machinarchy-agent/protocol`, is a tagged module
   version (ADR-068); for local cross-repo work use an untracked
   `go work init . ../machinarchy-agent/protocol`.
