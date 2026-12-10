@@ -374,16 +374,20 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 }
 
 // GetConfigPlanByGateOperation finds the plan of the running rollout whose
-// health gate is checking with the Operation.
+// health gate is checking with the Operation, or of the running workflow run
+// whose health_check step is.
 func (s *Store) GetConfigPlanByGateOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {
-	var owner string
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT owner_id FROM operations WHERE workspace_id=? AND id=? AND owner_kind=?`),
-		workspaceID, string(operationID), resource.RolloutOwnerKind).Scan(&owner)
+	var kind, owner string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT owner_kind,owner_id FROM operations WHERE workspace_id=? AND id=? AND owner_kind IN (?,?)`),
+		workspaceID, string(operationID), resource.RolloutOwnerKind, resource.WorkflowRunOwnerKind).Scan(&kind, &owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrConfigPlanNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the owner of a gate Operation: %w", err)
+	}
+	if kind == resource.WorkflowRunOwnerKind {
+		return s.workflowCheckPlan(ctx, workspaceID, resource.ID(owner), operationID)
 	}
 	rollout, err := s.GetConfigRollout(ctx, workspaceID, resource.ID(owner))
 	if err != nil {

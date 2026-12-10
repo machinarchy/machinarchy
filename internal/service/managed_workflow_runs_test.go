@@ -261,7 +261,7 @@ func TestWorkflowRunRefusals(t *testing.T) {
 			t.Fatalf("a reader aborted = %v", err)
 		}
 		for name, document := range map[string]string{
-			"apply":    "apiVersion: machinarchy.io/workflow/v1\nstages:\n  - steps:\n      - {id: a, kind: apply, assignment: web}\n",
+			"twice":    "apiVersion: machinarchy.io/workflow/v1\nstages:\n  - steps:\n      - {id: a, kind: apply, assignment: web}\n      - {id: b, kind: apply, assignment: web}\n",
 			"parallel": "apiVersion: machinarchy.io/workflow/v1\nstages:\n  - parallel: true\n    steps:\n      - {id: a, kind: run, argv: [echo], timeoutSeconds: 60}\n",
 		} {
 			if _, err := f.service.CreateWorkflow(ctx, f.operator, name, []byte(document)); err != nil {

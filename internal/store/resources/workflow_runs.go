@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -18,7 +19,7 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 	if err := run.Validate(); err != nil {
 		return err
 	}
-	if run.Batch != 0 || run.Step != 0 || run.Revision != 1 || len(run.Results) != 0 || len(run.StepApprovals) != 0 ||
+	if run.Batch != 0 || run.Step != 0 || run.CheckAt != nil || run.Revision != 1 || len(run.Results) != 0 || len(run.StepApprovals) != 0 ||
 		(run.State != resource.WorkflowRunRunning && run.State != resource.WorkflowRunPendingApproval) {
 		return fmt.Errorf("%w: a new workflow run has started nothing", resource.ErrInvalidResource)
 	}
@@ -35,6 +36,18 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 		return err
 	}
 	return s.inTx(ctx, "workflow run creation", func(tx *sql.Tx) error {
+		// Before the run's own rows, so that it does not find itself.
+		for _, plan := range run.Plans {
+			if err := s.lockPlannedAssignment(ctx, tx, run.WorkspaceID, plan); err != nil {
+				return err
+			}
+			if !plan.Apply {
+				continue
+			}
+			if err := s.refuseUnfinishedApply(ctx, tx, &resource.ConfigPlan{WorkspaceID: run.WorkspaceID, AssignmentID: plan.AssignmentID}); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workflow_runs(id,workspace_id,workflow_id,workflow_version,document_sha256,
 			state,reason,batch_size,failure_threshold,targets,batch,step,failures,total_failures,actor_user_id,actor_token_id,
 			confirmed_environments,approval,step_approvals,created_by_user_id,created_at,updated_at,expires_at,revision)
@@ -44,6 +57,17 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 			run.Actor.UserID, run.Actor.APITokenID, environments, approval, "[]", run.CreatedByUserID,
 			sqldialect.Time(run.CreatedAt), sqldialect.Time(run.UpdatedAt), sqldialect.Time(run.ExpiresAt), run.Revision); err != nil {
 			return fmt.Errorf("insert workflow run: %w", err)
+		}
+		for _, plan := range run.Plans {
+			changes, err := encodeJSON(plan.Changes)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workflow_run_plans(run_id,step_id,applies,assignment_id,assignment_version,plan_id,plan_hash,changes)
+				VALUES(?,?,?,?,?,?,?,?)`), string(run.ID), plan.StepID, boolInt(plan.Apply), string(plan.AssignmentID),
+				plan.AssignmentVersion, string(plan.PlanID), plan.Hash, changes); err != nil {
+				return fmt.Errorf("insert workflow run plan: %w", err)
+			}
 		}
 		for position, host := range run.Hosts {
 			if host.State != resource.WorkflowHostPending {
@@ -89,13 +113,13 @@ func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID int, id resource
 	}
 	defer sqldialect.Rollback(tx, s.logger, "workflow run read")
 	run := &resource.WorkflowRun{ID: id, WorkspaceID: workspaceID}
-	var targets, environments, approval, stepApprovals, created, updated, expires string
+	var targets, environments, approval, stepApprovals, created, updated, expires, checkAt string
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT workflow_id,workflow_version,document_sha256,state,reason,batch_size,failure_threshold,
 		targets,batch,step,failures,total_failures,actor_user_id,actor_token_id,confirmed_environments,approval,step_approvals,
-		created_by_user_id,created_at,updated_at,expires_at,revision FROM workflow_runs WHERE workspace_id=? AND id=?`),
+		created_by_user_id,created_at,updated_at,expires_at,revision,check_at FROM workflow_runs WHERE workspace_id=? AND id=?`),
 		workspaceID, string(id)).Scan(&run.WorkflowID, &run.Version, &run.DocumentSHA256, &run.State, &run.Reason, &run.BatchSize,
 		&run.FailureThreshold, &targets, &run.Batch, &run.Step, &run.Failures, &run.TotalFailures, &run.Actor.UserID,
-		&run.Actor.APITokenID, &environments, &approval, &stepApprovals, &run.CreatedByUserID, &created, &updated, &expires, &run.Revision)
+		&run.Actor.APITokenID, &environments, &approval, &stepApprovals, &run.CreatedByUserID, &created, &updated, &expires, &run.Revision, &checkAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrWorkflowRunNotFound
 	}
@@ -122,6 +146,16 @@ func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID int, id resource
 	if run.ExpiresAt, err = sqldialect.ParseTime(expires); err != nil {
 		return nil, err
 	}
+	if checkAt != "" {
+		at, err := sqldialect.ParseTime(checkAt)
+		if err != nil {
+			return nil, err
+		}
+		run.CheckAt = &at
+	}
+	if err := s.readWorkflowRunPlans(ctx, tx, run); err != nil {
+		return nil, err
+	}
 	if err := s.readWorkflowRunHosts(ctx, tx, run); err != nil {
 		return nil, err
 	}
@@ -129,6 +163,40 @@ func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID int, id resource
 		return nil, err
 	}
 	return run, nil
+}
+
+// lockPlannedAssignment holds the assignment's row until commit, as an apply
+// does, and requires it to be as planned.
+func (s *Store) lockPlannedAssignment(ctx context.Context, tx *sql.Tx, workspaceID int, plan resource.WorkflowRunPlan) error {
+	result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
+		workspaceID, string(plan.AssignmentID), plan.AssignmentVersion)
+	if err != nil {
+		return fmt.Errorf("lock config assignment: %w", err)
+	}
+	return sqldialect.RowsAffected(result, resource.ErrConflict)
+}
+
+func (s *Store) readWorkflowRunPlans(ctx context.Context, tx *sql.Tx, run *resource.WorkflowRun) error {
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT step_id,applies,assignment_id,assignment_version,plan_id,plan_hash,changes
+		FROM workflow_run_plans WHERE run_id=? ORDER BY step_id`), string(run.ID))
+	if err != nil {
+		return fmt.Errorf("read workflow run plans: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var plan resource.WorkflowRunPlan
+		var applies int
+		var changes string
+		if err := rows.Scan(&plan.StepID, &applies, &plan.AssignmentID, &plan.AssignmentVersion, &plan.PlanID, &plan.Hash, &changes); err != nil {
+			return fmt.Errorf("read workflow run plan: %w", err)
+		}
+		plan.Apply = applies != 0
+		if err := decodeJSON(changes, &plan.Changes); err != nil {
+			return err
+		}
+		run.Plans = append(run.Plans, plan)
+	}
+	return rows.Err()
 }
 
 func (s *Store) readWorkflowRunHosts(ctx context.Context, tx *sql.Tx, run *resource.WorkflowRun) error {
@@ -247,13 +315,30 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 		if len(operations) > 0 && state != resource.WorkflowRunRunning {
 			return resource.ErrConflict
 		}
+		checkAt := ""
+		if run.CheckAt != nil {
+			checkAt = sqldialect.Time(*run.CheckAt)
+		}
+		// The plan of the step each new Operation belongs to.
+		plans := make([]*resource.WorkflowRunPlan, len(operations))
+		for i, operation := range operations {
+			j := slices.IndexFunc(run.Results, func(r resource.WorkflowStepResult) bool { return r.OperationID == operation.ID })
+			if j < 0 {
+				return fmt.Errorf("%w: a workflow run's Operation belongs to a step", resource.ErrInvalidResource)
+			}
+			if plans[i] = run.Plan(run.Results[j].StepID); plans[i] != nil {
+				if err := s.lockPlannedAssignment(ctx, tx, run.WorkspaceID, *plans[i]); err != nil {
+					return err
+				}
+			}
+		}
 		// The revision in the condition lets only one writer through.
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE workflow_runs SET state=?,reason=?,batch=?,step=?,failures=?,total_failures=?,
-			actor_user_id=?,actor_token_id=?,confirmed_environments=?,approval=?,step_approvals=?,updated_at=?,revision=revision+1
+			actor_user_id=?,actor_token_id=?,confirmed_environments=?,approval=?,step_approvals=?,updated_at=?,check_at=?,revision=revision+1
 			WHERE workspace_id=? AND id=? AND revision=?`),
 			string(run.State), run.Reason, run.Batch, run.Step, run.Failures, run.TotalFailures,
 			run.Actor.UserID, run.Actor.APITokenID, environments, approval, stepApprovals, sqldialect.Time(run.UpdatedAt),
-			run.WorkspaceID, string(run.ID), run.Revision)
+			checkAt, run.WorkspaceID, string(run.ID), run.Revision)
 		if err != nil {
 			return fmt.Errorf("update workflow run: %w", err)
 		}
@@ -269,6 +354,13 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 		for i, operation := range operations {
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
 				return err
+			}
+			if plans[i] == nil || !plans[i].Apply {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_apply_operations(operation_id,plan_id) VALUES(?,?)`),
+				string(operation.ID), string(plans[i].PlanID)); err != nil {
+				return fmt.Errorf("insert config apply Operation: %w", err)
 			}
 		}
 		for _, step := range run.Results {
@@ -310,6 +402,26 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 	}
 	run.Revision++
 	return nil
+}
+
+// workflowCheckPlan returns the plan a running run observes with the
+// Operation, for a health_check step that has no result yet.
+func (s *Store) workflowCheckPlan(ctx context.Context, workspaceID int, runID, operationID resource.ID) (*resource.ConfigPlan, error) {
+	run, err := s.GetWorkflowRun(ctx, workspaceID, runID)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(run.Results, func(r resource.WorkflowStepResult) bool {
+		return r.OperationID == operationID && r.State == resource.WorkflowStepRunning
+	})
+	if run.State != resource.WorkflowRunRunning || i < 0 {
+		return nil, resource.ErrConfigPlanNotFound
+	}
+	plan := run.Plan(run.Results[i].StepID)
+	if plan == nil || plan.Apply {
+		return nil, resource.ErrConfigPlanNotFound
+	}
+	return s.GetConfigPlan(ctx, workspaceID, plan.PlanID)
 }
 
 // workflowRunTransition names the audit event of a change of state.

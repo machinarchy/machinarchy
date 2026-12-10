@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Apply and health check steps in workflow runs (Phase 76.5)
+
+- **Added:** workflow runs execute `apply` and `health_check` steps (ADR-088 §2, §4). Whoever starts a run passes one reviewed plan, by ID and hash, for each assignment the steps name (owner decision; ADR-088 §4 amended). An apply step sends only the planned changes; a health check waits its delay, observes every item and fails any Host that is not compliant.
+- **Safety:** each batch is checked against every plan before its first step. The approval policy for `config.apply` holds the whole run. While a run that applies an assignment is unfinished, that assignment takes no other apply, rollout or run; a changed or deleted assignment aborts the run. Secret references resolve for a run's health check under the same rules as a rollout gate.
+- **Schema:** migration 000038 adds `workflow_run_plans` and `workflow_runs.check_at`.
+- **Not implemented:** no API or CLI (85.3). Parallel stages, conditions and compensation are still refused (85.1, 85.2). A version with two apply steps of one assignment is refused.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make vuln`, `make smoke` and `go test -race ./...` on SQLite and PostgreSQL 16 pass, except `TestRestoreExercise` on PostgreSQL 16 (local `pg_dump` is version 15); it passes against PostgreSQL 15. `make test-ha` not run. No run against a real Host or agent.
+
 ## 2026-12-10 — Workflow runs execute sequential steps (Phase 76.4)
 
 - **Added:** a workflow run takes fixed Hosts through the steps of one version in batches, each step an ordinary Operation, started by a new workflow controller (ADR-088 §4–§8). A failed Host takes no later step; at the failure threshold (default 1) the run pauses and sends nothing further. A Host without a result 5 minutes after the step's timeout counts as failed and the Operation is cancelled. As for rollouts, a run with no Host left to run ends `completed`, with the failures recorded.

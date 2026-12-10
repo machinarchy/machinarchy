@@ -7,6 +7,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
@@ -59,7 +61,6 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 	}
 	// Every Host must be able to take every step: the connectors of all tasks.
 	connectors := []resource.ConnectorKind{resource.ConnectorSSH, resource.ConnectorAgent}
-	var tasks []resource.TaskSpec
 	for _, task := range document.Tasks() {
 		if err := task.CheckPolicy(s.policy()); err != nil {
 			return nil, err
@@ -69,7 +70,6 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 			return nil, err
 		}
 		connectors = slices.DeleteFunc(connectors, func(c resource.ConnectorKind) bool { return !slices.Contains(definition.Connectors, c) })
-		tasks = append(tasks, task)
 	}
 	if len(connectors) == 0 {
 		return nil, fmt.Errorf("%w: no connector can run every step of this workflow", domain.ErrInvalidInput)
@@ -84,9 +84,10 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 	if err != nil {
 		return nil, err
 	}
-	// The policy counts the Hosts of the whole run, so batches never avoid
-	// approval.
-	if slices.ContainsFunc(tasks, func(t resource.TaskSpec) bool { return t.NeedsApproval(s.approval, len(run.Hosts)) }) {
+	if run.Plans, err = s.workflowRunPlans(ctx, principal, document, settings, targets); err != nil {
+		return nil, err
+	}
+	if s.workflowNeedsApproval(document, len(run.Hosts)) {
 		if err := run.RequireApproval(now.Add(s.approvalTTL())); err != nil {
 			return nil, err
 		}
@@ -95,6 +96,18 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 		return nil, err
 	}
 	return run, nil
+}
+
+// workflowNeedsApproval reports whether a run of the document over hosts waits
+// for a second person before its first step: the policy holds for one of its
+// tasks, or for an apply. It counts the Hosts of the whole run, so batches never
+// avoid approval.
+func (s *ManagedResourceService) workflowNeedsApproval(document resource.WorkflowDocument, hosts int) bool {
+	tasks := document.Tasks()
+	if slices.ContainsFunc(document.Steps(), func(step resource.WorkflowStep) bool { return step.Kind == resource.StepApply }) {
+		tasks = append(tasks, resource.TaskSpec{Name: agentv1.TaskConfigApply})
+	}
+	return slices.ContainsFunc(tasks, func(t resource.TaskSpec) bool { return t.NeedsApproval(s.approval, hosts) })
 }
 
 // workflowRunHosts returns the Hosts the settings name, in the order the

@@ -1,6 +1,7 @@
 # ADR-088: A workflow runs versioned steps over Hosts in batches, through ordinary Operations
 
-**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3), and runs of `run`, `capability` and `approval` steps (roadmap 76.4). There is no API or CLI yet.
+**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3), and sequential runs (roadmap 76.4, 76.5). There is no API or CLI yet.
+**Amended:** 2026-12-10 (owner; roadmap 76.5): §4, the caller passes reviewed plans when creating a run; the run makes none.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G4 (multi-step workflows)
 **Amends:** ADR-085 §4 (an assignment named by an apply step of an unfinished workflow run takes no other apply or rollout)
@@ -46,7 +47,7 @@ Bounds, checked on write: at most 20 stages, 10 steps in a stage, 50 steps in al
 
 A run is started with its Hosts (named or by target rule), `batchSize` and `failureThreshold`, as a rollout is (ADR-085 §1). Hosts are cut into batches at creation and never added later.
 
-For each `apply` and `health_check` step the run makes a plan of that assignment when it is created, and stores each Host's planned items and fingerprints, as ADR-085 §2 does. A run Host that the assignment does not cover is refused at creation. An assignment in `enforce` mode is refused for an `apply` step (ADR-085 §6).
+For each assignment that an `apply` or `health_check` step names, whoever creates the run passes a complete plan of it that they reviewed, by ID and hash, as for a rollout. The run stores each Host's planned items and fingerprints, as ADR-085 §2 does. A run Host that the assignment does not cover is refused at creation. An assignment in `enforce` mode is refused for an `apply` step (ADR-085 §6).
 
 The whole sequence of stages runs for one batch before the next batch starts. The first batch therefore acts as the canary of the run.
 
@@ -127,7 +128,16 @@ Roadmap 76.3 settled these details:
 
 Roadmap 76.4 settled these details:
 
-- A run refuses a version with an `apply` or `health_check` step. Their plans (§4) are observed by Operations, so they do not exist at the moment a run is created; how a run waits for them is decided with their implementation (roadmap 76.5).
+- Runs of `apply` and `health_check` steps came in roadmap 76.5.
 - The Hosts of a batch take each step together, in one Operation. The next step starts when each of them has ended it.
 - `batchSize` is at most 200, the targets of one Operation, and a run has at most 1000 Hosts. Where `exec.run` concurrency (20) splits a batch, the step's due time allows one timeout for each group.
 - A run whose last batch has no Host left to run is `completed`, whatever the failures, as a rollout is.
+
+Roadmap 76.5 settled these details:
+
+- A plan is observed by Operations, so it cannot be made and reviewed within the request that creates a run. The caller therefore plans first (§4, amended).
+- Each plan must have observed every item of every Host of the run. A missing plan, or one for an assignment no step names, is refused.
+- A version with two `apply` steps of one assignment is not run: the second would send changes planned before the first made them.
+- An `apply` step sends nothing to a Host the plan found compliant; the step succeeds there.
+- `batchSize` may not exceed the `maxBatchSize` of an assignment the run applies.
+- A changed or deleted assignment aborts the run, as it does a rollout.

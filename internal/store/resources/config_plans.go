@@ -117,8 +117,8 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 	})
 }
 
-// refuseUnfinishedApply refuses while a rollout or an apply of the plan's
-// assignment is unfinished. The caller holds the assignment's row.
+// refuseUnfinishedApply refuses while a rollout, an apply or a workflow run
+// that applies the plan's assignment is unfinished. The caller holds the assignment's row.
 func (s *Store) refuseUnfinishedApply(ctx context.Context, tx *sql.Tx, plan *resource.ConfigPlan) error {
 	var rollouts int
 	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_rollouts WHERE workspace_id=? AND assignment_id=? AND state NOT IN (?,?)`),
@@ -127,6 +127,15 @@ func (s *Store) refuseUnfinishedApply(ctx context.Context, tx *sql.Tx, plan *res
 	}
 	if rollouts > 0 {
 		return resource.ErrConfigRolloutInProgress
+	}
+	var runs int
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM workflow_runs r JOIN workflow_run_plans p ON p.run_id=r.id
+		WHERE r.workspace_id=? AND p.assignment_id=? AND p.applies=1 AND r.state NOT IN (?,?)`),
+		plan.WorkspaceID, string(plan.AssignmentID), string(resource.WorkflowRunCompleted), string(resource.WorkflowRunAborted)).Scan(&runs); err != nil {
+		return fmt.Errorf("find unfinished workflow runs: %w", err)
+	}
+	if runs > 0 {
+		return resource.ErrConfigApplyInProgress
 	}
 	var running int
 	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_plans p
@@ -158,17 +167,18 @@ func (s *Store) GetConfigPlanByApplyOperation(ctx context.Context, workspaceID i
 
 // ListConfigApplyOperations returns the Operations of the latest apply of a
 // plan: those created at the same instant, and, where that apply is a rollout,
-// those of all its batches.
+// those of all its batches. A workflow run counts as a rollout does.
 func (s *Store) ListConfigApplyOperations(ctx context.Context, workspaceID int, planID resource.ID) ([]resource.ID, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT a.operation_id FROM config_apply_operations a
 		JOIN config_plans p ON p.id=a.plan_id JOIN operations o ON o.id=a.operation_id
 		WHERE p.workspace_id=? AND a.plan_id=? AND (o.created_at=(SELECT MAX(latest.created_at) FROM config_apply_operations b
 				JOIN operations latest ON latest.id=b.operation_id WHERE b.plan_id=a.plan_id)
-			OR (o.owner_kind=? AND o.owner_id IN (SELECT latest.owner_id FROM config_apply_operations b
-				JOIN operations latest ON latest.id=b.operation_id WHERE b.plan_id=a.plan_id AND latest.owner_kind=?
+			OR (o.owner_kind IN (?,?) AND o.owner_id IN (SELECT latest.owner_id FROM config_apply_operations b
+				JOIN operations latest ON latest.id=b.operation_id WHERE b.plan_id=a.plan_id AND latest.owner_kind IN (?,?)
 				AND latest.created_at=(SELECT MAX(newest.created_at) FROM config_apply_operations c
 					JOIN operations newest ON newest.id=c.operation_id WHERE c.plan_id=a.plan_id))))
-		ORDER BY o.created_at,a.operation_id`), workspaceID, string(planID), resource.RolloutOwnerKind, resource.RolloutOwnerKind)
+		ORDER BY o.created_at,a.operation_id`), workspaceID, string(planID), resource.RolloutOwnerKind, resource.WorkflowRunOwnerKind,
+		resource.RolloutOwnerKind, resource.WorkflowRunOwnerKind)
 	if err != nil {
 		return nil, fmt.Errorf("list config apply Operations: %w", err)
 	}

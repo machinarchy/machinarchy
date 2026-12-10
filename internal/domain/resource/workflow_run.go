@@ -106,6 +106,37 @@ type WorkflowStepApproval struct {
 	Approval OperationApproval `json:"approval"`
 }
 
+// WorkflowPlanReference names a plan the caller reviewed, by its ID and hash.
+type WorkflowPlanReference struct {
+	PlanID ID     `json:"planId"`
+	Hash   string `json:"hash"`
+}
+
+// WorkflowRunPlan is the reviewed plan one apply or health_check step acts on.
+// It is fixed when the run is created, and the run's approval covers it.
+type WorkflowRunPlan struct {
+	StepID string `json:"stepId"`
+	// Apply is true for an apply step, false for a health_check step.
+	Apply             bool   `json:"apply"`
+	AssignmentID      ID     `json:"assignmentId"`
+	AssignmentVersion uint64 `json:"assignmentVersion"`
+	PlanID            ID     `json:"planId"`
+	Hash              string `json:"hash"`
+	// Changes are the items an apply step sends to each Host, with the
+	// fingerprints the plan saw. A Host without one has nothing to change.
+	Changes map[ID][]ConfigRolloutItem `json:"changes,omitempty"`
+}
+
+// Plan returns the plan of a step, nil for a step that has none.
+func (r *WorkflowRun) Plan(stepID string) *WorkflowRunPlan {
+	for i := range r.Plans {
+		if r.Plans[i].StepID == stepID {
+			return &r.Plans[i]
+		}
+	}
+	return nil
+}
+
 // WorkflowRunSettings say which version runs on which Hosts, and how. Exactly
 // one of HostIDs and Targets names the Hosts.
 type WorkflowRunSettings struct {
@@ -117,6 +148,9 @@ type WorkflowRunSettings struct {
 	BatchSize int `json:"batchSize"`
 	// FailureThreshold is how many failed Hosts pause the run; 0 means 1.
 	FailureThreshold int `json:"failureThreshold,omitempty"`
+	// Plans has one reviewed plan for each assignment that an apply or
+	// health_check step names.
+	Plans []WorkflowPlanReference `json:"plans,omitempty"`
 }
 
 // WorkflowRun is the stored state of a run.
@@ -150,11 +184,16 @@ type WorkflowRun struct {
 	// Approval is set for a run that needed approval before its first step.
 	Approval *OperationApproval `json:"approval,omitempty"`
 	// StepApprovals are what approval steps asked for, in the order asked.
-	StepApprovals   []WorkflowStepApproval `json:"stepApprovals,omitempty"`
-	CreatedByUserID int                    `json:"createdByUserId"`
-	CreatedAt       time.Time              `json:"createdAt"`
-	UpdatedAt       time.Time              `json:"updatedAt"`
-	ExpiresAt       time.Time              `json:"expiresAt"`
+	StepApprovals []WorkflowStepApproval `json:"stepApprovals,omitempty"`
+	// Plans are those of the apply and health_check steps.
+	Plans []WorkflowRunPlan `json:"plans,omitempty"`
+	// CheckAt is when the health_check step the run is at observes, nil unless
+	// the run waits for that.
+	CheckAt         *time.Time `json:"checkAt,omitempty"`
+	CreatedByUserID int        `json:"createdByUserId"`
+	CreatedAt       time.Time  `json:"createdAt"`
+	UpdatedAt       time.Time  `json:"updatedAt"`
+	ExpiresAt       time.Time  `json:"expiresAt"`
 	// Revision orders the writes of a run.
 	Revision uint64 `json:"revision"`
 	// Hosts are in batch order.
@@ -304,24 +343,28 @@ func (d WorkflowDocument) Steps() []WorkflowStep {
 	return steps
 }
 
-// Runnable refuses what this server cannot run yet: it takes run, capability
-// and approval steps of sequential stages that stop on failure.
+// Runnable refuses what this server cannot run yet: it takes sequential stages
+// that stop on failure. Two apply steps of one assignment are refused too: the
+// second would send changes planned before the first made them.
 func (d WorkflowDocument) Runnable() error {
 	refuse := func(what string) error {
 		return fmt.Errorf("%w: this server cannot run a workflow with %s yet", domain.ErrInvalidInput, what)
 	}
+	applied := map[string]bool{}
 	for _, stage := range d.Stages {
 		if stage.Parallel {
 			return refuse("a parallel stage")
 		}
 		for _, step := range stage.Steps {
 			switch {
-			case step.Kind == StepApply || step.Kind == StepHealthCheck:
-				return refuse("an " + StepApply + " or " + StepHealthCheck + " step")
+			case step.Kind == StepApply && applied[step.Assignment]:
+				return refuse("two apply steps of one assignment")
 			case step.When != nil:
 				return refuse("a condition")
 			case step.Compensate != nil || step.OnFailure == OnFailureCompensate:
 				return refuse("compensation")
+			case step.Kind == StepApply:
+				applied[step.Assignment] = true
 			}
 		}
 	}
@@ -341,7 +384,10 @@ type WorkflowRunKey struct {
 // start, is audited.
 type WorkflowRunRepository interface {
 	// CreateWorkflowRun stores a new run with nothing started. It refuses with
-	// ErrWorkflowHostBusy when a Host is in an unfinished run.
+	// ErrWorkflowHostBusy when a Host is in an unfinished run, with ErrConflict
+	// when an assignment is no longer as planned, and with
+	// ErrConfigApplyInProgress while an assignment an apply step names has an
+	// unfinished apply, rollout or run.
 	CreateWorkflowRun(ctx context.Context, run *WorkflowRun) error
 	GetWorkflowRun(ctx context.Context, workspaceID int, id ID) (*WorkflowRun, error)
 	// ListActiveWorkflowRunKeys pages through the runs that are not final or
@@ -349,7 +395,8 @@ type WorkflowRunRepository interface {
 	ListActiveWorkflowRunKeys(ctx context.Context, after WorkflowRunKey, limit int) ([]WorkflowRunKey, error)
 	// CommitWorkflowRun writes run if it is still at run.Revision, and
 	// advances that. The Operations of a step that starts are stored in the
-	// same transaction, which requires the stored run to be running. It returns
+	// same transaction, which requires the stored run to be running and the
+	// assignment of an apply or health_check step to be as planned. It returns
 	// ErrConflict, writing nothing, otherwise.
 	CommitWorkflowRun(ctx context.Context, run *WorkflowRun, operations []*Operation) error
 }

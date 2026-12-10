@@ -649,13 +649,14 @@ func (r *Runtime) newRolloutController() (*controlmanager.RolloutController, err
 // the same policies, as a run submitted to the API (ADR-088).
 func (r *Runtime) newWorkflowController() (*controlmanager.WorkflowController, error) {
 	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}))
+		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
 	if err != nil {
 		return nil, err
 	}
 	managed.UseEnvironments(r.stores.Environments)
 	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
 	managed.SetRunApprovalPolicy(r.runApproval)
+	managed.UseAgentBindings(r.stores.Agents)
 	// A step runs as whoever created or last resumed the run, rebuilt from storage.
 	managed.UseScheduleIdentities(r.stores.Access)
 	runs, err := managed.WorkflowRunSource()
