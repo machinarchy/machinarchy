@@ -188,6 +188,11 @@ type ConfigurationRepository interface {
 	GetConfigPlanByGateOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
 	// GetConfigPlanByApplyOperation finds the plan an Operation applies.
 	GetConfigPlanByApplyOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
+	// ListConfigPlans returns the plans of an assignment, newest first.
+	ListConfigPlans(ctx context.Context, workspaceID int, assignmentID ID, limit int) ([]ConfigPlan, error)
+	// GetLatestConfigHostApply returns the ID of the newest apply Operation of
+	// an assignment that targets the Host, or ErrConfigApplyNotFound.
+	GetLatestConfigHostApply(ctx context.Context, workspaceID int, assignmentID, hostID ID) (ID, error)
 }
 
 // NewConfiguration builds a Configuration and its first revision.

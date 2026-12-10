@@ -17,6 +17,7 @@ var (
 	// one runs (ADR-078 §4).
 	ErrConfigApplyInProgress = errors.New("an apply of this config assignment is still running")
 	ErrConfigApplyNotFound   = errors.New("this config plan was never applied")
+	ErrConfigItemNotFound    = errors.New("the assignment's revision has no such item")
 )
 
 // ConfigPlan records what one requested plan observes (ADR-078 §1). It holds no

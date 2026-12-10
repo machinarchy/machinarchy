@@ -194,6 +194,44 @@ func (s *Store) ListConfigApplyOperations(ctx context.Context, workspaceID int, 
 	return ids, rows.Err()
 }
 
+func (s *Store) ListConfigPlans(ctx context.Context, workspaceID int, assignmentID resource.ID, limit int) ([]resource.ConfigPlan, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT body FROM config_plans WHERE workspace_id=? AND assignment_id=?
+		ORDER BY created_at DESC,id DESC LIMIT ?`), workspaceID, string(assignmentID), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list config plans: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var plans []resource.ConfigPlan
+	for rows.Next() {
+		var body string
+		if err := rows.Scan(&body); err != nil {
+			return nil, fmt.Errorf("read config plan: %w", err)
+		}
+		var plan resource.ConfigPlan
+		if err := decodeJSON(body, &plan); err != nil {
+			return nil, err
+		}
+		plans = append(plans, plan)
+	}
+	return plans, rows.Err()
+}
+
+func (s *Store) GetLatestConfigHostApply(ctx context.Context, workspaceID int, assignmentID, hostID resource.ID) (resource.ID, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT a.operation_id FROM config_apply_operations a
+		JOIN config_plans p ON p.id=a.plan_id JOIN operations o ON o.id=a.operation_id
+		JOIN operation_targets t ON t.operation_id=a.operation_id
+		WHERE p.workspace_id=? AND p.assignment_id=? AND t.host_id=?
+		ORDER BY o.created_at DESC,a.operation_id DESC LIMIT 1`), workspaceID, string(assignmentID), string(hostID)).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", resource.ErrConfigApplyNotFound
+	}
+	if err != nil {
+		return "", fmt.Errorf("find the latest config apply of a Host: %w", err)
+	}
+	return resource.ID(id), nil
+}
+
 func (s *Store) configPlan(ctx context.Context, query string, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
 	var body string
 	err := s.db.QueryRowContext(ctx, s.bind(query), workspaceID, string(id)).Scan(&body)

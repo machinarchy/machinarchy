@@ -43,6 +43,7 @@ type ManagedResourceService struct {
 	// to accept agent Hosts for secret-bearing assignments.
 	configurations resource.ConfigurationRepository
 	rollouts       resource.ConfigRolloutRepository
+	auditTrail     domain.AuditStore // nil where explain shows no audit events
 	// reconciliations holds the history of drift checks (vision F1).
 	reconciliations resource.ConfigReconciliationRepository
 	// enforcements holds what enforce mode did (vision F2).

@@ -433,6 +433,14 @@ func (s *Store) ListAuditEvents(ctx context.Context, workspaceID int, filter dom
 		query += ` AND action = ?`
 		args = append(args, filter.Action)
 	}
+	if filter.TargetType != "" {
+		query += ` AND target_type = ?`
+		args = append(args, filter.TargetType)
+	}
+	if filter.TargetID != "" {
+		query += ` AND target_id = ?`
+		args = append(args, filter.TargetID)
+	}
 	if filter.BeforeID > 0 {
 		query += ` AND id < ?`
 		args = append(args, filter.BeforeID)
