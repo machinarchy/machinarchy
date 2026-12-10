@@ -624,6 +624,12 @@ definitions:
         type: string
       name:
         type: string
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: |-
+          Source is the commit the document was read from, as the caller says it;
+          the server checks its form only.
     type: object
   managedresource.configurationRevisionRequest:
     properties:
@@ -632,6 +638,16 @@ definitions:
       expectedRevision:
         description: ExpectedRevision is the latest revision the caller saw.
         type: integer
+      ifChanged:
+        description: |-
+          IfChanged publishes nothing when the latest revision already holds the
+          document, and answers 200 with that revision.
+        type: boolean
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: Source is the commit the document was read from, as the caller
+          says it.
     type: object
   managedresource.enforcementApprovalRequest:
     properties:
@@ -1435,6 +1451,20 @@ definitions:
           HealthGate, if set, checks each batch but the last before the next is
           released (ADR-086 §3).
     type: object
+  resource.ConfigSource:
+    properties:
+      commit:
+        description: Commit is the full commit ID in lowercase hexadecimal.
+        type: string
+      path:
+        description: Path is the document's path inside the repository.
+        type: string
+      repository:
+        description: |-
+          Repository is where the repository is, without user information, query
+          or fragment, so that no credential is stored.
+        type: string
+    type: object
   resource.Configuration:
     properties:
       createdAt:
@@ -1470,6 +1500,12 @@ definitions:
         type: integer
       sha256:
         type: string
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: |-
+          Source is the commit the publisher says the document came from, absent
+          for a revision published without one (ADR-090).
       workspaceId:
         type: integer
     type: object
@@ -3225,6 +3261,10 @@ definitions:
         type: integer
       sha256:
         type: string
+      source:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigSource'
+        description: Source is the publisher's claim of the commit, if one was made.
     type: object
   service.Explanation:
     properties:
@@ -5787,7 +5827,8 @@ paths:
       - application/json
       description: Stores the document, YAML or JSON text, as revision 1 (ADR-076,
         ADR-077). Nothing happens on any host. A document with secret references needs
-        an owner session.
+        an owner session. An optional source (repository, commit, path) is stored
+        as the caller states it (ADR-090).
       parameters:
       - description: Request
         in: body
@@ -5946,7 +5987,9 @@ paths:
       - application/json
       description: Revisions are immutable and no assignment moves to a new one by
         itself. A stale expectedRevision is refused with 409; a document with secret
-        references needs an owner session.
+        references needs an owner session. An optional source (repository, commit,
+        path) is stored as the caller states it (ADR-090). With ifChanged, a document
+        the latest revision already holds answers 200 with that revision.
       parameters:
       - description: Configuration ID
         in: path
@@ -5962,6 +6005,10 @@ paths:
       produces:
       - application/json
       responses:
+        "200":
+          description: Unchanged, with ifChanged
+          schema:
+            $ref: '#/definitions/resource.ConfigurationRevision'
         "201":
           description: Created
           schema:

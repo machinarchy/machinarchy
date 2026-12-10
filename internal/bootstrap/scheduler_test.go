@@ -11,6 +11,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 // A Control Manager-only process fires schedules with the approval settings it
@@ -23,6 +24,7 @@ func TestControlManagerRunsTheScheduler(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	policy := domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour}
+	sqlitetest.Seed(t, filepath.Join(dir, "control.db"))
 	runtime, err := OpenControlManager(ctx, bootconfig.Config{
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "control.db"), ConnectTimeout: time.Second},
 		EncryptionSecret: "control-manager-test-secret-that-is-at-least-32-bytes", RunApproval: policy,

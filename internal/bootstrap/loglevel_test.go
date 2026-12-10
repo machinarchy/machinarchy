@@ -10,6 +10,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 func TestLogLevelApplier(t *testing.T) {
@@ -53,6 +54,7 @@ func TestLogLevelVariableOverridesStoredLevelAtStartup(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	sqlitetest.Seed(t, filepath.Join(dir, "control.db"))
 	cfg := bootconfig.Config{
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "control.db"), ConnectTimeout: time.Second},
 		EncryptionSecret: "log-level-test-secret-that-is-at-least-32-bytes",

@@ -10,6 +10,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 func TestSecondControlManagerOnOneSQLiteFileIsRefused(t *testing.T) {
@@ -40,6 +41,7 @@ func TestSecondControlManagerOnOneSQLiteFileIsRefused(t *testing.T) {
 		return runtime
 	}
 	path := filepath.Join(dir, "control.db")
+	sqlitetest.Seed(t, path)
 
 	first := open(path)
 	if _, err := first.NewControlManager(); err != nil {

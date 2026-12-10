@@ -14,13 +14,14 @@ type ConfigurationClient interface {
 	ListConfigurations(ctx context.Context, cursor string) (Page[Configuration], error)
 	// GetConfiguration finds a Configuration by ID or name.
 	GetConfiguration(ctx context.Context, ref string) (*Configuration, error)
-	CreateConfiguration(ctx context.Context, name, document string) (*Configuration, error)
+	CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource) (*Configuration, error)
 	DeleteConfiguration(ctx context.Context, id string, latest uint64) error
 	ListConfigurationRevisions(ctx context.Context, ref, cursor string) (Page[ConfigurationRevision], error)
 	GetConfigurationRevision(ctx context.Context, ref string, number uint64) (*ConfigurationRevision, error)
 	// PublishConfigurationRevision adds the revision after latest, the highest
-	// the caller saw.
-	PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string) (*ConfigurationRevision, error)
+	// the caller saw. With a source, a document that revision latest already
+	// holds publishes nothing and returns it.
+	PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string, source *ConfigSource) (*ConfigurationRevision, error)
 
 	ListConfigAssignments(ctx context.Context, cursor string) (Page[ConfigAssignment], error)
 	// GetConfigAssignment finds an assignment by ID or name.
@@ -85,6 +86,16 @@ type ConfigurationRevision struct {
 	SHA256          string    `json:"sha256" yaml:"sha256"`
 	CreatedAt       time.Time `json:"createdAt" yaml:"createdAt"`
 	CreatedBy       int       `json:"createdBy" yaml:"createdBy"`
+	// Source is the commit the publisher says the document came from.
+	Source *ConfigSource `json:"source,omitempty" yaml:"source,omitempty"`
+}
+
+// ConfigSource is a Git commit a revision was published from (ADR-090). The
+// server does not verify it.
+type ConfigSource struct {
+	Repository string `json:"repository" yaml:"repository"`
+	Commit     string `json:"commit" yaml:"commit"`
+	Path       string `json:"path" yaml:"path"`
 }
 
 // ConfigAssignmentSpec pins one revision to a target rule.
@@ -158,11 +169,12 @@ func (c *HTTPClient) GetConfiguration(ctx context.Context, ref string) (*Configu
 	return &configuration, nil
 }
 
-func (c *HTTPClient) CreateConfiguration(ctx context.Context, name, document string) (*Configuration, error) {
+func (c *HTTPClient) CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource) (*Configuration, error) {
 	body := struct {
-		Name     string `json:"name"`
-		Document string `json:"document"`
-	}{name, document}
+		Name     string        `json:"name"`
+		Document string        `json:"document"`
+		Source   *ConfigSource `json:"source,omitempty"`
+	}{name, document, source}
 	var configuration Configuration
 	if err := c.request(ctx, http.MethodPost, managedPath("configurations"), body, &configuration); err != nil {
 		return nil, err
@@ -189,11 +201,14 @@ func (c *HTTPClient) GetConfigurationRevision(ctx context.Context, ref string, n
 	return &revision, nil
 }
 
-func (c *HTTPClient) PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string) (*ConfigurationRevision, error) {
+func (c *HTTPClient) PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string,
+	source *ConfigSource) (*ConfigurationRevision, error) {
 	body := struct {
-		ExpectedRevision uint64 `json:"expectedRevision"`
-		Document         string `json:"document"`
-	}{latest, document}
+		ExpectedRevision uint64        `json:"expectedRevision"`
+		Document         string        `json:"document"`
+		Source           *ConfigSource `json:"source,omitempty"`
+		IfChanged        bool          `json:"ifChanged,omitempty"`
+	}{latest, document, source, source != nil}
 	var revision ConfigurationRevision
 	if err := c.request(ctx, http.MethodPost, managedPath("configurations", id, "revisions"), body, &revision); err != nil {
 		return nil, err

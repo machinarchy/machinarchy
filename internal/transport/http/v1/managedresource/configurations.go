@@ -15,12 +15,20 @@ import (
 type configurationRequest struct {
 	Name     string `json:"name"`
 	Document string `json:"document"`
+	// Source is the commit the document was read from, as the caller says it;
+	// the server checks its form only.
+	Source *resource.ConfigSource `json:"source,omitempty"`
 }
 
 type configurationRevisionRequest struct {
 	// ExpectedRevision is the latest revision the caller saw.
 	ExpectedRevision uint64 `json:"expectedRevision"`
 	Document         string `json:"document"`
+	// Source is the commit the document was read from, as the caller says it.
+	Source *resource.ConfigSource `json:"source,omitempty"`
+	// IfChanged publishes nothing when the latest revision already holds the
+	// document, and answers 200 with that revision.
+	IfChanged bool `json:"ifChanged,omitempty"`
 }
 
 // assignmentDefinition is a Config Assignment as a caller writes it. Its
@@ -90,7 +98,7 @@ func (h *Handler) ListConfigurations(c echo.Context) error {
 }
 
 // @Summary Create a configuration
-// @Description Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session.
+// @Description Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090).
 // @Tags Managed
 // @Produce json
 // @Accept json
@@ -105,7 +113,7 @@ func (h *Handler) ListConfigurations(c echo.Context) error {
 func (h *Handler) CreateConfiguration(c echo.Context) error {
 	var request configurationRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
-		return h.service.CreateConfiguration(ctx, p, request.Name, []byte(request.Document))
+		return h.service.CreateConfiguration(ctx, p, request.Name, []byte(request.Document), request.Source)
 	})
 }
 
@@ -173,13 +181,14 @@ func (h *Handler) ListConfigurationRevisions(c echo.Context) error {
 }
 
 // @Summary Publish a revision
-// @Description Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session.
+// @Description Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). With ifChanged, a document the latest revision already holds answers 200 with that revision.
 // @Tags Managed
 // @Produce json
 // @Accept json
 // @Security BearerAuth
 // @Param id path string true "Configuration ID"
 // @Param request body configurationRevisionRequest true "Request"
+// @Success 200 {object} resource.ConfigurationRevision "Unchanged, with ifChanged"
 // @Success 201 {object} resource.ConfigurationRevision
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
@@ -190,8 +199,13 @@ func (h *Handler) ListConfigurationRevisions(c echo.Context) error {
 func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 	var id resource.ID
 	var request configurationRevisionRequest
-	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.ConfigurationRevision, error) {
-		return h.service.PublishConfigurationRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document))
+	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (any, error) {
+		revision, err := h.service.PublishConfigurationRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document),
+			request.Source, request.IfChanged)
+		if err == nil && revision.Number == request.ExpectedRevision {
+			return withStatus{status: http.StatusOK, body: revision}, nil
+		}
+		return revision, err
 	})
 }
 

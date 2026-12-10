@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/store/management"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 	"github.com/machinarchy/machinarchy/pkg/crypto"
 )
 
@@ -36,6 +37,7 @@ func repository(t *testing.T) *management.Store {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "s.db"))
 	stores, err := store.Open(context.Background(), store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "s.db"),
 		EncryptionSecret: "secrets-test-key-material-that-is-long-enough"})
 	if err != nil {

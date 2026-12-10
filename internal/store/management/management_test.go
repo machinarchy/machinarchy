@@ -21,6 +21,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/management"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 	"github.com/machinarchy/machinarchy/pkg/crypto"
 )
 
@@ -34,6 +35,7 @@ func openFixture(t *testing.T, path string) fixture {
 	if err := os.Chmod(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, path)
 	db, err := sqlite.OpenDB(sqlite.Config{DatabasePath: path})
 	if err != nil {
 		t.Fatal(err)

@@ -52,6 +52,9 @@ type ConfigurationRevision struct {
 	SHA256    string          `json:"sha256"`
 	CreatedAt time.Time       `json:"createdAt"`
 	CreatedBy int             `json:"createdBy"`
+	// Source is the commit the publisher says the document came from, absent
+	// for a revision published without one (ADR-090).
+	Source *ConfigSource `json:"source,omitempty"`
 }
 
 // ConfigAssignmentSpec binds one Configuration revision to a target rule.

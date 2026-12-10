@@ -44,11 +44,11 @@ func TestConfigurationAccess(t *testing.T) {
 		approvalHosts(t, f, 2)
 
 		for name, principal := range map[string]domain.Principal{"reader": f.reader, "reader token": tokenOf(f.reader), "nobody": {}} {
-			if _, err := s.CreateConfiguration(ctx, principal, "motd", configDocument("hello")); !errors.Is(err, domain.ErrPermissionDenied) {
+			if _, err := s.CreateConfiguration(ctx, principal, "motd", configDocument("hello"), nil); !errors.Is(err, domain.ErrPermissionDenied) {
 				t.Errorf("%s create = %v", name, err)
 			}
 		}
-		created, err := s.CreateConfiguration(ctx, tokenOf(f.operator), "motd", configDocument("hello"))
+		created, err := s.CreateConfiguration(ctx, tokenOf(f.operator), "motd", configDocument("hello"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -60,7 +60,7 @@ func TestConfigurationAccess(t *testing.T) {
 			t.Fatalf("assignment = %+v", assignment)
 		}
 		for name, err := range map[string]error{
-			"publish":           second(s.PublishConfigurationRevision(ctx, f.reader, created.ID, 1, configDocument("x"))),
+			"publish":           second(s.PublishConfigurationRevision(ctx, f.reader, created.ID, 1, configDocument("x"), nil, false)),
 			"delete":            s.DeleteConfiguration(ctx, f.reader, created.ID, 1),
 			"create assignment": second(s.CreateConfigAssignment(ctx, f.reader, "x", detect(created.ID, 1, 2), "")),
 			"update assignment": second(s.UpdateConfigAssignment(ctx, f.reader, assignment.ID, 1, detect(created.ID, 1, 2), "")),
@@ -85,7 +85,7 @@ func TestConfigurationAccess(t *testing.T) {
 		for name, got := range map[string]struct{ err, want error }{
 			"get":      {second(s.GetConfiguration(ctx, elsewhere, string(created.ID))), resource.ErrConfigurationNotFound},
 			"revision": {second(s.GetConfigurationRevision(ctx, elsewhere, "motd", 1)), resource.ErrConfigurationNotFound},
-			"publish":  {second(s.PublishConfigurationRevision(ctx, elsewhere, created.ID, 1, configDocument("x"))), resource.ErrConfigurationNotFound},
+			"publish":  {second(s.PublishConfigurationRevision(ctx, elsewhere, created.ID, 1, configDocument("x"), nil, false)), resource.ErrConfigurationNotFound},
 			"delete":   {s.DeleteConfiguration(ctx, elsewhere, created.ID, 1), resource.ErrConfigurationNotFound},
 			"assign":   {second(s.CreateConfigAssignment(ctx, elsewhere, "x", detect(created.ID, 1, 2), "")), resource.ErrConfigurationRevisionNotFound},
 			"read":     {second(s.GetConfigAssignment(ctx, elsewhere, "all")), resource.ErrConfigAssignmentNotFound},
@@ -108,7 +108,7 @@ func TestConfigurationAccess(t *testing.T) {
 		if _, err := s.CreateConfigAssignment(ctx, f.owner, "refused", detect(created.ID, 9, 2), ""); !errors.Is(err, resource.ErrConfigurationRevisionNotFound) {
 			t.Errorf("unknown revision = %v", err)
 		}
-		if _, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 9, configDocument("x")); !errors.Is(err, resource.ErrConflict) {
+		if _, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 9, configDocument("x"), nil, false); !errors.Is(err, resource.ErrConflict) {
 			t.Errorf("stale publish = %v", err)
 		}
 		if _, err := s.UpdateConfigAssignment(ctx, f.owner, assignment.ID, 9, detect(created.ID, 1, 2), ""); !errors.Is(err, resource.ErrConflict) {
@@ -143,7 +143,7 @@ func TestConfigurationProtectedEnvironment(t *testing.T) {
 			host.Metadata.Revision, host.Metadata.Generation, prod.ID, host.Spec); err != nil {
 			t.Fatal(err)
 		}
-		created, err := f.service.CreateConfiguration(ctx, f.operator, "motd", configDocument("hello"))
+		created, err := f.service.CreateConfiguration(ctx, f.operator, "motd", configDocument("hello"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,12 +176,12 @@ func TestConfigurationSecretReferences(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		plain, err := s.CreateConfiguration(ctx, f.operator, "plain", configDocument("hello"))
+		plain, err := s.CreateConfiguration(ctx, f.operator, "plain", configDocument("hello"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for name, principal := range map[string]domain.Principal{"operator": f.operator, "operator token": tokenOf(f.operator), "owner token": tokenOf(f.owner)} {
-			if _, err := s.CreateConfiguration(ctx, principal, "keys", secretDocument(item.ID, 1)); !errors.Is(err, ErrSecretConfigurationOwnerRequired) {
+			if _, err := s.CreateConfiguration(ctx, principal, "keys", secretDocument(item.ID, 1), nil); !errors.Is(err, ErrSecretConfigurationOwnerRequired) {
 				t.Errorf("%s publish = %v", name, err)
 			}
 		}
@@ -190,12 +190,12 @@ func TestConfigurationSecretReferences(t *testing.T) {
 			"unknown secret":  secretDocument("00000000-0000-4000-8000-000000000000", 1),
 			"unknown version": secretDocument(item.ID, 2),
 		} {
-			_, err := s.CreateConfiguration(ctx, f.owner, "keys", document)
+			_, err := s.CreateConfiguration(ctx, f.owner, "keys", document, nil)
 			if !errors.Is(err, domain.ErrInvalidInput) || strings.Contains(err.Error(), value) {
 				t.Errorf("%s = %v", name, err)
 			}
 		}
-		keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1))
+		keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,7 +276,7 @@ func TestConfigPlanSecretsOnAgentHosts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1))
+	keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

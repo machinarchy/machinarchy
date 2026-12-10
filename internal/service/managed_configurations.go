@@ -113,9 +113,14 @@ func (s *ManagedResourceService) checkItemSecret(ctx context.Context, principal 
 	return errSecretUnavailable
 }
 
-// CreateConfiguration stores a Configuration with its first revision.
-func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, principal domain.Principal, name string, document []byte) (*resource.Configuration, error) {
+// CreateConfiguration stores a Configuration with its first revision. source,
+// if not nil, is where the publisher says the document came from (ADR-090).
+func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, principal domain.Principal, name string, document []byte,
+	source *resource.ConfigSource) (*resource.Configuration, error) {
 	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+		return nil, err
+	}
+	if err := validateSource(source); err != nil {
 		return nil, err
 	}
 	parsed, err := s.parseForPublish(ctx, principal, document)
@@ -126,6 +131,7 @@ func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, princi
 	if err != nil {
 		return nil, err
 	}
+	first.Source = source
 	if err := s.configurations.CreateConfiguration(ctx, configuration, first); err != nil {
 		return nil, err
 	}
@@ -133,10 +139,15 @@ func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, princi
 }
 
 // PublishConfigurationRevision adds the revision after expected, the latest the
-// caller saw. No Host is affected until an assignment is moved to it.
+// caller saw. No Host is affected until an assignment is moved to it. With
+// ifChanged, a document the latest revision already holds publishes nothing and
+// returns that revision, with its own source (ADR-090 §3).
 func (s *ManagedResourceService) PublishConfigurationRevision(ctx context.Context, principal domain.Principal, id resource.ID,
-	expected uint64, document []byte) (*resource.ConfigurationRevision, error) {
+	expected uint64, document []byte, source *resource.ConfigSource, ifChanged bool) (*resource.ConfigurationRevision, error) {
 	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+		return nil, err
+	}
+	if err := validateSource(source); err != nil {
 		return nil, err
 	}
 	configuration, err := s.configurations.GetConfiguration(ctx, principal.WorkspaceID, string(id))
@@ -150,11 +161,28 @@ func (s *ManagedResourceService) PublishConfigurationRevision(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
+	if ifChanged {
+		latest, err := s.configurations.GetConfigurationRevision(ctx, principal.WorkspaceID, configuration.ID, expected)
+		if err != nil {
+			return nil, err
+		}
+		if latest.SHA256 == parsed.SHA256 {
+			return latest, nil
+		}
+	}
 	revision := resource.NewConfigurationRevision(principal.WorkspaceID, configuration.ID, expected+1, parsed, principal.UserID, time.Now().UTC())
+	revision.Source = source
 	if err := s.configurations.PublishConfigurationRevision(ctx, revision); err != nil {
 		return nil, err
 	}
 	return revision, nil
+}
+
+func validateSource(source *resource.ConfigSource) error {
+	if source == nil {
+		return nil
+	}
+	return source.Validate()
 }
 
 // DeleteConfiguration removes a Configuration that no assignment uses.

@@ -42,8 +42,8 @@ func (s *Store) archiveAssignmentPlans(ctx context.Context, tx *sql.Tx, workspac
 // archiveRevisions keeps who published the revisions of a Configuration that is
 // about to be deleted.
 func (s *Store) archiveRevisions(ctx context.Context, tx *sql.Tx, workspaceID int, configurationID resource.ID) error {
-	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configuration_revision_history(workspace_id,configuration_id,number,sha256,created_at,created_by)
-		SELECT workspace_id,configuration_id,number,sha256,created_at,created_by FROM configuration_revisions
+	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configuration_revision_history(workspace_id,configuration_id,number,sha256,created_at,created_by,source)
+		SELECT workspace_id,configuration_id,number,sha256,created_at,created_by,source FROM configuration_revisions
 		WHERE workspace_id=? AND configuration_id=?`), workspaceID, string(configurationID)); err != nil {
 		return fmt.Errorf("keep configuration revisions: %w", err)
 	}
@@ -79,15 +79,18 @@ func (s *Store) GetRecordedRevision(ctx context.Context, workspaceID int, config
 		return revision, err
 	}
 	kept := &resource.ConfigurationRevision{WorkspaceID: workspaceID, ConfigurationID: configurationID, Number: number}
-	var created string
-	err = s.db.QueryRowContext(ctx, s.bind(`SELECT sha256,created_at,created_by FROM configuration_revision_history
+	var created, source string
+	err = s.db.QueryRowContext(ctx, s.bind(`SELECT sha256,created_at,created_by,source FROM configuration_revision_history
 		WHERE workspace_id=? AND configuration_id=? AND number=?`), workspaceID, string(configurationID), number).
-		Scan(&kept.SHA256, &created, &kept.CreatedBy)
+		Scan(&kept.SHA256, &created, &kept.CreatedBy, &source)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrConfigurationRevisionNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read kept configuration revision: %w", err)
+	}
+	if kept.Source, err = decodeSource(source); err != nil {
+		return nil, err
 	}
 	if kept.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
 		return nil, err

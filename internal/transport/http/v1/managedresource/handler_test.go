@@ -21,6 +21,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/managedresource"
 )
 
@@ -42,6 +43,7 @@ func newAPI(t *testing.T) *apiFixture {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "api.db"))
 	stores, err := store.Open(ctx, store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "api.db"),
 		EncryptionSecret: "handler-test-key-material-that-is-long-enough"})
 	if err != nil {

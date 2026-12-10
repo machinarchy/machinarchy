@@ -1,5 +1,32 @@
 # ChangeLogAI
 
+## 2026-12-10 — Faster tests: SQLite databases are migrated once per package
+
+- **Changed (tests only):** new `internal/testutil/sqlitetest` migrates one SQLite database per test binary and copies it for each fixture, instead of running every migration each time (about a second under the race detector). Tests of migrations and upgrades still run them. PostgreSQL fixtures are unchanged and are now the slower part.
+- **Measured locally** (`go test -race`, PostgreSQL 15, the five slowest packages together): 469s before, 311s after. `service` 466s → 304s, `store` 347s → 263s, `dispatch` 159s → 116s, `bootstrap` 190s → 151s, `agentgateway` 156s → 106s. The effect on CI time is not measured.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./...` with PostgreSQL 15, `make fmt-check vet lint tidy-check` pass. `make vuln`, `make smoke`, PostgreSQL 16 and `make test-ha` not run.
+
+## 2026-12-10 — Revisions published from a Git commit (Phase 80.3)
+
+- **Added:** `machinarchy configs create|publish --git` (with `--git-rev`, `--git-repository`) reads the document from a commit and records commit, path and repository on the revision (ADR-090). The API takes an optional `source` on both writes and `ifChanged` on publish (200 with the latest revision when the document is the same). The source is shown by `configs show`, `configs revisions` (new `COMMIT` column), `trace`, and in the revision, explain and provenance responses; it is in the publish audit event and kept after the Configuration is deleted.
+- **Security:** the server does not contact Git and does not verify a source; it refuses user information, queries and fragments in the repository address, and the CLI removes them first.
+- **Schema:** migration 000041 adds a `source` column to `configuration_revisions` and `configuration_revision_history`, both dialects.
+- **Compatibility:** an older server refuses `--git` (unknown member, 400).
+- **Docs:** `docs/user/commands.md`, regenerated `docs/api/`, ADR-090 status.
+- **Checks:** (`GOWORK=off`) `make fmt fmt-check vet lint tidy-check vuln smoke` pass; `go test -race -count=1 ./...` with PostgreSQL 16 passes except `TestRestoreExercise`, where the local `pg_dump` 15 refuses a 16 server; that test passes on PostgreSQL 15. `make shellcheck` fails on `scripts/dev/setup-local.sh` (SC1128, file not changed here). Standalone `make gosec` (lint includes gosec) and `make test-ha` not run.
+
+## 2026-12-10 — ADR-090 accepted (Phase 80.2)
+
+- **Docs:** the owner accepted ADR-090 (Git source); its status and the ADR index say so.
+- **Not implemented:** `--git` and the revision source are roadmap 80.3.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
+## 2026-12-10 — ADR-090 proposed: Git source (Phase 80.1)
+
+- **Docs:** `docs/adr/ADR-090-git-source.md` proposes that the CLI publishes revisions from a Git commit and records commit, path and repository on each; the server never contacts Git, and the source is not verified by it. ADR index updated.
+- **Not implemented:** nothing in the code changes; the ADR waits for the owner (80.2).
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
 ## 2026-12-10 — Plans show Config Policy violations (Phase 79.4)
 
 - **Added:** each new plan (requested or drift check) is evaluated against the latest revision of every Config Policy (ADR-089 §3). The result is stored with the plan and shown as `configPolicies` in the plan API and by `machinarchy assignments plan`.

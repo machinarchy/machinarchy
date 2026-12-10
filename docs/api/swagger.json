@@ -3353,7 +3353,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session.",
+                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090).",
                 "consumes": [
                     "application/json"
                 ],
@@ -3598,7 +3598,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session.",
+                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). With ifChanged, a document the latest revision already holds answers 200 with that revision.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3628,6 +3628,12 @@
                     }
                 ],
                 "responses": {
+                    "200": {
+                        "description": "Unchanged, with ifChanged",
+                        "schema": {
+                            "$ref": "#/definitions/resource.ConfigurationRevision"
+                        }
+                    },
                     "201": {
                         "description": "Created",
                         "schema": {
@@ -9696,6 +9702,14 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "source": {
+                    "description": "Source is the commit the document was read from, as the caller says it;\nthe server checks its form only.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
                 }
             }
         },
@@ -9708,6 +9722,18 @@
                 "expectedRevision": {
                     "description": "ExpectedRevision is the latest revision the caller saw.",
                     "type": "integer"
+                },
+                "ifChanged": {
+                    "description": "IfChanged publishes nothing when the latest revision already holds the\ndocument, and answers 200 with that revision.",
+                    "type": "boolean"
+                },
+                "source": {
+                    "description": "Source is the commit the document was read from, as the caller says it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
                 }
             }
         },
@@ -10848,6 +10874,23 @@
                 }
             }
         },
+        "resource.ConfigSource": {
+            "type": "object",
+            "properties": {
+                "commit": {
+                    "description": "Commit is the full commit ID in lowercase hexadecimal.",
+                    "type": "string"
+                },
+                "path": {
+                    "description": "Path is the document's path inside the repository.",
+                    "type": "string"
+                },
+                "repository": {
+                    "description": "Repository is where the repository is, without user information, query\nor fragment, so that no credential is stored.",
+                    "type": "string"
+                }
+            }
+        },
         "resource.Configuration": {
             "type": "object",
             "properties": {
@@ -10893,6 +10936,14 @@
                 },
                 "sha256": {
                     "type": "string"
+                },
+                "source": {
+                    "description": "Source is the commit the publisher says the document came from, absent\nfor a revision published without one (ADR-090).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
                 },
                 "workspaceId": {
                     "type": "integer"
@@ -13342,6 +13393,14 @@
                 },
                 "sha256": {
                     "type": "string"
+                },
+                "source": {
+                    "description": "Source is the publisher's claim of the commit, if one was made.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigSource"
+                        }
+                    ]
                 }
             }
         },

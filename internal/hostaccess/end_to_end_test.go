@@ -21,6 +21,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
@@ -50,6 +51,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err := os.Chmod(filepath.Dir(dbPath), 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, dbPath)
 	stores, err := store.Open(ctx, store.Config{Engine: store.EngineSQLite, SQLitePath: dbPath, EncryptionSecret: "integration-key-material-that-is-long-enough"})
 	if err != nil {
 		t.Fatal(err)

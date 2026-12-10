@@ -15,6 +15,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 func newRouter(t *testing.T) (func(principal *domain.Principal, method, path, body string) *httptest.ResponseRecorder, *runtimeconfig.Service) {
@@ -23,6 +24,7 @@ func newRouter(t *testing.T) (func(principal *domain.Principal, method, path, bo
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "c.db"))
 	stores, err := store.Open(context.Background(), store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "c.db"),
 		EncryptionSecret: "configuration-handler-test-key-long-enough"})
 	if err != nil {

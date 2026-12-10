@@ -34,6 +34,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/postgres"
 	"github.com/machinarchy/machinarchy/internal/store/resources"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 const contractToken = "contract-enrollment-token-0123456789ab"
@@ -82,6 +83,7 @@ func sqliteInstallation(t *testing.T, engine string) *installation {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "delivery.db"))
 	return &installation{t: t, engine: engine, storage: store.Config{Engine: store.EngineSQLite,
 		SQLitePath: filepath.Join(dir, "delivery.db"), EncryptionSecret: "delivery-test-key-material-long-enough"}}
 }

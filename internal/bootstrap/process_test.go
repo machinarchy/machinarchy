@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 func TestRunComponentsGracefulShutdown(t *testing.T) {
@@ -83,6 +84,7 @@ func TestControlManagerRuntimeUsesDatabaseOutboxWithoutNATS(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	sqlitetest.Seed(t, filepath.Join(dir, "control.db"))
 	runtime, err := OpenControlManager(ctx, bootconfig.Config{
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "control.db"), ConnectTimeout: time.Second},
 		EncryptionSecret: "control-manager-test-secret-that-is-at-least-32-bytes",

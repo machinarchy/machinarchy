@@ -30,6 +30,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
@@ -115,6 +116,7 @@ func newDetachedEnvWith(t *testing.T, engine, password string) *detachedEnv {
 	t.Cleanup(func() { _ = exec.Command("pkill", "-KILL", "-f", home).Run() })
 	server := sshtest.Start(t, sshtest.Options{Password: password, ExecStreams: sshtest.ShellExec("", home)})
 	config := store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "d.db"), EncryptionSecret: "detached-test-key-material-long-enough"}
+	sqlitetest.Seed(t, config.SQLitePath)
 	if engine == store.EnginePostgres {
 		config = store.Config{Engine: store.EnginePostgres, PostgresURL: pgtest.URL(t), EncryptionSecret: config.EncryptionSecret,
 			MaxOpenConns: 16, MaxIdleConns: 16, ConnectTimeout: 15 * time.Second}
