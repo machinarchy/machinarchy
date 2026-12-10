@@ -1,6 +1,6 @@
 # ADR-091: Operators declare which Hosts depend on which, and a plan lists what depends on the Hosts it would change
 
-**Status:** Proposed (roadmap 81.1). Nothing here is implemented.
+**Status:** Accepted 2026-12-10 (owner; roadmap 81.2). Proposed in roadmap 81.1. Nothing here is implemented.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` H5 (impact analysis), the declared host and service relationships
 **Builds on:** ADR-009 (Host identity), ADR-076 (configurations and assignments), ADR-078 (plans), ADR-083 (one audit trail), ADR-084 (item dependencies)

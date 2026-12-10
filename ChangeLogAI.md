@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-091 accepted (Phase 81.2)
+
+- **Docs:** the owner accepted ADR-091 (Host Relationships); its status and the ADR index say so.
+- **Not implemented:** Host Relationships and the plan's `impact` section are roadmap 81.5.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
 ## 2026-12-10 — ADR-091 proposed: Host Relationships (Phase 81.1)
 
 - **Docs:** `docs/adr/ADR-091-host-relationships.md` proposes operator-declared "depends on" relationships between Hosts or their services, listed in a plan with their transitive dependents. ADR index updated.
