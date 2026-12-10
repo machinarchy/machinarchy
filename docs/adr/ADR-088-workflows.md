@@ -1,6 +1,6 @@
 # ADR-088: A workflow runs versioned steps over Hosts in batches, through ordinary Operations
 
-**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3), and sequential runs (roadmap 76.4, 76.5). There is no API or CLI yet.
+**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3), sequential runs (roadmap 76.4, 76.5), parallel stages and conditions (roadmap 85.1), compensation (roadmap 85.2), and the API and CLI (roadmap 85.3). Deleting a workflow is not built.
 **Amended:** 2026-12-10 (owner; roadmap 76.5): §4, the caller passes reviewed plans when creating a run; the run makes none.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G4 (multi-step workflows)
@@ -141,3 +141,26 @@ Roadmap 76.5 settled these details:
 - An `apply` step sends nothing to a Host the plan found compliant; the step succeeds there.
 - `batchSize` may not exceed the `maxBatchSize` of an assignment the run applies.
 - A changed or deleted assignment aborts the run, as it does a rollout.
+
+Roadmap 85.1 settled these details:
+
+- Every step of a parallel stage is checked before any of them starts: a Host that fails a check is sent none of them. A Host that fails one step still finishes the others of that stage, which already run.
+- Every `approval` step of a parallel stage is decided before any step of the stage starts.
+- A parallel stage with `health_check` steps starts after the longest of their delays, so that its steps still start together.
+- A skipped step is stored as a result with state `skipped` and reason `condition_false`.
+- A condition that cannot be evaluated, such as one naming an unknown group, refuses the run at creation; if that happens later, the run pauses.
+
+Roadmap 85.2 settled these details:
+
+- A Host compensates once the step, or parallel stage, it failed in has ended, and before the run takes any further step. The steps of that stage that succeeded are compensated too.
+- The `compensate` list of one step runs in its written order. Hosts at the same compensation step share one Operation.
+- The failure threshold pauses the run only after its failed Hosts have compensated, or the pause would hold back the compensation.
+- A Host whose compensation failed takes no further compensation, also after a resume. A compensation that may not be sent (execution policy, changed Host) counts as failed, and nothing is sent with it.
+- A step the execution policy refuses is stored as failed, so its `onFailure` applies. A Host that fails a check against its plan, rule or Access Profile is sent nothing, compensation included.
+- A paused, aborted or expired run sends no compensation.
+
+Roadmap 85.3 settled these details:
+
+- A run's status holds no arguments, so it needs `operations:read` only. A step lists the Hosts that took it or skipped it; a Host not listed has not.
+- The runs of a workflow are listed newest first.
+- The CLI sends the Hosts of a run by ID, so a run has exactly the Hosts the person confirmed.

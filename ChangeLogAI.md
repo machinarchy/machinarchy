@@ -1,5 +1,27 @@
 # ChangeLogAI
 
+## 2026-12-10 — Workflow API, CLI and run status (Phase 85.3)
+
+- **Added:** workflows are usable through `/api/v1/managed/workflows` and `/api/v1/managed/workflow-runs/{id}` (create, publish, read, start, pause, resume, abort, approve, reject) and `machinarchy workflows`. A run's status shows batches and, for each stage, step and Host, state, failure or skip reason, timing and Operation; each workflow has a run history, newest first.
+- **Fixed:** the API server's service now gets the identity store that workflow runs require.
+- **Docs:** `docs/user/commands.md`, `docs/operator/execution.md`, `docs/product/status.md`, ADR-088, OpenAPI spec. No schema change.
+- **Not implemented:** deleting a workflow, scheduled workflow runs.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make vuln`, `make smoke` and `go test -race -count=1 ./...` on SQLite and PostgreSQL 15 pass. PostgreSQL 16 not run; `make test-ha` not run. No run against a real Host or agent.
+
+## 2026-12-10 — Declared compensation in workflow runs (Phase 85.2)
+
+- **Added:** when a step with `onFailure: compensate` fails on a Host, the `compensate` steps of every step that succeeded there run, the last such step's first; then the Host stops (ADR-088 §7). `stop`, the default, sends nothing more. Each compensation Operation is audited (`workflow.run_compensation_started`).
+- **Behaviour:** the failure threshold pauses the run after compensation. A failed, timed-out or refused compensation pauses it at once with reason `compensation_failed`. A paused or aborted run sends no compensation. A step refused by the execution policy is now stored as a failed result. No schema change.
+- **Not implemented:** no API or CLI (85.3).
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make vuln`, `make smoke` and `go test -race ./...` on SQLite and PostgreSQL 16 pass, except `TestRestoreExercise` on PostgreSQL 16 (local `pg_dump` is version 15); it passes against PostgreSQL 15. `make test-ha` not run. No run against a real Host or agent.
+
+## 2026-12-10 — Parallel stages and step conditions in workflow runs (Phase 85.1)
+
+- **Added:** workflow runs execute `parallel: true` stages and `when.hostMatches` conditions (ADR-088 §7). The steps of a parallel stage start together and the run goes on only when all of them ended. A false condition skips the step for that Host, recorded as `skipped` with reason `condition_false`; it is not a failure.
+- **Safety:** all steps of a parallel stage are checked before anything is sent, and its approval steps are decided before any of its steps starts. A condition that cannot be evaluated refuses the run, or pauses it later. No schema change.
+- **Not implemented:** compensation is still refused (85.2). No API or CLI (85.3).
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make vuln`, `make smoke` and `go test -race ./...` on SQLite and PostgreSQL 16 pass, with two exceptions: `TestRestoreExercise` on PostgreSQL 16 (local `pg_dump` is version 15) passes against PostgreSQL 15, and `TestPostgresStatementTimeout` timed out waiting for the migration lock in the full run and passed when rerun alone. `make test-ha` not run. No run against a real Host or agent.
+
 ## 2026-12-10 — Apply and health check steps in workflow runs (Phase 76.5)
 
 - **Added:** workflow runs execute `apply` and `health_check` steps (ADR-088 §2, §4). Whoever starts a run passes one reviewed plan, by ID and hash, for each assignment the steps name (owner decision; ADR-088 §4 amended). An apply step sends only the planned changes; a health check waits its delay, observes every item and fails any Host that is not compliant.

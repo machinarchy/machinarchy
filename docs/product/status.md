@@ -40,6 +40,7 @@ Planned direction (owner, 2026-12-01): the default workspace stays, and the abil
 - SSH host keys follow the `tofu`, `approve`, `pinned` or `ca` policy and fail closed on a mismatch. The SSH client uses the Go SSH library, applies timeouts/cancellation, and caps captured command output.
 - SSH operations have a process-local concurrency limit. Host credentials are encrypted by the storage adapters and omitted from ordinary host JSON responses.
 - Environments, managed Host list/create/update/delete, Operation history, and CLI context configuration are present.
+- Workflows (ADR-088): versioned stages of steps run over Hosts in batches, with parallel stages, conditions, approval steps and declared compensation, through the API and `machinarchy workflows`, with status by stage, step and Host and a run history. Not yet released, and not tried against a real Host or agent. No deletion or scheduling of workflows, and no Host maintenance state.
 - Accounts are assigned a workspace; inventory and Operation queries are workspace-scoped. Human JWT access rechecks current membership on each request.
 - Workspace owners can issue operator or reader API tokens. Tokens are random, shown once, stored as SHA-256 hashes, expire within 365 days, and can be revoked immediately. API token permissions are intersected with the user's current workspace role.
 

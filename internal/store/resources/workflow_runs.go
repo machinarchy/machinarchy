@@ -165,6 +165,39 @@ func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID int, id resource
 	return run, nil
 }
 
+func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID int, workflowID, after resource.ID, limit int) ([]resource.WorkflowRunSummary, error) {
+	query := `SELECT r.id,r.workflow_version,r.state,r.reason,r.total_failures,r.created_by_user_id,r.created_at,r.updated_at,
+		(SELECT COUNT(*) FROM workflow_run_hosts h WHERE h.run_id=r.id)
+		FROM workflow_runs r WHERE r.workspace_id=? AND r.workflow_id=?`
+	arguments := []any{workspaceID, string(workflowID)}
+	if after != "" {
+		query += ` AND (r.created_at,r.id) < (SELECT created_at,id FROM workflow_runs WHERE workspace_id=? AND id=?)`
+		arguments = append(arguments, workspaceID, string(after))
+	}
+	rows, err := s.db.QueryContext(ctx, s.bind(query+` ORDER BY r.created_at DESC,r.id DESC LIMIT ?`), append(arguments, limit)...)
+	if err != nil {
+		return nil, fmt.Errorf("list workflow runs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	runs := []resource.WorkflowRunSummary{}
+	for rows.Next() {
+		var run resource.WorkflowRunSummary
+		var created, updated string
+		if err := rows.Scan(&run.ID, &run.Version, &run.State, &run.Reason, &run.TotalFailures, &run.CreatedByUserID,
+			&created, &updated, &run.Hosts); err != nil {
+			return nil, fmt.Errorf("read workflow run summary: %w", err)
+		}
+		if run.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
+			return nil, err
+		}
+		if run.UpdatedAt, err = sqldialect.ParseTime(updated); err != nil {
+			return nil, err
+		}
+		runs = append(runs, run)
+	}
+	return runs, rows.Err()
+}
+
 // lockPlannedAssignment holds the assignment's row until commit, as an apply
 // does, and requires it to be as planned.
 func (s *Store) lockPlannedAssignment(ctx context.Context, tx *sql.Tx, workspaceID int, plan resource.WorkflowRunPlan) error {
@@ -354,6 +387,15 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 		for i, operation := range operations {
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
 				return err
+			}
+			j := slices.IndexFunc(run.Results, func(r resource.WorkflowStepResult) bool { return r.OperationID == operation.ID })
+			if run.Results[j].Compensation() {
+				if err := s.audit(ctx, tx, run.WorkspaceID, domain.AuditWorkflowRunCompensationStarted, domain.AuditTargetWorkflow,
+					string(run.WorkflowID), map[string]string{"run_id": string(run.ID), "batch": strconv.Itoa(run.Batch),
+						"step_id": run.Results[j].StepID, "operation_id": string(operation.ID),
+						"hosts": strconv.Itoa(len(operation.Spec.Targets))}); err != nil {
+					return err
+				}
 			}
 			if plans[i] == nil || !plans[i].Apply {
 				continue

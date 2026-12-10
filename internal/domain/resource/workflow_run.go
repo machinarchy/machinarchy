@@ -83,21 +83,109 @@ const (
 	WorkflowStepRunning   WorkflowResultState = "running"
 	WorkflowStepSucceeded WorkflowResultState = "succeeded"
 	WorkflowStepFailed    WorkflowResultState = "failed"
+	// WorkflowStepSkipped: the step's condition did not hold for the Host, and
+	// nothing was sent. It is not a failure.
+	WorkflowStepSkipped WorkflowResultState = "skipped"
 )
 
-// WorkflowStepResult is one started step on one Host.
+// WorkflowSkipConditionFalse is why a skipped step was not taken.
+const WorkflowSkipConditionFalse = "condition_false"
+
+// WorkflowCompensationFailed is why a run with a failed compensation is paused,
+// whatever its failure threshold.
+const WorkflowCompensationFailed = "compensation_failed"
+
+// workflowCompensationBase starts the result positions of compensation steps,
+// above those of every other step.
+const workflowCompensationBase = 1000
+
+// WorkflowStepResult is one started or skipped step on one Host.
 type WorkflowStepResult struct {
 	// Step is the position of the step in the version, stages flattened, from 0.
-	Step        int                 `json:"step"`
-	StepID      string              `json:"stepId"`
-	HostID      ID                  `json:"hostId"`
-	State       WorkflowResultState `json:"state"`
-	ErrorClass  string              `json:"errorClass,omitempty"`
-	OperationID ID                  `json:"operationId"`
-	StartedAt   time.Time           `json:"startedAt"`
+	// A compensation step has a position of its own, see Compensation.
+	Step   int                 `json:"step"`
+	StepID string              `json:"stepId"`
+	HostID ID                  `json:"hostId"`
+	State  WorkflowResultState `json:"state"`
+	// ErrorClass says why a step failed or was skipped.
+	ErrorClass  string    `json:"errorClass,omitempty"`
+	OperationID ID        `json:"operationId"`
+	StartedAt   time.Time `json:"startedAt"`
 	// DueAt is when a Host without a result counts as failed.
 	DueAt      time.Time  `json:"dueAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+}
+
+// Compensation reports the result of a compensation step.
+func (s WorkflowStepResult) Compensation() bool { return s.Step >= workflowCompensationBase }
+
+// WorkflowCompensation is a failed Host that still compensates (ADR-088 §7).
+type WorkflowCompensation struct {
+	// Host is its position in the run.
+	Host int
+	// Waiting is true while a step of the Host has no result. Otherwise Step is
+	// the compensation step to send next, and Position that of its result.
+	Waiting  bool
+	Position int
+	Step     WorkflowStep
+}
+
+// Compensations returns the Hosts of the current batch that still compensate: a
+// step that failed on them says onFailure: compensate, no compensation has
+// failed, and one is left. The compensate steps of every step that succeeded on
+// a Host run one at a time, the last such step's first, each list in order.
+func (r *WorkflowRun) Compensations(d WorkflowDocument) []WorkflowCompensation {
+	steps := d.Steps()
+	var compensating []WorkflowCompensation
+	for i, host := range r.Hosts {
+		if host.Batch != r.Batch || host.State != WorkflowHostFailed {
+			continue
+		}
+		declared, waiting, broken := false, false, false
+		taken := map[int]bool{}
+		var succeeded []int
+		for _, result := range r.Results {
+			if result.HostID != host.Target.HostID {
+				continue
+			}
+			waiting = waiting || result.State == WorkflowStepRunning
+			switch {
+			case result.Compensation():
+				taken[result.Step] = true
+				broken = broken || result.State == WorkflowStepFailed
+			case result.Step >= len(steps):
+			case result.State == WorkflowStepSucceeded:
+				succeeded = append(succeeded, result.Step)
+			case result.State == WorkflowStepFailed:
+				declared = declared || steps[result.Step].OnFailure == OnFailureCompensate
+			}
+		}
+		switch {
+		case !declared || broken:
+		case waiting:
+			compensating = append(compensating, WorkflowCompensation{Host: i, Waiting: true})
+		default:
+			slices.Sort(succeeded)
+			slices.Reverse(succeeded)
+			if next, ok := nextCompensation(steps, succeeded, taken); ok {
+				next.Host = i
+				compensating = append(compensating, next)
+			}
+		}
+	}
+	return compensating
+}
+
+func nextCompensation(steps []WorkflowStep, succeeded []int, taken map[int]bool) (WorkflowCompensation, bool) {
+	for _, position := range succeeded {
+		for k, step := range steps[position].Compensate {
+			at := workflowCompensationBase + position*MaxWorkflowCompensationSteps + k
+			if !taken[at] {
+				return WorkflowCompensation{Position: at, Step: step}, true
+			}
+		}
+	}
+	return WorkflowCompensation{}, false
 }
 
 // WorkflowStepApproval is the decision an approval step asked for.
@@ -170,7 +258,7 @@ type WorkflowRun struct {
 	// Targets is the rule the Hosts were chosen by, nil when they were named.
 	Targets *domain.TargetRule `json:"targets,omitempty"`
 	// Batch is the current batch, 0 before the first, and Step the position of
-	// the step it is at.
+	// the step it is at, the first one of a parallel stage.
 	Batch int `json:"batch"`
 	Step  int `json:"step"`
 	// Failures counts failed Hosts since creation or the last resume;
@@ -280,10 +368,11 @@ func (r *WorkflowRun) Unreported() bool {
 	return slices.ContainsFunc(r.Results, func(s WorkflowStepResult) bool { return s.State == WorkflowStepRunning })
 }
 
-// Started reports whether the current step was started for the current batch.
-func (r *WorkflowRun) Started() bool {
+// Started reports whether the steps at positions Step to Step+n-1 were started,
+// or skipped, for the current batch.
+func (r *WorkflowRun) Started(n int) bool {
 	return slices.ContainsFunc(r.Results, func(s WorkflowStepResult) bool {
-		return s.Step == r.Step && slices.ContainsFunc(r.Hosts, func(h WorkflowRunHost) bool {
+		return s.Step >= r.Step && s.Step < r.Step+n && slices.ContainsFunc(r.Hosts, func(h WorkflowRunHost) bool {
 			return h.Batch == r.Batch && h.Target.HostID == s.HostID
 		})
 	})
@@ -343,30 +432,35 @@ func (d WorkflowDocument) Steps() []WorkflowStep {
 	return steps
 }
 
-// Runnable refuses what this server cannot run yet: it takes sequential stages
-// that stop on failure. Two apply steps of one assignment are refused too: the
-// second would send changes planned before the first made them.
-func (d WorkflowDocument) Runnable() error {
-	refuse := func(what string) error {
-		return fmt.Errorf("%w: this server cannot run a workflow with %s yet", domain.ErrInvalidInput, what)
-	}
-	applied := map[string]bool{}
+// Together returns the steps that start together at position: every step of a
+// parallel stage, which position is the first of, or else the one step there. It
+// is empty past the last step.
+func (d WorkflowDocument) Together(position int) []WorkflowStep {
 	for _, stage := range d.Stages {
-		if stage.Parallel {
-			return refuse("a parallel stage")
-		}
-		for _, step := range stage.Steps {
-			switch {
-			case step.Kind == StepApply && applied[step.Assignment]:
-				return refuse("two apply steps of one assignment")
-			case step.When != nil:
-				return refuse("a condition")
-			case step.Compensate != nil || step.OnFailure == OnFailureCompensate:
-				return refuse("compensation")
-			case step.Kind == StepApply:
-				applied[step.Assignment] = true
+		if position < len(stage.Steps) {
+			if stage.Parallel {
+				return stage.Steps[position:]
 			}
+			return stage.Steps[position : position+1]
 		}
+		position -= len(stage.Steps)
+	}
+	return nil
+}
+
+// Runnable refuses what this server cannot run: two apply steps of one
+// assignment, as the second would send changes planned before the first made
+// them.
+func (d WorkflowDocument) Runnable() error {
+	applied := map[string]bool{}
+	for _, step := range d.Steps() {
+		if step.Kind != StepApply {
+			continue
+		}
+		if applied[step.Assignment] {
+			return fmt.Errorf("%w: this server cannot run a workflow with two apply steps of one assignment yet", domain.ErrInvalidInput)
+		}
+		applied[step.Assignment] = true
 	}
 	return nil
 }
@@ -380,6 +474,19 @@ type WorkflowRunKey struct {
 	ID          ID
 }
 
+// WorkflowRunSummary is a run in the history of a workflow.
+type WorkflowRunSummary struct {
+	ID              ID               `json:"id"`
+	Version         uint64           `json:"workflowVersion"`
+	State           WorkflowRunState `json:"state"`
+	Reason          string           `json:"reason,omitempty"`
+	Hosts           int              `json:"hosts"`
+	TotalFailures   int              `json:"totalFailures"`
+	CreatedByUserID int              `json:"createdByUserId"`
+	CreatedAt       time.Time        `json:"createdAt"`
+	UpdatedAt       time.Time        `json:"updatedAt"`
+}
+
 // WorkflowRunRepository stores runs. Every change of state, and every batch
 // start, is audited.
 type WorkflowRunRepository interface {
@@ -390,6 +497,9 @@ type WorkflowRunRepository interface {
 	// unfinished apply, rollout or run.
 	CreateWorkflowRun(ctx context.Context, run *WorkflowRun) error
 	GetWorkflowRun(ctx context.Context, workspaceID int, id ID) (*WorkflowRun, error)
+	// ListWorkflowRuns returns the runs of a workflow, newest first, after the
+	// run with ID after.
+	ListWorkflowRuns(ctx context.Context, workspaceID int, workflowID, after ID, limit int) ([]WorkflowRunSummary, error)
 	// ListActiveWorkflowRunKeys pages through the runs that are not final or
 	// still await a result.
 	ListActiveWorkflowRunKeys(ctx context.Context, after WorkflowRunKey, limit int) ([]WorkflowRunKey, error)

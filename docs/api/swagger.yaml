@@ -853,6 +853,67 @@ definitions:
         description: Replace must be set to change keys the Host already trusts.
         type: boolean
     type: object
+  managedresource.workflowRequest:
+    properties:
+      document:
+        type: string
+      name:
+        type: string
+    type: object
+  managedresource.workflowRunDecisionRequest:
+    properties:
+      stepId:
+        description: StepID is the approval step; left out, the approval before the
+          first step.
+        type: string
+    type: object
+  managedresource.workflowRunRequest:
+    properties:
+      batchSize:
+        description: BatchSize is how many Hosts take the steps together.
+        type: integer
+      confirmEnvironment:
+        description: ConfirmEnvironment names every protected environment the Hosts
+          are in.
+        items:
+          type: string
+        type: array
+      failureThreshold:
+        description: FailureThreshold is how many failed Hosts pause the run; 0 means
+          1.
+        type: integer
+      hostIds:
+        items:
+          type: string
+        type: array
+      plans:
+        description: |-
+          Plans has one reviewed plan for each assignment that an apply or
+          health_check step names.
+        items:
+          $ref: '#/definitions/resource.WorkflowPlanReference'
+        type: array
+      targets:
+        $ref: '#/definitions/domain.TargetRule'
+      version:
+        description: Version of the workflow; 0 means the latest.
+        type: integer
+    type: object
+  managedresource.workflowRunResumeRequest:
+    properties:
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+    type: object
+  managedresource.workflowVersionRequest:
+    properties:
+      document:
+        type: string
+      expectedVersion:
+        description: ExpectedVersion is the latest version the caller saw.
+        type: integer
+    type: object
   members.AcceptRequest:
     properties:
       password:
@@ -1270,6 +1331,13 @@ definitions:
           DelaySeconds is how long to wait after a batch before checking it, 0 to
           3600. A request that leaves it out means 60.
         type: integer
+    type: object
+  resource.ConfigRolloutItem:
+    properties:
+      fingerprint:
+        type: string
+      id:
+        type: string
     type: object
   resource.ConfigRolloutSettings:
     properties:
@@ -1979,6 +2047,33 @@ definitions:
       nextCursor:
         type: string
     type: object
+  resource.Page-resource_Workflow:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.Workflow'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_WorkflowRunSummary:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.WorkflowRunSummary'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_WorkflowVersion:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.WorkflowVersion'
+        type: array
+      nextCursor:
+        type: string
+    type: object
   resource.RetrySpec:
     properties:
       backoffSeconds:
@@ -2199,6 +2294,175 @@ definitions:
         type: string
       timeoutSeconds:
         description: TimeoutSeconds is the time allowed on each target.
+        type: integer
+    type: object
+  resource.Workflow:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      id:
+        type: string
+      latestVersion:
+        type: integer
+      name:
+        type: string
+      workspaceId:
+        type: integer
+    type: object
+  resource.WorkflowHostState:
+    enum:
+    - pending
+    - succeeded
+    - failed
+    type: string
+    x-enum-varnames:
+    - WorkflowHostPending
+    - WorkflowHostSucceeded
+    - WorkflowHostFailed
+  resource.WorkflowPlanReference:
+    properties:
+      hash:
+        type: string
+      planId:
+        type: string
+    type: object
+  resource.WorkflowResultState:
+    enum:
+    - running
+    - succeeded
+    - failed
+    - skipped
+    type: string
+    x-enum-varnames:
+    - WorkflowStepRunning
+    - WorkflowStepSucceeded
+    - WorkflowStepFailed
+    - WorkflowStepSkipped
+  resource.WorkflowRunHost:
+    properties:
+      batch:
+        description: Batch counts from 1.
+        type: integer
+      errorClass:
+        type: string
+      state:
+        $ref: '#/definitions/resource.WorkflowHostState'
+      target:
+        $ref: '#/definitions/resource.OperationTargetSpec'
+    type: object
+  resource.WorkflowRunPlan:
+    properties:
+      apply:
+        description: Apply is true for an apply step, false for a health_check step.
+        type: boolean
+      assignmentId:
+        type: string
+      assignmentVersion:
+        type: integer
+      changes:
+        additionalProperties:
+          items:
+            $ref: '#/definitions/resource.ConfigRolloutItem'
+          type: array
+        description: |-
+          Changes are the items an apply step sends to each Host, with the
+          fingerprints the plan saw. A Host without one has nothing to change.
+        type: object
+      hash:
+        type: string
+      planId:
+        type: string
+      stepId:
+        type: string
+    type: object
+  resource.WorkflowRunState:
+    enum:
+    - pending_approval
+    - running
+    - paused
+    - completed
+    - aborted
+    type: string
+    x-enum-varnames:
+    - WorkflowRunPendingApproval
+    - WorkflowRunRunning
+    - WorkflowRunPaused
+    - WorkflowRunCompleted
+    - WorkflowRunAborted
+  resource.WorkflowRunSummary:
+    properties:
+      createdAt:
+        type: string
+      createdByUserId:
+        type: integer
+      hosts:
+        type: integer
+      id:
+        type: string
+      reason:
+        type: string
+      state:
+        $ref: '#/definitions/resource.WorkflowRunState'
+      totalFailures:
+        type: integer
+      updatedAt:
+        type: string
+      workflowVersion:
+        type: integer
+    type: object
+  resource.WorkflowStepApproval:
+    properties:
+      approval:
+        $ref: '#/definitions/resource.OperationApproval'
+      stepId:
+        type: string
+    type: object
+  resource.WorkflowStepResult:
+    properties:
+      dueAt:
+        description: DueAt is when a Host without a result counts as failed.
+        type: string
+      errorClass:
+        description: ErrorClass says why a step failed or was skipped.
+        type: string
+      finishedAt:
+        type: string
+      hostId:
+        type: string
+      operationId:
+        type: string
+      startedAt:
+        type: string
+      state:
+        $ref: '#/definitions/resource.WorkflowResultState'
+      step:
+        description: |-
+          Step is the position of the step in the version, stages flattened, from 0.
+          A compensation step has a position of its own, see Compensation.
+        type: integer
+      stepId:
+        type: string
+    type: object
+  resource.WorkflowVersion:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      document:
+        description: |-
+          Document is the canonical form and SHA256 its digest in hexadecimal.
+          The store keeps the document sealed, since it holds arguments.
+        type: object
+      number:
+        type: integer
+      sha256:
+        type: string
+      workflowId:
+        type: string
+      workspaceId:
         type: integer
     type: object
   secret.RewrapCounts:
@@ -2717,6 +2981,209 @@ definitions:
     properties:
       inventory:
         $ref: '#/definitions/resource.HostPackages'
+    type: object
+  service.WorkflowBatchView:
+    properties:
+      failed:
+        type: integer
+      hosts:
+        type: integer
+      number:
+        type: integer
+      state:
+        enum:
+        - pending
+        - running
+        - finished
+        type: string
+      succeeded:
+        type: integer
+    type: object
+  service.WorkflowHostView:
+    properties:
+      batch:
+        type: integer
+      errorClass:
+        type: string
+      hostId:
+        type: string
+      name:
+        description: Name is empty when the Host was deleted.
+        type: string
+      state:
+        $ref: '#/definitions/resource.WorkflowHostState'
+    type: object
+  service.WorkflowPlanView:
+    properties:
+      assignmentId:
+        type: string
+      hash:
+        type: string
+      planId:
+        type: string
+      stepId:
+        type: string
+    type: object
+  service.WorkflowResultView:
+    properties:
+      errorClass:
+        description: ErrorClass says why the step failed or was skipped.
+        type: string
+      finishedAt:
+        type: string
+      hostId:
+        type: string
+      operationId:
+        type: string
+      startedAt:
+        type: string
+      state:
+        $ref: '#/definitions/resource.WorkflowResultState'
+    type: object
+  service.WorkflowRunView:
+    properties:
+      actor:
+        allOf:
+        - $ref: '#/definitions/resource.ActorRef'
+        description: |-
+          Actor is whoever created or last resumed the run, and
+          ConfirmedEnvironments the protected environments they confirmed.
+      approval:
+        allOf:
+        - $ref: '#/definitions/resource.OperationApproval'
+        description: Approval is set for a run that needed approval before its first
+          step.
+      batch:
+        description: |-
+          Batch is the current batch, 0 before the first, and Step the position of
+          the step it is at, the first one of a parallel stage.
+        type: integer
+      batchSize:
+        type: integer
+      batches:
+        items:
+          $ref: '#/definitions/service.WorkflowBatchView'
+        type: array
+      checkAt:
+        description: |-
+          CheckAt is when the health_check step the run is at observes, nil unless
+          the run waits for that.
+        type: string
+      confirmedEnvironments:
+        items:
+          type: string
+        type: array
+      createdAt:
+        type: string
+      createdByUserId:
+        type: integer
+      expiresAt:
+        type: string
+      failureThreshold:
+        type: integer
+      failures:
+        description: |-
+          Failures counts failed Hosts since creation or the last resume;
+          TotalFailures never restarts.
+        type: integer
+      hosts:
+        items:
+          $ref: '#/definitions/service.WorkflowHostView'
+        type: array
+      id:
+        type: string
+      plans:
+        items:
+          $ref: '#/definitions/service.WorkflowPlanView'
+        type: array
+      reason:
+        description: |-
+          Reason says why the run is paused or aborted, or which step waits for
+          approval.
+        type: string
+      results:
+        description: Results are ordered by step, then by Host.
+        items:
+          $ref: '#/definitions/resource.WorkflowStepResult'
+        type: array
+      revision:
+        description: Revision orders the writes of a run.
+        type: integer
+      stages:
+        items:
+          $ref: '#/definitions/service.WorkflowStageView'
+        type: array
+      state:
+        $ref: '#/definitions/resource.WorkflowRunState'
+      step:
+        type: integer
+      stepApprovals:
+        description: StepApprovals are what approval steps asked for, in the order
+          asked.
+        items:
+          $ref: '#/definitions/resource.WorkflowStepApproval'
+        type: array
+      targets:
+        allOf:
+        - $ref: '#/definitions/domain.TargetRule'
+        description: Targets is the rule the Hosts were chosen by, nil when they were
+          named.
+      totalFailures:
+        type: integer
+      updatedAt:
+        type: string
+      waitingStep:
+        description: |-
+          WaitingStep is set in pending_approval: the approval step that waits, ""
+          for the approval before the first step.
+        type: string
+      workflowId:
+        type: string
+      workflowName:
+        type: string
+      workflowVersion:
+        type: integer
+      workspaceId:
+        type: integer
+    type: object
+  service.WorkflowStageView:
+    properties:
+      failed:
+        type: integer
+      number:
+        type: integer
+      parallel:
+        type: boolean
+      running:
+        description: |-
+          Running, Succeeded, Failed and Skipped count the results of the stage's
+          steps, compensation not included.
+        type: integer
+      skipped:
+        type: integer
+      steps:
+        items:
+          $ref: '#/definitions/service.WorkflowStepView'
+        type: array
+      succeeded:
+        type: integer
+    type: object
+  service.WorkflowStepView:
+    properties:
+      compensation:
+        description: Compensation are the compensate steps of this step that were
+          taken.
+        items:
+          $ref: '#/definitions/service.WorkflowStepView'
+        type: array
+      hosts:
+        items:
+          $ref: '#/definitions/service.WorkflowResultView'
+        type: array
+      id:
+        type: string
+      kind:
+        type: string
     type: object
   tokens.CreateRequest:
     properties:
@@ -6301,6 +6768,629 @@ paths:
       security:
       - BearerAuth: []
       summary: Enable a schedule
+      tags:
+      - Managed
+  /api/v1/managed/workflow-runs/{id}:
+    get:
+      description: State, reason for a pause or abort, batches, and for each stage,
+        step and Host the state, the reason for a failure or skip, timing and the
+        Operation. Needs operations:read.
+      parameters:
+      - description: Workflow run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.WorkflowRunView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a workflow run
+      tags:
+      - Managed
+  /api/v1/managed/workflow-runs/{id}/abort:
+    post:
+      description: Ends the run; Operations already created are not cancelled, and
+        no compensation is sent. Needs runs:execute; audited. 409 when it is already
+        completed or aborted.
+      parameters:
+      - description: Workflow run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.WorkflowRunView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Abort a workflow run
+      tags:
+      - Managed
+  /api/v1/managed/workflow-runs/{id}/approve:
+    post:
+      consumes:
+      - application/json
+      description: 'Approves what the run waits for: before its first step (no stepId),
+        or the named approval step. Needs runs:approve, by someone other than whoever
+        created or last resumed the run; audited. 409 when it waits for something
+        else.'
+      parameters:
+      - description: Workflow run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Step
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/managedresource.workflowRunDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.WorkflowRunView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Approve a workflow run
+      tags:
+      - Managed
+  /api/v1/managed/workflow-runs/{id}/pause:
+    post:
+      description: Starts no further step; Operations already created go on. Needs
+        runs:execute; audited. 409 unless the run is running.
+      parameters:
+      - description: Workflow run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.WorkflowRunView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Pause a workflow run
+      tags:
+      - Managed
+  /api/v1/managed/workflow-runs/{id}/reject:
+    post:
+      consumes:
+      - application/json
+      description: Aborts a run that waits for approval; changes already made stay.
+        Needs runs:approve, by someone other than whoever created or last resumed
+        the run; audited. 409 when it waits for something else.
+      parameters:
+      - description: Workflow run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Step
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/managedresource.workflowRunDecisionRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.WorkflowRunView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Reject a workflow run
+      tags:
+      - Managed
+  /api/v1/managed/workflow-runs/{id}/resume:
+    post:
+      consumes:
+      - application/json
+      description: Goes on from where it stopped with a new failure count, acting
+        for the caller. Needs runs:execute, and confirmEnvironment for the protected
+        environments of the Hosts with steps left; audited. 409 unless the run is
+        paused and within its 24 hour lifetime.
+      parameters:
+      - description: Workflow run ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Confirmation
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.workflowRunResumeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.WorkflowRunView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Resume a paused workflow run
+      tags:
+      - Managed
+  /api/v1/managed/workflows:
+    get:
+      description: Needs operations:read.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_Workflow'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List workflows
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: Stores the document, YAML or JSON text, as version 1 (ADR-088).
+        Nothing runs. Needs runs:execute; audited. Commands must pass the execution
+        setting and allow list.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.workflowRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.Workflow'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Create a workflow
+      tags:
+      - Managed
+  /api/v1/managed/workflows/{id}:
+    get:
+      description: Needs operations:read.
+      parameters:
+      - description: Workflow ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Workflow'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a workflow
+      tags:
+      - Managed
+  /api/v1/managed/workflows/{id}/runs:
+    get:
+      description: Newest first. Needs operations:read.
+      parameters:
+      - description: Workflow ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_WorkflowRunSummary'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List the runs of a workflow
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: 'Fixes the version, Hosts, batches and reviewed plans, and sends
+        nothing: the Control Manager starts the steps. version 0 or absent means the
+        latest. plans has one reviewed plan, by ID and hash, for each assignment an
+        apply or health_check step names. A run that needs approval waits in pending_approval.
+        Needs runs:execute, and confirmEnvironment for the protected environments
+        of the Hosts; audited. 409 when a Host is in an unfinished run, or an assignment
+        changed or has an unfinished apply.'
+      parameters:
+      - description: Workflow ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.workflowRunRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/service.WorkflowRunView'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Start a workflow run
+      tags:
+      - Managed
+  /api/v1/managed/workflows/{id}/versions:
+    get:
+      description: Without their documents. Needs operations:read.
+      parameters:
+      - description: Workflow ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: integer
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_WorkflowVersion'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List the versions of a workflow
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: Versions are immutable and a run keeps the one it started with.
+        Needs runs:execute; audited. A stale expectedVersion is refused with 409.
+      parameters:
+      - description: Workflow ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.workflowVersionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.WorkflowVersion'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Publish a workflow version
+      tags:
+      - Managed
+  /api/v1/managed/workflows/{id}/versions/{number}:
+    get:
+      description: Needs operations:read. Without runs:execute, arguments, task inputs
+        and the digest are left out.
+      parameters:
+      - description: Workflow ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Version number
+        in: path
+        name: number
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.WorkflowVersion'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a workflow version with its canonical document
       tags:
       - Managed
   /api/v1/me:

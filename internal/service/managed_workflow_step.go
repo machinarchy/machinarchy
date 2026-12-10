@@ -15,8 +15,8 @@ import (
 
 // Advancing a workflow run (ADR-088 §4, §7, §8). Each call records the results
 // of started steps and then does at most one thing: abort, complete, pause, ask
-// for an approval, start a batch or start a step. It writes once, against the
-// revision it read, so a restart or a second replica cannot start a step twice.
+// for an approval, start a batch, start a step or all steps of a parallel stage,
+// or start compensation steps. It writes once, against the revision it read, so a restart or a second replica cannot start a step twice.
 // Whatever cannot be verified before a step starts pauses the run.
 
 // workflowRunSource is the actor of the audit events of automatic steps.
@@ -147,6 +147,10 @@ func (s *ManagedResourceService) recordWorkflowResults(ctx context.Context, run 
 			continue
 		}
 		result.State = resource.WorkflowStepFailed
+		// A failed compensation pauses the run whatever its threshold.
+		if result.Compensation() && run.State == resource.WorkflowRunRunning {
+			run.State, run.Reason = resource.WorkflowRunPaused, resource.WorkflowCompensationFailed
+		}
 		h := slices.IndexFunc(run.Hosts, func(h resource.WorkflowRunHost) bool { return h.Target.HostID == result.HostID })
 		if h >= 0 && run.Hosts[h].State == resource.WorkflowHostPending {
 			run.Fail(h, class)
@@ -183,30 +187,34 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 	if version.SHA256 != run.DocumentSHA256 {
 		return pause("the workflow version is not the one the run was created with")
 	}
-	steps := document.Steps()
 	changed := false
-	// A step every Host has ended is behind the run.
+	// The step, or parallel stage, that every Host has ended is behind the run.
+	together := document.Together(run.Step)
 	running := run.Unreported()
-	if !running && run.Started() {
-		run.Step++
+	if !running && run.Started(len(together)) {
+		run.Step += len(together)
+		together = document.Together(run.Step)
 		changed = true
 	}
+	// Failed Hosts compensate before anything else happens.
+	compensating := run.Compensations(document)
 	// The current batch is done when no step is left, or no Host to take one.
 	done := run.Batch == 0
 	if run.Batch > 0 && !running {
-		if run.Step >= len(steps) {
+		if len(together) == 0 {
 			for _, i := range run.Pending() {
 				run.Hosts[i].State = resource.WorkflowHostSucceeded
 				changed = true
 			}
 		}
-		done = len(run.Pending()) == 0
+		done = len(run.Pending()) == 0 && len(compensating) == 0
 		if done && run.Batch == run.LastBatch() {
 			run.State, run.Reason = resource.WorkflowRunCompleted, ""
 			return nil, true, nil
 		}
 	}
-	if run.Failures >= run.FailureThreshold {
+	// The threshold pauses the run only once its failed Hosts have compensated.
+	if len(compensating) == 0 && run.Failures >= run.FailureThreshold {
 		return pause(fmt.Sprintf("%d Host(s) failed, reaching the failure threshold of %d", run.Failures, run.FailureThreshold))
 	}
 	if running {
@@ -229,6 +237,16 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 		run.State, run.Reason = h.state, h.reason
 		return nil, true, nil
 	}
+	if len(compensating) > 0 {
+		operations, stopped, err := s.startWorkflowCompensations(ctx, run, principal, compensating, now)
+		if err != nil {
+			return nil, false, err
+		}
+		if stopped != nil {
+			return halt(stopped)
+		}
+		return operations, true, nil
+	}
 	if done {
 		stopped, err := s.startWorkflowBatch(ctx, run, now)
 		if err != nil {
@@ -240,27 +258,39 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 		return nil, true, nil
 	}
 
-	step := steps[run.Step]
-	if step.Kind == resource.StepApproval {
-		approval := run.StepApproval(step.ID)
-		if approval == nil {
-			run.StepApprovals = append(run.StepApprovals, resource.WorkflowStepApproval{StepID: step.ID,
-				Approval: resource.OperationApproval{ExpiresAt: now.Add(s.approvalTTL()).UTC()}})
-			run.State, run.Reason = resource.WorkflowRunPendingApproval, "step "+step.ID+" waits for approval"
-			return nil, true, nil
+	// Every approval of a parallel stage comes before any of its steps.
+	approvals := 0
+	delay := -1
+	for _, step := range together {
+		switch step.Kind {
+		case resource.StepApproval:
+			approvals++
+			approval := run.StepApproval(step.ID)
+			if approval == nil {
+				run.StepApprovals = append(run.StepApprovals, resource.WorkflowStepApproval{StepID: step.ID,
+					Approval: resource.OperationApproval{ExpiresAt: now.Add(s.approvalTTL()).UTC()}})
+				run.State, run.Reason = resource.WorkflowRunPendingApproval, "step "+step.ID+" waits for approval"
+				return nil, true, nil
+			}
+			if approval.Decision != resource.ApprovalApproved {
+				return pause("step " + step.ID + " is not approved")
+			}
+		case resource.StepHealthCheck:
+			wait := resource.DefaultRolloutGateDelaySeconds
+			if step.DelaySeconds != nil {
+				wait = *step.DelaySeconds
+			}
+			delay = max(delay, wait)
 		}
-		if approval.Decision != resource.ApprovalApproved {
-			return pause("step " + step.ID + " is not approved")
-		}
-		run.Step++ // approved once for every batch
+	}
+	if approvals == len(together) {
+		run.Step += len(together) // approved once for every batch
 		return nil, true, nil
 	}
-	if step.Kind == resource.StepHealthCheck {
+	// The steps of a stage start together, after the longest delay of its health
+	// checks.
+	if delay >= 0 {
 		if run.CheckAt == nil {
-			delay := resource.DefaultRolloutGateDelaySeconds
-			if step.DelaySeconds != nil {
-				delay = *step.DelaySeconds
-			}
 			at := now.Add(time.Duration(delay) * time.Second).UTC()
 			run.CheckAt = &at
 			return nil, true, nil
@@ -269,7 +299,7 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 			return nil, changed, nil
 		}
 	}
-	operations, stopped, moved, err := s.startWorkflowStep(ctx, run, principal, step, now)
+	operations, stopped, moved, err := s.startWorkflowSteps(ctx, run, principal, together, now)
 	if err != nil {
 		return nil, false, err
 	}
@@ -416,125 +446,4 @@ func (s *ManagedResourceService) enforcedHosts(ctx context.Context, workspaceID 
 		}
 		after = page[len(page)-1].ID
 	}
-}
-
-// startWorkflowStep builds the Operations of the current step for the Hosts of
-// the batch that still take steps, and records the step as started. A halt says
-// why the run must stop instead. moved is true if the run changed.
-func (s *ManagedResourceService) startWorkflowStep(ctx context.Context, run *resource.WorkflowRun, principal domain.Principal,
-	step resource.WorkflowStep, now time.Time) (operations []*resource.Operation, stopped *workflowHalt, moved bool, err error) {
-	task, isTask := step.Execution()
-	planned := run.Plan(step.ID)
-	var opened *openedPlan
-	switch {
-	case isTask:
-		if task, err = task.Normalized(); err != nil {
-			return nil, nil, false, err
-		}
-		// The setting and allow list may have changed since the run was created.
-		if err := task.CheckPolicy(s.policy()); err != nil {
-			for _, i := range run.Pending() {
-				run.Fail(i, workflowExecutionRefused)
-			}
-			return nil, nil, true, nil
-		}
-	case planned != nil:
-		var ids []resource.ID
-		for _, i := range run.Pending() {
-			ids = append(ids, run.Hosts[i].Target.HostID)
-		}
-		if opened, stopped, err = s.openWorkflowPlan(ctx, run, *planned, ids); err != nil || stopped != nil {
-			return nil, stopped, false, err
-		}
-	default:
-		return nil, haltPaused("step %s cannot be run", step.ID), false, nil
-	}
-	ctx = domain.WithConfirmedEnvironments(ctx, run.ConfirmedEnvironments)
-	var targets []resource.OperationTargetSpec
-	var unchanged []resource.ID
-	for _, i := range run.Pending() {
-		id := run.Hosts[i].Target.HostID
-		if planned != nil {
-			if class := opened.refusal(*planned, id); class != "" {
-				run.Fail(i, class)
-				moved = true
-				continue
-			}
-		}
-		current, class, reason, err := s.rolloutTarget(ctx, run.WorkspaceID, run.Hosts[i].Target)
-		switch {
-		case err != nil:
-			return nil, nil, false, err
-		case reason != "":
-			return nil, haltPaused("a Host is in a protected environment the run does not confirm"), false, nil
-		case class != "":
-			run.Fail(i, class)
-			moved = true
-			continue
-		}
-		if planned != nil && planned.Apply && len(planned.Changes[id]) == 0 {
-			unchanged = append(unchanged, id)
-			continue
-		}
-		targets = append(targets, current)
-	}
-	var waves int
-	switch {
-	case isTask:
-		operations, waves, err = taskOperations(run, principal, task, targets, now)
-	case planned.Apply:
-		operations, err = s.applyOperations(ctx, principal, opened, *planned, targets)
-	default:
-		operations, err = s.checkOperations(ctx, principal, opened, targets, now)
-	}
-	if err != nil {
-		return nil, nil, false, err
-	}
-	at := now.UTC()
-	// A Host the plan found compliant has nothing to be sent.
-	for _, id := range unchanged {
-		run.Results = append(run.Results, resource.WorkflowStepResult{Step: run.Step, StepID: step.ID, HostID: id,
-			State: resource.WorkflowStepSucceeded, StartedAt: at, DueAt: at, FinishedAt: &at})
-		moved = true
-	}
-	for _, operation := range operations {
-		operation.OwnerKind, operation.OwnerID = resource.WorkflowRunOwnerKind, run.ID
-		limit := time.Duration(max(waves, 1)*operation.Spec.Task.TimeoutSeconds) * time.Second
-		if planned != nil && !planned.Apply {
-			limit = resource.ConfigRolloutGateTimeout
-		}
-		due := now.Add(limit + resource.WorkflowStepGrace).UTC()
-		for _, target := range operation.Spec.Targets {
-			run.Results = append(run.Results, resource.WorkflowStepResult{Step: run.Step, StepID: step.ID, HostID: target.HostID,
-				State: resource.WorkflowStepRunning, OperationID: operation.ID, StartedAt: at, DueAt: due})
-		}
-		moved = true
-	}
-	run.CheckAt = nil
-	return operations, nil, moved, nil
-}
-
-// taskOperations builds the Operation of a run or capability step. waves is how
-// many groups its concurrency splits the Hosts into.
-func taskOperations(run *resource.WorkflowRun, principal domain.Principal, task resource.TaskSpec,
-	targets []resource.OperationTargetSpec, now time.Time) ([]*resource.Operation, int, error) {
-	if len(targets) == 0 {
-		return nil, 1, nil
-	}
-	definition, err := task.Definition()
-	if err != nil {
-		return nil, 0, err
-	}
-	concurrency, waves := 0, 1
-	if definition.Concurrency {
-		concurrency = min(len(targets), resource.MaxRunConcurrency)
-		waves = (len(targets) + concurrency - 1) / concurrency
-	}
-	// The run's approval, or the policy asking for none, covers each step.
-	operation, err := resource.NewOperation(run.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
-		resource.OperationSpec{Targets: targets, Task: task, Concurrency: concurrency}, now.UTC())
-	if err != nil {
-		return nil, 0, err
-	}
-	return []*resource.Operation{operation}, waves, nil
 }
