@@ -30,9 +30,10 @@ env:
 
 jobs:
   # Pull requests that change only documents nothing builds or tests read skip
-  # verify, security and images. Keep the list narrow: tests read README.md,
-  # docs/user/*.md and docs/operator/runbook.md, and the build embeds docs/api. A skipped
-  # job still reports its check. Pushes always run everything.
+  # checks, test, coverage, security and images. Keep the list narrow: tests
+  # read README.md, docs/user/*.md and docs/operator/runbook.md, and the build
+  # embeds docs/api. A skipped job still reports its check. Pushes always run
+  # everything.
   changes:
     name: Detect documentation-only changes
     runs-on: ubuntu-24.04
@@ -73,8 +74,8 @@ jobs:
           printf '%s\n' "$files"
           echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
 
-  # verify runs the link check with the other tests; a documentation-only
-  # pull request skips verify, so run the check (standard library only) here.
+  # test runs the link check with the other tests; a documentation-only
+  # pull request skips test, so run the check (standard library only) here.
   docs:
     name: Documentation links
     needs: changes
@@ -95,11 +96,12 @@ jobs:
       - name: Check Markdown links
         run: go test ./docs/
 
-  # verify, security and images run on a Release Please pull request and are
-  # skipped when it is merged (a push whose commit is "chore(<branch>):
-  # release"): the merge changes nothing the pull request did not test.
-  verify:
-    name: Build, vet, lint, race tests, coverage, e2e
+  # checks, test, coverage, security and images run on a Release Please pull
+  # request and are skipped when it is merged (a push whose commit is
+  # "chore(<branch>): release"): the merge changes nothing the pull request did
+  # not test.
+  checks:
+    name: Build, vet, lint, smoke
     needs: changes
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
@@ -108,6 +110,88 @@ jobs:
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: machinarchy
+    steps:
+      - name: Checkout machinarchy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: machinarchy
+          persist-credentials: false
+
+      - name: Set up Go
+        id: go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: machinarchy/go.mod
+          cache: false
+
+      # Not setup-go's cache: it has no fallback, so any go.sum change started
+      # cold, and it never refreshes an existing key. Only pushes save, which
+      # keeps pull request copies out of the 10 GB repository quota.
+      - name: Restore Go caches
+        id: gocache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-v1-checks-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-v1-checks-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum') }}-
+            go-v1-checks-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+
+      - name: Modules are tidy and verified
+        run: make tidy-check
+
+      - name: Formatting
+        run: make fmt-check
+
+      - name: Vet
+        run: make vet
+
+      - name: Build
+        run: make build
+
+      - name: CLI smoke test against a fresh monolith
+        run: make smoke
+
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          install-only: true
+
+      - name: Lint (golangci-lint, includes gosec rules)
+        run: make lint
+
+      - name: Save Go caches
+        if: github.event_name == 'push' && steps.gocache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
+  # The race tests, split over three runners because a few packages take most of
+  # the time. "rest" is every package the other two do not name, so a new
+  # package is tested without editing this file.
+  test:
+    name: Race tests (${{ matrix.shard }})
+    needs: changes
+    # !cancelled(): a failed detection runs the job instead of skipping it.
+    if: >-
+      !cancelled() &&
+      needs.changes.outputs.docs_only != 'true' &&
+      !(github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [service, store, rest]
     defaults:
       run:
         working-directory: machinarchy
@@ -145,6 +229,8 @@ jobs:
       MACHINARCHY_REQUIRE_AMQP_TESTS: "1"
       # The agent end-to-end test must run, not skip.
       MACHINARCHY_E2E_REQUIRED: "1"
+      SERVICE_SHARD_PACKAGES: ./internal/service
+      STORE_SHARD_PACKAGES: ./internal/store ./internal/dispatch
     steps:
       - name: Checkout machinarchy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -168,9 +254,6 @@ jobs:
           go-version-file: machinarchy/go.mod
           cache: false
 
-      # Not setup-go's cache: it has no fallback, so any go.sum change started
-      # cold, and it never refreshes an existing key. Only pushes save, which
-      # keeps pull request copies out of the 10 GB repository quota.
       - name: Restore Go caches
         id: gocache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -178,28 +261,97 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-${{ github.sha }}
+          key: go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-${{ github.sha }}
           restore-keys: |
-            go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-
-            go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
-
-      - name: Modules are tidy and verified
-        run: make tidy-check
-
-      - name: Formatting
-        run: make fmt-check
-
-      - name: Vet
-        run: make vet
-
-      - name: Build
-        run: make build
+            go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-
+            go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       # Includes the PostgreSQL and RabbitMQ contract suites, the amqps test,
       # the OpenAPI route-coverage check and the agent end-to-end tests on
       # NATS and RabbitMQ (test/e2e).
       - name: Race tests with coverage
-        run: make coverage
+        env:
+          SHARD: ${{ matrix.shard }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$SHARD" in
+            service) packages="$SERVICE_SHARD_PACKAGES" ;;
+            store) packages="$STORE_SHARD_PACKAGES" ;;
+            rest)
+              # shellcheck disable=SC2086 # both lists are split on purpose
+              named="$(go list $SERVICE_SHARD_PACKAGES $STORE_SHARD_PACKAGES)"
+              packages="$(go list ./... | grep -vxF "$named" | tr '\n' ' ')"
+              ;;
+            *) echo "unknown shard: $SHARD" >&2; exit 1 ;;
+          esac
+          make coverage TEST_PKGS="$packages" COVERAGE_FILE="coverage-$SHARD.out"
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-shard-${{ matrix.shard }}
+          path: machinarchy/coverage-${{ matrix.shard }}.out
+          retention-days: 1
+
+      # One shard saves for all three: "rest" compiles nearly every package.
+      - name: Save Go caches
+        if: github.event_name == 'push' && matrix.shard == 'rest' && steps.gocache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: ${{ steps.gocache.outputs.cache-primary-key }}
+
+  # Joins the shard profiles. No package is in two shards, so concatenating
+  # them counts nothing twice.
+  coverage:
+    name: Coverage report
+    needs: test
+    # Without !cancelled() a failed change detection would skip this job.
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: machinarchy
+    steps:
+      - name: Checkout machinarchy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: machinarchy
+          persist-credentials: false
+
+      - name: Set up Go
+        id: go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: machinarchy/go.mod
+          cache: false
+
+      - name: Restore Go caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ github.sha }}
+          restore-keys: |
+            go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+
+      - name: Download the shard profiles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-shard-*
+          path: machinarchy/coverage-shards
+          merge-multiple: true
+
+      - name: Merge the profiles and print the total
+        shell: bash
+        run: |
+          set -euo pipefail
+          { echo 'mode: atomic'; grep -hv '^mode:' coverage-shards/coverage-*.out; } > coverage.out
+          go tool cover -func=coverage.out | tail -1
 
       - name: Upload coverage
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -207,27 +359,6 @@ jobs:
           name: machinarchy-coverage
           path: machinarchy/coverage.out
           retention-days: 14
-
-      - name: CLI smoke test against a fresh monolith
-        run: make smoke
-
-      - name: Install golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
-        with:
-          version: ${{ env.GOLANGCI_LINT_VERSION }}
-          install-only: true
-
-      - name: Lint (golangci-lint, includes gosec rules)
-        run: make lint
-
-      - name: Save Go caches
-        if: github.event_name == 'push' && steps.gocache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: ${{ steps.gocache.outputs.cache-primary-key }}
 
   security:
     name: govulncheck, fuzz smoke
@@ -329,17 +460,17 @@ jobs:
           go-version-file: machinarchy/go.mod
           cache: false
 
-      # Read only: verify saves this cache.
+      # Read only: test saves this cache.
       - name: Restore Go caches
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-${{ github.sha }}
+          key: go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-${{ github.sha }}
           restore-keys: |
-            go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-
-            go-v1-verify-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
+            go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-
+            go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       # The harness builds the real binaries and runs its own PostgreSQL
       # container (restarted mid-run), so it needs Docker, not a service.
@@ -348,7 +479,7 @@ jobs:
 
   images:
     name: Container images (build and health-check)
-    # Runs beside verify, not after it; the release still needs both.
+    # Runs beside the tests, not after them; the release still needs both.
     needs: changes
     if: >-
       !cancelled() &&
@@ -418,7 +549,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [changes, docs, verify, security, images]
+    needs: [changes, docs, checks, test, coverage, security, images]
     runs-on: ubuntu-24.04
     steps:
       - name: Fail if a needed job failed or was cancelled
@@ -438,7 +569,7 @@ jobs:
       !contains(needs.*.result, 'cancelled') &&
       github.event_name == 'push' &&
       contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref)
-    needs: [verify, security, images]
+    needs: [checks, test, coverage, security, images]
     uses: ./.github/workflows/release.yml
     permissions:
       contents: read

@@ -60,8 +60,11 @@ test-ha: ## Run the multi-replica HA scenarios on HA_ENGINES (needs Docker and .
 		esac; \
 	done
 
+# CI narrows TEST_PKGS to run one shard of the packages per job.
+TEST_PKGS ?= ./...
+
 coverage: ## Run race tests and write COVERAGE_FILE (coverage.out); prints the total
-	$(GO) test -race -count=1 -covermode=atomic -coverprofile="$(COVERAGE_FILE)" ./...
+	$(GO) test -race -count=1 -covermode=atomic -coverprofile="$(COVERAGE_FILE)" $(TEST_PKGS)
 	@$(GO) tool cover -func="$(COVERAGE_FILE)" | tail -1
 
 FUZZTIME ?= 30s
