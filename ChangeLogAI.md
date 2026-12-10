@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — Migration lock wait no longer hits statement_timeout
+
+- **Fixed:** waiting for the PostgreSQL migration lock was cancelled after `statement_timeout`, so a replica starting during another's long migration failed, and `TestPostgresStatementTimeout` failed in CI when packages migrated in parallel. The wait is now bounded by the migration timeout only.
+- **Tests:** regression test that holds the lock longer than the statement timeout.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint` pass. New test fails without the fix with the CI error. Full `go test -race -count=1 ./...` with PostgreSQL 16: all pass except `TestRestoreExercise` (local `pg_dump` 15 against a 16 server) and one NATS e2e readiness timeout; after a final small refactor, `internal/store` and `test/e2e` rerun on PostgreSQL 15 pass. `make test-ha` not run.
+
 ## 2026-12-10 — Explain API and CLI (Phase 77.2)
 
 - **Added:** `machinarchy explain host NAME` and `machinarchy explain item ASSIGNMENT ITEM`, over `GET /api/v1/managed/hosts/{id}/explain` and `GET /api/v1/managed/config-assignments/{id}/items/{item}/explain`. The output puts the reasons first, then the last apply, the last plan, the desired items and, for owners with a session, audit events.
