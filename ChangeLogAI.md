@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-088 accepted (Phase 76.2)
+
+- **Changed (docs only):** the owner accepted ADR-088 (multi-step workflows).
+- **Not implemented:** there is no workflow resource or execution yet (76.3, 76.4, 85.1–85.3).
+- **Checks:** `GOWORK=off go test ./docs/...` pass. No code changed, so no other checks run.
+
 ## 2026-12-10 — Workflow ADR proposed (Phase 76.1)
 
 - **Docs:** ADR-088 proposes multi-step workflows (vision G4): versioned stages of `run`, `capability`, `apply`, `health_check` and `approval` steps, run over Hosts in batches through ordinary Operations; plans and approval fixed when a run is created; `hostMatches` conditions, per-step timeouts, `stop` or declared `compensate`. It scopes out a Host maintenance state, expressions and step outputs. Indexed in `docs/adr/README.md`.

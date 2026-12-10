@@ -1,6 +1,6 @@
 # ADR-088: A workflow runs versioned steps over Hosts in batches, through ordinary Operations
 
-**Status:** Proposed 2026-12-10 (roadmap 76.1). Not accepted, not implemented.
+**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. Not implemented.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G4 (multi-step workflows)
 **Amends:** ADR-085 §4 (an assignment named by an apply step of an unfinished workflow run takes no other apply or rollout)
