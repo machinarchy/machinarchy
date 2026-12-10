@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/machinarchy/machinarchy/compare/v0.24.1...v0.25.0) (2026-12-10)
+
+
+### Features
+
+* roll out config applies in batches that pause on failures ([#123](https://github.com/machinarchy/machinarchy/issues/123)) ([2310a29](https://github.com/machinarchy/machinarchy/commit/2310a29772d7ca1b1f5be36e75bbd36105962e90))
+
 ## [0.24.1](https://github.com/machinarchy/machinarchy/compare/v0.24.0...v0.24.1) (2026-12-09)
 
 
