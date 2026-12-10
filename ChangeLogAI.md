@@ -1,5 +1,33 @@
 # ChangeLogAI
 
+## 2026-12-10 — Plans show Config Policy violations (Phase 79.4)
+
+- **Added:** each new plan (requested or drift check) is evaluated against the latest revision of every Config Policy (ADR-089 §3). The result is stored with the plan and shown as `configPolicies` in the plan API and by `machinarchy assignments plan`.
+- **Unchanged:** detect only. The plan hash, approval, apply, rollouts, workflows, enforce mode and exit codes do not depend on violations.
+- **Schema:** the unreleased migration 000040 also adds `config_plan_policy_results`, both dialects. A database that already ran the earlier 000040 (a development build of 79.3) does not get the table and must be recreated.
+- **Docs:** `docs/user/commands.md`, regenerated `docs/api/`, ADR-089 status.
+- **Checks:** (`GOWORK=off`) `make fmt fmt-check vet lint tidy-check vuln smoke` pass; `go test -race -count=1 ./...` with PostgreSQL 16 passes except `TestRestoreExercise`, where the local `pg_dump` 15 refuses a 16 server; that test passes on PostgreSQL 15. `make shellcheck` fails on `scripts/dev/setup-local.sh` (SC1128, file not changed here). Standalone `make gosec` (lint includes gosec) and `make test-ha` not run.
+
+## 2026-12-10 — Config Policy resource (Phase 79.3)
+
+- **Added:** Config Policies (ADR-089): named, versioned rules from a closed set, read strictly (YAML or JSON). API `/api/v1/managed/config-policies` and CLI `machinarchy policies`. Reading needs `inventory:read`; create, publish and delete need an owner's login session and are audited (`config_policy.*`). At most 20 per workspace.
+- **Schema:** migration 000040 adds `config_policies` and `config_policy_revisions`, both dialects.
+- **Docs:** `docs/user/commands.md`, regenerated `docs/api/`, ADR-089 status.
+- **Not implemented yet:** nothing evaluates a Config Policy; plans show no violations (79.4).
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint tidy-check smoke` pass; `go test -race -count=1 ./...` passes on SQLite and on PostgreSQL 15. PostgreSQL 16, `make vuln`, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run.
+
+## 2026-12-10 — ADR-089 accepted (Phase 79.2)
+
+- **Docs:** the owner accepted ADR-089 (detect-only Config Policies); status updated in the ADR and `docs/adr/README.md`.
+- **Planned, not implemented:** evaluation, API and CLI follow in 79.3.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...` pass.
+
+## 2026-12-10 — ADR-089: detect-only Config Policies (Phase 79.1)
+
+- **Docs:** proposed `docs/adr/ADR-089-config-policies.md`: owner-managed, versioned rules from a closed set, evaluated when a plan is created and shown in it, changing no hash, approval or apply. Indexed in `docs/adr/README.md`.
+- **Planned, not implemented:** no code or schema changed; the ADR awaits the owner's decision.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...` pass.
+
 ## 2026-12-10 — `trace` command for applied configuration (Phase 78.2)
 
 - **Added:** `machinarchy trace run RUN-ID` and `machinarchy trace plan PLAN-ID`: the revision and who published it, who requested the plan, every apply with its runs, hosts and approval decisions, and (owner login session) the audit events. `-o json|yaml` prints the whole record.

@@ -99,6 +99,16 @@ func TestAssignmentsPlan(t *testing.T) {
 		{name: "quiet prints the ID", created: observedPlan, args: append(request, "-q"), want: []string{"p1"}, absent: []string{"web-01"}},
 		{name: "JSON keeps the exit code", reads: []string{planJSON("complete", "", conflictHost)}, args: append(read, "-o", "json"), code: 7,
 			want: []string{`"assignmentName"`}},
+		{name: "shows config policy violations", reads: []string{planJSON("complete", `,"configPolicies":{"evaluated":true,"totalViolations":3,`+
+			`"policies":[{"policyId":"p","name":"limits`+hostile+`","revision":2},{"policyId":"q","name":"newer","revision":1,"notEvaluated":true}],`+
+			`"violations":[{"policyId":"p","name":"limits`+hostile+`","revision":2,"ruleId":"etc","check":"forbidden_path","itemId":"a"},`+
+			`{"policyId":"p","name":"limits","revision":2,"ruleId":"targets","check":"max_targets"}]}`, okHost)}, args: read,
+			want: []string{"Config policies: 1 checked, 3 violations", "newer revision 1: not evaluated",
+				"limits revision 2, rule etc (forbidden_path): item a", "rule targets (max_targets)", "and 1 more"}},
+		{name: "a plan that was not evaluated", reads: []string{planJSON("complete", `,"configPolicies":{"evaluated":false}`, okHost)}, args: read,
+			want: []string{"this plan was not evaluated"}, absent: []string{"violations"}},
+		{name: "no config policies", reads: []string{planJSON("complete", `,"configPolicies":{"evaluated":true,"policies":[]}`, okHost)}, args: read,
+			absent: []string{"Config policies"}},
 		{name: "unknown plan", args: []string{"assignments", "plan", "--id", "p2"}, code: 6, want: []string{"no plan"}},
 		{name: "neither name nor ID", args: []string{"assignments", "plan"}, code: 2},
 		{name: "both name and ID", args: append(request, "--id", "p1"), code: 2},

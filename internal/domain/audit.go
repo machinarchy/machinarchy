@@ -74,6 +74,11 @@ const (
 	AuditConfigurationCreated   = "configuration.created"
 	AuditConfigurationPublished = "configuration.published"
 	AuditConfigurationDeleted   = "configuration.deleted"
+	// Config Policy writes (ADR-089 §5); details carry the name, revision and
+	// digest.
+	AuditConfigPolicyCreated   = "config_policy.created"
+	AuditConfigPolicyPublished = "config_policy.published"
+	AuditConfigPolicyDeleted   = "config_policy.deleted"
 	// Workflow writes (ADR-088 §9); details carry the name and version only.
 	AuditWorkflowCreated   = "workflow.created"
 	AuditWorkflowPublished = "workflow.published"
@@ -187,6 +192,7 @@ const (
 	AuditTargetConfiguration = "configuration"
 	AuditTargetAssignment    = "config_assignment"
 	AuditTargetWorkflow      = "workflow"
+	AuditTargetConfigPolicy  = "config_policy"
 	AuditTargetSchedule      = "schedule"
 	AuditTargetAPIToken      = "api_token"
 	AuditTargetRun           = "run"
