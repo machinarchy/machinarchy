@@ -22,7 +22,8 @@ import (
 // for a revision with secret references, or in a protected environment it
 // acts as detect and says why. Where the policy asks approval for config.apply
 // or a Host is in a protected environment, a standing approval by another owner
-// lets it act (managed_config_approval.go).
+// lets it act (managed_config_approval.go). A Host an enforcing Config Policy
+// blocks is observed only and uses no attempt (ADR-092 §3).
 
 // ErrNoEnforcement: this server cannot enforce.
 var ErrNoEnforcement = fmt.Errorf("%w: this server cannot enforce config assignments", domain.ErrInvalidInput)
@@ -212,6 +213,27 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 			return finish(resource.EnforceHeld, message+"; acting as detect", nil, cleared)
 		}
 	}
+	ids := make([]resource.ID, 0, len(changes))
+	for id := range changes {
+		ids = append(ids, id)
+	}
+	blocked, decision, reason, err := s.skipBlockedHosts(ctx, resource.ConfigPolicyPathEnforce, principal, plan, assignment, parsed, ids)
+	if err != nil {
+		return nil, err
+	}
+	if len(blocked) > 0 {
+		attempts = slices.DeleteFunc(attempts, func(a resource.ConfigEnforcementAttempt) bool { return slices.Contains(blocked, a.HostID) })
+		for _, id := range blocked {
+			delete(changes, id)
+		}
+		if message != "" {
+			reason = message + "; " + reason
+		}
+		message = reason
+		if len(changes) == 0 {
+			return finish(resource.EnforceHeld, message+"; acting as detect", attempts, cleared)
+		}
+	}
 	// The confirmation of protected environments stored with the assignment
 	// covers the apply only under a standing approval that names the Hosts.
 	if standing {
@@ -230,7 +252,7 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	if _, err := finish(resource.EnforceApplying, message, attempts, cleared); err != nil {
 		return nil, err
 	}
-	if err := s.configurations.CreateConfigApply(ctx, plan, operations, nil); err != nil {
+	if err := s.configurations.CreateConfigApply(ctx, plan, operations, decision); err != nil {
 		return nil, err
 	}
 	return &resource.EnforceResult{Outcome: resource.EnforceApplying, Message: message, Operations: len(operations)}, nil

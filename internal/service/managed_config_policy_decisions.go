@@ -21,6 +21,20 @@ import (
 // any of the Hosts.
 func (s *ManagedResourceService) enforceConfigPolicies(ctx context.Context, path string, principal domain.Principal, plan *resource.ConfigPlan,
 	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, hostIDs []resource.ID) (*resource.ConfigPolicyDecision, error) {
+	decision, err := s.decideConfigPolicies(ctx, path, principal, plan, assignment, parsed, hostIDs)
+	if err != nil || decision == nil || decision.Outcome == resource.ConfigPolicyAllowed {
+		return decision, err
+	}
+	if err := s.configPolicies.RecordConfigPolicyDecision(ctx, decision); err != nil {
+		return nil, err
+	}
+	return nil, fmt.Errorf("%w: %d of %d hosts: %s", resource.ErrConfigPolicyBlocked, decision.BlockedHosts(), len(decision.Hosts), decision.BrokenRules())
+}
+
+// decideConfigPolicies is what the enforcing revisions say about the Hosts, nil
+// when none covers any of them. It records nothing.
+func (s *ManagedResourceService) decideConfigPolicies(ctx context.Context, path string, principal domain.Principal, plan *resource.ConfigPlan,
+	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, hostIDs []resource.ID) (*resource.ConfigPolicyDecision, error) {
 	if s.configPolicies == nil {
 		return nil, nil
 	}
@@ -62,16 +76,55 @@ func (s *ManagedResourceService) enforceConfigPolicies(ctx context.Context, path
 	for i, revision := range enforcing {
 		decision.Enforce(owners[i], revision, parsed.Document.Items, assignment.ConfigAssignmentSpec)
 	}
-	switch {
-	case len(decision.Policies) == 0:
+	if len(decision.Policies) == 0 {
 		return nil, nil
-	case decision.Outcome == resource.ConfigPolicyAllowed:
-		return decision, nil
+	}
+	return decision, nil
+}
+
+// skipBlockedHosts decides for the paths on which the controller chooses the
+// Hosts itself, so that only the blocked ones are left out (ADR-092 §3). A
+// decision that blocks is recorded here; one that allows is returned for the
+// caller to store with the change. A Host that is gone is left to the change.
+func (s *ManagedResourceService) skipBlockedHosts(ctx context.Context, path string, principal domain.Principal, plan *resource.ConfigPlan,
+	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, hostIDs []resource.ID) (blocked []resource.ID,
+	allowed *resource.ConfigPolicyDecision, reason string, err error) {
+	if s.configPolicies == nil {
+		return nil, nil, "", nil
+	}
+	present, err := s.presentHosts(ctx, assignment.WorkspaceID, hostIDs)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	decision, err := s.decideConfigPolicies(ctx, path, principal, plan, assignment, parsed, present)
+	if err != nil || decision == nil || decision.Outcome == resource.ConfigPolicyAllowed {
+		return nil, decision, "", err
 	}
 	if err := s.configPolicies.RecordConfigPolicyDecision(ctx, decision); err != nil {
-		return nil, err
+		return nil, nil, "", err
 	}
-	return nil, fmt.Errorf("%w: %d of %d hosts: %s", resource.ErrConfigPolicyBlocked, decision.BlockedHosts(), len(decision.Hosts), decision.BrokenRules())
+	for _, id := range present {
+		if decision.Blocks(id) {
+			blocked = append(blocked, id)
+		}
+	}
+	return blocked, nil, fmt.Sprintf("a config policy blocks %d Host(s): %s", len(blocked), decision.BrokenRules()), nil
+}
+
+// presentHosts leaves out the Hosts that are gone.
+func (s *ManagedResourceService) presentHosts(ctx context.Context, workspaceID int, hostIDs []resource.ID) ([]resource.ID, error) {
+	present := make([]resource.ID, 0, len(hostIDs))
+	for _, id := range hostIDs {
+		_, err := s.hosts.GetHost(ctx, workspaceID, id)
+		if errors.Is(err, resource.ErrHostNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		present = append(present, id)
+	}
+	return present, nil
 }
 
 // enforceRolloutPolicies refuses to let a rollout go on while an enforcing
@@ -94,17 +147,12 @@ func (s *ManagedResourceService) enforceRolloutPolicies(ctx context.Context, pat
 	}
 	var pending []resource.ID
 	for _, host := range rollout.Hosts {
-		if host.State != resource.RolloutHostPending {
-			continue
+		if host.State == resource.RolloutHostPending {
+			pending = append(pending, host.Target.HostID)
 		}
-		_, err := s.hosts.GetHost(ctx, rollout.WorkspaceID, host.Target.HostID)
-		if errors.Is(err, resource.ErrHostNotFound) {
-			continue
-		}
-		if err != nil {
-			return err
-		}
-		pending = append(pending, host.Target.HostID)
+	}
+	if pending, err = s.presentHosts(ctx, rollout.WorkspaceID, pending); err != nil {
+		return err
 	}
 	_, err = s.enforceConfigPolicies(ctx, path, principal, plan, assignment, parsed, pending)
 	return err

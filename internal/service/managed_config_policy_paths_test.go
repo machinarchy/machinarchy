@@ -205,3 +205,144 @@ stages:
 		}
 	})
 }
+
+func TestConfigPolicyLeavesBlockedHostsOutOfEnforceMode(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		f.service.UseScheduleIdentities(f.stores.Access)
+		hosts := approvalHosts(t, f, 2)
+		assignment := enforcing(t, f, "motd")
+		ctx := context.Background()
+		scoped := func(ids ...resource.ID) []byte {
+			var names []string
+			for _, id := range ids {
+				names = append(names, string(id))
+			}
+			return append([]byte("scope: {hosts: ["+strings.Join(names, ", ")+"]}\n"), forbidding("enforce", "/etc")...)
+		}
+		policy, err := f.service.CreateConfigPolicy(ctx, f.owner, "no-etc", scoped(hosts...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now().UTC().Truncate(time.Second)
+
+		// Every Host blocked: nothing is sent and no attempt is used.
+		got, _ := enforceRound(t, f, assignment, now, drifted("motd"))
+		if got == nil || got.Outcome != resource.EnforceHeld || !strings.Contains(got.Message, `policy "no-etc" revision 1 rule "etc"`) {
+			t.Fatalf("all blocked = %+v", got)
+		}
+		if counts := attemptsOf(t, f, assignment); len(counts) != 0 {
+			t.Fatalf("attempts of blocked Hosts = %v", counts)
+		}
+		if events := auditActions(t, f, domain.AuditConfigAssignmentApplied); len(events) != 0 {
+			t.Fatalf("an apply was requested: %+v", events)
+		}
+		lastDecision(t, f, assignment.ID, resource.ConfigPolicyPathEnforce, resource.ConfigPolicyBlocked)
+
+		// A database error sends nothing and leaves the check to be handled.
+		entry, err := f.service.CheckConfigAssignment(ctx, assignment, now.Add(enforceInterval))
+		if err != nil || entry == nil {
+			t.Fatalf("check = %+v, %v", entry, err)
+		}
+		plan, err := f.service.configurations.GetConfigPlan(ctx, assignment.WorkspaceID, entry.PlanID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := map[resource.ID]bool{}
+		for _, host := range plan.Hosts {
+			if !done[host.OperationID] {
+				done[host.OperationID] = true
+				finishObserve(t, f, host.OperationID, answerWith(drifted("motd")))
+			}
+		}
+		repository, broken := f.service.configPolicies, errors.New("database is gone")
+		f.service.configPolicies = unreadablePolicies{repository, broken}
+		if _, err := f.service.EnforceConfigCheck(ctx, *entry, enforceInterval, now.Add(enforceInterval)); !errors.Is(err, broken) {
+			t.Fatalf("database error = %v", err)
+		}
+		f.service.configPolicies = repository
+		if events := auditActions(t, f, domain.AuditConfigAssignmentApplied); len(events) != 0 {
+			t.Fatalf("an apply was requested: %+v", events)
+		}
+
+		// One Host blocked: the other is applied.
+		if _, err := f.service.PublishConfigPolicyRevision(ctx, f.owner, policy.ID, 1, scoped(hosts[1])); err != nil {
+			t.Fatal(err)
+		}
+		got, _ = enforceRound(t, f, assignment, now.Add(2*enforceInterval), drifted("motd"))
+		if got == nil || got.Outcome != resource.EnforceApplying || !strings.Contains(got.Message, "blocks 1 Host(s)") {
+			t.Fatalf("one blocked = %+v", got)
+		}
+		if counts := attemptsOf(t, f, assignment); len(counts) != 1 || counts[string(hosts[0])+"/motd"] != 1 {
+			t.Fatalf("attempts = %v", counts)
+		}
+		lastDecision(t, f, assignment.ID, resource.ConfigPolicyPathEnforce, resource.ConfigPolicyBlocked)
+
+		// Allowed: the decision is stored with the Operations.
+		if _, err := f.service.PublishConfigPolicyRevision(ctx, f.owner, policy.ID, 2, forbidding("enforce", "/srv")); err != nil {
+			t.Fatal(err)
+		}
+		got, _ = enforceRound(t, f, assignment, now.Add(10*enforceInterval), drifted("motd"))
+		if got == nil || got.Outcome != resource.EnforceApplying {
+			t.Fatalf("allowed = %+v", got)
+		}
+		lastDecision(t, f, assignment.ID, resource.ConfigPolicyPathEnforce, resource.ConfigPolicyAllowed)
+	})
+}
+
+func TestConfigPolicyWithholdsAndWithdrawsCatalogs(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		catalogFixture(t, f, 2)
+		assignment := localAssignment(t, f, nil)
+		publish := enforceNoEtc(t, f)
+		now := time.Now().UTC().Truncate(time.Second)
+		catalogs := func(at time.Time) []resource.ConfigCatalog {
+			t.Helper()
+			if err := f.service.SyncConfigCatalogs(ctx, assignment.WorkspaceID, at); err != nil {
+				t.Fatal(err)
+			}
+			list, err := f.service.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return list
+		}
+
+		// Blocked: nothing is signed, and the decision is stored once.
+		if list := catalogs(now); len(list) != 0 {
+			t.Fatalf("catalogs of blocked Hosts = %d", len(list))
+		}
+		catalogs(now.Add(time.Minute))
+		if found := policyDecisions(t, f, assignment.ID); len(found) != 1 || found[0].PlanID != "" || found[0].BlockedHosts() != 2 {
+			t.Fatalf("decisions = %+v", found)
+		}
+		lastDecision(t, f, assignment.ID, resource.ConfigPolicyPathCatalog, resource.ConfigPolicyBlocked)
+
+		// Allowed: signed, with the decision.
+		publish("enforce", "/srv")
+		list := catalogs(now.Add(2 * time.Minute))
+		if len(list) != 2 || list[0].Delivery != resource.CatalogInstalling {
+			t.Fatalf("allowed catalogs = %+v", list)
+		}
+		lastDecision(t, f, assignment.ID, resource.ConfigPolicyPathCatalog, resource.ConfigPolicyAllowed)
+
+		// A database error changes nothing.
+		repository, broken := f.service.configPolicies, errors.New("database is gone")
+		f.service.configPolicies = unreadablePolicies{repository, broken}
+		if err := f.service.SyncConfigCatalogs(ctx, assignment.WorkspaceID, now.Add(40*time.Minute)); !errors.Is(err, broken) {
+			t.Fatalf("database error = %v", err)
+		}
+		f.service.configPolicies = repository
+		held, err := f.service.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
+		if err != nil || len(held) != 2 || held[0].Revision != 1 || held[0].Delivery != resource.CatalogInstalling {
+			t.Fatalf("after a database error = %+v, %v", held, err)
+		}
+
+		// Blocked again: the held catalogs are withdrawn.
+		publish("enforce", "/etc")
+		list = catalogs(now.Add(3 * time.Minute))
+		if len(list) != 2 || list[0].Delivery != resource.CatalogRemoving || list[1].Delivery != resource.CatalogRemoving {
+			t.Fatalf("withdrawn = %+v", list)
+		}
+	})
+}

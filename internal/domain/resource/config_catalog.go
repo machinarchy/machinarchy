@@ -112,8 +112,9 @@ type ConfigCatalogRepository interface {
 	ListConfigCatalogs(ctx context.Context, workspaceID int, assignmentID ID) ([]ConfigCatalog, error)
 	// SaveConfigCatalog stores the catalog; ErrConflict when a catalog of an
 	// equal or higher revision is stored (another replica issued it first).
-	// commands are queued for their agents in the same transaction.
-	SaveConfigCatalog(ctx context.Context, catalog *ConfigCatalog, commands ...AgentCommand) error
+	// commands are queued for their agents, and the Config Policy decision
+	// that allowed the catalog, if any, is stored in the same transaction.
+	SaveConfigCatalog(ctx context.Context, catalog *ConfigCatalog, decision *ConfigPolicyDecision, commands ...AgentCommand) error
 	// QueueConfigCatalogCommand queues another command about a stored catalog
 	// and makes it the awaited one, in one transaction. ErrConflict when the
 	// stored catalog is no longer as given.

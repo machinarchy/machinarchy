@@ -52,7 +52,7 @@ func TestCatalogCommandsAreDelivered(t *testing.T) {
 	if err := r.stores.ResourceHosts.(resource.ConfigCatalogRepository).SaveConfigCatalog(ctx, &resource.ConfigCatalog{WorkspaceID: 1,
 		AssignmentID: assignment.ID, HostID: hostID, CatalogID: "cat-1", AgentID: agentID, AssignmentVersion: assignment.ResourceVersion,
 		Revision: 1, IssuedAt: now, ExpiresAt: now.Add(time.Hour), IntervalSeconds: 900, Envelope: []byte(`{}`),
-		Delivery: resource.CatalogRemoving, OperationID: command.AgentOperationID, CommandExpiresAt: command.ExpiresAt}, command); err != nil {
+		Delivery: resource.CatalogRemoving, OperationID: command.AgentOperationID, CommandExpiresAt: command.ExpiresAt}, nil, command); err != nil {
 		t.Fatal(err)
 	}
 	got := expect(t, r, agentID, command.CommandID)

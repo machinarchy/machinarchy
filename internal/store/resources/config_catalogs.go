@@ -82,7 +82,8 @@ func (s *Store) ListConfigCatalogs(ctx context.Context, workspaceID int, assignm
 // refused with ErrConflict unless its revision is higher than the stored one, and
 // with ErrConfigAssignmentNotFound when the assignment is gone or changed since
 // the catalog was made.
-func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog, commands ...resource.AgentCommand) error {
+func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog, decision *resource.ConfigPolicyDecision,
+	commands ...resource.AgentCommand) error {
 	if c == nil || c.WorkspaceID <= 0 || c.AssignmentID.Validate() != nil || c.HostID.Validate() != nil || c.CatalogID == "" ||
 		c.AgentID == "" || c.Revision < 1 || len(c.Envelope) == 0 {
 		return fmt.Errorf("%w: invalid config catalog", resource.ErrInvalidResource)
@@ -130,7 +131,7 @@ func (s *Store) SaveConfigCatalog(ctx context.Context, c *resource.ConfigCatalog
 				return err
 			}
 		}
-		return nil
+		return s.insertConfigPolicyDecision(ctx, tx, decision)
 	})
 	if err != nil {
 		return err

@@ -24,6 +24,8 @@ const (
 	ConfigPolicyPathRolloutBatch    = "rollout_batch"
 	ConfigPolicyPathWorkflowStart   = "workflow_start"
 	ConfigPolicyPathWorkflowStep    = "workflow_step"
+	ConfigPolicyPathEnforce         = "enforce_mode"
+	ConfigPolicyPathCatalog         = "agent_catalog"
 )
 
 // Outcomes of a ConfigPolicyDecision.
@@ -46,15 +48,16 @@ var ErrConfigPolicyBlocked = errors.New("a config policy blocks this change")
 // ConfigPolicyDecision records what the enforcing Config Policy revisions said
 // about Hosts that were about to be changed (ADR-092 §5).
 type ConfigPolicyDecision struct {
-	ID                ID        `json:"id"`
-	WorkspaceID       int       `json:"workspaceId"`
-	AssignmentID      ID        `json:"assignmentId"`
-	AssignmentVersion uint64    `json:"assignmentVersion"`
-	PlanID            ID        `json:"planId"`
-	Path              string    `json:"path"`
-	Outcome           string    `json:"outcome"`
-	Actor             ActorRef  `json:"actor"`
-	DecidedAt         time.Time `json:"decidedAt"`
+	ID                ID     `json:"id"`
+	WorkspaceID       int    `json:"workspaceId"`
+	AssignmentID      ID     `json:"assignmentId"`
+	AssignmentVersion uint64 `json:"assignmentVersion"`
+	// PlanID is empty for a catalog, which is made without a plan.
+	PlanID    ID        `json:"planId,omitempty"`
+	Path      string    `json:"path"`
+	Outcome   string    `json:"outcome"`
+	Actor     ActorRef  `json:"actor"`
+	DecidedAt time.Time `json:"decidedAt"`
 	// ConfigPolicyResult holds the enforcing revisions that covered a Host, and
 	// their violations. A revision that is NotEvaluated blocked every Host.
 	ConfigPolicyResult
@@ -128,6 +131,11 @@ func (d *ConfigPolicyDecision) BlockedHosts() int {
 		}
 	}
 	return blocked
+}
+
+// Blocks says whether the decision blocks the Host. A nil decision blocks none.
+func (d *ConfigPolicyDecision) Blocks(hostID ID) bool {
+	return d != nil && slices.ContainsFunc(d.Hosts, func(h ConfigPolicyDecisionHost) bool { return h.HostID == hostID && h.Blocked })
 }
 
 // BrokenRules names the Config Policies, revisions and rules that block.

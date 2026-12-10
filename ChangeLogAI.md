@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-11 — An enforcing Config Policy stops enforce mode and agent catalogs (Phase 82.9)
+
+- **Added:** enforce mode leaves out the Hosts an enforcing Config Policy blocks, using no attempt, and applies the others. If all are blocked the check is held with the policy, revision and rule (ADR-092 §3).
+- **Added:** no catalog is signed for a blocked Host and one it holds is withdrawn. Hosts without an agent are not part of the catalog decision.
+- **Added:** decisions on the paths `enforce_mode` and `agent_catalog`. A catalog decision has no plan. A decision that allows is stored in the same transaction as the Operations or catalog.
+- **Note:** an agent that does not receive the withdrawal runs its catalog until it expires.
+- **Not implemented:** decisions are not listed by API or CLI (82.10).
+- **Docs:** `docs/user/commands.md`, ADR-092 status.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/store/... ./internal/service/ ./internal/dispatch/... ./internal/controlmanager/... ./internal/agentgateway/... ./internal/cli/... ./internal/transport/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite), `make fmt-check vet lint`, and on PostgreSQL 15 `./internal/store/` and `./internal/service/ -run 'ConfigPolic|Catalog|Enforce'` pass. PostgreSQL 16, the full suite, `make test-ha` and a real agent not run.
+
 ## 2026-12-11 — An enforcing Config Policy stops rollouts and workflow runs (Phase 82.8)
 
 - **Added:** starting, approving and resuming a rollout, and starting a workflow run with an apply step, are refused with HTTP 409 when an enforcing Config Policy blocks a Host to be changed (ADR-092 §3).

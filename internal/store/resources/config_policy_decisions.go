@@ -56,9 +56,12 @@ func (s *Store) insertConfigPolicyDecision(ctx context.Context, tx *sql.Tx, deci
 	if decision.Outcome != resource.ConfigPolicyBlocked {
 		return nil
 	}
-	return s.audit(ctx, tx, decision.WorkspaceID, domain.AuditConfigPolicyBlocked, domain.AuditTargetAssignment, string(decision.AssignmentID), map[string]string{
-		"decision_id": string(decision.ID), "plan_id": string(decision.PlanID), "path": decision.Path,
-		"hosts": strconv.Itoa(len(decision.Hosts)), "blocked_hosts": strconv.Itoa(decision.BlockedHosts()), "rules": decision.BrokenRules()})
+	details := map[string]string{"decision_id": string(decision.ID), "path": decision.Path,
+		"hosts": strconv.Itoa(len(decision.Hosts)), "blocked_hosts": strconv.Itoa(decision.BlockedHosts()), "rules": decision.BrokenRules()}
+	if decision.PlanID != "" {
+		details["plan_id"] = string(decision.PlanID)
+	}
+	return s.audit(ctx, tx, decision.WorkspaceID, domain.AuditConfigPolicyBlocked, domain.AuditTargetAssignment, string(decision.AssignmentID), details)
 }
 
 func (s *Store) ListConfigPolicyDecisions(ctx context.Context, workspaceID int, assignmentID resource.ID, limit int) ([]resource.ConfigPolicyDecision, error) {
