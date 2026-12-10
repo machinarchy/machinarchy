@@ -13,6 +13,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 // forEachEngine runs fn against SQLite and, when MACHINARCHY_TEST_POSTGRES_URL
@@ -40,6 +41,7 @@ func engineDatabase(t *testing.T, engine bootconfig.DatabaseEngine) bootconfig.D
 		if err := os.Chmod(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
+		sqlitetest.Seed(t, filepath.Join(dir, "m.db"))
 		return bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "m.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1}
 	}
 	base := os.Getenv("MACHINARCHY_TEST_POSTGRES_URL")

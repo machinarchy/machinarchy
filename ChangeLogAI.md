@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — Faster tests: SQLite databases are migrated once per package
+
+- **Changed (tests only):** new `internal/testutil/sqlitetest` migrates one SQLite database per test binary and copies it for each fixture, instead of running every migration each time (about a second under the race detector). Tests of migrations and upgrades still run them. PostgreSQL fixtures are unchanged and are now the slower part.
+- **Measured locally** (`go test -race`, PostgreSQL 15, the five slowest packages together): 469s before, 311s after. `service` 466s → 304s, `store` 347s → 263s, `dispatch` 159s → 116s, `bootstrap` 190s → 151s, `agentgateway` 156s → 106s. The effect on CI time is not measured.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./...` with PostgreSQL 15, `make fmt-check vet lint tidy-check` pass. `make vuln`, `make smoke`, PostgreSQL 16 and `make test-ha` not run.
+
 ## 2026-12-10 — Revisions published from a Git commit (Phase 80.3)
 
 - **Added:** `machinarchy configs create|publish --git` (with `--git-rev`, `--git-repository`) reads the document from a commit and records commit, path and repository on the revision (ADR-090). The API takes an optional `source` on both writes and `ifChanged` on publish (200 with the latest revision when the document is the same). The source is shown by `configs show`, `configs revisions` (new `COMMIT` column), `trace`, and in the revision, explain and provenance responses; it is in the publish audit event and kept after the Configuration is deleted.

@@ -23,6 +23,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
@@ -49,6 +50,7 @@ func newTrustEnv(t *testing.T, deploymentDefault resource.HostKeyPolicy, servers
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "k.db"))
 	stores, err := store.Open(ctx, store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "k.db"), EncryptionSecret: "host-key-test-key-material-long-enough"})
 	if err != nil {
 		t.Fatal(err)

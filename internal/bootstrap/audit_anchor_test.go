@@ -13,6 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/cli/anchorcheck"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 // TestAuditAnchorEndToEnd runs the wired runtime with a file sink: the job
@@ -26,6 +27,7 @@ func TestAuditAnchorEndToEnd(t *testing.T) {
 	anchorFile := filepath.Join(dir, "anchors.jsonl")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	sqlitetest.Seed(t, filepath.Join(dir, "a.db"))
 	cfg := bootconfig.Config{
 		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true,
 		OperatorToken:    "anchor-operator-token-0123456789abcdef",

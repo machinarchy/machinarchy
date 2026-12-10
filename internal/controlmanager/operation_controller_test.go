@@ -16,6 +16,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 const dispatchTTL = 200 * time.Millisecond
@@ -88,6 +89,7 @@ func newDispatchEnv(t *testing.T, engine string) *dispatchEnv {
 	}
 	config := store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "d.db"),
 		EncryptionSecret: "dispatch-test-key-material-that-is-long-enough"}
+	sqlitetest.Seed(t, config.SQLitePath)
 	if engine == store.EnginePostgres {
 		config = store.Config{Engine: engine, PostgresURL: pgtest.URL(t), EncryptionSecret: config.EncryptionSecret,
 			MaxOpenConns: 8, MaxIdleConns: 4}

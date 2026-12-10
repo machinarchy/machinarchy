@@ -19,6 +19,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 // scriptedConnector answers by host name: "ok" succeeds, "fail" exits 2,
@@ -63,6 +64,7 @@ func newEnv(t *testing.T) *env {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "w.db"))
 	stores, err := store.Open(context.Background(), store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "w.db"),
 		EncryptionSecret: "worker-test-key-material-that-is-long-enough"})
 	if err != nil {

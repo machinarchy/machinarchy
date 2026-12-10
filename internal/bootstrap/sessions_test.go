@@ -15,6 +15,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 // sessionServer is the fully wired API server on a SQLite database that
@@ -94,7 +95,9 @@ func newDBPath(t *testing.T) string {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	return filepath.Join(dir, "s.db")
+	path := filepath.Join(dir, "s.db")
+	sqlitetest.Seed(t, path)
+	return path
 }
 
 // S-08 end to end: logout and "log out everywhere" end sessions on the

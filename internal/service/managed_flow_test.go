@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 type denyResolution struct{}
@@ -49,6 +50,7 @@ func newManagedFixtureOn(t *testing.T, engine string) *managedFixture {
 			t.Fatal(err)
 		}
 		config.SQLitePath = filepath.Join(dir, "m.db")
+		sqlitetest.Seed(t, config.SQLitePath)
 	}
 	ctx := context.Background()
 	stores, err := store.Open(ctx, config)

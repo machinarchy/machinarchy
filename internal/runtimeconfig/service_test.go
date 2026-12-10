@@ -14,6 +14,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 var owner = domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
@@ -24,6 +25,7 @@ func repository(t *testing.T) runtimeconfig.Repository {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "c.db"))
 	stores, err := store.Open(context.Background(), store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "c.db"),
 		EncryptionSecret: "runtime-config-test-key-material-long-enough"})
 	if err != nil {

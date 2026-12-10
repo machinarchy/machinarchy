@@ -17,6 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 type denyAll struct{}
@@ -31,6 +32,7 @@ func newRouter(t *testing.T, principal domain.Principal) (*echo.Echo, *secrets.S
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "s.db"))
 	stores, err := store.Open(context.Background(), store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "s.db"),
 		EncryptionSecret: "secret-handler-test-key-material-long-enough"})
 	if err != nil {
@@ -171,6 +173,7 @@ func TestRewrapCoversOperationData(t *testing.T) {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "r.db"))
 	stores, err := store.Open(context.Background(), store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "r.db"),
 		EncryptionSecret: "rewrap-test-secret-0123456789abcdef0123"})
 	if err != nil {

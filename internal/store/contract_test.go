@@ -25,6 +25,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 // The contract suite runs every behavior the application relies on against each
@@ -66,6 +67,7 @@ func newFixture(t *testing.T, engine string) *fixture {
 			t.Fatalf("restrict test database directory: %v", err)
 		}
 		f.cfg = store.Config{Engine: engine, SQLitePath: path, EncryptionSecret: testEncryptionSecret}
+		sqlitetest.Seed(t, path)
 	case store.EnginePostgres:
 		base := os.Getenv("MACHINARCHY_TEST_POSTGRES_URL")
 		parsed, err := url.Parse(base)

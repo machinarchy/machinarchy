@@ -22,6 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 // fakeAgents stands in for the agent gateway and its connected agents: it
@@ -168,6 +169,7 @@ func newCapabilityEnv(t *testing.T) *capabilityEnv {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	sqlitetest.Seed(t, filepath.Join(dir, "c.db"))
 	stores, err := store.Open(ctx, store.Config{Engine: store.EngineSQLite, SQLitePath: filepath.Join(dir, "c.db"),
 		EncryptionSecret: "capability-test-key-material-long-enough"})
 	if err != nil {

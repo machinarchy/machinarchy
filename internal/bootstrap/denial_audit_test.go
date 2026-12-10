@@ -10,6 +10,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 
 // TestAuthzDenialsAreAuditedEndToEnd drives the wired server: a reader's
@@ -22,6 +23,7 @@ func TestAuthzDenialsAreAuditedEndToEnd(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	sqlitetest.Seed(t, filepath.Join(dir, "d.db"))
 	cfg := bootconfig.Config{
 		ListenAddr: "127.0.0.1:0", Environment: bootconfig.Development, SignupEnabled: true,
 		OperatorToken:    "denial-operator-token-0123456789abcdef",
