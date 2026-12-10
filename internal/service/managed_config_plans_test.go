@@ -30,7 +30,7 @@ func fileDocument(items ...string) []byte {
 func assign(t *testing.T, f *managedFixture, name string, rule domain.TargetRule, items ...string) *resource.ConfigAssignment {
 	t.Helper()
 	ctx := context.Background()
-	created, err := f.service.CreateConfiguration(ctx, f.operator, name, fileDocument(items...))
+	created, err := f.service.CreateConfiguration(ctx, f.operator, name, fileDocument(items...), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +332,7 @@ func TestConfigPlanSecrets(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1))
+		keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -500,7 +500,7 @@ func TestConfigPlanRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1))
+	keys, err := s.CreateConfiguration(ctx, f.owner, "keys", secretDocument(item.ID, 1), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

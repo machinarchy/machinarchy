@@ -18,7 +18,7 @@ const enforceInterval = 15 * time.Minute
 func enforcing(t *testing.T, f *managedFixture, items ...string) *resource.ConfigAssignment {
 	t.Helper()
 	ctx := context.Background()
-	created, err := f.service.CreateConfiguration(ctx, f.operator, "enforced", fileDocument(items...))
+	created, err := f.service.CreateConfiguration(ctx, f.operator, "enforced", fileDocument(items...), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestEnforceNeedsStandingApproval(t *testing.T) {
 		if _, err := s.ApproveConfigEnforcement(ctx, f.owner, "enforced", assignment.ResourceVersion+1); !errors.Is(err, resource.ErrConflict) {
 			t.Fatalf("stale version = %v", err)
 		}
-		other, err := s.CreateConfiguration(ctx, f.owner, "other", fileDocument("other"))
+		other, err := s.CreateConfiguration(ctx, f.owner, "other", fileDocument("other"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -274,7 +274,7 @@ func TestEnforceProtectedEnvironmentBoundToHosts(t *testing.T) {
 		}
 		move(hosts[0])
 
-		created, err := s.CreateConfiguration(ctx, f.operator, "prod-motd", fileDocument("motd"))
+		created, err := s.CreateConfiguration(ctx, f.operator, "prod-motd", fileDocument("motd"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

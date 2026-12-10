@@ -1,6 +1,6 @@
 # ADR-090: The CLI publishes revisions from a Git commit; the server never contacts Git
 
-**Status:** Accepted 2026-12-10 (owner; roadmap 80.2). Proposed in roadmap 80.1. Nothing here is implemented.
+**Status:** Accepted 2026-12-10 (owner; roadmap 80.2). Proposed in roadmap 80.1. Implemented (roadmap 80.3). The publish audit event shortens a path or repository longer than 256 characters; the revision keeps it whole.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` H4 (Git source)
 **Builds on:** ADR-037 (egress), ADR-076 (configurations and revisions), ADR-077 (strict documents), ADR-079 (secret references), ADR-083 (one audit trail)
@@ -44,7 +44,7 @@ Revisions published without `--git`, and all earlier ones, have no source and sa
 
 ### 3. Sync trigger
 
-Publishing happens when someone runs the command, typically a CI job after a merge. So that the job can run on every merge, `publish --git` publishes nothing and succeeds when the latest revision already has the same document digest. That revision keeps its earlier commit.
+Publishing happens when someone runs the command, typically a CI job after a merge. So that the job can run on every merge, `publish --git` publishes nothing and succeeds when the latest revision already has the same document digest (in the API, `ifChanged`, answered with 200). That revision keeps its earlier commit.
 
 Publishing still moves no assignment (ADR-076 rule 3). A commit reaches a Host only through the usual assignment change, plan and apply.
 

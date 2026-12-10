@@ -115,6 +115,10 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 	} else {
 		writeLine(out, fmt.Sprintf("  published %s by user %d", scheduleTime(r.CreatedAt), r.CreatedBy))
 	}
+	if source := r.Source; source != nil {
+		writeLine(out, "  reported source "+sanitize.Line(source.Commit))
+		writeLine(out, "    "+sanitize.Line(source.Path)+" in "+sanitize.Line(source.Repository))
+	}
 	writeLine(out, fmt.Sprintf("Plan %s for assignment %s", sanitize.Line(p.Plan.ID), sanitize.Line(p.AssignmentID)))
 	writeLine(out, fmt.Sprintf("  requested %s by %s", scheduleTime(p.Plan.CreatedAt), explainActor(p.Plan.CreatedBy)))
 

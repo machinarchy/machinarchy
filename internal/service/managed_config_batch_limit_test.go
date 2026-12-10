@@ -18,7 +18,7 @@ func limitedPlan(t *testing.T, f *managedFixture, limit int) (*resource.ConfigAs
 	t.Helper()
 	f.service.UseScheduleIdentities(f.stores.Access)
 	approvalHosts(t, f, 3)
-	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"))
+	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -43,6 +43,18 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	}
 	f.expect(f.do(reader, http.MethodGet, one+"/revisions/3", nil), http.StatusNotFound, "unknown revision")
 	f.expect(f.do(reader, http.MethodGet, one+"/revisions/x", nil), http.StatusBadRequest, "bad revision number")
+	source := map[string]any{"repository": "https://git.example/ops.git", "commit": strings.Repeat("a", 40), "path": "motd.yaml"}
+	unchanged := map[string]any{"expectedRevision": 2, "document": document, "source": source, "ifChanged": true}
+	if got := f.expect(f.do(operator, http.MethodPost, one+"/revisions", unchanged), http.StatusOK, "unchanged publish"); got.body["number"] != float64(2) {
+		t.Fatalf("unchanged publish = %s", got.raw)
+	}
+	f.expect(f.do(operator, http.MethodPost, one+"/revisions", map[string]any{"expectedRevision": 2, "document": document,
+		"source": map[string]any{"commit": "main"}}), http.StatusBadRequest, "bad source")
+	sourced := f.expect(f.do(operator, http.MethodPost, path, map[string]any{"name": "sourced", "document": document, "source": source}), http.StatusCreated, "create with a source")
+	if got := f.expect(f.do(reader, http.MethodGet, path+"/"+sourced.body["id"].(string)+"/revisions/1", nil), http.StatusOK, "sourced revision"); !strings.Contains(got.raw, strings.Repeat("a", 40)) {
+		t.Fatalf("sourced revision = %s", got.raw)
+	}
+	f.expect(f.do(operator, http.MethodDelete, path+"/"+sourced.body["id"].(string)+"?revision=1", nil), http.StatusNoContent, "delete sourced")
 
 	assignment := map[string]any{"name": "web", "configurationId": created.body["id"], "revision": 2,
 		"targets": map[string]any{"selector": "tier=web"}, "maxTargets": 2}

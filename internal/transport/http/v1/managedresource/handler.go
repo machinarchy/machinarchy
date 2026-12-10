@@ -127,7 +127,16 @@ func call[T any](c echo.Context, status int, parse func() error, run func(contex
 	if status == http.StatusNoContent {
 		return c.NoContent(status)
 	}
+	if other, ok := any(result).(withStatus); ok {
+		return c.JSON(other.status, other.body)
+	}
 	return c.JSON(status, result)
+}
+
+// withStatus is a result that answers with another status than the route's.
+type withStatus struct {
+	status int
+	body   any
 }
 
 func bind(c echo.Context, target any) func() error {

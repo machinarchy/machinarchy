@@ -105,6 +105,7 @@ func (s *ManagedResourceService) configProvenance(ctx context.Context, principal
 	switch {
 	case err == nil:
 		result.Revision.CreatedAt, result.Revision.CreatedBy = revision.CreatedAt, revision.CreatedBy
+		result.Revision.Source = revision.Source
 	case !errors.Is(err, resource.ErrConfigurationRevisionNotFound):
 		return nil, err
 	}

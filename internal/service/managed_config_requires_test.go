@@ -44,7 +44,7 @@ func TestConfigRequires(t *testing.T) {
 		ctx := context.Background()
 		s := f.service
 		approvalHosts(t, f, 1)
-		created, err := s.CreateConfiguration(ctx, f.operator, "deps", []byte(requiresDocument))
+		created, err := s.CreateConfiguration(ctx, f.operator, "deps", []byte(requiresDocument), nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -318,6 +318,7 @@ A configuration is a named list of immutable revisions of a desired state docume
 machinarchy configs                                        # NAME REVISION CREATED (-q: names)
 machinarchy configs create motd --file motd.yaml           # YAML or JSON; --file - reads standard input
 machinarchy configs publish motd --file motd.yaml          # a new revision; assignments do not move
+machinarchy configs publish motd --file motd.yaml --git    # from the HEAD commit, which is recorded
 machinarchy configs revisions motd
 machinarchy configs show motd --revision 1                 # default the latest
 machinarchy configs delete motd                            # refused while an assignment uses it
@@ -339,6 +340,13 @@ machinarchy assignments approve web-motd                   # owner: let an enfor
 machinarchy assignments pause web-motd --until 2027-01-15T06:00:00Z --reason "kernel upgrade"   # stop enforcing for a while
 machinarchy assignments resume web-motd PAUSE-ID           # end a pause early
 machinarchy hosts drift web-01                             # the same, per host
+```
+
+**From Git.** With `--git`, `configs create` and `configs publish` read `--file` as the commit `HEAD` (or `--git-rev REV`) holds it, not from the working tree, and record the commit ID, the file's path and the repository on the revision ([ADR-090](../adr/ADR-090-git-source.md)). The repository is the `origin` remote, or `--git-repository`; user names, passwords, queries and fragments are removed from it. `publish --git` publishes nothing, and succeeds, when the latest revision already holds the same document, so a pipeline can run it on every merge. `configs show`, `configs revisions` and `trace` show what was recorded, also after the configuration is deleted (`trace`). The server never contacts Git and **does not verify** the commit: it is what the publisher reported. `git` must be installed where the CLI runs, the server must be at least as new as this feature, and a document with secret references still needs the owner's login session, so a pipeline with an API token cannot publish it.
+
+```sh
+# In a pipeline, from the repository's checkout.
+machinarchy configs publish motd --file web/motd.yaml --git
 ```
 
 **Hosts.** `--on`, `--except` and `--group` work as in `run`. The rule is stored, with the active env as part of it, and `--max-targets` (1 to 200) is required: a larger match is refused, never cut short. `--max-batch-size N` (`detect` only; `0` removes it) [limits how many hosts change at once](../operator/execution.md#batch-limit): a larger apply must be a rollout with batches no bigger than N. `create` and `update` show the hosts and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`); if the hosts change meanwhile, nothing is saved. `--mode detect` (the default) only records drift; `--mode enforce` also lets the server apply drifted items on its own, at most 3 times per item and host, with growing waits ([details](../operator/observability.md#enforce-mode)). Where applying needs approval, or a host is in a protected environment, an `enforce` assignment only records drift until an owner other than its last editor runs `machinarchy assignments approve NAME` (owner login session; the approval ends with any change to the assignment; `show` says whether it acts). `--local-convergence` (enforce only; `--local-interval` 5m to 24h, default 15m; `--local-window` at least twice the interval and at most 24h, default 1h) has the controller sign a short-lived catalog for each host served by an agent, which the agent may re-apply on its own until it expires. The server sends the catalog to the agent and takes it back when the host may no longer hold it: a pause or suppression, an item whose enforcement was suspended, a lost approval, or a changed assignment or host match. A host that is offline keeps running its catalog until it expires, as does a host of a deleted assignment. An agent that has local convergence turned off, or is too old for it, keeps getting the server's own applies. The agent reports its local runs when it is connected again; `assignments drift` shows each host's catalog, its last local run, and whether the agent stopped re-applying it after repeated failure or change. Local runs do not count as the server's enforce attempts. Items that use secrets are never part of a catalog.

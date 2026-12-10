@@ -47,6 +47,8 @@ type ExplainRevision struct {
 	SHA256          string    `json:"sha256" yaml:"sha256"`
 	CreatedAt       time.Time `json:"createdAt" yaml:"createdAt"`
 	CreatedBy       int       `json:"createdBy" yaml:"createdBy"`
+	// Source is the commit the publisher says the document came from.
+	Source *ConfigSource `json:"source,omitempty" yaml:"source,omitempty"`
 }
 
 // ExplainPlan is the newest plan that includes the Host.

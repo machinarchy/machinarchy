@@ -273,6 +273,12 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 			row("Revision", fmt.Sprintf("%d of %d", revision.Number, configuration.LatestRevision))
 			row("SHA-256", sanitize.Line(revision.SHA256))
 			row("Published", fmt.Sprintf("%s by user %d", scheduleTime(revision.CreatedAt), revision.CreatedBy))
+			if source := revision.Source; source != nil {
+				// What the publisher reported; the server verified none of it.
+				row("Commit", sanitize.Line(source.Commit))
+				row("Path", sanitize.Line(source.Path))
+				row("Repository", sanitize.Line(source.Repository))
+			}
 			writeLine(out, sanitize.Text(string(document)))
 
 			return nil
@@ -321,10 +327,14 @@ func newConfigsRevisionsCommand(f *cli.Factory) *cobra.Command {
 			}
 			rows := make([][]string, len(revisions))
 			for i, r := range revisions {
-				rows[i] = []string{fmt.Sprint(r.Number), sanitize.Line(r.SHA256), scheduleTime(r.CreatedAt), fmt.Sprintf("user %d", r.CreatedBy)}
+				commit := "-"
+				if r.Source != nil {
+					commit = sanitize.Line(fmt.Sprintf("%.12s", r.Source.Commit))
+				}
+				rows[i] = []string{fmt.Sprint(r.Number), sanitize.Line(r.SHA256), scheduleTime(r.CreatedAt), fmt.Sprintf("user %d", r.CreatedBy), commit}
 			}
 
-			return printer.Table([]string{"REVISION", "SHA-256", "PUBLISHED", "BY"}, rows)
+			return printer.Table([]string{"REVISION", "SHA-256", "PUBLISHED", "BY", "COMMIT"}, rows)
 		},
 	}
 }
@@ -344,17 +354,18 @@ func printStored(command *cobra.Command, f *cli.Factory, value any, message stri
 }
 
 func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
-	var file string
+	var input documentFlags
 	command := &cobra.Command{
-		Use:     "create NAME --file FILE",
-		Short:   "Create a configuration with its first revision",
-		Example: "  machinarchy configs create motd --file motd.yaml\n  cat motd.yaml | machinarchy configs create motd --file -",
-		Args:    cobra.ExactArgs(1),
+		Use:   "create NAME --file FILE",
+		Short: "Create a configuration with its first revision",
+		Example: "  machinarchy configs create motd --file motd.yaml\n  cat motd.yaml | machinarchy configs create motd --file -\n" +
+			"  machinarchy configs create motd --file motd.yaml --git",
+		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			if !target.GroupRef(args[0]) {
 				return clierr.Usagef("%q cannot be a configuration name: use a-z, 0-9, '_', '.' and '-'", sanitize.Line(args[0]))
 			}
-			document, err := readDocument(command, file)
+			document, source, err := input.read(command)
 			if err != nil {
 				return err
 			}
@@ -365,7 +376,7 @@ func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
 			if _, err := client.ListConfigurations(command.Context(), ""); err != nil {
 				return configurationError("reach configurations", err)
 			}
-			configuration, err := client.CreateConfiguration(command.Context(), args[0], document)
+			configuration, err := client.CreateConfiguration(command.Context(), args[0], document, source)
 			if err != nil {
 				return configurationError("create configuration", err)
 			}
@@ -374,23 +385,27 @@ func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
 				sanitize.Line(configuration.Name), configuration.LatestRevision))
 		},
 	}
-	command.Flags().StringVar(&file, "file", "", "YAML or JSON document, or - for standard input")
+	input.register(command)
 
 	return command
 }
 
 func newConfigsPublishCommand(f *cli.Factory) *cobra.Command {
-	var file string
+	var input documentFlags
 	var expected uint64
 	command := &cobra.Command{
 		Use:   "publish NAME --file FILE",
 		Short: "Publish a new revision of a configuration",
 		Long: "Adds a revision. Assignments keep the revision they pin until you move them with assignments update.\n" +
-			"--expected-revision refuses the publish when someone else published since you looked.",
-		Example: "  machinarchy configs publish motd --file motd.yaml\n  machinarchy configs publish motd --file motd.yaml --expected-revision 3",
-		Args:    cobra.ExactArgs(1),
+			"--expected-revision refuses the publish when someone else published since you looked.\n" +
+			"--git reads the file from a commit (HEAD, or --git-rev) instead of the working tree and records the commit,\n" +
+			"path and repository on the revision. It publishes nothing when the latest revision already holds the document,\n" +
+			"so a pipeline can run it on every merge. The server does not verify what is recorded.",
+		Example: "  machinarchy configs publish motd --file motd.yaml\n  machinarchy configs publish motd --file motd.yaml --expected-revision 3\n" +
+			"  machinarchy configs publish motd --file motd.yaml --git",
+		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
-			document, err := readDocument(command, file)
+			document, source, err := input.read(command)
 			if err != nil {
 				return err
 			}
@@ -406,16 +421,22 @@ func newConfigsPublishCommand(f *cli.Factory) *cobra.Command {
 			if command.Flags().Changed("expected-revision") {
 				latest = expected
 			}
-			revision, err := client.PublishConfigurationRevision(command.Context(), configuration.ID, latest, document)
+			revision, err := client.PublishConfigurationRevision(command.Context(), configuration.ID, latest, document, source)
 			if err != nil {
 				return configurationError("publish revision", err)
 			}
 
-			return printStored(command, f, revision, fmt.Sprintf("Published revision %d of %s. Assignments stay on their revision.",
-				revision.Number, sanitize.Line(configuration.Name)))
+			message := fmt.Sprintf("Published revision %d of %s. Assignments stay on their revision.",
+				revision.Number, sanitize.Line(configuration.Name))
+			if source != nil && revision.Number == latest {
+				message = fmt.Sprintf("Nothing published: revision %d of %s already holds this document.",
+					revision.Number, sanitize.Line(configuration.Name))
+			}
+
+			return printStored(command, f, revision, message)
 		},
 	}
-	command.Flags().StringVar(&file, "file", "", "YAML or JSON document, or - for standard input")
+	input.register(command)
 	command.Flags().Uint64Var(&expected, "expected-revision", 0, "Latest revision you saw (default the latest now)")
 
 	return command
