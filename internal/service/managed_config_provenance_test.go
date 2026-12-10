@@ -116,3 +116,85 @@ func TestConfigProvenance(t *testing.T) {
 		}
 	})
 }
+
+// Deleting the assignment and its Configuration keeps what was applied
+// traceable, and only that.
+func TestConfigProvenanceSurvivesDeletion(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		s := f.service
+		s.UseAuditTrail(f.stores.Audit)
+		approvalHosts(t, f, 1)
+		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
+		observe := func(resource.ID) []configv1.ItemResult { return []configv1.ItemResult{drifted("motd")} }
+		plan := observedPlan(t, f, "motd", observe)
+		var operations []resource.ID
+		for range 2 {
+			applied, err := s.ApplyConfigPlan(ctx, f.operator, plan.ID, plan.Hash)
+			if err != nil {
+				t.Fatal(err)
+			}
+			operations = append(operations, applied.Hosts[0].OperationID)
+			finishObserve(t, f, applied.Hosts[0].OperationID, answerWith(compliant("motd")))
+		}
+		unapplied := observedPlan(t, f, "motd", observe)
+		before, err := s.GetConfigPlanProvenance(ctx, f.owner, plan.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if err := s.configurations.DeleteConfigAssignment(ctx, f.owner.WorkspaceID, assignment.ID, assignment.ResourceVersion+1); !errors.Is(err, resource.ErrConflict) {
+			t.Fatalf("stale delete = %v", err)
+		}
+		if err := s.configurations.DeleteConfigAssignment(ctx, f.owner.WorkspaceID, assignment.ID, assignment.ResourceVersion); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.configurations.DeleteConfiguration(ctx, f.owner.WorkspaceID, assignment.ConfigurationID, 1); err != nil {
+			t.Fatal(err)
+		}
+
+		for name, read := range map[string]func() (*ConfigProvenance, error){
+			"by plan":      func() (*ConfigProvenance, error) { return s.GetConfigPlanProvenance(ctx, f.owner, plan.ID) },
+			"by Operation": func() (*ConfigProvenance, error) { return s.GetOperationProvenance(ctx, f.owner, operations[0]) },
+		} {
+			trace, err := read()
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if trace.Plan != before.Plan || trace.AssignmentID != assignment.ID || trace.Revision.SHA256 != before.Revision.SHA256 ||
+				trace.Revision.CreatedBy != f.operator.UserID || !trace.Revision.CreatedAt.Equal(before.Revision.CreatedAt) {
+				t.Errorf("%s = %+v, want %+v", name, trace, before)
+			}
+			if len(trace.Applies) != 2 || trace.Applies[0].Operations[0].ID != operations[1] || trace.Applies[1].Operations[0].ID != operations[0] ||
+				trace.Applies[1].CreatedBy.UserID != f.operator.UserID {
+				t.Errorf("%s applies = %+v", name, trace.Applies)
+			}
+			if len(trace.Events) != len(before.Events) {
+				t.Errorf("%s events = %d, want %d", name, len(trace.Events), len(before.Events))
+			}
+		}
+
+		// Everything but provenance sees the plan as gone, as before.
+		if _, err := s.GetConfigPlan(ctx, f.owner, plan.ID); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+			t.Errorf("plan = %v", err)
+		}
+		if _, err := s.GetConfigApply(ctx, f.owner, plan.ID); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+			t.Errorf("apply = %v", err)
+		}
+		if _, err := s.configurations.GetConfigPlanByApplyOperation(ctx, f.owner.WorkspaceID, operations[0]); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+			t.Errorf("an Operation of a deleted assignment keeps no authority: %v", err)
+		}
+		// A plan that changed nothing is not kept.
+		if _, err := s.GetConfigPlanProvenance(ctx, f.owner, unapplied.ID); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+			t.Errorf("unapplied plan = %v", err)
+		}
+		elsewhere := f.owner
+		elsewhere.WorkspaceID++
+		if _, err := s.GetConfigPlanProvenance(ctx, elsewhere, plan.ID); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+			t.Errorf("other workspace = %v", err)
+		}
+		if _, err := s.GetOperationProvenance(ctx, elsewhere, operations[0]); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+			t.Errorf("other workspace Operation = %v", err)
+		}
+	})
+}

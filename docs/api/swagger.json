@@ -2390,7 +2390,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "The revision the plan used and who published it, who requested the plan, every apply of it with its Operations, Hosts and approval decisions, and the audit events that name them. Needs inventory:read and operations:read; audit events need an owner login session. Plans are removed with their assignment, so they cannot be traced here afterwards.",
+                "description": "The revision the plan used and who published it, who requested the plan, every apply of it with its Operations, Hosts and approval decisions, and the audit events that name them. Needs inventory:read and operations:read; audit events need an owner login session. Applied plans can still be traced after their assignment or Configuration is deleted.",
                 "produces": [
                     "application/json"
                 ],
@@ -12323,7 +12323,7 @@
                     "$ref": "#/definitions/service.ConfigProvenancePlan"
                 },
                 "revision": {
-                    "description": "Revision is the planned one. createdAt and createdBy are zero when its\nConfiguration was deleted since.",
+                    "description": "Revision is the planned one. createdAt and createdBy are zero when its\nConfiguration was deleted before this was recorded (schema 39).",
                     "allOf": [
                         {
                             "$ref": "#/definitions/service.ExplainRevision"

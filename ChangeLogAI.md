@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Applies stay traceable after deletion (Phase 78.4)
+
+- **Changed:** deleting a configuration assignment now keeps its applied plans and their apply Operation links, and deleting a Configuration keeps who published each revision, so both provenance endpoints still answer. Plans that were never applied are still removed. Everything else treats a deleted plan as gone, as before.
+- **Schema:** migration 000039 adds `config_plan_history`, `config_apply_history` and `configuration_revision_history`, filled in the deleting transaction and read only by provenance. They hold no item content.
+- **Fixed:** provenance no longer lists a `configuration.deleted` event as one of the revision's events.
+- **Known limitations:** nothing deleted before this migration can be recovered. The history rows have no retention limit.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint tidy-check vuln smoke` pass; `go test -race -count=1 ./...` on SQLite and PostgreSQL 15 passes. PostgreSQL 16, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run.
+
 ## 2026-12-10 — Provenance of applied configuration (Phase 78.1)
 
 - **Added:** `GET /api/v1/managed/config-plans/{id}/provenance` and `GET /api/v1/managed/operations/{id}/provenance`: the revision and who published it, who requested the plan, every apply of the plan (older ones included; a rollout or workflow run counts as one) with its Operations, Hosts and approval decisions, and the audit events that name them.

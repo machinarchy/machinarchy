@@ -2833,7 +2833,7 @@ definitions:
         - $ref: '#/definitions/service.ExplainRevision'
         description: |-
           Revision is the planned one. createdAt and createdBy are zero when its
-          Configuration was deleted since.
+          Configuration was deleted before this was recorded (schema 39).
       truncated:
         description: 'Truncated: more Operations or events exist than are listed.'
         type: boolean
@@ -5029,8 +5029,8 @@ paths:
       description: The revision the plan used and who published it, who requested
         the plan, every apply of it with its Operations, Hosts and approval decisions,
         and the audit events that name them. Needs inventory:read and operations:read;
-        audit events need an owner login session. Plans are removed with their assignment,
-        so they cannot be traced here afterwards.
+        audit events need an owner login session. Applied plans can still be traced
+        after their assignment or Configuration is deleted.
       parameters:
       - description: Plan ID
         in: path

@@ -20,7 +20,7 @@ const maxProvenanceOperations = 200
 type ConfigProvenance struct {
 	AssignmentID resource.ID `json:"assignmentId"`
 	// Revision is the planned one. createdAt and createdBy are zero when its
-	// Configuration was deleted since.
+	// Configuration was deleted before this was recorded (schema 39).
 	Revision ExplainRevision      `json:"revision"`
 	Plan     ConfigProvenancePlan `json:"plan"`
 	// Applies are every apply of the plan, newest first; none when it was never
@@ -76,7 +76,7 @@ func (s *ManagedResourceService) GetConfigPlanProvenance(ctx context.Context, pr
 	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
-	plan, err := s.configurations.GetConfigPlan(ctx, principal.WorkspaceID, planID)
+	plan, err := s.configurations.GetRecordedConfigPlan(ctx, principal.WorkspaceID, planID)
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +88,7 @@ func (s *ManagedResourceService) GetOperationProvenance(ctx context.Context, pri
 	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
-	plan, err := s.configurations.GetConfigPlanByApplyOperation(ctx, principal.WorkspaceID, operationID)
+	plan, err := s.configurations.GetRecordedConfigPlanByApplyOperation(ctx, principal.WorkspaceID, operationID)
 	if err != nil {
 		return nil, err
 	}
@@ -101,11 +101,11 @@ func (s *ManagedResourceService) configProvenance(ctx context.Context, principal
 		Revision: ExplainRevision{ConfigurationID: plan.ConfigurationID, Number: plan.Revision, SHA256: plan.DocumentSHA256},
 		Plan:     ConfigProvenancePlan{ID: plan.ID, CreatedAt: plan.CreatedAt, CreatedBy: plan.CreatedBy},
 		Applies:  []ConfigProvenanceApply{}}
-	revision, err := s.configurations.GetConfigurationRevision(ctx, workspace, plan.ConfigurationID, plan.Revision)
+	revision, err := s.configurations.GetRecordedRevision(ctx, workspace, plan.ConfigurationID, plan.Revision)
 	switch {
 	case err == nil:
 		result.Revision.CreatedAt, result.Revision.CreatedBy = revision.CreatedAt, revision.CreatedBy
-	case !errors.Is(err, resource.ErrConfigurationRevisionNotFound) && !errors.Is(err, resource.ErrConfigurationNotFound):
+	case !errors.Is(err, resource.ErrConfigurationRevisionNotFound):
 		return nil, err
 	}
 	ids, err := s.configurations.ListConfigApplyHistory(ctx, workspace, plan.ID, maxProvenanceOperations+1)
@@ -176,7 +176,8 @@ func (s *ManagedResourceService) provenanceEvents(ctx context.Context, plan *res
 	}
 	number := strconv.FormatUint(plan.Revision, 10)
 	for _, event := range published {
-		if event.Details["revision"] == number {
+		// Not the deletion, which names the latest revision.
+		if event.Details["revision"] == number && event.Action != domain.AuditConfigurationDeleted {
 			result.Events = append(result.Events, event)
 		}
 	}

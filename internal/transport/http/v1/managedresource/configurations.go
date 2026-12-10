@@ -441,7 +441,7 @@ func (h *Handler) GetConfigApply(c echo.Context) error {
 }
 
 // @Summary Trace a config plan to its revision and people
-// @Description The revision the plan used and who published it, who requested the plan, every apply of it with its Operations, Hosts and approval decisions, and the audit events that name them. Needs inventory:read and operations:read; audit events need an owner login session. Plans are removed with their assignment, so they cannot be traced here afterwards.
+// @Description The revision the plan used and who published it, who requested the plan, every apply of it with its Operations, Hosts and approval decisions, and the audit events that name them. Needs inventory:read and operations:read; audit events need an owner login session. Applied plans can still be traced after their assignment or Configuration is deleted.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth
