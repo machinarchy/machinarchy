@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-091 proposed: Host Relationships (Phase 81.1)
+
+- **Docs:** `docs/adr/ADR-091-host-relationships.md` proposes operator-declared "depends on" relationships between Hosts or their services, listed in a plan with their transitive dependents. ADR index updated.
+- **Not implemented:** nothing in the code changes; the ADR waits for the owner (81.2).
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
 ## 2026-12-10 — CI: build checks and race tests run in parallel
 
 - **Changed:** the `verify` job is split into `checks` (tidy, gofmt, vet, build, smoke, lint), `test` (race tests in three shards: `service`, `store` with `dispatch`, and all other packages) and `coverage` (joins the shard profiles into the same `machinarchy-coverage` artifact). `ci-gate` and the release job need all three. `make coverage` takes `TEST_PKGS` (default `./...`).
