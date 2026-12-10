@@ -475,6 +475,17 @@ An item may list `requires: [ID, ...]`, the ids of other items of the same revis
 - An item that was compliant when the plan was made is not sent again and counts as satisfied. A change since then shows in the next plan.
 - Needs a root executor service of 0.12.0 or later; an older one fails the item with `unsupported_item`.
 
+## Explaining a host or an item
+
+```sh
+machinarchy explain host web-01              # every assignment of the host
+machinarchy explain item web-motd motd       # one item, on each of its hosts
+```
+
+For each assignment and host, `explain` shows, in this order: why anything failed, was skipped or is held back (including a pending approval, a pause or a suspended enforcement); the last apply and the last plan with each item, who requested them and the run ID; the desired items; and the assignment's audit events. It reads stored results and asks nothing of the hosts. A long desired item is cut; `-o json|yaml` has it whole. It exits 0 whatever the explanation says.
+
+It needs `inventory:read` and `operations:read`. What differs on a host, and messages from it, need `runs:execute`; without it statuses and error classes remain. Audit events are listed only for an owner's login session. Up to 200 assignments or hosts are listed, and a host's last plan is searched among the 20 newest plans of each assignment. The API is `GET /api/v1/managed/hosts/{id}/explain` and `GET /api/v1/managed/config-assignments/{id or name}/items/{item}/explain`.
+
 ## Workflows
 
 A workflow takes hosts through several steps, a batch at a time. Document format and rules: [Workflows](../operator/execution.md#workflows).

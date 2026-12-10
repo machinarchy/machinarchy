@@ -476,3 +476,41 @@ func (h *Handler) GetHostDrift(c echo.Context) error {
 		return h.service.GetHostDrift(ctx, p, id)
 	})
 }
+
+// @Summary Explain a managed host
+// @Description Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; audit events need an owner login session.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Host ID"
+// @Success 200 {object} service.Explanation
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/hosts/{id}/explain [get]
+func (h *Handler) ExplainHost(c echo.Context) error {
+	var id resource.ID
+	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.Explanation, error) {
+		return h.service.ExplainHost(ctx, p, id)
+	})
+}
+
+// @Summary Explain one item of a config assignment
+// @Description Like the host explanation, limited to one item, for each host the assignment matches now or last planned.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Assignment ID or name"
+// @Param item path string true "Item ID"
+// @Success 200 {object} service.Explanation
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id}/items/{item}/explain [get]
+func (h *Handler) ExplainConfigItem(c echo.Context) error {
+	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*service.Explanation, error) {
+		return h.service.ExplainConfigItem(ctx, p, c.Param("id"), c.Param("item"))
+	})
+}

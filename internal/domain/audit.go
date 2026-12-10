@@ -275,6 +275,9 @@ type StoredAuditEvent struct {
 // AuditFilter selects and pages events, newest first.
 type AuditFilter struct {
 	Action string
+	// TargetType and TargetID, when set, return only events about that target.
+	TargetType string
+	TargetID   string
 	// BeforeID returns only events with a smaller ID, for paging; 0 means no limit.
 	BeforeID int64
 	Limit    int

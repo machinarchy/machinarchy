@@ -1,5 +1,26 @@
 # ChangeLogAI
 
+## 2026-12-10 — Migration lock wait no longer hits statement_timeout
+
+- **Fixed:** waiting for the PostgreSQL migration lock was cancelled after `statement_timeout`, so a replica starting during another's long migration failed, and `TestPostgresStatementTimeout` failed in CI when packages migrated in parallel. The wait is now bounded by the migration timeout only.
+- **Tests:** regression test that holds the lock longer than the statement timeout.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint` pass. New test fails without the fix with the CI error. Full `go test -race -count=1 ./...` with PostgreSQL 16: all pass except `TestRestoreExercise` (local `pg_dump` 15 against a 16 server) and one NATS e2e readiness timeout; after a final small refactor, `internal/store` and `test/e2e` rerun on PostgreSQL 15 pass. `make test-ha` not run.
+
+## 2026-12-10 — Explain API and CLI (Phase 77.2)
+
+- **Added:** `machinarchy explain host NAME` and `machinarchy explain item ASSIGNMENT ITEM`, over `GET /api/v1/managed/hosts/{id}/explain` and `GET /api/v1/managed/config-assignments/{id}/items/{item}/explain`. The output puts the reasons first, then the last apply, the last plan, the desired items and, for owners with a session, audit events.
+- **Access:** readers and above; changes and Host messages still need `runs:execute`. An unknown item is a 404.
+- **Docs:** `docs/user/commands.md`, OpenAPI spec. No schema change.
+- **Not implemented:** actors are shown as user IDs outside audit events. A rollout that has not reached a Host is not given as a reason.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint vuln smoke` pass; `go test -race -count=1 ./...` on SQLite and PostgreSQL 15 passes. `make tidy-check` passed before the final lint fixes. PostgreSQL 16, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run. Not tried against a real Host.
+
+## 2026-12-10 — Explain read model (Phase 77.1)
+
+- **Added:** a service read model that explains one Host, or one item of a configuration assignment: desired items, the pinned revision, the last plan and last apply with who made them, and why anything was skipped, failed or is held back. Audit events of the assignment are included for workspace owners with a session only; callers without `runs:execute` see classes, not changes or Host messages.
+- **Store:** new reads for an assignment's plans and a Host's latest apply; the audit listing can filter by target. No schema change.
+- **Not implemented:** no API or CLI yet (77.2). A rollout that has not reached a Host is not given as a reason.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make test` and `make test-postgres` on PostgreSQL 15 pass. Race detector, PostgreSQL 16, `make test-ha` not run.
+
 ## 2026-12-10 — Workflow API, CLI and run status (Phase 85.3)
 
 - **Added:** workflows are usable through `/api/v1/managed/workflows` and `/api/v1/managed/workflow-runs/{id}` (create, publish, read, start, pause, resume, abort, approve, reject) and `machinarchy workflows`. A run's status shows batches and, for each stage, step and Host, state, failure or skip reason, timing and Operation; each workflow has a run history, newest first.

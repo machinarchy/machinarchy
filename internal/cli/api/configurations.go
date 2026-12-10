@@ -47,6 +47,10 @@ type ConfigurationClient interface {
 	// checks found (vision F1).
 	GetConfigAssignmentDrift(ctx context.Context, assignment string) (*ConfigDrift, error)
 	GetHostDrift(ctx context.Context, host string) (*HostDrift, error)
+	// ExplainHost and ExplainConfigItem say why a Host, or one item of an
+	// assignment, is as it is (vision H1).
+	ExplainHost(ctx context.Context, host string) (*Explanation, error)
+	ExplainConfigItem(ctx context.Context, assignment, item string) (*Explanation, error)
 	// ApplyConfigPlan changes the hosts as a plan showed; GetConfigApply reads
 	// the latest apply of a plan.
 	ApplyConfigPlan(ctx context.Context, plan, hash string) (*ConfigApply, error)

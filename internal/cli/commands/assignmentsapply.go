@@ -390,29 +390,7 @@ func showApply(out io.Writer, apply *api.ConfigApply) {
 		writeLine(out, "")
 		writeLine(out, sanitize.Line(host.Name)+"  "+state)
 		for _, item := range host.Items {
-			status := sanitize.Line(item.Status)
-			totals[status]++
-			line := fmt.Sprintf("  %s (%s)  %s", sanitize.Line(item.ID), sanitize.Line(item.Type), status)
-			if item.Error != nil {
-				line += ": " + sanitize.Line(item.Error.Class)
-				if item.Error.Message != "" {
-					line += ", " + sanitize.Line(item.Error.Message)
-				}
-			}
-			if len(item.BlockedBy) > 0 {
-				line += " (blocked by " + sanitize.Line(strings.Join(item.BlockedBy, ", ")) + ")"
-			}
-			if item.Status != itemChanged && item.HostMayHaveChanged {
-				line += " (the host may have changed)"
-			}
-			writeLine(out, line)
-			for _, c := range item.Changes {
-				writeLine(out, fmt.Sprintf("      %s: %s -> %s", sanitize.Line(c.Property),
-					valueOrDash(sanitize.Line(c.From)), valueOrDash(sanitize.Line(c.To))))
-			}
-			if item.Truncated {
-				writeLine(out, "      (some details were cut)")
-			}
+			totals[writeApplyItem(out, item)]++
 		}
 	}
 
@@ -430,4 +408,26 @@ func showApply(out io.Writer, apply *api.ConfigApply) {
 	case unknown:
 		writeLine(out, "Some outcomes are unknown. Request a new plan to see the hosts.")
 	}
+}
+
+// writeApplyItem prints one applied item and returns the status it showed.
+func writeApplyItem(out io.Writer, item api.ConfigApplyItem) string {
+	status := sanitize.Line(item.Status)
+	line := fmt.Sprintf("  %s (%s)  %s", sanitize.Line(item.ID), sanitize.Line(item.Type), status)
+	if item.Error != nil {
+		line += ": " + sanitize.Line(item.Error.Class)
+		if item.Error.Message != "" {
+			line += ", " + sanitize.Line(item.Error.Message)
+		}
+	}
+	if len(item.BlockedBy) > 0 {
+		line += " (blocked by " + sanitize.Line(strings.Join(item.BlockedBy, ", ")) + ")"
+	}
+	if item.Status != itemChanged && item.HostMayHaveChanged {
+		line += " (the host may have changed)"
+	}
+	writeLine(out, line)
+	writeItemChanges(out, item.Changes, item.Truncated)
+
+	return status
 }

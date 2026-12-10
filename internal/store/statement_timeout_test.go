@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -42,6 +43,42 @@ func TestPostgresStatementTimeout(t *testing.T) {
 	if elapsed := time.Since(began); elapsed > 2*time.Second {
 		t.Fatalf("the slow query ran %s", elapsed)
 	}
+}
+
+// A replica that starts while another one migrates waits for the lock longer
+// than statement_timeout allows a request query to run.
+func TestPostgresMigrationLockWaitOutlastsStatementTimeout(t *testing.T) {
+	url := pgtest.URL(t)
+	ctx := context.Background()
+	holder, err := sql.Open("pgx", url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Close() }()
+	conn, err := holder.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	const migrationLockKey int64 = 0x6d61636869_6d67
+	if _, err := conn.ExecContext(ctx, `SELECT pg_advisory_lock($1)`, migrationLockKey); err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan error, 1)
+	go func() {
+		time.Sleep(time.Second)
+		_, err := conn.ExecContext(ctx, `SELECT pg_advisory_unlock($1)`, migrationLockKey)
+		released <- err
+	}()
+	stores, err := store.Open(ctx, store.Config{Engine: store.EnginePostgres, PostgresURL: url, EncryptionSecret: "statement-timeout-secret-long-enough",
+		StatementTimeout: 300 * time.Millisecond})
+	if unlockErr := <-released; unlockErr != nil {
+		t.Fatal(unlockErr)
+	}
+	if err != nil {
+		t.Fatalf("open while another process holds the migration lock: %v", err)
+	}
+	defer stores.Close()
 }
 
 func TestSQLiteBusyTimeoutFollowsStatementTimeout(t *testing.T) {

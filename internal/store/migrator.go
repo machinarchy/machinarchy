@@ -53,9 +53,8 @@ func (m *Migrator) Up(ctx context.Context) error {
 			return fmt.Errorf("reserve migration lock connection: %w", err)
 		}
 		defer func() { _ = conn.Close() }()
-		if _, err := conn.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationLockKey); err != nil {
-			return fmt.Errorf("wait for the migration lock: %w", err)
-		}
+		// Deferred first, so it also runs if the lock was taken but
+		// lockMigrations then failed.
 		defer func() {
 			unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 			defer cancel()
@@ -63,6 +62,9 @@ func (m *Migrator) Up(ctx context.Context) error {
 				m.logger.Warn("release migration lock failed; it is released when the connection closes", "error", err)
 			}
 		}()
+		if err := m.lockMigrations(ctx, conn); err != nil {
+			return err
+		}
 	}
 	// 1. Ensure schema_migrations tracking table exists
 	if err := m.ensureMigrationTable(ctx); err != nil {
@@ -162,6 +164,28 @@ func (m *Migrator) Up(ctx context.Context) error {
 	}
 
 	m.logger.Info("Database migrations completed successfully")
+	return nil
+}
+
+// lockMigrations takes the session advisory lock on conn. The wait lasts as
+// long as another replica's migrations, so it is bounded by ctx and not by the
+// per-statement limit for requests. SET LOCAL ends with the transaction; the
+// session lock outlives it.
+func (m *Migrator) lockMigrations(ctx context.Context, conn *sql.Conn) error {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin migration lock tx: %w", err)
+	}
+	defer sqldialect.Rollback(tx, m.logger, "migration lock")
+	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = 0"); err != nil {
+		return fmt.Errorf("lift statement timeout for the migration lock: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrationLockKey); err != nil {
+		return fmt.Errorf("wait for the migration lock: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit migration lock tx: %w", err)
+	}
 	return nil
 }
 

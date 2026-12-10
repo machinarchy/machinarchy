@@ -856,6 +856,7 @@ func (r *Runtime) NewAPIServer(
 	// A workflow run acts for a stored actor, so the API accepts one only with these.
 	managedResources.UseScheduleIdentities(r.stores.Access)
 	managedResources.UseAgentBindings(r.stores.Agents)
+	managedResources.UseAuditTrail(r.stores.Audit)
 	invitations, err := newInvitationService(r.stores, cfg)
 	if err != nil {
 		return nil, err
