@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-087 accepted (Phase 75.2)
+
+- **Changed (docs only):** the owner accepted ADR-087 (second approval after a canary). The Proposed status added to the ADR index for it is removed again.
+- **Not implemented:** one approval still covers a whole rollout.
+- **Checks:** `GOWORK=off go test ./docs/...` and `make fmt` pass.
+
 ## 2026-12-10 — ADR-087 proposed: second approval after a canary (Phase 75.1)
 
 - **Added (docs only):** `docs/adr/ADR-087-canary-stage-approval.md`, status Proposed: a rollout that needs approval and has a canary asks for a second approval before the other Hosts. The ADR index gains the Proposed status again.

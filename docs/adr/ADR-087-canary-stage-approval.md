@@ -1,6 +1,6 @@
 # ADR-087: A rollout with a canary needs a second approval for the other Hosts
 
-**Status:** Proposed 2026-12-10 (roadmap 75.1; the owner chose "canary, then rest"). Not implemented.
+**Status:** Accepted 2026-12-10 (owner; roadmap 75.2). Proposed in roadmap 75.1. Not implemented.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G3, the approval part
 **Amends:** ADR-085 §4 (a rollout may wait for approval after it has started) and §5 (one approval no longer covers a rollout with a canary), ADR-086 §1
