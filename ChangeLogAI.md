@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-10 — CI: build checks and race tests run in parallel
+
+- **Changed:** the `verify` job is split into `checks` (tidy, gofmt, vet, build, smoke, lint), `test` (race tests in three shards: `service`, `store` with `dispatch`, and all other packages) and `coverage` (joins the shard profiles into the same `machinarchy-coverage` artifact). `ci-gate` and the release job need all three. `make coverage` takes `TEST_PKGS` (default `./...`).
+- **Why:** `verify` took 9m16s, of which race tests were 7m08s. The new duration is not measured.
+- **Note:** Go caches use new keys, so runs start cold until a push to `main` has saved them.
+- **Checks:** the workflow YAML parses and every `needs` names a job; the shard script, run locally with `make` stubbed, selects every package exactly once (1 + 2 + 92); `make coverage TEST_PKGS=…` on three small packages and the profile merge work; `go test ./docs/` passes. `actionlint`, the full test suite and the workflow on GitHub not run.
+
 ## 2026-12-10 — Faster tests: SQLite databases are migrated once per package
 
 - **Changed (tests only):** new `internal/testutil/sqlitetest` migrates one SQLite database per test binary and copies it for each fixture, instead of running every migration each time (about a second under the race detector). Tests of migrations and upgrades still run them. PostgreSQL fixtures are unchanged and are now the slower part.

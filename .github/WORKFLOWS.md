@@ -28,22 +28,29 @@ already exists, grant this repository Actions write access to that package.
 machinarchy imports the agent wire contract,
 `github.com/machinarchy/machinarchy-agent/protocol`, as a tagged module version
 (ADR-068), so builds, releases and images need no agent checkout. Only the jobs
-that run or build the real agent (`verify` for the end-to-end test, and the
-`images` job) check out `<owner>/machinarchy-agent` to `machinarchy-agent/`
+that run or build the real agent (`test` for the end-to-end test, `ha` and
+`images`) check out `<owner>/machinarchy-agent` to `machinarchy-agent/`
 beside `machinarchy/`.
 
 - Repository variable `MACHINARCHY_AGENT_REF` (optional): agent branch, tag or
-  SHA those two jobs use. Defaults to `main`.
+  SHA those jobs use. Defaults to `main`.
 - Secret `AGENT_REPO_TOKEN` (needed only if the agent repository is private):
   a fine-grained token with Contents: Read on `machinarchy-agent`.
 
 ## Workflow behavior
 
 - `ci.yml` runs for pushes to `main`, `beta` and `alpha` and for pull requests:
-  - `verify`: tidy, gofmt, vet, build, `make coverage` (race detector,
-    coverage artifact, PostgreSQL contract suites, OpenAPI route coverage and
-    the real agent end-to-end test, which must not skip), `make smoke`, and
-    golangci-lint (v2.15.0, includes gosec rules).
+  - `checks`: tidy, gofmt, vet, build, `make smoke`, and golangci-lint
+    (v2.15.0, includes gosec rules).
+  - `test`: `make coverage` (race detector, PostgreSQL contract suites,
+    OpenAPI route coverage and the real agent end-to-end test, which must not
+    skip) in three parallel shards, each with its own PostgreSQL and RabbitMQ:
+    `service` (`internal/service`), `store` (`internal/store`,
+    `internal/dispatch`) and `rest` (every other package, new ones included).
+    The package lists are `SERVICE_SHARD_PACKAGES` and `STORE_SHARD_PACKAGES`
+    in `ci.yml`; move packages there if one shard becomes much slower.
+  - `coverage`: after all shards pass, joins their profiles into the
+    `machinarchy-coverage` artifact and prints the total.
   - `security`: govulncheck v1.9.0 through `make vuln` (fails on called
     vulnerabilities unless a reviewed, unexpired entry in
     `scripts/security/govulncheck-allowlist.txt` accepts one with no fix; the
@@ -58,25 +65,26 @@ beside `machinarchy/`.
     commit is `chore(<branch>): release …`) skips them and only releases.
     This relies on required, up-to-date status checks. Tags trigger nothing.
   - `changes`: on a pull request that changes only listed documentation,
-    `verify`, `security` and `images` are skipped. The list: `ChangeLogAI.md`,
+    `checks`, `test`, `coverage`, `security` and `images` are skipped. The list: `ChangeLogAI.md`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
     `docs/developer/`, `docs/product/` and `docs/operator/` except
-    `runbook.md`. Any other file runs all three, as does a failed
+    `runbook.md`. Any other file runs them all, as does a failed
     detection. Other pushes always run everything. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it; the link check
     reads all Markdown and has its own job.
   - `docs`: only on those documentation-only pull requests, runs
     `go test ./docs/` (broken relative links and anchors, and pages that
-    `docs/README.md` does not lead to). Otherwise `verify` runs it.
-  - `images`: runs beside `verify`; builds the api, controlmanager, monolith,
+    `docs/README.md` does not lead to). Otherwise `test` runs it.
+  - `images`: runs beside `test`; builds the api, controlmanager, monolith,
     CLI and agent images; the monolith must turn healthy and exit 0 on `docker stop`.
-  - On `main`, `beta` and `alpha`, after all three (or at once on a release merge): Release Please for that
+  - On `main`, `beta` and `alpha`, after those checks (or at once on a release merge): Release Please for that
     branch's channel (see "Release channels"), then one published, scanned and
     signed image per server process.
-- Go caches: `verify` and `security` each keep the module and build caches under
-  `go-v1-<job>-...` keys (`actions/cache`). Every push to `main`, `beta` or
-  `alpha` saves them; pull requests and `ha` only restore, falling back to the
+- Go caches: `checks`, `test` and `security` each keep the module and build
+  caches under `go-v1-<job>-...` keys (`actions/cache`). Every push to `main`,
+  `beta` or `alpha` saves them (for `test`, the `rest` shard does); pull
+  requests, `coverage` and `ha` only restore, falling back to the
   newest older cache when `go.sum` changed. Raise `v1` in `ci.yml` to start
   clean, for example if the module cache has grown too large.
 - `release.yml` is reusable and runs Release Please after the CI checks pass.
@@ -136,7 +144,8 @@ need to be recreated during development.
 
 **Set up once:** create the branches `beta` and `alpha` from `main`, protect
 all three like `main` (one required, up-to-date check, `ci-gate`, which needs
-`changes`, `docs`, `verify`, `security` and `images`; no force pushes). Never
+`changes`, `docs`, `checks`, `test`, `coverage`, `security` and `images`; no
+force pushes). Never
 require a job that runs only on a push (`ha`, release, image publish, scan, sign)
 or only on some pull requests: it would never report and block every pull
 request. A job added to the pull request checks goes into `needs` of `ci-gate`.
