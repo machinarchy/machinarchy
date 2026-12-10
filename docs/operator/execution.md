@@ -281,12 +281,17 @@ since the plan, in which case it is sent nothing.
 | `running` | Releases batches |
 | `paused` | The failure threshold was reached, someone paused it, or a release is no longer allowed; the reason says which |
 | `completed` | Every batch finished; failures of the last batch do not pause it |
-| `aborted` | Aborted or rejected, the assignment changed, or the lifetime ended |
+| `aborted` | Aborted or rejected, a canary host failed, the assignment changed, or the lifetime ended |
 
 - It pauses instead of releasing when whoever started or last resumed it can no
   longer run it, the approver lost `runs:approve`, the policy newly requires
   approval, a host is in a protected environment that was not confirmed, or the
   rule matches more than `maxTargets`.
+- A rollout may start with a canary batch of its own size
+  ([ADR-086](../adr/ADR-086-canary-health-gates.md)). One failed canary host
+  aborts it, whatever the failure threshold, even while it is paused; it cannot
+  be resumed. If a canary host changed since the plan, nothing is sent to any
+  host.
 - A rollout ends 24 hours after it started. To continue, plan again.
 - An assignment has one unfinished rollout at most and takes no other apply
   meanwhile. Assignments in `enforce` mode cannot be rolled out.

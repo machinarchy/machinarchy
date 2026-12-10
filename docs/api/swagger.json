@@ -2249,7 +2249,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates config.apply Operations for the items the plan found drifted, each bound to what was observed: a Host that changed since refuses the item with stale_plan and writes nothing. Needs inventory:read, operations:read and runs:execute, the plan's hash, and confirmEnvironment for protected environments. Refused with 409 when the plan is not complete, anything it showed changed, it found nothing to change or an apply of the assignment is unfinished. The approval policy applies and may hold the Operations. With rollout (batchSize, required; failureThreshold, default 1; both counts of Hosts) nothing is sent by this request: the Control Manager releases one batch at a time and pauses when failures reach the threshold. The answer then has rolloutId and no Hosts; follow it at /config-rollouts/{id}. Where approval is required the whole rollout waits for it. Refused with 400 for an assignment in enforce mode.",
+                "description": "Creates config.apply Operations for the items the plan found drifted, each bound to what was observed: a Host that changed since refuses the item with stale_plan and writes nothing. Needs inventory:read, operations:read and runs:execute, the plan's hash, and confirmEnvironment for protected environments. Refused with 409 when the plan is not complete, anything it showed changed, it found nothing to change or an apply of the assignment is unfinished. The approval policy applies and may hold the Operations. With rollout (batchSize, required; failureThreshold, default 1; canarySize, optional; all counts of Hosts) nothing is sent by this request: the Control Manager releases one batch at a time and pauses when failures reach the threshold. With canarySize (1 to one less than the Hosts to change) the first batch has that size, and the rollout is aborted if any of its Hosts fails. The answer then has rolloutId and no Hosts; follow it at /config-rollouts/{id}. Where approval is required the whole rollout waits for it. Refused with 400 for an assignment in enforce mode.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8895,6 +8895,10 @@
                 "batchSize": {
                     "type": "integer"
                 },
+                "canarySize": {
+                    "description": "CanarySize makes the first batch a canary of this many Hosts, which must\nall succeed (ADR-086 §2).",
+                    "type": "integer"
+                },
                 "failureThreshold": {
                     "type": "integer"
                 }
@@ -10677,6 +10681,10 @@
                     "items": {
                         "$ref": "#/definitions/resource.ConfigRolloutBatch"
                     }
+                },
+                "canarySize": {
+                    "description": "CanarySize is the size of batch 1 when it is a canary.",
+                    "type": "integer"
                 },
                 "createdAt": {
                     "type": "string"

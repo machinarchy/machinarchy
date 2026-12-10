@@ -53,11 +53,11 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_rollouts(id,workspace_id,assignment_id,plan_id,state,reason,
 			batch_size,failure_threshold,released_batch,failures,total_failures,actor_user_id,actor_token_id,
-			confirmed_environments,approval,created_at,updated_at,expires_at,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
+			confirmed_environments,approval,created_at,updated_at,expires_at,version,canary_size) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
 			string(rollout.ID), rollout.WorkspaceID, string(rollout.AssignmentID), string(rollout.PlanID), string(rollout.State), rollout.Reason,
 			rollout.BatchSize, rollout.FailureThreshold, rollout.ReleasedBatch, rollout.Failures, rollout.TotalFailures,
 			rollout.Actor.UserID, rollout.Actor.APITokenID, environments, approval, sqldialect.Time(rollout.CreatedAt),
-			sqldialect.Time(rollout.UpdatedAt), sqldialect.Time(rollout.ExpiresAt), rollout.Version); err != nil {
+			sqldialect.Time(rollout.UpdatedAt), sqldialect.Time(rollout.ExpiresAt), rollout.Version, rollout.CanarySize); err != nil {
 			return fmt.Errorf("insert config rollout: %w", err)
 		}
 		for position, host := range rollout.Hosts {
@@ -78,7 +78,7 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 		return s.audit(ctx, tx, rollout.WorkspaceID, domain.AuditConfigAssignmentRolloutCreated, domain.AuditTargetAssignment, string(rollout.AssignmentID), map[string]string{
 			"rollout_id": string(rollout.ID), "plan_id": string(plan.ID), "revision": strconv.FormatUint(plan.Revision, 10),
 			"hosts": strconv.Itoa(len(rollout.Hosts)), "batch_size": strconv.Itoa(rollout.BatchSize),
-			"failure_threshold": strconv.Itoa(rollout.FailureThreshold), "state": string(rollout.State)})
+			"failure_threshold": strconv.Itoa(rollout.FailureThreshold), "canary_size": strconv.Itoa(rollout.CanarySize), "state": string(rollout.State)})
 	})
 }
 
@@ -87,7 +87,7 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigRollout, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.assignment_id,r.plan_id,r.state,r.reason,r.batch_size,r.failure_threshold,
 		r.released_batch,r.failures,r.total_failures,r.actor_user_id,r.actor_token_id,r.confirmed_environments,r.approval,
-		r.created_at,r.updated_at,r.expires_at,r.version,h.batch,h.target,h.items,h.state,h.error_class,h.operation_id
+		r.created_at,r.updated_at,r.expires_at,r.version,r.canary_size,h.batch,h.target,h.items,h.state,h.error_class,h.operation_id
 		FROM config_rollouts r JOIN config_rollout_hosts h ON h.rollout_id=r.id
 		WHERE r.workspace_id=? AND r.id=? ORDER BY h.position`), workspaceID, string(id))
 	if err != nil {
@@ -101,7 +101,7 @@ func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resour
 		var environments, approval, created, updated, expires, target, items string
 		if err := rows.Scan(&read.AssignmentID, &read.PlanID, &read.State, &read.Reason, &read.BatchSize, &read.FailureThreshold,
 			&read.ReleasedBatch, &read.Failures, &read.TotalFailures, &read.Actor.UserID, &read.Actor.APITokenID, &environments, &approval,
-			&created, &updated, &expires, &read.Version, &host.Batch, &target, &items, &host.State, &host.ErrorClass, &host.OperationID); err != nil {
+			&created, &updated, &expires, &read.Version, &read.CanarySize, &host.Batch, &target, &items, &host.State, &host.ErrorClass, &host.OperationID); err != nil {
 			return nil, fmt.Errorf("read config rollout: %w", err)
 		}
 		if rollout == nil {

@@ -31,6 +31,11 @@ func TestAssignmentsRollout(t *testing.T) {
 	}{
 		{name: "starts in batches", state: "running", args: []string{"assignments", "apply", applyPlanID, "--yes", "--batch-size", "1"},
 			posts: []string{applyRoute + ` "rollout":{"batchSize":1}`}, want: []string{"Rollout " + rolloutID + " requested", "rollout show"}},
+		{name: "starts with a canary", state: "running",
+			args:  []string{"assignments", "apply", applyPlanID, "--yes", "--batch-size", "1", "--canary-size", "1"},
+			posts: []string{applyRoute + ` "rollout":{"batchSize":1,"canarySize":1}`}},
+		{name: "canary without batches", args: []string{"assignments", "apply", applyPlanID, "--canary-size", "1"}, code: 2},
+		{name: "empty canary", args: []string{"assignments", "apply", applyPlanID, "--batch-size", "1", "--canary-size", "0"}, code: 2},
 		{name: "held for approval", state: "pending_approval", args: []string{"assignments", "apply", applyPlanID, "--yes", "--batch-size", "1"},
 			code: 10, posts: []string{applyRoute}, want: []string{"rollout approve " + rolloutID}},
 		{name: "threshold without batches", args: []string{"assignments", "apply", applyPlanID, "--failure-threshold", "2"}, code: 2},

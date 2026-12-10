@@ -65,11 +65,14 @@ const (
 	RolloutHostFailed    ConfigRolloutHostState = "failed"
 )
 
-// ConfigRolloutSettings are the two settings of a rollout request, both counts
-// of Hosts. A zero FailureThreshold means 1.
+// ConfigRolloutSettings are the settings of a rollout request, all counts of
+// Hosts. A zero FailureThreshold means 1, a zero CanarySize no canary.
 type ConfigRolloutSettings struct {
 	BatchSize        int `json:"batchSize"`
 	FailureThreshold int `json:"failureThreshold,omitempty"`
+	// CanarySize makes the first batch a canary of this many Hosts, which must
+	// all succeed (ADR-086 §2).
+	CanarySize int `json:"canarySize,omitempty"`
 }
 
 // ConfigRolloutItem is one item a rollout applies to a Host, with the
@@ -104,6 +107,8 @@ type ConfigRollout struct {
 	Reason           string `json:"reason,omitempty"`
 	BatchSize        int    `json:"batchSize"`
 	FailureThreshold int    `json:"failureThreshold"`
+	// CanarySize is the size of batch 1 when it is a canary, else 0.
+	CanarySize int `json:"canarySize,omitempty"`
 	// ReleasedBatch is the number of the last batch released, 0 before the first.
 	ReleasedBatch int `json:"releasedBatch"`
 	// Failures counts failed Hosts since creation or the last resume;
@@ -147,6 +152,8 @@ func NewConfigRollout(assignment *ConfigAssignment, plan *ConfigPlan, changes ma
 		return nil, fmt.Errorf("%w: batchSize is 1 to %d, the number of Hosts to change", domain.ErrInvalidInput, len(changes))
 	case settings.FailureThreshold < 1 || settings.FailureThreshold > len(changes):
 		return nil, fmt.Errorf("%w: failureThreshold is 1 to %d, the number of Hosts to change", domain.ErrInvalidInput, len(changes))
+	case settings.CanarySize < 0 || settings.CanarySize >= len(changes):
+		return nil, fmt.Errorf("%w: canarySize is at least 1 and less than %d, the number of Hosts to change", domain.ErrInvalidInput, len(changes))
 	}
 	hosts := make([]ConfigRolloutHost, 0, len(changes))
 	for _, planned := range plan.Hosts {
@@ -154,7 +161,7 @@ func NewConfigRollout(assignment *ConfigAssignment, plan *ConfigPlan, changes ma
 		if len(items) == 0 {
 			continue
 		}
-		hosts = append(hosts, ConfigRolloutHost{Batch: len(hosts)/settings.BatchSize + 1, Target: planned.Target,
+		hosts = append(hosts, ConfigRolloutHost{Batch: rolloutBatch(len(hosts), settings.CanarySize, settings.BatchSize), Target: planned.Target,
 			Items: slices.Clone(items), State: RolloutHostPending})
 	}
 	if len(hosts) != len(changes) {
@@ -166,9 +173,21 @@ func NewConfigRollout(assignment *ConfigAssignment, plan *ConfigPlan, changes ma
 	}
 	now = now.UTC()
 	return &ConfigRollout{ID: id, WorkspaceID: plan.WorkspaceID, AssignmentID: plan.AssignmentID, PlanID: plan.ID,
-		State: RolloutRunning, BatchSize: settings.BatchSize, FailureThreshold: settings.FailureThreshold,
+		State: RolloutRunning, BatchSize: settings.BatchSize, FailureThreshold: settings.FailureThreshold, CanarySize: settings.CanarySize,
 		Actor: actor, ConfirmedEnvironments: slices.Clone(confirmedEnvironments),
 		CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ConfigRolloutLifetime), Version: 1, Hosts: hosts}, nil
+}
+
+// rolloutBatch is the batch of the Host at position i in plan order: the canary,
+// if any, is batch 1, and the rest are cut by batchSize.
+func rolloutBatch(i, canarySize, batchSize int) int {
+	switch {
+	case canarySize == 0:
+		return i/batchSize + 1
+	case i < canarySize:
+		return 1
+	}
+	return (i-canarySize)/batchSize + 2
 }
 
 // RequireApproval holds a new rollout until someone else decides, at the latest
@@ -194,7 +213,8 @@ func (r *ConfigRollout) Validate() error {
 	default:
 		return invalid("has an unknown state")
 	}
-	if r.BatchSize < 1 || r.BatchSize > len(r.Hosts) || r.FailureThreshold < 1 || r.FailureThreshold > len(r.Hosts) {
+	if r.BatchSize < 1 || r.BatchSize > len(r.Hosts) || r.FailureThreshold < 1 || r.FailureThreshold > len(r.Hosts) ||
+		r.CanarySize < 0 || r.CanarySize >= len(r.Hosts) {
 		return invalid("settings are out of bounds")
 	}
 	if r.ReleasedBatch < 0 || r.ReleasedBatch > r.Hosts[len(r.Hosts)-1].Batch || r.Failures < 0 || r.TotalFailures < r.Failures {
@@ -202,8 +222,8 @@ func (r *ConfigRollout) Validate() error {
 	}
 	seen := make(map[ID]bool, len(r.Hosts))
 	for i, host := range r.Hosts {
-		if host.Batch != i/r.BatchSize+1 {
-			return invalid("batches do not follow the batch size")
+		if host.Batch != rolloutBatch(i, r.CanarySize, r.BatchSize) {
+			return invalid("batches do not follow the settings")
 		}
 		if host.Target.HostID.Validate() != nil || seen[host.Target.HostID] || len(host.Items) == 0 {
 			return invalid("has an invalid Host")
@@ -221,6 +241,18 @@ func (r *ConfigRollout) Validate() error {
 // Unreported reports whether a released Host has no result yet.
 func (r *ConfigRollout) Unreported() bool {
 	return slices.ContainsFunc(r.Hosts, func(h ConfigRolloutHost) bool { return h.State == RolloutHostReleased })
+}
+
+// CanaryFailures counts the failed Hosts of the canary, 0 without one. It is
+// read from the Hosts, so no resume resets it.
+func (r *ConfigRollout) CanaryFailures() int {
+	failed := 0
+	for _, host := range r.Hosts[:r.CanarySize] {
+		if host.State == RolloutHostFailed {
+			failed++
+		}
+	}
+	return failed
 }
 
 // Fail marks a Host failed and counts it (ADR-085 §3).

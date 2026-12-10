@@ -82,6 +82,8 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 		switch {
 		case assignment.ResourceVersion != plan.AssignmentVersion:
 			to(resource.RolloutAborted, "the assignment changed since the plan")
+		case rollout.CanaryFailures() > 0:
+			to(resource.RolloutAborted, canaryReason(rollout))
 		case rollout.ReleasedBatch == last && finished:
 			to(resource.RolloutCompleted, "")
 		case !now.Before(rollout.ExpiresAt):
@@ -103,6 +105,9 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 			switch {
 			case reason != "":
 				to(resource.RolloutPaused, reason)
+			case rollout.CanaryFailures() > 0:
+				// A canary Host was refused at release.
+				to(resource.RolloutAborted, canaryReason(rollout))
 			case rollout.Failures >= rollout.FailureThreshold && rollout.ReleasedBatch < last:
 				// Hosts refused at release reached the threshold.
 				to(resource.RolloutPaused, thresholdReason(rollout))
@@ -122,6 +127,10 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 		return nil, false, err
 	}
 	return rollout, true, nil
+}
+
+func canaryReason(rollout *resource.ConfigRollout) string {
+	return fmt.Sprintf("%d canary Host(s) failed; plan again", rollout.CanaryFailures())
 }
 
 func thresholdReason(rollout *resource.ConfigRollout) string {
@@ -183,7 +192,8 @@ func (s *ManagedResourceService) recordRolloutResults(ctx context.Context, rollo
 
 // releaseBatch builds the Operations of the next batch and marks its Hosts. A
 // reason instead says why the rollout must pause; rollout is then unchanged. A
-// Host that is no longer as planned is sent nothing and counts as failed.
+// Host that is no longer as planned is sent nothing and counts as failed. If it
+// is a canary Host, nothing is sent to any Host and no batch is released.
 func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
 	plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, string, error) {
 	principal, reason, err := s.storedPrincipal(ctx, rollout.Actor.UserID, rollout.Actor.APITokenID, rollout.WorkspaceID, now)
@@ -265,6 +275,12 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 		for _, item := range host.Items {
 			changes[id] = append(changes[id], plannedChange{itemID: item.ID, fingerprint: item.Fingerprint})
 		}
+	}
+	if batch == 1 && rollout.CanarySize > 0 && len(refused) > 0 {
+		for i, class := range refused {
+			rollout.Fail(i, class)
+		}
+		return nil, "", nil
 	}
 	var operations []*resource.Operation
 	if len(targets) > 0 {

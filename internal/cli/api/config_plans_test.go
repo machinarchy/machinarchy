@@ -72,7 +72,7 @@ func TestConfigApplyMatchesTheServer(t *testing.T) {
 func TestConfigRolloutMatchesTheServer(t *testing.T) {
 	at := time.Date(2026, 12, 10, 1, 2, 3, 0, time.UTC)
 	served := service.ConfigRolloutView{ID: "r", AssignmentID: "a", PlanID: "p", State: resource.RolloutPaused, Reason: "why",
-		BatchSize: 2, FailureThreshold: 1, ReleasedBatch: 1, Failures: 1, TotalFailures: 2, Actor: resource.ActorRef{UserID: 1, APITokenID: 2},
+		BatchSize: 2, FailureThreshold: 1, CanarySize: 1, ReleasedBatch: 1, Failures: 1, TotalFailures: 2, Actor: resource.ActorRef{UserID: 1, APITokenID: 2},
 		Approval:  &resource.OperationApproval{ExpiresAt: at, Decision: resource.ApprovalApproved, DecidedByUserID: 3, DecidedAt: &at},
 		CreatedAt: at, UpdatedAt: at, ExpiresAt: at,
 		Batches: []resource.ConfigRolloutBatch{{Number: 1, State: resource.RolloutBatchFinished, Hosts: 2, Succeeded: 1, Failed: 1}},

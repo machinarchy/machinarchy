@@ -1203,6 +1203,11 @@ definitions:
     properties:
       batchSize:
         type: integer
+      canarySize:
+        description: |-
+          CanarySize makes the first batch a canary of this many Hosts, which must
+          all succeed (ADR-086 §2).
+        type: integer
       failureThreshold:
         type: integer
     type: object
@@ -2494,6 +2499,9 @@ definitions:
         items:
           $ref: '#/definitions/resource.ConfigRolloutBatch'
         type: array
+      canarySize:
+        description: CanarySize is the size of batch 1 when it is a canary.
+        type: integer
       createdAt:
         type: string
       expiresAt:
@@ -4141,11 +4149,14 @@ paths:
         Refused with 409 when the plan is not complete, anything it showed changed,
         it found nothing to change or an apply of the assignment is unfinished. The
         approval policy applies and may hold the Operations. With rollout (batchSize,
-        required; failureThreshold, default 1; both counts of Hosts) nothing is sent
-        by this request: the Control Manager releases one batch at a time and pauses
-        when failures reach the threshold. The answer then has rolloutId and no Hosts;
-        follow it at /config-rollouts/{id}. Where approval is required the whole rollout
-        waits for it. Refused with 400 for an assignment in enforce mode.'
+        required; failureThreshold, default 1; canarySize, optional; all counts of
+        Hosts) nothing is sent by this request: the Control Manager releases one batch
+        at a time and pauses when failures reach the threshold. With canarySize (1
+        to one less than the Hosts to change) the first batch has that size, and the
+        rollout is aborted if any of its Hosts fails. The answer then has rolloutId
+        and no Hosts; follow it at /config-rollouts/{id}. Where approval is required
+        the whole rollout waits for it. Refused with 400 for an assignment in enforce
+        mode.'
       parameters:
       - description: Plan ID
         in: path

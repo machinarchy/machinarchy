@@ -7,10 +7,11 @@ import (
 )
 
 // ConfigRolloutSettings are counts of hosts; a zero FailureThreshold is the
-// server's default of 1.
+// server's default of 1, a zero CanarySize no canary.
 type ConfigRolloutSettings struct {
 	BatchSize        int `json:"batchSize"`
 	FailureThreshold int `json:"failureThreshold,omitempty"`
+	CanarySize       int `json:"canarySize,omitempty"`
 }
 
 // ConfigRollout is an apply released in batches (ADR-085).
@@ -22,6 +23,7 @@ type ConfigRollout struct {
 	Reason           string               `json:"reason,omitempty" yaml:"reason,omitempty"`
 	BatchSize        int                  `json:"batchSize" yaml:"batchSize"`
 	FailureThreshold int                  `json:"failureThreshold" yaml:"failureThreshold"`
+	CanarySize       int                  `json:"canarySize,omitempty" yaml:"canarySize,omitempty"`
 	ReleasedBatch    int                  `json:"releasedBatch" yaml:"releasedBatch"`
 	Failures         int                  `json:"failures" yaml:"failures"`
 	TotalFailures    int                  `json:"totalFailures" yaml:"totalFailures"`

@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Rollouts can start with a canary batch (Phase 74.3)
+
+- **Added:** `rollout.canarySize` on `POST /config-plans/{id}/apply` and `assignments apply --canary-size` (ADR-086 §2): the first batch has that size, from 1 to one less than the Hosts to change. `GET /config-rollouts/{id}` and `assignments rollout show` show it.
+- **Behavior:** one failed canary Host aborts the rollout, whatever the failure threshold, also while paused. A canary Host refused at release means nothing is sent to any Host. Rollouts without a canary are unchanged.
+- **Schema:** migration 000032 adds `config_rollouts.canary_size`, default 0.
+- **Not implemented:** health gates (74.4).
+- **Checks (GOWORK=off):** `make fmt`, `make api-docs`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make vuln`, `make smoke`, and on PostgreSQL 15 `make test-postgres` plus the rollout and apply service tests pass. No real Hosts; `make test-ha` not run.
+
 ## 2026-12-10 — ADR-086 accepted (Phase 74.2)
 
 - **Changed (docs only):** the owner accepted ADR-086 (canary batches and health gates). The Proposed status added to the ADR index for it is removed again.

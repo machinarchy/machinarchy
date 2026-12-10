@@ -28,7 +28,9 @@ type ConfigRolloutView struct {
 	Reason           string `json:"reason,omitempty"`
 	BatchSize        int    `json:"batchSize"`
 	FailureThreshold int    `json:"failureThreshold"`
-	ReleasedBatch    int    `json:"releasedBatch"`
+	// CanarySize is the size of batch 1 when it is a canary.
+	CanarySize    int `json:"canarySize,omitempty"`
+	ReleasedBatch int `json:"releasedBatch"`
 	// Failures counts since creation or the last resume.
 	Failures      int `json:"failures"`
 	TotalFailures int `json:"totalFailures"`
@@ -54,7 +56,7 @@ type ConfigRolloutHostView struct {
 
 func configRolloutView(r *resource.ConfigRollout) *ConfigRolloutView {
 	view := &ConfigRolloutView{ID: r.ID, AssignmentID: r.AssignmentID, PlanID: r.PlanID, State: r.State, Reason: r.Reason,
-		BatchSize: r.BatchSize, FailureThreshold: r.FailureThreshold, ReleasedBatch: r.ReleasedBatch, Failures: r.Failures,
+		BatchSize: r.BatchSize, FailureThreshold: r.FailureThreshold, CanarySize: r.CanarySize, ReleasedBatch: r.ReleasedBatch, Failures: r.Failures,
 		TotalFailures: r.TotalFailures, Actor: r.Actor, Approval: r.Approval, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		ExpiresAt: r.ExpiresAt, Batches: r.Batches(), Hosts: make([]ConfigRolloutHostView, len(r.Hosts))}
 	for i, host := range r.Hosts {
