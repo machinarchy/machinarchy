@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — Workflow ADR proposed (Phase 76.1)
+
+- **Docs:** ADR-088 proposes multi-step workflows (vision G4): versioned stages of `run`, `capability`, `apply`, `health_check` and `approval` steps, run over Hosts in batches through ordinary Operations; plans and approval fixed when a run is created; `hostMatches` conditions, per-step timeouts, `stop` or declared `compensate`. It scopes out a Host maintenance state, expressions and step outputs. Indexed in `docs/adr/README.md`.
+- **Status:** proposed only; awaits owner acceptance (76.2). Nothing implemented.
+- **Checks:** `go test ./docs/...` pass. No code changed, so no other checks run.
+
 ## 2026-12-10 — Data race in a dispatch test fixed
 
 - **Fixed (test only):** the parallel subtests of `TestConfigSecretsOnAgentHosts` shared the parent's `err`, which could fail a run with the race detector.
