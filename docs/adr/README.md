@@ -2,6 +2,7 @@
 
 All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, `docs/architecture/decisions`) were merged here. The Status column is the current one and uses these words only; the status line inside an ADR records how it was accepted.
 
+- **Proposed:** waits for the owner; nothing may be built on it yet.
 - **Accepted:** the decision stands; how far the code follows it is not stated here, or the note says so.
 - **Implemented:** the code does what was decided.
 - **Partially implemented:** the note says what is missing.
@@ -96,3 +97,4 @@ All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, 
 | [ADR-084: Items may require other items; a failed dependency skips its dependents](ADR-084-item-dependencies.md) | Accepted | `requires` between items of one revision, topological order, cycle refusal on write, `skipped` results with `blockedBy`; amends ADR-077 and the provider contract (roadmap 56.1, 56.2). |
 | [ADR-085: A config apply may be rolled out in batches that pause on failures](ADR-085-rollouts.md) | Accepted | Batch size and failure threshold per apply; batches fixed at creation; pause, resume, abort; one approval per rollout with a 24h lifetime; not for `enforce` assignments; accepted 2026-12-10, not implemented yet (roadmap 73.1, 73.2). |
 | [ADR-086: A rollout may start with a canary batch and check health between batches](ADR-086-canary-health-gates.md) | Accepted | Optional canary size that must fully succeed; optional gate that observes every item after a delay and pauses on anything but compliant; no shell or probe; accepted 2026-12-10, not implemented yet (roadmap 74.1, 74.2). |
+| [ADR-087: A rollout with a canary needs a second approval for the other Hosts](ADR-087-canary-stage-approval.md) | Proposed | A rollout that needs approval and has a canary asks again after the canary and its gate; no new setting; proposed 2026-12-10, not implemented (roadmap 75.1). |

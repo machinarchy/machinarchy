@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-087 proposed: second approval after a canary (Phase 75.1)
+
+- **Added (docs only):** `docs/adr/ADR-087-canary-stage-approval.md`, status Proposed: a rollout that needs approval and has a canary asks for a second approval before the other Hosts. The ADR index gains the Proposed status again.
+- **Not implemented:** one approval still covers a whole rollout.
+- **Checks:** `GOWORK=off go test ./docs/...` and `make fmt` pass.
+
 ## 2026-12-10 — Health gates between rollout batches (Phase 74.4)
 
 - **Added:** `rollout.healthGate.delaySeconds` (0–3600, default 60) on `POST /config-plans/{id}/apply`, and `assignments apply --health-gate [--health-gate-delay]` (ADR-086 §3–§6). `GET /config-rollouts/{id}` and `assignments rollout show` show each batch's gate and the Hosts that failed it.
