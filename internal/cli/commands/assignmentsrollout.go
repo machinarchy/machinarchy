@@ -173,8 +173,12 @@ func showRollout(out io.Writer, r *api.ConfigRollout) {
 		r.ReleasedBatch, len(r.Batches), r.TotalFailures, r.Failures))
 	writeLine(out, "")
 	for _, batch := range r.Batches {
-		writeLine(out, fmt.Sprintf("Batch %d  %s  %d host(s), %d succeeded, %d failed",
-			batch.Number, sanitize.Line(batch.State), batch.Hosts, batch.Succeeded, batch.Failed))
+		line := fmt.Sprintf("Batch %d  %s  %d host(s), %d succeeded, %d failed",
+			batch.Number, sanitize.Line(batch.State), batch.Hosts, batch.Succeeded, batch.Failed)
+		if batch.Number == 1 && r.CanarySize > 0 {
+			line += "  (canary)"
+		}
+		writeLine(out, line)
 		var failed []string
 		for _, host := range r.Hosts {
 			if host.Batch == batch.Number && host.State == rolloutHostFailed {
@@ -184,5 +188,24 @@ func showRollout(out io.Writer, r *api.ConfigRollout) {
 		if len(failed) > 0 {
 			writeLine(out, "  failed: "+strings.Join(failed, ", "))
 		}
+		if batch.Gate != nil {
+			showRolloutGate(out, r, batch.Gate)
+		}
+	}
+}
+
+// showRolloutGate prints the health gate after a batch.
+func showRolloutGate(out io.Writer, r *api.ConfigRollout, gate *api.RolloutGate) {
+	writeLine(out, "  health gate: "+sanitize.Line(gate.State))
+	names := map[string]string{}
+	for _, host := range r.Hosts {
+		names[host.HostID] = host.Name
+	}
+	var failed []string
+	for _, host := range gate.FailedHosts {
+		failed = append(failed, sanitize.Line(names[host.HostID])+" ("+sanitize.Line(host.ErrorClass)+")")
+	}
+	if len(failed) > 0 {
+		writeLine(out, "  gate failed on: "+strings.Join(failed, ", "))
 	}
 }

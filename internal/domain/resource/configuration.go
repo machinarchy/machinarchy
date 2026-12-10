@@ -179,6 +179,9 @@ type ConfigurationRepository interface {
 	// ListConfigApplyOperations returns the Operations of the latest apply of a
 	// plan, none when it was never applied.
 	ListConfigApplyOperations(ctx context.Context, workspaceID int, planID ID) ([]ID, error)
+	// GetConfigPlanByGateOperation finds the plan of the running rollout whose
+	// health gate is checking with the Operation.
+	GetConfigPlanByGateOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
 	// GetConfigPlanByApplyOperation finds the plan an Operation applies.
 	GetConfigPlanByApplyOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
 }

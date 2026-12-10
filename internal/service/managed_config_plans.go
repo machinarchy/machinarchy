@@ -248,6 +248,26 @@ func (s *ManagedResourceService) planConflicts(ctx context.Context, planned *res
 	}
 }
 
+// observeItems are the items to observe on a Host: all of the revision but
+// those in conflict. signature is equal for equal sets of items.
+func observeItems(parsed *resource.ParsedConfiguration, conflicts []resource.ConfigPlanConflict) (items []configv1.TaskItem, signature string) {
+	included := map[string]bool{}
+	for _, item := range parsed.Document.Items {
+		if !slices.ContainsFunc(conflicts, func(c resource.ConfigPlanConflict) bool { return c.ItemID == item.ID }) {
+			included[item.ID] = true
+		}
+	}
+	var names []string
+	for _, item := range parsed.Document.Items {
+		if included[item.ID] {
+			items = append(items, configv1.TaskItem{ID: item.ID, Type: item.Type, Spec: item.Spec, Requires: resource.RequiresAmong(item.Requires, included)})
+			names = append(names, item.ID)
+		}
+	}
+	// An item ID holds no slash.
+	return items, strings.Join(names, "/")
+}
+
 // newConfigPlan builds the plan and one config.observe Operation for each
 // distinct set of items to observe, so a Host never receives an item in
 // conflict. All share the plan's fingerprint key, which is stored only in
@@ -278,26 +298,11 @@ func (s *ManagedResourceService) newConfigPlan(actor resource.ActorRef, assignme
 	byItems := map[string]*group{}
 	for _, target := range targets {
 		host := resource.ConfigPlanHost{Target: target, Conflicts: conflicts[target.HostID]}
-		var items []configv1.TaskItem
-		var names []string
-		included := map[string]bool{}
-		for _, item := range parsed.Document.Items {
-			if !slices.ContainsFunc(host.Conflicts, func(c resource.ConfigPlanConflict) bool { return c.ItemID == item.ID }) {
-				included[item.ID] = true
-			}
-		}
-		for _, item := range parsed.Document.Items {
-			if included[item.ID] {
-				items = append(items, configv1.TaskItem{ID: item.ID, Type: item.Type, Spec: item.Spec, Requires: resource.RequiresAmong(item.Requires, included)})
-				names = append(names, item.ID)
-			}
-		}
+		items, signature := observeItems(parsed, host.Conflicts)
 		plan.Hosts = append(plan.Hosts, host)
 		if len(items) == 0 {
 			continue
 		}
-		// An item ID holds no slash.
-		signature := strings.Join(names, "/")
 		g := byItems[signature]
 		if g == nil {
 			g = &group{items: items}

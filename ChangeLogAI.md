@@ -1,5 +1,33 @@
 # ChangeLogAI
 
+## 2026-12-10 — Health gates between rollout batches (Phase 74.4)
+
+- **Added:** `rollout.healthGate.delaySeconds` (0–3600, default 60) on `POST /config-plans/{id}/apply`, and `assignments apply --health-gate [--health-gate-delay]` (ADR-086 §3–§6). `GET /config-rollouts/{id}` and `assignments rollout show` show each batch's gate and the Hosts that failed it.
+- **Behavior:** after every batch but the last, `config.observe` checks every item on the Hosts that succeeded; the next batch is released only when all are compliant. Anything else, including no result in 20 minutes, pauses the rollout. Resume runs the gate again. Rollouts without a gate are unchanged.
+- **Security:** the checks made before a release also run before a gate sends anything. Secrets of a gate's Operations resolve through the rollout's plan, only while that gate is checking and the rollout is running. Resume also confirms protected environments of the Hosts still to be checked. New audit events `config_assignment.rollout_gate_started`, `_gate_passed`, `_gate_failed`.
+- **Schema:** migration 000033 adds `config_rollouts.health_gate_delay` (-1 = no gate) and `gates`.
+- **Checks (GOWORK=off):** `make fmt`, `make api-docs`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make vuln`, `make smoke`, and on PostgreSQL 15 `make test-postgres` plus the rollout and apply service tests pass. No real Hosts; `make test-ha` not run.
+
+## 2026-12-10 — Rollouts can start with a canary batch (Phase 74.3)
+
+- **Added:** `rollout.canarySize` on `POST /config-plans/{id}/apply` and `assignments apply --canary-size` (ADR-086 §2): the first batch has that size, from 1 to one less than the Hosts to change. `GET /config-rollouts/{id}` and `assignments rollout show` show it.
+- **Behavior:** one failed canary Host aborts the rollout, whatever the failure threshold, also while paused. A canary Host refused at release means nothing is sent to any Host. Rollouts without a canary are unchanged.
+- **Schema:** migration 000032 adds `config_rollouts.canary_size`, default 0.
+- **Not implemented:** health gates (74.4).
+- **Checks (GOWORK=off):** `make fmt`, `make api-docs`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make vuln`, `make smoke`, and on PostgreSQL 15 `make test-postgres` plus the rollout and apply service tests pass. No real Hosts; `make test-ha` not run.
+
+## 2026-12-10 — ADR-086 accepted (Phase 74.2)
+
+- **Changed (docs only):** the owner accepted ADR-086 (canary batches and health gates). The Proposed status added to the ADR index for it is removed again.
+- **Not implemented:** canary and health-gate code starts with 74.3.
+- **Checks (GOWORK=off):** `go test ./docs/...` passes.
+
+## 2026-12-10 — ADR-086 proposed: canary batches and health gates (Phase 74.1)
+
+- **Added (docs only):** `docs/adr/ADR-086-canary-health-gates.md`, status Proposed: a rollout may start with a canary batch that must fully succeed, and may observe each batch's items after a delay before releasing the next. The ADR index gains the Proposed status again.
+- **Not implemented:** nothing in the code changes until the owner accepts the ADR (74.2).
+- **Checks (GOWORK=off):** `go test ./docs/...` passes.
+
 ## 2026-12-10 — Start, watch, resume and abort a rollout (Phase 73.5)
 
 - **Added (API):** `POST /config-plans/{id}/apply` takes `rollout` (`batchSize`, `failureThreshold`); `GET /config-rollouts/{id}` returns state, reason and per-batch and per-Host results; `POST .../pause`, `/resume`, `/abort`, `/approve`, `/reject`. CLI: `assignments apply --batch-size --failure-threshold` and `assignments rollout show|pause|resume|abort|approve|reject`.

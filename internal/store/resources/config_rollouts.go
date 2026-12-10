@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -38,6 +39,10 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 	if err != nil {
 		return err
 	}
+	gateDelay := -1
+	if rollout.HealthGate != nil {
+		gateDelay = *rollout.HealthGate.DelaySeconds
+	}
 	return s.inTx(ctx, "config rollout creation", func(tx *sql.Tx) error {
 		// Holds the assignment's row until commit, as an apply does.
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
@@ -53,11 +58,11 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_rollouts(id,workspace_id,assignment_id,plan_id,state,reason,
 			batch_size,failure_threshold,released_batch,failures,total_failures,actor_user_id,actor_token_id,
-			confirmed_environments,approval,created_at,updated_at,expires_at,version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
+			confirmed_environments,approval,created_at,updated_at,expires_at,version,canary_size,health_gate_delay,gates) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
 			string(rollout.ID), rollout.WorkspaceID, string(rollout.AssignmentID), string(rollout.PlanID), string(rollout.State), rollout.Reason,
 			rollout.BatchSize, rollout.FailureThreshold, rollout.ReleasedBatch, rollout.Failures, rollout.TotalFailures,
 			rollout.Actor.UserID, rollout.Actor.APITokenID, environments, approval, sqldialect.Time(rollout.CreatedAt),
-			sqldialect.Time(rollout.UpdatedAt), sqldialect.Time(rollout.ExpiresAt), rollout.Version); err != nil {
+			sqldialect.Time(rollout.UpdatedAt), sqldialect.Time(rollout.ExpiresAt), rollout.Version, rollout.CanarySize, gateDelay, "[]"); err != nil {
 			return fmt.Errorf("insert config rollout: %w", err)
 		}
 		for position, host := range rollout.Hosts {
@@ -75,10 +80,14 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 				return fmt.Errorf("insert config rollout Host: %w", err)
 			}
 		}
-		return s.audit(ctx, tx, rollout.WorkspaceID, domain.AuditConfigAssignmentRolloutCreated, domain.AuditTargetAssignment, string(rollout.AssignmentID), map[string]string{
+		details := map[string]string{
 			"rollout_id": string(rollout.ID), "plan_id": string(plan.ID), "revision": strconv.FormatUint(plan.Revision, 10),
 			"hosts": strconv.Itoa(len(rollout.Hosts)), "batch_size": strconv.Itoa(rollout.BatchSize),
-			"failure_threshold": strconv.Itoa(rollout.FailureThreshold), "state": string(rollout.State)})
+			"failure_threshold": strconv.Itoa(rollout.FailureThreshold), "canary_size": strconv.Itoa(rollout.CanarySize), "state": string(rollout.State)}
+		if gateDelay >= 0 {
+			details["health_gate_delay_seconds"] = strconv.Itoa(gateDelay)
+		}
+		return s.audit(ctx, tx, rollout.WorkspaceID, domain.AuditConfigAssignmentRolloutCreated, domain.AuditTargetAssignment, string(rollout.AssignmentID), details)
 	})
 }
 
@@ -87,7 +96,7 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigRollout, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.assignment_id,r.plan_id,r.state,r.reason,r.batch_size,r.failure_threshold,
 		r.released_batch,r.failures,r.total_failures,r.actor_user_id,r.actor_token_id,r.confirmed_environments,r.approval,
-		r.created_at,r.updated_at,r.expires_at,r.version,h.batch,h.target,h.items,h.state,h.error_class,h.operation_id
+		r.created_at,r.updated_at,r.expires_at,r.version,r.canary_size,r.health_gate_delay,r.gates,h.batch,h.target,h.items,h.state,h.error_class,h.operation_id
 		FROM config_rollouts r JOIN config_rollout_hosts h ON h.rollout_id=r.id
 		WHERE r.workspace_id=? AND r.id=? ORDER BY h.position`), workspaceID, string(id))
 	if err != nil {
@@ -98,10 +107,11 @@ func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resour
 	for rows.Next() {
 		read := resource.ConfigRollout{ID: id, WorkspaceID: workspaceID}
 		var host resource.ConfigRolloutHost
-		var environments, approval, created, updated, expires, target, items string
+		var environments, approval, created, updated, expires, gates, target, items string
+		var gateDelay int
 		if err := rows.Scan(&read.AssignmentID, &read.PlanID, &read.State, &read.Reason, &read.BatchSize, &read.FailureThreshold,
 			&read.ReleasedBatch, &read.Failures, &read.TotalFailures, &read.Actor.UserID, &read.Actor.APITokenID, &environments, &approval,
-			&created, &updated, &expires, &read.Version, &host.Batch, &target, &items, &host.State, &host.ErrorClass, &host.OperationID); err != nil {
+			&created, &updated, &expires, &read.Version, &read.CanarySize, &gateDelay, &gates, &host.Batch, &target, &items, &host.State, &host.ErrorClass, &host.OperationID); err != nil {
 			return nil, fmt.Errorf("read config rollout: %w", err)
 		}
 		if rollout == nil {
@@ -110,6 +120,15 @@ func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resour
 			}
 			if err := decodeJSON(approval, &read.Approval); err != nil {
 				return nil, err
+			}
+			if err := decodeJSON(gates, &read.Gates); err != nil {
+				return nil, err
+			}
+			if len(read.Gates) == 0 {
+				read.Gates = nil
+			}
+			if gateDelay >= 0 {
+				read.HealthGate = &resource.ConfigRolloutHealthGate{DelaySeconds: &gateDelay}
 			}
 			if read.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
 				return nil, err
@@ -184,25 +203,48 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 	if err != nil {
 		return err
 	}
+	gates, err := encodeJSON(rollout.Gates)
+	if err != nil {
+		return err
+	}
 	err = s.inTx(ctx, "config rollout step", func(tx *sql.Tx) error {
 		var state resource.ConfigRolloutState
 		var released int
-		err := tx.QueryRowContext(ctx, s.bind(`SELECT state,released_batch FROM config_rollouts WHERE workspace_id=? AND id=? AND version=?`),
-			rollout.WorkspaceID, string(rollout.ID), rollout.Version).Scan(&state, &released)
+		var storedGates string
+		err := tx.QueryRowContext(ctx, s.bind(`SELECT state,released_batch,gates FROM config_rollouts WHERE workspace_id=? AND id=? AND version=?`),
+			rollout.WorkspaceID, string(rollout.ID), rollout.Version).Scan(&state, &released, &storedGates)
 		if errors.Is(err, sql.ErrNoRows) {
 			return resource.ErrConflict
 		}
 		if err != nil {
 			return fmt.Errorf("read config rollout: %w", err)
 		}
+		before := resource.ConfigRollout{}
+		if err := decodeJSON(storedGates, &before.Gates); err != nil {
+			return err
+		}
 		release := rollout.ReleasedBatch != released
+		// The gate after the last released batch, and what it was.
+		gate := rollout.Gate(rollout.ReleasedBatch)
+		var gateWas resource.ConfigRolloutGateState
+		if stored := before.Gate(rollout.ReleasedBatch); stored != nil {
+			gateWas = stored.State
+		}
+		check := !release && gate != nil && gate.State == resource.RolloutGateChecking && gateWas != resource.RolloutGateChecking
 		switch {
 		case release && (rollout.ReleasedBatch != released+1 || state != resource.RolloutRunning):
 			return resource.ErrConflict
-		case !release && len(operations) > 0:
-			return fmt.Errorf("%w: only a released batch has Operations", resource.ErrInvalidResource)
+		case release && rollout.HealthGate != nil && released > 0 &&
+			(before.Gate(released) == nil || before.Gate(released).State != resource.RolloutGatePassed):
+			return resource.ErrConflict
+		case check && state != resource.RolloutRunning:
+			return resource.ErrConflict
+		case check && !slices.EqualFunc(gate.OperationIDs, operations, func(id resource.ID, op *resource.Operation) bool { return id == op.ID }):
+			return fmt.Errorf("%w: a gate names the Operations of its check", resource.ErrInvalidResource)
+		case !release && !check && len(operations) > 0:
+			return fmt.Errorf("%w: only a released batch or a gate check has Operations", resource.ErrInvalidResource)
 		}
-		if release {
+		if release || check {
 			// Holds the assignment's row until commit, as an apply does.
 			result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
 				rollout.WorkspaceID, string(rollout.AssignmentID), assignmentVersion)
@@ -215,10 +257,10 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 		}
 		// The version in the condition lets only one writer through.
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_rollouts SET state=?,reason=?,released_batch=?,failures=?,total_failures=?,
-			actor_user_id=?,actor_token_id=?,confirmed_environments=?,approval=?,updated_at=?,version=version+1
+			actor_user_id=?,actor_token_id=?,confirmed_environments=?,approval=?,gates=?,updated_at=?,version=version+1
 			WHERE workspace_id=? AND id=? AND version=?`),
 			string(rollout.State), rollout.Reason, rollout.ReleasedBatch, rollout.Failures, rollout.TotalFailures,
-			rollout.Actor.UserID, rollout.Actor.APITokenID, environments, approval, sqldialect.Time(rollout.UpdatedAt),
+			rollout.Actor.UserID, rollout.Actor.APITokenID, environments, approval, gates, sqldialect.Time(rollout.UpdatedAt),
 			rollout.WorkspaceID, string(rollout.ID), rollout.Version)
 		if err != nil {
 			return fmt.Errorf("update config rollout: %w", err)
@@ -238,6 +280,9 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 		for i, operation := range operations {
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
 				return err
+			}
+			if !release {
+				continue // a gate's check applies nothing
 			}
 			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_apply_operations(operation_id,plan_id) VALUES(?,?)`),
 				string(operation.ID), string(rollout.PlanID)); err != nil {
@@ -264,6 +309,23 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 				return err
 			}
 		}
+		if gate != nil && gate.State != gateWas {
+			details := map[string]string{"batch": strconv.Itoa(gate.Batch)}
+			action := ""
+			switch gate.State {
+			case resource.RolloutGateChecking:
+				action, details["operations"] = domain.AuditConfigAssignmentRolloutGateStarted, strconv.Itoa(len(operations))
+			case resource.RolloutGatePassed:
+				action = domain.AuditConfigAssignmentRolloutGatePassed
+			case resource.RolloutGateFailed:
+				action, details["failed_hosts"] = domain.AuditConfigAssignmentRolloutGateFailed, strconv.Itoa(len(gate.FailedHosts))
+			}
+			if action != "" {
+				if err := audit(action, details); err != nil {
+					return err
+				}
+			}
+		}
 		if rollout.State == state {
 			return nil
 		}
@@ -279,6 +341,30 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 	}
 	rollout.Version++
 	return nil
+}
+
+// GetConfigPlanByGateOperation finds the plan of the running rollout whose
+// health gate is checking with the Operation.
+func (s *Store) GetConfigPlanByGateOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {
+	var owner string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT owner_id FROM operations WHERE workspace_id=? AND id=? AND owner_kind=?`),
+		workspaceID, string(operationID), resource.RolloutOwnerKind).Scan(&owner)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, resource.ErrConfigPlanNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the owner of a gate Operation: %w", err)
+	}
+	rollout, err := s.GetConfigRollout(ctx, workspaceID, resource.ID(owner))
+	if err != nil {
+		return nil, err
+	}
+	gate := rollout.Gate(rollout.ReleasedBatch)
+	if rollout.State != resource.RolloutRunning || gate == nil || gate.State != resource.RolloutGateChecking ||
+		!slices.Contains(gate.OperationIDs, operationID) {
+		return nil, resource.ErrConfigPlanNotFound
+	}
+	return s.GetConfigPlan(ctx, workspaceID, rollout.PlanID)
 }
 
 // rolloutTransition names the audit event of a change of state.

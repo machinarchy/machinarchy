@@ -2249,7 +2249,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Creates config.apply Operations for the items the plan found drifted, each bound to what was observed: a Host that changed since refuses the item with stale_plan and writes nothing. Needs inventory:read, operations:read and runs:execute, the plan's hash, and confirmEnvironment for protected environments. Refused with 409 when the plan is not complete, anything it showed changed, it found nothing to change or an apply of the assignment is unfinished. The approval policy applies and may hold the Operations. With rollout (batchSize, required; failureThreshold, default 1; both counts of Hosts) nothing is sent by this request: the Control Manager releases one batch at a time and pauses when failures reach the threshold. The answer then has rolloutId and no Hosts; follow it at /config-rollouts/{id}. Where approval is required the whole rollout waits for it. Refused with 400 for an assignment in enforce mode.",
+                "description": "Creates config.apply Operations for the items the plan found drifted, each bound to what was observed: a Host that changed since refuses the item with stale_plan and writes nothing. Needs inventory:read, operations:read and runs:execute, the plan's hash, and confirmEnvironment for protected environments. Refused with 409 when the plan is not complete, anything it showed changed, it found nothing to change or an apply of the assignment is unfinished. The approval policy applies and may hold the Operations. With rollout (batchSize, required; failureThreshold, default 1; canarySize, optional; all counts of Hosts) nothing is sent by this request: the Control Manager releases one batch at a time and pauses when failures reach the threshold. With canarySize (1 to one less than the Hosts to change) the first batch has that size, and the rollout is aborted if any of its Hosts fails. The answer then has rolloutId and no Hosts; follow it at /config-rollouts/{id}. Where approval is required the whole rollout waits for it. Refused with 400 for an assignment in enforce mode.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8862,6 +8862,14 @@
                 "failed": {
                     "type": "integer"
                 },
+                "gate": {
+                    "description": "Gate is the health gate after the batch, once it has started.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigRolloutGate"
+                        }
+                    ]
+                },
                 "hosts": {
                     "type": "integer"
                 },
@@ -8889,14 +8897,85 @@
                 "RolloutBatchFinished"
             ]
         },
+        "resource.ConfigRolloutGate": {
+            "type": "object",
+            "properties": {
+                "batch": {
+                    "type": "integer"
+                },
+                "checkAt": {
+                    "description": "CheckAt is when the Hosts may be checked.",
+                    "type": "string"
+                },
+                "dueAt": {
+                    "description": "DueAt is when a missing result counts as failed; set while checking.",
+                    "type": "string"
+                },
+                "failedHosts": {
+                    "description": "FailedHosts says which Hosts failed the check, and why.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigRolloutGateFailure"
+                    }
+                },
+                "operationIds": {
+                    "description": "OperationIDs are the config.observe Operations of the check.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "waiting",
+                        "checking",
+                        "passed",
+                        "failed"
+                    ]
+                }
+            }
+        },
+        "resource.ConfigRolloutGateFailure": {
+            "type": "object",
+            "properties": {
+                "errorClass": {
+                    "type": "string"
+                },
+                "hostId": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.ConfigRolloutHealthGate": {
+            "type": "object",
+            "properties": {
+                "delaySeconds": {
+                    "description": "DelaySeconds is how long to wait after a batch before checking it, 0 to\n3600. A request that leaves it out means 60.",
+                    "type": "integer"
+                }
+            }
+        },
         "resource.ConfigRolloutSettings": {
             "type": "object",
             "properties": {
                 "batchSize": {
                     "type": "integer"
                 },
+                "canarySize": {
+                    "description": "CanarySize makes the first batch a canary of this many Hosts, which must\nall succeed (ADR-086 §2).",
+                    "type": "integer"
+                },
                 "failureThreshold": {
                     "type": "integer"
+                },
+                "healthGate": {
+                    "description": "HealthGate, if set, checks each batch but the last before the next is\nreleased (ADR-086 §3).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigRolloutHealthGate"
+                        }
+                    ]
                 }
             }
         },
@@ -10678,6 +10757,10 @@
                         "$ref": "#/definitions/resource.ConfigRolloutBatch"
                     }
                 },
+                "canarySize": {
+                    "description": "CanarySize is the size of batch 1 when it is a canary.",
+                    "type": "integer"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -10690,6 +10773,14 @@
                 "failures": {
                     "description": "Failures counts since creation or the last resume.",
                     "type": "integer"
+                },
+                "healthGate": {
+                    "description": "HealthGate is set when each batch but the last is checked; the batches\nshow the state of their gate.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigRolloutHealthGate"
+                        }
+                    ]
                 },
                 "hosts": {
                     "type": "array",

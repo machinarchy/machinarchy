@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -16,6 +17,11 @@ import (
 // startRollout stores a rollout of a fresh plan that changes n Hosts, as the
 // operator. adjust, if set, changes it before it is stored.
 func startRollout(t *testing.T, f *managedFixture, n, batch, threshold int, adjust func(*resource.ConfigRollout)) *resource.ConfigRollout {
+	t.Helper()
+	return startRolloutWith(t, f, n, resource.ConfigRolloutSettings{BatchSize: batch, FailureThreshold: threshold}, adjust)
+}
+
+func startRolloutWith(t *testing.T, f *managedFixture, n int, settings resource.ConfigRolloutSettings, adjust func(*resource.ConfigRollout)) *resource.ConfigRollout {
 	t.Helper()
 	ctx := context.Background()
 	f.service.UseScheduleIdentities(f.stores.Access)
@@ -36,7 +42,7 @@ func startRollout(t *testing.T, f *managedFixture, n, batch, threshold int, adju
 			changes[id] = append(changes[id], resource.ConfigRolloutItem{ID: change.itemID, Fingerprint: change.fingerprint})
 		}
 	}
-	rollout, err := resource.NewConfigRollout(assignment, plan, changes, resource.ConfigRolloutSettings{BatchSize: batch, FailureThreshold: threshold},
+	rollout, err := resource.NewConfigRollout(assignment, plan, changes, settings,
 		resource.ActorRef{UserID: f.operator.UserID}, nil, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -311,5 +317,89 @@ func TestConfigRolloutPausesOnRefusals(t *testing.T) {
 	got, _ := stepRollout(t, f, rollout.ID, time.Now())
 	if got.State != resource.RolloutPaused || got.ReleasedBatch != 1 || len(queuedIDs(t, f)) != 0 {
 		t.Fatalf("rollout = %+v", got)
+	}
+}
+
+// The canary has its own size and the later batches wait for all of it.
+func TestConfigRolloutCanaryGoesFirst(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		settings := resource.ConfigRolloutSettings{BatchSize: 2, FailureThreshold: 4, CanarySize: 1}
+		id := startRolloutWith(t, f, 4, settings, nil).ID
+		now := time.Now()
+		rollout, _ := stepRollout(t, f, id, now)
+		batches := rollout.Batches()
+		if rollout.CanarySize != 1 || len(batches) != 3 || batches[0].Hosts != 1 || batches[1].Hosts != 2 || batches[2].Hosts != 1 ||
+			rollout.ReleasedBatch != 1 || rollout.Hosts[1].State != resource.RolloutHostPending {
+			t.Fatalf("canary released = %+v", rollout)
+		}
+		if again, changed := stepRollout(t, f, id, now); changed || again.ReleasedBatch != 1 {
+			t.Fatalf("step during the canary = %+v", again)
+		}
+		finishBatch(t, f, rollout, resource.TargetSucceeded)
+		rollout, _ = stepRollout(t, f, id, now)
+		if rollout.State != resource.RolloutRunning || rollout.ReleasedBatch != 2 || rollout.Hosts[2].State != resource.RolloutHostReleased {
+			t.Fatalf("after the canary = %+v", rollout)
+		}
+		// Later batches follow the threshold again.
+		finishBatch(t, f, rollout, resource.TargetFailed)
+		rollout, _ = stepRollout(t, f, id, now)
+		if rollout.State != resource.RolloutRunning || rollout.ReleasedBatch != 3 {
+			t.Fatalf("failures after the canary = %+v", rollout)
+		}
+	})
+}
+
+// A failed canary Host ends the rollout below the threshold, also while paused.
+func TestConfigRolloutFailedCanaryAborts(t *testing.T) {
+	for _, paused := range []bool{false, true} {
+		t.Run(fmt.Sprintf("paused=%t", paused), func(t *testing.T) {
+			onEngines(t, func(t *testing.T, f *managedFixture) {
+				settings := resource.ConfigRolloutSettings{BatchSize: 1, FailureThreshold: 3, CanarySize: 2}
+				id := startRolloutWith(t, f, 3, settings, nil).ID
+				now := time.Now()
+				rollout, _ := stepRollout(t, f, id, now)
+				if paused {
+					if _, err := f.service.PauseConfigRollout(context.Background(), f.operator, id); err != nil {
+						t.Fatal(err)
+					}
+				}
+				finishBatch(t, f, rollout, resource.TargetFailed)
+				rollout, _ = stepRollout(t, f, id, now)
+				if rollout.State != resource.RolloutAborted || rollout.Reason != "2 canary Host(s) failed; plan again" ||
+					rollout.ReleasedBatch != 1 || rollout.Hosts[2].State != resource.RolloutHostPending || len(queuedIDs(t, f)) != 0 ||
+					len(auditActions(t, f, domain.AuditConfigAssignmentRolloutAborted)) != 1 || activeRollouts(t, f) != 0 {
+					t.Fatalf("rollout = %+v", rollout)
+				}
+				if _, err := f.service.ResumeConfigRollout(context.Background(), f.operator, id); !errors.Is(err, resource.ErrConfigRolloutRefused) {
+					t.Fatalf("resume = %v", err)
+				}
+			})
+		})
+	}
+}
+
+// A canary Host refused at release stops the whole canary before anything is sent.
+func TestConfigRolloutRefusedCanaryHostSendsNothing(t *testing.T) {
+	f := newManagedFixture(t)
+	settings := resource.ConfigRolloutSettings{BatchSize: 1, FailureThreshold: 3, CanarySize: 2}
+	rollout := startRolloutWith(t, f, 3, settings, func(r *resource.ConfigRollout) { r.Hosts[0].Target.HostGeneration++ })
+	got, _ := stepRollout(t, f, rollout.ID, time.Now())
+	if got.State != resource.RolloutAborted || got.ReleasedBatch != 0 || got.Hosts[0].ErrorClass != rolloutHostChanged ||
+		got.Hosts[1].State != resource.RolloutHostPending || len(queuedIDs(t, f)) != 0 {
+		t.Fatalf("rollout = %+v", got)
+	}
+}
+
+// A canary leaves at least one Host for later.
+func TestConfigRolloutCanarySizeBounds(t *testing.T) {
+	assignment := &resource.ConfigAssignment{}
+	plan := &resource.ConfigPlan{}
+	changes := map[resource.ID][]resource.ConfigRolloutItem{"a": nil, "b": nil, "c": nil}
+	for _, size := range []int{-1, 3, 4} {
+		_, err := resource.NewConfigRollout(assignment, plan, changes,
+			resource.ConfigRolloutSettings{BatchSize: 1, CanarySize: size}, resource.ActorRef{}, nil, time.Now())
+		if !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("canarySize %d = %v", size, err)
+		}
 	}
 }

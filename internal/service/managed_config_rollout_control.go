@@ -28,7 +28,12 @@ type ConfigRolloutView struct {
 	Reason           string `json:"reason,omitempty"`
 	BatchSize        int    `json:"batchSize"`
 	FailureThreshold int    `json:"failureThreshold"`
-	ReleasedBatch    int    `json:"releasedBatch"`
+	// CanarySize is the size of batch 1 when it is a canary.
+	CanarySize int `json:"canarySize,omitempty"`
+	// HealthGate is set when each batch but the last is checked; the batches
+	// show the state of their gate.
+	HealthGate    *resource.ConfigRolloutHealthGate `json:"healthGate,omitempty"`
+	ReleasedBatch int                               `json:"releasedBatch"`
 	// Failures counts since creation or the last resume.
 	Failures      int `json:"failures"`
 	TotalFailures int `json:"totalFailures"`
@@ -54,7 +59,7 @@ type ConfigRolloutHostView struct {
 
 func configRolloutView(r *resource.ConfigRollout) *ConfigRolloutView {
 	view := &ConfigRolloutView{ID: r.ID, AssignmentID: r.AssignmentID, PlanID: r.PlanID, State: r.State, Reason: r.Reason,
-		BatchSize: r.BatchSize, FailureThreshold: r.FailureThreshold, ReleasedBatch: r.ReleasedBatch, Failures: r.Failures,
+		BatchSize: r.BatchSize, FailureThreshold: r.FailureThreshold, CanarySize: r.CanarySize, HealthGate: r.HealthGate, ReleasedBatch: r.ReleasedBatch, Failures: r.Failures,
 		TotalFailures: r.TotalFailures, Actor: r.Actor, Approval: r.Approval, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		ExpiresAt: r.ExpiresAt, Batches: r.Batches(), Hosts: make([]ConfigRolloutHostView, len(r.Hosts))}
 	for i, host := range r.Hosts {
@@ -152,8 +157,8 @@ func (s *ManagedResourceService) AbortConfigRollout(ctx context.Context, princip
 }
 
 // ResumeConfigRollout lets a paused rollout release again, with a new failure
-// count, acting for the caller from now on. The caller confirms the protected
-// environments of the Hosts still to be released, and the approval, or the lack
+// count and a new health gate, acting for the caller from now on. The caller confirms the protected
+// environments of the Hosts still to be released or checked, and the approval, or the lack
 // of one, must still hold.
 func (s *ManagedResourceService) ResumeConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.ConfigRollout, now time.Time) error {
@@ -177,6 +182,8 @@ func (s *ManagedResourceService) ResumeConfigRollout(ctx context.Context, princi
 			return err
 		}
 		r.State, r.Reason, r.Failures = resource.RolloutRunning, "", 0
+		// Whatever the gate had found, it checks again (ADR-086 §4).
+		r.DropGate(r.ReleasedBatch)
 		r.Actor = resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}
 		r.ConfirmedEnvironments = slices.Clone(domain.ConfirmedEnvironments(ctx))
 		return nil
@@ -238,11 +245,13 @@ func (s *ManagedResourceService) rolloutStillCurrent(ctx context.Context, r *res
 }
 
 // guardPendingHosts requires the confirmation of the protected environments the
-// unreleased Hosts are in now. A Host that is gone is left to the release.
+// unreleased Hosts, and those a health gate has yet to check, are in now. A Host
+// that is gone is left to the release or the gate.
 func (s *ManagedResourceService) guardPendingHosts(ctx context.Context, r *resource.ConfigRollout) error {
 	var environments []int
 	for _, host := range r.Hosts {
-		if host.State != resource.RolloutHostPending {
+		checked := r.AwaitsGate() && host.Batch == r.ReleasedBatch && host.State == resource.RolloutHostSucceeded
+		if host.State != resource.RolloutHostPending && !checked {
 			continue
 		}
 		current, err := s.hosts.GetHost(ctx, r.WorkspaceID, host.Target.HostID)

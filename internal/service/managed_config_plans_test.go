@@ -479,6 +479,9 @@ func (b itemBindings) HostAgent(ctx context.Context, w int, hostID string) (*res
 func (b itemBindings) GetConfigPlanByOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
 	return b.f.service.configurations.GetConfigPlanByOperation(ctx, w, id)
 }
+func (b itemBindings) GetConfigPlanByGateOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
+	return b.f.service.configurations.GetConfigPlanByGateOperation(ctx, w, id)
+}
 func (b itemBindings) GetConfigPlanByApplyOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
 	return b.f.service.configurations.GetConfigPlanByApplyOperation(ctx, w, id)
 }

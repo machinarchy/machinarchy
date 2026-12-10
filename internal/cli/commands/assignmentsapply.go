@@ -38,6 +38,8 @@ func newAssignmentApplyCommand(f *cli.Factory) *cobra.Command {
 	var status bool
 	var waitTimeout time.Duration
 	var rollout api.ConfigRolloutSettings
+	var healthGate bool
+	var healthDelay time.Duration
 	command := &cobra.Command{
 		Use:   "apply PLAN-ID",
 		Short: "Change the hosts as a plan showed",
@@ -47,12 +49,17 @@ func newAssignmentApplyCommand(f *cli.Factory) *cobra.Command {
 			"the plan and changes nothing. Needs runs:execute, except --status.\n\n" +
 			"With --batch-size the server changes that many hosts at a time and pauses when --failure-threshold hosts\n" +
 			"(default 1) have failed. The command then starts the rollout and returns; follow it with\n" +
-			"`assignments rollout show`.\n\n" +
+			"`assignments rollout show`. --canary-size first changes that many hosts on their own; if any of\n" +
+			"them fails, the rollout is aborted. --health-gate waits after each batch but the last\n" +
+			"(--health-gate-delay, default 1m), observes every item on its hosts and pauses the rollout unless all are\n" +
+			"compliant.\n\n" +
 			"Exit code: 0 every item is changed or unchanged, 8 some hosts failed, 9 all hosts failed, 10 waits for\n" +
 			"approval, 5 --wait-timeout elapsed, 1 results expired. With nothing to apply, the plan's exit code.",
 		Example: "  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10\n" +
 			"  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10 --yes --wait-timeout 5m\n" +
 			"  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10 --batch-size 10 --failure-threshold 3\n" +
+			"  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10 --batch-size 10 --canary-size 1\n" +
+			"  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10 --batch-size 10 --health-gate --health-gate-delay 5m\n" +
 			"  machinarchy assignments apply 5f0c6d1e-8a4b-4c2f-9d3e-1b7a2c9e4f10 --status -o json",
 		Args:        cobra.ExactArgs(1),
 		Annotations: map[string]string{cli.AnnotationDryRun: "true"},
@@ -69,8 +76,22 @@ func newAssignmentApplyCommand(f *cli.Factory) *cobra.Command {
 				return clierr.Usagef("--batch-size is at least 1")
 			case command.Flags().Changed("failure-threshold") && (!batched || rollout.FailureThreshold < 1):
 				return clierr.Usagef("--failure-threshold is at least 1 and needs --batch-size")
+			case command.Flags().Changed("canary-size") && (!batched || rollout.CanarySize < 1):
+				return clierr.Usagef("--canary-size is at least 1 and needs --batch-size")
+			case healthGate && !batched:
+				return clierr.Usagef("--health-gate needs --batch-size")
+			case command.Flags().Changed("health-gate-delay") && (!healthGate || healthDelay < 0 || healthDelay > time.Hour || healthDelay%time.Second != 0):
+				return clierr.Usagef("--health-gate-delay is whole seconds from 0s to 1h and needs --health-gate")
 			case batched && (status || waitTimeout > 0):
 				return clierr.Usagef("--batch-size starts a rollout and does not wait; drop --status and --wait-timeout")
+			}
+
+			if healthGate {
+				rollout.HealthGate = &api.RolloutHealthGate{}
+				if command.Flags().Changed("health-gate-delay") {
+					seconds := int(healthDelay / time.Second)
+					rollout.HealthGate.DelaySeconds = &seconds
+				}
 			}
 
 			return runAssignmentApply(command, f, args[0], status, waitTimeout, rollout)
@@ -80,6 +101,9 @@ func newAssignmentApplyCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().DurationVar(&waitTimeout, "wait-timeout", 0, "Stop waiting after this long (exit 5); the apply keeps going")
 	command.Flags().IntVar(&rollout.BatchSize, "batch-size", 0, "Roll out this many hosts at a time")
 	command.Flags().IntVar(&rollout.FailureThreshold, "failure-threshold", 0, "Pause the rollout when this many hosts failed (default 1)")
+	command.Flags().IntVar(&rollout.CanarySize, "canary-size", 0, "Change this many hosts first; abort the rollout if any fails")
+	command.Flags().BoolVar(&healthGate, "health-gate", false, "Check each batch before the next; pause the rollout if a check fails")
+	command.Flags().DurationVar(&healthDelay, "health-gate-delay", time.Minute, "Wait this long after a batch before checking it")
 
 	return command
 }
@@ -257,6 +281,10 @@ func submitApply(command *cobra.Command, f *cli.Factory, client api.Client, conf
 	prompt := fmt.Sprintf("Change %d item(s) on %d host(s)?", items, len(ids))
 	if rollout.BatchSize > 0 {
 		prompt = fmt.Sprintf("Change %d item(s) on %d host(s), %d host(s) at a time?", items, len(ids), rollout.BatchSize)
+	}
+	if rollout.CanarySize > 0 {
+		prompt = fmt.Sprintf("Change %d item(s) on %d host(s), %d canary host(s) first, then %d at a time?",
+			items, len(ids), rollout.CanarySize, rollout.BatchSize)
 	}
 	if err := confirmRun(f, &runRequest{rule: rule, title: "Apply to"}, set, protectedEnvsOf(f, renv.index, set.Hosts), prompt); err != nil {
 		return nil, err
