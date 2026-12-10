@@ -22,10 +22,10 @@ type ConfigPlanPoliciesView struct {
 }
 
 // evaluateConfigPolicies checks the latest revision of every Config Policy of
-// the workspace against what is planned. It returns nil when the store keeps no
-// Config Policies.
+// the workspace whose scope covers a planned Host (ADR-092 §1) against what is
+// planned. It returns nil when the store keeps no Config Policies.
 func (s *ManagedResourceService) evaluateConfigPolicies(ctx context.Context, assignment *resource.ConfigAssignment,
-	parsed *resource.ParsedConfiguration) (*resource.ConfigPolicyResult, error) {
+	parsed *resource.ParsedConfiguration, hosts []resource.Host) (*resource.ConfigPolicyResult, error) {
 	if s.configPolicies == nil {
 		return nil, nil
 	}
@@ -42,6 +42,9 @@ func (s *ManagedResourceService) evaluateConfigPolicies(ctx context.Context, ass
 		}
 		if err != nil {
 			return nil, err
+		}
+		if !revision.Covers(hosts) {
+			continue
 		}
 		result.Evaluate(&policies[i], revision, parsed.Document.Items, assignment.ConfigAssignmentSpec)
 	}

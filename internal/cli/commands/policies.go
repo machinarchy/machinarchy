@@ -24,7 +24,8 @@ func NewPoliciesCommand(f *cli.Factory) *cobra.Command {
 		Use:   "policies",
 		Short: "Write rules about configurations and assignments",
 		Long: "A config policy is a named list of numbered revisions that never change, each holding rules such as\n" +
-			"\"nothing manages /etc/ssh\". A rule only reports: it never stops a change. Plans do not show violations yet.\n" +
+			"\"nothing manages /etc/ssh\". A rule only reports: it never stops a change. Plans show the violations.\n" +
+			"A revision may have a scope of environments and hosts; without one it covers every host.\n" +
 			"Changing a config policy needs the owner's login.",
 		Example: "  machinarchy policies\n  machinarchy policies create limits --file limits.yaml\n  machinarchy policies show limits",
 		Args:    cobra.NoArgs,

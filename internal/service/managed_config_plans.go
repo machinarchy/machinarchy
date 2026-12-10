@@ -145,7 +145,7 @@ func (s *ManagedResourceService) planAssignment(ctx context.Context, assignment 
 		return nil, err
 	}
 	plan.Hosts = append(plan.Hosts, excluded...)
-	policies, err := s.evaluateConfigPolicies(ctx, assignment, parsed)
+	policies, err := s.evaluateConfigPolicies(ctx, assignment, parsed, set.Matched)
 	if err != nil {
 		return nil, err
 	}

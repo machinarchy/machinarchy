@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-11 — Config Policy revisions can be scoped (Phase 82.3)
+
+- **Added:** an optional `scope` of `environments` and `hosts` in a Config Policy revision (ADR-092 §1). Names or IDs are accepted on write and stored as IDs. A plan is evaluated only against revisions covering one of its Hosts; a revision without a scope covers every Host, as before. No migration.
+- **Fixed:** `machinarchy policies --help` no longer says plans do not show violations.
+- **Not implemented:** nothing blocks a change; testing (82.4) and enforcement (82.5) are next.
+- **Docs:** `docs/user/commands.md`.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./internal/ ./docs/...` (SQLite), `make fmt-check vet lint` pass. PostgreSQL, the full suite and `make test-ha` not run.
+
 ## 2026-12-11 — ADR-092 accepted (Phase 82.2)
 
 - **Docs:** the owner accepted ADR-092 (Config Policy enforcement); its status and the ADR index say so.

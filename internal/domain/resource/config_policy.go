@@ -75,6 +75,8 @@ type ConfigPolicyRevision struct {
 
 // ConfigPolicyDocument is what a revision declares.
 type ConfigPolicyDocument struct {
+	// Scope limits the revision to some Hosts; absent, it covers every Host.
+	Scope *ConfigPolicyScope `json:"scope,omitempty"`
 	Rules []ConfigPolicyRule `json:"rules"`
 }
 
@@ -185,6 +187,11 @@ func invalidConfigPolicy(format string, args ...any) error {
 func (d ConfigPolicyDocument) validate() error {
 	if len(d.Rules) < 1 || len(d.Rules) > MaxConfigPolicyRules {
 		return invalidConfigPolicy("a revision has 1 to %d rules", MaxConfigPolicyRules)
+	}
+	if d.Scope != nil {
+		if err := d.Scope.validate(); err != nil {
+			return invalidConfigPolicy("scope: %w", err)
+		}
 	}
 	seen := map[string]bool{}
 	for i, rule := range d.Rules {

@@ -525,7 +525,7 @@ It needs `inventory:read` and `operations:read`; audit events are listed only fo
 
 ## Config policies
 
-A config policy is a named list of numbered revisions of rules about configurations and assignments ([ADR-089](../adr/ADR-089-config-policies.md)). Rules only report and never stop a change. Every new plan, including a drift check, is evaluated against the latest revision of every config policy.
+A config policy is a named list of numbered revisions of rules about configurations and assignments ([ADR-089](../adr/ADR-089-config-policies.md)). Rules only report and never stop a change. Every new plan, including a drift check, is evaluated against the latest revision of every config policy whose scope covers one of its hosts.
 
 ```yaml
 rules:
@@ -543,6 +543,18 @@ rules:
 | `no_enforce` | none | an assignment in enforce mode |
 
 A revision has 1 to 20 rules, a list parameter 1 to 32 values, and a workspace at most 20 config policies.
+
+A revision applies to every host unless it has a `scope` ([ADR-092](../adr/ADR-092-config-policy-enforcement.md)). A host is in scope if it is in one of the environments **or** is one of the hosts listed:
+
+```yaml
+scope:
+  environments: [production]
+  hosts: [db-1]
+rules:
+  - {id: no-ssh-files, check: forbidden_path, paths: [/etc/ssh]}
+```
+
+Write names or IDs (quote a numeric environment ID); the revision stores IDs, so renaming a host or environment keeps it in scope. Each list holds up to 32 entries, and at least one list needs an entry. A name that does not exist is refused. Moving a host to another environment can move it out of scope.
 
 `assignments plan` prints the violations, and the plan API returns them as `configPolicies`, to everyone who can read the plan. A violation changes neither the plan hash, the exit code, nor whether the plan can be applied. The result is stored with the plan, so publishing a revision later does not change it. A plan made before this feature says it was not evaluated. At most 100 violations are listed per plan, with the total.
 
