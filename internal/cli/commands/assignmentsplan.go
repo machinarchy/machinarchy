@@ -375,6 +375,7 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 	}
 	writeLine(out, "")
 	writeLine(out, fmt.Sprintf("Hosts: %d. Items: %s.", len(plan.Hosts), valueOrDash(strings.Join(counts, ", "))))
+	writePlanPolicies(out, plan.ConfigPolicies)
 	switch {
 	case plan.State == planExpired:
 		writeLine(out, "Output retention cleared results. Request a new plan.")
@@ -382,6 +383,42 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 		writeLine(out, "Statuses only: seeing what differs needs runs:execute.")
 	case plan.Hash != "":
 		writeLine(out, "Hash "+sanitize.Line(plan.Hash))
+	}
+}
+
+// writePlanPolicies prints what the config policies said. A server that does
+// not evaluate them sends nothing, and a workspace without any prints nothing.
+func writePlanPolicies(out io.Writer, result *api.ConfigPlanPolicies) {
+	switch {
+	case result == nil:
+		return
+	case !result.Evaluated:
+		writeLine(out, "Config policies: this plan was not evaluated.")
+		return
+	case len(result.Policies) == 0:
+		return
+	}
+	checked := 0
+	for _, p := range result.Policies {
+		if !p.NotEvaluated {
+			checked++
+		}
+	}
+	writeLine(out, fmt.Sprintf("Config policies: %d checked, %d violations (they block nothing).", checked, result.TotalViolations))
+	for _, p := range result.Policies {
+		if p.NotEvaluated {
+			writeLine(out, fmt.Sprintf("  %s revision %d: not evaluated, its rules could not be read", sanitize.Line(p.Name), p.Revision))
+		}
+	}
+	for _, v := range result.Violations {
+		line := fmt.Sprintf("  %s revision %d, rule %s (%s)", sanitize.Line(v.Name), v.Revision, sanitize.Line(v.RuleID), sanitize.Line(v.Check))
+		if v.ItemID != "" {
+			line += ": item " + sanitize.Line(v.ItemID)
+		}
+		writeLine(out, line)
+	}
+	if more := result.TotalViolations - len(result.Violations); more > 0 {
+		writeLine(out, fmt.Sprintf("  and %d more", more))
 	}
 }
 

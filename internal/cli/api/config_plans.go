@@ -21,6 +21,33 @@ type ConfigPlan struct {
 	State             string           `json:"state" yaml:"state"`
 	Hash              string           `json:"hash,omitempty" yaml:"hash,omitempty"`
 	Hosts             []ConfigPlanHost `json:"hosts" yaml:"hosts"`
+	// ConfigPolicies is nil from a server that does not evaluate them.
+	ConfigPolicies *ConfigPlanPolicies `json:"configPolicies,omitempty" yaml:"configPolicies,omitempty"`
+}
+
+// ConfigPlanPolicies is what the config policies said about a plan. It blocks
+// nothing (ADR-089).
+type ConfigPlanPolicies struct {
+	Evaluated       bool                     `json:"evaluated" yaml:"evaluated"`
+	Policies        []ConfigPolicyEvaluation `json:"policies" yaml:"policies"`
+	Violations      []ConfigPolicyViolation  `json:"violations" yaml:"violations"`
+	TotalViolations int                      `json:"totalViolations" yaml:"totalViolations"`
+}
+
+type ConfigPolicyEvaluation struct {
+	PolicyID     string `json:"policyId" yaml:"policyId"`
+	Name         string `json:"name" yaml:"name"`
+	Revision     uint64 `json:"revision" yaml:"revision"`
+	NotEvaluated bool   `json:"notEvaluated,omitempty" yaml:"notEvaluated,omitempty"`
+}
+
+type ConfigPolicyViolation struct {
+	PolicyID string `json:"policyId" yaml:"policyId"`
+	Name     string `json:"name" yaml:"name"`
+	Revision uint64 `json:"revision" yaml:"revision"`
+	RuleID   string `json:"ruleId" yaml:"ruleId"`
+	Check    string `json:"check" yaml:"check"`
+	ItemID   string `json:"itemId,omitempty" yaml:"itemId,omitempty"`
 }
 
 // PlanActor is who requested a plan.

@@ -499,7 +499,7 @@ It needs `inventory:read` and `operations:read`; audit events are listed only fo
 
 ## Config policies
 
-A config policy is a named list of numbered revisions of rules about configurations and assignments ([ADR-089](../adr/ADR-089-config-policies.md)). Rules only report and never stop a change. They are stored and validated; **plans do not evaluate them yet**.
+A config policy is a named list of numbered revisions of rules about configurations and assignments ([ADR-089](../adr/ADR-089-config-policies.md)). Rules only report and never stop a change. Every new plan, including a drift check, is evaluated against the latest revision of every config policy.
 
 ```yaml
 rules:
@@ -517,6 +517,8 @@ rules:
 | `no_enforce` | none | an assignment in enforce mode |
 
 A revision has 1 to 20 rules, a list parameter 1 to 32 values, and a workspace at most 20 config policies.
+
+`assignments plan` prints the violations, and the plan API returns them as `configPolicies`, to everyone who can read the plan. A violation changes neither the plan hash, the exit code, nor whether the plan can be applied. The result is stored with the plan, so publishing a revision later does not change it. A plan made before this feature says it was not evaluated. At most 100 violations are listed per plan, with the total.
 
 | Command | Does | Needs |
 |---|---|---|

@@ -1,6 +1,6 @@
 # ADR-089: A Config Policy reports violations in a plan and blocks nothing
 
-**Status:** Accepted 2026-12-10 (owner; roadmap 79.2). Proposed in roadmap 79.1. Partially implemented: the resource, its API and CLI (roadmap 79.3); nothing evaluates it yet.
+**Status:** Accepted 2026-12-10 (owner; roadmap 79.2). Proposed in roadmap 79.1. Implemented: the resource, its API and CLI (roadmap 79.3), and evaluation in plans (roadmap 79.4).
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` H3 (policy checks)
 **Amends:** ADR-076 (the word "policy" also names this resource, always as "Config Policy")

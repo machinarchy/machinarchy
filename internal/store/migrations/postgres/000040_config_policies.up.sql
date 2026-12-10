@@ -22,3 +22,10 @@ CREATE TABLE config_policy_revisions (
     PRIMARY KEY (policy_id, number),
     FOREIGN KEY (workspace_id, policy_id) REFERENCES config_policies(workspace_id, id) ON DELETE CASCADE
 );
+
+-- What the Config Policies said about a plan, beside the plan so that it stays
+-- outside the plan hash. A plan without a row was not evaluated.
+CREATE TABLE config_plan_policy_results (
+    plan_id TEXT PRIMARY KEY REFERENCES config_plans(id) ON DELETE CASCADE,
+    body TEXT NOT NULL
+);

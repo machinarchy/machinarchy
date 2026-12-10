@@ -166,12 +166,16 @@ type ConfigurationRepository interface {
 	UpdateConfigAssignment(ctx context.Context, assignment *ConfigAssignment, expected uint64) error
 	DeleteConfigAssignment(ctx context.Context, workspaceID int, id ID, expected uint64) error
 
-	// CreateConfigPlan stores a plan with its Operations in one transaction. It
+	// CreateConfigPlan stores a plan with its Operations and, unless nil, what
+	// the Config Policies said about it, in one transaction. It
 	// refuses with ErrConflict when the assignment is no longer at the planned
 	// resource version, and with ErrConfigPlanInProgress while an Operation of
 	// an earlier plan of the assignment is unfinished.
-	CreateConfigPlan(ctx context.Context, plan *ConfigPlan, operations []*Operation) error
+	CreateConfigPlan(ctx context.Context, plan *ConfigPlan, operations []*Operation, policies *ConfigPolicyResult) error
 	GetConfigPlan(ctx context.Context, workspaceID int, id ID) (*ConfigPlan, error)
+	// GetConfigPolicyResult returns what the Config Policies said about a plan,
+	// nil when the plan was not evaluated.
+	GetConfigPolicyResult(ctx context.Context, workspaceID int, planID ID) (*ConfigPolicyResult, error)
 	// GetConfigPlanByOperation finds the plan an Operation observes for.
 	GetConfigPlanByOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
 	// CreateConfigApply stores the config.apply Operations of a plan in one

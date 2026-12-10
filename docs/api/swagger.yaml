@@ -1271,6 +1271,20 @@ definitions:
       workspaceId:
         type: integer
     type: object
+  resource.ConfigPolicyEvaluation:
+    properties:
+      name:
+        type: string
+      notEvaluated:
+        description: |-
+          NotEvaluated: the stored revision could not be read, so none of its
+          rules were checked.
+        type: boolean
+      policyId:
+        type: string
+      revision:
+        type: integer
+    type: object
   resource.ConfigPolicyRevision:
     properties:
       createdAt:
@@ -1288,6 +1302,22 @@ definitions:
         type: string
       workspaceId:
         type: integer
+    type: object
+  resource.ConfigPolicyViolation:
+    properties:
+      check:
+        type: string
+      itemId:
+        description: ItemID is empty for a rule about the assignment.
+        type: string
+      name:
+        type: string
+      policyId:
+        type: string
+      revision:
+        type: integer
+      ruleId:
+        type: string
     type: object
   resource.ConfigReconciliation:
     properties:
@@ -2841,12 +2871,36 @@ definitions:
       type:
         type: string
     type: object
+  service.ConfigPlanPoliciesView:
+    properties:
+      evaluated:
+        description: |-
+          Evaluated is false for a plan made without evaluating Config Policies,
+          which is different from having no violations.
+        type: boolean
+      policies:
+        items:
+          $ref: '#/definitions/resource.ConfigPolicyEvaluation'
+        type: array
+      totalViolations:
+        type: integer
+      violations:
+        items:
+          $ref: '#/definitions/resource.ConfigPolicyViolation'
+        type: array
+    type: object
   service.ConfigPlanView:
     properties:
       assignmentId:
         type: string
       assignmentVersion:
         type: integer
+      configPolicies:
+        allOf:
+        - $ref: '#/definitions/service.ConfigPlanPoliciesView'
+        description: |-
+          ConfigPolicies is what the Config Policies said when the plan was made.
+          It is not covered by Hash and blocks nothing.
       configurationId:
         type: string
       createdAt:

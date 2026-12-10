@@ -10614,6 +10614,24 @@
                 }
             }
         },
+        "resource.ConfigPolicyEvaluation": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "notEvaluated": {
+                    "description": "NotEvaluated: the stored revision could not be read, so none of its\nrules were checked.",
+                    "type": "boolean"
+                },
+                "policyId": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
         "resource.ConfigPolicyRevision": {
             "type": "object",
             "properties": {
@@ -10638,6 +10656,30 @@
                 },
                 "workspaceId": {
                     "type": "integer"
+                }
+            }
+        },
+        "resource.ConfigPolicyViolation": {
+            "type": "object",
+            "properties": {
+                "check": {
+                    "type": "string"
+                },
+                "itemId": {
+                    "description": "ItemID is empty for a rule about the assignment.",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "policyId": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "ruleId": {
+                    "type": "string"
                 }
             }
         },
@@ -12793,6 +12835,30 @@
                 }
             }
         },
+        "service.ConfigPlanPoliciesView": {
+            "type": "object",
+            "properties": {
+                "evaluated": {
+                    "description": "Evaluated is false for a plan made without evaluating Config Policies,\nwhich is different from having no violations.",
+                    "type": "boolean"
+                },
+                "policies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPolicyEvaluation"
+                    }
+                },
+                "totalViolations": {
+                    "type": "integer"
+                },
+                "violations": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPolicyViolation"
+                    }
+                }
+            }
+        },
         "service.ConfigPlanView": {
             "type": "object",
             "properties": {
@@ -12801,6 +12867,14 @@
                 },
                 "assignmentVersion": {
                     "type": "integer"
+                },
+                "configPolicies": {
+                    "description": "ConfigPolicies is what the Config Policies said when the plan was made.\nIt is not covered by Hash and blocks nothing.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/service.ConfigPlanPoliciesView"
+                        }
+                    ]
                 },
                 "configurationId": {
                     "type": "string"

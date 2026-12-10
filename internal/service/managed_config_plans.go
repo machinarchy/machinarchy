@@ -52,6 +52,9 @@ type ConfigPlanView struct {
 	// callers who see the changes.
 	Hash  string               `json:"hash,omitempty"`
 	Hosts []ConfigPlanHostView `json:"hosts"`
+	// ConfigPolicies is what the Config Policies said when the plan was made.
+	// It is not covered by Hash and blocks nothing.
+	ConfigPolicies *ConfigPlanPoliciesView `json:"configPolicies,omitempty"`
 }
 
 // ConfigPlanHostView is what a plan found on one Host. Items is empty until the
@@ -94,7 +97,7 @@ func (s *ManagedResourceService) PlanConfigAssignment(ctx context.Context, princ
 	if err != nil {
 		return nil, err
 	}
-	return s.configPlanView(ctx, plan, true)
+	return s.shownConfigPlan(ctx, plan, true)
 }
 
 // planAssignment observes the Hosts an assignment matches now and stores the
@@ -135,7 +138,11 @@ func (s *ManagedResourceService) planAssignment(ctx context.Context, assignment 
 		return nil, err
 	}
 	plan.Hosts = append(plan.Hosts, excluded...)
-	if err := s.configurations.CreateConfigPlan(ctx, plan, operations); err != nil {
+	policies, err := s.evaluateConfigPolicies(ctx, assignment, parsed)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.configurations.CreateConfigPlan(ctx, plan, operations, policies); err != nil {
 		return nil, err
 	}
 	return plan, nil
@@ -351,7 +358,7 @@ func (s *ManagedResourceService) GetConfigPlan(ctx context.Context, principal do
 	if err != nil {
 		return nil, err
 	}
-	return s.configPlanView(ctx, plan, principal.Role.Allows(domain.PermissionRunsExecute))
+	return s.shownConfigPlan(ctx, plan, principal.Role.Allows(domain.PermissionRunsExecute))
 }
 
 func (s *ManagedResourceService) configPlanView(ctx context.Context, plan *resource.ConfigPlan, detailed bool) (*ConfigPlanView, error) {

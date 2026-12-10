@@ -12,13 +12,20 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
-func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan, operations []*resource.Operation) error {
+func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan, operations []*resource.Operation,
+	policies *resource.ConfigPolicyResult) error {
 	if plan == nil || plan.ID.Validate() != nil || plan.WorkspaceID <= 0 || plan.AssignmentID.Validate() != nil {
 		return fmt.Errorf("%w: invalid config plan", resource.ErrInvalidResource)
 	}
 	body, err := encodeJSON(plan)
 	if err != nil {
 		return err
+	}
+	var policyBody string
+	if policies != nil {
+		if policyBody, err = encodeJSON(policies); err != nil {
+			return err
+		}
 	}
 	// Sealed before the transaction: SQLite has one writer.
 	sealed := make([]sealedOperation, len(operations))
@@ -55,6 +62,12 @@ func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan,
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_plans(id,workspace_id,assignment_id,body,created_at) VALUES(?,?,?,?,?)`),
 			string(plan.ID), plan.WorkspaceID, string(plan.AssignmentID), body, sqldialect.Time(plan.CreatedAt)); err != nil {
 			return fmt.Errorf("insert config plan: %w", err)
+		}
+		if policies != nil {
+			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_plan_policy_results(plan_id,body) VALUES(?,?)`),
+				string(plan.ID), policyBody); err != nil {
+				return fmt.Errorf("insert config policy result: %w", err)
+			}
 		}
 		for i, operation := range operations {
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
@@ -153,6 +166,23 @@ func (s *Store) refuseUnfinishedApply(ctx context.Context, tx *sql.Tx, plan *res
 
 func (s *Store) GetConfigPlan(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
 	return s.configPlan(ctx, `SELECT body FROM config_plans WHERE workspace_id=? AND id=?`, workspaceID, id)
+}
+
+func (s *Store) GetConfigPolicyResult(ctx context.Context, workspaceID int, planID resource.ID) (*resource.ConfigPolicyResult, error) {
+	var body string
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT r.body FROM config_plan_policy_results r JOIN config_plans p ON p.id=r.plan_id
+		WHERE p.workspace_id=? AND p.id=?`), workspaceID, string(planID)).Scan(&body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read config policy result: %w", err)
+	}
+	result := resource.NewConfigPolicyResult()
+	if err := decodeJSON(body, result); err != nil {
+		return nil, err
+	}
+	return result, nil
 }
 
 func (s *Store) GetConfigPlanByOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {

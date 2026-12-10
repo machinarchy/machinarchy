@@ -60,7 +60,7 @@ func testConfigRollouts(t *testing.T, f *fixture) {
 		plan.Hosts = append(plan.Hosts, resource.ConfigPlanHost{Target: target})
 		changes[target.HostID] = []resource.ConfigRolloutItem{{ID: "motd", Fingerprint: "seen"}}
 	}
-	if err := repository.CreateConfigPlan(ctx, plan, nil); err != nil {
+	if err := repository.CreateConfigPlan(ctx, plan, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	build := func() *resource.ConfigRollout {
