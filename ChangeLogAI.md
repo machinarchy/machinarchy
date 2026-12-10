@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-10 — Rolling back an assignment, documented and tested (Phase 75.5)
+
+- **Docs:** rollback is moving an assignment to an earlier revision, then a normal plan and apply (owner's choice over a rollback command). `docs/operator/execution.md` lists what that restores per item type and how to compensate for the rest; `docs/user/commands.md` links to it.
+- **Tests:** a rollback sends nothing until applied, sends only what the earlier revision declares, and aborts an unfinished rollout; an explicit `absent` item removes what it leaves behind.
+- **Limitations:** no new behavior. Nothing refuses a rollback of items that cannot be undone. The per-type host behavior is taken from the item documentation and was not tried on a real Host.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make fmt-check tidy-check vet lint`, `go test ./docs/...`, `make vuln`, `make smoke`, `make test-postgres` on PostgreSQL 15 and the rollback, rollout and apply service tests on PostgreSQL 16 pass. `make coverage` (race detector) failed once on an existing data race between parallel subtests in `internal/dispatch/config_secrets_test.go`, which this change does not touch; every other package passed, and `go test -race ./internal/dispatch/` passed on rerun. `TestRestoreExercise` failed on PostgreSQL 16 and passed on 15. `make test-ha` not run.
+
 ## 2026-12-10 — Batch size limit per assignment (Phase 75.4)
 
 - **Behavior:** an assignment may set `maxBatchSize`, the most Hosts changed at once (owner's choice of blast-radius limit, vision G3). An apply without a rollout that would change more is refused; so is a rollout whose `batchSize` or `canarySize` is larger. The limit is checked again before each batch, which pauses the rollout. Detect mode only, since enforce applies are not batched (ADR-085 §6). Without it nothing changes.

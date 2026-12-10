@@ -326,6 +326,58 @@ since the plan, in which case it is sent nothing.
   `_paused`, `_resumed`, `_aborted`, `_completed`. Automatic ones name
   `rollout-controller`.
 
+## Rolling back
+
+There is no rollback command, and no host keeps a copy of its earlier state. To
+roll back, move the assignment to an earlier revision, then plan and apply it as
+any other change:
+
+```bash
+machinarchy assignments update web --revision 1
+```
+
+```bash
+machinarchy assignments plan web
+```
+
+```bash
+machinarchy assignments apply PLAN-ID
+```
+
+- Moving the assignment changes no host in `detect` mode. In `enforce` mode the
+  server may apply the earlier revision on its own; to review a plan first, add
+  `--mode detect` to the update (and `--local-convergence=false` if it is on).
+- An unfinished rollout of the assignment is aborted, and plans made before the
+  move can no longer be applied. Runs already released are not cancelled: wait
+  for them or [cancel them](../user/commands.md#applying-a-plan) before applying.
+- The rollback needs the same permissions and approvals as any apply, and obeys
+  [`maxBatchSize`](#batch-limit). If either revision refers to a secret, moving
+  the assignment is owner-only.
+
+### What an earlier revision restores
+
+A rollback applies **what the earlier revision declares**. An item or setting it
+does not have is left as it is on the host. Only `file` and `service` items are
+fully reversible, and only for what the earlier revision declares; the rest need
+compensation. Nothing enforces this: read the plan before applying it.
+
+| The newer revision | Rolling back | Compensation |
+|---|---|---|
+| Changed a `file` both revisions declare | Restores its content, owner, group and mode | None |
+| Added a `file` or `directory` | Leaves it | Publish a revision that marks it `state: absent` (a directory must be empty) |
+| Took over a file that no earlier revision declared | Leaves the new content | Declare the wanted content in a new revision; the old content is not saved anywhere |
+| Removed a `directory` (`state: absent`) | Creates it again, empty | None: only an empty directory is ever removed |
+| Changed a `service`'s `state` or `enabled` | Restores what the earlier revision declares. A service is never restarted, so it does not reread a restored file | Declare a setting the earlier revision leaves out; restart by hand |
+| Installed a `package` | Leaves it installed unless the earlier revision declares it `absent`; new dependencies stay either way | Publish `state: absent`; remove unwanted dependencies by hand |
+| Removed a `package` | Installs whatever version the repository offers now | Install the old version by hand if it matters |
+| Added a `user` or `group` | Leaves it | Publish `state: absent`; its files stay, and a later account may get the same ID |
+| Removed a `user` or `group` | Creates a new account, with a locked password and possibly another ID | Declare `uid` or `gid` beforehand, or fix file ownership and restore the password by hand |
+| Changed a `user`'s `shell`, `comment`, `group` or `groups` | Restores those the earlier revision declares | Declare the ones it leaves out |
+
+To compensate, publish a new revision with the earlier items plus the explicit
+removals, move the assignment to it and plan again. To remove items in order, use
+[`requires`](../user/commands.md#item-order).
+
 ## Scheduled runs
 
 The Control Manager (or the monolith) runs each enabled schedule as its own

@@ -462,6 +462,10 @@ These exit 0 whatever the state: read the state. Pause and abort do not cancel b
 
 The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stage": 2}`; without a body they decide stage 1.
 
+### Rolling back
+
+Move the assignment to an earlier revision (`assignments update NAME --revision N`), then plan and apply. Not every change is undone: [what a rollback restores](../operator/execution.md#rolling-back).
+
 ### Item order
 
 An item may list `requires: [ID, ...]`, the ids of other items of the same revision ([ADR-084](../adr/ADR-084-item-dependencies.md)). Items run in an order that puts each one after what it requires; among items that are ready, the earlier one in the document goes first, so a document without `requires` runs as before. At most 16 entries per item and 256 per revision. Self-references, repeated entries, unknown ids and cycles are refused when the revision is written, naming the items involved.
