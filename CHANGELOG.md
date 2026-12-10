@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/machinarchy/machinarchy/compare/v0.24.0...v0.24.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* harden the HTTP API and agent gateway (phase 59) ([#121](https://github.com/machinarchy/machinarchy/issues/121)) ([6b0e9dc](https://github.com/machinarchy/machinarchy/commit/6b0e9dcac1c3c9ad7bfe7760ec9292821704e2a4))
+
 ## [0.24.0](https://github.com/machinarchy/machinarchy/compare/v0.23.0...v0.24.0) (2026-12-09)
 
 
