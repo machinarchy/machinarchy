@@ -65,6 +65,16 @@ schedule created carry `scheduleId` and `scheduledFor`.
 - For `exec.run`, `task.timeoutSeconds` and `concurrency` must be given, as on
   submit.
 
+## Host relationships
+
+`/api/v1/managed/host-relationships` declares that one Host depends on another
+([ADR-091](../adr/ADR-091-host-relationships.md)). `POST` takes
+`{"from": {"host": "web-1", "service": "shop.service"}, "to": {"host": "db-1"}}`:
+`host` is a name or ID, `service` is optional. Responses give each end as
+`hostId`. `GET` lists all, or with `?host=` those naming one Host;
+`DELETE /{id}` removes one. Reading needs `inventory:read`, writing
+`inventory:write`.
+
 ## Targeting host groups
 
 `targets.groups` on `/api/v1/managed/operations/preview` and

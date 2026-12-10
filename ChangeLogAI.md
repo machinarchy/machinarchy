@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-10 — Host Relationships can be declared (Phase 81.7)
+
+- **Added:** `GET`/`POST /api/v1/managed/host-relationships`, `DELETE .../{id}` and `machinarchy hosts relationships [create|delete]`. Hosts are named by ID or name; an ambiguous name is refused. Listing needs `inventory:read`, changes `inventory:write`.
+- **Not implemented:** plans do not show relationships yet (roadmap 81.8).
+- **Docs:** `docs/user/commands.md`, `docs/api/README.md`, regenerated `docs/api/`, ADR-091 status.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./internal/ ./docs/...` (SQLite) passes after adding the new subcommand to the command-tree test; `make fmt-check vet lint` pass. PostgreSQL, the full suite and `make test-ha` not run.
+
 ## 2026-12-10 — Host Relationships are stored (Phase 81.5)
 
 - **Added:** the Host Relationship type, migration 000042 (`host_relationships`, SQLite and PostgreSQL) and its repository: at most 1000 per workspace and 100 per Host, each create and delete audited (`host_relationship.created`, `host_relationship.deleted`). Deleting a Host deletes the relationships naming it in the same transaction.

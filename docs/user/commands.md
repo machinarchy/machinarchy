@@ -237,6 +237,20 @@ machinarchy run --group front -- uptime
 
 A name is 1 to 63 characters of `a-z`, `0-9`, `_`, `.` and `-` and cannot change. `update` keeps what it does not name; `--include` replaces the whole list. It is refused (exit 7) if the group changed while it was being edited. The server refuses a cycle, deleting a group that another includes, and anything over its bounds. Readers can list and show; operators and owners can change groups, which changes what others' `--group` runs reach. An empty value (`--tagged ""`, `--include ""`, `--group ""`) is refused, so an unset shell variable never widens anything. Upgrade every server replica before using groups.
 
+## Host relationships
+
+A relationship declares that one host depends on another, optionally naming a service at either end ([ADR-091](../adr/ADR-091-host-relationships.md)). Nothing derives them: only what you declare exists. They change nothing about runs, plans or applies.
+
+```sh
+machinarchy hosts relationships                            # ID FROM "DEPENDS ON" (-q: IDs)
+machinarchy hosts relationships --host db-1                # those naming db-1 at either end
+machinarchy hosts relationships create web-1 db-1          # web-1 depends on db-1
+machinarchy hosts relationships create web-1 db-1 --service shop.service --on-service postgresql.service
+machinarchy hosts relationships delete ID                  # asks first (--yes in a script); no host changes
+```
+
+Hosts are given by name or ID; a name used in more than one env is refused, so use the ID. A service is a label: nothing checks that it exists. A relationship cannot be edited: delete it and create another. Deleting a host deletes its relationships. A workspace holds at most 1000, and at most 100 may name one host. Readers can list; operators and owners can create and delete.
+
 ## Running programs
 
 `run` is the one command for running, listing, following, retrying and cancelling runs. A program is an argument list, never a shell string. Before anything is sent it shows the hosts, the command and the limits on stderr and asks (`[y/N]`); the run is bound to the hosts you saw, so if the set changed meanwhile the server refuses it (exit 7, "Nothing ran") and you run it again.
