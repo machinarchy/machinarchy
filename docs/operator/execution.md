@@ -287,6 +287,13 @@ since the plan, in which case it is sent nothing.
   longer run it, the approver lost `runs:approve`, the policy newly requires
   approval, a host is in a protected environment that was not confirmed, or the
   rule matches more than `maxTargets`.
+- <a id="batch-limit"></a>An assignment may set `maxBatchSize`, the most hosts
+  changed at once (1 to 200, `detect` mode only). An apply without a rollout that
+  would change more hosts is refused, as is a rollout whose `batchSize` or
+  `canarySize` is larger. The limit is checked again before each batch, and a
+  batch over it pauses the rollout. Changing the limit changes the assignment,
+  which aborts its unfinished rollout. It bounds each release, not the total: a
+  rollout still reaches every host of its plan, up to `maxTargets`.
 - A rollout may start with a canary batch of its own size
   ([ADR-086](../adr/ADR-086-canary-health-gates.md)). One failed canary host
   aborts it, whatever the failure threshold, even while it is paused; it cannot

@@ -1498,7 +1498,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
+                "description": "Pins a revision to a target rule in detect mode (ADR-078), or in enforce mode, where the Control Manager applies drifted items on its own; Where applying needs approval, or a matched host is in a protected environment, an enforce assignment acts as detect until an owner other than its last editor approves it (POST .../approval). maxBatchSize (optional, detect mode only) limits how many hosts one apply or rollout batch may change. The rule must match 1 to maxTargets hosts now and confirmEnvironment must name every protected environment among them. A revision with secret references needs an owner session and expectTargetsHash, and the matched hosts are recorded as accepted.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7915,6 +7915,10 @@
                 "localWindowSeconds": {
                     "type": "integer"
                 },
+                "maxBatchSize": {
+                    "description": "MaxBatchSize, if set, is the most Hosts one apply or rollout batch may\nchange. Detect mode only.",
+                    "type": "integer"
+                },
                 "maxTargets": {
                     "type": "integer"
                 },
@@ -7959,6 +7963,10 @@
                     "type": "integer"
                 },
                 "localWindowSeconds": {
+                    "type": "integer"
+                },
+                "maxBatchSize": {
+                    "description": "MaxBatchSize, if set, is the most Hosts one apply or rollout batch may\nchange. Detect mode only.",
                     "type": "integer"
                 },
                 "maxTargets": {
@@ -8766,6 +8774,10 @@
                     "type": "integer"
                 },
                 "localWindowSeconds": {
+                    "type": "integer"
+                },
+                "maxBatchSize": {
+                    "description": "MaxBatchSize, if not 0, is the most Hosts one release may change: an\napply, or each batch of a rollout including the canary. Detect mode only,\nsince enforce applies are not batched (ADR-085 §6).",
                     "type": "integer"
                 },
                 "maxTargets": {

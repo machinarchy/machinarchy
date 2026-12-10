@@ -501,6 +501,11 @@ definitions:
         type: integer
       localWindowSeconds:
         type: integer
+      maxBatchSize:
+        description: |-
+          MaxBatchSize, if set, is the most Hosts one apply or rollout batch may
+          change. Detect mode only.
+        type: integer
       maxTargets:
         type: integer
       mode:
@@ -535,6 +540,11 @@ definitions:
       localIntervalSeconds:
         type: integer
       localWindowSeconds:
+        type: integer
+      maxBatchSize:
+        description: |-
+          MaxBatchSize, if set, is the most Hosts one apply or rollout batch may
+          change. Detect mode only.
         type: integer
       maxTargets:
         type: integer
@@ -1095,6 +1105,12 @@ definitions:
       localIntervalSeconds:
         type: integer
       localWindowSeconds:
+        type: integer
+      maxBatchSize:
+        description: |-
+          MaxBatchSize, if not 0, is the most Hosts one release may change: an
+          apply, or each batch of a rollout including the canary. Detect mode only,
+          since enforce applies are not batched (ADR-085 §6).
         type: integer
       maxTargets:
         description: 'MaxTargets bounds the rule: a larger match is refused, never
@@ -3701,10 +3717,11 @@ paths:
         enforce mode, where the Control Manager applies drifted items on its own;
         Where applying needs approval, or a matched host is in a protected environment,
         an enforce assignment acts as detect until an owner other than its last editor
-        approves it (POST .../approval). The rule must match 1 to maxTargets hosts
-        now and confirmEnvironment must name every protected environment among them.
-        A revision with secret references needs an owner session and expectTargetsHash,
-        and the matched hosts are recorded as accepted.
+        approves it (POST .../approval). maxBatchSize (optional, detect mode only)
+        limits how many hosts one apply or rollout batch may change. The rule must
+        match 1 to maxTargets hosts now and confirmEnvironment must name every protected
+        environment among them. A revision with secret references needs an owner session
+        and expectTargetsHash, and the matched hosts are recorded as accepted.
       parameters:
       - description: Request
         in: body

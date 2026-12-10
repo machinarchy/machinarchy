@@ -63,6 +63,10 @@ type ConfigAssignmentSpec struct {
 	// MaxTargets bounds the rule: a larger match is refused, never truncated.
 	MaxTargets         int      `json:"maxTargets"`
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
+	// MaxBatchSize, if not 0, is the most Hosts one release may change: an
+	// apply, or each batch of a rollout including the canary. Detect mode only,
+	// since enforce applies are not batched (ADR-085 §6).
+	MaxBatchSize int `json:"maxBatchSize,omitempty"`
 	// LocalConvergence lets the agent of a Host re-apply a signed catalog of
 	// this assignment on its own, between the controller's checks (vision F4,
 	// ADR-080 §2). Enforce mode only. LocalIntervalSeconds is the cadence and
@@ -233,6 +237,12 @@ func ValidateConfigurationName(name string) error {
 	return nil
 }
 
+// ExceedsBatchLimit reports that one release of hosts Hosts is more than
+// MaxBatchSize allows.
+func (s *ConfigAssignmentSpec) ExceedsBatchLimit(hosts int) bool {
+	return s.MaxBatchSize > 0 && hosts > s.MaxBatchSize
+}
+
 // Validate checks the spec and fills an omitted mode. It does not check that
 // the revision or any target exists.
 func (s *ConfigAssignmentSpec) Validate() error {
@@ -248,6 +258,10 @@ func (s *ConfigAssignmentSpec) Validate() error {
 		return fmt.Errorf("%w: mode is %q or %q", domain.ErrInvalidInput, ModeDetect, ModeEnforce)
 	case s.MaxTargets < 1 || s.MaxTargets > MaxOperationTargets:
 		return fmt.Errorf("%w: an assignment needs maxTargets from 1 to %d", domain.ErrInvalidInput, MaxOperationTargets)
+	case s.MaxBatchSize < 0 || s.MaxBatchSize > MaxOperationTargets:
+		return fmt.Errorf("%w: maxBatchSize is from 1 to %d", domain.ErrInvalidInput, MaxOperationTargets)
+	case s.MaxBatchSize != 0 && s.Mode == ModeEnforce:
+		return fmt.Errorf("%w: maxBatchSize needs mode %q, since enforce applies are not batched", domain.ErrInvalidInput, ModeDetect)
 	case len(s.ConfirmEnvironment) > maxConfirmedNames:
 		return fmt.Errorf("%w: confirmEnvironment holds at most %d names", domain.ErrInvalidInput, maxConfirmedNames)
 	}

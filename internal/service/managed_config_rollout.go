@@ -288,6 +288,9 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 			ids = append(ids, host.Target.HostID)
 		}
 	}
+	if assignment.ExceedsBatchLimit(len(ids)) {
+		return nil, fmt.Sprintf("batch %d has %d hosts, more than the assignment's maxBatchSize %d", batch, len(ids), assignment.MaxBatchSize), nil
+	}
 	conflicts, err := s.planConflicts(ctx, assignment, parsed, ids)
 	if err != nil {
 		return nil, "", err

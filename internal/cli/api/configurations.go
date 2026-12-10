@@ -86,6 +86,8 @@ type ConfigAssignmentSpec struct {
 	Mode            string     `json:"mode,omitempty" yaml:"mode,omitempty"`
 	Targets         TargetRule `json:"targets" yaml:"targets"`
 	MaxTargets      int        `json:"maxTargets" yaml:"maxTargets"`
+	// MaxBatchSize is the most hosts one apply or rollout batch may change.
+	MaxBatchSize int `json:"maxBatchSize,omitempty" yaml:"maxBatchSize,omitempty"`
 	// ConfirmEnvironment is the standing confirmation of protected
 	// environments; the client sends what the user confirmed.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty" yaml:"confirmEnvironment,omitempty"`

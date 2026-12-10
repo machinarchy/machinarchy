@@ -30,6 +30,10 @@ func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal 
 	if err != nil {
 		return nil, err
 	}
+	if reviewed.assignment.ExceedsBatchLimit(len(reviewed.changes)) {
+		return nil, fmt.Errorf("%w: it changes %d hosts, more than the assignment's maxBatchSize %d; apply it as a rollout",
+			resource.ErrConfigPlanNotApplicable, len(reviewed.changes), reviewed.assignment.MaxBatchSize)
+	}
 	operations, err := s.prepareApply(ctx, principal, reviewed.plan, reviewed.assignment, reviewed.parsed, reviewed.changes, false)
 	if err != nil {
 		return nil, err

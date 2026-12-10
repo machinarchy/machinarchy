@@ -169,6 +169,10 @@ func NewConfigRollout(assignment *ConfigAssignment, plan *ConfigPlan, changes ma
 		return nil, fmt.Errorf("%w: failureThreshold is 1 to %d, the number of Hosts to change", domain.ErrInvalidInput, len(changes))
 	case settings.CanarySize < 0 || settings.CanarySize >= len(changes):
 		return nil, fmt.Errorf("%w: canarySize is at least 1 and less than %d, the number of Hosts to change", domain.ErrInvalidInput, len(changes))
+	case assignment.ExceedsBatchLimit(settings.BatchSize):
+		return nil, fmt.Errorf("%w: batchSize is more than the assignment's maxBatchSize %d", domain.ErrInvalidInput, assignment.MaxBatchSize)
+	case assignment.ExceedsBatchLimit(settings.CanarySize):
+		return nil, fmt.Errorf("%w: canarySize is more than the assignment's maxBatchSize %d", domain.ErrInvalidInput, assignment.MaxBatchSize)
 	}
 	hosts := make([]ConfigRolloutHost, 0, len(changes))
 	for _, planned := range plan.Hosts {

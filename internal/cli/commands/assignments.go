@@ -29,7 +29,7 @@ type assignmentFlags struct {
 	configuration, on, except, mode string
 	groups                          []string
 	revision                        uint64
-	maxTargets                      int
+	maxTargets, maxBatchSize        int
 	localConvergence                bool
 	localInterval, localWindow      time.Duration
 }
@@ -43,6 +43,7 @@ func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.StringArrayVar(&o.groups, "group", nil, "Which hosts: those of this group (repeatable)")
 	flags.StringVar(&o.mode, "mode", "", "detect (default: only record drift) or enforce (apply drifted items on its own, a few times, with backoff)")
 	flags.IntVar(&o.maxTargets, "max-targets", 0, "Refuse the assignment when it matches more hosts than this, 1 to 200")
+	flags.IntVar(&o.maxBatchSize, "max-batch-size", 0, "Change at most this many hosts at once, in an apply or in each rollout batch (detect mode; 0 removes the limit)")
 	flags.BoolVar(&o.localConvergence, "local-convergence", false, "Let each agent re-apply a signed catalog of this enforce assignment on its own (--local-convergence=false turns it off)")
 	flags.DurationVar(&o.localInterval, "local-interval", 0, "How often an agent re-applies its catalog, 5m to 24h (default 15m)")
 	flags.DurationVar(&o.localWindow, "local-window", 0, "How long each catalog stays valid, at least twice the interval, at most 24h (default 1h)")
@@ -82,6 +83,8 @@ func (o *assignmentFlags) check(command *cobra.Command) error {
 		return clierr.Usagef("--revision must be 1 or more")
 	case flags.Changed("max-targets") && (o.maxTargets < 1 || o.maxTargets > maxRunTargets):
 		return clierr.Usagef("--max-targets must be 1 to %d", maxRunTargets)
+	case flags.Changed("max-batch-size") && (o.maxBatchSize < 0 || o.maxBatchSize > maxRunTargets):
+		return clierr.Usagef("--max-batch-size must be 0 (no limit) to %d", maxRunTargets)
 	case flags.Changed("local-interval") && (o.localInterval < 5*time.Minute || o.localInterval > 24*time.Hour):
 		return clierr.Usagef("--local-interval must be 5m to 24h")
 	case flags.Changed("local-window") && (o.localWindow <= 0 || o.localWindow > 24*time.Hour):
@@ -282,6 +285,9 @@ func showAssignment(command *cobra.Command, client api.Client, configurations ap
 	row("Config", fmt.Sprintf("%s, revision %d of %d", sanitize.Line(configuration.Name), a.Revision, configuration.LatestRevision))
 	row("Mode", sanitize.Line(a.Mode))
 	row("Targets", fmt.Sprintf("%s (at most %d hosts)", ruleText(a.Targets), a.MaxTargets))
+	if a.MaxBatchSize > 0 {
+		row("Batch max", fmt.Sprintf("%d hosts at once", a.MaxBatchSize))
+	}
 	row("Confirmed", valueOrDash(sanitize.Line(strings.Join(a.ConfirmEnvironment, ", "))))
 	if a.LocalConvergence {
 		row("Local", fmt.Sprintf("agents re-apply a signed catalog every %s, valid %s", time.Duration(a.LocalIntervalSeconds)*time.Second, time.Duration(a.LocalWindowSeconds)*time.Second))
@@ -345,6 +351,9 @@ func saveAssignment(command *cobra.Command, f *cli.Factory, client api.Client, r
 	protected := protectedEnvsOf(f, renv.index, set.Hosts)
 	showPreview(f, renv.scope, request, set, renv.index, protected)
 	writeLine(f.Streams.ErrOut, fmt.Sprintf("  Targets   %s: at most %d hosts", ruleText(spec.Targets), spec.MaxTargets))
+	if spec.MaxBatchSize > 0 {
+		writeLine(f.Streams.ErrOut, fmt.Sprintf("  Batch max %d hosts at once", spec.MaxBatchSize))
+	}
 	if spec.Mode == "enforce" {
 		writeLine(f.Streams.ErrOut, fmt.Sprintf("  Mode      enforce, revision %d: drifted items are applied on their own, at most 3 times each", spec.Revision))
 	} else {
@@ -408,7 +417,7 @@ func newAssignmentCreateCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			spec := api.ConfigAssignmentSpec{ConfigurationID: configuration.ID, Revision: o.revision, Mode: cmp.Or(o.mode, "detect"), MaxTargets: o.maxTargets}
+			spec := api.ConfigAssignmentSpec{ConfigurationID: configuration.ID, Revision: o.revision, Mode: cmp.Or(o.mode, "detect"), MaxTargets: o.maxTargets, MaxBatchSize: o.maxBatchSize}
 			o.applyLocal(command, &spec)
 			if spec.Revision == 0 {
 				spec.Revision = configuration.LatestRevision
@@ -458,7 +467,7 @@ func newAssignmentUpdateCommand(f *cli.Factory) *cobra.Command {
 		Annotations: map[string]string{cli.AnnotationDryRun: "true"},
 		RunE: func(command *cobra.Command, args []string) error {
 			flags := command.Flags()
-			if !accept && !slices.ContainsFunc([]string{"configuration", "revision", "on", "group", "except", "max-targets", "local-convergence", "local-interval", "local-window"}, flags.Changed) {
+			if !accept && !slices.ContainsFunc([]string{"configuration", "revision", "on", "group", "except", "max-targets", "max-batch-size", "local-convergence", "local-interval", "local-window"}, flags.Changed) {
 				return clierr.Usagef("say what to change, for example --revision or --on, or --accept")
 			}
 			if err := o.check(command); err != nil {
@@ -486,6 +495,9 @@ func newAssignmentUpdateCommand(f *cli.Factory) *cobra.Command {
 			}
 			if flags.Changed("max-targets") {
 				spec.MaxTargets = o.maxTargets
+			}
+			if flags.Changed("max-batch-size") {
+				spec.MaxBatchSize = o.maxBatchSize
 			}
 			if flags.Changed("mode") {
 				spec.Mode = o.mode

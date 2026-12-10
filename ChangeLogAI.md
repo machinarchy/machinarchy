@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Batch size limit per assignment (Phase 75.4)
+
+- **Behavior:** an assignment may set `maxBatchSize`, the most Hosts changed at once (owner's choice of blast-radius limit, vision G3). An apply without a rollout that would change more is refused; so is a rollout whose `batchSize` or `canarySize` is larger. The limit is checked again before each batch, which pauses the rollout. Detect mode only, since enforce applies are not batched (ADR-085 §6). Without it nothing changes.
+- **API and CLI:** optional `maxBatchSize` on config assignments; `assignments create|update --max-batch-size N` (`0` removes it). An older client that updates an assignment drops the limit, because an update replaces the whole definition.
+- **Schema:** migration 000035 adds `config_assignments.max_batch_size`; the assignment audit events record it.
+- **Not implemented:** no limit on the total Hosts of a rollout beyond `maxTargets`, and no failure cap.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make api-docs`, `make fmt-check vet lint`, `go test ./...`, `make test-postgres` on PostgreSQL 15, and the service batch-limit, rollout, apply and assignment tests on PostgreSQL 16 pass. Race detector, `make vuln`, `make smoke`, `make test-ha` and real Hosts not run.
+
 ## 2026-12-10 — Second approval after a rollout's canary (Phase 75.3)
 
 - **Behavior:** a rollout that needs approval and has a canary now needs two (ADR-087): the first covers the canary, the second is asked once the canary has succeeded and passed its health gate. Nothing is sent while it waits; rejection or expiry aborts. Other rollouts, and those created before the upgrade, keep one approval.
