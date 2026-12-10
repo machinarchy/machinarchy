@@ -41,6 +41,7 @@ type ConfigPolicy struct {
 type ConfigPolicyRevision struct {
 	PolicyID  string    `json:"policyId" yaml:"policyId"`
 	Number    uint64    `json:"number" yaml:"number"`
+	Mode      string    `json:"mode,omitempty" yaml:"mode,omitempty"`
 	Document  any       `json:"document,omitempty" yaml:"document,omitempty"`
 	SHA256    string    `json:"sha256" yaml:"sha256"`
 	CreatedAt time.Time `json:"createdAt" yaml:"createdAt"`

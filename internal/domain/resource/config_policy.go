@@ -30,6 +30,13 @@ const (
 	CheckNoEnforce         = "no_enforce"
 )
 
+// Modes of a Config Policy revision (ADR-092 §1). A document without one is in
+// ConfigPolicyReport.
+const (
+	ConfigPolicyReport  = "report"
+	ConfigPolicyEnforce = "enforce"
+)
+
 // Bounds of Config Policies (ADR-089 §6).
 const (
 	MaxConfigPolicies      = 20
@@ -66,6 +73,9 @@ type ConfigPolicyRevision struct {
 	PolicyID    ID     `json:"policyId"`
 	WorkspaceID int    `json:"workspaceId"`
 	Number      uint64 `json:"number"`
+	// Mode is ConfigPolicyReport or ConfigPolicyEnforce. It is stored beside the
+	// document, so that it is known even if the document cannot be read.
+	Mode string `json:"mode"`
 	// Document is the canonical form and SHA256 its digest in hexadecimal.
 	Document  json.RawMessage `json:"document,omitempty" swaggertype:"object"`
 	SHA256    string          `json:"sha256"`
@@ -75,6 +85,9 @@ type ConfigPolicyRevision struct {
 
 // ConfigPolicyDocument is what a revision declares.
 type ConfigPolicyDocument struct {
+	// Mode says whether a violation only reports or also stops a change; absent,
+	// it reports.
+	Mode string `json:"mode,omitempty"`
 	// Scope limits the revision to some Hosts; absent, it covers every Host.
 	Scope *ConfigPolicyScope `json:"scope,omitempty"`
 	Rules []ConfigPolicyRule `json:"rules"`
@@ -132,7 +145,11 @@ func NewConfigPolicy(workspaceID int, name string, parsed *ParsedConfigPolicy, a
 
 // NewConfigPolicyRevision builds one revision from a parsed document.
 func NewConfigPolicyRevision(workspaceID int, policyID ID, number uint64, parsed *ParsedConfigPolicy, actor int, now time.Time) *ConfigPolicyRevision {
-	return &ConfigPolicyRevision{PolicyID: policyID, WorkspaceID: workspaceID, Number: number,
+	mode := parsed.Document.Mode
+	if mode == "" {
+		mode = ConfigPolicyReport
+	}
+	return &ConfigPolicyRevision{PolicyID: policyID, WorkspaceID: workspaceID, Number: number, Mode: mode,
 		Document: parsed.Canonical, SHA256: parsed.SHA256, CreatedAt: now.UTC(), CreatedBy: actor}
 }
 
@@ -187,6 +204,11 @@ func invalidConfigPolicy(format string, args ...any) error {
 func (d ConfigPolicyDocument) validate() error {
 	if len(d.Rules) < 1 || len(d.Rules) > MaxConfigPolicyRules {
 		return invalidConfigPolicy("a revision has 1 to %d rules", MaxConfigPolicyRules)
+	}
+	switch d.Mode {
+	case "", ConfigPolicyReport, ConfigPolicyEnforce:
+	default:
+		return invalidConfigPolicy("mode is %s or %s", ConfigPolicyReport, ConfigPolicyEnforce)
 	}
 	if d.Scope != nil {
 		if err := d.Scope.validate(); err != nil {

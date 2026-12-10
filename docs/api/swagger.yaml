@@ -1322,6 +1322,11 @@ definitions:
       document:
         description: Document is the canonical form and SHA256 its digest in hexadecimal.
         type: object
+      mode:
+        description: |-
+          Mode is ConfigPolicyReport or ConfigPolicyEnforce. It is stored beside the
+          document, so that it is known even if the document cannot be read.
+        type: string
       number:
         type: integer
       policyId:

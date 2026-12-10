@@ -15,6 +15,33 @@ func configPolicyDocument(limit int) []byte {
 	return fmt.Appendf(nil, "rules:\n  - {id: targets, check: max_targets, limit: %d}\n", limit)
 }
 
+// A revision keeps its mode beside the document, and one stored before modes
+// existed only reports (ADR-092 §1, §7).
+func TestConfigPolicyMode(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		s := f.service
+
+		created, err := s.CreateConfigPolicy(ctx, f.owner, "limits", configPolicyDocument(20))
+		if err != nil {
+			t.Fatal(err)
+		}
+		enforcing := append([]byte("mode: enforce\n"), configPolicyDocument(20)...)
+		if published, err := s.PublishConfigPolicyRevision(ctx, f.owner, created.ID, 1, enforcing); err != nil || published.Mode != resource.ConfigPolicyEnforce {
+			t.Fatalf("publish = %+v, %v", published, err)
+		}
+		for number, want := range map[uint64]string{1: resource.ConfigPolicyReport, 2: resource.ConfigPolicyEnforce} {
+			if got, err := s.GetConfigPolicyRevision(ctx, f.reader, "limits", number); err != nil || got.Mode != want {
+				t.Errorf("revision %d = %+v, %v, want mode %s", number, got, err, want)
+			}
+		}
+		unknown := append([]byte("mode: warn\n"), configPolicyDocument(20)...)
+		if _, err := s.PublishConfigPolicyRevision(ctx, f.owner, created.ID, 2, unknown); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Errorf("unknown mode = %v", err)
+		}
+	})
+}
+
 func TestConfigPolicyRevisions(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()

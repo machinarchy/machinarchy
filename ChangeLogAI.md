@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — A Config Policy revision has a mode (Phase 82.5)
+
+- **Added:** `mode: report` (default) or `mode: enforce` in a Config Policy revision (ADR-092 §1), stored beside the document and returned by the API. Migration 000043 (both dialects) makes every existing revision `report`.
+- **Not implemented:** `enforce` blocks nothing yet; enforcement and the decision record are roadmap 82.7–82.10.
+- **Docs:** `docs/user/commands.md`, `docs/api/swagger.{json,yaml}`.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/store/... ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite; one test that used `mode` as an unknown field was updated and `./internal/domain/...` rerun), `make fmt-check vet lint`, and on PostgreSQL 15 `./internal/store/...` and `./internal/service/ -run ConfigPolic` pass. PostgreSQL 16, the full suite and `make test-ha` not run.
+
 ## 2026-12-11 — A Config Policy document can be tested before publishing (Phase 82.4)
 
 - **Added:** `POST /api/v1/managed/config-policy-tests` and `machinarchy policies test -f FILE` (ADR-092 §6). For every assignment as it is now it returns the violations and the Hosts that would be blocked if the document were enforced. Read-only; needs `inventory:read`. At most 100 assignments are listed, violating ones first, with at most 500 blocked Hosts each; totals are always given.

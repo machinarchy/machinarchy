@@ -544,6 +544,8 @@ rules:
 
 A revision has 1 to 20 rules, a list parameter 1 to 32 values, and a workspace at most 20 config policies.
 
+A revision may set `mode: enforce`; without it the mode is `report`. The mode is stored and returned with the revision, but enforcement does not exist yet, so neither mode stops a change.
+
 A revision applies to every host unless it has a `scope` ([ADR-092](../adr/ADR-092-config-policy-enforcement.md)). A host is in scope if it is in one of the environments **or** is one of the hosts listed:
 
 ```yaml
