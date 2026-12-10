@@ -217,7 +217,10 @@ const (
 	MaxAuditPageSize     = 500
 )
 
-var auditDetailKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+var (
+	auditDetailKey = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	auditPlanID    = regexp.MustCompile(`^[0-9a-fA-F-]{1,64}$`)
+)
 
 // AuditActor identifies who caused a change. The zero value means the system
 // itself (for example a background or maintenance path with no caller).
@@ -278,6 +281,8 @@ type AuditFilter struct {
 	// TargetType and TargetID, when set, return only events about that target.
 	TargetType string
 	TargetID   string
+	// PlanID, when set, returns only events whose details name that config plan.
+	PlanID string
 	// BeforeID returns only events with a smaller ID, for paging; 0 means no limit.
 	BeforeID int64
 	Limit    int
@@ -395,6 +400,10 @@ func NormalizeAuditFilter(filter AuditFilter) (AuditFilter, error) {
 	filter.Action = strings.TrimSpace(filter.Action)
 	if len(filter.Action) > 64 {
 		return filter, fmt.Errorf("%w: action filter is too long", ErrInvalidInput)
+	}
+	// Stores match it with LIKE, so it may hold no wildcard or quote.
+	if filter.PlanID != "" && !auditPlanID.MatchString(filter.PlanID) {
+		return filter, fmt.Errorf("%w: invalid plan ID filter", ErrInvalidInput)
 	}
 	return filter, nil
 }

@@ -2805,6 +2805,91 @@ definitions:
       state:
         type: string
     type: object
+  service.ConfigProvenance:
+    properties:
+      applies:
+        description: |-
+          Applies are every apply of the plan, newest first; none when it was never
+          applied.
+        items:
+          $ref: '#/definitions/service.ConfigProvenanceApply'
+        type: array
+      assignmentId:
+        type: string
+      auditIncluded:
+        description: AuditIncluded says the caller may read the audit trail.
+        type: boolean
+      events:
+        description: |-
+          Events are the audit events of the revision, the plan and its Operations,
+          in chain order. Events pruned from the trail are not listed.
+        items:
+          $ref: '#/definitions/domain.AuditEvent'
+        type: array
+      plan:
+        $ref: '#/definitions/service.ConfigProvenancePlan'
+      revision:
+        allOf:
+        - $ref: '#/definitions/service.ExplainRevision'
+        description: |-
+          Revision is the planned one. createdAt and createdBy are zero when its
+          Configuration was deleted before this was recorded (schema 39).
+      truncated:
+        description: 'Truncated: more Operations or events exist than are listed.'
+        type: boolean
+    type: object
+  service.ConfigProvenanceApply:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/resource.ActorRef'
+      operations:
+        items:
+          $ref: '#/definitions/service.ConfigProvenanceOperation'
+        type: array
+      rolloutId:
+        type: string
+      workflowRunId:
+        type: string
+    type: object
+  service.ConfigProvenanceHost:
+    properties:
+      hostId:
+        type: string
+      name:
+        type: string
+      state:
+        $ref: '#/definitions/resource.TargetState'
+    type: object
+  service.ConfigProvenanceOperation:
+    properties:
+      approval:
+        allOf:
+        - $ref: '#/definitions/resource.OperationApproval'
+        description: Approval is set when the Operation needed one, with who decided.
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/resource.ActorRef'
+      hosts:
+        items:
+          $ref: '#/definitions/service.ConfigProvenanceHost'
+        type: array
+      id:
+        type: string
+      state:
+        $ref: '#/definitions/resource.OperationState'
+    type: object
+  service.ConfigProvenancePlan:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        $ref: '#/definitions/resource.ActorRef'
+      id:
+        type: string
+    type: object
   service.ConfigRolloutHostView:
     properties:
       batch:
@@ -4939,6 +5024,47 @@ paths:
       summary: Apply a config plan
       tags:
       - Managed
+  /api/v1/managed/config-plans/{id}/provenance:
+    get:
+      description: The revision the plan used and who published it, who requested
+        the plan, every apply of it with its Operations, Hosts and approval decisions,
+        and the audit events that name them. Needs inventory:read and operations:read;
+        audit events need an owner login session. Applied plans can still be traced
+        after their assignment or Configuration is deleted.
+      parameters:
+      - description: Plan ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigProvenance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Trace a config plan to its revision and people
+      tags:
+      - Managed
   /api/v1/managed/config-rollouts/{id}:
     get:
       description: State, reason for a pause or abort, and the results of every batch
@@ -6546,6 +6672,44 @@ paths:
       security:
       - BearerAuth: []
       summary: Export a finished operation
+      tags:
+      - Managed
+  /api/v1/managed/operations/{id}/provenance:
+    get:
+      description: Like the provenance of the plan the Operation applied. 404 when
+        the Operation is not a config apply.
+      parameters:
+      - description: Operation ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ConfigProvenance'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Trace an apply Operation to its revision and people
       tags:
       - Managed
   /api/v1/managed/operations/{id}/reject:

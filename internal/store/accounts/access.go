@@ -441,6 +441,11 @@ func (s *Store) ListAuditEvents(ctx context.Context, workspaceID int, filter dom
 		query += ` AND target_id = ?`
 		args = append(args, filter.TargetID)
 	}
+	if filter.PlanID != "" {
+		// details is the JSON object this store wrote, so the pair is verbatim.
+		query += ` AND details LIKE ?`
+		args = append(args, `%"plan_id":"`+filter.PlanID+`"%`)
+	}
 	if filter.BeforeID > 0 {
 		query += ` AND id < ?`
 		args = append(args, filter.BeforeID)

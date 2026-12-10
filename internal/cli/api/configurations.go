@@ -51,6 +51,10 @@ type ConfigurationClient interface {
 	// assignment, is as it is (vision H1).
 	ExplainHost(ctx context.Context, host string) (*Explanation, error)
 	ExplainConfigItem(ctx context.Context, assignment, item string) (*Explanation, error)
+	// ConfigPlanProvenance and RunProvenance trace a plan, or the plan a run
+	// applied, to its revision and the people behind it.
+	ConfigPlanProvenance(ctx context.Context, plan string) (*Provenance, error)
+	RunProvenance(ctx context.Context, run string) (*Provenance, error)
 	// ApplyConfigPlan changes the hosts as a plan showed; GetConfigApply reads
 	// the latest apply of a plan.
 	ApplyConfigPlan(ctx context.Context, plan, hash string) (*ConfigApply, error)

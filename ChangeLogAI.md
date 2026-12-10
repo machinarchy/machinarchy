@@ -1,5 +1,29 @@
 # ChangeLogAI
 
+## 2026-12-10 — `trace` command for applied configuration (Phase 78.2)
+
+- **Added:** `machinarchy trace run RUN-ID` and `machinarchy trace plan PLAN-ID`: the revision and who published it, who requested the plan, every apply with its runs, hosts and approval decisions, and (owner login session) the audit events. `-o json|yaml` prints the whole record.
+- **Docs:** `docs/user/commands.md`.
+- **Known limitations:** people are shown by user ID; usernames appear only on audit events.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint tidy-check vuln smoke` pass; `go test -race -count=1 ./...` on SQLite passes; a temporary test confirmed the CLI type decodes every field of the server's response. PostgreSQL, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run.
+
+## 2026-12-10 — Applies stay traceable after deletion (Phase 78.4)
+
+- **Changed:** deleting a configuration assignment now keeps its applied plans and their apply Operation links, and deleting a Configuration keeps who published each revision, so both provenance endpoints still answer. Plans that were never applied are still removed. Everything else treats a deleted plan as gone, as before.
+- **Schema:** migration 000039 adds `config_plan_history`, `config_apply_history` and `configuration_revision_history`, filled in the deleting transaction and read only by provenance. They hold no item content.
+- **Fixed:** provenance no longer lists a `configuration.deleted` event as one of the revision's events.
+- **Known limitations:** nothing deleted before this migration can be recovered. The history rows have no retention limit.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint tidy-check vuln smoke` pass; `go test -race -count=1 ./...` on SQLite and PostgreSQL 15 passes. PostgreSQL 16, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run.
+
+## 2026-12-10 — Provenance of applied configuration (Phase 78.1)
+
+- **Added:** `GET /api/v1/managed/config-plans/{id}/provenance` and `GET /api/v1/managed/operations/{id}/provenance`: the revision and who published it, who requested the plan, every apply of the plan (older ones included; a rollout or workflow run counts as one) with its Operations, Hosts and approval decisions, and the audit events that name them.
+- **Access:** readers and above; audit events only for an owner's login session.
+- **Store:** reads every apply Operation of a plan; the audit listing can filter by plan ID. No schema change.
+- **Docs:** `docs/user/commands.md`, OpenAPI spec.
+- **Known limitations:** no CLI yet (78.2). Deleting an assignment deletes its plans, so its applies can then be traced only through the audit trail. An enforce apply is recorded under the assignment's last editor; the standing approval's event is not linked. Up to 200 Operations are listed.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint tidy-check vuln smoke` pass; `go test -race -count=1 ./...` on SQLite and PostgreSQL 15 passes. PostgreSQL 16, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run.
+
 ## 2026-12-10 — Migration lock wait no longer hits statement_timeout
 
 - **Fixed:** waiting for the PostgreSQL migration lock was cancelled after `statement_timeout`, so a replica starting during another's long migration failed, and `TestPostgresStatementTimeout` failed in CI when packages migrated in parallel. The wait is now bounded by the migration timeout only.

@@ -183,6 +183,16 @@ type ConfigurationRepository interface {
 	// ListConfigApplyOperations returns the Operations of the latest apply of a
 	// plan, none when it was never applied.
 	ListConfigApplyOperations(ctx context.Context, workspaceID int, planID ID) ([]ID, error)
+	// ListConfigApplyHistory returns the Operations of every apply of a plan,
+	// newest first, also after the plan's assignment was deleted.
+	ListConfigApplyHistory(ctx context.Context, workspaceID int, planID ID, limit int) ([]ID, error)
+	// GetRecordedConfigPlan, GetRecordedConfigPlanByApplyOperation and
+	// GetRecordedRevision read for provenance: they also find applied plans of
+	// deleted assignments, and revisions (without their document) of deleted
+	// Configurations.
+	GetRecordedConfigPlan(ctx context.Context, workspaceID int, id ID) (*ConfigPlan, error)
+	GetRecordedConfigPlanByApplyOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
+	GetRecordedRevision(ctx context.Context, workspaceID int, configurationID ID, number uint64) (*ConfigurationRevision, error)
 	// GetConfigPlanByGateOperation finds the plan of the running rollout whose
 	// health gate is checking with the Operation.
 	GetConfigPlanByGateOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)

@@ -215,6 +215,9 @@ func (s *Store) DeleteConfiguration(ctx context.Context, workspaceID int, id res
 		if used > 0 {
 			return resource.ErrConfigurationInUse
 		}
+		if err := s.archiveRevisions(ctx, tx, workspaceID, id); err != nil {
+			return err
+		}
 		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM configurations WHERE workspace_id=? AND id=?`), workspaceID, string(id)); err != nil {
 			return fmt.Errorf("delete configuration: %w", err)
 		}
@@ -332,13 +335,21 @@ func (s *Store) DeleteConfigAssignment(ctx context.Context, workspaceID int, id 
 		if len(current) == 0 {
 			return resource.ErrConfigAssignmentNotFound
 		}
-		result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM config_assignments WHERE workspace_id=? AND id=? AND resource_version=?`),
+		// Holds the row until commit, so that no apply starts between copying
+		// the plans and deleting them.
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
 			workspaceID, string(id), expected)
 		if err != nil {
-			return fmt.Errorf("delete config assignment: %w", err)
+			return fmt.Errorf("lock config assignment: %w", err)
 		}
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
+		}
+		if err := s.archiveAssignmentPlans(ctx, tx, workspaceID, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM config_assignments WHERE workspace_id=? AND id=?`), workspaceID, string(id)); err != nil {
+			return fmt.Errorf("delete config assignment: %w", err)
 		}
 		return s.auditAssignment(ctx, tx, domain.AuditConfigAssignmentDeleted, &current[0])
 	})
