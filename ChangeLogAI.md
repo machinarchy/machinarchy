@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-090 accepted (Phase 80.2)
+
+- **Docs:** the owner accepted ADR-090 (Git source); its status and the ADR index say so.
+- **Not implemented:** `--git` and the revision source are roadmap 80.3.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
 ## 2026-12-10 — ADR-090 proposed: Git source (Phase 80.1)
 
 - **Docs:** `docs/adr/ADR-090-git-source.md` proposes that the CLI publishes revisions from a Git commit and records commit, path and repository on each; the server never contacts Git, and the source is not verified by it. ADR index updated.

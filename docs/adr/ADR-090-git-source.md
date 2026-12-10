@@ -1,6 +1,6 @@
 # ADR-090: The CLI publishes revisions from a Git commit; the server never contacts Git
 
-**Status:** Proposed (roadmap 80.1). Nothing here is implemented.
+**Status:** Accepted 2026-12-10 (owner; roadmap 80.2). Proposed in roadmap 80.1. Nothing here is implemented.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` H4 (Git source)
 **Builds on:** ADR-037 (egress), ADR-076 (configurations and revisions), ADR-077 (strict documents), ADR-079 (secret references), ADR-083 (one audit trail)
