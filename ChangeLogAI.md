@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Workflow runs execute sequential steps (Phase 76.4)
+
+- **Added:** a workflow run takes fixed Hosts through the steps of one version in batches, each step an ordinary Operation, started by a new workflow controller (ADR-088 §4–§8). A failed Host takes no later step; at the failure threshold (default 1) the run pauses and sends nothing further. A Host without a result 5 minutes after the step's timeout counts as failed and the Operation is cancelled. As for rollouts, a run with no Host left to run ends `completed`, with the failures recorded.
+- **Safety:** the execution setting and allow list, the stored actor, the approvals and each Host's generation and Access Profile are checked again before each step; a Host under an `enforce` assignment without an active window or suppression is sent nothing. Approval is needed when the policy asks for it over all the run's Hosts, and at each `approval` step; never by whoever created or last resumed the run. A Host is in at most one unfinished run.
+- **Schema:** migration 000037 adds `workflow_runs`, `workflow_run_hosts`, `workflow_run_results` and `workflow_run_claims`. New `workflow.run_*` audit events.
+- **Not implemented:** no API or CLI (85.3), so nothing outside the service can start a run yet. A run refuses `apply` and `health_check` steps (76.5), and parallel stages, conditions and compensation (85.1, 85.2). Runs are not pruned by retention.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make vuln`, `make smoke` and `go test -race ./...` on SQLite and PostgreSQL 16 pass, except `TestRestoreExercise` on PostgreSQL 16 (local `pg_dump` is version 15); it passes against PostgreSQL 15. `make test-ha` not run. No run against a real Host or agent.
+
 ## 2026-12-10 — Versioned workflow resource with validation (Phase 76.3)
 
 - **Added:** workflows with numbered, immutable versions (ADR-088 §1): strict YAML or JSON parsing, the five step kinds, size and count bounds, and the execution policy applied to every command when a version is written. Domain, service and store only.

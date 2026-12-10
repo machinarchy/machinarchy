@@ -1,0 +1,346 @@
+package resources
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"strconv"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
+)
+
+var _ resource.WorkflowRunRepository = (*Store)(nil)
+
+func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun) error {
+	if err := run.Validate(); err != nil {
+		return err
+	}
+	if run.Batch != 0 || run.Step != 0 || run.Revision != 1 || len(run.Results) != 0 || len(run.StepApprovals) != 0 ||
+		(run.State != resource.WorkflowRunRunning && run.State != resource.WorkflowRunPendingApproval) {
+		return fmt.Errorf("%w: a new workflow run has started nothing", resource.ErrInvalidResource)
+	}
+	targets, err := encodeJSON(run.Targets)
+	if err != nil {
+		return err
+	}
+	environments, err := encodeJSON(run.ConfirmedEnvironments)
+	if err != nil {
+		return err
+	}
+	approval, err := encodeJSON(run.Approval)
+	if err != nil {
+		return err
+	}
+	return s.inTx(ctx, "workflow run creation", func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workflow_runs(id,workspace_id,workflow_id,workflow_version,document_sha256,
+			state,reason,batch_size,failure_threshold,targets,batch,step,failures,total_failures,actor_user_id,actor_token_id,
+			confirmed_environments,approval,step_approvals,created_by_user_id,created_at,updated_at,expires_at,revision)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
+			string(run.ID), run.WorkspaceID, string(run.WorkflowID), run.Version, run.DocumentSHA256, string(run.State), run.Reason,
+			run.BatchSize, run.FailureThreshold, targets, run.Batch, run.Step, run.Failures, run.TotalFailures,
+			run.Actor.UserID, run.Actor.APITokenID, environments, approval, "[]", run.CreatedByUserID,
+			sqldialect.Time(run.CreatedAt), sqldialect.Time(run.UpdatedAt), sqldialect.Time(run.ExpiresAt), run.Revision); err != nil {
+			return fmt.Errorf("insert workflow run: %w", err)
+		}
+		for position, host := range run.Hosts {
+			if host.State != resource.WorkflowHostPending {
+				return fmt.Errorf("%w: a new workflow run has started nothing", resource.ErrInvalidResource)
+			}
+			target, err := encodeJSON(host.Target)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workflow_run_hosts(run_id,position,host_id,batch,target,state,error_class)
+				VALUES(?,?,?,?,?,?,?)`), string(run.ID), position, string(host.Target.HostID), host.Batch, target,
+				string(host.State), host.ErrorClass); err != nil {
+				return fmt.Errorf("insert workflow run Host: %w", err)
+			}
+			// The primary key refuses a Host another run holds, also one that
+			// is being created at the same time.
+			result, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workflow_run_claims(host_id,run_id) VALUES(?,?) ON CONFLICT(host_id) DO NOTHING`),
+				string(host.Target.HostID), string(run.ID))
+			if err != nil {
+				return fmt.Errorf("claim a Host for a workflow run: %w", err)
+			}
+			if err := sqldialect.RowsAffected(result, resource.ErrWorkflowHostBusy); err != nil {
+				return err
+			}
+		}
+		return s.audit(ctx, tx, run.WorkspaceID, domain.AuditWorkflowRunCreated, domain.AuditTargetWorkflow, string(run.WorkflowID),
+			map[string]string{"run_id": string(run.ID), "version": strconv.FormatUint(run.Version, 10),
+				"hosts": strconv.Itoa(len(run.Hosts)), "batch_size": strconv.Itoa(run.BatchSize),
+				"failure_threshold": strconv.Itoa(run.FailureThreshold), "state": string(run.State)})
+	})
+}
+
+// GetWorkflowRun reads a run with its Hosts and results. It reads in one
+// transaction, so that they are of the same moment.
+func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID int, id resource.ID) (*resource.WorkflowRun, error) {
+	options := &sql.TxOptions{ReadOnly: true}
+	if s.dialect == sqldialect.PostgreSQL {
+		options.Isolation = sql.LevelRepeatableRead
+	}
+	tx, err := s.db.BeginTx(ctx, options)
+	if err != nil {
+		return nil, fmt.Errorf("begin workflow run read: %w", err)
+	}
+	defer sqldialect.Rollback(tx, s.logger, "workflow run read")
+	run := &resource.WorkflowRun{ID: id, WorkspaceID: workspaceID}
+	var targets, environments, approval, stepApprovals, created, updated, expires string
+	err = tx.QueryRowContext(ctx, s.bind(`SELECT workflow_id,workflow_version,document_sha256,state,reason,batch_size,failure_threshold,
+		targets,batch,step,failures,total_failures,actor_user_id,actor_token_id,confirmed_environments,approval,step_approvals,
+		created_by_user_id,created_at,updated_at,expires_at,revision FROM workflow_runs WHERE workspace_id=? AND id=?`),
+		workspaceID, string(id)).Scan(&run.WorkflowID, &run.Version, &run.DocumentSHA256, &run.State, &run.Reason, &run.BatchSize,
+		&run.FailureThreshold, &targets, &run.Batch, &run.Step, &run.Failures, &run.TotalFailures, &run.Actor.UserID,
+		&run.Actor.APITokenID, &environments, &approval, &stepApprovals, &run.CreatedByUserID, &created, &updated, &expires, &run.Revision)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, resource.ErrWorkflowRunNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read workflow run: %w", err)
+	}
+	for _, field := range []struct {
+		text  string
+		value any
+	}{{targets, &run.Targets}, {environments, &run.ConfirmedEnvironments}, {approval, &run.Approval}, {stepApprovals, &run.StepApprovals}} {
+		if err := decodeJSON(field.text, field.value); err != nil {
+			return nil, err
+		}
+	}
+	if len(run.StepApprovals) == 0 {
+		run.StepApprovals = nil
+	}
+	if run.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
+		return nil, err
+	}
+	if run.UpdatedAt, err = sqldialect.ParseTime(updated); err != nil {
+		return nil, err
+	}
+	if run.ExpiresAt, err = sqldialect.ParseTime(expires); err != nil {
+		return nil, err
+	}
+	if err := s.readWorkflowRunHosts(ctx, tx, run); err != nil {
+		return nil, err
+	}
+	if err := s.readWorkflowRunResults(ctx, tx, run); err != nil {
+		return nil, err
+	}
+	return run, nil
+}
+
+func (s *Store) readWorkflowRunHosts(ctx context.Context, tx *sql.Tx, run *resource.WorkflowRun) error {
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT batch,target,state,error_class FROM workflow_run_hosts WHERE run_id=? ORDER BY position`), string(run.ID))
+	if err != nil {
+		return fmt.Errorf("read workflow run Hosts: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var host resource.WorkflowRunHost
+		var target string
+		if err := rows.Scan(&host.Batch, &target, &host.State, &host.ErrorClass); err != nil {
+			return fmt.Errorf("read workflow run Host: %w", err)
+		}
+		if err := decodeJSON(target, &host.Target); err != nil {
+			return err
+		}
+		run.Hosts = append(run.Hosts, host)
+	}
+	return rows.Err()
+}
+
+func (s *Store) readWorkflowRunResults(ctx context.Context, tx *sql.Tx, run *resource.WorkflowRun) error {
+	rows, err := tx.QueryContext(ctx, s.bind(`SELECT r.step,r.step_id,r.host_id,r.state,r.error_class,r.operation_id,r.started_at,r.due_at,r.finished_at
+		FROM workflow_run_results r JOIN workflow_run_hosts h ON h.run_id=r.run_id AND h.host_id=r.host_id
+		WHERE r.run_id=? ORDER BY r.step,h.position`), string(run.ID))
+	if err != nil {
+		return fmt.Errorf("read workflow run results: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var result resource.WorkflowStepResult
+		var started, due, finished string
+		if err := rows.Scan(&result.Step, &result.StepID, &result.HostID, &result.State, &result.ErrorClass, &result.OperationID,
+			&started, &due, &finished); err != nil {
+			return fmt.Errorf("read workflow run result: %w", err)
+		}
+		if result.StartedAt, err = sqldialect.ParseTime(started); err != nil {
+			return err
+		}
+		if result.DueAt, err = sqldialect.ParseTime(due); err != nil {
+			return err
+		}
+		if finished != "" {
+			at, err := sqldialect.ParseTime(finished)
+			if err != nil {
+				return err
+			}
+			result.FinishedAt = &at
+		}
+		run.Results = append(run.Results, result)
+	}
+	return rows.Err()
+}
+
+func (s *Store) ListActiveWorkflowRunKeys(ctx context.Context, after resource.WorkflowRunKey, limit int) ([]resource.WorkflowRunKey, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.workspace_id,r.id FROM workflow_runs r
+		WHERE (r.workspace_id>? OR (r.workspace_id=? AND r.id>?))
+		AND (r.state NOT IN (?,?) OR EXISTS(SELECT 1 FROM workflow_run_results x WHERE x.run_id=r.id AND x.state=?))
+		ORDER BY r.workspace_id,r.id LIMIT ?`), after.WorkspaceID, after.WorkspaceID, string(after.ID),
+		string(resource.WorkflowRunCompleted), string(resource.WorkflowRunAborted), string(resource.WorkflowStepRunning), limit)
+	if err != nil {
+		return nil, fmt.Errorf("list active workflow runs: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var keys []resource.WorkflowRunKey
+	for rows.Next() {
+		var key resource.WorkflowRunKey
+		if err := rows.Scan(&key.WorkspaceID, &key.ID); err != nil {
+			return nil, fmt.Errorf("read active workflow run: %w", err)
+		}
+		keys = append(keys, key)
+	}
+	return keys, rows.Err()
+}
+
+func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun, operations []*resource.Operation) error {
+	if err := run.Validate(); err != nil {
+		return err
+	}
+	// Sealed before the transaction: SQLite has one writer.
+	sealed := make([]sealedOperation, len(operations))
+	for i, operation := range operations {
+		if operation == nil || operation.WorkspaceID != run.WorkspaceID ||
+			operation.OwnerKind != resource.WorkflowRunOwnerKind || operation.OwnerID != run.ID {
+			return fmt.Errorf("%w: a workflow run's Operations are its own", resource.ErrInvalidResource)
+		}
+		var err error
+		if sealed[i], err = s.sealOperation(ctx, operation); err != nil {
+			return err
+		}
+	}
+	environments, err := encodeJSON(run.ConfirmedEnvironments)
+	if err != nil {
+		return err
+	}
+	approval, err := encodeJSON(run.Approval)
+	if err != nil {
+		return err
+	}
+	stepApprovals, err := encodeJSON(run.StepApprovals)
+	if err != nil {
+		return err
+	}
+	err = s.inTx(ctx, "workflow run step", func(tx *sql.Tx) error {
+		var state resource.WorkflowRunState
+		var batch int
+		err := tx.QueryRowContext(ctx, s.bind(`SELECT state,batch FROM workflow_runs WHERE workspace_id=? AND id=? AND revision=?`),
+			run.WorkspaceID, string(run.ID), run.Revision).Scan(&state, &batch)
+		if errors.Is(err, sql.ErrNoRows) {
+			return resource.ErrConflict
+		}
+		if err != nil {
+			return fmt.Errorf("read workflow run: %w", err)
+		}
+		if len(operations) > 0 && state != resource.WorkflowRunRunning {
+			return resource.ErrConflict
+		}
+		// The revision in the condition lets only one writer through.
+		result, err := tx.ExecContext(ctx, s.bind(`UPDATE workflow_runs SET state=?,reason=?,batch=?,step=?,failures=?,total_failures=?,
+			actor_user_id=?,actor_token_id=?,confirmed_environments=?,approval=?,step_approvals=?,updated_at=?,revision=revision+1
+			WHERE workspace_id=? AND id=? AND revision=?`),
+			string(run.State), run.Reason, run.Batch, run.Step, run.Failures, run.TotalFailures,
+			run.Actor.UserID, run.Actor.APITokenID, environments, approval, stepApprovals, sqldialect.Time(run.UpdatedAt),
+			run.WorkspaceID, string(run.ID), run.Revision)
+		if err != nil {
+			return fmt.Errorf("update workflow run: %w", err)
+		}
+		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
+			return err
+		}
+		for _, host := range run.Hosts {
+			if _, err := tx.ExecContext(ctx, s.bind(`UPDATE workflow_run_hosts SET state=?,error_class=? WHERE run_id=? AND host_id=?`),
+				string(host.State), host.ErrorClass, string(run.ID), string(host.Target.HostID)); err != nil {
+				return fmt.Errorf("update workflow run Host: %w", err)
+			}
+		}
+		for i, operation := range operations {
+			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
+				return err
+			}
+		}
+		for _, step := range run.Results {
+			finished := ""
+			if step.FinishedAt != nil {
+				finished = sqldialect.Time(*step.FinishedAt)
+			}
+			// A stored result only moves on; its Operation never changes.
+			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO workflow_run_results(run_id,step,host_id,step_id,state,error_class,operation_id,started_at,due_at,finished_at)
+				VALUES(?,?,?,?,?,?,?,?,?,?)
+				ON CONFLICT(run_id,step,host_id) DO UPDATE SET state=excluded.state,error_class=excluded.error_class,finished_at=excluded.finished_at`),
+				string(run.ID), step.Step, string(step.HostID), step.StepID, string(step.State), step.ErrorClass, string(step.OperationID),
+				sqldialect.Time(step.StartedAt), sqldialect.Time(step.DueAt), finished); err != nil {
+				return fmt.Errorf("write workflow run result: %w", err)
+			}
+		}
+		if run.State.Final() {
+			if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM workflow_run_claims WHERE run_id=?`), string(run.ID)); err != nil {
+				return fmt.Errorf("release the Hosts of a workflow run: %w", err)
+			}
+		}
+		audit := func(action string, details map[string]string) error {
+			details["run_id"] = string(run.ID)
+			return s.audit(ctx, tx, run.WorkspaceID, action, domain.AuditTargetWorkflow, string(run.WorkflowID), details)
+		}
+		if run.Batch != batch {
+			if err := audit(domain.AuditWorkflowRunBatchStarted, map[string]string{"batch": strconv.Itoa(run.Batch)}); err != nil {
+				return err
+			}
+		}
+		if run.State == state {
+			return nil
+		}
+		return audit(workflowRunTransition(state, run), map[string]string{"reason": run.Reason, "batch": strconv.Itoa(run.Batch),
+			"failures": strconv.Itoa(run.Failures), "total_failures": strconv.Itoa(run.TotalFailures)})
+	})
+	if err != nil {
+		return err
+	}
+	run.Revision++
+	return nil
+}
+
+// workflowRunTransition names the audit event of a change of state.
+func workflowRunTransition(from resource.WorkflowRunState, run *resource.WorkflowRun) string {
+	switch run.State {
+	case resource.WorkflowRunPendingApproval:
+		return domain.AuditWorkflowRunApprovalRequested
+	case resource.WorkflowRunRunning:
+		if from == resource.WorkflowRunPendingApproval {
+			return domain.AuditWorkflowRunApproved
+		}
+		return domain.AuditWorkflowRunResumed
+	case resource.WorkflowRunPaused:
+		return domain.AuditWorkflowRunPaused
+	case resource.WorkflowRunCompleted:
+		return domain.AuditWorkflowRunCompleted
+	}
+	if from == resource.WorkflowRunPendingApproval && workflowRunRejected(run) {
+		return domain.AuditWorkflowRunRejected
+	}
+	return domain.AuditWorkflowRunAborted
+}
+
+func workflowRunRejected(run *resource.WorkflowRun) bool {
+	if run.Approval != nil && run.Approval.Decision == resource.ApprovalRejected {
+		return true
+	}
+	for _, step := range run.StepApprovals {
+		if step.Approval.Decision == resource.ApprovalRejected {
+			return true
+		}
+	}
+	return false
+}

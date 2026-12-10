@@ -11,7 +11,8 @@ import (
 
 // Workflows (ADR-088 §1, §3, §6). Reading needs operations:read; arguments and
 // task inputs are hidden without runs:execute. Writing a version needs
-// runs:execute. The store audits every write. Nothing here runs a workflow.
+// runs:execute. The store audits every write. Running one is in
+// managed_workflow_runs.go.
 
 var errNoWorkflows = fmt.Errorf("%w: this server stores no workflows", domain.ErrInvalidInput)
 

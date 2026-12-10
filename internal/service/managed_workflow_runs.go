@@ -1,0 +1,288 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// What people do with a workflow run (ADR-088 §4–§6). Nothing here starts a
+// step: that is StepWorkflowRun.
+
+var errNoWorkflowRuns = fmt.Errorf("%w: this server runs no workflows", domain.ErrInvalidInput)
+
+func (s *ManagedResourceService) authorizeWorkflowRuns(principal domain.Principal, permission domain.Permission) error {
+	if err := s.authorizeWorkflows(principal, permission); err != nil {
+		return err
+	}
+	if s.workflowRuns == nil || s.identities == nil {
+		return errNoWorkflowRuns
+	}
+	return nil
+}
+
+func workflowRunRefused(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", resource.ErrWorkflowRunRefused, fmt.Sprintf(format, args...))
+}
+
+// StartWorkflowRun stores a run of one version of a workflow on fixed Hosts. It
+// checks what submitting each step would check, for every Host, and sends
+// nothing: the Control Manager starts the steps.
+func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal domain.Principal, ref string,
+	settings resource.WorkflowRunSettings) (*resource.WorkflowRun, error) {
+	if err := s.authorizeWorkflowRuns(principal, domain.PermissionRunsExecute); err != nil {
+		return nil, err
+	}
+	workflow, err := s.workflows.GetWorkflow(ctx, principal.WorkspaceID, ref)
+	if err != nil {
+		return nil, err
+	}
+	number := settings.Version
+	if number == 0 {
+		number = workflow.LatestVersion
+	}
+	version, document, err := s.workflowDocument(ctx, principal.WorkspaceID, workflow.ID, number)
+	if err != nil {
+		return nil, err
+	}
+	if err := document.Runnable(); err != nil {
+		return nil, err
+	}
+	ids, err := s.workflowRunHosts(ctx, principal.WorkspaceID, settings)
+	if err != nil {
+		return nil, err
+	}
+	// Every Host must be able to take every step: the connectors of all tasks.
+	connectors := []resource.ConnectorKind{resource.ConnectorSSH, resource.ConnectorAgent}
+	var tasks []resource.TaskSpec
+	for _, task := range document.Tasks() {
+		if err := task.CheckPolicy(s.policy()); err != nil {
+			return nil, err
+		}
+		definition, err := task.Definition()
+		if err != nil {
+			return nil, err
+		}
+		connectors = slices.DeleteFunc(connectors, func(c resource.ConnectorKind) bool { return !slices.Contains(definition.Connectors, c) })
+		tasks = append(tasks, task)
+	}
+	if len(connectors) == 0 {
+		return nil, fmt.Errorf("%w: no connector can run every step of this workflow", domain.ErrInvalidInput)
+	}
+	targets, err := s.operationTargets(ctx, principal.WorkspaceID, ids, connectors...)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	run, err := resource.NewWorkflowRun(version, targets, settings,
+		resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}, domain.ConfirmedEnvironments(ctx), now)
+	if err != nil {
+		return nil, err
+	}
+	// The policy counts the Hosts of the whole run, so batches never avoid
+	// approval.
+	if slices.ContainsFunc(tasks, func(t resource.TaskSpec) bool { return t.NeedsApproval(s.approval, len(run.Hosts)) }) {
+		if err := run.RequireApproval(now.Add(s.approvalTTL())); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.workflowRuns.CreateWorkflowRun(ctx, run); err != nil {
+		return nil, err
+	}
+	return run, nil
+}
+
+// workflowRunHosts returns the Hosts the settings name, in the order the
+// batches take them.
+func (s *ManagedResourceService) workflowRunHosts(ctx context.Context, workspaceID int, settings resource.WorkflowRunSettings) ([]resource.ID, error) {
+	if (len(settings.HostIDs) > 0) == (settings.Targets != nil) {
+		return nil, fmt.Errorf("%w: name the Hosts or give a target rule", domain.ErrInvalidInput)
+	}
+	if settings.Targets == nil {
+		seen := map[resource.ID]bool{}
+		for _, id := range settings.HostIDs {
+			if seen[id] || len(seen) >= resource.MaxWorkflowRunHosts {
+				return nil, fmt.Errorf("%w: a run names 1 to %d different Hosts", domain.ErrInvalidInput, resource.MaxWorkflowRunHosts)
+			}
+			seen[id] = true
+		}
+		return settings.HostIDs, nil
+	}
+	if err := settings.Targets.Validate(); err != nil {
+		return nil, err
+	}
+	set, err := s.resolveTargets(ctx, workspaceID, *settings.Targets)
+	if err != nil {
+		return nil, err
+	}
+	if len(set.Matched) == 0 {
+		return nil, fmt.Errorf("%w: the target rule matches no hosts", domain.ErrInvalidInput)
+	}
+	ids := make([]resource.ID, len(set.Matched))
+	for i, host := range set.Matched {
+		ids[i] = host.Metadata.ID
+	}
+	return ids, nil
+}
+
+// workflowDocument reads one version and what it declares.
+func (s *ManagedResourceService) workflowDocument(ctx context.Context, workspaceID int, workflowID resource.ID,
+	number uint64) (*resource.WorkflowVersion, resource.WorkflowDocument, error) {
+	version, err := s.workflows.GetWorkflowVersion(ctx, workspaceID, workflowID, number)
+	if err != nil {
+		return nil, resource.WorkflowDocument{}, err
+	}
+	parsed, err := resource.ParseWorkflowDocument(version.Document)
+	if err != nil {
+		return nil, resource.WorkflowDocument{}, fmt.Errorf("read a stored workflow version: %w", err)
+	}
+	version.SHA256 = parsed.SHA256
+	return version, parsed.Document, nil
+}
+
+// GetWorkflowRun reads a run. It holds no arguments.
+func (s *ManagedResourceService) GetWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
+	if err := s.authorizeWorkflowRuns(principal, domain.PermissionOperationsRead); err != nil {
+		return nil, err
+	}
+	return s.workflowRuns.GetWorkflowRun(ctx, principal.WorkspaceID, id)
+}
+
+// PauseWorkflowRun stops a running run from starting further steps. Operations
+// already created go on.
+func (s *ManagedResourceService) PauseWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, _ time.Time) error {
+		if r.State != resource.WorkflowRunRunning {
+			return workflowRunRefused("it is %s, not running", r.State)
+		}
+		r.State, r.Reason = resource.WorkflowRunPaused, "paused on request"
+		return nil
+	})
+}
+
+// AbortWorkflowRun ends a run, also one that waits for approval. Operations
+// already created are not cancelled.
+func (s *ManagedResourceService) AbortWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, _ time.Time) error {
+		if r.State.Final() {
+			return workflowRunRefused("it is already %s", r.State)
+		}
+		r.State, r.Reason = resource.WorkflowRunAborted, "aborted on request"
+		return nil
+	})
+}
+
+// ResumeWorkflowRun lets a paused run go on from where it stopped, with a new
+// failure count, acting for the caller from now on. The caller confirms the
+// protected environments of the Hosts with steps left.
+func (s *ManagedResourceService) ResumeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, now time.Time) error {
+		if r.State != resource.WorkflowRunPaused {
+			return workflowRunRefused("it is %s, not paused", r.State)
+		}
+		if !now.Before(r.ExpiresAt) {
+			return workflowRunRefused("it is older than its lifetime; start a new one")
+		}
+		var environments []int
+		for _, host := range r.Hosts {
+			if host.State != resource.WorkflowHostPending {
+				continue
+			}
+			current, err := s.hosts.GetHost(ctx, r.WorkspaceID, host.Target.HostID)
+			if errors.Is(err, resource.ErrHostNotFound) {
+				continue // left to the step
+			}
+			if err != nil {
+				return err
+			}
+			environments = append(environments, current.Metadata.EnvironmentID)
+		}
+		if err := s.guardEnvironments(ctx, r.WorkspaceID, environments...); err != nil {
+			return err
+		}
+		r.State, r.Reason, r.Failures = resource.WorkflowRunRunning, "", 0
+		r.Actor = resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}
+		r.ConfirmedEnvironments = slices.Clone(domain.ConfirmedEnvironments(ctx))
+		return nil
+	})
+}
+
+// ApproveWorkflowRun accepts what a run waits for. The caller names it: stepID
+// is "" for the approval before the first step, so that a decision about one
+// never covers another.
+func (s *ManagedResourceService) ApproveWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.WorkflowRun, now time.Time) error {
+		if err := decideWorkflowRun(r, stepID, principal.UserID, now, resource.ApprovalApproved); err != nil {
+			return err
+		}
+		if !now.Before(r.ExpiresAt) {
+			return workflowRunRefused("it is older than its lifetime; start a new one")
+		}
+		r.State, r.Reason = resource.WorkflowRunRunning, ""
+		return nil
+	})
+}
+
+// RejectWorkflowRun ends a run that waits for approval.
+func (s *ManagedResourceService) RejectWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
+	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.WorkflowRun, now time.Time) error {
+		if err := decideWorkflowRun(r, stepID, principal.UserID, now, resource.ApprovalRejected); err != nil {
+			return err
+		}
+		r.State, r.Reason = resource.WorkflowRunAborted, "the run was rejected"
+		return nil
+	})
+}
+
+// decideWorkflowRun records a decision. Neither whoever created the run nor
+// whoever last resumed it may make it.
+func decideWorkflowRun(r *resource.WorkflowRun, stepID string, by int, now time.Time, decision string) error {
+	approval, waiting := r.WaitingApproval()
+	if approval == nil {
+		return resource.ErrNotPendingApproval
+	}
+	if stepID != waiting {
+		return workflowRunRefused("it waits for another approval")
+	}
+	if by == r.Actor.UserID || by == r.CreatedByUserID {
+		return resource.ErrSelfApproval
+	}
+	if !now.Before(approval.ExpiresAt) {
+		return resource.ErrApprovalExpired
+	}
+	approval.Decision, approval.DecidedByUserID, approval.DecidedAt = decision, by, &now
+	return nil
+}
+
+// changeWorkflowRun authorizes, then writes what change did against the
+// revision it read, trying again when the controller wrote in between.
+func (s *ManagedResourceService) changeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, permission domain.Permission,
+	change func(*resource.WorkflowRun, time.Time) error) (*resource.WorkflowRun, error) {
+	if err := s.authorizeWorkflowRuns(principal, permission); err != nil {
+		return nil, err
+	}
+	var err error
+	for range 5 {
+		var run *resource.WorkflowRun
+		if run, err = s.workflowRuns.GetWorkflowRun(ctx, principal.WorkspaceID, id); err != nil {
+			return nil, err
+		}
+		now := time.Now().UTC()
+		if err = change(run, now); err != nil {
+			return nil, err
+		}
+		run.UpdatedAt = now
+		if err = s.workflowRuns.CommitWorkflowRun(ctx, run, nil); err == nil {
+			return run, nil
+		}
+		if !errors.Is(err, resource.ErrConflict) {
+			return nil, err
+		}
+	}
+	return nil, err
+}

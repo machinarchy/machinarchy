@@ -1,6 +1,6 @@
 # ADR-088: A workflow runs versioned steps over Hosts in batches, through ordinary Operations
 
-**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3); nothing runs a workflow yet.
+**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3), and runs of `run`, `capability` and `approval` steps (roadmap 76.4). There is no API or CLI yet.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G4 (multi-step workflows)
 **Amends:** ADR-085 §4 (an assignment named by an apply step of an unfinished workflow run takes no other apply or rollout)
@@ -124,3 +124,10 @@ Roadmap 76.3 settled these details:
 - `timeoutSeconds` is accepted on `run` and `capability` steps only. `run` requires it; `capability` defaults to the task's.
 - The document is sealed like Operation data and covered by key rewrap. Without `runs:execute`, `argv`, task input and the version digest are hidden. Audit details hold the name and version only.
 - An assignment named by a step is not looked up when a version is written; a run resolves it.
+
+Roadmap 76.4 settled these details:
+
+- A run refuses a version with an `apply` or `health_check` step. Their plans (§4) are observed by Operations, so they do not exist at the moment a run is created; how a run waits for them is decided with their implementation (roadmap 76.5).
+- The Hosts of a batch take each step together, in one Operation. The next step starts when each of them has ended it.
+- `batchSize` is at most 200, the targets of one Operation, and a run has at most 1000 Hosts. Where `exec.run` concurrency (20) splits a batch, the step's due time allows one timeout for each group.
+- A run whose last batch has no Host left to run is `completed`, whatever the failures, as a rollout is.
