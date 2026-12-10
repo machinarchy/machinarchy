@@ -230,7 +230,7 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	if _, err := finish(resource.EnforceApplying, message, attempts, cleared); err != nil {
 		return nil, err
 	}
-	if err := s.configurations.CreateConfigApply(ctx, plan, operations); err != nil {
+	if err := s.configurations.CreateConfigApply(ctx, plan, operations, nil); err != nil {
 		return nil, err
 	}
 	return &resource.EnforceResult{Outcome: resource.EnforceApplying, Message: message, Operations: len(operations)}, nil

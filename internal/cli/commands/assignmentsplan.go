@@ -405,7 +405,7 @@ func writePlanPolicies(out io.Writer, result *api.ConfigPlanPolicies) {
 			checked++
 		}
 	}
-	writeLine(out, fmt.Sprintf("Config policies: %d checked, %d violations (they block nothing).", checked, result.TotalViolations))
+	writeLine(out, fmt.Sprintf("Config policies: %d checked, %d violations (the plan blocks nothing).", checked, result.TotalViolations))
 	for _, p := range result.Policies {
 		if p.NotEvaluated {
 			writeLine(out, fmt.Sprintf("  %s revision %d: not evaluated, its rules could not be read", sanitize.Line(p.Name), p.Revision))

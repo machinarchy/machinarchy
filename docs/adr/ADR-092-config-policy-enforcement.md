@@ -1,6 +1,6 @@
 # ADR-092: A Config Policy in enforce mode stops a violating apply before anything is sent
 
-**Status:** Accepted 2026-12-11 (owner; roadmap 82.2). Proposed in roadmap 82.1. Not implemented.
+**Status:** Accepted 2026-12-11 (owner; roadmap 82.2). Proposed in roadmap 82.1. Partly implemented: §3 only for manual apply and approval; decisions are not listed yet (§5).
 **Date:** 2026-12-11
 **Decides:** `docs/product/product-vision.md` H6 (policy enforcement)
 **Amends:** ADR-089 (§1: a revision may have a mode and a scope; §4: an enforcing revision blocks)

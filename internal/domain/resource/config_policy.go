@@ -128,6 +128,13 @@ type ConfigPolicyRepository interface {
 	// DeleteConfigPolicy removes a Config Policy and its revisions, if its
 	// latest revision is expected.
 	DeleteConfigPolicy(ctx context.Context, workspaceID int, id ID, expected uint64) error
+	// RecordConfigPolicyDecision stores a decision that allowed nothing to be
+	// written with it, such as a blocked one, which it also audits. An
+	// identical decision is stored once.
+	RecordConfigPolicyDecision(ctx context.Context, decision *ConfigPolicyDecision) error
+	// ListConfigPolicyDecisions returns the decisions about an assignment,
+	// newest first.
+	ListConfigPolicyDecisions(ctx context.Context, workspaceID int, assignmentID ID, limit int) ([]ConfigPolicyDecision, error)
 }
 
 // NewConfigPolicy builds a Config Policy and its first revision.

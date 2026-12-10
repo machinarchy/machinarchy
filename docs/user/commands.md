@@ -544,7 +544,7 @@ rules:
 
 A revision has 1 to 20 rules, a list parameter 1 to 32 values, and a workspace at most 20 config policies.
 
-A revision may set `mode: enforce`; without it the mode is `report`. The mode is stored and returned with the revision, but enforcement does not exist yet, so neither mode stops a change.
+A revision may set `mode: enforce`; without it the mode is `report`. `report` stops nothing. With `enforce`, `assignments apply` and the approval of a held apply are refused while the latest revision has a violation for one of the hosts to be changed: the whole apply is refused, the message names the policy, revision and rule, and nothing is sent. A revision published after a plan was made still decides, and publishing a `report` revision releases it. An enforcing revision that the server cannot read blocks every host. Every decision is stored, and a refusal is also audited (`config_policy.blocked`). **Rollouts, workflow runs, enforce mode and agent-local convergence are not stopped yet**, and there is no command that lists decisions yet.
 
 A revision applies to every host unless it has a `scope` ([ADR-092](../adr/ADR-092-config-policy-enforcement.md)). A host is in scope if it is in one of the environments **or** is one of the hosts listed:
 
@@ -560,7 +560,7 @@ Write names or IDs (quote a numeric environment ID); the revision stores IDs, so
 
 `assignments plan` prints the violations, and the plan API returns them as `configPolicies`, to everyone who can read the plan. A violation changes neither the plan hash, the exit code, nor whether the plan can be applied. The result is stored with the plan, so publishing a revision later does not change it. A plan made before this feature says it was not evaluated. At most 100 violations are listed per plan, with the total.
 
-`policies test --file FILE` (`-f`) tries a document before it is published ([ADR-092 §6](../adr/ADR-092-config-policy-enforcement.md)). It checks it against every assignment as it is now, its configuration revision and the hosts its target rule matches, and lists the violations and the hosts that would be blocked if the document were enforced. Nothing is stored, planned or sent to a host. Enforcement itself does not exist yet. The answer lists up to 100 assignments, violating ones first, and up to 100 violations and 500 blocked hosts for each, with the totals. An assignment whose targets cannot be resolved fails the whole test.
+`policies test --file FILE` (`-f`) tries a document before it is published ([ADR-092 §6](../adr/ADR-092-config-policy-enforcement.md)). It checks it against every assignment as it is now, its configuration revision and the hosts its target rule matches, and lists the violations and the hosts that would be blocked if the document were enforced. Nothing is stored, planned or sent to a host. The answer lists up to 100 assignments, violating ones first, and up to 100 violations and 500 blocked hosts for each, with the totals. An assignment whose targets cannot be resolved fails the whole test.
 
 | Command | Does | Needs |
 |---|---|---|

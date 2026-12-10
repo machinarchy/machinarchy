@@ -25,7 +25,8 @@ func testUpgradeConfigPolicyMode(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	// Undo the migration, which leaves the row as an older release wrote it.
-	for _, statement := range []string{`ALTER TABLE config_policy_revisions DROP COLUMN mode`, `DELETE FROM schema_migrations WHERE version = 43`} {
+	for _, statement := range []string{`ALTER TABLE config_policy_revisions DROP COLUMN mode`,
+		`DROP TABLE config_policy_decisions`, `DELETE FROM schema_migrations WHERE version = 43`} {
 		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}

@@ -1,5 +1,15 @@
 # ChangeLogAI
 
+## 2026-12-11 — An enforcing Config Policy stops a manual apply and an approval (Phase 82.7)
+
+- **Added:** a manual apply, and the approval of a held `config.apply`, are refused with HTTP 409 when the latest revision of an enforcing Config Policy has a violation for a Host to be changed (ADR-092 §2–§4). The whole apply is refused and the message names the policy, revision and rule. An enforcing revision that cannot be read blocks every Host; a database error sends nothing.
+- **Added:** every such decision, allowed or blocked, is stored (table `config_policy_decisions`, added to the unreleased migration 000043, both dialects). An allowed one is written in the transaction of the apply or approval; a blocked one is also the `config_policy.blocked` audit event. Identical decisions are stored once and the latest 100 per assignment are kept.
+- **Changed:** the plan output of the CLI says "the plan blocks nothing" instead of "they block nothing".
+- **Not implemented:** rollouts, workflow runs (82.8), enforce mode and agent catalogs (82.9) are not stopped; decisions are not listed by API or CLI (82.10).
+- **Upgrade note:** a development database that already ran migration 000043 does not get the new table.
+- **Docs:** `docs/user/commands.md`, ADR-092 status.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/store/... ./internal/service/ ./internal/dispatch/... ./internal/controlmanager/... ./internal/cli/... ./internal/transport/http/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite; the baseline upgrade test did not drop the new table, was fixed and `./internal/store/` rerun), `make fmt-check vet lint`, on PostgreSQL 15 `./internal/store/`, and on PostgreSQL 16 `./internal/store/...` subpackages and `./internal/service/ -run 'ConfigPolic|ConfigApply|Approv'` pass. On PostgreSQL 16 the restore exercise in `./internal/store/` failed because the local `pg_dump` is version 15. The full suite and `make test-ha` not run.
+
 ## 2026-12-11 — A Config Policy revision has a mode (Phase 82.5)
 
 - **Added:** `mode: report` (default) or `mode: enforce` in a Config Policy revision (ADR-092 §1), stored beside the document and returned by the API. Migration 000043 (both dialects) makes every existing revision `report`.

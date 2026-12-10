@@ -7,9 +7,9 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-// Config Policies at plan time (ADR-089 §3, §4). Violations are shown in the
-// plan and change nothing: only the plan views read them, never apply, rollouts,
-// workflows or enforce mode.
+// Config Policies at plan time (ADR-089 §3). Violations are shown in the plan.
+// The stored result decides nothing: enforcement reads the latest revisions
+// when a change is about to be made (ADR-092 §2).
 
 // ConfigPlanPoliciesView is the Config Policy section of a plan.
 type ConfigPlanPoliciesView struct {

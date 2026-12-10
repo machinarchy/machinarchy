@@ -750,21 +750,24 @@ func (s *ManagedResourceService) CancelOperation(ctx context.Context, principal 
 // (ADR-066). Only an owner other than the run's initiator may decide; the
 // decision is audited with the decider as actor.
 func (s *ManagedResourceService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
-	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) error {
-		if err := s.applyStillCurrent(ctx, op); err != nil {
-			return err
+	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
+		decision, err := s.checkApplyApproval(ctx, principal, op)
+		if err != nil {
+			return nil, err
 		}
-		return op.Approve(principal.UserID, now)
+		return decision, op.Approve(principal.UserID, now)
 	})
 }
 
 // RejectOperation cancels a run that waits for approval; nothing has run.
 func (s *ManagedResourceService) RejectOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
-	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) error { return op.Reject(principal.UserID, now) })
+	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
+		return nil, op.Reject(principal.UserID, now)
+	})
 }
 
 func (s *ManagedResourceService) decideApproval(ctx context.Context, principal domain.Principal, id resource.ID,
-	decide func(*resource.Operation, time.Time) error) (*resource.Operation, error) {
+	decide func(*resource.Operation, time.Time) (*resource.ConfigPolicyDecision, error)) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsApprove) {
 		return nil, domain.ErrPermissionDenied
 	}
@@ -789,15 +792,16 @@ func (s *ManagedResourceService) decideApproval(ctx context.Context, principal d
 		if err = op.ExpireApproval(now); err != nil {
 			return nil, err
 		}
-		if err = approvals.DecideOperationApproval(domain.WithAuditActor(context.WithoutCancel(ctx), domain.AuditActor{Source: "system"}), op, expected); err != nil && !errors.Is(err, resource.ErrConflict) {
+		if err = approvals.DecideOperationApproval(domain.WithAuditActor(context.WithoutCancel(ctx), domain.AuditActor{Source: "system"}), op, expected, nil); err != nil && !errors.Is(err, resource.ErrConflict) {
 			return nil, err
 		}
 		return nil, resource.ErrApprovalExpired
 	}
-	if err = decide(op, now); err != nil {
+	decision, err := decide(op, now)
+	if err != nil {
 		return nil, err
 	}
-	if err = approvals.DecideOperationApproval(ctx, op, expected); err != nil {
+	if err = approvals.DecideOperationApproval(ctx, op, expected, decision); err != nil {
 		return nil, err
 	}
 	decided, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)

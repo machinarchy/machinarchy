@@ -38,7 +38,12 @@ func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.configurations.CreateConfigApply(ctx, reviewed.plan, operations); err != nil {
+	decision, err := s.enforceConfigPolicies(ctx, resource.ConfigPolicyPathApply, principal, reviewed.plan,
+		reviewed.assignment, reviewed.parsed, targetHosts(operations...))
+	if err != nil {
+		return nil, err
+	}
+	if err := s.configurations.CreateConfigApply(ctx, reviewed.plan, operations, decision); err != nil {
 		return nil, err
 	}
 	return configApplyView(reviewed.plan, operations, true)
@@ -122,24 +127,43 @@ func (s *ManagedResourceService) plannedAssignment(ctx context.Context, plan *re
 	return assignment, nil
 }
 
-// applyStillCurrent refuses the approval of a config.apply whose assignment
-// changed or was deleted while it waited.
-func (s *ManagedResourceService) applyStillCurrent(ctx context.Context, op *resource.Operation) error {
+// checkApplyApproval refuses the approval of a config.apply whose assignment
+// changed or was deleted while it waited, or that an enforcing Config Policy
+// now blocks. It returns the decision to store with the approval, if any.
+func (s *ManagedResourceService) checkApplyApproval(ctx context.Context, principal domain.Principal, op *resource.Operation) (*resource.ConfigPolicyDecision, error) {
 	if op.Spec.Task.Name != agentv1.TaskConfigApply {
-		return nil
+		return nil, nil
 	}
 	if s.configurations == nil {
-		return errNoConfigurations
+		return nil, errNoConfigurations
 	}
 	plan, err := s.configurations.GetConfigPlanByApplyOperation(ctx, op.WorkspaceID, op.ID)
 	if errors.Is(err, resource.ErrConfigPlanNotFound) {
-		return notApplicable("its plan is gone")
+		return nil, notApplicable("its plan is gone")
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = s.plannedAssignment(ctx, plan)
-	return err
+	assignment, err := s.plannedAssignment(ctx, plan)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := s.parsedRevision(ctx, op.WorkspaceID, assignment)
+	if err != nil {
+		return nil, err
+	}
+	return s.enforceConfigPolicies(ctx, resource.ConfigPolicyPathApproval, principal, plan, assignment, parsed, targetHosts(op))
+}
+
+// targetHosts lists the Hosts the Operations would change.
+func targetHosts(operations ...*resource.Operation) []resource.ID {
+	var ids []resource.ID
+	for _, operation := range operations {
+		for _, target := range operation.Spec.Targets {
+			ids = append(ids, target.HostID)
+		}
+	}
+	return ids
 }
 
 // plannedChange is an item the plan found drifted on a Host.

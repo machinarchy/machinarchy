@@ -84,7 +84,8 @@ func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan,
 	})
 }
 
-func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan, operations []*resource.Operation) error {
+func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan, operations []*resource.Operation,
+	decision *resource.ConfigPolicyDecision) error {
 	if plan == nil || plan.ID.Validate() != nil || plan.AssignmentID.Validate() != nil || len(operations) == 0 {
 		return fmt.Errorf("%w: invalid config apply", resource.ErrInvalidResource)
 	}
@@ -123,6 +124,9 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 				string(operation.ID), string(plan.ID)); err != nil {
 				return fmt.Errorf("insert config apply Operation: %w", err)
 			}
+		}
+		if err := s.insertConfigPolicyDecision(ctx, tx, decision); err != nil {
+			return err
 		}
 		return s.audit(ctx, tx, plan.WorkspaceID, domain.AuditConfigAssignmentApplied, domain.AuditTargetAssignment, string(plan.AssignmentID), map[string]string{
 			"plan_id": string(plan.ID), "revision": strconv.FormatUint(plan.Revision, 10),
