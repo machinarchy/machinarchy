@@ -17,12 +17,13 @@ type ItemBindingReader interface {
 	ProfileBindingReader
 	GetConfigPlanByOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error)
 	GetConfigPlanByApplyOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error)
+	GetConfigPlanByGateOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error)
 	GetConfigAssignment(context.Context, int, string) (*resource.ConfigAssignment, error)
 	HostAgent(context.Context, int, string) (*resource.Agent, error)
 }
 
 // ItemAuthorizer allows the dispatcher to resolve a secret a Configuration item
-// refers to, for one Host of one unfinished plan or apply Operation, only while an owner's
+// refers to, for one Host of one unfinished plan, apply or health gate Operation, only while an owner's
 // acceptance of that Host still holds (ADR-079 §2, §3), for SSH and agent Hosts.
 type ItemAuthorizer struct{ reader ItemBindingReader }
 
@@ -108,18 +109,23 @@ func (a *ItemAuthorizer) AuthorizeSecretResolution(ctx context.Context, req Reso
 	return nil
 }
 
-// plan returns the plan the Operation observes or applies, if it covers the
-// Host. A plan names its observing Operation per Host; an apply may only reach
-// a Host the plan was allowed to send to.
+// plan returns the plan the Operation observes or applies, or whose rollout it
+// checks, if it covers the Host. A plan names its observing Operation per Host;
+// an apply or a health gate may only reach a Host the plan was allowed to send
+// to.
 func (a *ItemAuthorizer) plan(ctx context.Context, workspaceID int, operation *resource.Operation, hostID resource.ID) (*resource.ConfigPlan, error) {
 	apply := operation.Spec.Task.Name == agentv1.TaskConfigApply
+	gate := !apply && operation.OwnerKind == resource.RolloutOwnerKind
 	read := a.reader.GetConfigPlanByOperation
-	if apply {
+	switch {
+	case apply:
 		read = a.reader.GetConfigPlanByApplyOperation
+	case gate:
+		read = a.reader.GetConfigPlanByGateOperation
 	}
 	plan, err := read(ctx, workspaceID, operation.ID)
 	if err != nil || !slices.ContainsFunc(plan.Hosts, func(h resource.ConfigPlanHost) bool {
-		return h.Target.HostID == hostID && h.Excluded == "" && (apply || h.OperationID == operation.ID)
+		return h.Target.HostID == hostID && h.Excluded == "" && (apply || gate || h.OperationID == operation.ID)
 	}) {
 		return nil, ErrUnauthorized
 	}

@@ -448,19 +448,19 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 
 ### Rolling out in batches
 
-`machinarchy assignments apply PLAN-ID --batch-size N [--failure-threshold M] [--canary-size C]` changes N hosts at a time and pauses when M hosts (default 1) have failed. With `--canary-size`, the first batch is C hosts (fewer than all) and the rollout is aborted if any of them fails. It asks as an apply does, starts the rollout, prints its ID and returns; exit code 10 means it waits for approval. What pauses or ends a rollout: [Batched rollouts](../operator/execution.md#batched-rollouts).
+`machinarchy assignments apply PLAN-ID --batch-size N [--failure-threshold M] [--canary-size C] [--health-gate [--health-gate-delay D]]` changes N hosts at a time and pauses when M hosts (default 1) have failed. With `--canary-size`, the first batch is C hosts (fewer than all) and the rollout is aborted if any of them fails. With `--health-gate`, after each batch but the last the server waits D (default `1m`, at most `1h`), observes every item on that batch's hosts and pauses the rollout unless all are compliant. It needs more than one batch. It asks as an apply does, starts the rollout, prints its ID and returns; exit code 10 means it waits for approval. What pauses or ends a rollout: [Batched rollouts](../operator/execution.md#batched-rollouts).
 
 | Command | Does | Needs |
 |---|---|---|
-| `assignments rollout show ID` | State, reason, each batch and the failed hosts (`-o json` lists every host) | `inventory:read`, `operations:read` |
+| `assignments rollout show ID` | State, reason, each batch, its health gate and the failed hosts (`-o json` lists every host) | `inventory:read`, `operations:read` |
 | `assignments rollout pause ID` | Releases no further batch | `runs:execute` |
-| `assignments rollout resume ID` | Goes on, with a new failure count (`--yes`, `--confirm-env`) | `runs:execute` |
+| `assignments rollout resume ID` | Goes on, with a new failure count; a health gate runs again (`--yes`, `--confirm-env`) | `runs:execute` |
 | `assignments rollout abort ID` | Ends it | `runs:execute` |
 | `assignments rollout approve ID`, `reject ID` | Decides a rollout that waits | `runs:approve`, not whoever started it |
 
 These exit 0 whatever the state: read the state. Pause and abort do not cancel batches already released; cancel their runs with `machinarchy run ID --cancel`.
 
-The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`.
+The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`.
 
 ### Item order
 

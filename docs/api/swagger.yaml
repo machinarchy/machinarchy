@@ -1180,6 +1180,10 @@ definitions:
     properties:
       failed:
         type: integer
+      gate:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigRolloutGate'
+        description: Gate is the health gate after the batch, once it has started.
       hosts:
         type: integer
       number:
@@ -1199,6 +1203,49 @@ definitions:
     - RolloutBatchPending
     - RolloutBatchRunning
     - RolloutBatchFinished
+  resource.ConfigRolloutGate:
+    properties:
+      batch:
+        type: integer
+      checkAt:
+        description: CheckAt is when the Hosts may be checked.
+        type: string
+      dueAt:
+        description: DueAt is when a missing result counts as failed; set while checking.
+        type: string
+      failedHosts:
+        description: FailedHosts says which Hosts failed the check, and why.
+        items:
+          $ref: '#/definitions/resource.ConfigRolloutGateFailure'
+        type: array
+      operationIds:
+        description: OperationIDs are the config.observe Operations of the check.
+        items:
+          type: string
+        type: array
+      state:
+        enum:
+        - waiting
+        - checking
+        - passed
+        - failed
+        type: string
+    type: object
+  resource.ConfigRolloutGateFailure:
+    properties:
+      errorClass:
+        type: string
+      hostId:
+        type: string
+    type: object
+  resource.ConfigRolloutHealthGate:
+    properties:
+      delaySeconds:
+        description: |-
+          DelaySeconds is how long to wait after a batch before checking it, 0 to
+          3600. A request that leaves it out means 60.
+        type: integer
+    type: object
   resource.ConfigRolloutSettings:
     properties:
       batchSize:
@@ -1210,6 +1257,12 @@ definitions:
         type: integer
       failureThreshold:
         type: integer
+      healthGate:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigRolloutHealthGate'
+        description: |-
+          HealthGate, if set, checks each batch but the last before the next is
+          released (ADR-086 §3).
     type: object
   resource.Configuration:
     properties:
@@ -2511,6 +2564,12 @@ definitions:
       failures:
         description: Failures counts since creation or the last resume.
         type: integer
+      healthGate:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigRolloutHealthGate'
+        description: |-
+          HealthGate is set when each batch but the last is checked; the batches
+          show the state of their gate.
       hosts:
         items:
           $ref: '#/definitions/service.ConfigRolloutHostView'

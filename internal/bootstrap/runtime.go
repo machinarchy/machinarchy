@@ -393,6 +393,10 @@ func (b runtimeItemBindings) HostAgent(ctx context.Context, workspace int, hostI
 func (b runtimeItemBindings) GetConfigPlanByOperation(ctx context.Context, workspace int, operationID resource.ID) (*resource.ConfigPlan, error) {
 	return b.configurations.GetConfigPlanByOperation(ctx, workspace, operationID)
 }
+func (b runtimeItemBindings) GetConfigPlanByGateOperation(ctx context.Context, workspace int, operationID resource.ID) (*resource.ConfigPlan, error) {
+	return b.configurations.GetConfigPlanByGateOperation(ctx, workspace, operationID)
+}
+
 func (b runtimeItemBindings) GetConfigPlanByApplyOperation(ctx context.Context, workspace int, operationID resource.ID) (*resource.ConfigPlan, error) {
 	return b.configurations.GetConfigPlanByApplyOperation(ctx, workspace, operationID)
 }

@@ -14,8 +14,8 @@ import (
 )
 
 // Advancing a rollout (ADR-085 §2–§5). Each step records the results of
-// released Hosts and then does at most one thing: abort, complete, pause or
-// release the next batch. It writes once, against the version it read, so a
+// released Hosts and then does at most one thing: abort, complete, pause,
+// move the health gate on or release the next batch. It writes once, against the version it read, so a
 // restart or a second replica cannot release a batch twice. Whatever cannot be
 // verified before a release stops it.
 
@@ -75,7 +75,7 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 		if err != nil {
 			return nil, false, err
 		}
-		last := rollout.Hosts[len(rollout.Hosts)-1].Batch
+		last := rollout.LastBatch()
 		to := func(state resource.ConfigRolloutState, reason string) {
 			rollout.State, rollout.Reason, changed = state, reason, true
 		}
@@ -95,6 +95,17 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 		case rollout.State != resource.RolloutRunning || rollout.ReleasedBatch == last:
 		case rollout.Failures >= rollout.FailureThreshold:
 			to(resource.RolloutPaused, thresholdReason(rollout))
+		case finished && rollout.AwaitsGate():
+			var reason string
+			var moved bool
+			operations, reason, moved, err = s.stepGate(ctx, rollout, assignment, plan, now)
+			if err != nil {
+				return nil, false, err
+			}
+			changed = changed || moved
+			if reason != "" {
+				to(resource.RolloutPaused, reason)
+			}
 		case finished:
 			var reason string
 			operations, reason, err = s.releaseBatch(ctx, rollout, assignment, plan, now)
@@ -190,12 +201,17 @@ func (s *ManagedResourceService) recordRolloutResults(ctx context.Context, rollo
 	return changed, finished, nil
 }
 
-// releaseBatch builds the Operations of the next batch and marks its Hosts. A
-// reason instead says why the rollout must pause; rollout is then unchanged. A
-// Host that is no longer as planned is sent nothing and counts as failed. If it
-// is a canary Host, nothing is sent to any Host and no batch is released.
-func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
-	plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, string, error) {
+// rolloutRun is what must hold for a rollout to send anything.
+type rolloutRun struct {
+	principal domain.Principal
+	parsed    *resource.ParsedConfiguration
+	matched   *resource.HostTargetSet
+}
+
+// checkRolloutRun makes the checks that come before a release and before a
+// health gate. A reason says why the rollout must pause.
+func (s *ManagedResourceService) checkRolloutRun(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
+	plan *resource.ConfigPlan, now time.Time) (*rolloutRun, string, error) {
 	principal, reason, err := s.storedPrincipal(ctx, rollout.Actor.UserID, rollout.Actor.APITokenID, rollout.WorkspaceID, now)
 	if err != nil {
 		return nil, "", err
@@ -223,6 +239,43 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 	if len(set.Matched) > assignment.MaxTargets {
 		return nil, fmt.Sprintf("the rule matches %d hosts, more than maxTargets %d", len(set.Matched), assignment.MaxTargets), nil
 	}
+	return &rolloutRun{principal: principal, parsed: parsed, matched: set}, "", nil
+}
+
+// rolloutTarget reads a planned Host as it is now. A class says the Host is no
+// longer as planned and may be sent nothing; a reason, that the rollout must
+// pause. ctx carries the confirmed environments.
+func (s *ManagedResourceService) rolloutTarget(ctx context.Context, workspaceID int,
+	then resource.OperationTargetSpec) (now resource.OperationTargetSpec, class, reason string, err error) {
+	current, err := s.operationTargets(ctx, workspaceID, []resource.ID{then.HostID}, resource.ConnectorAgent, resource.ConnectorSSH)
+	var protected *domain.ProtectedEnvironmentError
+	switch {
+	case errors.As(err, &protected):
+		return now, "", "a Host is in a protected environment the rollout does not confirm", nil
+	case errors.Is(err, resource.ErrHostNotFound), errors.Is(err, resource.ErrAccessProfileNotFound),
+		errors.Is(err, resource.ErrInvalidResource), errors.Is(err, domain.ErrInvalidInput):
+		return now, rolloutHostChanged, "", nil
+	case err != nil:
+		return now, "", "", err
+	}
+	if current[0].HostGeneration != then.HostGeneration || current[0].AccessProfileID != then.AccessProfileID ||
+		current[0].AccessProfileRevision != then.AccessProfileRevision {
+		return now, rolloutHostChanged, "", nil
+	}
+	return current[0], "", "", nil
+}
+
+// releaseBatch builds the Operations of the next batch and marks its Hosts. A
+// reason instead says why the rollout must pause; rollout is then unchanged. A
+// Host that is no longer as planned is sent nothing and counts as failed. If it
+// is a canary Host, nothing is sent to any Host and no batch is released.
+func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
+	plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, string, error) {
+	run, reason, err := s.checkRolloutRun(ctx, rollout, assignment, plan, now)
+	if err != nil || reason != "" {
+		return nil, reason, err
+	}
+	principal, parsed, set := run.principal, run.parsed, run.matched
 	batch := rollout.ReleasedBatch + 1
 	var ids []resource.ID
 	for _, host := range rollout.Hosts {
@@ -253,25 +306,15 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 			refused[i] = rolloutConflict
 			continue
 		}
-		current, err := s.operationTargets(ctx, rollout.WorkspaceID, []resource.ID{id}, resource.ConnectorAgent, resource.ConnectorSSH)
-		var protected *domain.ProtectedEnvironmentError
+		current, class, reason, err := s.rolloutTarget(ctx, rollout.WorkspaceID, host.Target)
 		switch {
-		case errors.As(err, &protected):
-			return nil, "a Host is in a protected environment the rollout does not confirm", nil
-		case errors.Is(err, resource.ErrHostNotFound), errors.Is(err, resource.ErrAccessProfileNotFound),
-			errors.Is(err, resource.ErrInvalidResource), errors.Is(err, domain.ErrInvalidInput):
-			refused[i] = rolloutHostChanged
-			continue
-		case err != nil:
-			return nil, "", err
-		}
-		then := host.Target
-		if current[0].HostGeneration != then.HostGeneration || current[0].AccessProfileID != then.AccessProfileID ||
-			current[0].AccessProfileRevision != then.AccessProfileRevision {
-			refused[i] = rolloutHostChanged
+		case err != nil || reason != "":
+			return nil, reason, err
+		case class != "":
+			refused[i] = class
 			continue
 		}
-		targets = append(targets, current[0])
+		targets = append(targets, current)
 		for _, item := range host.Items {
 			changes[id] = append(changes[id], plannedChange{itemID: item.ID, fingerprint: item.Fingerprint})
 		}

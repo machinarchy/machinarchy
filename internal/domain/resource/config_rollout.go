@@ -73,6 +73,9 @@ type ConfigRolloutSettings struct {
 	// CanarySize makes the first batch a canary of this many Hosts, which must
 	// all succeed (ADR-086 §2).
 	CanarySize int `json:"canarySize,omitempty"`
+	// HealthGate, if set, checks each batch but the last before the next is
+	// released (ADR-086 §3).
+	HealthGate *ConfigRolloutHealthGate `json:"healthGate,omitempty"`
 }
 
 // ConfigRolloutItem is one item a rollout applies to a Host, with the
@@ -109,6 +112,10 @@ type ConfigRollout struct {
 	FailureThreshold int    `json:"failureThreshold"`
 	// CanarySize is the size of batch 1 when it is a canary, else 0.
 	CanarySize int `json:"canarySize,omitempty"`
+	// HealthGate is set when batches are checked; Gates holds their state, in
+	// batch order.
+	HealthGate *ConfigRolloutHealthGate `json:"healthGate,omitempty"`
+	Gates      []ConfigRolloutGate      `json:"gates,omitempty"`
 	// ReleasedBatch is the number of the last batch released, 0 before the first.
 	ReleasedBatch int `json:"releasedBatch"`
 	// Failures counts failed Hosts since creation or the last resume;
@@ -167,13 +174,17 @@ func NewConfigRollout(assignment *ConfigAssignment, plan *ConfigPlan, changes ma
 	if len(hosts) != len(changes) {
 		return nil, fmt.Errorf("%w: a rollout changes only Hosts of its plan, each with an item", ErrInvalidResource)
 	}
+	gate, err := newRolloutHealthGate(settings.HealthGate, hosts[len(hosts)-1].Batch)
+	if err != nil {
+		return nil, err
+	}
 	id, err := NewResourceID()
 	if err != nil {
 		return nil, err
 	}
 	now = now.UTC()
 	return &ConfigRollout{ID: id, WorkspaceID: plan.WorkspaceID, AssignmentID: plan.AssignmentID, PlanID: plan.ID,
-		State: RolloutRunning, BatchSize: settings.BatchSize, FailureThreshold: settings.FailureThreshold, CanarySize: settings.CanarySize,
+		State: RolloutRunning, BatchSize: settings.BatchSize, FailureThreshold: settings.FailureThreshold, CanarySize: settings.CanarySize, HealthGate: gate,
 		Actor: actor, ConfirmedEnvironments: slices.Clone(confirmedEnvironments),
 		CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ConfigRolloutLifetime), Version: 1, Hosts: hosts}, nil
 }
@@ -235,6 +246,9 @@ func (r *ConfigRollout) Validate() error {
 			return invalid("has a Host in an unknown state")
 		}
 	}
+	if !r.validGates() {
+		return invalid("has an invalid health gate")
+	}
 	return nil
 }
 
@@ -279,6 +293,8 @@ type ConfigRolloutBatch struct {
 	Hosts     int                     `json:"hosts"`
 	Succeeded int                     `json:"succeeded"`
 	Failed    int                     `json:"failed"`
+	// Gate is the health gate after the batch, once it has started.
+	Gate *ConfigRolloutGate `json:"gate,omitempty"`
 }
 
 // Batches sums up every batch from the states of its Hosts.
@@ -299,6 +315,7 @@ func (r *ConfigRollout) Batches() []ConfigRolloutBatch {
 	}
 	for i := range batches {
 		batch := &batches[i]
+		batch.Gate = r.Gate(batch.Number)
 		switch {
 		case batch.Succeeded+batch.Failed == batch.Hosts:
 			batch.State = RolloutBatchFinished
@@ -326,7 +343,9 @@ type ConfigRolloutRepository interface {
 	// CommitConfigRollout writes the state, counts and Host results of rollout
 	// if it is still at rollout.Version, and advances that version. Releasing
 	// the next batch also stores its Operations in the same transaction, and
-	// requires the stored rollout to be running and the assignment to be at
-	// assignmentVersion. It returns ErrConflict, writing nothing, otherwise.
+	// requires the stored rollout to be running, the assignment to be at
+	// assignmentVersion and, with a health gate, the previous batch's gate to
+	// have passed. Starting a gate's check stores its Operations the same way.
+	// It returns ErrConflict, writing nothing, otherwise.
 	CommitConfigRollout(ctx context.Context, rollout *ConfigRollout, assignmentVersion uint64, operations []*Operation) error
 }

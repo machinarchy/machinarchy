@@ -9,10 +9,14 @@ import (
 const rolloutID = "9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10"
 
 func rolloutJSON(state string) string {
+	gate := ""
+	if state == "gate" {
+		gate = `,"gate":{"state":"failed","failedHosts":[{"hostId":"h-web-01","errorClass":"not_compliant"}]}`
+	}
 	return `{"id":"` + rolloutID + `","assignmentId":"a1","planId":"` + applyPlanID + `","state":"` + state + `","reason":"too many` + hostile + `",` +
 		`"batchSize":1,"failureThreshold":1,"releasedBatch":1,"failures":1,"totalFailures":1,"actor":{"userId":7},` +
 		`"createdAt":"2026-12-02T10:00:00Z","updatedAt":"2026-12-02T10:00:00Z","expiresAt":"2026-12-03T10:00:00Z",` +
-		`"batches":[{"number":1,"state":"finished","hosts":1,"succeeded":0,"failed":1},{"number":2,"state":"pending","hosts":1}],` +
+		`"batches":[{"number":1,"state":"finished","hosts":1,"succeeded":0,"failed":1` + gate + `},{"number":2,"state":"pending","hosts":1}],` +
 		`"hosts":[{"hostId":"h-web-01","name":"web-01","batch":1,"state":"failed","errorClass":"timeout"},` +
 		`{"hostId":"h-web-02","name":"web-02","batch":2,"state":"pending"}]}`
 }
@@ -36,6 +40,16 @@ func TestAssignmentsRollout(t *testing.T) {
 			posts: []string{applyRoute + ` "rollout":{"batchSize":1,"canarySize":1}`}},
 		{name: "canary without batches", args: []string{"assignments", "apply", applyPlanID, "--canary-size", "1"}, code: 2},
 		{name: "empty canary", args: []string{"assignments", "apply", applyPlanID, "--batch-size", "1", "--canary-size", "0"}, code: 2},
+		{name: "starts with a health gate", state: "running",
+			args:  []string{"assignments", "apply", applyPlanID, "--yes", "--batch-size", "1", "--health-gate", "--health-gate-delay", "0s"},
+			posts: []string{applyRoute + ` "rollout":{"batchSize":1,"healthGate":{"delaySeconds":0}}`}},
+		{name: "health gate with the default delay", state: "running",
+			args:  []string{"assignments", "apply", applyPlanID, "--yes", "--batch-size", "1", "--health-gate"},
+			posts: []string{applyRoute + ` "rollout":{"batchSize":1,"healthGate":{}}`}},
+		{name: "health gate without batches", args: []string{"assignments", "apply", applyPlanID, "--health-gate"}, code: 2},
+		{name: "delay without a health gate", args: []string{"assignments", "apply", applyPlanID, "--batch-size", "1", "--health-gate-delay", "5s"}, code: 2},
+		{name: "shows a failed gate", state: "gate", args: []string{"assignments", "rollout", "show", rolloutID},
+			want: []string{"health gate: failed", "gate failed on: web-01 (not_compliant)"}},
 		{name: "held for approval", state: "pending_approval", args: []string{"assignments", "apply", applyPlanID, "--yes", "--batch-size", "1"},
 			code: 10, posts: []string{applyRoute}, want: []string{"rollout approve " + rolloutID}},
 		{name: "threshold without batches", args: []string{"assignments", "apply", applyPlanID, "--failure-threshold", "2"}, code: 2},

@@ -7,11 +7,33 @@ import (
 )
 
 // ConfigRolloutSettings are counts of hosts; a zero FailureThreshold is the
-// server's default of 1, a zero CanarySize no canary.
+// server's default of 1, a zero CanarySize no canary, a nil HealthGate no gate.
 type ConfigRolloutSettings struct {
 	BatchSize        int `json:"batchSize"`
 	FailureThreshold int `json:"failureThreshold,omitempty"`
 	CanarySize       int `json:"canarySize,omitempty"`
+
+	HealthGate *RolloutHealthGate `json:"healthGate,omitempty"`
+}
+
+// RolloutHealthGate checks each batch but the last; a nil delay is the
+// server's default of 60 seconds.
+type RolloutHealthGate struct {
+	DelaySeconds *int `json:"delaySeconds,omitempty" yaml:"delaySeconds,omitempty"`
+}
+
+// RolloutGate is the health gate after one batch.
+type RolloutGate struct {
+	State        string               `json:"state" yaml:"state"`
+	CheckAt      time.Time            `json:"checkAt" yaml:"checkAt"`
+	DueAt        *time.Time           `json:"dueAt,omitempty" yaml:"dueAt,omitempty"`
+	OperationIDs []string             `json:"operationIds,omitempty" yaml:"operationIds,omitempty"`
+	FailedHosts  []RolloutGateFailure `json:"failedHosts,omitempty" yaml:"failedHosts,omitempty"`
+}
+
+type RolloutGateFailure struct {
+	HostID     string `json:"hostId" yaml:"hostId"`
+	ErrorClass string `json:"errorClass" yaml:"errorClass"`
 }
 
 // ConfigRollout is an apply released in batches (ADR-085).
@@ -24,6 +46,7 @@ type ConfigRollout struct {
 	BatchSize        int                  `json:"batchSize" yaml:"batchSize"`
 	FailureThreshold int                  `json:"failureThreshold" yaml:"failureThreshold"`
 	CanarySize       int                  `json:"canarySize,omitempty" yaml:"canarySize,omitempty"`
+	HealthGate       *RolloutHealthGate   `json:"healthGate,omitempty" yaml:"healthGate,omitempty"`
 	ReleasedBatch    int                  `json:"releasedBatch" yaml:"releasedBatch"`
 	Failures         int                  `json:"failures" yaml:"failures"`
 	TotalFailures    int                  `json:"totalFailures" yaml:"totalFailures"`
@@ -49,6 +72,8 @@ type ConfigRolloutBatch struct {
 	Hosts     int    `json:"hosts" yaml:"hosts"`
 	Succeeded int    `json:"succeeded" yaml:"succeeded"`
 	Failed    int    `json:"failed" yaml:"failed"`
+
+	Gate *RolloutGate `json:"gate,omitempty" yaml:"gate,omitempty"`
 }
 
 type ConfigRolloutHost struct {
