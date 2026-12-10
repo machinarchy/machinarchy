@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-10 — Data race in a dispatch test fixed
+
+- **Fixed (test only):** the parallel subtests of `TestConfigSecretsOnAgentHosts` shared the parent's `err`, which could fail a run with the race detector.
+- **Checks:** (`GOWORK=off`) `make fmt`, `go test -race -count=20 -run TestConfigSecretsOnAgentHosts ./internal/dispatch/` and `make coverage` (full suite with race detector) pass.
+
 ## 2026-12-10 — Rolling back an assignment, documented and tested (Phase 75.5)
 
 - **Docs:** rollback is moving an assignment to an earlier revision, then a normal plan and apply (owner's choice over a rollback command). `docs/operator/execution.md` lists what that restores per item type and how to compensate for the rest; `docs/user/commands.md` links to it.

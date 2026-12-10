@@ -226,6 +226,7 @@ func TestConfigSecretsOnAgentHosts(t *testing.T) {
 			if tc.denied {
 				authorizer.err = secrets.ErrUnauthorized
 			}
+			var err error // not the parent's: the subtests run in parallel
 			e.agentSecrets, err = agent.NewCommandSecrets(resolver, authorizer,
 				e.stores.Operations.(resource.SecretResolutionAuditor), testLogger())
 			if err != nil {
