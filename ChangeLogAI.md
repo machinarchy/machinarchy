@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-10 — `trace` command for applied configuration (Phase 78.2)
+
+- **Added:** `machinarchy trace run RUN-ID` and `machinarchy trace plan PLAN-ID`: the revision and who published it, who requested the plan, every apply with its runs, hosts and approval decisions, and (owner login session) the audit events. `-o json|yaml` prints the whole record.
+- **Docs:** `docs/user/commands.md`.
+- **Known limitations:** people are shown by user ID; usernames appear only on audit events.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint tidy-check vuln smoke` pass; `go test -race -count=1 ./...` on SQLite passes; a temporary test confirmed the CLI type decodes every field of the server's response. PostgreSQL, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run.
+
 ## 2026-12-10 — Applies stay traceable after deletion (Phase 78.4)
 
 - **Changed:** deleting a configuration assignment now keeps its applied plans and their apply Operation links, and deleting a Configuration keeps who published each revision, so both provenance endpoints still answer. Plans that were never applied are still removed. Everything else treats a deleted plan as gone, as before.

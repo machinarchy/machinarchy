@@ -237,17 +237,22 @@ func showExplanation(out io.Writer, explanation *api.Explanation) {
 			writeLine(out, "")
 			writeLine(out, "Audit events of the assignment:")
 		}
-		for _, event := range a.Events {
-			actor := sanitize.Line(event.ActorUsername)
-			if actor == "" {
-				actor = explainActor(api.PlanActor{UserID: event.ActorUserID, APITokenID: event.ActorTokenID})
-			}
-			writeLine(out, fmt.Sprintf("  %s  %s  %s  by %s", scheduleTime(event.OccurredAt),
-				sanitize.Line(event.Action), sanitize.Line(event.Outcome), actor))
-		}
+		writeAuditLines(out, a.Events)
 	}
 	if explanation.Truncated {
 		writeLine(out, "")
 		writeLine(out, "More exist than are listed here.")
+	}
+}
+
+// writeAuditLines prints one line per audit event.
+func writeAuditLines(out io.Writer, events []api.AuditEvent) {
+	for _, event := range events {
+		actor := sanitize.Line(event.ActorUsername)
+		if actor == "" {
+			actor = explainActor(api.PlanActor{UserID: event.ActorUserID, APITokenID: event.ActorTokenID})
+		}
+		writeLine(out, fmt.Sprintf("  %s  %s  %s  by %s", scheduleTime(event.OccurredAt),
+			sanitize.Line(event.Action), sanitize.Line(event.Outcome), actor))
 	}
 }

@@ -30,6 +30,7 @@ func DefaultGroups() []cli.CommandGroup {
 				NewConfigsCommand,
 				NewAssignmentsCommand,
 				NewExplainCommand,
+				NewTraceCommand,
 				NewWorkflowsCommand,
 				NewEnvsCommand,
 				NewTokensCommand,
