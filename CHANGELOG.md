@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.28.0](https://github.com/machinarchy/machinarchy/compare/v0.27.0...v0.28.0) (2026-12-10)
+
+
+### Features
+
+* add versioned workflows with sequential execution ([#129](https://github.com/machinarchy/machinarchy/issues/129)) ([3dd4864](https://github.com/machinarchy/machinarchy/commit/3dd4864883b5eaea2ea874d9db0afcda28a6075a))
+
 ## [0.27.0](https://github.com/machinarchy/machinarchy/compare/v0.26.0...v0.27.0) (2026-12-10)
 
 
