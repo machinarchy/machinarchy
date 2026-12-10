@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.32.0](https://github.com/machinarchy/machinarchy/compare/v0.31.0...v0.32.0) (2026-12-10)
+
+
+### Features
+
+* detect-only config policies shown in plans (Phase 79) ([#137](https://github.com/machinarchy/machinarchy/issues/137)) ([763fcaf](https://github.com/machinarchy/machinarchy/commit/763fcaff1dd657547ea60fd420d30fc578e9f27c))
+
 ## [0.31.0](https://github.com/machinarchy/machinarchy/compare/v0.30.0...v0.31.0) (2026-12-10)
 
 
