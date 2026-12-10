@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-089 accepted (Phase 79.2)
+
+- **Docs:** the owner accepted ADR-089 (detect-only Config Policies); status updated in the ADR and `docs/adr/README.md`.
+- **Planned, not implemented:** evaluation, API and CLI follow in 79.3.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...` pass.
+
 ## 2026-12-10 — ADR-089: detect-only Config Policies (Phase 79.1)
 
 - **Docs:** proposed `docs/adr/ADR-089-config-policies.md`: owner-managed, versioned rules from a closed set, evaluated when a plan is created and shown in it, changing no hash, approval or apply. Indexed in `docs/adr/README.md`.
