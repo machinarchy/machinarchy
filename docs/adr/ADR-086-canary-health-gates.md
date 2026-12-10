@@ -1,6 +1,6 @@
 # ADR-086: A rollout may start with a canary batch and check health between batches
 
-**Status:** Proposed 2026-12-10 (roadmap 74.1). Nothing here is implemented.
+**Status:** Accepted 2026-12-10 (owner; roadmap 74.2). Proposed in roadmap 74.1. Nothing here is implemented.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G2 (canary and health gates)
 **Amends:** ADR-085 §2 (the first batch may have its own size), §3 (a failed canary aborts), §5 (approval also covers both new settings)

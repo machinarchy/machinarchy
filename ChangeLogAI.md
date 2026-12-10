@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-10 — ADR-086 accepted (Phase 74.2)
+
+- **Changed (docs only):** the owner accepted ADR-086 (canary batches and health gates). The Proposed status added to the ADR index for it is removed again.
+- **Not implemented:** canary and health-gate code starts with 74.3.
+- **Checks (GOWORK=off):** `go test ./docs/...` passes.
+
 ## 2026-12-10 — ADR-086 proposed: canary batches and health gates (Phase 74.1)
 
 - **Added (docs only):** `docs/adr/ADR-086-canary-health-gates.md`, status Proposed: a rollout may start with a canary batch that must fully succeed, and may observe each batch's items after a delay before releasing the next. The ADR index gains the Proposed status again.
