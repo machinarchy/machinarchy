@@ -558,13 +558,16 @@ Write names or IDs (quote a numeric environment ID); the revision stores IDs, so
 
 `assignments plan` prints the violations, and the plan API returns them as `configPolicies`, to everyone who can read the plan. A violation changes neither the plan hash, the exit code, nor whether the plan can be applied. The result is stored with the plan, so publishing a revision later does not change it. A plan made before this feature says it was not evaluated. At most 100 violations are listed per plan, with the total.
 
+`policies test --file FILE` (`-f`) tries a document before it is published ([ADR-092 §6](../adr/ADR-092-config-policy-enforcement.md)). It checks it against every assignment as it is now, its configuration revision and the hosts its target rule matches, and lists the violations and the hosts that would be blocked if the document were enforced. Nothing is stored, planned or sent to a host. Enforcement itself does not exist yet. The answer lists up to 100 assignments, violating ones first, and up to 100 violations and 500 blocked hosts for each, with the totals. An assignment whose targets cannot be resolved fails the whole test.
+
 | Command | Does | Needs |
 |---|---|---|
+| `policies test --file FILE` | Shows what a document would block, without publishing it | `inventory:read` |
 | `policies`, `policies show NAME`, `policies revisions NAME` | Lists config policies, a revision's rules (`--revision`), or the revisions | `inventory:read` |
 | `policies create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`) | owner's login, not an API token |
 | `policies delete NAME` | Deletes it with all revisions (asks first; `--yes`) | owner's login, not an API token |
 
-The API is `/api/v1/managed/config-policies` (list, create), `.../{id}` (read, `DELETE ?revision=` with the latest), `.../{id}/revisions` (list, publish) and `.../{id}/revisions/{number}`.
+The API is `/api/v1/managed/config-policies` (list, create), `.../{id}` (read, `DELETE ?revision=` with the latest), `.../{id}/revisions` (list, publish) and `.../{id}/revisions/{number}`. `POST /api/v1/managed/config-policy-tests` with `{"document": "..."}` tests a document.
 
 ## Workflows
 

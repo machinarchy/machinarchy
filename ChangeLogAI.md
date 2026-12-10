@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — A Config Policy document can be tested before publishing (Phase 82.4)
+
+- **Added:** `POST /api/v1/managed/config-policy-tests` and `machinarchy policies test -f FILE` (ADR-092 §6). For every assignment as it is now it returns the violations and the Hosts that would be blocked if the document were enforced. Read-only; needs `inventory:read`. At most 100 assignments are listed, violating ones first, with at most 500 blocked Hosts each; totals are always given.
+- **Not implemented:** `mode: enforce` and blocking (82.5).
+- **Docs:** `docs/user/commands.md`, `docs/api/swagger.{json,yaml}`.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite), `make fmt-check vet lint` pass. PostgreSQL, the full suite and `make test-ha` not run.
+
 ## 2026-12-11 — Config Policy revisions can be scoped (Phase 82.3)
 
 - **Added:** an optional `scope` of `environments` and `hosts` in a Config Policy revision (ADR-092 §1). Names or IDs are accepted on write and stored as IDs. A plan is evaluated only against revisions covering one of its Hosts; a revision without a scope covers every Host, as before. No migration.

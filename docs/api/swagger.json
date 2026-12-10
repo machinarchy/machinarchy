@@ -2880,6 +2880,63 @@
                 }
             }
         },
+        "/api/v1/managed/config-policy-tests": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Evaluates the document, as it would be published, against every assignment as it is now and lists the violations and the hosts that would be blocked if it were enforced (ADR-092 §6). Read-only: it stores nothing and contacts no host. At most 100 assignments are listed, violating ones first.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Test a config policy document before publishing it",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configPolicyTestRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigPolicyTestResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-rollouts/{id}": {
             "get": {
                 "security": [
@@ -9860,6 +9917,14 @@
                 }
             }
         },
+        "managedresource.configPolicyTestRequest": {
+            "type": "object",
+            "properties": {
+                "document": {
+                    "type": "string"
+                }
+            }
+        },
         "managedresource.configRolloutDecisionRequest": {
             "type": "object",
             "properties": {
@@ -13266,6 +13331,92 @@
                     "type": "integer"
                 },
                 "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigPolicyTestAssignment": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "type": "string"
+                },
+                "blockedHosts": {
+                    "description": "BlockedHosts are the matched Hosts in scope of a violating document.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigPolicyTestHost"
+                    }
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "totalBlockedHosts": {
+                    "type": "integer"
+                },
+                "totalViolations": {
+                    "type": "integer"
+                },
+                "violations": {
+                    "description": "Violations is empty when the document's scope holds none of the Hosts\nthe assignment matches.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigPolicyTestViolation"
+                    }
+                }
+            }
+        },
+        "service.ConfigPolicyTestHost": {
+            "type": "object",
+            "properties": {
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigPolicyTestResult": {
+            "type": "object",
+            "properties": {
+                "assignments": {
+                    "description": "Assignments lists those with a violation first, each part by name.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigPolicyTestAssignment"
+                    }
+                },
+                "blockedAssignments": {
+                    "description": "BlockedAssignments counts every assignment with a blocked Host, listed\nor not.",
+                    "type": "integer"
+                },
+                "moreAssignments": {
+                    "type": "integer"
+                },
+                "totalAssignments": {
+                    "description": "TotalAssignments counts every assignment evaluated and MoreAssignments\nthose not listed.",
+                    "type": "integer"
+                }
+            }
+        },
+        "service.ConfigPolicyTestViolation": {
+            "type": "object",
+            "properties": {
+                "check": {
+                    "type": "string"
+                },
+                "itemId": {
+                    "description": "ItemID is empty for a rule about the assignment.",
+                    "type": "string"
+                },
+                "ruleId": {
                     "type": "string"
                 }
             }
