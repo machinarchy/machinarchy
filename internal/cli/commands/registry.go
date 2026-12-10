@@ -29,6 +29,7 @@ func DefaultGroups() []cli.CommandGroup {
 				NewSchedulesCommand,
 				NewConfigsCommand,
 				NewAssignmentsCommand,
+				owner(NewPoliciesCommand, "create", "publish", "delete"),
 				NewExplainCommand,
 				NewTraceCommand,
 				NewWorkflowsCommand,

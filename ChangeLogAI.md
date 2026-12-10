@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Config Policy resource (Phase 79.3)
+
+- **Added:** Config Policies (ADR-089): named, versioned rules from a closed set, read strictly (YAML or JSON). API `/api/v1/managed/config-policies` and CLI `machinarchy policies`. Reading needs `inventory:read`; create, publish and delete need an owner's login session and are audited (`config_policy.*`). At most 20 per workspace.
+- **Schema:** migration 000040 adds `config_policies` and `config_policy_revisions`, both dialects.
+- **Docs:** `docs/user/commands.md`, regenerated `docs/api/`, ADR-089 status.
+- **Not implemented yet:** nothing evaluates a Config Policy; plans show no violations (79.4).
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint tidy-check smoke` pass; `go test -race -count=1 ./...` passes on SQLite and on PostgreSQL 15. PostgreSQL 16, `make vuln`, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run.
+
 ## 2026-12-10 — ADR-089 accepted (Phase 79.2)
 
 - **Docs:** the owner accepted ADR-089 (detect-only Config Policies); status updated in the ADR and `docs/adr/README.md`.

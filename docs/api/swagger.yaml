@@ -587,6 +587,21 @@ definitions:
       startsAt:
         type: string
     type: object
+  managedresource.configPolicyRequest:
+    properties:
+      document:
+        type: string
+      name:
+        type: string
+    type: object
+  managedresource.configPolicyRevisionRequest:
+    properties:
+      document:
+        type: string
+      expectedRevision:
+        description: ExpectedRevision is the latest revision the caller saw.
+        type: integer
+    type: object
   managedresource.configRolloutDecisionRequest:
     properties:
       stage:
@@ -1240,6 +1255,39 @@ definitions:
         type: string
       otherItemId:
         type: string
+    type: object
+  resource.ConfigPolicy:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      id:
+        type: string
+      latestRevision:
+        type: integer
+      name:
+        type: string
+      workspaceId:
+        type: integer
+    type: object
+  resource.ConfigPolicyRevision:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      document:
+        description: Document is the canonical form and SHA256 its digest in hexadecimal.
+        type: object
+      number:
+        type: integer
+      policyId:
+        type: string
+      sha256:
+        type: string
+      workspaceId:
+        type: integer
     type: object
   resource.ConfigReconciliation:
     properties:
@@ -1989,6 +2037,24 @@ definitions:
       items:
         items:
           $ref: '#/definitions/resource.ConfigAssignment'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_ConfigPolicy:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.ConfigPolicy'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_ConfigPolicyRevision:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.ConfigPolicyRevision'
         type: array
       nextCursor:
         type: string
@@ -5063,6 +5129,290 @@ paths:
       security:
       - BearerAuth: []
       summary: Trace a config plan to its revision and people
+      tags:
+      - Managed
+  /api/v1/managed/config-policies:
+    get:
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_ConfigPolicy'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List config policies
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: Stores the rules, YAML or JSON text, as revision 1 (ADR-089). Needs
+        an owner session, not an API token; audited. 409 when the name is taken or
+        the workspace already has 20. Plans do not evaluate config policies yet.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configPolicyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.ConfigPolicy'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Create a config policy
+      tags:
+      - Managed
+  /api/v1/managed/config-policies/{id}:
+    delete:
+      description: Needs an owner session; audited. 409 when revision is not the latest.
+      parameters:
+      - description: Config policy ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Latest revision
+        in: query
+        name: revision
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Delete a config policy and its revisions
+      tags:
+      - Managed
+    get:
+      parameters:
+      - description: Config policy ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.ConfigPolicy'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a config policy
+      tags:
+      - Managed
+  /api/v1/managed/config-policies/{id}/revisions:
+    get:
+      description: Without their rules.
+      parameters:
+      - description: Config policy ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: integer
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_ConfigPolicyRevision'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List the revisions of a config policy
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: Revisions are immutable. Needs an owner session; audited. A stale
+        expectedRevision is refused with 409.
+      parameters:
+      - description: Config policy ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configPolicyRevisionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.ConfigPolicyRevision'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Publish a config policy revision
+      tags:
+      - Managed
+  /api/v1/managed/config-policies/{id}/revisions/{number}:
+    get:
+      parameters:
+      - description: Config policy ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Revision number
+        in: path
+        name: number
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.ConfigPolicyRevision'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a config policy revision with its rules
       tags:
       - Managed
   /api/v1/managed/config-rollouts/{id}:

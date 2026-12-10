@@ -497,6 +497,35 @@ machinarchy trace plan 9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10     # from a plan
 
 It needs `inventory:read` and `operations:read`; audit events are listed only for an owner's login session. An apply by enforce mode is recorded under the assignment's last editor. Up to 200 runs are listed. Applied plans can still be traced after their assignment or configuration is deleted. Anything deleted before the upgrade that added this cannot: only the audit trail has it.
 
+## Config policies
+
+A config policy is a named list of numbered revisions of rules about configurations and assignments ([ADR-089](../adr/ADR-089-config-policies.md)). Rules only report and never stop a change. They are stored and validated; **plans do not evaluate them yet**.
+
+```yaml
+rules:
+  - {id: no-ssh-files, check: forbidden_path, paths: [/etc/ssh]}
+  - {id: small-blast-radius, check: max_targets, limit: 20}
+```
+
+| `check` | Parameter | Reports |
+|---|---|---|
+| `forbidden_item_type` | `types`: `file`, `directory`, `package`, `service`, `user`, `group` | an item of one of the types |
+| `forbidden_path` | `paths`, absolute | a file or directory item at or below one of them |
+| `no_world_writable` | none | a file or directory mode that others may write |
+| `max_targets` | `limit`, 1 to 200 | an assignment with a higher `maxTargets` |
+| `max_batch_size` | `limit`, 1 to 200 | an assignment with no `maxBatchSize`, or a higher one |
+| `no_enforce` | none | an assignment in enforce mode |
+
+A revision has 1 to 20 rules, a list parameter 1 to 32 values, and a workspace at most 20 config policies.
+
+| Command | Does | Needs |
+|---|---|---|
+| `policies`, `policies show NAME`, `policies revisions NAME` | Lists config policies, a revision's rules (`--revision`), or the revisions | `inventory:read` |
+| `policies create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`) | owner's login, not an API token |
+| `policies delete NAME` | Deletes it with all revisions (asks first; `--yes`) | owner's login, not an API token |
+
+The API is `/api/v1/managed/config-policies` (list, create), `.../{id}` (read, `DELETE ?revision=` with the latest), `.../{id}/revisions` (list, publish) and `.../{id}/revisions/{number}`.
+
 ## Workflows
 
 A workflow takes hosts through several steps, a batch at a time. Document format and rules: [Workflows](../operator/execution.md#workflows).

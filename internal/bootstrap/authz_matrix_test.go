@@ -96,7 +96,11 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/configurations/{id}/revisions": readers, "GET /api/v1/managed/configurations/{id}/revisions/{number}": readers,
 	"POST /api/v1/managed/configurations": writers, "POST /api/v1/managed/configurations/{id}/revisions": writers,
 	"DELETE /api/v1/managed/configurations/{id}": writers,
-	"GET /api/v1/managed/config-assignments":     readers, "GET /api/v1/managed/config-assignments/{id}": readers,
+	"GET /api/v1/managed/config-policies":        readers, "GET /api/v1/managed/config-policies/{id}": readers,
+	"GET /api/v1/managed/config-policies/{id}/revisions": readers, "GET /api/v1/managed/config-policies/{id}/revisions/{number}": readers,
+	"POST /api/v1/managed/config-policies": ownerHuman, "POST /api/v1/managed/config-policies/{id}/revisions": ownerHuman,
+	"DELETE /api/v1/managed/config-policies/{id}": ownerHuman,
+	"GET /api/v1/managed/config-assignments":      readers, "GET /api/v1/managed/config-assignments/{id}": readers,
 	"POST /api/v1/managed/config-assignments": writers, "PUT /api/v1/managed/config-assignments/{id}": writers,
 	"DELETE /api/v1/managed/config-assignments/{id}": writers,
 	// A plan observes hosts as root, so it also needs runs:execute.
@@ -318,6 +322,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"/api/v1/managed/schedules/{id}":              string(missingOperation),
 		"/api/v1/managed/configurations/{id}":         string(missingOperation),
 		"/api/v1/managed/config-assignments/{id}":     string(missingOperation),
+		"/api/v1/managed/config-policies/{id}":        string(missingOperation),
 		"/api/v1/managed/config-plans/{id}":           string(missingOperation),
 		"/api/v1/managed/config-rollouts/{id}":        string(missingOperation),
 		"/api/v1/managed/workflows/{id}":              string(missingOperation),
@@ -353,6 +358,8 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"POST /api/v1/managed/operations/preview":     map[string]any{"selector": "tier=web"},
 		"POST /api/v1/managed/configurations": map[string]any{"name": "matrix-config",
 			"document": "apiVersion: machinarchy.io/config/v1\nitems:\n  - id: motd\n    type: file\n    spec: {path: /etc/motd, content: x}\n"},
+		"POST /api/v1/managed/config-policies": map[string]any{"name": "matrix-policy",
+			"document": "rules:\n  - {id: a, check: no_enforce}\n"},
 		"POST /api/v1/managed/workflows": map[string]any{"name": "matrix-workflow",
 			"document": "apiVersion: machinarchy.io/workflow/v1\nstages:\n  - steps:\n      - {id: ok, kind: approval}\n"},
 		"POST /api/v1/managed/access-profiles":  map[string]any{"name": "matrix-other", "spec": profileSpec},
@@ -417,7 +424,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 				target += "?revision=1"
 			}
 			switch route {
-			case "DELETE /api/v1/managed/configurations/{id}":
+			case "DELETE /api/v1/managed/configurations/{id}", "DELETE /api/v1/managed/config-policies/{id}":
 				target += "?revision=1"
 			case "DELETE /api/v1/managed/config-assignments/{id}":
 				target += "?resourceVersion=1"

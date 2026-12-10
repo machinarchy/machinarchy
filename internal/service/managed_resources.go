@@ -42,6 +42,7 @@ type ManagedResourceService struct {
 	// configurations is nil when the store keeps none; agentBindings is needed
 	// to accept agent Hosts for secret-bearing assignments.
 	configurations resource.ConfigurationRepository
+	configPolicies resource.ConfigPolicyRepository // nil when the store keeps none
 	rollouts       resource.ConfigRolloutRepository
 	auditTrail     domain.AuditStore // nil where explain shows no audit events
 	// reconciliations holds the history of drift checks (vision F1).
@@ -75,6 +76,8 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.workflows, _ = operations.(resource.WorkflowRepository)
 	service.workflowRuns, _ = operations.(resource.WorkflowRunRepository)
 	service.configurations, _ = hosts.(resource.ConfigurationRepository)
+	// Optional like the other repositories: a store without it refuses the calls.
+	service.configPolicies, _ = hosts.(resource.ConfigPolicyRepository)
 	service.rollouts, _ = hosts.(resource.ConfigRolloutRepository)
 	service.reconciliations, _ = hosts.(resource.ConfigReconciliationRepository)
 	service.enforcements, _ = hosts.(resource.ConfigEnforcementRepository)
