@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.31.0](https://github.com/machinarchy/machinarchy/compare/v0.30.0...v0.31.0) (2026-12-10)
+
+
+### Features
+
+* provenance of applied configuration (Phase 78) ([#135](https://github.com/machinarchy/machinarchy/issues/135)) ([a1eb4d1](https://github.com/machinarchy/machinarchy/commit/a1eb4d1cde41e3edebb352c914b370e4dcb9d262))
+
 ## [0.30.0](https://github.com/machinarchy/machinarchy/compare/v0.29.0...v0.30.0) (2026-12-10)
 
 
