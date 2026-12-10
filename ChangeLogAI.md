@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Explain API and CLI (Phase 77.2)
+
+- **Added:** `machinarchy explain host NAME` and `machinarchy explain item ASSIGNMENT ITEM`, over `GET /api/v1/managed/hosts/{id}/explain` and `GET /api/v1/managed/config-assignments/{id}/items/{item}/explain`. The output puts the reasons first, then the last apply, the last plan, the desired items and, for owners with a session, audit events.
+- **Access:** readers and above; changes and Host messages still need `runs:execute`. An unknown item is a 404.
+- **Docs:** `docs/user/commands.md`, OpenAPI spec. No schema change.
+- **Not implemented:** actors are shown as user IDs outside audit events. A rollout that has not reached a Host is not given as a reason.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint vuln smoke` pass; `go test -race -count=1 ./...` on SQLite and PostgreSQL 15 passes. `make tidy-check` passed before the final lint fixes. PostgreSQL 16, standalone `make gosec` (lint includes gosec), `make shellcheck` and `make test-ha` not run. Not tried against a real Host.
+
 ## 2026-12-10 — Explain read model (Phase 77.1)
 
 - **Added:** a service read model that explains one Host, or one item of a configuration assignment: desired items, the pinned revision, the last plan and last apply with who made them, and why anything was skipped, failed or is held back. Audit events of the assignment are included for workspace owners with a session only; callers without `runs:execute` see classes, not changes or Host messages.

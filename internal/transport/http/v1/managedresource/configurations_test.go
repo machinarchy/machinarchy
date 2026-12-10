@@ -62,6 +62,15 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	if got := f.expect(f.do(reader, http.MethodGet, assignments, nil), http.StatusOK, "list assignments"); len(items(got)) != 1 {
 		t.Fatalf("assignments = %s", got.raw)
 	}
+	explain := assignments + "/web/items/motd/explain"
+	if got := f.expect(f.do(reader, http.MethodGet, explain, nil), http.StatusOK, "explain item"); got.body["itemId"] != "motd" {
+		t.Fatalf("explain = %s", got.raw)
+	}
+	f.expect(f.do("", http.MethodGet, explain, nil), http.StatusUnauthorized, "anonymous explain")
+	f.expect(f.do(reader, http.MethodGet, assignments+"/web/items/none/explain", nil), http.StatusNotFound, "explain an unknown item")
+	f.expect(f.do(reader, http.MethodGet, assignments+"/missing/items/motd/explain", nil), http.StatusNotFound, "explain an unknown assignment")
+	f.expect(f.do(reader, http.MethodGet, "/managed/hosts/00000000-0000-4000-8000-000000000000/explain", nil), http.StatusNotFound, "explain an unknown host")
+	f.expect(f.do(reader, http.MethodGet, "/managed/hosts/x/explain", nil), http.StatusBadRequest, "explain a bad host ID")
 	delete(assignment, "name")
 	assignment["expectedResourceVersion"] = 1
 	f.expect(f.do(operator, http.MethodPut, two, assignment), http.StatusOK, "update")

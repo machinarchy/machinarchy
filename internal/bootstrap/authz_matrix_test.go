@@ -77,6 +77,7 @@ var matrix = map[string]access{
 	"GET /api/v1/managed/hosts/{id}/facts/history": readers,
 	"GET /api/v1/managed/hosts/{id}/packages":      readers,
 	"GET /api/v1/managed/hosts/{id}/drift":         readers, "GET /api/v1/managed/config-assignments/{id}/drift": readers,
+	"GET /api/v1/managed/hosts/{id}/explain": readers, "GET /api/v1/managed/config-assignments/{id}/items/{item}/explain": readers,
 	"POST /api/v1/managed/hosts": writers, "POST /api/v1/managed/hosts/batch": writers, "PUT /api/v1/managed/hosts/{id}": writers,
 	"PATCH /api/v1/managed/hosts/{id}/labels": writers, "DELETE /api/v1/managed/hosts/{id}": writers,
 	"POST /api/v1/managed/hosts/{id}/check": writers,   // opens an outbound SSH connection

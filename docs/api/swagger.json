@@ -1882,6 +1882,71 @@
                 }
             }
         },
+        "/api/v1/managed/config-assignments/{id}/items/{item}/explain": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Like the host explanation, limited to one item, for each host the assignment matches now or last planned.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Explain one item of a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Item ID",
+                        "name": "item",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.Explanation"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-assignments/{id}/pauses": {
             "get": {
                 "security": [
@@ -3988,6 +4053,64 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/service.HostDrift"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/hosts/{id}/explain": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Why the host is as it is, per config assignment that matches it or planned or applied on it: desired items, last plan, last apply, who made them, and why anything was skipped or failed. Needs inventory:read and operations:read. Changes and messages from the host need runs:execute; audit events need an owner login session.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Explain a managed host",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.Explanation"
                         }
                     },
                     "400": {
@@ -12201,6 +12324,197 @@
                 },
                 "since": {
                     "type": "string"
+                }
+            }
+        },
+        "service.ExplainApply": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "host": {
+                    "$ref": "#/definitions/service.ConfigApplyHostView"
+                },
+                "planId": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.ExplainAssignment": {
+            "type": "object",
+            "properties": {
+                "events": {
+                    "description": "Events are the newest audit events of the assignment, newest first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.AuditEvent"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "updatedBy": {
+                    "type": "integer"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.ExplainEntry": {
+            "type": "object",
+            "properties": {
+                "assignment": {
+                    "$ref": "#/definitions/service.ExplainAssignment"
+                },
+                "desired": {
+                    "description": "Desired are the items of Revision, secret references and never values.",
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    }
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "hostName": {
+                    "type": "string"
+                },
+                "lastApply": {
+                    "$ref": "#/definitions/service.ExplainApply"
+                },
+                "lastPlan": {
+                    "description": "LastPlan holds what was last observed on the Host.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/service.ExplainPlan"
+                        }
+                    ]
+                },
+                "matched": {
+                    "description": "Matched: the assignment's rule matches the Host now.",
+                    "type": "boolean"
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ExplainReason"
+                    }
+                },
+                "revision": {
+                    "description": "Revision is the one the assignment pins now; LastPlan and LastApply say\nwhich one they used.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/service.ExplainRevision"
+                        }
+                    ]
+                }
+            }
+        },
+        "service.ExplainPlan": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "host": {
+                    "$ref": "#/definitions/service.ConfigPlanHostView"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.ExplainReason": {
+            "type": "object",
+            "properties": {
+                "blockedBy": {
+                    "description": "BlockedBy lists the dependencies that stopped a skipped item.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "class": {
+                    "type": "string"
+                },
+                "itemId": {
+                    "type": "string"
+                },
+                "message": {
+                    "description": "Message is left out for callers without runs:execute when it comes from\nthe Host.",
+                    "type": "string"
+                },
+                "source": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ExplainRevision": {
+            "type": "object",
+            "properties": {
+                "configurationId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "number": {
+                    "type": "integer"
+                },
+                "sha256": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.Explanation": {
+            "type": "object",
+            "properties": {
+                "auditIncluded": {
+                    "description": "AuditIncluded says the caller may read the audit trail, so assignments\ncarry their events.",
+                    "type": "boolean"
+                },
+                "entries": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ExplainEntry"
+                    }
+                },
+                "hostId": {
+                    "description": "HostID is set when a Host is explained, ItemID when an item is.",
+                    "type": "string"
+                },
+                "itemId": {
+                    "type": "string"
+                },
+                "truncated": {
+                    "description": "Truncated: more assignments or Hosts exist than are listed.",
+                    "type": "boolean"
                 }
             }
         },

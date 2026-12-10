@@ -363,32 +363,7 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 		writeLine(out, "")
 		writeLine(out, sanitize.Line(host.Name)+"  "+state)
 		for _, item := range host.Items {
-			status := sanitize.Line(item.Status)
-			if itemInConflict(item) {
-				status = itemConflict
-			}
-			totals[status]++
-			line := fmt.Sprintf("  %s (%s)  %s", sanitize.Line(item.ID), sanitize.Line(item.Type), status)
-			if item.Error != nil && !itemInConflict(item) {
-				line += ": " + sanitize.Line(item.Error.Class)
-				if item.Error.Message != "" {
-					line += ", " + sanitize.Line(item.Error.Message)
-				}
-			}
-			if len(item.Requires) > 0 {
-				line += " (after " + sanitize.Line(strings.Join(item.Requires, ", ")) + ")"
-			}
-			writeLine(out, line)
-			for _, c := range item.Conflicts {
-				writeLine(out, fmt.Sprintf("      also in assignment %s, item %s", sanitize.Line(c.AssignmentName), sanitize.Line(c.OtherItemID)))
-			}
-			for _, c := range item.Changes {
-				writeLine(out, fmt.Sprintf("      %s: %s -> %s", sanitize.Line(c.Property),
-					valueOrDash(sanitize.Line(c.From)), valueOrDash(sanitize.Line(c.To))))
-			}
-			if item.Truncated {
-				writeLine(out, "      (some details were cut)")
-			}
+			totals[writePlanItem(out, item)]++
 		}
 	}
 
@@ -407,5 +382,40 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 		writeLine(out, "Statuses only: seeing what differs needs runs:execute.")
 	case plan.Hash != "":
 		writeLine(out, "Hash "+sanitize.Line(plan.Hash))
+	}
+}
+
+// writePlanItem prints one observed item and returns the status it showed.
+func writePlanItem(out io.Writer, item api.ConfigPlanItem) string {
+	status := sanitize.Line(item.Status)
+	if itemInConflict(item) {
+		status = itemConflict
+	}
+	line := fmt.Sprintf("  %s (%s)  %s", sanitize.Line(item.ID), sanitize.Line(item.Type), status)
+	if item.Error != nil && !itemInConflict(item) {
+		line += ": " + sanitize.Line(item.Error.Class)
+		if item.Error.Message != "" {
+			line += ", " + sanitize.Line(item.Error.Message)
+		}
+	}
+	if len(item.Requires) > 0 {
+		line += " (after " + sanitize.Line(strings.Join(item.Requires, ", ")) + ")"
+	}
+	writeLine(out, line)
+	for _, c := range item.Conflicts {
+		writeLine(out, fmt.Sprintf("      also in assignment %s, item %s", sanitize.Line(c.AssignmentName), sanitize.Line(c.OtherItemID)))
+	}
+	writeItemChanges(out, item.Changes, item.Truncated)
+
+	return status
+}
+
+func writeItemChanges(out io.Writer, changes []api.ConfigItemChange, truncated bool) {
+	for _, c := range changes {
+		writeLine(out, fmt.Sprintf("      %s: %s -> %s", sanitize.Line(c.Property),
+			valueOrDash(sanitize.Line(c.From)), valueOrDash(sanitize.Line(c.To))))
+	}
+	if truncated {
+		writeLine(out, "      (some details were cut)")
 	}
 }
