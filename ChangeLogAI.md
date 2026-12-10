@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — Add `.claudeignore`
+
+- **Added:** `.claudeignore` lists build output, local data, `go.sum` and `docs/history/archive/` as paths an AI assistant should not scan. It is a convention only, not an access control.
+- **Checks:** none applicable; no tests run.
+
 ## 2026-12-11 — An enforcing Config Policy stops a manual apply and an approval (Phase 82.7)
 
 - **Added:** a manual apply, and the approval of a held `config.apply`, are refused with HTTP 409 when the latest revision of an enforcing Config Policy has a violation for a Host to be changed (ADR-092 §2–§4). The whole apply is refused and the message names the policy, revision and rule. An enforcing revision that cannot be read blocks every Host; a database error sends nothing.
