@@ -91,9 +91,18 @@ const (
 // WorkflowSkipConditionFalse is why a skipped step was not taken.
 const WorkflowSkipConditionFalse = "condition_false"
 
+// WorkflowCompensationFailed is why a run with a failed compensation is paused,
+// whatever its failure threshold.
+const WorkflowCompensationFailed = "compensation_failed"
+
+// workflowCompensationBase starts the result positions of compensation steps,
+// above those of every other step.
+const workflowCompensationBase = 1000
+
 // WorkflowStepResult is one started or skipped step on one Host.
 type WorkflowStepResult struct {
 	// Step is the position of the step in the version, stages flattened, from 0.
+	// A compensation step has a position of its own, see Compensation.
 	Step   int                 `json:"step"`
 	StepID string              `json:"stepId"`
 	HostID ID                  `json:"hostId"`
@@ -105,6 +114,78 @@ type WorkflowStepResult struct {
 	// DueAt is when a Host without a result counts as failed.
 	DueAt      time.Time  `json:"dueAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+}
+
+// Compensation reports the result of a compensation step.
+func (s WorkflowStepResult) Compensation() bool { return s.Step >= workflowCompensationBase }
+
+// WorkflowCompensation is a failed Host that still compensates (ADR-088 §7).
+type WorkflowCompensation struct {
+	// Host is its position in the run.
+	Host int
+	// Waiting is true while a step of the Host has no result. Otherwise Step is
+	// the compensation step to send next, and Position that of its result.
+	Waiting  bool
+	Position int
+	Step     WorkflowStep
+}
+
+// Compensations returns the Hosts of the current batch that still compensate: a
+// step that failed on them says onFailure: compensate, no compensation has
+// failed, and one is left. The compensate steps of every step that succeeded on
+// a Host run one at a time, the last such step's first, each list in order.
+func (r *WorkflowRun) Compensations(d WorkflowDocument) []WorkflowCompensation {
+	steps := d.Steps()
+	var compensating []WorkflowCompensation
+	for i, host := range r.Hosts {
+		if host.Batch != r.Batch || host.State != WorkflowHostFailed {
+			continue
+		}
+		declared, waiting, broken := false, false, false
+		taken := map[int]bool{}
+		var succeeded []int
+		for _, result := range r.Results {
+			if result.HostID != host.Target.HostID {
+				continue
+			}
+			waiting = waiting || result.State == WorkflowStepRunning
+			switch {
+			case result.Compensation():
+				taken[result.Step] = true
+				broken = broken || result.State == WorkflowStepFailed
+			case result.Step >= len(steps):
+			case result.State == WorkflowStepSucceeded:
+				succeeded = append(succeeded, result.Step)
+			case result.State == WorkflowStepFailed:
+				declared = declared || steps[result.Step].OnFailure == OnFailureCompensate
+			}
+		}
+		switch {
+		case !declared || broken:
+		case waiting:
+			compensating = append(compensating, WorkflowCompensation{Host: i, Waiting: true})
+		default:
+			slices.Sort(succeeded)
+			slices.Reverse(succeeded)
+			if next, ok := nextCompensation(steps, succeeded, taken); ok {
+				next.Host = i
+				compensating = append(compensating, next)
+			}
+		}
+	}
+	return compensating
+}
+
+func nextCompensation(steps []WorkflowStep, succeeded []int, taken map[int]bool) (WorkflowCompensation, bool) {
+	for _, position := range succeeded {
+		for k, step := range steps[position].Compensate {
+			at := workflowCompensationBase + position*MaxWorkflowCompensationSteps + k
+			if !taken[at] {
+				return WorkflowCompensation{Position: at, Step: step}, true
+			}
+		}
+	}
+	return WorkflowCompensation{}, false
 }
 
 // WorkflowStepApproval is the decision an approval step asked for.
@@ -367,25 +448,19 @@ func (d WorkflowDocument) Together(position int) []WorkflowStep {
 	return nil
 }
 
-// Runnable refuses what this server cannot run yet: a failed step only stops.
-// Two apply steps of one assignment are refused too: the second would send
-// changes planned before the first made them.
+// Runnable refuses what this server cannot run: two apply steps of one
+// assignment, as the second would send changes planned before the first made
+// them.
 func (d WorkflowDocument) Runnable() error {
-	refuse := func(what string) error {
-		return fmt.Errorf("%w: this server cannot run a workflow with %s yet", domain.ErrInvalidInput, what)
-	}
 	applied := map[string]bool{}
-	for _, stage := range d.Stages {
-		for _, step := range stage.Steps {
-			switch {
-			case step.Kind == StepApply && applied[step.Assignment]:
-				return refuse("two apply steps of one assignment")
-			case step.Compensate != nil || step.OnFailure == OnFailureCompensate:
-				return refuse("compensation")
-			case step.Kind == StepApply:
-				applied[step.Assignment] = true
-			}
+	for _, step := range d.Steps() {
+		if step.Kind != StepApply {
+			continue
 		}
+		if applied[step.Assignment] {
+			return fmt.Errorf("%w: this server cannot run a workflow with two apply steps of one assignment yet", domain.ErrInvalidInput)
+		}
+		applied[step.Assignment] = true
 	}
 	return nil
 }

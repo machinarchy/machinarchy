@@ -25,6 +25,9 @@ type startingStep struct {
 	// that may be sent the step.
 	skipped []resource.ID
 	targets []resource.OperationTargetSpec
+	// disallowed are the Hosts the execution policy refuses the step for. The
+	// step counts as failed on them, so its onFailure applies.
+	disallowed []resource.ID
 }
 
 // startWorkflowSteps builds the Operations of the steps at run.Step for the
@@ -63,6 +66,9 @@ func (s *ManagedResourceService) startWorkflowSteps(ctx context.Context, run *re
 		}
 		for _, host := range next.skipped {
 			ended(host, resource.WorkflowStepSkipped, resource.WorkflowSkipConditionFalse)
+		}
+		for _, host := range next.disallowed {
+			ended(host, resource.WorkflowStepFailed, workflowExecutionRefused)
 		}
 		var targets []resource.OperationTargetSpec
 		for _, target := range next.targets {
@@ -138,6 +144,7 @@ func (s *ManagedResourceService) checkWorkflowStep(ctx context.Context, run *res
 			for _, id := range ids {
 				refused[id] = workflowExecutionRefused
 			}
+			next.disallowed = ids
 			return next, nil, nil
 		}
 	case next.planned != nil:

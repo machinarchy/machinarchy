@@ -15,9 +15,8 @@ import (
 
 // Advancing a workflow run (ADR-088 §4, §7, §8). Each call records the results
 // of started steps and then does at most one thing: abort, complete, pause, ask
-// for an approval, start a batch or start a step, or all steps of a parallel
-// stage. It writes once, against the
-// revision it read, so a restart or a second replica cannot start a step twice.
+// for an approval, start a batch, start a step or all steps of a parallel stage,
+// or start compensation steps. It writes once, against the revision it read, so a restart or a second replica cannot start a step twice.
 // Whatever cannot be verified before a step starts pauses the run.
 
 // workflowRunSource is the actor of the audit events of automatic steps.
@@ -148,6 +147,10 @@ func (s *ManagedResourceService) recordWorkflowResults(ctx context.Context, run 
 			continue
 		}
 		result.State = resource.WorkflowStepFailed
+		// A failed compensation pauses the run whatever its threshold.
+		if result.Compensation() && run.State == resource.WorkflowRunRunning {
+			run.State, run.Reason = resource.WorkflowRunPaused, resource.WorkflowCompensationFailed
+		}
 		h := slices.IndexFunc(run.Hosts, func(h resource.WorkflowRunHost) bool { return h.Target.HostID == result.HostID })
 		if h >= 0 && run.Hosts[h].State == resource.WorkflowHostPending {
 			run.Fail(h, class)
@@ -193,6 +196,8 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 		together = document.Together(run.Step)
 		changed = true
 	}
+	// Failed Hosts compensate before anything else happens.
+	compensating := run.Compensations(document)
 	// The current batch is done when no step is left, or no Host to take one.
 	done := run.Batch == 0
 	if run.Batch > 0 && !running {
@@ -202,13 +207,14 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 				changed = true
 			}
 		}
-		done = len(run.Pending()) == 0
+		done = len(run.Pending()) == 0 && len(compensating) == 0
 		if done && run.Batch == run.LastBatch() {
 			run.State, run.Reason = resource.WorkflowRunCompleted, ""
 			return nil, true, nil
 		}
 	}
-	if run.Failures >= run.FailureThreshold {
+	// The threshold pauses the run only once its failed Hosts have compensated.
+	if len(compensating) == 0 && run.Failures >= run.FailureThreshold {
 		return pause(fmt.Sprintf("%d Host(s) failed, reaching the failure threshold of %d", run.Failures, run.FailureThreshold))
 	}
 	if running {
@@ -230,6 +236,16 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 	halt := func(h *workflowHalt) ([]*resource.Operation, bool, error) {
 		run.State, run.Reason = h.state, h.reason
 		return nil, true, nil
+	}
+	if len(compensating) > 0 {
+		operations, stopped, err := s.startWorkflowCompensations(ctx, run, principal, compensating, now)
+		if err != nil {
+			return nil, false, err
+		}
+		if stopped != nil {
+			return halt(stopped)
+		}
+		return operations, true, nil
 	}
 	if done {
 		stopped, err := s.startWorkflowBatch(ctx, run, now)

@@ -198,7 +198,7 @@ func (s *ManagedResourceService) AbortWorkflowRun(ctx context.Context, principal
 
 // ResumeWorkflowRun lets a paused run go on from where it stopped, with a new
 // failure count, acting for the caller from now on. The caller confirms the
-// protected environments of the Hosts with steps left.
+// protected environments of the Hosts with steps, or compensation, left.
 func (s *ManagedResourceService) ResumeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
 	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, now time.Time) error {
 		if r.State != resource.WorkflowRunPaused {
@@ -207,9 +207,15 @@ func (s *ManagedResourceService) ResumeWorkflowRun(ctx context.Context, principa
 		if !now.Before(r.ExpiresAt) {
 			return workflowRunRefused("it is older than its lifetime; start a new one")
 		}
+		_, document, err := s.workflowDocument(ctx, r.WorkspaceID, r.WorkflowID, r.Version)
+		if err != nil {
+			return err
+		}
+		compensating := r.Compensations(document)
 		var environments []int
-		for _, host := range r.Hosts {
-			if host.State != resource.WorkflowHostPending {
+		for i, host := range r.Hosts {
+			if host.State != resource.WorkflowHostPending &&
+				!slices.ContainsFunc(compensating, func(c resource.WorkflowCompensation) bool { return c.Host == i }) {
 				continue
 			}
 			current, err := s.hosts.GetHost(ctx, r.WorkspaceID, host.Target.HostID)

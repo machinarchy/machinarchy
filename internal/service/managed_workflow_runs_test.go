@@ -261,9 +261,8 @@ func TestWorkflowRunRefusals(t *testing.T) {
 			t.Fatalf("a reader aborted = %v", err)
 		}
 		for name, steps := range map[string]string{
-			"twice":        "      - {id: a, kind: apply, assignment: web}\n      - {id: b, kind: apply, assignment: web}\n",
-			"compensation": "      - {id: a, kind: run, argv: [echo], timeoutSeconds: 60, onFailure: compensate}\n",
-			"no-group":     "      - {id: a, kind: run, argv: [echo], timeoutSeconds: 60, when: {hostMatches: {groups: [absent]}}}\n",
+			"twice":    "      - {id: a, kind: apply, assignment: web}\n      - {id: b, kind: apply, assignment: web}\n",
+			"no-group": "      - {id: a, kind: run, argv: [echo], timeoutSeconds: 60, when: {hostMatches: {groups: [absent]}}}\n",
 		} {
 			document := "apiVersion: machinarchy.io/workflow/v1\nstages:\n  - steps:\n" + steps
 			if _, err := f.service.CreateWorkflow(ctx, f.operator, name, []byte(document)); err != nil {

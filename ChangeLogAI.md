@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-10 — Declared compensation in workflow runs (Phase 85.2)
+
+- **Added:** when a step with `onFailure: compensate` fails on a Host, the `compensate` steps of every step that succeeded there run, the last such step's first; then the Host stops (ADR-088 §7). `stop`, the default, sends nothing more. Each compensation Operation is audited (`workflow.run_compensation_started`).
+- **Behaviour:** the failure threshold pauses the run after compensation. A failed, timed-out or refused compensation pauses it at once with reason `compensation_failed`. A paused or aborted run sends no compensation. A step refused by the execution policy is now stored as a failed result. No schema change.
+- **Not implemented:** no API or CLI (85.3).
+- **Checks:** (`GOWORK=off`) `make fmt`, `make vet lint`, `make vuln`, `make smoke` and `go test -race ./...` on SQLite and PostgreSQL 16 pass, except `TestRestoreExercise` on PostgreSQL 16 (local `pg_dump` is version 15); it passes against PostgreSQL 15. `make test-ha` not run. No run against a real Host or agent.
+
 ## 2026-12-10 — Parallel stages and step conditions in workflow runs (Phase 85.1)
 
 - **Added:** workflow runs execute `parallel: true` stages and `when.hostMatches` conditions (ADR-088 §7). The steps of a parallel stage start together and the run goes on only when all of them ended. A false condition skips the step for that Host, recorded as `skipped` with reason `condition_false`; it is not a failure.

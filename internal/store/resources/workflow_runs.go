@@ -355,6 +355,15 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 			if err := s.insertOperation(ctx, tx, operation, sealed[i]); err != nil {
 				return err
 			}
+			j := slices.IndexFunc(run.Results, func(r resource.WorkflowStepResult) bool { return r.OperationID == operation.ID })
+			if run.Results[j].Compensation() {
+				if err := s.audit(ctx, tx, run.WorkspaceID, domain.AuditWorkflowRunCompensationStarted, domain.AuditTargetWorkflow,
+					string(run.WorkflowID), map[string]string{"run_id": string(run.ID), "batch": strconv.Itoa(run.Batch),
+						"step_id": run.Results[j].StepID, "operation_id": string(operation.ID),
+						"hosts": strconv.Itoa(len(operation.Spec.Targets))}); err != nil {
+					return err
+				}
+			}
 			if plans[i] == nil || !plans[i].Apply {
 				continue
 			}
