@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/machinarchy/machinarchy/compare/v0.25.0...v0.26.0) (2026-12-10)
+
+
+### Features
+
+* run canary batches and health gates in rollouts ([#125](https://github.com/machinarchy/machinarchy/issues/125)) ([a1b97a3](https://github.com/machinarchy/machinarchy/commit/a1b97a3e3ddc799ce0c0e1943038c2c3e3fbb25f))
+
 ## [0.25.0](https://github.com/machinarchy/machinarchy/compare/v0.24.1...v0.25.0) (2026-12-10)
 
 
