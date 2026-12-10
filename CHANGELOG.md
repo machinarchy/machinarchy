@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.29.0](https://github.com/machinarchy/machinarchy/compare/v0.28.0...v0.29.0) (2026-12-10)
+
+
+### Features
+
+* parallel stages, compensation and API/CLI for workflows (Phase 85) ([#131](https://github.com/machinarchy/machinarchy/issues/131)) ([ac3f716](https://github.com/machinarchy/machinarchy/commit/ac3f7163b23566167052766674e9c2d8e835a7bc))
+
 ## [0.28.0](https://github.com/machinarchy/machinarchy/compare/v0.27.0...v0.28.0) (2026-12-10)
 
 
