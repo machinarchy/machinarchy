@@ -1,5 +1,46 @@
 # ChangeLogAI
 
+## 2026-12-11 — Plans show their declared impact (Phase 81.8)
+
+- **Added:** a plan view has an `impact` section: the declared Host Relationships that lead to a Host the plan may change, direct and transitive, at most 5 steps and 100 entries (`truncated` when more). `machinarchy assignments plan` prints it.
+- **Unchanged:** computed when the plan is read; the plan hash, approval and apply are as before.
+- **Docs:** `docs/user/commands.md`, `docs/api/README.md`, regenerated `docs/api/`, ADR-091 status.
+- **Fixed:** the route authorization matrix test did not list the Host Relationship routes added in 81.7 and failed. It now does: listing for every role, create and delete for operators and owners.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./...` with PostgreSQL 15 and RabbitMQ 4 passed except that matrix test; `./internal/bootstrap/` passed after the fix. `make fmt-check vet lint`, `make smoke` and `make vuln` pass (`tidy-check` too). `make gosec` fails on 16 findings in `internal/domain/audit.go` and CLI file-path code, and copies of them under `.claude/worktrees/`; none is in code changed here. `make test-ha` not run.
+
+## 2026-12-10 — Host Relationships can be declared (Phase 81.7)
+
+- **Added:** `GET`/`POST /api/v1/managed/host-relationships`, `DELETE .../{id}` and `machinarchy hosts relationships [create|delete]`. Hosts are named by ID or name; an ambiguous name is refused. Listing needs `inventory:read`, changes `inventory:write`.
+- **Not implemented:** plans do not show relationships yet (roadmap 81.8).
+- **Docs:** `docs/user/commands.md`, `docs/api/README.md`, regenerated `docs/api/`, ADR-091 status.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./internal/ ./docs/...` (SQLite) passes after adding the new subcommand to the command-tree test; `make fmt-check vet lint` pass. PostgreSQL, the full suite and `make test-ha` not run.
+
+## 2026-12-10 — Host Relationships are stored (Phase 81.5)
+
+- **Added:** the Host Relationship type, migration 000042 (`host_relationships`, SQLite and PostgreSQL) and its repository: at most 1000 per workspace and 100 per Host, each create and delete audited (`host_relationship.created`, `host_relationship.deleted`). Deleting a Host deletes the relationships naming it in the same transaction.
+- **Not implemented:** nothing can declare one yet. The API and CLI are roadmap 81.7, the plan's `impact` section 81.8.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/store/... ./internal/domain/...` on SQLite and PostgreSQL 16 pass except `TestRestoreExercise/postgres` (local `pg_dump` 15 is older than the server); that test and the new ones pass on PostgreSQL 15. `go test ./internal/service/ ./internal/ ./docs/...`, `make fmt-check vet lint` pass. The full suite and `make test-ha` not run.
+
+## 2026-12-10 — Plans show what depends on a drifted item (Phase 81.4)
+
+- **Added:** in a plan, each drifted item lists as `dependents` every item of that Host that `requires` it, directly or through others, including compliant ones; `machinarchy assignments plan` prints them as `required by`. Items in conflict on the Host are left out.
+- **Unchanged:** derived when the plan is read; nothing is stored, and the plan hash, approval and apply are as before.
+- **Not implemented:** Host Relationships (ADR-091) are roadmap 81.5.
+- **Docs:** `docs/user/commands.md`, regenerated `docs/api/`.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./docs/...` (SQLite), `make fmt-check vet lint` pass. PostgreSQL, the full suite and `make test-ha` not run.
+
+## 2026-12-10 — ADR-091 accepted (Phase 81.2)
+
+- **Docs:** the owner accepted ADR-091 (Host Relationships); its status and the ADR index say so.
+- **Not implemented:** Host Relationships and the plan's `impact` section are roadmap 81.5.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
+## 2026-12-10 — ADR-091 proposed: Host Relationships (Phase 81.1)
+
+- **Docs:** `docs/adr/ADR-091-host-relationships.md` proposes operator-declared "depends on" relationships between Hosts or their services, listed in a plan with their transitive dependents. ADR index updated.
+- **Not implemented:** nothing in the code changes; the ADR waits for the owner (81.2).
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
 ## 2026-12-10 — CI: build checks and race tests run in parallel
 
 - **Changed:** the `verify` job is split into `checks` (tidy, gofmt, vet, build, smoke, lint), `test` (race tests in three shards: `service`, `store` with `dispatch`, and all other packages) and `coverage` (joins the shard profiles into the same `machinarchy-coverage` artifact). `ci-gate` and the release job need all three. `make coverage` takes `TEST_PKGS` (default `./...`).

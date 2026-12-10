@@ -500,6 +500,9 @@ func (s *Store) DeleteHost(ctx context.Context, workspaceID int, id resource.ID,
 		domain.AuditTargetResourceHost, string(id), map[string]string{"name": host.Metadata.Name}); err != nil {
 		return err
 	}
+	if err := s.deleteHostRelationshipsOf(ctx, tx, workspaceID, id); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, s.bind(`DELETE FROM managed_hosts WHERE workspace_id = ? AND id = ? AND revision = ?`),
 		workspaceID, string(id), expectedRevision)
 	if err != nil {

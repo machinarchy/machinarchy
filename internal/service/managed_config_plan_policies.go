@@ -49,7 +49,7 @@ func (s *ManagedResourceService) evaluateConfigPolicies(ctx context.Context, ass
 }
 
 // shownConfigPlan is the view of a plan a caller reads: configPlanView with the
-// Config Policy section.
+// Config Policy and impact sections.
 func (s *ManagedResourceService) shownConfigPlan(ctx context.Context, plan *resource.ConfigPlan, detailed bool) (*ConfigPlanView, error) {
 	view, err := s.configPlanView(ctx, plan, detailed)
 	if err != nil {
@@ -63,6 +63,9 @@ func (s *ManagedResourceService) shownConfigPlan(ctx context.Context, plan *reso
 	if result != nil {
 		view.ConfigPolicies = &ConfigPlanPoliciesView{Evaluated: true, Policies: result.Policies,
 			Violations: result.Violations, TotalViolations: result.TotalViolations}
+	}
+	if view.Impact, err = s.configPlanImpact(ctx, plan, view.Hosts); err != nil {
+		return nil, err
 	}
 	return view, nil
 }

@@ -4051,6 +4051,196 @@
                 }
             }
         },
+        "/api/v1/managed/host-relationships": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Declared dependencies between Hosts (ADR-091): all, or those naming one Host at either end.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List Host Relationships",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Host name or ID",
+                        "name": "host",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_HostRelationship"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Says that \"from\" depends on \"to\". Each end is a Host, by name or ID, optionally narrowed to one service. A pair already declared or an exceeded bound is refused with 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Declare a Host Relationship",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.relationshipRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/resource.HostRelationship"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/host-relationships/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Delete a Host Relationship",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Relationship ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/hosts": {
             "get": {
                 "security": [
@@ -9937,6 +10127,17 @@
                 }
             }
         },
+        "managedresource.relationshipRequest": {
+            "type": "object",
+            "properties": {
+                "from": {
+                    "$ref": "#/definitions/service.HostRelationshipEndSpec"
+                },
+                "to": {
+                    "$ref": "#/definitions/service.HostRelationshipEndSpec"
+                }
+            }
+        },
         "managedresource.scheduleDisableRequest": {
             "type": "object",
             "properties": {
@@ -11302,6 +11503,40 @@
                 "HostDeleting"
             ]
         },
+        "resource.HostRelationship": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "from": {
+                    "$ref": "#/definitions/resource.HostRelationshipEnd"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "to": {
+                    "$ref": "#/definitions/resource.HostRelationshipEnd"
+                },
+                "workspaceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.HostRelationshipEnd": {
+            "type": "object",
+            "properties": {
+                "hostId": {
+                    "type": "string"
+                },
+                "service": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.HostSpec": {
             "type": "object",
             "properties": {
@@ -11840,6 +12075,20 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/resource.HostGroup"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_HostRelationship": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.HostRelationship"
                     }
                 },
                 "nextCursor": {
@@ -12837,6 +13086,52 @@
                 }
             }
         },
+        "service.ConfigPlanImpactEnd": {
+            "type": "object",
+            "properties": {
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "service": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigPlanImpactEntry": {
+            "type": "object",
+            "properties": {
+                "distance": {
+                    "type": "integer"
+                },
+                "from": {
+                    "$ref": "#/definitions/service.ConfigPlanImpactEnd"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "to": {
+                    "$ref": "#/definitions/service.ConfigPlanImpactEnd"
+                }
+            }
+        },
+        "service.ConfigPlanImpactView": {
+            "type": "object",
+            "properties": {
+                "relationships": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigPlanImpactEntry"
+                    }
+                },
+                "truncated": {
+                    "description": "Truncated says that the distance or entry limit left something out.",
+                    "type": "boolean"
+                }
+            }
+        },
         "service.ConfigPlanItemView": {
             "type": "object",
             "properties": {
@@ -12850,6 +13145,13 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/resource.ConfigPlanConflict"
+                    }
+                },
+                "dependents": {
+                    "description": "Dependents lists, on a drifted item, the items of this Host that require\nit, directly or through others. It is not covered by the plan hash.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 },
                 "error": {
@@ -12951,6 +13253,14 @@
                 },
                 "id": {
                     "type": "string"
+                },
+                "impact": {
+                    "description": "Impact lists the declared Host Relationships that lead to a Host this\nplan may change, as they are now. It is not covered by Hash and blocks\nnothing.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/service.ConfigPlanImpactView"
+                        }
+                    ]
                 },
                 "revision": {
                     "type": "integer"
@@ -13538,6 +13848,17 @@
             "properties": {
                 "inventory": {
                     "$ref": "#/definitions/resource.HostPackages"
+                }
+            }
+        },
+        "service.HostRelationshipEndSpec": {
+            "type": "object",
+            "properties": {
+                "host": {
+                    "type": "string"
+                },
+                "service": {
+                    "type": "string"
                 }
             }
         },

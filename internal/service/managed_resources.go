@@ -35,10 +35,12 @@ type ManagedResourceService struct {
 	facts        resource.HostFactsRepository    // nil when the store keeps none
 	packages     resource.HostPackagesRepository // nil when the store keeps none
 	groups       resource.HostGroupRepository    // nil when the store keeps none
-	schedules    resource.ScheduleRepository     // nil when the store keeps none
-	workflows    resource.WorkflowRepository     // nil when the store keeps none
-	workflowRuns resource.WorkflowRunRepository  // nil when the store keeps none
-	identities   ScheduleIdentities              // set where schedules fire
+	// relationships is nil when the store keeps none.
+	relationships resource.HostRelationshipRepository
+	schedules     resource.ScheduleRepository    // nil when the store keeps none
+	workflows     resource.WorkflowRepository    // nil when the store keeps none
+	workflowRuns  resource.WorkflowRunRepository // nil when the store keeps none
+	identities    ScheduleIdentities             // set where schedules fire
 	// configurations is nil when the store keeps none; agentBindings is needed
 	// to accept agent Hosts for secret-bearing assignments.
 	configurations resource.ConfigurationRepository
@@ -72,6 +74,7 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.facts, _ = hosts.(resource.HostFactsRepository)
 	service.packages, _ = hosts.(resource.HostPackagesRepository)
 	service.groups, _ = hosts.(resource.HostGroupRepository)
+	service.relationships, _ = hosts.(resource.HostRelationshipRepository)
 	service.schedules, _ = operations.(resource.ScheduleRepository)
 	service.workflows, _ = operations.(resource.WorkflowRepository)
 	service.workflowRuns, _ = operations.(resource.WorkflowRunRepository)

@@ -79,6 +79,9 @@ const (
 	AuditConfigPolicyCreated   = "config_policy.created"
 	AuditConfigPolicyPublished = "config_policy.published"
 	AuditConfigPolicyDeleted   = "config_policy.deleted"
+	// Host Relationship writes (ADR-091 §2).
+	AuditHostRelationshipCreated = "host_relationship.created"
+	AuditHostRelationshipDeleted = "host_relationship.deleted"
 	// Workflow writes (ADR-088 §9); details carry the name and version only.
 	AuditWorkflowCreated   = "workflow.created"
 	AuditWorkflowPublished = "workflow.published"
@@ -193,15 +196,17 @@ const (
 	AuditTargetAssignment    = "config_assignment"
 	AuditTargetWorkflow      = "workflow"
 	AuditTargetConfigPolicy  = "config_policy"
-	AuditTargetSchedule      = "schedule"
-	AuditTargetAPIToken      = "api_token"
-	AuditTargetRun           = "run"
-	AuditTargetOperation     = "operation"
-	AuditTargetAgent         = "agent"
-	AuditTargetEnrollment    = "agent_enrollment_token"
-	AuditTargetSigningKey    = "agent_signing_key"
-	AuditTargetRuntimeConfig = "runtime_config"
-	AuditTargetSecret        = "secret" //nolint:gosec // a target type, not a credential
+	// AuditTargetHostRelationship is a declared Host Relationship.
+	AuditTargetHostRelationship = "host_relationship"
+	AuditTargetSchedule         = "schedule"
+	AuditTargetAPIToken         = "api_token"
+	AuditTargetRun              = "run"
+	AuditTargetOperation        = "operation"
+	AuditTargetAgent            = "agent"
+	AuditTargetEnrollment       = "agent_enrollment_token"
+	AuditTargetSigningKey       = "agent_signing_key"
+	AuditTargetRuntimeConfig    = "runtime_config"
+	AuditTargetSecret           = "secret" //nolint:gosec // a target type, not a credential
 
 	AuditOutcomeSuccess = "success"
 	// AuditOutcomeDenied records a refused attempt, such as a login in

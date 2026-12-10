@@ -55,6 +55,10 @@ type ConfigPlanView struct {
 	// ConfigPolicies is what the Config Policies said when the plan was made.
 	// It is not covered by Hash and blocks nothing.
 	ConfigPolicies *ConfigPlanPoliciesView `json:"configPolicies,omitempty"`
+	// Impact lists the declared Host Relationships that lead to a Host this
+	// plan may change, as they are now. It is not covered by Hash and blocks
+	// nothing.
+	Impact *ConfigPlanImpactView `json:"impact,omitempty"`
 }
 
 // ConfigPlanHostView is what a plan found on one Host. Items is empty until the
@@ -73,12 +77,15 @@ type ConfigPlanItemView struct {
 	ID   string `json:"id"`
 	Type string `json:"type"`
 	// Requires lists the items this one is applied after (ADR-084).
-	Requires  []string                      `json:"requires,omitempty"`
-	Status    configv1.Status               `json:"status" swaggertype:"string" enums:"compliant,drifted,failed,not_run"`
-	Error     *configv1.ItemError           `json:"error,omitempty" swaggertype:"object"`
-	Changes   []configv1.Change             `json:"changes,omitempty" swaggertype:"array,object"`
-	Truncated bool                          `json:"truncated,omitempty"`
-	Conflicts []resource.ConfigPlanConflict `json:"conflicts,omitempty"`
+	Requires []string `json:"requires,omitempty"`
+	// Dependents lists, on a drifted item, the items of this Host that require
+	// it, directly or through others. It is not covered by the plan hash.
+	Dependents []string                      `json:"dependents,omitempty"`
+	Status     configv1.Status               `json:"status" swaggertype:"string" enums:"compliant,drifted,failed,not_run"`
+	Error      *configv1.ItemError           `json:"error,omitempty" swaggertype:"object"`
+	Changes    []configv1.Change             `json:"changes,omitempty" swaggertype:"array,object"`
+	Truncated  bool                          `json:"truncated,omitempty"`
+	Conflicts  []resource.ConfigPlanConflict `json:"conflicts,omitempty"`
 	// Fingerprint binds an apply to what was observed.
 	Fingerprint string `json:"fingerprint,omitempty"`
 }
@@ -403,6 +410,11 @@ func (s *ManagedResourceService) configPlanView(ctx context.Context, plan *resou
 		}
 		view.Hash = hash
 	}
+	// Derived from what the hash covers, so added after it: the hash of a
+	// stored plan stays as it was.
+	for i := range view.Hosts {
+		setPlanDependents(view.Hosts[i].Items)
+	}
 	if !detailed {
 		redactConfigPlan(view)
 	}
@@ -464,6 +476,40 @@ func planHostView(plan *resource.ConfigPlan, host resource.ConfigPlanHost, targe
 		view.Items = append(view.Items, entry)
 	}
 	return view
+}
+
+// setPlanDependents names, on each drifted item, every item of the Host that
+// requires it, directly or through others, in plan order. An item in conflict
+// is left out of an apply, so no dependency passes through it (ADR-084 §6).
+func setPlanDependents(items []ConfigPlanItemView) {
+	requiredBy := map[string][]string{}
+	for _, item := range items {
+		if len(item.Conflicts) > 0 {
+			continue
+		}
+		for _, id := range item.Requires {
+			requiredBy[id] = append(requiredBy[id], item.ID)
+		}
+	}
+	for i := range items {
+		if items[i].Status != configv1.StatusDrifted {
+			continue
+		}
+		reached := map[string]bool{}
+		for queue := []string{items[i].ID}; len(queue) > 0; queue = queue[1:] {
+			for _, id := range requiredBy[queue[0]] {
+				if !reached[id] {
+					reached[id] = true
+					queue = append(queue, id)
+				}
+			}
+		}
+		for _, other := range items {
+			if reached[other.ID] {
+				items[i].Dependents = append(items[i].Dependents, other.ID)
+			}
+		}
+	}
 }
 
 // itemsFailed says the target failed only because of its items, so its output

@@ -787,6 +787,13 @@ definitions:
       spec:
         $ref: '#/definitions/resource.AccessProfileSpec'
     type: object
+  managedresource.relationshipRequest:
+    properties:
+      from:
+        $ref: '#/definitions/service.HostRelationshipEndSpec'
+      to:
+        $ref: '#/definitions/service.HostRelationshipEndSpec'
+    type: object
   managedresource.scheduleDisableRequest:
     properties:
       expectedRevision:
@@ -1763,6 +1770,28 @@ definitions:
     - HostPending
     - HostActive
     - HostDeleting
+  resource.HostRelationship:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      from:
+        $ref: '#/definitions/resource.HostRelationshipEnd'
+      id:
+        type: string
+      to:
+        $ref: '#/definitions/resource.HostRelationshipEnd'
+      workspaceId:
+        type: integer
+    type: object
+  resource.HostRelationshipEnd:
+    properties:
+      hostId:
+        type: string
+      service:
+        type: string
+    type: object
   resource.HostSpec:
     properties:
       accessProfileId:
@@ -2157,6 +2186,15 @@ definitions:
       items:
         items:
           $ref: '#/definitions/resource.HostGroup'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_HostRelationship:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.HostRelationship'
         type: array
       nextCursor:
         type: string
@@ -2873,6 +2911,37 @@ definitions:
       state:
         type: string
     type: object
+  service.ConfigPlanImpactEnd:
+    properties:
+      hostId:
+        type: string
+      name:
+        type: string
+      service:
+        type: string
+    type: object
+  service.ConfigPlanImpactEntry:
+    properties:
+      distance:
+        type: integer
+      from:
+        $ref: '#/definitions/service.ConfigPlanImpactEnd'
+      id:
+        type: string
+      to:
+        $ref: '#/definitions/service.ConfigPlanImpactEnd'
+    type: object
+  service.ConfigPlanImpactView:
+    properties:
+      relationships:
+        items:
+          $ref: '#/definitions/service.ConfigPlanImpactEntry'
+        type: array
+      truncated:
+        description: Truncated says that the distance or entry limit left something
+          out.
+        type: boolean
+    type: object
   service.ConfigPlanItemView:
     properties:
       changes:
@@ -2882,6 +2951,13 @@ definitions:
       conflicts:
         items:
           $ref: '#/definitions/resource.ConfigPlanConflict'
+        type: array
+      dependents:
+        description: |-
+          Dependents lists, on a drifted item, the items of this Host that require
+          it, directly or through others. It is not covered by the plan hash.
+        items:
+          type: string
         type: array
       error:
         type: object
@@ -2956,6 +3032,13 @@ definitions:
         type: array
       id:
         type: string
+      impact:
+        allOf:
+        - $ref: '#/definitions/service.ConfigPlanImpactView'
+        description: |-
+          Impact lists the declared Host Relationships that lead to a Host this
+          plan may change, as they are now. It is not covered by Hash and blocks
+          nothing.
       revision:
         type: integer
       state:
@@ -3359,6 +3442,13 @@ definitions:
     properties:
       inventory:
         $ref: '#/definitions/resource.HostPackages'
+    type: object
+  service.HostRelationshipEndSpec:
+    properties:
+      host:
+        type: string
+      service:
+        type: string
     type: object
   service.WorkflowBatchView:
     properties:
@@ -6281,6 +6371,130 @@ paths:
       security:
       - BearerAuth: []
       summary: Replace a Host Group definition
+      tags:
+      - Managed
+  /api/v1/managed/host-relationships:
+    get:
+      description: 'Declared dependencies between Hosts (ADR-091): all, or those naming
+        one Host at either end.'
+      parameters:
+      - description: Host name or ID
+        in: query
+        name: host
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_HostRelationship'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List Host Relationships
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: Says that "from" depends on "to". Each end is a Host, by name or
+        ID, optionally narrowed to one service. A pair already declared or an exceeded
+        bound is refused with 409.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.relationshipRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.HostRelationship'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Declare a Host Relationship
+      tags:
+      - Managed
+  /api/v1/managed/host-relationships/{id}:
+    delete:
+      parameters:
+      - description: Relationship ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Delete a Host Relationship
       tags:
       - Managed
   /api/v1/managed/hosts:

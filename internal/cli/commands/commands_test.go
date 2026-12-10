@@ -390,7 +390,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"version":        nil,
 		"login":          nil,
 		"access":         {"add", "remove", "rotate", "show"},
-		"hosts":          {"add", "agent-tokens", "check", "drift", "enroll", "groups", "import", "move", "packages", "prepare", "remove", "revoke-agent", "show", "tag", "trust"},
+		"hosts":          {"add", "agent-tokens", "check", "drift", "enroll", "groups", "import", "move", "packages", "prepare", "relationships", "remove", "revoke-agent", "show", "tag", "trust"},
 	}
 
 	var top []string
