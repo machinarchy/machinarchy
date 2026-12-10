@@ -1,6 +1,6 @@
 # ADR-088: A workflow runs versioned steps over Hosts in batches, through ordinary Operations
 
-**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3), and sequential runs (roadmap 76.4, 76.5). There is no API or CLI yet.
+**Status:** Accepted 2026-12-10 (owner; roadmap 76.2). Proposed in roadmap 76.1. The workflow resource and its validation are implemented (roadmap 76.3), sequential runs (roadmap 76.4, 76.5), and parallel stages and conditions (roadmap 85.1). There is no compensation, API or CLI yet.
 **Amended:** 2026-12-10 (owner; roadmap 76.5): §4, the caller passes reviewed plans when creating a run; the run makes none.
 **Date:** 2026-12-10
 **Decides:** `docs/product/product-vision.md` G4 (multi-step workflows)
@@ -141,3 +141,11 @@ Roadmap 76.5 settled these details:
 - An `apply` step sends nothing to a Host the plan found compliant; the step succeeds there.
 - `batchSize` may not exceed the `maxBatchSize` of an assignment the run applies.
 - A changed or deleted assignment aborts the run, as it does a rollout.
+
+Roadmap 85.1 settled these details:
+
+- Every step of a parallel stage is checked before any of them starts: a Host that fails a check is sent none of them. A Host that fails one step still finishes the others of that stage, which already run.
+- Every `approval` step of a parallel stage is decided before any step of the stage starts.
+- A parallel stage with `health_check` steps starts after the longest of their delays, so that its steps still start together.
+- A skipped step is stored as a result with state `skipped` and reason `condition_false`.
+- A condition that cannot be evaluated, such as one naming an unknown group, refuses the run at creation; if that happens later, the run pauses.

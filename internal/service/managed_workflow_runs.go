@@ -55,6 +55,12 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 	if err := document.Runnable(); err != nil {
 		return nil, err
 	}
+	// A condition that cannot be evaluated is refused now, not at its step.
+	for _, step := range document.Steps() {
+		if _, err := s.workflowCondition(ctx, principal.WorkspaceID, step); err != nil {
+			return nil, fmt.Errorf("the condition of step %s: %w", step.ID, err)
+		}
+	}
 	ids, err := s.workflowRunHosts(ctx, principal.WorkspaceID, settings)
 	if err != nil {
 		return nil, err

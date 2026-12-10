@@ -83,18 +83,25 @@ const (
 	WorkflowStepRunning   WorkflowResultState = "running"
 	WorkflowStepSucceeded WorkflowResultState = "succeeded"
 	WorkflowStepFailed    WorkflowResultState = "failed"
+	// WorkflowStepSkipped: the step's condition did not hold for the Host, and
+	// nothing was sent. It is not a failure.
+	WorkflowStepSkipped WorkflowResultState = "skipped"
 )
 
-// WorkflowStepResult is one started step on one Host.
+// WorkflowSkipConditionFalse is why a skipped step was not taken.
+const WorkflowSkipConditionFalse = "condition_false"
+
+// WorkflowStepResult is one started or skipped step on one Host.
 type WorkflowStepResult struct {
 	// Step is the position of the step in the version, stages flattened, from 0.
-	Step        int                 `json:"step"`
-	StepID      string              `json:"stepId"`
-	HostID      ID                  `json:"hostId"`
-	State       WorkflowResultState `json:"state"`
-	ErrorClass  string              `json:"errorClass,omitempty"`
-	OperationID ID                  `json:"operationId"`
-	StartedAt   time.Time           `json:"startedAt"`
+	Step   int                 `json:"step"`
+	StepID string              `json:"stepId"`
+	HostID ID                  `json:"hostId"`
+	State  WorkflowResultState `json:"state"`
+	// ErrorClass says why a step failed or was skipped.
+	ErrorClass  string    `json:"errorClass,omitempty"`
+	OperationID ID        `json:"operationId"`
+	StartedAt   time.Time `json:"startedAt"`
 	// DueAt is when a Host without a result counts as failed.
 	DueAt      time.Time  `json:"dueAt"`
 	FinishedAt *time.Time `json:"finishedAt,omitempty"`
@@ -170,7 +177,7 @@ type WorkflowRun struct {
 	// Targets is the rule the Hosts were chosen by, nil when they were named.
 	Targets *domain.TargetRule `json:"targets,omitempty"`
 	// Batch is the current batch, 0 before the first, and Step the position of
-	// the step it is at.
+	// the step it is at, the first one of a parallel stage.
 	Batch int `json:"batch"`
 	Step  int `json:"step"`
 	// Failures counts failed Hosts since creation or the last resume;
@@ -280,10 +287,11 @@ func (r *WorkflowRun) Unreported() bool {
 	return slices.ContainsFunc(r.Results, func(s WorkflowStepResult) bool { return s.State == WorkflowStepRunning })
 }
 
-// Started reports whether the current step was started for the current batch.
-func (r *WorkflowRun) Started() bool {
+// Started reports whether the steps at positions Step to Step+n-1 were started,
+// or skipped, for the current batch.
+func (r *WorkflowRun) Started(n int) bool {
 	return slices.ContainsFunc(r.Results, func(s WorkflowStepResult) bool {
-		return s.Step == r.Step && slices.ContainsFunc(r.Hosts, func(h WorkflowRunHost) bool {
+		return s.Step >= r.Step && s.Step < r.Step+n && slices.ContainsFunc(r.Hosts, func(h WorkflowRunHost) bool {
 			return h.Batch == r.Batch && h.Target.HostID == s.HostID
 		})
 	})
@@ -343,24 +351,35 @@ func (d WorkflowDocument) Steps() []WorkflowStep {
 	return steps
 }
 
-// Runnable refuses what this server cannot run yet: it takes sequential stages
-// that stop on failure. Two apply steps of one assignment are refused too: the
-// second would send changes planned before the first made them.
+// Together returns the steps that start together at position: every step of a
+// parallel stage, which position is the first of, or else the one step there. It
+// is empty past the last step.
+func (d WorkflowDocument) Together(position int) []WorkflowStep {
+	for _, stage := range d.Stages {
+		if position < len(stage.Steps) {
+			if stage.Parallel {
+				return stage.Steps[position:]
+			}
+			return stage.Steps[position : position+1]
+		}
+		position -= len(stage.Steps)
+	}
+	return nil
+}
+
+// Runnable refuses what this server cannot run yet: a failed step only stops.
+// Two apply steps of one assignment are refused too: the second would send
+// changes planned before the first made them.
 func (d WorkflowDocument) Runnable() error {
 	refuse := func(what string) error {
 		return fmt.Errorf("%w: this server cannot run a workflow with %s yet", domain.ErrInvalidInput, what)
 	}
 	applied := map[string]bool{}
 	for _, stage := range d.Stages {
-		if stage.Parallel {
-			return refuse("a parallel stage")
-		}
 		for _, step := range stage.Steps {
 			switch {
 			case step.Kind == StepApply && applied[step.Assignment]:
 				return refuse("two apply steps of one assignment")
-			case step.When != nil:
-				return refuse("a condition")
 			case step.Compensate != nil || step.OnFailure == OnFailureCompensate:
 				return refuse("compensation")
 			case step.Kind == StepApply:
