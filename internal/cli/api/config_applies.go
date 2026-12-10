@@ -9,7 +9,9 @@ import (
 // ConfigApply is the latest apply of a plan (ADR-078). For a caller without
 // runs:execute the server leaves out changes and messages.
 type ConfigApply struct {
-	PlanID       string            `json:"planId" yaml:"planId"`
+	PlanID string `json:"planId" yaml:"planId"`
+	// RolloutID is set when the apply is released in batches.
+	RolloutID    string            `json:"rolloutId,omitempty" yaml:"rolloutId,omitempty"`
 	AssignmentID string            `json:"assignmentId" yaml:"assignmentId"`
 	Revision     uint64            `json:"revision" yaml:"revision"`
 	CreatedAt    time.Time         `json:"createdAt" yaml:"createdAt"`

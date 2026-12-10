@@ -387,10 +387,12 @@ type configApplyRequest struct {
 	// ConfirmEnvironment confirms the protected environments of the Hosts, for
 	// this apply only.
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty" swaggertype:"array,string"`
+	// Rollout releases the apply in batches that pause on failures.
+	Rollout *resource.ConfigRolloutSettings `json:"rollout,omitempty"`
 }
 
 // @Summary Apply a config plan
-// @Description Creates config.apply Operations for the items the plan found drifted, each bound to what was observed: a Host that changed since refuses the item with stale_plan and writes nothing. Needs inventory:read, operations:read and runs:execute, the plan's hash, and confirmEnvironment for protected environments. Refused with 409 when the plan is not complete, anything it showed changed, it found nothing to change or an apply of the assignment is unfinished. The approval policy applies and may hold the Operations.
+// @Description Creates config.apply Operations for the items the plan found drifted, each bound to what was observed: a Host that changed since refuses the item with stale_plan and writes nothing. Needs inventory:read, operations:read and runs:execute, the plan's hash, and confirmEnvironment for protected environments. Refused with 409 when the plan is not complete, anything it showed changed, it found nothing to change or an apply of the assignment is unfinished. The approval policy applies and may hold the Operations. With rollout (batchSize, required; failureThreshold, default 1; both counts of Hosts) nothing is sent by this request: the Control Manager releases one batch at a time and pauses when failures reach the threshold. The answer then has rolloutId and no Hosts; follow it at /config-rollouts/{id}. Where approval is required the whole rollout waits for it. Refused with 400 for an assignment in enforce mode.
 // @Tags Managed
 // @Accept json
 // @Produce json
@@ -408,12 +410,16 @@ func (h *Handler) ApplyConfigPlan(c echo.Context) error {
 	var id resource.ID
 	var request configApplyRequest
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*service.ConfigApplyView, error) {
-		return h.service.ApplyConfigPlan(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, id, request.Hash)
+		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
+		if request.Rollout != nil {
+			return h.service.StartConfigRollout(ctx, p, id, request.Hash, *request.Rollout)
+		}
+		return h.service.ApplyConfigPlan(ctx, p, id, request.Hash)
 	})
 }
 
 // @Summary Get the apply of a config plan
-// @Description The latest apply of the plan: per Host and item statuses and error classes. Changes and messages also need runs:execute. Cancel it through its Operations. 404 when the plan was never applied.
+// @Description The latest apply of the plan: per Host and item statuses and error classes. A rolled-out apply covers all its batches released so far and stays pending until the rollout is completed or aborted. Changes and messages also need runs:execute. Cancel it through its Operations. 404 when the plan was never applied.
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth

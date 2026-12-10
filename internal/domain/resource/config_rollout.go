@@ -20,6 +20,9 @@ var (
 	// assignment while a rollout of it is neither completed nor aborted. It is
 	// also an ErrConfigApplyInProgress.
 	ErrConfigRolloutInProgress = fmt.Errorf("a rollout of this config assignment is not finished: %w", ErrConfigApplyInProgress)
+	// ErrConfigRolloutRefused is a change the rollout's current state, or what
+	// holds around it now, does not allow.
+	ErrConfigRolloutRefused = errors.New("the rollout does not allow this now")
 )
 
 // ConfigRolloutLifetime is how long after creation a rollout may release

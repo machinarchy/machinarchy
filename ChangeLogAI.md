@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-10 — Start, watch, resume and abort a rollout (Phase 73.5)
+
+- **Added (API):** `POST /config-plans/{id}/apply` takes `rollout` (`batchSize`, `failureThreshold`); `GET /config-rollouts/{id}` returns state, reason and per-batch and per-Host results; `POST .../pause`, `/resume`, `/abort`, `/approve`, `/reject`. CLI: `assignments apply --batch-size --failure-threshold` and `assignments rollout show|pause|resume|abort|approve|reject`.
+- **Security:** resume needs `runs:execute`, confirms the protected environments of the unreleased Hosts again, and is refused when the approval no longer holds, the assignment changed or the lifetime ended. Approve and reject need `runs:approve` and someone other than whoever started the rollout. New audit events `config_assignment.rollout_approved`, `rollout_rejected`, `rollout_resumed`.
+- **Changed:** reading the apply of a rolled-out plan covers all released batches, has `rolloutId`, and stays `pending` until the rollout ends.
+- **Beyond ADR-085 §4:** abort also withdraws a rollout that waits for approval.
+- **Not implemented:** web UI; listing rollouts (the ID comes from the start request or from reading the plan's apply).
+- **Checks (GOWORK=off):** `make fmt`, `make api-docs`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make vuln`, `make smoke`, and on PostgreSQL 15 the store tests and the rollout and apply service tests pass. The 100-Host exit check is a service test with simulated Host results; no real Hosts. `make test-ha` not run.
+
 ## 2026-12-10 — Rollouts release one batch at a time and pause on failures (Phase 73.4)
 
 - **Added:** a `config_rollout` controller (ADR-085 §2–§5). It records each released Host's result, releases the next batch only when the previous one's Operations have ended, and pauses when failures reach the threshold. A Host that no longer matches the rule, changed, or gained a conflicting item is sent nothing and counts as failed. State and Operations are written in one version-checked transaction, so a restart or second replica cannot release a batch twice.

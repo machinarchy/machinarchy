@@ -1,0 +1,290 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// What people do with a rollout (ADR-085 §4, §5). Nothing here releases a
+// batch: that is StepConfigRollout.
+
+var errNoRollouts = errors.New("this service has no config rollouts")
+
+// ConfigRolloutView is a rollout with its results per batch and per Host.
+type ConfigRolloutView struct {
+	ID           resource.ID                 `json:"id"`
+	AssignmentID resource.ID                 `json:"assignmentId"`
+	PlanID       resource.ID                 `json:"planId"`
+	State        resource.ConfigRolloutState `json:"state" swaggertype:"string" enums:"pending_approval,running,paused,completed,aborted"`
+	// Reason says why the rollout is paused or aborted.
+	Reason           string `json:"reason,omitempty"`
+	BatchSize        int    `json:"batchSize"`
+	FailureThreshold int    `json:"failureThreshold"`
+	ReleasedBatch    int    `json:"releasedBatch"`
+	// Failures counts since creation or the last resume.
+	Failures      int `json:"failures"`
+	TotalFailures int `json:"totalFailures"`
+	// Actor is whoever started or last resumed the rollout.
+	Actor     resource.ActorRef             `json:"actor"`
+	Approval  *resource.OperationApproval   `json:"approval,omitempty"`
+	CreatedAt time.Time                     `json:"createdAt"`
+	UpdatedAt time.Time                     `json:"updatedAt"`
+	ExpiresAt time.Time                     `json:"expiresAt"`
+	Batches   []resource.ConfigRolloutBatch `json:"batches"`
+	Hosts     []ConfigRolloutHostView       `json:"hosts"`
+}
+
+// ConfigRolloutHostView is one Host of a rollout.
+type ConfigRolloutHostView struct {
+	HostID      resource.ID                     `json:"hostId"`
+	Name        string                          `json:"name"`
+	Batch       int                             `json:"batch"`
+	State       resource.ConfigRolloutHostState `json:"state" swaggertype:"string" enums:"pending,released,succeeded,failed"`
+	ErrorClass  string                          `json:"errorClass,omitempty"`
+	OperationID resource.ID                     `json:"operationId,omitempty"`
+}
+
+func configRolloutView(r *resource.ConfigRollout) *ConfigRolloutView {
+	view := &ConfigRolloutView{ID: r.ID, AssignmentID: r.AssignmentID, PlanID: r.PlanID, State: r.State, Reason: r.Reason,
+		BatchSize: r.BatchSize, FailureThreshold: r.FailureThreshold, ReleasedBatch: r.ReleasedBatch, Failures: r.Failures,
+		TotalFailures: r.TotalFailures, Actor: r.Actor, Approval: r.Approval, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
+		ExpiresAt: r.ExpiresAt, Batches: r.Batches(), Hosts: make([]ConfigRolloutHostView, len(r.Hosts))}
+	for i, host := range r.Hosts {
+		view.Hosts[i] = ConfigRolloutHostView{HostID: host.Target.HostID, Name: host.Target.DisplayName, Batch: host.Batch,
+			State: host.State, ErrorClass: host.ErrorClass, OperationID: host.OperationID}
+	}
+	return view
+}
+
+// StartConfigRollout stores a rollout of a complete plan. It checks what an
+// apply checks, for every Host, and sends nothing: the Control Manager releases
+// the batches. The answer is the apply, with no Hosts released yet.
+func (s *ManagedResourceService) StartConfigRollout(ctx context.Context, principal domain.Principal, planID resource.ID, hash string,
+	settings resource.ConfigRolloutSettings) (*ConfigApplyView, error) {
+	reviewed, err := s.reviewedPlan(ctx, principal, planID, hash)
+	if err != nil {
+		return nil, err
+	}
+	if s.rollouts == nil {
+		return nil, errNoRollouts
+	}
+	if len(reviewed.changes) == 0 {
+		return nil, notApplicable("it found nothing to change")
+	}
+	if _, err := s.applyTargets(ctx, reviewed.assignment, reviewed.parsed, reviewed.plan, reviewed.changes); err != nil {
+		return nil, err
+	}
+	changes := make(map[resource.ID][]resource.ConfigRolloutItem, len(reviewed.changes))
+	for id, planned := range reviewed.changes {
+		for _, change := range planned {
+			changes[id] = append(changes[id], resource.ConfigRolloutItem{ID: change.itemID, Fingerprint: change.fingerprint})
+		}
+	}
+	now := time.Now().UTC()
+	actor := resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}
+	rollout, err := resource.NewConfigRollout(reviewed.assignment, reviewed.plan, changes, settings, actor, domain.ConfirmedEnvironments(ctx), now)
+	if err != nil {
+		return nil, err
+	}
+	// The policy counts the Hosts of the whole rollout, so batches never avoid
+	// approval.
+	if (resource.TaskSpec{Name: agentv1.TaskConfigApply}).NeedsApproval(s.approval, len(rollout.Hosts)) {
+		if err := rollout.RequireApproval(now.Add(s.approvalTTL())); err != nil {
+			return nil, err
+		}
+	}
+	if err := s.rollouts.CreateConfigRollout(ctx, reviewed.plan, rollout); err != nil {
+		return nil, err
+	}
+	return &ConfigApplyView{PlanID: rollout.PlanID, RolloutID: rollout.ID, AssignmentID: rollout.AssignmentID, Revision: reviewed.plan.Revision,
+		CreatedAt: rollout.CreatedAt, CreatedBy: actor, State: ConfigApplyPending, Hosts: []ConfigApplyHostView{}}, nil
+}
+
+// GetConfigRollout reads a rollout.
+func (s *ManagedResourceService) GetConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+		return nil, err
+	}
+	if s.rollouts == nil {
+		return nil, errNoRollouts
+	}
+	rollout, err := s.rollouts.GetConfigRollout(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	return configRolloutView(rollout), nil
+}
+
+func rolloutRefused(format string, args ...any) error {
+	return fmt.Errorf("%w: %s", resource.ErrConfigRolloutRefused, fmt.Sprintf(format, args...))
+}
+
+// PauseConfigRollout stops a running rollout from releasing further batches.
+// Operations already released go on.
+func (s *ManagedResourceService) PauseConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+	return s.changeRollout(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.ConfigRollout, _ time.Time) error {
+		if r.State != resource.RolloutRunning {
+			return rolloutRefused("it is %s, not running", r.State)
+		}
+		r.State, r.Reason = resource.RolloutPaused, "paused on request"
+		return nil
+	})
+}
+
+// AbortConfigRollout ends a rollout, also one that waits for approval.
+// Operations already released are not cancelled.
+func (s *ManagedResourceService) AbortConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+	return s.changeRollout(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.ConfigRollout, _ time.Time) error {
+		if r.State.Final() {
+			return rolloutRefused("it is already %s", r.State)
+		}
+		r.State, r.Reason = resource.RolloutAborted, "aborted on request"
+		return nil
+	})
+}
+
+// ResumeConfigRollout lets a paused rollout release again, with a new failure
+// count, acting for the caller from now on. The caller confirms the protected
+// environments of the Hosts still to be released, and the approval, or the lack
+// of one, must still hold.
+func (s *ManagedResourceService) ResumeConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+	return s.changeRollout(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.ConfigRollout, now time.Time) error {
+		if r.State != resource.RolloutPaused {
+			return rolloutRefused("it is %s, not paused", r.State)
+		}
+		if err := s.rolloutStillCurrent(ctx, r, now); err != nil {
+			return err
+		}
+		if s.identities == nil {
+			return errNoRollouts
+		}
+		reason, err := s.rolloutApprovalReason(ctx, r)
+		if err != nil {
+			return err
+		}
+		if reason != "" {
+			return rolloutRefused("%s; abort it and plan again", reason)
+		}
+		if err := s.guardPendingHosts(ctx, r); err != nil {
+			return err
+		}
+		r.State, r.Reason, r.Failures = resource.RolloutRunning, "", 0
+		r.Actor = resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}
+		r.ConfirmedEnvironments = slices.Clone(domain.ConfirmedEnvironments(ctx))
+		return nil
+	})
+}
+
+// ApproveConfigRollout accepts a rollout that waits for approval. As for a run,
+// it needs runs:approve and someone other than whoever started it.
+func (s *ManagedResourceService) ApproveConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+	return s.changeRollout(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.ConfigRollout, now time.Time) error {
+		if err := decideRollout(r, principal.UserID, now, resource.ApprovalApproved); err != nil {
+			return err
+		}
+		if err := s.rolloutStillCurrent(ctx, r, now); err != nil {
+			return err
+		}
+		r.State = resource.RolloutRunning
+		return nil
+	})
+}
+
+// RejectConfigRollout ends a rollout that waits for approval; nothing was sent.
+func (s *ManagedResourceService) RejectConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+	return s.changeRollout(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.ConfigRollout, now time.Time) error {
+		if err := decideRollout(r, principal.UserID, now, resource.ApprovalRejected); err != nil {
+			return err
+		}
+		r.State, r.Reason = resource.RolloutAborted, "the rollout was rejected"
+		return nil
+	})
+}
+
+func decideRollout(r *resource.ConfigRollout, by int, now time.Time, decision string) error {
+	if r.State != resource.RolloutPendingApproval || r.Approval == nil {
+		return resource.ErrNotPendingApproval
+	}
+	if r.Actor.UserID == by {
+		return resource.ErrSelfApproval
+	}
+	if !now.Before(r.Approval.ExpiresAt) {
+		return resource.ErrApprovalExpired
+	}
+	r.Approval.Decision, r.Approval.DecidedByUserID, r.Approval.DecidedAt = decision, by, &now
+	return nil
+}
+
+// rolloutStillCurrent refuses to let a rollout run that the controller would
+// abort.
+func (s *ManagedResourceService) rolloutStillCurrent(ctx context.Context, r *resource.ConfigRollout, now time.Time) error {
+	if !now.Before(r.ExpiresAt) {
+		return rolloutRefused("it is older than its lifetime; plan again")
+	}
+	plan, err := s.configurations.GetConfigPlan(ctx, r.WorkspaceID, r.PlanID)
+	if err != nil {
+		return err
+	}
+	_, err = s.plannedAssignment(ctx, plan)
+	return err
+}
+
+// guardPendingHosts requires the confirmation of the protected environments the
+// unreleased Hosts are in now. A Host that is gone is left to the release.
+func (s *ManagedResourceService) guardPendingHosts(ctx context.Context, r *resource.ConfigRollout) error {
+	var environments []int
+	for _, host := range r.Hosts {
+		if host.State != resource.RolloutHostPending {
+			continue
+		}
+		current, err := s.hosts.GetHost(ctx, r.WorkspaceID, host.Target.HostID)
+		if errors.Is(err, resource.ErrHostNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		environments = append(environments, current.Metadata.EnvironmentID)
+	}
+	return s.guardEnvironments(ctx, r.WorkspaceID, environments...)
+}
+
+// changeRollout authorizes, then writes what change did against the version it
+// read, trying again when the controller wrote in between.
+func (s *ManagedResourceService) changeRollout(ctx context.Context, principal domain.Principal, id resource.ID, permission domain.Permission,
+	change func(*resource.ConfigRollout, time.Time) error) (*ConfigRolloutView, error) {
+	if err := s.authorizeConfigurations(principal, permission); err != nil {
+		return nil, err
+	}
+	if s.rollouts == nil {
+		return nil, errNoRollouts
+	}
+	var err error
+	for range 5 {
+		var rollout *resource.ConfigRollout
+		if rollout, err = s.rollouts.GetConfigRollout(ctx, principal.WorkspaceID, id); err != nil {
+			return nil, err
+		}
+		now := time.Now().UTC()
+		if err = change(rollout, now); err != nil {
+			return nil, err
+		}
+		rollout.UpdatedAt = now
+		// No batch is released here, so no assignment version is needed.
+		if err = s.rollouts.CommitConfigRollout(ctx, rollout, 0, nil); err == nil {
+			return configRolloutView(rollout), nil
+		}
+		if !errors.Is(err, resource.ErrConflict) {
+			return nil, err
+		}
+	}
+	return nil, err
+}

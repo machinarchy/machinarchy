@@ -1,0 +1,188 @@
+package commands
+
+import (
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/machinarchy/machinarchy/internal/cli"
+	"github.com/machinarchy/machinarchy/internal/cli/api"
+	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/output"
+	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
+	"github.com/machinarchy/machinarchy/internal/cli/target"
+)
+
+const (
+	rolloutPendingApproval = "pending_approval"
+	rolloutPaused          = "paused"
+	rolloutHostPending     = "pending"
+	rolloutHostFailed      = "failed"
+)
+
+func newAssignmentRolloutCommand(f *cli.Factory) *cobra.Command {
+	command := &cobra.Command{
+		Use:   "rollout",
+		Short: "Watch and control an apply that runs in batches",
+		Long: "A rollout changes the hosts of a plan a batch at a time and pauses when too many fail. Start one with\n" +
+			"`assignments apply PLAN-ID --batch-size N`. It ends 24 hours after it started, paused or not.",
+		Example: "  machinarchy assignments rollout show 9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10\n" +
+			"  machinarchy assignments rollout resume 9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10",
+		Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error { return command.Help() },
+	}
+	command.AddCommand(
+		newRolloutCommand(f, "show", "Show the state of a rollout and of each batch", "Changes nothing."),
+		newRolloutCommand(f, "pause", "Release no further batch", "Batches already released go on. Needs runs:execute."),
+		newRolloutCommand(f, "resume", "Let a paused rollout go on", "The failure count starts again. Needs runs:execute, and the confirmation\nof protected environments (--confirm-env)."),
+		newRolloutCommand(f, "abort", "End a rollout", "Batches already released are not cancelled. Needs runs:execute."),
+		newRolloutCommand(f, "approve", "Approve a rollout that waits for approval", "Needs runs:approve, by someone other than whoever started it."),
+		newRolloutCommand(f, "reject", "Reject a rollout that waits for approval", "Nothing was sent. Needs runs:approve, by someone other than whoever started it."),
+	)
+
+	return command
+}
+
+func newRolloutCommand(f *cli.Factory, action, short, long string) *cobra.Command {
+	return &cobra.Command{
+		Use:     action + " ROLLOUT-ID",
+		Short:   short,
+		Long:    short + ".\n\n" + long,
+		Example: "  machinarchy assignments rollout " + action + " 9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			if !target.GroupRef(args[0]) {
+				return clierr.Usagef("%q is not a rollout ID", sanitize.Line(args[0]))
+			}
+
+			return runRollout(command, f, action, args[0])
+		},
+	}
+}
+
+func runRollout(command *cobra.Command, f *cli.Factory, action, id string) error {
+	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
+	if err != nil {
+		return err
+	}
+	client, configurations, err := configurationClient(command, f)
+	if err != nil {
+		return err
+	}
+	ctx := command.Context()
+	rollout, err := configurations.GetConfigRollout(ctx, id)
+	if notFound(err) {
+		return clierr.Newf(clierr.ExitNotFound, "", "no rollout %q (a server older than rollouts answers the same)", sanitize.Line(id))
+	}
+	if err != nil {
+		return fmt.Errorf("read rollout: %w", err)
+	}
+	if action == "resume" && rollout.State == rolloutPaused {
+		var ids []string
+		for _, host := range rollout.Hosts {
+			if host.State == rolloutHostPending {
+				ids = append(ids, host.HostID)
+			}
+		}
+		if len(ids) > 0 {
+			renv, err := newRunEnv(ctx, f, client)
+			if err != nil {
+				return err
+			}
+			// A host deleted since is not refused here: the server counts it as failed.
+			rule := api.TargetRule{Include: ids}
+			set, err := client.PreviewTargets(ctx, rule)
+			if err != nil {
+				return fmt.Errorf("preview the hosts: %w", err)
+			}
+			showRollout(f.Streams.ErrOut, rollout)
+			prompt := fmt.Sprintf("Resume the rollout to %d more host(s)?", len(ids))
+			if err := confirmRun(f, &runRequest{rule: rule, title: "Resume on"}, set, protectedEnvsOf(f, renv.index, set.Hosts), prompt); err != nil {
+				return err
+			}
+		}
+	}
+	if action != "show" {
+		if rollout, err = configurations.ChangeConfigRollout(ctx, id, action); err != nil {
+			return fmt.Errorf("%s rollout: %w", action, err)
+		}
+	}
+
+	return printRollout(command, f, printer, rollout)
+}
+
+// reportStartedRollout shows a rollout just requested. One that waits for
+// approval exits with the code for that.
+func reportStartedRollout(command *cobra.Command, f *cli.Factory, configurations api.ConfigurationClient, apply *api.ConfigApply) error {
+	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
+	if err != nil {
+		return err
+	}
+	if apply.RolloutID == "" {
+		return clierr.Newf(clierr.ExitUnavailable, "machinarchy assignments apply "+sanitize.Line(apply.PlanID)+" --status",
+			"the server did not answer with a rollout")
+	}
+	id := sanitize.Line(apply.RolloutID)
+	writeLine(f.Streams.ErrOut, "Rollout "+id+" requested.")
+	show := "machinarchy assignments rollout show " + id
+	rollout, err := configurations.GetConfigRollout(command.Context(), apply.RolloutID)
+	if err != nil {
+		writeLine(f.Streams.ErrOut, "Read it with: "+show)
+
+		return fmt.Errorf("read rollout: %w", err)
+	}
+	if err := printRollout(command, f, printer, rollout); err != nil {
+		return err
+	}
+	if rollout.State == rolloutPendingApproval {
+		writeLine(f.Streams.ErrOut, "The rollout waits for approval; nothing is changed yet. An owner other than the person who requested it decides:")
+		writeLine(f.Streams.ErrOut, "  machinarchy assignments rollout approve "+id)
+
+		return clierr.Reported(clierr.ExitApprovalPending)
+	}
+	writeLine(f.Streams.ErrOut, "Follow it with: "+show)
+
+	return nil
+}
+
+func printRollout(command *cobra.Command, f *cli.Factory, printer *output.Printer, rollout *api.ConfigRollout) error {
+	switch {
+	case f.Config().Quiet():
+		writeLine(command.OutOrStdout(), sanitize.Line(rollout.ID))
+	case printer.Format() != output.FormatTable:
+		return printer.Document(rollout)
+	default:
+		showRollout(command.OutOrStdout(), rollout)
+	}
+
+	return nil
+}
+
+// showRollout prints a rollout for people: every batch, and the hosts that
+// failed. Every string from the server is sanitized.
+func showRollout(out io.Writer, r *api.ConfigRollout) {
+	writeLine(out, fmt.Sprintf("Rollout %s: %s", sanitize.Line(r.ID), sanitize.Line(r.State)))
+	if r.Reason != "" {
+		writeLine(out, "Reason: "+sanitize.Line(r.Reason))
+	}
+	writeLine(out, fmt.Sprintf("Plan %s, %d host(s) a batch, pauses at %d failure(s), ends %s",
+		sanitize.Line(r.PlanID), r.BatchSize, r.FailureThreshold, scheduleTime(r.ExpiresAt)))
+	writeLine(out, fmt.Sprintf("Batches released: %d of %d. Failed hosts: %d (%d since the last resume).",
+		r.ReleasedBatch, len(r.Batches), r.TotalFailures, r.Failures))
+	writeLine(out, "")
+	for _, batch := range r.Batches {
+		writeLine(out, fmt.Sprintf("Batch %d  %s  %d host(s), %d succeeded, %d failed",
+			batch.Number, sanitize.Line(batch.State), batch.Hosts, batch.Succeeded, batch.Failed))
+		var failed []string
+		for _, host := range r.Hosts {
+			if host.Batch == batch.Number && host.State == rolloutHostFailed {
+				failed = append(failed, sanitize.Line(host.Name)+" ("+sanitize.Line(host.ErrorClass)+")")
+			}
+		}
+		if len(failed) > 0 {
+			writeLine(out, "  failed: "+strings.Join(failed, ", "))
+		}
+	}
+}

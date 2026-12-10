@@ -266,6 +266,34 @@ lingering.
 
 **Avoid changing a Host during a run.** A change to the Host's spec (endpoint, trust) means the credential check no longer matches the Operation, so polls stop and the target ends `Lost`.
 
+## Batched rollouts
+
+An apply of a config plan may be released in batches
+([ADR-085](../adr/ADR-085-rollouts.md); commands:
+[Rolling out in batches](../user/commands.md#rolling-out-in-batches)). The
+Control Manager releases the next batch when every run of the previous one has
+ended. A host fails when its result is anything but success, or when it changed
+since the plan, in which case it is sent nothing.
+
+| State | Meaning |
+|---|---|
+| `pending_approval` | The approval policy counts every host of the rollout; nothing is sent until an owner approves, within `MACHINARCHY_RUN_APPROVAL_TTL` |
+| `running` | Releases batches |
+| `paused` | The failure threshold was reached, someone paused it, or a release is no longer allowed; the reason says which |
+| `completed` | Every batch finished; failures of the last batch do not pause it |
+| `aborted` | Aborted or rejected, the assignment changed, or the lifetime ended |
+
+- It pauses instead of releasing when whoever started or last resumed it can no
+  longer run it, the approver lost `runs:approve`, the policy newly requires
+  approval, a host is in a protected environment that was not confirmed, or the
+  rule matches more than `maxTargets`.
+- A rollout ends 24 hours after it started. To continue, plan again.
+- An assignment has one unfinished rollout at most and takes no other apply
+  meanwhile. Assignments in `enforce` mode cannot be rolled out.
+- Audit events: `config_assignment.rollout_created`, `_approved`, `_rejected`,
+  `_batch_released`, `_paused`, `_resumed`, `_aborted`, `_completed`. Automatic
+  ones name `rollout-controller`.
+
 ## Scheduled runs
 
 The Control Manager (or the monolith) runs each enabled schedule as its own

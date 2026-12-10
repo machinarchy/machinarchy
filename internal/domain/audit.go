@@ -85,6 +85,9 @@ const (
 	AuditConfigAssignmentRolloutPaused       = "config_assignment.rollout_paused"
 	AuditConfigAssignmentRolloutAborted      = "config_assignment.rollout_aborted"
 	AuditConfigAssignmentRolloutCompleted    = "config_assignment.rollout_completed"
+	AuditConfigAssignmentRolloutApproved     = "config_assignment.rollout_approved"
+	AuditConfigAssignmentRolloutRejected     = "config_assignment.rollout_rejected"
+	AuditConfigAssignmentRolloutResumed      = "config_assignment.rollout_resumed"
 	AuditConfigAssignmentEnforcementApproved = "config_assignment.enforcement_approved"
 	// A maintenance window or suppression was set or ended early (vision F3).
 	AuditConfigAssignmentEnforcementPaused  = "config_assignment.enforcement_paused"

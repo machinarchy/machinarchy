@@ -51,6 +51,11 @@ type ConfigurationClient interface {
 	// the latest apply of a plan.
 	ApplyConfigPlan(ctx context.Context, plan, hash string) (*ConfigApply, error)
 	GetConfigApply(ctx context.Context, plan string) (*ConfigApply, error)
+	// StartConfigRollout applies a plan in batches (ADR-085).
+	StartConfigRollout(ctx context.Context, plan, hash string, settings ConfigRolloutSettings) (*ConfigApply, error)
+	GetConfigRollout(ctx context.Context, id string) (*ConfigRollout, error)
+	// ChangeConfigRollout does one of pause, resume, abort, approve or reject.
+	ChangeConfigRollout(ctx context.Context, id, action string) (*ConfigRollout, error)
 }
 
 var _ ConfigurationClient = (*HTTPClient)(nil)

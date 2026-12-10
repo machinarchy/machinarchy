@@ -267,8 +267,7 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 		if rollout.State == state {
 			return nil
 		}
-		action := map[resource.ConfigRolloutState]string{resource.RolloutPaused: domain.AuditConfigAssignmentRolloutPaused,
-			resource.RolloutAborted: domain.AuditConfigAssignmentRolloutAborted, resource.RolloutCompleted: domain.AuditConfigAssignmentRolloutCompleted}[rollout.State]
+		action := rolloutTransition(state, rollout)
 		if action == "" {
 			return nil
 		}
@@ -280,4 +279,25 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 	}
 	rollout.Version++
 	return nil
+}
+
+// rolloutTransition names the audit event of a change of state.
+func rolloutTransition(from resource.ConfigRolloutState, rollout *resource.ConfigRollout) string {
+	switch rollout.State {
+	case resource.RolloutRunning:
+		if from == resource.RolloutPendingApproval {
+			return domain.AuditConfigAssignmentRolloutApproved
+		}
+		return domain.AuditConfigAssignmentRolloutResumed
+	case resource.RolloutPaused:
+		return domain.AuditConfigAssignmentRolloutPaused
+	case resource.RolloutAborted:
+		if from == resource.RolloutPendingApproval && rollout.Approval != nil && rollout.Approval.Decision == resource.ApprovalRejected {
+			return domain.AuditConfigAssignmentRolloutRejected
+		}
+		return domain.AuditConfigAssignmentRolloutAborted
+	case resource.RolloutCompleted:
+		return domain.AuditConfigAssignmentRolloutCompleted
+	}
+	return ""
 }
