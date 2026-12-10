@@ -456,11 +456,11 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 | `assignments rollout pause ID` | Releases no further batch | `runs:execute` |
 | `assignments rollout resume ID` | Goes on, with a new failure count; a health gate runs again (`--yes`, `--confirm-env`) | `runs:execute` |
 | `assignments rollout abort ID` | Ends it | `runs:execute` |
-| `assignments rollout approve ID`, `reject ID` | Decides a rollout that waits | `runs:approve`, not whoever started it |
+| `assignments rollout approve ID`, `reject ID` | Decides a rollout that waits. With a canary there are [two approvals](../operator/execution.md#second-approval-after-a-canary): `--stage 1` (default) for the canary, `--stage 2` for the other hosts | `runs:approve`, not whoever started it or, for stage 2, last resumed it |
 
 These exit 0 whatever the state: read the state. Pause and abort do not cancel batches already released; cancel their runs with `machinarchy run ID --cancel`.
 
-The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`.
+The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stage": 2}`; without a body they decide stage 1.
 
 ### Item order
 

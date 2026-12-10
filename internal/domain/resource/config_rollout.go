@@ -106,7 +106,8 @@ type ConfigRollout struct {
 	AssignmentID ID                 `json:"assignmentId"`
 	PlanID       ID                 `json:"planId"`
 	State        ConfigRolloutState `json:"state"`
-	// Reason says why the rollout is paused or aborted.
+	// Reason says why the rollout is paused or aborted, or waits for a second
+	// approval.
 	Reason           string `json:"reason,omitempty"`
 	BatchSize        int    `json:"batchSize"`
 	FailureThreshold int    `json:"failureThreshold"`
@@ -127,11 +128,18 @@ type ConfigRollout struct {
 	Actor                 ActorRef `json:"actor"`
 	ConfirmedEnvironments []string `json:"confirmedEnvironments,omitempty"`
 	// Approval is set for a rollout that needed approval (ADR-085 §5).
-	Approval  *OperationApproval `json:"approval,omitempty"`
-	CreatedAt time.Time          `json:"createdAt"`
-	UpdatedAt time.Time          `json:"updatedAt"`
-	ExpiresAt time.Time          `json:"expiresAt"`
-	Version   uint64             `json:"version"`
+	Approval *OperationApproval `json:"approval,omitempty"`
+	// TwoStages is set when Approval covers only the canary and the other Hosts
+	// need SecondApproval, which is nil until it is asked for (ADR-087).
+	TwoStages      bool               `json:"twoStages,omitempty"`
+	SecondApproval *OperationApproval `json:"secondApproval,omitempty"`
+	// CreatedByUserID is whoever started the rollout; 0 for one stored before
+	// ADR-087.
+	CreatedByUserID int       `json:"createdByUserId,omitempty"`
+	CreatedAt       time.Time `json:"createdAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+	ExpiresAt       time.Time `json:"expiresAt"`
+	Version         uint64    `json:"version"`
 	// Hosts are in plan order, so batch numbers never decrease.
 	Hosts []ConfigRolloutHost `json:"hosts"`
 }
@@ -185,7 +193,7 @@ func NewConfigRollout(assignment *ConfigAssignment, plan *ConfigPlan, changes ma
 	now = now.UTC()
 	return &ConfigRollout{ID: id, WorkspaceID: plan.WorkspaceID, AssignmentID: plan.AssignmentID, PlanID: plan.ID,
 		State: RolloutRunning, BatchSize: settings.BatchSize, FailureThreshold: settings.FailureThreshold, CanarySize: settings.CanarySize, HealthGate: gate,
-		Actor: actor, ConfirmedEnvironments: slices.Clone(confirmedEnvironments),
+		Actor: actor, CreatedByUserID: actor.UserID, ConfirmedEnvironments: slices.Clone(confirmedEnvironments),
 		CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(ConfigRolloutLifetime), Version: 1, Hosts: hosts}, nil
 }
 
@@ -202,13 +210,14 @@ func rolloutBatch(i, canarySize, batchSize int) int {
 }
 
 // RequireApproval holds a new rollout until someone else decides, at the latest
-// at expires.
+// at expires. With a canary, that decision covers the canary alone.
 func (r *ConfigRollout) RequireApproval(expires time.Time) error {
 	if r == nil || r.State != RolloutRunning || r.Approval != nil || r.ReleasedBatch != 0 || expires.IsZero() {
 		return ErrInvalidTransition
 	}
 	r.State = RolloutPendingApproval
 	r.Approval = &OperationApproval{ExpiresAt: expires.UTC()}
+	r.TwoStages = r.CanarySize > 0
 	return nil
 }
 
@@ -245,6 +254,9 @@ func (r *ConfigRollout) Validate() error {
 		default:
 			return invalid("has a Host in an unknown state")
 		}
+	}
+	if r.TwoStages && (r.CanarySize == 0 || r.Approval == nil) || !r.TwoStages && r.SecondApproval != nil {
+		return invalid("has an invalid approval stage")
 	}
 	if !r.validGates() {
 		return invalid("has an invalid health gate")

@@ -16,6 +16,12 @@ type configRolloutResumeRequest struct {
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty" swaggertype:"array,string"`
 }
 
+// configRolloutDecisionRequest names the approval stage a decision is about.
+type configRolloutDecisionRequest struct {
+	// Stage is 1 or 2; left out, it is 1.
+	Stage int `json:"stage,omitempty" enums:"1,2"`
+}
+
 // @Summary Get a config rollout
 // @Description State, reason for a pause or abort, and the results of every batch and Host. Needs inventory:read and operations:read.
 // @Tags Managed
@@ -90,11 +96,13 @@ func (h *Handler) AbortConfigRollout(c echo.Context) error {
 }
 
 // @Summary Approve a config rollout
-// @Description Releases a rollout that waits for approval. Needs runs:approve, by someone other than whoever started it; audited.
+// @Description Approves the stage a rollout waits for: 1 (the default; the whole rollout, or only the canary when it has two stages) or 2 (the other Hosts, after the canary). Needs runs:approve, by someone other than whoever started the rollout or last resumed it; audited. 409 when it does not wait for that stage.
 // @Tags Managed
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Rollout ID"
+// @Param request body configRolloutDecisionRequest false "Stage"
 // @Success 200 {object} service.ConfigRolloutView
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
@@ -103,15 +111,17 @@ func (h *Handler) AbortConfigRollout(c echo.Context) error {
 // @Failure 409 {object} httperr.Body
 // @Router /api/v1/managed/config-rollouts/{id}/approve [post]
 func (h *Handler) ApproveConfigRollout(c echo.Context) error {
-	return h.rollout(c, h.service.ApproveConfigRollout)
+	return h.decideRollout(c, h.service.ApproveConfigRollout)
 }
 
 // @Summary Reject a config rollout
-// @Description Aborts a rollout that waits for approval; nothing was sent. Needs runs:approve, by someone other than whoever started it; audited.
+// @Description Aborts a rollout that waits for approval of the named stage (default 1). At stage 1 nothing was sent; at stage 2 the canary Hosts stay changed. Needs runs:approve, by someone other than whoever started the rollout or last resumed it; audited. 409 when it does not wait for that stage.
 // @Tags Managed
+// @Accept json
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Rollout ID"
+// @Param request body configRolloutDecisionRequest false "Stage"
 // @Success 200 {object} service.ConfigRolloutView
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
@@ -120,7 +130,19 @@ func (h *Handler) ApproveConfigRollout(c echo.Context) error {
 // @Failure 409 {object} httperr.Body
 // @Router /api/v1/managed/config-rollouts/{id}/reject [post]
 func (h *Handler) RejectConfigRollout(c echo.Context) error {
-	return h.rollout(c, h.service.RejectConfigRollout)
+	return h.decideRollout(c, h.service.RejectConfigRollout)
+}
+
+// decideRollout serves approve and reject.
+func (h *Handler) decideRollout(c echo.Context, decide func(context.Context, domain.Principal, resource.ID, int) (*service.ConfigRolloutView, error)) error {
+	var id resource.ID
+	var request configRolloutDecisionRequest
+	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*service.ConfigRolloutView, error) {
+		if request.Stage == 0 {
+			request.Stage = resource.RolloutStageFirst
+		}
+		return decide(ctx, p, id, request.Stage)
+	})
 }
 
 // rollout serves a route that takes only the rollout's ID.

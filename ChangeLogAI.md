@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-10 — Second approval after a rollout's canary (Phase 75.3)
+
+- **Behavior:** a rollout that needs approval and has a canary now needs two (ADR-087): the first covers the canary, the second is asked once the canary has succeeded and passed its health gate. Nothing is sent while it waits; rejection or expiry aborts. Other rollouts, and those created before the upgrade, keep one approval.
+- **API and CLI:** `POST /config-rollouts/{id}/approve` and `/reject` take `{"stage": 1|2}` (no body means 1) and refuse a stage that is not waiting; `assignments rollout approve|reject --stage`. `GET /config-rollouts/{id}` adds `twoStages` and `secondApproval`.
+- **Security:** neither approval may come from whoever started the rollout, nor the second from whoever last resumed it. The store refuses a release after the canary without a stored second approval. New audit event `config_assignment.rollout_approval_requested`; approval, rejection and request events name the stage.
+- **Schema:** migration 000034 adds `config_rollouts.two_stages`, `created_by_user_id` and `second_approval`.
+- **Checks (GOWORK=off):** `make fmt`, `make api-docs`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make vuln`, `make smoke`, and on PostgreSQL 15 `make test-postgres` plus the rollout and apply service tests pass. No real Hosts; `make test-ha` not run.
+
 ## 2026-12-10 — ADR-087 accepted (Phase 75.2)
 
 - **Changed (docs only):** the owner accepted ADR-087 (second approval after a canary). The Proposed status added to the ADR index for it is removed again.

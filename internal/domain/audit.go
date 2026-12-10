@@ -88,6 +88,8 @@ const (
 	AuditConfigAssignmentRolloutApproved  = "config_assignment.rollout_approved"
 	AuditConfigAssignmentRolloutRejected  = "config_assignment.rollout_rejected"
 	AuditConfigAssignmentRolloutResumed   = "config_assignment.rollout_resumed"
+	// The canary finished and the other Hosts need a second approval (ADR-087 §4).
+	AuditConfigAssignmentRolloutApprovalRequested = "config_assignment.rollout_approval_requested"
 	// A health gate between batches (ADR-086 §5).
 	AuditConfigAssignmentRolloutGateStarted  = "config_assignment.rollout_gate_started"
 	AuditConfigAssignmentRolloutGatePassed   = "config_assignment.rollout_gate_passed" //nolint:gosec // G101: an audit action name, not a credential

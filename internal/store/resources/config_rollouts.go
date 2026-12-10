@@ -22,7 +22,7 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 	if plan == nil || rollout.PlanID != plan.ID || rollout.AssignmentID != plan.AssignmentID || rollout.WorkspaceID != plan.WorkspaceID {
 		return fmt.Errorf("%w: a rollout is of its plan", resource.ErrInvalidResource)
 	}
-	if rollout.ReleasedBatch != 0 || rollout.Version != 1 ||
+	if rollout.ReleasedBatch != 0 || rollout.Version != 1 || rollout.SecondApproval != nil ||
 		(rollout.State != resource.RolloutRunning && rollout.State != resource.RolloutPendingApproval) {
 		return fmt.Errorf("%w: a new rollout has released nothing", resource.ErrInvalidResource)
 	}
@@ -58,11 +58,13 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_rollouts(id,workspace_id,assignment_id,plan_id,state,reason,
 			batch_size,failure_threshold,released_batch,failures,total_failures,actor_user_id,actor_token_id,
-			confirmed_environments,approval,created_at,updated_at,expires_at,version,canary_size,health_gate_delay,gates) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
+			confirmed_environments,approval,created_at,updated_at,expires_at,version,canary_size,health_gate_delay,gates,
+			two_stages,created_by_user_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`),
 			string(rollout.ID), rollout.WorkspaceID, string(rollout.AssignmentID), string(rollout.PlanID), string(rollout.State), rollout.Reason,
 			rollout.BatchSize, rollout.FailureThreshold, rollout.ReleasedBatch, rollout.Failures, rollout.TotalFailures,
 			rollout.Actor.UserID, rollout.Actor.APITokenID, environments, approval, sqldialect.Time(rollout.CreatedAt),
-			sqldialect.Time(rollout.UpdatedAt), sqldialect.Time(rollout.ExpiresAt), rollout.Version, rollout.CanarySize, gateDelay, "[]"); err != nil {
+			sqldialect.Time(rollout.UpdatedAt), sqldialect.Time(rollout.ExpiresAt), rollout.Version, rollout.CanarySize, gateDelay, "[]",
+			boolInt(rollout.TwoStages), rollout.CreatedByUserID); err != nil {
 			return fmt.Errorf("insert config rollout: %w", err)
 		}
 		for position, host := range rollout.Hosts {
@@ -84,6 +86,9 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 			"rollout_id": string(rollout.ID), "plan_id": string(plan.ID), "revision": strconv.FormatUint(plan.Revision, 10),
 			"hosts": strconv.Itoa(len(rollout.Hosts)), "batch_size": strconv.Itoa(rollout.BatchSize),
 			"failure_threshold": strconv.Itoa(rollout.FailureThreshold), "canary_size": strconv.Itoa(rollout.CanarySize), "state": string(rollout.State)}
+		if rollout.TwoStages {
+			details["approval_stages"] = "2"
+		}
 		if gateDelay >= 0 {
 			details["health_gate_delay_seconds"] = strconv.Itoa(gateDelay)
 		}
@@ -96,7 +101,7 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigRollout, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.assignment_id,r.plan_id,r.state,r.reason,r.batch_size,r.failure_threshold,
 		r.released_batch,r.failures,r.total_failures,r.actor_user_id,r.actor_token_id,r.confirmed_environments,r.approval,
-		r.created_at,r.updated_at,r.expires_at,r.version,r.canary_size,r.health_gate_delay,r.gates,h.batch,h.target,h.items,h.state,h.error_class,h.operation_id
+		r.created_at,r.updated_at,r.expires_at,r.version,r.canary_size,r.health_gate_delay,r.gates,r.two_stages,r.created_by_user_id,r.second_approval,h.batch,h.target,h.items,h.state,h.error_class,h.operation_id
 		FROM config_rollouts r JOIN config_rollout_hosts h ON h.rollout_id=r.id
 		WHERE r.workspace_id=? AND r.id=? ORDER BY h.position`), workspaceID, string(id))
 	if err != nil {
@@ -107,11 +112,12 @@ func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resour
 	for rows.Next() {
 		read := resource.ConfigRollout{ID: id, WorkspaceID: workspaceID}
 		var host resource.ConfigRolloutHost
-		var environments, approval, created, updated, expires, gates, target, items string
-		var gateDelay int
+		var environments, approval, created, updated, expires, gates, second, target, items string
+		var gateDelay, twoStages int
 		if err := rows.Scan(&read.AssignmentID, &read.PlanID, &read.State, &read.Reason, &read.BatchSize, &read.FailureThreshold,
 			&read.ReleasedBatch, &read.Failures, &read.TotalFailures, &read.Actor.UserID, &read.Actor.APITokenID, &environments, &approval,
-			&created, &updated, &expires, &read.Version, &read.CanarySize, &gateDelay, &gates, &host.Batch, &target, &items, &host.State, &host.ErrorClass, &host.OperationID); err != nil {
+			&created, &updated, &expires, &read.Version, &read.CanarySize, &gateDelay, &gates,
+			&twoStages, &read.CreatedByUserID, &second, &host.Batch, &target, &items, &host.State, &host.ErrorClass, &host.OperationID); err != nil {
 			return nil, fmt.Errorf("read config rollout: %w", err)
 		}
 		if rollout == nil {
@@ -119,6 +125,10 @@ func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resour
 				return nil, err
 			}
 			if err := decodeJSON(approval, &read.Approval); err != nil {
+				return nil, err
+			}
+			read.TwoStages = twoStages != 0
+			if err := decodeJSON(second, &read.SecondApproval); err != nil {
 				return nil, err
 			}
 			if err := decodeJSON(gates, &read.Gates); err != nil {
@@ -199,6 +209,10 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 	if err != nil {
 		return err
 	}
+	second, err := encodeJSON(rollout.SecondApproval)
+	if err != nil {
+		return err
+	}
 	environments, err := encodeJSON(rollout.ConfirmedEnvironments)
 	if err != nil {
 		return err
@@ -209,10 +223,10 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 	}
 	err = s.inTx(ctx, "config rollout step", func(tx *sql.Tx) error {
 		var state resource.ConfigRolloutState
-		var released int
-		var storedGates string
-		err := tx.QueryRowContext(ctx, s.bind(`SELECT state,released_batch,gates FROM config_rollouts WHERE workspace_id=? AND id=? AND version=?`),
-			rollout.WorkspaceID, string(rollout.ID), rollout.Version).Scan(&state, &released, &storedGates)
+		var released, twoStages int
+		var storedGates, storedSecond string
+		err := tx.QueryRowContext(ctx, s.bind(`SELECT state,released_batch,gates,two_stages,second_approval FROM config_rollouts WHERE workspace_id=? AND id=? AND version=?`),
+			rollout.WorkspaceID, string(rollout.ID), rollout.Version).Scan(&state, &released, &storedGates, &twoStages, &storedSecond)
 		if errors.Is(err, sql.ErrNoRows) {
 			return resource.ErrConflict
 		}
@@ -223,6 +237,10 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 		if err := decodeJSON(storedGates, &before.Gates); err != nil {
 			return err
 		}
+		if err := decodeJSON(storedSecond, &before.SecondApproval); err != nil {
+			return err
+		}
+		secondApproved := before.SecondApproval != nil && before.SecondApproval.Decision == resource.ApprovalApproved
 		release := rollout.ReleasedBatch != released
 		// The gate after the last released batch, and what it was.
 		gate := rollout.Gate(rollout.ReleasedBatch)
@@ -236,6 +254,8 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 			return resource.ErrConflict
 		case release && rollout.HealthGate != nil && released > 0 &&
 			(before.Gate(released) == nil || before.Gate(released).State != resource.RolloutGatePassed):
+			return resource.ErrConflict
+		case release && twoStages != 0 && released > 0 && !secondApproved:
 			return resource.ErrConflict
 		case check && state != resource.RolloutRunning:
 			return resource.ErrConflict
@@ -257,10 +277,10 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 		}
 		// The version in the condition lets only one writer through.
 		result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_rollouts SET state=?,reason=?,released_batch=?,failures=?,total_failures=?,
-			actor_user_id=?,actor_token_id=?,confirmed_environments=?,approval=?,gates=?,updated_at=?,version=version+1
+			actor_user_id=?,actor_token_id=?,confirmed_environments=?,approval=?,second_approval=?,gates=?,updated_at=?,version=version+1
 			WHERE workspace_id=? AND id=? AND version=?`),
 			string(rollout.State), rollout.Reason, rollout.ReleasedBatch, rollout.Failures, rollout.TotalFailures,
-			rollout.Actor.UserID, rollout.Actor.APITokenID, environments, approval, gates, sqldialect.Time(rollout.UpdatedAt),
+			rollout.Actor.UserID, rollout.Actor.APITokenID, environments, approval, second, gates, sqldialect.Time(rollout.UpdatedAt),
 			rollout.WorkspaceID, string(rollout.ID), rollout.Version)
 		if err != nil {
 			return fmt.Errorf("update config rollout: %w", err)
@@ -333,8 +353,18 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 		if action == "" {
 			return nil
 		}
-		return audit(action, map[string]string{"reason": rollout.Reason, "released_batch": strconv.Itoa(rollout.ReleasedBatch),
-			"failures": strconv.Itoa(rollout.Failures), "total_failures": strconv.Itoa(rollout.TotalFailures)})
+		details := map[string]string{"reason": rollout.Reason, "released_batch": strconv.Itoa(rollout.ReleasedBatch),
+			"failures": strconv.Itoa(rollout.Failures), "total_failures": strconv.Itoa(rollout.TotalFailures)}
+		switch action {
+		case domain.AuditConfigAssignmentRolloutApprovalRequested, domain.AuditConfigAssignmentRolloutApproved,
+			domain.AuditConfigAssignmentRolloutRejected:
+			stage := resource.RolloutStageFirst
+			if rollout.SecondApproval != nil {
+				stage = resource.RolloutStageSecond
+			}
+			details["stage"] = strconv.Itoa(stage)
+		}
+		return audit(action, details)
 	})
 	if err != nil {
 		return err
@@ -369,7 +399,14 @@ func (s *Store) GetConfigPlanByGateOperation(ctx context.Context, workspaceID in
 
 // rolloutTransition names the audit event of a change of state.
 func rolloutTransition(from resource.ConfigRolloutState, rollout *resource.ConfigRollout) string {
+	// The approval a rollout in pending_approval was waiting for.
+	waited := rollout.Approval
+	if rollout.SecondApproval != nil {
+		waited = rollout.SecondApproval
+	}
 	switch rollout.State {
+	case resource.RolloutPendingApproval:
+		return domain.AuditConfigAssignmentRolloutApprovalRequested
 	case resource.RolloutRunning:
 		if from == resource.RolloutPendingApproval {
 			return domain.AuditConfigAssignmentRolloutApproved
@@ -378,7 +415,7 @@ func rolloutTransition(from resource.ConfigRolloutState, rollout *resource.Confi
 	case resource.RolloutPaused:
 		return domain.AuditConfigAssignmentRolloutPaused
 	case resource.RolloutAborted:
-		if from == resource.RolloutPendingApproval && rollout.Approval != nil && rollout.Approval.Decision == resource.ApprovalRejected {
+		if from == resource.RolloutPendingApproval && waited != nil && waited.Decision == resource.ApprovalRejected {
 			return domain.AuditConfigAssignmentRolloutRejected
 		}
 		return domain.AuditConfigAssignmentRolloutAborted
@@ -386,4 +423,11 @@ func rolloutTransition(from resource.ConfigRolloutState, rollout *resource.Confi
 		return domain.AuditConfigAssignmentRolloutCompleted
 	}
 	return ""
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }

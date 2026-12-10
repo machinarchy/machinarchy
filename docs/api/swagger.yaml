@@ -577,6 +577,15 @@ definitions:
       startsAt:
         type: string
     type: object
+  managedresource.configRolloutDecisionRequest:
+    properties:
+      stage:
+        description: Stage is 1 or 2; left out, it is 1.
+        enum:
+        - 1
+        - 2
+        type: integer
+    type: object
   managedresource.configRolloutResumeRequest:
     properties:
       confirmEnvironment:
@@ -2543,7 +2552,11 @@ definitions:
         - $ref: '#/definitions/resource.ActorRef'
         description: Actor is whoever started or last resumed the rollout.
       approval:
-        $ref: '#/definitions/resource.OperationApproval'
+        allOf:
+        - $ref: '#/definitions/resource.OperationApproval'
+        description: |-
+          Approval is the approval of stage 1. With twoStages it covers the canary
+          alone, and secondApproval, set once asked for, covers the other Hosts.
       assignmentId:
         type: string
       batchSize:
@@ -2579,10 +2592,14 @@ definitions:
       planId:
         type: string
       reason:
-        description: Reason says why the rollout is paused or aborted.
+        description: |-
+          Reason says why the rollout is paused or aborted, or waits for a second
+          approval.
         type: string
       releasedBatch:
         type: integer
+      secondApproval:
+        $ref: '#/definitions/resource.OperationApproval'
       state:
         enum:
         - pending_approval
@@ -2593,6 +2610,8 @@ definitions:
         type: string
       totalFailures:
         type: integer
+      twoStages:
+        type: boolean
       updatedAt:
         type: string
     type: object
@@ -4342,14 +4361,24 @@ paths:
       - Managed
   /api/v1/managed/config-rollouts/{id}/approve:
     post:
-      description: Releases a rollout that waits for approval. Needs runs:approve,
-        by someone other than whoever started it; audited.
+      consumes:
+      - application/json
+      description: 'Approves the stage a rollout waits for: 1 (the default; the whole
+        rollout, or only the canary when it has two stages) or 2 (the other Hosts,
+        after the canary). Needs runs:approve, by someone other than whoever started
+        the rollout or last resumed it; audited. 409 when it does not wait for that
+        stage.'
       parameters:
       - description: Rollout ID
         in: path
         name: id
         required: true
         type: string
+      - description: Stage
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/managedresource.configRolloutDecisionRequest'
       produces:
       - application/json
       responses:
@@ -4426,14 +4455,23 @@ paths:
       - Managed
   /api/v1/managed/config-rollouts/{id}/reject:
     post:
-      description: Aborts a rollout that waits for approval; nothing was sent. Needs
-        runs:approve, by someone other than whoever started it; audited.
+      consumes:
+      - application/json
+      description: Aborts a rollout that waits for approval of the named stage (default
+        1). At stage 1 nothing was sent; at stage 2 the canary Hosts stay changed.
+        Needs runs:approve, by someone other than whoever started the rollout or last
+        resumed it; audited. 409 when it does not wait for that stage.
       parameters:
       - description: Rollout ID
         in: path
         name: id
         required: true
         type: string
+      - description: Stage
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/managedresource.configRolloutDecisionRequest'
       produces:
       - application/json
       responses:

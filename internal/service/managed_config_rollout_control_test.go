@@ -132,10 +132,10 @@ func TestConfigRolloutApproval(t *testing.T) {
 
 	t.Run("approve", func(t *testing.T) {
 		f, id := held(t)
-		if _, err := f.service.ApproveConfigRollout(ctx, f.operator, id); !errors.Is(err, domain.ErrPermissionDenied) {
+		if _, err := f.service.ApproveConfigRollout(ctx, f.operator, id, 1); !errors.Is(err, domain.ErrPermissionDenied) {
 			t.Fatalf("an operator approved: %v", err)
 		}
-		view, err := f.service.ApproveConfigRollout(ctx, f.owner, id)
+		view, err := f.service.ApproveConfigRollout(ctx, f.owner, id, 1)
 		if err != nil || view.State != resource.RolloutRunning || view.Approval.DecidedByUserID != f.owner.UserID {
 			t.Fatalf("approved = %+v, %v", view, err)
 		}
@@ -149,11 +149,11 @@ func TestConfigRolloutApproval(t *testing.T) {
 
 	t.Run("reject", func(t *testing.T) {
 		f, id := held(t)
-		view, err := f.service.RejectConfigRollout(ctx, f.owner, id)
+		view, err := f.service.RejectConfigRollout(ctx, f.owner, id, 1)
 		if err != nil || view.State != resource.RolloutAborted {
 			t.Fatalf("rejected = %+v, %v", view, err)
 		}
-		if _, err := f.service.ApproveConfigRollout(ctx, f.owner, id); !errors.Is(err, resource.ErrNotPendingApproval) {
+		if _, err := f.service.ApproveConfigRollout(ctx, f.owner, id, 1); !errors.Is(err, resource.ErrNotPendingApproval) {
 			t.Fatalf("approved after rejecting: %v", err)
 		}
 		if len(auditActions(t, f, domain.AuditConfigAssignmentRolloutRejected)) != 1 {
@@ -165,7 +165,7 @@ func TestConfigRolloutApproval(t *testing.T) {
 		f, id := held(t)
 		self := f.owner
 		self.UserID = f.operator.UserID
-		if _, err := f.service.ApproveConfigRollout(ctx, self, id); !errors.Is(err, resource.ErrSelfApproval) {
+		if _, err := f.service.ApproveConfigRollout(ctx, self, id, 1); !errors.Is(err, resource.ErrSelfApproval) {
 			t.Fatalf("self approval: %v", err)
 		}
 	})

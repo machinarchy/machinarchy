@@ -2447,7 +2447,10 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Releases a rollout that waits for approval. Needs runs:approve, by someone other than whoever started it; audited.",
+                "description": "Approves the stage a rollout waits for: 1 (the default; the whole rollout, or only the canary when it has two stages) or 2 (the other Hosts, after the canary). Needs runs:approve, by someone other than whoever started the rollout or last resumed it; audited. 409 when it does not wait for that stage.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -2462,6 +2465,14 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Stage",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configRolloutDecisionRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -2575,7 +2586,10 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Aborts a rollout that waits for approval; nothing was sent. Needs runs:approve, by someone other than whoever started it; audited.",
+                "description": "Aborts a rollout that waits for approval of the named stage (default 1). At stage 1 nothing was sent; at stage 2 the canary Hosts stay changed. Needs runs:approve, by someone other than whoever started the rollout or last resumed it; audited. 409 when it does not wait for that stage.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -2590,6 +2604,14 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Stage",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configRolloutDecisionRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -7998,6 +8020,19 @@
                 }
             }
         },
+        "managedresource.configRolloutDecisionRequest": {
+            "type": "object",
+            "properties": {
+                "stage": {
+                    "description": "Stage is 1 or 2; left out, it is 1.",
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2
+                    ]
+                }
+            }
+        },
         "managedresource.configRolloutResumeRequest": {
             "type": "object",
             "properties": {
@@ -10743,7 +10778,12 @@
                     ]
                 },
                 "approval": {
-                    "$ref": "#/definitions/resource.OperationApproval"
+                    "description": "Approval is the approval of stage 1. With twoStages it covers the canary\nalone, and secondApproval, set once asked for, covers the other Hosts.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.OperationApproval"
+                        }
+                    ]
                 },
                 "assignmentId": {
                     "type": "string"
@@ -10795,11 +10835,14 @@
                     "type": "string"
                 },
                 "reason": {
-                    "description": "Reason says why the rollout is paused or aborted.",
+                    "description": "Reason says why the rollout is paused or aborted, or waits for a second\napproval.",
                     "type": "string"
                 },
                 "releasedBatch": {
                     "type": "integer"
+                },
+                "secondApproval": {
+                    "$ref": "#/definitions/resource.OperationApproval"
                 },
                 "state": {
                     "type": "string",
@@ -10813,6 +10856,9 @@
                 },
                 "totalFailures": {
                     "type": "integer"
+                },
+                "twoStages": {
+                    "type": "boolean"
                 },
                 "updatedAt": {
                     "type": "string"

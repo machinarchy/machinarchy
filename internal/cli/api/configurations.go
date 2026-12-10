@@ -55,7 +55,7 @@ type ConfigurationClient interface {
 	StartConfigRollout(ctx context.Context, plan, hash string, settings ConfigRolloutSettings) (*ConfigApply, error)
 	GetConfigRollout(ctx context.Context, id string) (*ConfigRollout, error)
 	// ChangeConfigRollout does one of pause, resume, abort, approve or reject.
-	ChangeConfigRollout(ctx context.Context, id, action string) (*ConfigRollout, error)
+	ChangeConfigRollout(ctx context.Context, id, action string, stage int) (*ConfigRollout, error)
 }
 
 var _ ConfigurationClient = (*HTTPClient)(nil)
