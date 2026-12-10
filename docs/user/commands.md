@@ -239,7 +239,7 @@ A name is 1 to 63 characters of `a-z`, `0-9`, `_`, `.` and `-` and cannot change
 
 ## Host relationships
 
-A relationship declares that one host depends on another, optionally naming a service at either end ([ADR-091](../adr/ADR-091-host-relationships.md)). Nothing derives them: only what you declare exists. They change nothing about runs, plans or applies.
+A relationship declares that one host depends on another, optionally naming a service at either end ([ADR-091](../adr/ADR-091-host-relationships.md)). Nothing derives them: only what you declare exists. A plan lists them (see [plan impact](#plan-impact)); they change nothing about runs or applies.
 
 ```sh
 machinarchy hosts relationships                            # ID FROM "DEPENDS ON" (-q: IDs)
@@ -372,6 +372,10 @@ machinarchy configs publish motd --file web/motd.yaml --git
 ### Planning an assignment
 
 `machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`.
+
+### Plan impact
+
+`assignments plan` also lists the declared [host relationships](#host-relationships) that lead to a host the plan may change (`impact` in the API): what depends on it, then what depends on that, each with its distance. A host is left out only when every one of its items was observed compliant. The list follows hosts, not services, shows the relationships as they are when you read the plan, and goes at most 5 steps and 100 entries; beyond that it says it is incomplete. Only declared relationships appear, so an empty list does not mean that nothing depends on a host. It changes neither the plan hash, the exit code, nor whether the plan can be applied.
 
 `machinarchy assignments drift NAME` and `machinarchy hosts drift NAME` show what the Control Manager's periodic checks found (compliant, drift, error, acknowledged, checking, unknown; see [drift checks](../operator/observability.md#drift-checks)), with the recent checks. For an `enforce` assignment, `assignments drift` also lists items whose enforcement was suspended after repeated drift, with the reason. `assignments pause NAME --until TIME --reason TEXT` stops the server from applying drift of an assignment for a while (a suppression: starts now, at most 30 days, `--host` for one host); with `--from TIME` it is a maintenance window for the whole assignment (at most 7 days, starting within a year). Times are RFC 3339. Drift is still checked and shown, and `assignments drift` lists the pauses; `assignments resume NAME PAUSE-ID` ends one early. Needs what editing an assignment needs; each is audited with its reason. They read stored results and ask nothing of the hosts, need `inventory:read` and `operations:read`, and exit 0 whatever the state: read the state, or `-o json`. An unknown class from a newer server is shown as `unknown`.
 

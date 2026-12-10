@@ -376,6 +376,7 @@ func showPlan(out io.Writer, plan *api.ConfigPlan, assignment string) {
 	writeLine(out, "")
 	writeLine(out, fmt.Sprintf("Hosts: %d. Items: %s.", len(plan.Hosts), valueOrDash(strings.Join(counts, ", "))))
 	writePlanPolicies(out, plan.ConfigPolicies)
+	writePlanImpact(out, plan.Impact)
 	switch {
 	case plan.State == planExpired:
 		writeLine(out, "Output retention cleared results. Request a new plan.")
@@ -419,6 +420,31 @@ func writePlanPolicies(out io.Writer, result *api.ConfigPlanPolicies) {
 	}
 	if more := result.TotalViolations - len(result.Violations); more > 0 {
 		writeLine(out, fmt.Sprintf("  and %d more", more))
+	}
+}
+
+// writePlanImpact prints what is declared to depend on the hosts the plan may
+// change. A server that keeps no relationships sends nothing.
+func writePlanImpact(out io.Writer, impact *api.ConfigPlanImpact) {
+	if impact == nil {
+		return
+	}
+	if len(impact.Relationships) == 0 && !impact.Truncated {
+		writeLine(out, "Impact: no declared relationship leads to a host this plan may change. Others may still depend on them.")
+		return
+	}
+	writeLine(out, "Impact, from declared relationships only (they block nothing):")
+	end := func(e api.ConfigPlanImpactEnd) string {
+		if e.Service == "" {
+			return sanitize.Line(e.Name)
+		}
+		return sanitize.Line(e.Name) + " (" + sanitize.Line(e.Service) + ")"
+	}
+	for _, r := range impact.Relationships {
+		writeLine(out, fmt.Sprintf("  %s depends on %s, distance %d", end(r.From), end(r.To), r.Distance))
+	}
+	if impact.Truncated {
+		writeLine(out, "  The list is incomplete: it stops at a distance or entry limit.")
 	}
 }
 

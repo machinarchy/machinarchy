@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-11 — Plans show their declared impact (Phase 81.8)
+
+- **Added:** a plan view has an `impact` section: the declared Host Relationships that lead to a Host the plan may change, direct and transitive, at most 5 steps and 100 entries (`truncated` when more). `machinarchy assignments plan` prints it.
+- **Unchanged:** computed when the plan is read; the plan hash, approval and apply are as before.
+- **Docs:** `docs/user/commands.md`, `docs/api/README.md`, regenerated `docs/api/`, ADR-091 status.
+- **Fixed:** the route authorization matrix test did not list the Host Relationship routes added in 81.7 and failed. It now does: listing for every role, create and delete for operators and owners.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./...` with PostgreSQL 15 and RabbitMQ 4 passed except that matrix test; `./internal/bootstrap/` passed after the fix. `make fmt-check vet lint`, `make smoke` and `make vuln` pass (`tidy-check` too). `make gosec` fails on 16 findings in `internal/domain/audit.go` and CLI file-path code, and copies of them under `.claude/worktrees/`; none is in code changed here. `make test-ha` not run.
+
 ## 2026-12-10 — Host Relationships can be declared (Phase 81.7)
 
 - **Added:** `GET`/`POST /api/v1/managed/host-relationships`, `DELETE .../{id}` and `machinarchy hosts relationships [create|delete]`. Hosts are named by ID or name; an ambiguous name is refused. Listing needs `inventory:read`, changes `inventory:write`.

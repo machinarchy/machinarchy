@@ -2911,6 +2911,37 @@ definitions:
       state:
         type: string
     type: object
+  service.ConfigPlanImpactEnd:
+    properties:
+      hostId:
+        type: string
+      name:
+        type: string
+      service:
+        type: string
+    type: object
+  service.ConfigPlanImpactEntry:
+    properties:
+      distance:
+        type: integer
+      from:
+        $ref: '#/definitions/service.ConfigPlanImpactEnd'
+      id:
+        type: string
+      to:
+        $ref: '#/definitions/service.ConfigPlanImpactEnd'
+    type: object
+  service.ConfigPlanImpactView:
+    properties:
+      relationships:
+        items:
+          $ref: '#/definitions/service.ConfigPlanImpactEntry'
+        type: array
+      truncated:
+        description: Truncated says that the distance or entry limit left something
+          out.
+        type: boolean
+    type: object
   service.ConfigPlanItemView:
     properties:
       changes:
@@ -3001,6 +3032,13 @@ definitions:
         type: array
       id:
         type: string
+      impact:
+        allOf:
+        - $ref: '#/definitions/service.ConfigPlanImpactView'
+        description: |-
+          Impact lists the declared Host Relationships that lead to a Host this
+          plan may change, as they are now. It is not covered by Hash and blocks
+          nothing.
       revision:
         type: integer
       state:

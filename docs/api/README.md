@@ -75,6 +75,11 @@ schedule created carry `scheduleId` and `scheduledFor`.
 `DELETE /{id}` removes one. Reading needs `inventory:read`, writing
 `inventory:write`.
 
+A plan (`GET /api/v1/managed/config-plans/{id}`) lists in `impact` the
+relationships that lead to a Host it may change, computed on read, each with its
+`distance`. `truncated` says the list stops at 5 steps or 100 entries. The plan
+`hash` does not cover it. A server without relationships omits `impact`.
+
 ## Targeting host groups
 
 `targets.groups` on `/api/v1/managed/operations/preview` and

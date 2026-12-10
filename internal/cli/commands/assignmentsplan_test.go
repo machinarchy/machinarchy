@@ -112,6 +112,12 @@ func TestAssignmentsPlan(t *testing.T) {
 			want: []string{"this plan was not evaluated"}, absent: []string{"violations"}},
 		{name: "no config policies", reads: []string{planJSON("complete", `,"configPolicies":{"evaluated":true,"policies":[]}`, okHost)}, args: read,
 			absent: []string{"Config policies"}},
+		{name: "shows declared impact", reads: []string{planJSON("complete", `,"impact":{"truncated":true,"relationships":[{"id":"r","distance":1,`+
+			`"from":{"hostId":"h2","name":"web`+hostile+`","service":"shop.service`+hostile+`"},"to":{"hostId":"h1","name":"db"}}]}`, okHost)}, args: read,
+			want: []string{"from declared relationships only", "web (shop.service) depends on db, distance 1", "list is incomplete"}},
+		{name: "nothing declared is not nothing depending", reads: []string{planJSON("complete", `,"impact":{"relationships":[],"truncated":false}`, okHost)},
+			args: read, want: []string{"no declared relationship", "Others may still depend"}},
+		{name: "a server without impact", reads: []string{observedPlan}, args: read, absent: []string{"Impact"}},
 		{name: "unknown plan", args: []string{"assignments", "plan", "--id", "p2"}, code: 6, want: []string{"no plan"}},
 		{name: "neither name nor ID", args: []string{"assignments", "plan"}, code: 2},
 		{name: "both name and ID", args: append(request, "--id", "p1"), code: 2},

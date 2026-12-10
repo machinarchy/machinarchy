@@ -23,6 +23,30 @@ type ConfigPlan struct {
 	Hosts             []ConfigPlanHost `json:"hosts" yaml:"hosts"`
 	// ConfigPolicies is nil from a server that does not evaluate them.
 	ConfigPolicies *ConfigPlanPolicies `json:"configPolicies,omitempty" yaml:"configPolicies,omitempty"`
+	// Impact is nil from a server that keeps no host relationships.
+	Impact *ConfigPlanImpact `json:"impact,omitempty" yaml:"impact,omitempty"`
+}
+
+// ConfigPlanImpact lists the declared host relationships that lead to a host the
+// plan may change. It blocks nothing (ADR-091).
+type ConfigPlanImpact struct {
+	Relationships []ConfigPlanImpactEntry `json:"relationships" yaml:"relationships"`
+	Truncated     bool                    `json:"truncated" yaml:"truncated"`
+}
+
+// ConfigPlanImpactEntry says that From depends on To. Distance is 1 when To is a
+// host of the plan.
+type ConfigPlanImpactEntry struct {
+	ID       string              `json:"id" yaml:"id"`
+	From     ConfigPlanImpactEnd `json:"from" yaml:"from"`
+	To       ConfigPlanImpactEnd `json:"to" yaml:"to"`
+	Distance int                 `json:"distance" yaml:"distance"`
+}
+
+type ConfigPlanImpactEnd struct {
+	HostID  string `json:"hostId" yaml:"hostId"`
+	Name    string `json:"name" yaml:"name"`
+	Service string `json:"service,omitempty" yaml:"service,omitempty"`
 }
 
 // ConfigPlanPolicies is what the config policies said about a plan. It blocks

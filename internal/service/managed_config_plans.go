@@ -55,6 +55,10 @@ type ConfigPlanView struct {
 	// ConfigPolicies is what the Config Policies said when the plan was made.
 	// It is not covered by Hash and blocks nothing.
 	ConfigPolicies *ConfigPlanPoliciesView `json:"configPolicies,omitempty"`
+	// Impact lists the declared Host Relationships that lead to a Host this
+	// plan may change, as they are now. It is not covered by Hash and blocks
+	// nothing.
+	Impact *ConfigPlanImpactView `json:"impact,omitempty"`
 }
 
 // ConfigPlanHostView is what a plan found on one Host. Items is empty until the
