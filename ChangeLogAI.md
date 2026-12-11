@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-11 — J2: ADR-100 production requires agent client certificates (87.6)
+
+- **Added:** decision D16 (a) as the owner confirmed it: an unset `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` resolves to `required` in production when the agent gRPC listener is served, otherwise `optional` (`AgentGatewayConfig.WithClientCertDefault`, called from `bootconfig.Load`). Explicit values are kept. `docs/adr/ADR-100-production-requires-agent-client-certificates.md` amends ADR-069, ADR-050 and ADR-079 (back-links, index rows; the "no released agent presents a certificate" text corrected, agents present one from 0.2.0). Agents docs, upgrade note, threat model and `.env.example` updated.
+- **Supported agents checked:** the controller supports agents from 0.4.0 (runbook), all of which present a certificate over TLS.
+- **Breaking:** production installations that serve the listener and never set the variable now refuse agents without a certificate and TLS-terminating proxies; set `optional` to keep the old behavior. Listed in `docs/operator/upgrade-notes.md` as "Unreleased".
+- **Not built:** a startup warning for explicit `optional` in production.
+- **Checks:** see commit; HA, PostgreSQL and e2e tests not run.
+
 ## 2026-12-11 — J2: ADR-099 production requires `MACHINARCHY_SSH_ALLOWED_CIDRS` (87.5)
 
 - **Added:** decision D15 (a) as the owner confirmed it: in production `bootconfig.Load` refuses to start unless `MACHINARCHY_SSH_ALLOWED_CIDRS` lists at least one CIDR or IP (`0.0.0.0/0` for every public address). Development is unchanged. `docs/adr/ADR-099-production-requires-ssh-allowed-cidrs.md` amends ADR-037 and ADR-041 (back-links, index rows); upgrade note, `.env.example`, threat model and runbook updated.

@@ -1,7 +1,8 @@
 # ADR-069: Agent mutual TLS with the identity key, host binding epochs, and approval for capability runs
 
-**Status:** Accepted 2026-12-02 (owner, as proposed; roadmap 27.2). Section 3 implemented (roadmap 27.3); the controller side of section 1 (27.4; no released agent presents a certificate yet); section 2 implemented (roadmap 27.5).
+**Status:** Accepted 2026-12-02 (owner, as proposed; roadmap 27.2). Section 3 implemented (roadmap 27.3); the controller side of section 1 (27.4; agents from 0.2.0 present one); section 2 implemented (roadmap 27.5).
 **Date:** 2026-12-02
+**Amended by:** [ADR-100](ADR-100-production-requires-agent-client-certificates.md) (2026-12-11): production defaults to `required` when the listener is served; agents from 0.2.0 present a certificate
 **Amended by:** [ADR-081](ADR-081-operations-carry-tasks.md) (2026-12-04): §3, same rules in one table
 **Extends:** ADR-050, ADR-039 (agent identity), ADR-059 (gateway), ADR-057 (capability Operations), ADR-066 (run approval)
 

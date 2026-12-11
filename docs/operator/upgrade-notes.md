@@ -4,6 +4,7 @@ Changes that can break an existing installation or its scripts, by release, newe
 
 | Release | Who is affected | What to do |
 |---|---|---|
+| Unreleased | Production installations that serve the agent gRPC listener and do not set `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | The default is now `required`: agents without a client certificate (before 0.2.0, unsupported) and a proxy that terminates TLS in front of the listener are refused. Before upgrading, check `GET /api/v1/agents` shows `"clientCertificate": true` for every agent that is not revoked, or set `optional` until they do. See ADR-100. |
 | Unreleased | Production installations with no `MACHINARCHY_SSH_ALLOWED_CIDRS` (the container image defaults to production) | The server refuses to start. Before upgrading, set it to the networks Hosts live on, or to `0.0.0.0/0` to keep reaching every public address as before. Private ranges still need `MACHINARCHY_SSH_ALLOW_PRIVATE` or a CIDR. See ADR-099. |
 | 0.38.0 | Databases from a development build that still hold Operation data sealed without associated data | Run `secret rewrap` on 0.37 before upgrading. No release wrote that form; otherwise the server starts, logs how many values are unsealed, and reading them or rewrapping the key fails. |
 | 0.38.0 | Everyone | Secrets are scoped to a workspace (migration `000045`); Operation data must be bound to its record. |
@@ -24,7 +25,7 @@ Changes that can break an existing installation or its scripts, by release, newe
 ## Settings that change behaviour when already set
 
 - `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`: a server that sets it holds large `service.control` runs for approval. Automation that expects them to start at once gets `PendingApproval` (CLI exit code 10). See [run approval](execution.md#run-approval).
-- `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT`: the default is `optional` and stays so. Keep it `optional` until every agent sends a client certificate (agents from 0.2.0 do over TLS), then move to `required`; roll back by setting `optional`. See [agent client certificates](agents.md#agent-client-certificates).
+- `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT`: before the release that carries ADR-100 the default was `optional` everywhere; an installation that never set it now gets `required` in production. Set `optional` to keep the old behaviour; roll back the same way. See [agent client certificates](agents.md#agent-client-certificates).
 
 ## Database baseline
 

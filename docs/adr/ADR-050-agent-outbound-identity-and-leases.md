@@ -2,6 +2,7 @@
 
 **Status:** Accepted as the working design baseline when Phase 12 was authorized
 **Date:** 2026-11-11
+**Amended by:** [ADR-100](ADR-100-production-requires-agent-client-certificates.md) (2026-12-11): production defaults to `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required` when the listener is served
 
 ## Context
 
@@ -13,7 +14,7 @@ Future Agents initiate outbound mutually authenticated TLS connections with uniq
 
 ## Implementation notes
 
-ADR-069 replaces "short-lived identities" and the CA with a client certificate for the agent's long-lived identity key; the controller side is implemented, enforced only with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`. Assignment epochs are the host binding a command was issued under, and recovery is the durable command outbox with result redelivery (ADR-069 section 2).
+ADR-069 replaces "short-lived identities" and the CA with a client certificate for the agent's long-lived identity key; the controller side is implemented, enforced with `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=required`, the default in production (ADR-100). Assignment epochs are the host binding a command was issued under, and recovery is the durable command outbox with result redelivery (ADR-069 section 2).
 
 ## Consequences
 

@@ -394,7 +394,7 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	if cfg.AgentGateway, err = loadAgentGateway(get); err != nil {
 		return Config{}, err
 	}
-	cfg.AgentGateway = cfg.AgentGateway.WithDefaults()
+	cfg.AgentGateway = cfg.AgentGateway.WithDefaults().WithClientCertDefault(cfg.Environment)
 	if err := cfg.AgentGateway.Validate(cfg.Environment); err != nil {
 		return Config{}, err
 	}
