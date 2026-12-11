@@ -149,7 +149,7 @@ func (s *HostService) batchOne(ctx context.Context, principal domain.Principal, 
 	}
 }
 
-func (s *HostService) hostNameExists(ctx context.Context, workspaceID, environmentID int, name string) (bool, error) {
+func (s *HostService) hostNameExists(ctx context.Context, workspaceID domain.WorkspaceID, environmentID int, name string) (bool, error) {
 	filter := resource.HostListFilter{WorkspaceID: workspaceID, EnvironmentID: environmentID, Lookup: []string{name}, Limit: 100}
 	for {
 		page, err := s.hosts.ListHosts(ctx, filter)

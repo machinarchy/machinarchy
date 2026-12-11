@@ -280,7 +280,7 @@ type failingIdentities struct {
 	act func()
 }
 
-func (i *failingIdentities) GetWorkspaceRole(ctx context.Context, userID, workspaceID int) (domain.Role, error) {
+func (i *failingIdentities) GetWorkspaceRole(ctx context.Context, userID int, workspaceID domain.WorkspaceID) (domain.Role, error) {
 	if i.err != nil {
 		return "", i.err
 	}

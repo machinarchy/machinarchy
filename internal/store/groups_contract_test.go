@@ -13,7 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-func newGroup(t *testing.T, workspaceID int, name string) *resource.HostGroup {
+func newGroup(t *testing.T, workspaceID domain.WorkspaceID, name string) *resource.HostGroup {
 	t.Helper()
 	group, err := resource.NewHostGroup(workspaceID, name, resource.HostGroupSpec{Selector: "role=" + name}, 1, time.Now())
 	if err != nil {
@@ -35,7 +35,7 @@ func testHostGroups(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	groups := f.stores.ResourceHosts.(resource.HostGroupRepository)
 	other := f.newWorkspace(t, "other")
-	create := func(workspaceID int, name string, includes ...string) *resource.HostGroup {
+	create := func(workspaceID domain.WorkspaceID, name string, includes ...string) *resource.HostGroup {
 		t.Helper()
 		group := newGroup(t, workspaceID, name)
 		if err := groups.CreateHostGroup(ctx, group, includes); err != nil {

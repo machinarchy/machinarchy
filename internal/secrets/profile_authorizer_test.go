@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -17,25 +18,25 @@ type bindingFixture struct {
 	operation *resource.Operation
 }
 
-func (f *bindingFixture) GetAccessProfile(_ context.Context, workspace int, id resource.ID) (*resource.AccessProfile, error) {
+func (f *bindingFixture) GetAccessProfile(_ context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.AccessProfile, error) {
 	if workspace != f.profile.WorkspaceID || id != f.profile.ID {
 		return nil, resource.ErrAccessProfileNotFound
 	}
 	return f.profile, nil
 }
-func (f *bindingFixture) GetAccessProfileRevision(_ context.Context, workspace int, id resource.ID, revision uint64) (*resource.AccessProfileRevision, error) {
+func (f *bindingFixture) GetAccessProfileRevision(_ context.Context, workspace domain.WorkspaceID, id resource.ID, revision uint64) (*resource.AccessProfileRevision, error) {
 	if workspace != f.profile.WorkspaceID || id != f.profile.ID || f.revisions[revision] == nil {
 		return nil, resource.ErrAccessProfileNotFound
 	}
 	return f.revisions[revision], nil
 }
-func (f *bindingFixture) GetHost(_ context.Context, workspace int, id resource.ID) (*resource.Host, error) {
+func (f *bindingFixture) GetHost(_ context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
 	if workspace != f.host.Metadata.WorkspaceID || id != f.host.Metadata.ID {
 		return nil, resource.ErrHostNotFound
 	}
 	return f.host, nil
 }
-func (f *bindingFixture) GetOperation(_ context.Context, workspace int, id resource.ID) (*resource.Operation, error) {
+func (f *bindingFixture) GetOperation(_ context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
 	if f.operation == nil || workspace != f.operation.WorkspaceID || id != f.operation.ID {
 		return nil, resource.ErrOperationNotFound
 	}
@@ -119,12 +120,12 @@ type targetFixture struct {
 	fullReads int
 }
 
-func (f *targetFixture) GetOperation(ctx context.Context, workspace int, id resource.ID) (*resource.Operation, error) {
+func (f *targetFixture) GetOperation(ctx context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
 	f.fullReads++
 	return f.bindingFixture.GetOperation(ctx, workspace, id)
 }
 
-func (f *targetFixture) GetOperationTarget(_ context.Context, workspace int, operationID, hostID resource.ID) (resource.OperationState, resource.OperationTargetSpec, error) {
+func (f *targetFixture) GetOperationTarget(_ context.Context, workspace domain.WorkspaceID, operationID, hostID resource.ID) (resource.OperationState, resource.OperationTargetSpec, error) {
 	op := f.operation
 	if op == nil || workspace != op.WorkspaceID || operationID != op.ID {
 		return "", resource.OperationTargetSpec{}, resource.ErrOperationNotFound

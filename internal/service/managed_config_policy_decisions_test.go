@@ -32,7 +32,7 @@ type unreadablePolicies struct {
 	err error
 }
 
-func (u unreadablePolicies) ListConfigPolicies(context.Context, int, resource.ID, int) ([]resource.ConfigPolicy, error) {
+func (u unreadablePolicies) ListConfigPolicies(context.Context, domain.WorkspaceID, resource.ID, int) ([]resource.ConfigPolicy, error) {
 	return nil, u.err
 }
 

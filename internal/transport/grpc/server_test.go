@@ -22,6 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/delivery/database"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	grpctransport "github.com/machinarchy/machinarchy/internal/transport/grpc"
 )
@@ -116,7 +117,7 @@ func (s *store) RevokeAgent(_ context.Context, id string, now time.Time) error {
 	return nil
 }
 
-func (s *store) HostAgent(context.Context, int, string) (*resource.Agent, error) {
+func (s *store) HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error) {
 	return nil, resource.ErrHostNotBound
 }
 

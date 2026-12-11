@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -18,7 +19,7 @@ func (f fakeRollouts) ListActiveConfigRolloutKeys(context.Context, resource.Conf
 	return []resource.ConfigRolloutKey{{WorkspaceID: 1, ID: "r"}}, nil
 }
 
-func (f fakeRollouts) StepConfigRollout(context.Context, int, resource.ID, time.Time) (*resource.ConfigRollout, bool, error) {
+func (f fakeRollouts) StepConfigRollout(context.Context, domain.WorkspaceID, resource.ID, time.Time) (*resource.ConfigRollout, bool, error) {
 	return f.rollout, false, f.err
 }
 

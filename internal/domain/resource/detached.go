@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Detached execution (AUDIT/10b §1): a short SSH session starts the command
@@ -232,7 +234,7 @@ type LiveOutput struct {
 
 // DetachedTarget is a running detached target, as the poller lists it.
 type DetachedTarget struct {
-	WorkspaceID           int
+	WorkspaceID           domain.WorkspaceID
 	OperationID           ID
 	HostID                ID
 	HostGeneration        uint64

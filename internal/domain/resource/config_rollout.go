@@ -49,7 +49,7 @@ const RolloutOwnerKind = "config_rollout"
 
 // ConfigRolloutKey names a rollout across workspaces.
 type ConfigRolloutKey struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	ID          ID
 }
 
@@ -102,7 +102,7 @@ type ConfigRolloutHost struct {
 // ConfigRollout is the stored state of a rollout.
 type ConfigRollout struct {
 	ID           ID                 `json:"id"`
-	WorkspaceID  int                `json:"workspaceId"`
+	WorkspaceID  domain.WorkspaceID `json:"workspaceId"`
 	AssignmentID ID                 `json:"assignmentId"`
 	PlanID       ID                 `json:"planId"`
 	State        ConfigRolloutState `json:"state"`
@@ -352,7 +352,7 @@ type ConfigRolloutRepository interface {
 	// the assignment is unfinished, and with ErrConfigApplyInProgress while an
 	// apply of it is.
 	CreateConfigRollout(ctx context.Context, plan *ConfigPlan, rollout *ConfigRollout) error
-	GetConfigRollout(ctx context.Context, workspaceID int, id ID) (*ConfigRollout, error)
+	GetConfigRollout(ctx context.Context, workspaceID domain.WorkspaceID, id ID) (*ConfigRollout, error)
 	// ListActiveConfigRolloutKeys pages through the rollouts that are not final
 	// or still await a released Host's result.
 	ListActiveConfigRolloutKeys(ctx context.Context, after ConfigRolloutKey, limit int) ([]ConfigRolloutKey, error)

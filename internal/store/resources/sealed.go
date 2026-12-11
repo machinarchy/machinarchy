@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/pkg/crypto"
 )
@@ -69,7 +70,7 @@ const (
 )
 
 // dataAAD binds a value to where it is stored.
-func dataAAD(column string, workspaceID int, operationID, hostID string) string {
+func dataAAD(column string, workspaceID domain.WorkspaceID, operationID, hostID string) string {
 	return fmt.Sprintf("machinarchy/operation-data/v2/%s/%d/%s/%s", column, workspaceID, operationID, hostID)
 }
 

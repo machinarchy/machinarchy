@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Catalogs of agent-local convergence (vision F4, ADR-080 §2, agent ADR-0015).
@@ -35,7 +37,7 @@ const CatalogUnanswered = "unanswered"
 
 // ConfigCatalog is the last catalog issued for one assignment on one Host.
 type ConfigCatalog struct {
-	WorkspaceID  int
+	WorkspaceID  domain.WorkspaceID
 	AssignmentID ID
 	HostID       ID
 	// CatalogID names this assignment on this Host; it is stable across revisions.
@@ -82,7 +84,7 @@ type ConfigLocalRun struct {
 	// CatalogID names the catalog the run is of; the store fills WorkspaceID,
 	// AssignmentID and HostID from it.
 	CatalogID       string
-	WorkspaceID     int
+	WorkspaceID     domain.WorkspaceID
 	AssignmentID    ID
 	HostID          ID
 	CatalogRevision int64
@@ -108,8 +110,8 @@ type ConfigLocalItem struct {
 // ConfigCatalogRepository keeps the issued catalogs.
 type ConfigCatalogRepository interface {
 	// GetConfigCatalog returns ErrConfigCatalogNotFound when none was issued.
-	GetConfigCatalog(ctx context.Context, workspaceID int, assignmentID, hostID ID) (*ConfigCatalog, error)
-	ListConfigCatalogs(ctx context.Context, workspaceID int, assignmentID ID) ([]ConfigCatalog, error)
+	GetConfigCatalog(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID ID) (*ConfigCatalog, error)
+	ListConfigCatalogs(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID) ([]ConfigCatalog, error)
 	// SaveConfigCatalog stores the catalog; ErrConflict when a catalog of an
 	// equal or higher revision is stored (another replica issued it first).
 	// commands are queued for their agents, and the Config Policy decision
@@ -127,5 +129,5 @@ type ConfigCatalogRepository interface {
 	RecordConfigLocalRun(ctx context.Context, run *ConfigLocalRun) (bool, error)
 	// ListConfigLocalRuns returns the kept runs of an assignment, by Host,
 	// newest first.
-	ListConfigLocalRuns(ctx context.Context, workspaceID int, assignmentID ID) ([]ConfigLocalRun, error)
+	ListConfigLocalRuns(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID) ([]ConfigLocalRun, error)
 }

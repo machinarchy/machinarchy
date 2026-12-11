@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
@@ -106,7 +107,7 @@ func (s *Store) DispatchCapabilityTarget(ctx context.Context, c resource.AgentCo
 }
 
 // AddCancelCommands implements resource.CapabilityRepository.
-func (s *Store) AddCancelCommands(ctx context.Context, workspaceID int, operationID resource.ID, now time.Time, lifetime time.Duration) (int, error) {
+func (s *Store) AddCancelCommands(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID, now time.Time, lifetime time.Duration) (int, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, fmt.Errorf("begin capability cancel: %w", err)

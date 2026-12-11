@@ -140,9 +140,9 @@ func (f *fixture) pick(sqliteSQL, postgresSQL string) string {
 	return sqliteSQL
 }
 
-func (f *fixture) newWorkspace(t *testing.T, name string) int {
+func (f *fixture) newWorkspace(t *testing.T, name string) domain.WorkspaceID {
 	t.Helper()
-	var id int
+	var id domain.WorkspaceID
 	query := f.pick(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`,
 		`INSERT INTO workspaces (name, created_at) VALUES ($1, $2) RETURNING id`)
 	if err := f.stores.DB.QueryRowContext(context.Background(), query, name, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&id); err != nil {
@@ -291,7 +291,7 @@ func testSignup(t *testing.T, f *fixture) {
 	if _, err := f.stores.Users.GetUserByUsername(ctx, "nobody"); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("unknown user error = %v, want sql.ErrNoRows", err)
 	}
-	var workspaces int
+	var workspaces domain.WorkspaceID
 	if err := f.stores.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM workspaces`).Scan(&workspaces); err != nil || workspaces != 1 {
 		t.Errorf("workspace rows = %d, %v; signups must not create workspaces", workspaces, err)
 	}
@@ -574,7 +574,7 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	}
 }
 
-func auditEvents(t *testing.T, f *fixture, workspaceID int) []domain.AuditEvent {
+func auditEvents(t *testing.T, f *fixture, workspaceID domain.WorkspaceID) []domain.AuditEvent {
 	t.Helper()
 	newest, err := f.stores.Audit.ListAuditEvents(context.Background(), workspaceID, domain.AuditFilter{Limit: domain.MaxAuditPageSize})
 	if err != nil {

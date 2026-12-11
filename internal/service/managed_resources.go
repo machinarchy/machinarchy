@@ -92,7 +92,7 @@ var errTargetDenied = fmt.Errorf("%w: %w (check the address and port)", domain.E
 // checkTarget refuses a denied endpoint before it is stored. Hostnames are not
 // resolved here. Agent hosts are never dialed, so their endpoint is not checked.
 // A profile that cannot be read does not exempt the endpoint.
-func (s *HostService) checkTarget(ctx context.Context, workspaceID int, spec resource.HostSpec) error {
+func (s *HostService) checkTarget(ctx context.Context, workspaceID domain.WorkspaceID, spec resource.HostSpec) error {
 	if s.targetPolicy == nil || s.targetPolicy().CheckEndpoint(spec.AccessTarget.Endpoint) == nil {
 		return nil
 	}
@@ -116,7 +116,7 @@ func (s *HostService) CreateHost(ctx context.Context, principal domain.Principal
 // resolveEnvironment returns the environment a host should be in. 0 means the
 // workspace's default environment; any other ID must exist in the workspace.
 // Without an environment source (tests) 0 stays 0.
-func (s *inventoryScope) resolveEnvironment(ctx context.Context, workspaceID, requested int) (int, error) {
+func (s *inventoryScope) resolveEnvironment(ctx context.Context, workspaceID domain.WorkspaceID, requested int) (int, error) {
 	if requested < 0 {
 		return 0, domain.ErrEnvironmentUnknown
 	}
@@ -447,7 +447,7 @@ func errInternalTask(name string) error {
 // operationTargets snapshots the hosts and their current Access Profile
 // revisions; every host must use one of the given connectors, the first of
 // which decides what a refusal says.
-func (s *operationBuilder) operationTargets(ctx context.Context, workspaceID int, hostIDs []resource.ID, connectors ...resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
+func (s *operationBuilder) operationTargets(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []resource.ID, connectors ...resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
 	targets := make([]resource.OperationTargetSpec, 0, len(hostIDs))
 	environmentIDs := make([]int, 0, len(hostIDs))
 	for _, id := range hostIDs {
@@ -492,7 +492,7 @@ func (s *operationBuilder) operationTargets(ctx context.Context, workspaceID int
 
 // elevateTargets replaces each target's Access Profile with the one the task
 // names, which must be an enabled SSH profile that is not the Host's own.
-func (s *operationBuilder) elevateTargets(ctx context.Context, workspaceID int, task resource.TaskSpec, targets []resource.OperationTargetSpec) error {
+func (s *operationBuilder) elevateTargets(ctx context.Context, workspaceID domain.WorkspaceID, task resource.TaskSpec, targets []resource.OperationTargetSpec) error {
 	input, err := task.PrepareInput()
 	if err != nil {
 		return err

@@ -18,7 +18,7 @@ func testConfigReconciliations(t *testing.T, f *fixture) {
 	other := f.newWorkspace(t, "other-reconciliations")
 	web := createConfiguration(t, repository, 1, "web-reconciled")
 	foreign := createConfiguration(t, repository, other, "foreign-reconciled")
-	build := func(workspaceID int, configuration resource.ID, name string) *resource.ConfigAssignment {
+	build := func(workspaceID domain.WorkspaceID, configuration resource.ID, name string) *resource.ConfigAssignment {
 		t.Helper()
 		assignment, err := resource.NewConfigAssignment(workspaceID, name, resource.ConfigAssignmentSpec{ConfigurationID: configuration, Revision: 1,
 			Targets: domain.TargetRule{All: true}, MaxTargets: 5}, 1, time.Now())
@@ -41,7 +41,7 @@ func testConfigReconciliations(t *testing.T, f *fixture) {
 	}
 
 	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
-	due := func(workspaceID int, cutoff time.Time, after resource.ID) []resource.ID {
+	due := func(workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID) []resource.ID {
 		t.Helper()
 		found, err := history.ListConfigAssignmentsDueForCheck(ctx, workspaceID, cutoff, after, 10)
 		if err != nil {

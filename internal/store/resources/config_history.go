@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
@@ -16,7 +17,7 @@ import (
 
 // archiveAssignmentPlans keeps the applied plans of an assignment that is about
 // to be deleted. The caller holds the assignment's row.
-func (s *Store) archiveAssignmentPlans(ctx context.Context, tx *sql.Tx, workspaceID int, assignmentID resource.ID) error {
+func (s *Store) archiveAssignmentPlans(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, assignmentID resource.ID) error {
 	if s.dialect == sqldialect.PostgreSQL {
 		// A workflow run links an apply Operation without holding the
 		// assignment; locking its plan makes it wait for this transaction.
@@ -41,7 +42,7 @@ func (s *Store) archiveAssignmentPlans(ctx context.Context, tx *sql.Tx, workspac
 
 // archiveRevisions keeps who published the revisions of a Configuration that is
 // about to be deleted.
-func (s *Store) archiveRevisions(ctx context.Context, tx *sql.Tx, workspaceID int, configurationID resource.ID) error {
+func (s *Store) archiveRevisions(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, configurationID resource.ID) error {
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configuration_revision_history(workspace_id,configuration_id,number,sha256,created_at,created_by,source,review)
 		SELECT workspace_id,configuration_id,number,sha256,created_at,created_by,source,review FROM configuration_revisions
 		WHERE workspace_id=? AND configuration_id=?`), workspaceID, string(configurationID)); err != nil {
@@ -52,7 +53,7 @@ func (s *Store) archiveRevisions(ctx context.Context, tx *sql.Tx, workspaceID in
 
 // GetRecordedConfigPlan finds a plan, including an applied one whose
 // assignment was deleted.
-func (s *Store) GetRecordedConfigPlan(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
+func (s *Store) GetRecordedConfigPlan(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.ConfigPlan, error) {
 	plan, err := s.GetConfigPlan(ctx, workspaceID, id)
 	if !errors.Is(err, resource.ErrConfigPlanNotFound) {
 		return plan, err
@@ -62,7 +63,7 @@ func (s *Store) GetRecordedConfigPlan(ctx context.Context, workspaceID int, id r
 
 // GetRecordedConfigPlanByApplyOperation finds the plan an Operation applied,
 // including one whose assignment was deleted.
-func (s *Store) GetRecordedConfigPlanByApplyOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {
+func (s *Store) GetRecordedConfigPlanByApplyOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID) (*resource.ConfigPlan, error) {
 	plan, err := s.GetConfigPlanByApplyOperation(ctx, workspaceID, operationID)
 	if !errors.Is(err, resource.ErrConfigPlanNotFound) {
 		return plan, err
@@ -73,7 +74,7 @@ func (s *Store) GetRecordedConfigPlanByApplyOperation(ctx context.Context, works
 
 // GetRecordedRevision returns a revision, or for a deleted Configuration what
 // was kept of it: everything but the document.
-func (s *Store) GetRecordedRevision(ctx context.Context, workspaceID int, configurationID resource.ID, number uint64) (*resource.ConfigurationRevision, error) {
+func (s *Store) GetRecordedRevision(ctx context.Context, workspaceID domain.WorkspaceID, configurationID resource.ID, number uint64) (*resource.ConfigurationRevision, error) {
 	revision, err := s.GetConfigurationRevision(ctx, workspaceID, configurationID, number)
 	if !errors.Is(err, resource.ErrConfigurationRevisionNotFound) {
 		return revision, err
@@ -103,7 +104,7 @@ func (s *Store) GetRecordedRevision(ctx context.Context, workspaceID int, config
 
 // ListConfigApplyHistory returns the Operations of every apply of a plan,
 // newest first.
-func (s *Store) ListConfigApplyHistory(ctx context.Context, workspaceID int, planID resource.ID, limit int) ([]resource.ID, error) {
+func (s *Store) ListConfigApplyHistory(ctx context.Context, workspaceID domain.WorkspaceID, planID resource.ID, limit int) ([]resource.ID, error) {
 	// A plan is in one of the two places, never both.
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT a.operation_id AS id,o.created_at AS at FROM config_apply_operations a
 		JOIN config_plans p ON p.id=a.plan_id JOIN operations o ON o.id=a.operation_id

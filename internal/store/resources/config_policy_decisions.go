@@ -64,7 +64,7 @@ func (s *Store) insertConfigPolicyDecision(ctx context.Context, tx *sql.Tx, deci
 	return s.audit(ctx, tx, decision.WorkspaceID, domain.AuditConfigPolicyBlocked, domain.AuditTargetAssignment, string(decision.AssignmentID), details)
 }
 
-func (s *Store) ListConfigPolicyDecisions(ctx context.Context, workspaceID int, assignmentID resource.ID, limit int) ([]resource.ConfigPolicyDecision, error) {
+func (s *Store) ListConfigPolicyDecisions(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID, limit int) ([]resource.ConfigPolicyDecision, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT body FROM config_policy_decisions WHERE workspace_id=? AND assignment_id=?
 		ORDER BY created_at DESC, id DESC LIMIT ?`), workspaceID, string(assignmentID), resource.PageLimit(limit))
 	if err != nil {

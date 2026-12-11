@@ -5,6 +5,8 @@ import (
 	"crypto/ed25519"
 	"errors"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Agent is an enrolled host agent.
@@ -55,7 +57,7 @@ type AgentStore interface {
 	RevokeAgent(ctx context.Context, id string, now time.Time) error
 	// HostAgent returns the live (not revoked) agent bound to a managed host;
 	// ErrHostNotBound when there is none.
-	HostAgent(ctx context.Context, workspaceID int, hostID string) (*Agent, error)
+	HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*Agent, error)
 }
 
 // ErrHostNotBound reports a managed host with no enrolled agent.

@@ -10,7 +10,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
-func newMember(ws int, name, email string, by int, hash string, ttl time.Duration) domain.NewMember {
+func newMember(ws domain.WorkspaceID, name, email string, by int, hash string, ttl time.Duration) domain.NewMember {
 	return domain.NewMember{WorkspaceID: ws, Username: name, Email: email, Role: domain.RoleOperator, CreatedBy: by,
 		TokenHash: hash, ExpiresAt: time.Now().UTC().Add(ttl)}
 }
@@ -83,8 +83,9 @@ func testAddMember(t *testing.T, f *fixture) {
 	// A link can never reach a working account, whoever asks: active accounts,
 	// owners, other workspaces and unknown users.
 	for name, c := range map[string]struct {
-		ws, id int
-		want   error
+		ws   domain.WorkspaceID
+		id   int
+		want error
 	}{
 		"activated member": {ws, added.ID, domain.ErrMemberActive},
 		"working member":   {ws, active.ID, domain.ErrMemberActive},

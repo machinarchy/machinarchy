@@ -30,7 +30,7 @@ func PageLimit(limit int) int {
 // HostListFilter selects managed Hosts in one workspace, ordered by ID.
 // Zero values mean "no filter".
 type HostListFilter struct {
-	WorkspaceID   int
+	WorkspaceID   domain.WorkspaceID
 	EnvironmentID int
 	Phase         HostPhase
 	After         ID
@@ -45,7 +45,7 @@ type HostListFilter struct {
 
 // OperationListFilter selects Operations in one workspace, newest first.
 type OperationListFilter struct {
-	WorkspaceID   int
+	WorkspaceID   domain.WorkspaceID
 	State         OperationState
 	HostID        ID
 	CreatedAfter  time.Time

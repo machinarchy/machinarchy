@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -41,17 +42,17 @@ type Actor struct {
 // Envelope is an immutable integration fact. Data contains a typed payload for
 // Type and SchemaVersion; resource notifications must not embed snapshots.
 type Envelope struct {
-	ID            resource.ID     `json:"id"`
-	Type          string          `json:"type"`
-	SchemaVersion uint16          `json:"schemaVersion"`
-	OccurredAt    time.Time       `json:"occurredAt"`
-	Producer      string          `json:"producer"`
-	WorkspaceID   int             `json:"workspaceId"`
-	Subject       Subject         `json:"subject"`
-	CorrelationID string          `json:"correlationId"`
-	CausationID   string          `json:"causationId"`
-	Actor         *Actor          `json:"actor,omitempty"`
-	Data          json.RawMessage `json:"data"`
+	ID            resource.ID        `json:"id"`
+	Type          string             `json:"type"`
+	SchemaVersion uint16             `json:"schemaVersion"`
+	OccurredAt    time.Time          `json:"occurredAt"`
+	Producer      string             `json:"producer"`
+	WorkspaceID   domain.WorkspaceID `json:"workspaceId"`
+	Subject       Subject            `json:"subject"`
+	CorrelationID string             `json:"correlationId"`
+	CausationID   string             `json:"causationId"`
+	Actor         *Actor             `json:"actor,omitempty"`
+	Data          json.RawMessage    `json:"data"`
 }
 
 type HostChange struct {
@@ -85,7 +86,7 @@ type RuntimeConfigChange struct {
 	Revision uint64 `json:"revision"`
 }
 
-func NewHostEvent(eventType string, workspaceID int, subject Subject, change string, now time.Time, correlationID, causationID string, actor *Actor) (Envelope, error) {
+func NewHostEvent(eventType string, workspaceID domain.WorkspaceID, subject Subject, change string, now time.Time, correlationID, causationID string, actor *Actor) (Envelope, error) {
 	id, err := resource.NewResourceID()
 	if err != nil {
 		return Envelope{}, err
@@ -103,7 +104,7 @@ func NewHostEvent(eventType string, workspaceID int, subject Subject, change str
 }
 
 // NewScheduleEvent builds a ScheduleChanged event.
-func NewScheduleEvent(workspaceID int, scheduleID resource.ID, revision uint64, now time.Time) (Envelope, error) {
+func NewScheduleEvent(workspaceID domain.WorkspaceID, scheduleID resource.ID, revision uint64, now time.Time) (Envelope, error) {
 	id, err := resource.NewResourceID()
 	if err != nil {
 		return Envelope{}, err

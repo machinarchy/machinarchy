@@ -81,7 +81,7 @@ func (s *Store) CreateHostRelationship(ctx context.Context, relationship *resour
 	})
 }
 
-func (s *Store) ListHostRelationships(ctx context.Context, workspaceID int, hostID, after resource.ID, limit int) ([]resource.HostRelationship, error) {
+func (s *Store) ListHostRelationships(ctx context.Context, workspaceID domain.WorkspaceID, hostID, after resource.ID, limit int) ([]resource.HostRelationship, error) {
 	where, args := `workspace_id=? AND id>?`, []any{workspaceID, string(after)}
 	if hostID != "" {
 		where += ` AND (from_host_id=? OR to_host_id=?)`
@@ -108,7 +108,7 @@ func (s *Store) ListHostRelationships(ctx context.Context, workspaceID int, host
 	return found, nil
 }
 
-func (s *Store) DeleteHostRelationship(ctx context.Context, workspaceID int, id resource.ID) error {
+func (s *Store) DeleteHostRelationship(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) error {
 	return s.inTx(ctx, "host relationship delete", func(tx *sql.Tx) error {
 		// #nosec G202 -- hostRelationshipColumns is a constant.
 		row := tx.QueryRowContext(ctx, s.bind(`DELETE FROM host_relationships WHERE workspace_id=? AND id=? RETURNING `+hostRelationshipColumns),
@@ -126,7 +126,7 @@ func (s *Store) DeleteHostRelationship(ctx context.Context, workspaceID int, id 
 
 // deleteHostRelationshipsOf deletes the relationships naming a Host, each with
 // its own audit event, in the transaction that deletes the Host.
-func (s *Store) deleteHostRelationshipsOf(ctx context.Context, tx *sql.Tx, workspaceID int, hostID resource.ID) error {
+func (s *Store) deleteHostRelationshipsOf(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, hostID resource.ID) error {
 	// #nosec G202 -- hostRelationshipColumns is a constant.
 	rows, err := tx.QueryContext(ctx, s.bind(`DELETE FROM host_relationships WHERE workspace_id=? AND (from_host_id=? OR to_host_id=?) RETURNING `+hostRelationshipColumns),
 		workspaceID, string(hostID), string(hostID))

@@ -13,7 +13,7 @@ import (
 
 // parseConfigPolicy reads a submitted document and turns the names in its scope
 // into IDs of the workspace (ADR-092 §1).
-func (s *ConfigPolicyService) parseConfigPolicy(ctx context.Context, workspaceID int, document []byte) (*resource.ParsedConfigPolicy, error) {
+func (s *ConfigPolicyService) parseConfigPolicy(ctx context.Context, workspaceID domain.WorkspaceID, document []byte) (*resource.ParsedConfigPolicy, error) {
 	parsed, err := resource.ParseConfigPolicyDocument(document)
 	if err != nil || parsed.Document.Scope == nil {
 		return parsed, err
@@ -42,7 +42,7 @@ func (s *ConfigPolicyService) parseConfigPolicy(ctx context.Context, workspaceID
 
 // environmentByRef finds one environment of the workspace by ID or name
 // (ignoring case) and returns its ID. An ID wins over a name.
-func (s *inventoryScope) environmentByRef(ctx context.Context, workspaceID int, ref string) (string, error) {
+func (s *inventoryScope) environmentByRef(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (string, error) {
 	if s.environments == nil {
 		return "", invalidScope("names environments, which this server does not have")
 	}

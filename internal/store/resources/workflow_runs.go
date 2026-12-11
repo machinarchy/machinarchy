@@ -103,7 +103,7 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 
 // GetWorkflowRun reads a run with its Hosts and results. It reads in one
 // transaction, so that they are of the same moment.
-func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID int, id resource.ID) (*resource.WorkflowRun, error) {
+func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.WorkflowRun, error) {
 	options := &sql.TxOptions{ReadOnly: true}
 	if s.dialect == sqldialect.PostgreSQL {
 		options.Isolation = sql.LevelRepeatableRead
@@ -166,7 +166,7 @@ func (s *Store) GetWorkflowRun(ctx context.Context, workspaceID int, id resource
 	return run, nil
 }
 
-func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID int, workflowID, after resource.ID, limit int) ([]resource.WorkflowRunSummary, error) {
+func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID domain.WorkspaceID, workflowID, after resource.ID, limit int) ([]resource.WorkflowRunSummary, error) {
 	query := `SELECT r.id,r.workflow_version,r.state,r.reason,r.total_failures,r.created_by_user_id,r.created_at,r.updated_at,
 		(SELECT COUNT(*) FROM workflow_run_hosts h WHERE h.run_id=r.id)
 		FROM workflow_runs r WHERE r.workspace_id=? AND r.workflow_id=?`
@@ -201,7 +201,7 @@ func (s *Store) ListWorkflowRuns(ctx context.Context, workspaceID int, workflowI
 
 // lockPlannedAssignment holds the assignment's row until commit, as an apply
 // does, and requires it to be as planned.
-func (s *Store) lockPlannedAssignment(ctx context.Context, tx *sql.Tx, workspaceID int, plan resource.WorkflowRunPlan) error {
+func (s *Store) lockPlannedAssignment(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, plan resource.WorkflowRunPlan) error {
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE config_assignments SET resource_version=resource_version WHERE workspace_id=? AND id=? AND resource_version=?`),
 		workspaceID, string(plan.AssignmentID), plan.AssignmentVersion)
 	if err != nil {
@@ -456,7 +456,7 @@ func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun
 
 // workflowCheckPlan returns the plan a running run observes with the
 // Operation, for a health_check step that has no result yet.
-func (s *Store) workflowCheckPlan(ctx context.Context, workspaceID int, runID, operationID resource.ID) (*resource.ConfigPlan, error) {
+func (s *Store) workflowCheckPlan(ctx context.Context, workspaceID domain.WorkspaceID, runID, operationID resource.ID) (*resource.ConfigPlan, error) {
 	run, err := s.GetWorkflowRun(ctx, workspaceID, runID)
 	if err != nil {
 		return nil, err

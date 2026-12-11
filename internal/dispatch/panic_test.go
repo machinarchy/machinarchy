@@ -23,7 +23,7 @@ type panickingStore struct {
 	result *resource.TargetResult
 }
 
-func (p *panickingStore) GetOperationState(context.Context, int, resource.ID) (resource.OperationState, error) {
+func (p *panickingStore) GetOperationState(context.Context, domain.WorkspaceID, resource.ID) (resource.OperationState, error) {
 	panic("store bug")
 }
 
@@ -37,11 +37,11 @@ func (p *panickingStore) UpdateOperationTarget(_ context.Context, cmd resource.U
 type stubHosts struct{ resource.HostRepository }
 type stubProfiles struct{}
 
-func (stubProfiles) GetAccessProfile(context.Context, int, resource.ID) (*resource.AccessProfile, error) {
+func (stubProfiles) GetAccessProfile(context.Context, domain.WorkspaceID, resource.ID) (*resource.AccessProfile, error) {
 	return nil, resource.ErrAccessProfileNotFound
 }
 
-func (stubProfiles) GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error) {
+func (stubProfiles) GetAccessProfileRevision(context.Context, domain.WorkspaceID, resource.ID, uint64) (*resource.AccessProfileRevision, error) {
 	return nil, resource.ErrAccessProfileNotFound
 }
 

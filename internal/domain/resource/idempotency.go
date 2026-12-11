@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"regexp"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // ErrIdempotencyKeyReused reports a key already used by the same user for a
@@ -19,5 +21,5 @@ func ValidIdempotencyKey(key string) bool { return idempotencyKeyPattern.MatchSt
 // workspace, with the request it was created for. It returns
 // ErrOperationNotFound when the key is unused.
 type IdempotencyRepository interface {
-	FindOperationByKey(ctx context.Context, workspaceID, userID int, key string) (ID, []byte, error)
+	FindOperationByKey(ctx context.Context, workspaceID domain.WorkspaceID, userID int, key string) (ID, []byte, error)
 }

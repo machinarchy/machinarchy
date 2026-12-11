@@ -12,6 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -25,7 +26,7 @@ type Transport interface {
 
 // Bindings finds the agent bound to a managed host.
 type Bindings interface {
-	HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error)
+	HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*resource.Agent, error)
 }
 
 const (

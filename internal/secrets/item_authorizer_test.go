@@ -7,6 +7,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -15,11 +16,11 @@ type gatePlans struct {
 	plan *resource.ConfigPlan
 }
 
-func (g gatePlans) GetConfigPlanByOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error) {
+func (g gatePlans) GetConfigPlanByOperation(context.Context, domain.WorkspaceID, resource.ID) (*resource.ConfigPlan, error) {
 	return nil, resource.ErrConfigPlanNotFound
 }
 
-func (g gatePlans) GetConfigPlanByGateOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error) {
+func (g gatePlans) GetConfigPlanByGateOperation(context.Context, domain.WorkspaceID, resource.ID) (*resource.ConfigPlan, error) {
 	if g.plan == nil {
 		return nil, resource.ErrConfigPlanNotFound
 	}

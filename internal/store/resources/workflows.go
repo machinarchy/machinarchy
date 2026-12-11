@@ -78,7 +78,7 @@ func (s *Store) PublishWorkflowVersion(ctx context.Context, version *resource.Wo
 	})
 }
 
-func workflowVersionAAD(workspaceID int, workflowID resource.ID, number uint64) string {
+func workflowVersionAAD(workspaceID domain.WorkspaceID, workflowID resource.ID, number uint64) string {
 	return dataAAD(columnWorkflow, workspaceID, string(workflowID), strconv.FormatUint(number, 10))
 }
 
@@ -107,7 +107,7 @@ func (s *Store) auditWorkflow(ctx context.Context, tx *sql.Tx, action, name stri
 		"name": name, "version": strconv.FormatUint(version.Number, 10)})
 }
 
-func (s *Store) GetWorkflow(ctx context.Context, workspaceID int, ref string) (*resource.Workflow, error) {
+func (s *Store) GetWorkflow(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*resource.Workflow, error) {
 	where, value := `workspace_id=? AND name=?`, ref
 	if id, err := resource.ParseResourceID(ref); err == nil {
 		where, value = `workspace_id=? AND id=?`, string(id)
@@ -122,7 +122,7 @@ func (s *Store) GetWorkflow(ctx context.Context, workspaceID int, ref string) (*
 	return &found[0], nil
 }
 
-func (s *Store) ListWorkflows(ctx context.Context, workspaceID int, after resource.ID, limit int) ([]resource.Workflow, error) {
+func (s *Store) ListWorkflows(ctx context.Context, workspaceID domain.WorkspaceID, after resource.ID, limit int) ([]resource.Workflow, error) {
 	return s.queryWorkflows(ctx, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 
@@ -151,7 +151,7 @@ func (s *Store) queryWorkflows(ctx context.Context, where string, args ...any) (
 	return found, nil
 }
 
-func (s *Store) GetWorkflowVersion(ctx context.Context, workspaceID int, workflowID resource.ID, number uint64) (*resource.WorkflowVersion, error) {
+func (s *Store) GetWorkflowVersion(ctx context.Context, workspaceID domain.WorkspaceID, workflowID resource.ID, number uint64) (*resource.WorkflowVersion, error) {
 	found, err := s.queryWorkflowVersions(ctx, `workspace_id=? AND workflow_id=? AND number=?`, workspaceID, string(workflowID), number)
 	if err != nil {
 		return nil, err
@@ -169,7 +169,7 @@ func (s *Store) GetWorkflowVersion(ctx context.Context, workspaceID int, workflo
 	return version, nil
 }
 
-func (s *Store) ListWorkflowVersions(ctx context.Context, workspaceID int, workflowID resource.ID, after uint64, limit int) ([]resource.WorkflowVersion, error) {
+func (s *Store) ListWorkflowVersions(ctx context.Context, workspaceID domain.WorkspaceID, workflowID resource.ID, after uint64, limit int) ([]resource.WorkflowVersion, error) {
 	found, err := s.queryWorkflowVersions(ctx, `workspace_id=? AND workflow_id=? AND number>? ORDER BY number LIMIT ?`,
 		workspaceID, string(workflowID), after, resource.PageLimit(limit))
 	if err != nil {

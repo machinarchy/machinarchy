@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Bounds of Host Relationships (ADR-091 §5).
@@ -36,7 +38,7 @@ type HostRelationshipEnd struct {
 // by an operator, and is created and deleted, never edited.
 type HostRelationship struct {
 	ID          ID                  `json:"id"`
-	WorkspaceID int                 `json:"workspaceId"`
+	WorkspaceID domain.WorkspaceID  `json:"workspaceId"`
 	From        HostRelationshipEnd `json:"from"`
 	To          HostRelationshipEnd `json:"to"`
 	CreatedAt   time.Time           `json:"createdAt"`
@@ -44,7 +46,7 @@ type HostRelationship struct {
 }
 
 // NewHostRelationship returns a valid relationship with a new ID.
-func NewHostRelationship(workspaceID int, from, to HostRelationshipEnd, createdBy int, now time.Time) (*HostRelationship, error) {
+func NewHostRelationship(workspaceID domain.WorkspaceID, from, to HostRelationshipEnd, createdBy int, now time.Time) (*HostRelationship, error) {
 	id, err := NewResourceID()
 	if err != nil {
 		return nil, err
@@ -83,6 +85,6 @@ type HostRelationshipRepository interface {
 	CreateHostRelationship(context.Context, *HostRelationship) error
 	// ListHostRelationships returns one page ordered by ID: those naming
 	// hostID at either end, or all when it is empty.
-	ListHostRelationships(ctx context.Context, workspaceID int, hostID, after ID, limit int) ([]HostRelationship, error)
-	DeleteHostRelationship(ctx context.Context, workspaceID int, id ID) error
+	ListHostRelationships(ctx context.Context, workspaceID domain.WorkspaceID, hostID, after ID, limit int) ([]HostRelationship, error)
+	DeleteHostRelationship(ctx context.Context, workspaceID domain.WorkspaceID, id ID) error
 }

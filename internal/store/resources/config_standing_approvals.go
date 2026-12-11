@@ -15,7 +15,7 @@ import (
 var _ resource.ConfigStandingApprovalRepository = (*Store)(nil)
 
 // GetConfigStandingApproval implements resource.ConfigStandingApprovalRepository.
-func (s *Store) GetConfigStandingApproval(ctx context.Context, workspaceID int, assignmentID resource.ID) (*resource.ConfigStandingApproval, error) {
+func (s *Store) GetConfigStandingApproval(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID) (*resource.ConfigStandingApproval, error) {
 	approval := &resource.ConfigStandingApproval{AssignmentID: assignmentID, WorkspaceID: workspaceID}
 	var hosts, at string
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT assignment_version,document_sha256,max_targets,protected_hosts,approved_by,approved_at

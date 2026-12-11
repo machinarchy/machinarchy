@@ -47,7 +47,7 @@ func (r *records) SaveHostExecutor(_ context.Context, record resource.HostExecut
 	return changed, record.Validate()
 }
 
-func (r *records) GetHostExecutor(context.Context, int, resource.ID) (*resource.HostExecutor, error) {
+func (r *records) GetHostExecutor(context.Context, domain.WorkspaceID, resource.ID) (*resource.HostExecutor, error) {
 	return r.last, nil
 }
 

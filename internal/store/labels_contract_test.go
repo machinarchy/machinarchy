@@ -20,7 +20,7 @@ func testHostLabelSelectors(t *testing.T, f *fixture) {
 	ws := f.newWorkspace(t, "labels")
 	other := f.newWorkspace(t, "labels-other")
 	now := time.Now().UTC()
-	create := func(workspace int, name string, labels map[string]string) *resource.Host {
+	create := func(workspace domain.WorkspaceID, name string, labels map[string]string) *resource.Host {
 		t.Helper()
 		host, err := resource.NewHost(workspace, 0, name, labels, resource.HostSpec{}, now)
 		if err != nil {

@@ -128,7 +128,7 @@ func (s *policyGate) skipBlockedHosts(ctx context.Context, path string, principa
 }
 
 // presentHosts leaves out the Hosts that are gone.
-func (s *policyGate) presentHosts(ctx context.Context, workspaceID int, hostIDs []resource.ID) ([]resource.ID, error) {
+func (s *policyGate) presentHosts(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []resource.ID) ([]resource.ID, error) {
 	present := make([]resource.ID, 0, len(hostIDs))
 	for _, id := range hostIDs {
 		_, err := s.hosts.GetHost(ctx, workspaceID, id)

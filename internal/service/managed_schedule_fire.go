@@ -15,8 +15,8 @@ import (
 
 // ScheduleIdentities is where a schedule's principal is rebuilt from.
 type ScheduleIdentities interface {
-	GetWorkspaceRole(ctx context.Context, userID, workspaceID int) (domain.Role, error)
-	ListAPITokens(ctx context.Context, userID, workspaceID int) ([]domain.APIToken, error)
+	GetWorkspaceRole(ctx context.Context, userID int, workspaceID domain.WorkspaceID) (domain.Role, error)
+	ListAPITokens(ctx context.Context, userID int, workspaceID domain.WorkspaceID) ([]domain.APIToken, error)
 }
 
 // schedulerSource is the audit source of everything the scheduler writes.
@@ -36,7 +36,7 @@ func (s *ScheduleService) schedulePrincipal(ctx context.Context, schedule *resou
 // storedPrincipal rebuilds a member, or an API token of a member, from storage
 // as a stored actor (a schedule, an enforce assignment) acts. A non-empty
 // reason says why that principal may no longer run anything.
-func (s *actorDirectory) storedPrincipal(ctx context.Context, userID, apiTokenID, workspaceID int, now time.Time) (domain.Principal, string, error) {
+func (s *actorDirectory) storedPrincipal(ctx context.Context, userID, apiTokenID int, workspaceID domain.WorkspaceID, now time.Time) (domain.Principal, string, error) {
 	principal := domain.Principal{UserID: userID, APITokenID: apiTokenID, WorkspaceID: workspaceID}
 	role, err := s.identities.GetWorkspaceRole(ctx, principal.UserID, principal.WorkspaceID)
 	if errors.Is(err, domain.ErrMembershipNotFound) {
@@ -127,7 +127,7 @@ func firingRefusal(err error) string {
 // there was nothing to do, including when someone else wrote the schedule
 // first. On an error nothing is written, so a later call tries again while the
 // starting deadline allows.
-func (s *ScheduleService) FireSchedule(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ScheduleFiring, error) {
+func (s *ScheduleService) FireSchedule(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, now time.Time) (*resource.ScheduleFiring, error) {
 	if s.schedules == nil || s.identities == nil {
 		return nil, errors.New("this service cannot fire schedules")
 	}

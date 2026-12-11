@@ -211,7 +211,7 @@ func (s *WorkflowStepService) checkWorkflowStep(ctx context.Context, run *resour
 
 // workflowCondition returns the Hosts the step's condition holds for now, as
 // stored; nil for a step without one.
-func (s *WorkflowStepService) workflowCondition(ctx context.Context, workspaceID int,
+func (s *WorkflowStepService) workflowCondition(ctx context.Context, workspaceID domain.WorkspaceID,
 	step resource.WorkflowStep) (map[resource.ID]bool, error) {
 	if step.When == nil {
 		return nil, nil

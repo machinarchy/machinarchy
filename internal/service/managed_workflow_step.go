@@ -46,7 +46,7 @@ func (s *WorkflowStepService) WorkflowRunSource() (WorkflowRunSource, error) {
 // StepWorkflowRun advances one run as far as it can go now and returns it as
 // stored, with changed true if this call wrote it. It returns nil for a run that
 // is gone or that someone else wrote first.
-func (s *WorkflowStepService) StepWorkflowRun(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.WorkflowRun, bool, error) {
+func (s *WorkflowStepService) StepWorkflowRun(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, now time.Time) (*resource.WorkflowRun, bool, error) {
 	if _, err := s.WorkflowRunSource(); err != nil {
 		return nil, false, err
 	}
@@ -415,7 +415,7 @@ func (s *WorkflowStepService) startWorkflowBatch(ctx context.Context, run *resou
 
 // enforcedHosts are the Hosts that an enforce assignment could change now: it
 // matches them and no active window or suppression covers them.
-func (s *WorkflowStepService) enforcedHosts(ctx context.Context, workspaceID int, now time.Time) (map[resource.ID]bool, error) {
+func (s *WorkflowStepService) enforcedHosts(ctx context.Context, workspaceID domain.WorkspaceID, now time.Time) (map[resource.ID]bool, error) {
 	enforced := map[resource.ID]bool{}
 	var after resource.ID
 	for {

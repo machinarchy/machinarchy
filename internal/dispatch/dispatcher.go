@@ -383,7 +383,7 @@ func (d *Dispatcher) HandleAgentResult(ctx context.Context, result agentv1.Resul
 }
 
 // Cancel requests cancellation of an Operation.
-func (d *Dispatcher) Cancel(ctx context.Context, workspace int, id resource.ID) (*resource.Operation, error) {
+func (d *Dispatcher) Cancel(ctx context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
 	for range 8 {
 		op, err := d.deps.Operations.GetOperation(ctx, workspace, id)
 		if err != nil {

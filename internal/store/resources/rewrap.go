@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
@@ -124,7 +125,7 @@ func (s *Store) RewrapOperationData(ctx context.Context, oldKeyID string, batchS
 			return 0, 0, fmt.Errorf("list Operation %s to rewrap: %w", col.name, err)
 		}
 		type candidate struct {
-			workspaceID              int
+			workspaceID              domain.WorkspaceID
 			operationID, hostID, old string
 		}
 		var candidates []candidate

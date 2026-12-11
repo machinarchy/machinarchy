@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
@@ -47,7 +48,7 @@ func (s *Store) UpdateOperationTarget(ctx context.Context, cmd resource.UpdateOp
 	return nil
 }
 
-func validateTargetUpdate(workspaceID int, operationID, hostID resource.ID, state resource.TargetState) error {
+func validateTargetUpdate(workspaceID domain.WorkspaceID, operationID, hostID resource.ID, state resource.TargetState) error {
 	if workspaceID <= 0 || operationID.Validate() != nil || hostID.Validate() != nil ||
 		!resource.ValidTargetState(state) || state == resource.TargetPending {
 		return fmt.Errorf("%w: workspace, Operation, host and a forward target state are required", resource.ErrInvalidResource)
@@ -56,7 +57,7 @@ func validateTargetUpdate(workspaceID int, operationID, hostID resource.ID, stat
 }
 
 // updateTargetTx writes one target inside tx; output is already sealed.
-func (s *Store) updateTargetTx(ctx context.Context, tx *sql.Tx, workspaceID int, operationID, hostID resource.ID,
+func (s *Store) updateTargetTx(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, operationID, hostID resource.ID,
 	state resource.TargetState, result *resource.TargetResult, output string) error {
 	updated, err := tx.ExecContext(ctx, s.bind(`UPDATE operation_targets SET state = ?, exit_code = ?, output = ?, error_class = ?
 		WHERE operation_id = ? AND host_id = ? AND state IN (?, ?)
@@ -86,7 +87,7 @@ func (s *Store) updateTargetTx(ctx context.Context, tx *sql.Tx, workspaceID int,
 }
 
 // SetTargetAttempts implements resource.TargetAttemptRepository.
-func (s *Store) SetTargetAttempts(ctx context.Context, workspaceID int, operationID, hostID resource.ID, attempts int) error {
+func (s *Store) SetTargetAttempts(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID resource.ID, attempts int) error {
 	if workspaceID <= 0 || operationID.Validate() != nil || hostID.Validate() != nil || attempts < 1 || attempts > resource.MaxRetryAttempts {
 		return fmt.Errorf("%w: workspace, Operation, host and a bounded attempt count are required", resource.ErrInvalidResource)
 	}
@@ -122,7 +123,7 @@ func (s *Store) SetTargetAttempts(ctx context.Context, workspaceID int, operatio
 
 // GetOperationState reads only the Operation state. Polling and per-target
 // checks use it instead of GetOperation, which decrypts every target's output.
-func (s *Store) GetOperationState(ctx context.Context, workspaceID int, operationID resource.ID) (resource.OperationState, error) {
+func (s *Store) GetOperationState(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID) (resource.OperationState, error) {
 	if workspaceID <= 0 || operationID.Validate() != nil {
 		return "", fmt.Errorf("%w: workspace and Operation ID are required", resource.ErrInvalidResource)
 	}
@@ -138,7 +139,7 @@ func (s *Store) GetOperationState(ctx context.Context, workspaceID int, operatio
 }
 
 // GetOperationTarget implements resource.OperationTargetReader.
-func (s *Store) GetOperationTarget(ctx context.Context, workspaceID int, operationID, hostID resource.ID) (resource.OperationState, resource.OperationTargetSpec, error) {
+func (s *Store) GetOperationTarget(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID resource.ID) (resource.OperationState, resource.OperationTargetSpec, error) {
 	var state, profileID, displayName string
 	spec := resource.OperationTargetSpec{HostID: hostID}
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT o.state, t.host_generation, t.display_name, t.access_profile_id, t.access_profile_revision

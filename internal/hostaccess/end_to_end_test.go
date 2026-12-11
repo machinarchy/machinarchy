@@ -28,16 +28,16 @@ import (
 
 type e2eBindings struct{ stores *store.Stores }
 
-func (b e2eBindings) GetAccessProfile(c context.Context, w int, id resource.ID) (*resource.AccessProfile, error) {
+func (b e2eBindings) GetAccessProfile(c context.Context, w domain.WorkspaceID, id resource.ID) (*resource.AccessProfile, error) {
 	return b.stores.ResourceProfiles.GetAccessProfile(c, w, id)
 }
-func (b e2eBindings) GetAccessProfileRevision(c context.Context, w int, id resource.ID, n uint64) (*resource.AccessProfileRevision, error) {
+func (b e2eBindings) GetAccessProfileRevision(c context.Context, w domain.WorkspaceID, id resource.ID, n uint64) (*resource.AccessProfileRevision, error) {
 	return b.stores.ResourceProfiles.GetAccessProfileRevision(c, w, id, n)
 }
-func (b e2eBindings) GetHost(c context.Context, w int, id resource.ID) (*resource.Host, error) {
+func (b e2eBindings) GetHost(c context.Context, w domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
 	return b.stores.ResourceHosts.GetHost(c, w, id)
 }
-func (b e2eBindings) GetOperation(c context.Context, w int, id resource.ID) (*resource.Operation, error) {
+func (b e2eBindings) GetOperation(c context.Context, w domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
 	return b.stores.Operations.GetOperation(c, w, id)
 }
 
@@ -287,7 +287,7 @@ func waitFor(t *testing.T, condition func() bool) {
 	t.Fatal("condition was not reached before timeout")
 }
 
-func waitForOperation(ctx context.Context, t *testing.T, stores *store.Stores, workspace int, id resource.ID, expected resource.OperationState) {
+func waitForOperation(ctx context.Context, t *testing.T, stores *store.Stores, workspace domain.WorkspaceID, id resource.ID, expected resource.OperationState) {
 	t.Helper()
 	deadline := time.Now().Add(waitLimit)
 	for time.Now().Before(deadline) {

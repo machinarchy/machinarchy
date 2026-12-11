@@ -34,7 +34,7 @@ func (s *Store) inTx(ctx context.Context, what string, write func(*sql.Tx) error
 
 // lockConfiguration holds the Configuration's row until commit, so that an
 // assignment write and a delete cannot interleave.
-func (s *Store) lockConfiguration(ctx context.Context, tx *sql.Tx, workspaceID int, id resource.ID) error {
+func (s *Store) lockConfiguration(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, id resource.ID) error {
 	result, err := tx.ExecContext(ctx, s.bind(`UPDATE configurations SET latest_revision=latest_revision WHERE workspace_id=? AND id=?`), workspaceID, string(id))
 	if err != nil {
 		return fmt.Errorf("lock configuration: %w", err)
@@ -168,7 +168,7 @@ func (s *Store) auditConfiguration(ctx context.Context, tx *sql.Tx, action, name
 	return s.audit(ctx, tx, revision.WorkspaceID, action, domain.AuditTargetConfiguration, string(revision.ConfigurationID), details)
 }
 
-func (s *Store) GetConfiguration(ctx context.Context, workspaceID int, ref string) (*resource.Configuration, error) {
+func (s *Store) GetConfiguration(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*resource.Configuration, error) {
 	where, value := `workspace_id=? AND name=?`, ref
 	if id, err := resource.ParseResourceID(ref); err == nil {
 		where, value = `workspace_id=? AND id=?`, string(id)
@@ -183,7 +183,7 @@ func (s *Store) GetConfiguration(ctx context.Context, workspaceID int, ref strin
 	return &found[0], nil
 }
 
-func (s *Store) ListConfigurations(ctx context.Context, workspaceID int, after resource.ID, limit int) ([]resource.Configuration, error) {
+func (s *Store) ListConfigurations(ctx context.Context, workspaceID domain.WorkspaceID, after resource.ID, limit int) ([]resource.Configuration, error) {
 	return s.queryConfigurations(ctx, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 
@@ -212,7 +212,7 @@ func (s *Store) queryConfigurations(ctx context.Context, where string, args ...a
 	return found, nil
 }
 
-func (s *Store) GetConfigurationRevision(ctx context.Context, workspaceID int, configurationID resource.ID, number uint64) (*resource.ConfigurationRevision, error) {
+func (s *Store) GetConfigurationRevision(ctx context.Context, workspaceID domain.WorkspaceID, configurationID resource.ID, number uint64) (*resource.ConfigurationRevision, error) {
 	found, err := s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND number=?`, workspaceID, string(configurationID), number)
 	if err != nil {
 		return nil, err
@@ -223,7 +223,7 @@ func (s *Store) GetConfigurationRevision(ctx context.Context, workspaceID int, c
 	return &found[0], nil
 }
 
-func (s *Store) FindConfigurationRevision(ctx context.Context, workspaceID int, configurationID resource.ID, digest string) (*resource.ConfigurationRevision, error) {
+func (s *Store) FindConfigurationRevision(ctx context.Context, workspaceID domain.WorkspaceID, configurationID resource.ID, digest string) (*resource.ConfigurationRevision, error) {
 	found, err := s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND sha256=? ORDER BY number DESC LIMIT 1`,
 		workspaceID, string(configurationID), digest)
 	if err != nil {
@@ -235,7 +235,7 @@ func (s *Store) FindConfigurationRevision(ctx context.Context, workspaceID int, 
 	return &found[0], nil
 }
 
-func (s *Store) ListConfigurationRevisions(ctx context.Context, workspaceID int, configurationID resource.ID, after uint64, limit int) ([]resource.ConfigurationRevision, error) {
+func (s *Store) ListConfigurationRevisions(ctx context.Context, workspaceID domain.WorkspaceID, configurationID resource.ID, after uint64, limit int) ([]resource.ConfigurationRevision, error) {
 	return s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND number>? ORDER BY number LIMIT ?`,
 		workspaceID, string(configurationID), after, resource.PageLimit(limit))
 }
@@ -272,7 +272,7 @@ func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) (
 	return found, nil
 }
 
-func (s *Store) DeleteConfiguration(ctx context.Context, workspaceID int, id resource.ID, expected uint64) error {
+func (s *Store) DeleteConfiguration(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expected uint64) error {
 	return s.inTx(ctx, "configuration delete", func(tx *sql.Tx) error {
 		if err := s.lockConfiguration(ctx, tx, workspaceID, id); err != nil {
 			return err
@@ -427,7 +427,7 @@ func (s *Store) writeAssignment(ctx context.Context, assignment *resource.Config
 	return nil
 }
 
-func (s *Store) DeleteConfigAssignment(ctx context.Context, workspaceID int, id resource.ID, expected uint64) error {
+func (s *Store) DeleteConfigAssignment(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expected uint64) error {
 	return s.inTx(ctx, "config assignment delete", func(tx *sql.Tx) error {
 		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, workspaceID, string(id))
 		if err != nil {
@@ -478,7 +478,7 @@ func (s *Store) auditAssignment(ctx context.Context, tx *sql.Tx, action string, 
 		"local_convergence": strconv.FormatBool(assignment.LocalConvergence)})
 }
 
-func (s *Store) GetConfigAssignment(ctx context.Context, workspaceID int, ref string) (*resource.ConfigAssignment, error) {
+func (s *Store) GetConfigAssignment(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*resource.ConfigAssignment, error) {
 	where, value := `workspace_id=? AND name=?`, ref
 	if id, err := resource.ParseResourceID(ref); err == nil {
 		where, value = `workspace_id=? AND id=?`, string(id)
@@ -493,7 +493,7 @@ func (s *Store) GetConfigAssignment(ctx context.Context, workspaceID int, ref st
 	return &found[0], nil
 }
 
-func (s *Store) ListConfigAssignments(ctx context.Context, workspaceID int, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+func (s *Store) ListConfigAssignments(ctx context.Context, workspaceID domain.WorkspaceID, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
 	return s.queryAssignments(ctx, s.db, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 

@@ -24,13 +24,13 @@ const MaxActiveSessionsPerUser = 50
 
 // Session is one login.
 type Session struct {
-	ID          string    `json:"id"`
-	UserID      int       `json:"-"`
-	WorkspaceID int       `json:"-"`
-	CreatedAt   time.Time `json:"createdAt"`
-	ExpiresAt   time.Time `json:"expiresAt"`
-	UserAgent   string    `json:"userAgent,omitempty"`
-	ClientIP    string    `json:"clientIp,omitempty"`
+	ID          string      `json:"id"`
+	UserID      int         `json:"-"`
+	WorkspaceID WorkspaceID `json:"-"`
+	CreatedAt   time.Time   `json:"createdAt"`
+	ExpiresAt   time.Time   `json:"expiresAt"`
+	UserAgent   string      `json:"userAgent,omitempty"`
+	ClientIP    string      `json:"clientIp,omitempty"`
 	// Current marks the session the request was made with.
 	Current bool `json:"current"`
 }
@@ -52,7 +52,7 @@ type SessionStore interface {
 	// GetSessionRole returns the user's workspace role if the session is
 	// active and belongs to that user and workspace; ErrSessionNotFound
 	// otherwise. It is the per-request check.
-	GetSessionRole(ctx context.Context, sessionID string, userID, workspaceID int, now time.Time) (Role, error)
+	GetSessionRole(ctx context.Context, sessionID string, userID int, workspaceID WorkspaceID, now time.Time) (Role, error)
 	// ListSessions returns a user's active sessions, newest first.
 	ListSessions(ctx context.Context, userID int, now time.Time) ([]Session, error)
 	// RevokeSession ends one of the user's active sessions (audited).

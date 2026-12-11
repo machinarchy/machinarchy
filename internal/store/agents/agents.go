@@ -305,7 +305,7 @@ func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrol
 	if consumed.hostID == "" {
 		return nil
 	}
-	var workspaceID int
+	var workspaceID domain.WorkspaceID
 	err := tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT workspace_id FROM managed_hosts WHERE id = ?`), consumed.hostID).Scan(&workspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return resource.ErrEnrollmentRejected // the host was deleted after the token was issued
@@ -333,7 +333,7 @@ func (s *Store) bindHost(ctx context.Context, tx *sql.Tx, consumed consumedEnrol
 }
 
 // HostAgent implements resource.AgentStore.
-func (s *Store) HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error) {
+func (s *Store) HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*resource.Agent, error) {
 	var epoch int64
 	row := s.db.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+prefixedAgentColumns+`, b.bound_at_ns FROM agent_host_bindings b
 		JOIN agents a ON a.id = b.agent_id WHERE b.workspace_id = ? AND b.host_id = ? AND a.revoked_at IS NULL`), workspaceID, hostID)
@@ -477,7 +477,7 @@ func (s *Store) RevokeEnrollmentToken(ctx context.Context, id string, actorID in
 // binding changed, so its Ready condition follows at once rather than at the
 // next periodic resync (AUDIT F17-04).
 func (s *Store) queueHostReconcile(ctx context.Context, tx *sql.Tx, hostID, change string, now time.Time) error {
-	var workspaceID int
+	var workspaceID domain.WorkspaceID
 	var generation, revision uint64
 	err := tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT workspace_id, generation, revision FROM managed_hosts WHERE id = ?`), hostID).
 		Scan(&workspaceID, &generation, &revision)

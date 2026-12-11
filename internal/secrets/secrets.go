@@ -30,9 +30,9 @@ var (
 // Ref names one secret version inside a workspace. Service sets WorkspaceID
 // from the authenticated caller; it is never read from a request body.
 type Ref struct {
-	ID          string `json:"id"`
-	Version     uint64 `json:"version"`
-	WorkspaceID int    `json:"-"`
+	ID          string             `json:"id"`
+	Version     uint64             `json:"version"`
+	WorkspaceID domain.WorkspaceID `json:"-"`
 }
 type Metadata struct {
 	ID             string     `json:"id"`
@@ -93,11 +93,11 @@ type RewrapResult struct {
 type Repository interface {
 	CreateSecret(context.Context, Metadata, StoredVersion) error
 	AppendSecretVersion(context.Context, string, uint64, StoredVersion) error
-	GetSecret(ctx context.Context, workspaceID int, id string) (Metadata, error)
-	ListSecrets(ctx context.Context, workspaceID, limit int) ([]Metadata, error)
+	GetSecret(ctx context.Context, workspaceID domain.WorkspaceID, id string) (Metadata, error)
+	ListSecrets(ctx context.Context, workspaceID domain.WorkspaceID, limit int) ([]Metadata, error)
 	GetSecretVersion(context.Context, Ref) (StoredVersion, error)
-	ListSecretVersions(ctx context.Context, workspaceID int, id string) ([]Version, error)
-	RetireSecret(ctx context.Context, workspaceID int, id string, actor int) error
+	ListSecretVersions(ctx context.Context, workspaceID domain.WorkspaceID, id string) ([]Version, error)
+	RetireSecret(ctx context.Context, workspaceID domain.WorkspaceID, id string, actor int) error
 	// RetireSecretVersion retires one version that is not the current one.
 	RetireSecretVersion(context.Context, Ref, int) error
 	ListRewrapCandidates(context.Context, string, int) ([]RewrapCandidate, error)
@@ -125,7 +125,7 @@ type ResolutionRequest struct {
 	WorkloadID            WorkloadID
 	Ref                   Ref
 	Purpose               Purpose
-	WorkspaceID           int
+	WorkspaceID           domain.WorkspaceID
 	AccessProfileID       string
 	AccessProfileRevision uint64
 	HostID                string

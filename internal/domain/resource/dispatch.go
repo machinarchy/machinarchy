@@ -3,6 +3,8 @@ package resource
 import (
 	"context"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Dispatch at most once (ADR-074 §3). The Operation controller commits a
@@ -76,7 +78,7 @@ type DispatchRepository interface {
 	// controller, ordered by (workspace, ID), after the given key: Queued,
 	// Running, CancelRequested, and PendingApproval past its window.
 	ListActiveOperationKeys(ctx context.Context, after OperationKey, now time.Time, limit int) ([]OperationKey, error)
-	GetDispatchState(ctx context.Context, workspaceID int, operationID ID) (DispatchState, error)
+	GetDispatchState(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID) (DispatchState, error)
 	// StartTargetDispatch moves a Pending target of a Running Operation to
 	// Running with attempt 1 and a lease.
 	StartTargetDispatch(ctx context.Context, cmd StartTargetDispatchCommand) error

@@ -32,10 +32,10 @@ func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, lim
 	if err != nil {
 		return resource.OutputExpiry{}, fmt.Errorf("find Operations with expired output: %w", err)
 	}
-	byWorkspace := map[int][]string{}
-	var order []int
+	byWorkspace := map[domain.WorkspaceID][]string{}
+	var order []domain.WorkspaceID
 	for rows.Next() {
-		var workspaceID int
+		var workspaceID domain.WorkspaceID
 		var id string
 		if err := rows.Scan(&workspaceID, &id); err != nil {
 			sqldialect.CloseRows(rows, s.logger, "expire operation output scan")
@@ -63,7 +63,7 @@ func (s *Store) ExpireOperationOutput(ctx context.Context, cutoff time.Time, lim
 	return total, nil
 }
 
-func (s *Store) expireWorkspaceOutput(ctx context.Context, workspaceID int, ids []string, cutoff time.Time) (resource.OutputExpiry, error) {
+func (s *Store) expireWorkspaceOutput(ctx context.Context, workspaceID domain.WorkspaceID, ids []string, cutoff time.Time) (resource.OutputExpiry, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return resource.OutputExpiry{}, fmt.Errorf("begin Operation output expiry: %w", err)
@@ -109,7 +109,7 @@ var _ resource.OperationExportRecorder = (*Store)(nil)
 
 // RecordOperationExport implements resource.OperationExportRecorder: one
 // chained audit event in its own transaction. The actor comes from ctx.
-func (s *Store) RecordOperationExport(ctx context.Context, workspaceID int, operationID resource.ID, targets int) error {
+func (s *Store) RecordOperationExport(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID, targets int) error {
 	if workspaceID <= 0 || operationID.Validate() != nil {
 		return fmt.Errorf("%w: workspace and Operation ID are required", resource.ErrInvalidResource)
 	}

@@ -15,8 +15,8 @@ import (
 
 // ProfileReader reads the Access Profile revisions targets were pinned to.
 type ProfileReader interface {
-	GetAccessProfile(context.Context, int, resource.ID) (*resource.AccessProfile, error)
-	GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error)
+	GetAccessProfile(context.Context, domain.WorkspaceID, resource.ID) (*resource.AccessProfile, error)
+	GetAccessProfileRevision(context.Context, domain.WorkspaceID, resource.ID, uint64) (*resource.AccessProfileRevision, error)
 }
 
 // HostConnector checks that a Host can be reached; the SSH connector of

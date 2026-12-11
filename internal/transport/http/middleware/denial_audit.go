@@ -29,8 +29,9 @@ const (
 func markDenied(c echo.Context, target string) { c.Set(deniedKey, target) }
 
 type denialKey struct {
-	workspace, user, token int
-	target, route, method  string
+	workspace             domain.WorkspaceID
+	user, token           int
+	target, route, method string
 }
 
 // DenialAuditor records authz.denied events for authenticated principals

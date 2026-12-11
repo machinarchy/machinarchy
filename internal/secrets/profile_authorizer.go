@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 type ProfileBindingReader interface {
-	GetAccessProfile(context.Context, int, resource.ID) (*resource.AccessProfile, error)
-	GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error)
-	GetHost(context.Context, int, resource.ID) (*resource.Host, error)
-	GetOperation(context.Context, int, resource.ID) (*resource.Operation, error)
+	GetAccessProfile(context.Context, domain.WorkspaceID, resource.ID) (*resource.AccessProfile, error)
+	GetAccessProfileRevision(context.Context, domain.WorkspaceID, resource.ID, uint64) (*resource.AccessProfileRevision, error)
+	GetHost(context.Context, domain.WorkspaceID, resource.ID) (*resource.Host, error)
+	GetOperation(context.Context, domain.WorkspaceID, resource.ID) (*resource.Operation, error)
 }
 
 // ProfileAuthorizer is bound to a trusted workload identity supplied at

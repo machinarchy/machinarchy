@@ -8,6 +8,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -15,11 +16,11 @@ import (
 // a Host.
 type ItemBindingReader interface {
 	ProfileBindingReader
-	GetConfigPlanByOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error)
-	GetConfigPlanByApplyOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error)
-	GetConfigPlanByGateOperation(context.Context, int, resource.ID) (*resource.ConfigPlan, error)
-	GetConfigAssignment(context.Context, int, string) (*resource.ConfigAssignment, error)
-	HostAgent(context.Context, int, string) (*resource.Agent, error)
+	GetConfigPlanByOperation(context.Context, domain.WorkspaceID, resource.ID) (*resource.ConfigPlan, error)
+	GetConfigPlanByApplyOperation(context.Context, domain.WorkspaceID, resource.ID) (*resource.ConfigPlan, error)
+	GetConfigPlanByGateOperation(context.Context, domain.WorkspaceID, resource.ID) (*resource.ConfigPlan, error)
+	GetConfigAssignment(context.Context, domain.WorkspaceID, string) (*resource.ConfigAssignment, error)
+	HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error)
 }
 
 // ItemAuthorizer allows the dispatcher to resolve a secret a Configuration item
@@ -113,7 +114,7 @@ func (a *ItemAuthorizer) AuthorizeSecretResolution(ctx context.Context, req Reso
 // workflow run it checks, if it covers the Host. A plan names its observing Operation per Host;
 // an apply or a health gate may only reach a Host the plan was allowed to send
 // to.
-func (a *ItemAuthorizer) plan(ctx context.Context, workspaceID int, operation *resource.Operation, hostID resource.ID) (*resource.ConfigPlan, error) {
+func (a *ItemAuthorizer) plan(ctx context.Context, workspaceID domain.WorkspaceID, operation *resource.Operation, hostID resource.ID) (*resource.ConfigPlan, error) {
 	apply := operation.Spec.Task.Name == agentv1.TaskConfigApply
 	gate := !apply && (operation.OwnerKind == resource.RolloutOwnerKind || operation.OwnerKind == resource.WorkflowRunOwnerKind)
 	read := a.reader.GetConfigPlanByOperation

@@ -38,7 +38,7 @@ type roleStore struct {
 	err  error
 }
 
-func (s *roleStore) GetSessionRole(_ context.Context, id string, _, _ int, _ time.Time) (domain.Role, error) {
+func (s *roleStore) GetSessionRole(_ context.Context, id string, _ int, _ domain.WorkspaceID, _ time.Time) (domain.Role, error) {
 	if id != sessionID {
 		return "", domain.ErrSessionNotFound
 	}

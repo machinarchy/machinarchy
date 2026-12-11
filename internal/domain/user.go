@@ -20,22 +20,22 @@ var (
 
 // User represents a user in the system.
 type User struct {
-	ID                int       `json:"id"`
-	WorkspaceID       int       `json:"-"`
-	Role              Role      `json:"-"`
-	Username          string    `json:"username"`
-	Email             string    `json:"email"`
-	PasswordHash      string    `json:"-"`
-	ResetToken        string    `json:"-"`
-	ResetTokenExpires time.Time `json:"-"`
-	CreatedAt         time.Time `json:"-"`
+	ID                int         `json:"id"`
+	WorkspaceID       WorkspaceID `json:"-"`
+	Role              Role        `json:"-"`
+	Username          string      `json:"username"`
+	Email             string      `json:"email"`
+	PasswordHash      string      `json:"-"`
+	ResetToken        string      `json:"-"`
+	ResetTokenExpires time.Time   `json:"-"`
+	CreatedAt         time.Time   `json:"-"`
 }
 
 // JWTCustomClaims represents the custom claims used in JWT tokens for authentication.
 type JWTCustomClaims struct {
-	UserID      int    `json:"id"`
-	WorkspaceID int    `json:"workspace_id"`
-	Username    string `json:"username"`
+	UserID      int         `json:"id"`
+	WorkspaceID WorkspaceID `json:"workspace_id"`
+	Username    string      `json:"username"`
 	// SessionID is the server-side session this token belongs to (S-08).
 	SessionID string `json:"sid"`
 	jwt.RegisteredClaims
@@ -60,14 +60,14 @@ type UserStore interface {
 	// ErrUserNotFound when the user is not a member of the workspace and
 	// ErrLastOwner, without changing anything, when it would remove the
 	// workspace's only owner. The check is atomic with the update.
-	UpdateWorkspaceMemberRole(ctx context.Context, workspaceID, userID int, role Role) error
+	UpdateWorkspaceMemberRole(ctx context.Context, workspaceID WorkspaceID, userID int, role Role) error
 	// RemoveWorkspaceMember deletes a membership; the member's API tokens go with
 	// it. It returns ErrUserNotFound when the user is not a member and
 	// ErrLastOwner, without changing anything, when it would remove the
 	// workspace's only owner. The check is atomic with the delete.
-	RemoveWorkspaceMember(ctx context.Context, workspaceID, userID int) error
+	RemoveWorkspaceMember(ctx context.Context, workspaceID WorkspaceID, userID int) error
 	// ListWorkspaceMembers returns up to MaxWorkspaceMembers members ordered by user ID.
-	ListWorkspaceMembers(ctx context.Context, workspaceID int) ([]WorkspaceMember, error)
+	ListWorkspaceMembers(ctx context.Context, workspaceID WorkspaceID) ([]WorkspaceMember, error)
 	// CountWorkspaceOwners returns how many members hold the owner role.
-	CountWorkspaceOwners(ctx context.Context, workspaceID int) (int, error)
+	CountWorkspaceOwners(ctx context.Context, workspaceID WorkspaceID) (int, error)
 }

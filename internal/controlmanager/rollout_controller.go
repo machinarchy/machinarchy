@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -31,7 +32,7 @@ type RolloutControllerDependencies struct {
 	}
 	// Stepper decides and writes one step (service.ManagedResourceService).
 	Stepper interface {
-		StepConfigRollout(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ConfigRollout, bool, error)
+		StepConfigRollout(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, now time.Time) (*resource.ConfigRollout, bool, error)
 	}
 	Logger *slog.Logger
 }

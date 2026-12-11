@@ -44,11 +44,11 @@ const (
 // Principal is the authenticated identity attached to an API request. API
 // tokens carry their own role but remain bound to the issuing user's workspace.
 type Principal struct {
-	UserID      int    `json:"-"`
-	WorkspaceID int    `json:"-"`
-	Role        Role   `json:"-"`
-	APITokenID  int    `json:"-"`
-	Username    string `json:"-"`
+	UserID      int         `json:"-"`
+	WorkspaceID WorkspaceID `json:"-"`
+	Role        Role        `json:"-"`
+	APITokenID  int         `json:"-"`
+	Username    string      `json:"-"`
 	// SessionID is set for a login session (not for API tokens).
 	SessionID string `json:"-"`
 }
@@ -92,24 +92,24 @@ func EffectiveRole(credential, membership Role) Role {
 
 // AccessStore defines the interface for managing workspace memberships and API tokens.
 type AccessStore interface {
-	GetWorkspaceRole(ctx context.Context, userID, workspaceID int) (Role, error)
+	GetWorkspaceRole(ctx context.Context, userID int, workspaceID WorkspaceID) (Role, error)
 	ResolveAPIToken(ctx context.Context, tokenHash string) (*Principal, error)
-	ListAPITokens(ctx context.Context, userID, workspaceID int) ([]APIToken, error)
+	ListAPITokens(ctx context.Context, userID int, workspaceID WorkspaceID) ([]APIToken, error)
 	CreateAPIToken(ctx context.Context, token *APIToken) error
-	RevokeAPIToken(ctx context.Context, id, userID, workspaceID int) error
+	RevokeAPIToken(ctx context.Context, id, userID int, workspaceID WorkspaceID) error
 }
 
 // APIToken represents an API token associated with a user and workspace.
 type APIToken struct {
-	ID          int        `json:"id"`
-	UserID      int        `json:"-"`
-	WorkspaceID int        `json:"-"`
-	Name        string     `json:"name"`
-	Role        Role       `json:"role"`
-	TokenHash   string     `json:"-"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	ExpiresAt   *time.Time `json:"expiresAt,omitempty"`
-	RevokedAt   *time.Time `json:"revokedAt,omitempty"`
+	ID          int         `json:"id"`
+	UserID      int         `json:"-"`
+	WorkspaceID WorkspaceID `json:"-"`
+	Name        string      `json:"name"`
+	Role        Role        `json:"role"`
+	TokenHash   string      `json:"-"`
+	CreatedAt   time.Time   `json:"createdAt"`
+	ExpiresAt   *time.Time  `json:"expiresAt,omitempty"`
+	RevokedAt   *time.Time  `json:"revokedAt,omitempty"`
 }
 
 // IssuedAPIToken represents an API token that has been issued to a user, including the token string.

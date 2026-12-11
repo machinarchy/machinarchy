@@ -359,7 +359,7 @@ func TestExternalTargetIsNotExpired(t *testing.T) {
 	controller := e.controller(dispatcher)
 	e.step(controller, op)
 	launches := e.stores.Operations.(interface {
-		RecordTargetLaunch(context.Context, int, resource.ID, resource.ID, resource.LaunchHandle) error
+		RecordTargetLaunch(context.Context, domain.WorkspaceID, resource.ID, resource.ID, resource.LaunchHandle) error
 	})
 	if err := launches.RecordTargetLaunch(context.Background(), 1, op.ID, dispatcher.started[0].Target.HostID,
 		resource.LaunchHandle{Endpoint: "h:22", LaunchedAt: time.Now(), Deadline: time.Now().Add(time.Minute), Attempt: 1}); err != nil {

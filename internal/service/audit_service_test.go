@@ -14,14 +14,14 @@ type auditFakeStore struct {
 	events       []domain.AuditEvent
 	err          error
 	listCalls    int
-	gotWorkspace int
+	gotWorkspace domain.WorkspaceID
 	gotFilter    domain.AuditFilter
 	verifyCalls  int
 	pruneCalls   int
 	gotPrune     domain.AuditPruneRequest
 }
 
-func (f *auditFakeStore) PruneAudit(_ context.Context, workspaceID int, req domain.AuditPruneRequest, _ time.Time) (*domain.AuditCheckpoint, error) {
+func (f *auditFakeStore) PruneAudit(_ context.Context, workspaceID domain.WorkspaceID, req domain.AuditPruneRequest, _ time.Time) (*domain.AuditCheckpoint, error) {
 	f.pruneCalls++
 	f.gotWorkspace, f.gotPrune = workspaceID, req
 	if f.err != nil {
@@ -30,13 +30,13 @@ func (f *auditFakeStore) PruneAudit(_ context.Context, workspaceID int, req doma
 	return &domain.AuditCheckpoint{ID: 1, LastEventID: req.BeforeID - 1, LastHash: req.ArchiveHeadHash, EventsRemoved: req.ArchiveCount}, nil
 }
 
-func (f *auditFakeStore) ListAuditEvents(_ context.Context, workspaceID int, filter domain.AuditFilter) ([]domain.AuditEvent, error) {
+func (f *auditFakeStore) ListAuditEvents(_ context.Context, workspaceID domain.WorkspaceID, filter domain.AuditFilter) ([]domain.AuditEvent, error) {
 	f.listCalls++
 	f.gotWorkspace, f.gotFilter = workspaceID, filter
 	return f.events, f.err
 }
 
-func (f *auditFakeStore) VerifyAuditChain(_ context.Context, workspaceID int) (*domain.AuditVerification, error) {
+func (f *auditFakeStore) VerifyAuditChain(_ context.Context, workspaceID domain.WorkspaceID) (*domain.AuditVerification, error) {
 	f.verifyCalls++
 	f.gotWorkspace = workspaceID
 	if f.err != nil {
@@ -156,7 +156,7 @@ func TestAuditServicePruneValidatesAndScopes(t *testing.T) {
 
 type fakeGuard struct{ err error }
 
-func (g fakeGuard) CheckAnchorFresh(context.Context, int) error { return g.err }
+func (g fakeGuard) CheckAnchorFresh(context.Context, domain.WorkspaceID) error { return g.err }
 
 func TestAuditServicePruneWaitsForAFreshAnchor(t *testing.T) {
 	owner := domain.Principal{UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner}

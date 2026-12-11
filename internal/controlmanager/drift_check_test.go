@@ -18,7 +18,7 @@ import (
 // driftFleet is an in-memory set of assignments with the history that decides
 // which are due, as the store does.
 type driftFleet struct {
-	assignments map[int][]resource.ConfigAssignment // by workspace, in ID order
+	assignments map[domain.WorkspaceID][]resource.ConfigAssignment // by workspace, in ID order
 	lastCheck   map[resource.ID]time.Time
 	running     map[resource.ID]bool // a plan of it is still running
 	fail        map[resource.ID]error
@@ -30,20 +30,20 @@ type driftFleet struct {
 }
 
 func newDriftFleet() *driftFleet {
-	return &driftFleet{assignments: map[int][]resource.ConfigAssignment{}, lastCheck: map[resource.ID]time.Time{},
+	return &driftFleet{assignments: map[domain.WorkspaceID][]resource.ConfigAssignment{}, lastCheck: map[resource.ID]time.Time{},
 		running: map[resource.ID]bool{}, fail: map[resource.ID]error{}, event: map[resource.ID]bool{}}
 }
 
-func (f *driftFleet) add(workspace, n int) {
+func (f *driftFleet) add(workspace domain.WorkspaceID, n int) {
 	for range n {
-		id := resource.ID(fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.assignments[workspace])+1+workspace*1000))
+		id := resource.ID(fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.assignments[workspace])+1+int(workspace)*1000))
 		f.assignments[workspace] = append(f.assignments[workspace], resource.ConfigAssignment{ID: id, WorkspaceID: workspace,
 			ConfigAssignmentSpec: resource.ConfigAssignmentSpec{Mode: resource.ModeDetect}})
 	}
 }
 
-func (f *driftFleet) ListConfigWorkspaces(_ context.Context, after int, limit int) ([]int, error) {
-	var ids []int
+func (f *driftFleet) ListConfigWorkspaces(_ context.Context, after domain.WorkspaceID, limit int) ([]domain.WorkspaceID, error) {
+	var ids []domain.WorkspaceID
 	for workspace := range f.assignments {
 		if workspace > after {
 			ids = append(ids, workspace)
@@ -53,7 +53,7 @@ func (f *driftFleet) ListConfigWorkspaces(_ context.Context, after int, limit in
 	return ids[:min(limit, len(ids))], nil
 }
 
-func (f *driftFleet) ListConfigAssignmentsDueForCheck(ctx context.Context, workspace int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+func (f *driftFleet) ListConfigAssignmentsDueForCheck(ctx context.Context, workspace domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -81,7 +81,7 @@ func (f *driftFleet) CheckConfigAssignment(ctx context.Context, assignment *reso
 	return &resource.ConfigReconciliation{AssignmentID: assignment.ID, Outcome: resource.ReconcileObserving, PlanID: "plan"}, nil
 }
 
-func (f *driftFleet) ListConfigAssignmentsWithEvents(_ context.Context, workspace int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+func (f *driftFleet) ListConfigAssignmentsWithEvents(_ context.Context, workspace domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
 	var found []resource.ConfigAssignment
 	for _, assignment := range f.assignments[workspace] {
 		last, checked := f.lastCheck[assignment.ID]
@@ -275,7 +275,7 @@ type enforceFleet struct {
 	outcomes map[resource.ID]string
 }
 
-func (f *enforceFleet) ListConfigChecksToEnforce(_ context.Context, _ int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error) {
+func (f *enforceFleet) ListConfigChecksToEnforce(_ context.Context, _ domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error) {
 	f.cutoffs = append(f.cutoffs, cutoff)
 	var found []resource.ConfigReconciliation
 	for _, check := range f.checks {
@@ -360,11 +360,11 @@ func TestNewDriftCheckerNeedsBothEnforcementParts(t *testing.T) {
 }
 
 type catalogSync struct {
-	workspaces []int
+	workspaces []domain.WorkspaceID
 	err        error
 }
 
-func (c *catalogSync) SyncConfigCatalogs(_ context.Context, workspaceID int, _ time.Time) error {
+func (c *catalogSync) SyncConfigCatalogs(_ context.Context, workspaceID domain.WorkspaceID, _ time.Time) error {
 	c.workspaces = append(c.workspaces, workspaceID)
 	return c.err
 }
@@ -386,7 +386,7 @@ func TestDriftCheckerSyncsCatalogsEveryStepAndReportsFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Minute)
-	if _, err := checker.Reconcile(context.Background(), key); err != nil || !slices.Equal(sync.workspaces, []int{1, 1}) {
+	if _, err := checker.Reconcile(context.Background(), key); err != nil || !slices.Equal(sync.workspaces, []domain.WorkspaceID{1, 1}) {
 		t.Fatalf("synced %v, %v", sync.workspaces, err)
 	}
 	boom := errors.New("signer down")

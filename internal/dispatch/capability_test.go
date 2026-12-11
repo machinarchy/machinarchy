@@ -119,7 +119,7 @@ func (f *fakeAgents) published(kind agentv1.CommandType) []agentv1.Command {
 // fakeBindings maps host IDs to the agents enrolled for them.
 type fakeBindings map[string]string
 
-func (b fakeBindings) HostAgent(_ context.Context, _ int, hostID string) (*resource.Agent, error) {
+func (b fakeBindings) HostAgent(_ context.Context, _ domain.WorkspaceID, hostID string) (*resource.Agent, error) {
 	id, ok := b[hostID]
 	if !ok {
 		return nil, resource.ErrHostNotBound

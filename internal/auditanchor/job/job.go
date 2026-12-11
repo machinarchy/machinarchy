@@ -143,7 +143,7 @@ var _ domain.AnchorGuard = Guard{}
 
 // CheckAnchorFresh implements domain.AnchorGuard: the newest anchor must be
 // younger than twice the interval, unless the head is already anchored.
-func (g Guard) CheckAnchorFresh(ctx context.Context, workspaceID int) error {
+func (g Guard) CheckAnchorFresh(ctx context.Context, workspaceID domain.WorkspaceID) error {
 	now := time.Now
 	if g.Now != nil {
 		now = g.Now

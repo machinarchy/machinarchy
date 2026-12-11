@@ -5,12 +5,13 @@ import (
 	"errors"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // HostRechecker queues a reconcile of one Host.
 type HostRechecker interface {
-	RequestHostRecheck(ctx context.Context, workspaceID int, id resource.ID, reason string) error
+	RequestHostRecheck(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, reason string) error
 }
 
 // recheckInterval is the least time between two rechecks of the same Host:
@@ -20,7 +21,7 @@ const recheckInterval = time.Minute
 
 // recheckAfterHostKeyFailure asks for a reconcile of the Host when err is a
 // host-key verification failure. It never fails the run.
-func (a *Adapter) recheckAfterHostKeyFailure(ctx context.Context, workspaceID int, hostID resource.ID, err error) {
+func (a *Adapter) recheckAfterHostKeyFailure(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID, err error) {
 	if a.deps.HostRechecker == nil || !errors.Is(err, resource.ErrSSHHostKey) {
 		return
 	}

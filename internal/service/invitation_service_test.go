@@ -32,14 +32,14 @@ func (f *invFakeStore) AddMember(_ context.Context, m domain.NewMember) (*domain
 	}
 	return &domain.User{ID: 11, Username: m.Username, Role: m.Role}, nil
 }
-func (f *invFakeStore) ReissueMemberLink(_ context.Context, _, _, _ int, hash string, _ time.Time) error {
+func (f *invFakeStore) ReissueMemberLink(_ context.Context, _ domain.WorkspaceID, _, _ int, hash string, _ time.Time) error {
 	f.reissued = append(f.reissued, hash)
 	return f.reissueErr
 }
-func (f *invFakeStore) ListInvitations(context.Context, int) ([]domain.Invitation, error) {
+func (f *invFakeStore) ListInvitations(context.Context, domain.WorkspaceID) ([]domain.Invitation, error) {
 	return nil, nil
 }
-func (f *invFakeStore) RevokeInvitation(_ context.Context, _, id int) error {
+func (f *invFakeStore) RevokeInvitation(_ context.Context, _ domain.WorkspaceID, id int) error {
 	f.revoked = append(f.revoked, id)
 	return nil
 }

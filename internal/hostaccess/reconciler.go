@@ -13,8 +13,8 @@ import (
 )
 
 type ProfileReader interface {
-	GetAccessProfile(context.Context, int, resource.ID) (*resource.AccessProfile, error)
-	GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error)
+	GetAccessProfile(context.Context, domain.WorkspaceID, resource.ID) (*resource.AccessProfile, error)
+	GetAccessProfileRevision(context.Context, domain.WorkspaceID, resource.ID, uint64) (*resource.AccessProfileRevision, error)
 }
 
 // HostReconciler resolves the latest profile revision and verifies that the
@@ -36,7 +36,7 @@ type HostReconciler struct {
 
 // ExecutorRecords reads the recorded executor of a Host (ADR-075 §2).
 type ExecutorRecords interface {
-	GetHostExecutor(ctx context.Context, workspaceID int, hostID resource.ID) (*resource.HostExecutor, error)
+	GetHostExecutor(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID) (*resource.HostExecutor, error)
 }
 
 // WithExecutorRecords adds the Executor condition to verified SSH Hosts.
@@ -46,7 +46,7 @@ func WithExecutorRecords(records ExecutorRecords) Option {
 
 // RootExecutorRecords reads the recorded root executor of a Host (ADR-075 §4).
 type RootExecutorRecords interface {
-	GetHostRootExecutor(ctx context.Context, workspaceID int, hostID resource.ID) (*resource.HostRootExecutor, error)
+	GetHostRootExecutor(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID) (*resource.HostRootExecutor, error)
 }
 
 // WithRootExecutorRecords adds the RootExecutor condition to Ready Hosts that
@@ -57,7 +57,7 @@ func WithRootExecutorRecords(records RootExecutorRecords) Option {
 
 // AgentBindings finds the agent bound to a managed host (ADR-057).
 type AgentBindings interface {
-	HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error)
+	HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*resource.Agent, error)
 }
 
 // WithAgentBindings lets agent-connector Hosts report whether their agent

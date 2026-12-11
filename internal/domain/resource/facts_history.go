@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"slices"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // MaxFactHistoryPerHost bounds the stored changes of one Host's facts. Adding
@@ -19,7 +21,7 @@ const MaxFactHistoryPerHost = 100
 type HostFactsHistoryRepository interface {
 	// ListHostFactsHistory returns the facts of one Host as they were first
 	// seen after each change, newest first.
-	ListHostFactsHistory(ctx context.Context, workspaceID int, hostID ID) ([]HostFacts, error)
+	ListHostFactsHistory(ctx context.Context, workspaceID domain.WorkspaceID, hostID ID) ([]HostFacts, error)
 	// PruneHostFactsHistory removes at most limit entries collected before
 	// cutoff, in every workspace, and returns how many. The newest entry of a
 	// Host is kept whatever its age.

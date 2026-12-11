@@ -38,11 +38,11 @@ type FactsRefresherDependencies struct {
 	Due   resource.FactsRefreshRepository
 	Hosts interface {
 		ListHostKeys(context.Context, resource.HostKeyCursor) ([]resource.HostKey, error)
-		GetHost(context.Context, int, resource.ID) (*resource.Host, error)
+		GetHost(context.Context, domain.WorkspaceID, resource.ID) (*resource.Host, error)
 	}
 	Profiles interface {
-		GetAccessProfile(context.Context, int, resource.ID) (*resource.AccessProfile, error)
-		GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error)
+		GetAccessProfile(context.Context, domain.WorkspaceID, resource.ID) (*resource.AccessProfile, error)
+		GetAccessProfileRevision(context.Context, domain.WorkspaceID, resource.ID, uint64) (*resource.AccessProfileRevision, error)
 	}
 	Operations interface {
 		CreateOperation(context.Context, *resource.Operation) error
@@ -143,7 +143,7 @@ func (r *FactsRefresher) Reconcile(ctx context.Context, key ResourceKey) (result
 	return ReconcileResult{RequeueAfter: factsCadence}, nil
 }
 
-func (r *FactsRefresher) refresh(ctx context.Context, workspaceID int) error {
+func (r *FactsRefresher) refresh(ctx context.Context, workspaceID domain.WorkspaceID) error {
 	cutoff := r.now().Add(-r.interval)
 	after := resource.HostKey{WorkspaceID: workspaceID}
 	var targets []resource.OperationTargetSpec
@@ -216,7 +216,7 @@ func (r *FactsRefresher) target(ctx context.Context, due resource.FactsDueHost) 
 
 // submit creates the Operation. Its audit event has no actor and names the
 // fact refresh as its source.
-func (r *FactsRefresher) submit(ctx context.Context, workspaceID int, targets []resource.OperationTargetSpec) error {
+func (r *FactsRefresher) submit(ctx context.Context, workspaceID domain.WorkspaceID, targets []resource.OperationTargetSpec) error {
 	op, err := resource.NewOperation(workspaceID, resource.ActorRef{}, resource.OperationSpec{Targets: targets,
 		Task: resource.TaskSpec{Name: r.capability}}, r.now())
 	if err != nil {

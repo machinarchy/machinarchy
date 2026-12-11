@@ -12,7 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-func newHostRelationship(t *testing.T, workspaceID int, from, to resource.HostRelationshipEnd) *resource.HostRelationship {
+func newHostRelationship(t *testing.T, workspaceID domain.WorkspaceID, from, to resource.HostRelationshipEnd) *resource.HostRelationship {
 	t.Helper()
 	relationship, err := resource.NewHostRelationship(workspaceID, from, to, 1, time.Now())
 	if err != nil {
@@ -50,7 +50,7 @@ func testHostRelationships(t *testing.T, f *fixture) {
 	end := func(host *resource.Host, service string) resource.HostRelationshipEnd {
 		return resource.HostRelationshipEnd{HostID: host.Metadata.ID, Service: service}
 	}
-	list := func(workspaceID int, host resource.ID) []resource.HostRelationship {
+	list := func(workspaceID domain.WorkspaceID, host resource.ID) []resource.HostRelationship {
 		t.Helper()
 		found, err := repository.ListHostRelationships(ctx, workspaceID, host, "", 100)
 		if err != nil {

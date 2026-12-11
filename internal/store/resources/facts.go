@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
@@ -104,7 +105,7 @@ func (s *Store) recordFactsChange(ctx context.Context, tx *sql.Tx, facts resourc
 }
 
 // ListHostFactsHistory implements resource.HostFactsHistoryRepository.
-func (s *Store) ListHostFactsHistory(ctx context.Context, workspaceID int, hostID resource.ID) ([]resource.HostFacts, error) {
+func (s *Store) ListHostFactsHistory(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID) ([]resource.HostFacts, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT facts FROM managed_host_fact_history
 		WHERE workspace_id = ? AND host_id = ? ORDER BY collected_at_ns DESC LIMIT ?`),
 		workspaceID, string(hostID), resource.MaxFactHistoryPerHost)
@@ -149,7 +150,7 @@ func (s *Store) PruneHostFactsHistory(ctx context.Context, cutoff time.Time, lim
 }
 
 // GetHostFacts implements resource.HostFactsRepository.
-func (s *Store) GetHostFacts(ctx context.Context, workspaceID int, hostID resource.ID) (*resource.HostFacts, error) {
+func (s *Store) GetHostFacts(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID) (*resource.HostFacts, error) {
 	var encoded string
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT facts FROM managed_host_facts WHERE workspace_id = ? AND host_id = ?`),
 		workspaceID, string(hostID)).Scan(&encoded)
@@ -168,7 +169,7 @@ func (s *Store) GetHostFacts(ctx context.Context, workspaceID int, hostID resour
 }
 
 // ListHostFacts implements resource.HostFactsRepository.
-func (s *Store) ListHostFacts(ctx context.Context, workspaceID int, hostIDs []resource.ID) (map[resource.ID]*resource.HostFacts, error) {
+func (s *Store) ListHostFacts(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []resource.ID) (map[resource.ID]*resource.HostFacts, error) {
 	if len(hostIDs) > resource.MaxPageSize {
 		return nil, fmt.Errorf("%w: facts are read for at most %d Hosts at once", resource.ErrInvalidResource, resource.MaxPageSize)
 	}

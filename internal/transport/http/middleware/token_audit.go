@@ -15,8 +15,9 @@ import (
 )
 
 type rejectedKey struct {
-	workspace, user, token int
-	reason                 string
+	workspace   domain.WorkspaceID
+	user, token int
+	reason      string
 }
 
 type anonymousKey struct{ reason, network string }

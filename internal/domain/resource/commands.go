@@ -1,6 +1,10 @@
 package resource
 
-import "time"
+import (
+	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+)
 
 // The commands below are the arguments of repository writes that would
 // otherwise take a long positional list, where values of the same type are easy
@@ -8,7 +12,7 @@ import "time"
 
 // UpdateHostSpecCommand is the argument of HostRepository.UpdateHostSpec.
 type UpdateHostSpecCommand struct {
-	WorkspaceID        int
+	WorkspaceID        domain.WorkspaceID
 	ID                 ID
 	ExpectedRevision   uint64
 	ExpectedGeneration uint64
@@ -18,7 +22,7 @@ type UpdateHostSpecCommand struct {
 
 // UpdateHostMetadataCommand is the argument of HostRepository.UpdateHostMetadata.
 type UpdateHostMetadataCommand struct {
-	WorkspaceID      int
+	WorkspaceID      domain.WorkspaceID
 	ID               ID
 	ExpectedRevision uint64
 	Name             string
@@ -29,7 +33,7 @@ type UpdateHostMetadataCommand struct {
 
 // ObserveHostCommand is the argument of HostRepository.ObserveHost.
 type ObserveHostCommand struct {
-	WorkspaceID        int
+	WorkspaceID        domain.WorkspaceID
 	ID                 ID
 	ExpectedGeneration uint64
 	Phase              HostPhase
@@ -41,7 +45,7 @@ type ObserveHostCommand struct {
 
 // TrustHostKeysCommand is the argument of HostRepository.TrustHostKeys.
 type TrustHostKeysCommand struct {
-	WorkspaceID      int
+	WorkspaceID      domain.WorkspaceID
 	ID               ID
 	ExpectedRevision uint64
 	Fingerprints     []string
@@ -53,7 +57,7 @@ type TrustHostKeysCommand struct {
 
 // MarkHostProbeCommand is the argument of HostProbeMarker.MarkHostProbe.
 type MarkHostProbeCommand struct {
-	WorkspaceID        int
+	WorkspaceID        domain.WorkspaceID
 	ID                 ID
 	ExpectedGeneration uint64
 	Reason             string
@@ -62,7 +66,7 @@ type MarkHostProbeCommand struct {
 
 // UpdateHostGroupCommand is the argument of HostGroupRepository.UpdateHostGroup.
 type UpdateHostGroupCommand struct {
-	WorkspaceID      int
+	WorkspaceID      domain.WorkspaceID
 	ID               ID
 	ExpectedRevision uint64
 	Spec             HostGroupSpec
@@ -72,7 +76,7 @@ type UpdateHostGroupCommand struct {
 // UpdateAccessProfileCommand is the argument of
 // AccessProfileRepository.UpdateAccessProfile.
 type UpdateAccessProfileCommand struct {
-	WorkspaceID      int
+	WorkspaceID      domain.WorkspaceID
 	ID               ID
 	ExpectedRevision uint64
 	Spec             AccessProfileSpec
@@ -83,7 +87,7 @@ type UpdateAccessProfileCommand struct {
 // DisableAccessProfileCommand is the argument of
 // AccessProfileRepository.DisableAccessProfile.
 type DisableAccessProfileCommand struct {
-	WorkspaceID      int
+	WorkspaceID      domain.WorkspaceID
 	ID               ID
 	ExpectedRevision uint64
 	ActorID          int
@@ -93,7 +97,7 @@ type DisableAccessProfileCommand struct {
 // UpdateOperationTargetCommand is the argument of
 // OperationTargetRepository.UpdateOperationTarget.
 type UpdateOperationTargetCommand struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	OperationID ID
 	HostID      ID
 	State       TargetState
@@ -103,7 +107,7 @@ type UpdateOperationTargetCommand struct {
 // StartTargetDispatchCommand is the argument of
 // DispatchRepository.StartTargetDispatch.
 type StartTargetDispatchCommand struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	OperationID ID
 	HostID      ID
 	Owner       string
@@ -113,7 +117,7 @@ type StartTargetDispatchCommand struct {
 // RenewTargetLeaseCommand is the argument of
 // DispatchRepository.RenewTargetLease.
 type RenewTargetLeaseCommand struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	OperationID ID
 	HostID      ID
 	Owner       string
@@ -124,7 +128,7 @@ type RenewTargetLeaseCommand struct {
 // ReleaseTargetLeaseCommand is the argument of
 // DispatchRepository.ReleaseTargetLease.
 type ReleaseTargetLeaseCommand struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	OperationID ID
 	HostID      ID
 	Owner       string
@@ -134,7 +138,7 @@ type ReleaseTargetLeaseCommand struct {
 // ExpireTargetDispatchCommand is the argument of
 // DispatchRepository.ExpireTargetDispatch.
 type ExpireTargetDispatchCommand struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	OperationID ID
 	HostID      ID
 	Attempt     int
@@ -144,7 +148,7 @@ type ExpireTargetDispatchCommand struct {
 // CompleteTargetAttemptCommand is the argument of
 // DispatchRepository.CompleteTargetAttempt.
 type CompleteTargetAttemptCommand struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	OperationID ID
 	HostID      ID
 	Attempt     int
@@ -164,7 +168,7 @@ type StoreAgentResultCommand struct {
 
 // AuditSecretResolutionCommand is the argument of AuditSecretResolution.
 type AuditSecretResolutionCommand struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	SecretID    string
 	Version     int64
 	HostID      ID

@@ -59,11 +59,11 @@ type ScheduleStatus struct {
 
 // Schedule creates Operations on a timetable (ADR-073).
 type Schedule struct {
-	ID          ID           `json:"id"`
-	WorkspaceID int          `json:"workspaceId"`
-	Name        string       `json:"name"`
-	Spec        ScheduleSpec `json:"spec"`
-	Enabled     bool         `json:"enabled"`
+	ID          ID                 `json:"id"`
+	WorkspaceID domain.WorkspaceID `json:"workspaceId"`
+	Name        string             `json:"name"`
+	Spec        ScheduleSpec       `json:"spec"`
+	Enabled     bool               `json:"enabled"`
 	// RunsAs is who last created, changed or enabled the schedule.
 	RunsAs    ActorRef       `json:"runsAs"`
 	Status    ScheduleStatus `json:"status"`
@@ -91,17 +91,17 @@ type ScheduleRepository interface {
 	// CreateSchedule refuses a taken name and more than MaxSchedules.
 	CreateSchedule(ctx context.Context, schedule *Schedule) error
 	// GetSchedule finds a schedule by ID or name.
-	GetSchedule(ctx context.Context, workspaceID int, ref string) (*Schedule, error)
+	GetSchedule(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*Schedule, error)
 	// ListSchedules returns schedules ordered by ID, after the given ID.
-	ListSchedules(ctx context.Context, workspaceID int, after ID, limit int) ([]Schedule, error)
+	ListSchedules(ctx context.Context, workspaceID domain.WorkspaceID, after ID, limit int) ([]Schedule, error)
 	// UpdateSchedule stores schedule, which carries the next revision, over
 	// the one at revision expected.
 	UpdateSchedule(ctx context.Context, schedule *Schedule, expected uint64, change ScheduleChange) error
-	DeleteSchedule(ctx context.Context, workspaceID int, id ID, expected uint64) error
+	DeleteSchedule(ctx context.Context, workspaceID domain.WorkspaceID, id ID, expected uint64) error
 }
 
 // NewSchedule builds an enabled schedule that has no next firing yet.
-func NewSchedule(workspaceID int, name string, spec ScheduleSpec, actor ActorRef, now time.Time) (*Schedule, error) {
+func NewSchedule(workspaceID domain.WorkspaceID, name string, spec ScheduleSpec, actor ActorRef, now time.Time) (*Schedule, error) {
 	id, err := NewResourceID()
 	if err != nil {
 		return nil, err
@@ -246,7 +246,7 @@ func (t ScheduleTimetable) Due(first, now time.Time) (DueTimes, error) {
 
 // ScheduleKey names a schedule.
 type ScheduleKey struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	ID          ID
 }
 
@@ -272,7 +272,7 @@ type ScheduleFiringRepository interface {
 	ListScheduleKeys(ctx context.Context, after ScheduleKey, limit int) ([]ScheduleKey, error)
 	// ScheduleHasUnfinishedOperation reports whether an Operation of the
 	// schedule has not finished.
-	ScheduleHasUnfinishedOperation(ctx context.Context, workspaceID int, id ID) (bool, error)
+	ScheduleHasUnfinishedOperation(ctx context.Context, workspaceID domain.WorkspaceID, id ID) (bool, error)
 	// CommitFiring writes commit in one transaction, if schedule still has the
 	// revision and next firing it was read with; else it returns ErrConflict
 	// and writes nothing.

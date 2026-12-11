@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -16,7 +17,7 @@ type intervalHosts struct {
 	marked []string
 }
 
-func (h *intervalHosts) GetHost(context.Context, int, resource.ID) (*resource.Host, error) {
+func (h *intervalHosts) GetHost(context.Context, domain.WorkspaceID, resource.ID) (*resource.Host, error) {
 	copied := *h.host
 	return &copied, nil
 }

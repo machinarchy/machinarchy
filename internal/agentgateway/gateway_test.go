@@ -15,6 +15,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/delivery"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -136,7 +137,7 @@ func (s *memStore) ListAgents(context.Context) ([]resource.Agent, error) {
 	return list, nil
 }
 
-func (s *memStore) HostAgent(context.Context, int, string) (*resource.Agent, error) {
+func (s *memStore) HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error) {
 	return nil, resource.ErrHostNotBound
 }
 

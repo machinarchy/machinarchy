@@ -1,6 +1,10 @@
 package resource
 
-import "context"
+import (
+	"context"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+)
 
 // The composite ports name everything one consumer needs from a store, so a
 // store that lacks a capability fails to compile instead of refusing calls at
@@ -26,7 +30,7 @@ type HostStore interface {
 	ConfigEnforcementPauseRepository
 	ConfigCatalogRepository
 	// RequestHostRecheck asks for a Host to be reconciled soon.
-	RequestHostRecheck(ctx context.Context, workspaceID int, id ID, reason string) error
+	RequestHostRecheck(ctx context.Context, workspaceID domain.WorkspaceID, id ID, reason string) error
 }
 
 // ApplicationOperationStore is what the application service needs from

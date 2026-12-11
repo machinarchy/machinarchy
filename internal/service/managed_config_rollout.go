@@ -48,7 +48,7 @@ func (s *ConfigRolloutService) RolloutSource() (RolloutSource, error) {
 // rollout that is gone or that someone else wrote first.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ConfigRolloutService) StepConfigRollout(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ConfigRollout, bool, error) {
+func (s *ConfigRolloutService) StepConfigRollout(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, now time.Time) (*resource.ConfigRollout, bool, error) {
 	if _, err := s.RolloutSource(); err != nil {
 		return nil, false, err
 	}
@@ -253,7 +253,7 @@ func (s *ConfigRolloutService) checkRolloutRun(ctx context.Context, rollout *res
 // rolloutTarget reads a planned Host as it is now. A class says the Host is no
 // longer as planned and may be sent nothing; a reason, that the rollout must
 // pause. ctx carries the confirmed environments.
-func (s *operationBuilder) rolloutTarget(ctx context.Context, workspaceID int,
+func (s *operationBuilder) rolloutTarget(ctx context.Context, workspaceID domain.WorkspaceID,
 	then resource.OperationTargetSpec) (now resource.OperationTargetSpec, class, reason string, err error) {
 	current, err := s.operationTargets(ctx, workspaceID, []resource.ID{then.HostID}, resource.ConnectorAgent, resource.ConnectorSSH)
 	var protected *domain.ProtectedEnvironmentError

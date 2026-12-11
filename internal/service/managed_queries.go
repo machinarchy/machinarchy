@@ -14,7 +14,7 @@ import (
 // EnvironmentNames resolves environment IDs to names for the "environment"
 // selector field.
 type EnvironmentNames interface {
-	ListEnvironments(ctx context.Context, workspaceID int) ([]*domain.Environment, error)
+	ListEnvironments(ctx context.Context, workspaceID domain.WorkspaceID) ([]*domain.Environment, error)
 }
 
 // HostQuery filters a Host listing. Selector uses the shared selector syntax
@@ -227,7 +227,7 @@ func (s *HostService) PreviewTargets(ctx context.Context, principal domain.Princ
 }
 
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *targetResolver) resolveTargets(ctx context.Context, workspaceID int, rule domain.TargetRule) (*resource.HostTargetSet, error) {
+func (s *targetResolver) resolveTargets(ctx context.Context, workspaceID domain.WorkspaceID, rule domain.TargetRule) (*resource.HostTargetSet, error) {
 	if err := rule.Validate(); err != nil {
 		return nil, err
 	}
@@ -352,7 +352,7 @@ func (s *targetResolver) resolveTargets(ctx context.Context, workspaceID int, ru
 
 // groupSelectors expands refs against the workspace's group definitions, read
 // in one statement, and refuses a selector this server cannot evaluate.
-func (s *targetResolver) groupSelectors(ctx context.Context, workspaceID int, refs []string) ([]*domain.Selector, error) {
+func (s *targetResolver) groupSelectors(ctx context.Context, workspaceID domain.WorkspaceID, refs []string) ([]*domain.Selector, error) {
 	if s.groups == nil {
 		return nil, errNoHostGroups
 	}
@@ -393,7 +393,7 @@ func (s *targetResolver) checkHostSelector(selector *domain.Selector) error {
 }
 
 // selectorFacts reads the facts of a page of Hosts when a selector tests any.
-func (s *targetResolver) selectorFacts(ctx context.Context, workspaceID int, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.HostFacts, error) {
+func (s *targetResolver) selectorFacts(ctx context.Context, workspaceID domain.WorkspaceID, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.HostFacts, error) {
 	if !resource.SelectorUsesFacts(selectors...) {
 		return nil, nil
 	}
@@ -406,7 +406,7 @@ func (s *targetResolver) selectorFacts(ctx context.Context, workspaceID int, hos
 
 // selectorPackages reads, for a page of Hosts, only the packages the selectors
 // name.
-func (s *targetResolver) selectorPackages(ctx context.Context, workspaceID int, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.PackageSelection, error) {
+func (s *targetResolver) selectorPackages(ctx context.Context, workspaceID domain.WorkspaceID, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.PackageSelection, error) {
 	names := resource.SelectorPackageNames(selectors...)
 	if len(names) == 0 {
 		return nil, nil
@@ -418,7 +418,7 @@ func (s *targetResolver) selectorPackages(ctx context.Context, workspaceID int, 
 	return s.packages.ListPackageSelections(ctx, workspaceID, ids, names)
 }
 
-func (s *targetResolver) environmentNames(ctx context.Context, workspaceID int) (map[int]string, error) {
+func (s *targetResolver) environmentNames(ctx context.Context, workspaceID domain.WorkspaceID) (map[int]string, error) {
 	names := map[int]string{}
 	if s.environments == nil {
 		return names, nil

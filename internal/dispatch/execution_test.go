@@ -204,7 +204,7 @@ type recheckRecorder struct {
 	calls []string
 }
 
-func (r *recheckRecorder) RequestHostRecheck(_ context.Context, _ int, id resource.ID, reason string) error {
+func (r *recheckRecorder) RequestHostRecheck(_ context.Context, _ domain.WorkspaceID, id resource.ID, reason string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.calls = append(r.calls, string(id)+" "+reason)

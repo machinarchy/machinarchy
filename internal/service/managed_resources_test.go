@@ -21,7 +21,7 @@ func (m *memHosts) CreateHost(_ context.Context, host *resource.Host) error {
 	return nil
 }
 
-func (m *memHosts) GetHost(_ context.Context, workspace int, id resource.ID) (*resource.Host, error) {
+func (m *memHosts) GetHost(_ context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
 	host, ok := m.hosts[id]
 	if !ok || host.Metadata.WorkspaceID != workspace {
 		return nil, resource.ErrHostNotFound
@@ -51,7 +51,7 @@ type memOperations struct {
 	operations map[resource.ID]*resource.Operation
 }
 
-func (m *memOperations) GetOperation(_ context.Context, workspace int, id resource.ID) (*resource.Operation, error) {
+func (m *memOperations) GetOperation(_ context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
 	op, ok := m.operations[id]
 	if !ok || op.WorkspaceID != workspace {
 		return nil, resource.ErrOperationNotFound

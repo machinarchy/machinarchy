@@ -319,7 +319,7 @@ func TestConfigPlanSecretsOnAgentHosts(t *testing.T) {
 
 type boundAgent struct{ agent *resource.Agent }
 
-func (b *boundAgent) HostAgent(context.Context, int, string) (*resource.Agent, error) {
+func (b *boundAgent) HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error) {
 	if b.agent == nil {
 		return nil, resource.ErrHostNotBound
 	}

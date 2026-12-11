@@ -121,7 +121,7 @@ func (s *WorkflowRunService) workflowNeedsApproval(document resource.WorkflowDoc
 
 // workflowRunHosts returns the Hosts the settings name, in the order the
 // batches take them.
-func (s *WorkflowRunService) workflowRunHosts(ctx context.Context, workspaceID int, settings resource.WorkflowRunSettings) ([]resource.ID, error) {
+func (s *WorkflowRunService) workflowRunHosts(ctx context.Context, workspaceID domain.WorkspaceID, settings resource.WorkflowRunSettings) ([]resource.ID, error) {
 	if (len(settings.HostIDs) > 0) == (settings.Targets != nil) {
 		return nil, fmt.Errorf("%w: name the Hosts or give a target rule", domain.ErrInvalidInput)
 	}
@@ -153,7 +153,7 @@ func (s *WorkflowRunService) workflowRunHosts(ctx context.Context, workspaceID i
 }
 
 // workflowDocument reads one version and what it declares.
-func (s *WorkflowService) workflowDocument(ctx context.Context, workspaceID int, workflowID resource.ID,
+func (s *WorkflowService) workflowDocument(ctx context.Context, workspaceID domain.WorkspaceID, workflowID resource.ID,
 	number uint64) (*resource.WorkflowVersion, resource.WorkflowDocument, error) {
 	version, err := s.workflows.GetWorkflowVersion(ctx, workspaceID, workflowID, number)
 	if err != nil {

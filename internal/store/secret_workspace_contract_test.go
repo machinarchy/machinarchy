@@ -30,7 +30,7 @@ func testSecretWorkspaceIsolation(t *testing.T, f *fixture) {
 		}
 		return s
 	}
-	resolve := func(s *secrets.Service, workspace int, id string, version uint64) (string, error) {
+	resolve := func(s *secrets.Service, workspace domain.WorkspaceID, id string, version uint64) (string, error) {
 		value, err := s.Resolve(ctx, secrets.ResolutionRequest{WorkloadID: secrets.WorkloadControlManager,
 			Ref: secrets.Ref{ID: id, Version: version}, Purpose: secrets.PurposeSSHCredential, WorkspaceID: workspace,
 			AccessProfileID: "profile", AccessProfileRevision: 1, HostID: "host"})
@@ -102,7 +102,7 @@ func testSecretWorkspaceIsolation(t *testing.T, f *fixture) {
 	decryptAll := func(stage string, s *secrets.Service) {
 		t.Helper()
 		for _, want := range []struct {
-			workspace int
+			workspace domain.WorkspaceID
 			id        string
 			version   uint64
 			value     string

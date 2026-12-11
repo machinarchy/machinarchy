@@ -4,12 +4,13 @@ import (
 	"context"
 	"testing"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 type noHosts struct{}
 
-func (noHosts) GetHost(context.Context, int, resource.ID) (*resource.Host, error) {
+func (noHosts) GetHost(context.Context, domain.WorkspaceID, resource.ID) (*resource.Host, error) {
 	return nil, resource.ErrHostNotFound
 }
 

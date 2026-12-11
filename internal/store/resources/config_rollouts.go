@@ -101,7 +101,7 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 // are of the same moment.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigRollout, error) {
+func (s *Store) GetConfigRollout(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.ConfigRollout, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.assignment_id,r.plan_id,r.state,r.reason,r.batch_size,r.failure_threshold,
 		r.released_batch,r.failures,r.total_failures,r.actor_user_id,r.actor_token_id,r.confirmed_environments,r.approval,
 		r.created_at,r.updated_at,r.expires_at,r.version,r.canary_size,r.health_gate_delay,r.gates,r.two_stages,r.created_by_user_id,r.second_approval,h.batch,h.target,h.items,h.state,h.error_class,h.operation_id
@@ -386,7 +386,7 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 // GetConfigPlanByGateOperation finds the plan of the running rollout whose
 // health gate is checking with the Operation, or of the running workflow run
 // whose health_check step is.
-func (s *Store) GetConfigPlanByGateOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {
+func (s *Store) GetConfigPlanByGateOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID) (*resource.ConfigPlan, error) {
 	var kind, owner string
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT owner_kind,owner_id FROM operations WHERE workspace_id=? AND id=? AND owner_kind IN (?,?)`),
 		workspaceID, string(operationID), resource.RolloutOwnerKind, resource.WorkflowRunOwnerKind).Scan(&kind, &owner)

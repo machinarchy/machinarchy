@@ -358,7 +358,7 @@ func (s *Store) insertSecretVersion(ctx context.Context, tx *sql.Tx, v secrets.S
 	_, err := tx.ExecContext(ctx, s.bind(`INSERT INTO secret_versions(secret_id,workspace_id,version,key_id,data_aad_version,data_aad_key_id,wrapped_dek,ciphertext,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`), v.Ref.ID, v.Ref.WorkspaceID, v.Ref.Version, v.Ciphertext.KeyID, v.Ciphertext.AADVersion, v.Ciphertext.DataAADKeyID, v.Ciphertext.WrappedDEK, v.Ciphertext.Value, ts(v.CreatedAt), v.CreatedBy)
 	return err
 }
-func (s *Store) GetSecret(ctx context.Context, workspaceID int, id string) (secrets.Metadata, error) {
+func (s *Store) GetSecret(ctx context.Context, workspaceID domain.WorkspaceID, id string) (secrets.Metadata, error) {
 	var m secrets.Metadata
 	var created, updated string
 	var retired sql.NullString
@@ -380,7 +380,7 @@ func (s *Store) GetSecret(ctx context.Context, workspaceID int, id string) (secr
 	}
 	return m, nil
 }
-func (s *Store) ListSecrets(ctx context.Context, workspaceID, limit int) ([]secrets.Metadata, error) {
+func (s *Store) ListSecrets(ctx context.Context, workspaceID domain.WorkspaceID, limit int) ([]secrets.Metadata, error) {
 	if limit < 1 || limit > 200 {
 		limit = 100
 	}
@@ -431,7 +431,7 @@ func (s *Store) GetSecretVersion(ctx context.Context, ref secrets.Ref) (secrets.
 	}
 	return v, nil
 }
-func (s *Store) ListSecretVersions(ctx context.Context, workspaceID int, id string) ([]secrets.Version, error) {
+func (s *Store) ListSecretVersions(ctx context.Context, workspaceID domain.WorkspaceID, id string) ([]secrets.Version, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT version,created_at,created_by,retired_at FROM secret_versions WHERE secret_id=? AND workspace_id=? ORDER BY version DESC`), id, workspaceID)
 	if err != nil {
 		return nil, err
@@ -482,7 +482,7 @@ func (s *Store) RetireSecretVersion(ctx context.Context, ref secrets.Ref, actor 
 	}
 	return tx.Commit()
 }
-func (s *Store) RetireSecret(ctx context.Context, workspaceID int, id string, actor int) error {
+func (s *Store) RetireSecret(ctx context.Context, workspaceID domain.WorkspaceID, id string, actor int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

@@ -13,7 +13,7 @@ import (
 // (domain.ConfirmedEnvironments). It holds for every client: the check lives
 // here, not in the CLI. IDs of 0 (no environment) are ignored. Without an
 // environment source (tests) nothing is protected.
-func (s *inventoryScope) guardEnvironments(ctx context.Context, workspaceID int, ids ...int) error {
+func (s *inventoryScope) guardEnvironments(ctx context.Context, workspaceID domain.WorkspaceID, ids ...int) error {
 	if s.environments == nil {
 		return nil
 	}
@@ -45,7 +45,7 @@ func (s *inventoryScope) guardEnvironments(ctx context.Context, workspaceID int,
 }
 
 // guardHost guards the environment host id is in, plus extra (a move target).
-func (s *inventoryScope) guardHost(ctx context.Context, workspaceID int, id resource.ID, extra ...int) error {
+func (s *inventoryScope) guardHost(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, extra ...int) error {
 	if s.environments == nil {
 		return nil
 	}

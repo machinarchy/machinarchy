@@ -182,7 +182,7 @@ func (s *ConfigPlanService) planHosts(ctx context.Context, assignment *resource.
 	return ids, excluded, nil
 }
 
-func (s *configReader) parsedRevision(ctx context.Context, workspaceID int, assignment *resource.ConfigAssignment) (*resource.ParsedConfiguration, error) {
+func (s *configReader) parsedRevision(ctx context.Context, workspaceID domain.WorkspaceID, assignment *resource.ConfigAssignment) (*resource.ParsedConfiguration, error) {
 	revision, err := s.configurations.GetConfigurationRevision(ctx, workspaceID, assignment.ConfigurationID, assignment.Revision)
 	if err != nil {
 		return nil, err

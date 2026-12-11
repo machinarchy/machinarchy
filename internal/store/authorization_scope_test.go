@@ -65,7 +65,7 @@ func TestSQLiteWorkspaceAuthorizationAndAPITokens(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read second workspace ID: %v", err)
 	}
-	workspaceB := int(workspaceBID)
+	workspaceB := domain.WorkspaceID(workspaceBID)
 
 	envA := &domain.Environment{Name: "production", WorkspaceID: ownerA.WorkspaceID}
 	if err := stores.Environments.CreateEnvironment(ctx, envA); err != nil {
@@ -211,7 +211,7 @@ func TestSQLiteSignupsShareDefaultWorkspaceAndBootstrapOwnerIsIdempotent(t *test
 		}
 	}
 
-	var workspaces int
+	var workspaces domain.WorkspaceID
 	if err := stores.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM workspaces`).Scan(&workspaces); err != nil {
 		t.Fatalf("count workspaces: %v", err)
 	}

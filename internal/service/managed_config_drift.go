@@ -22,9 +22,9 @@ var ErrNoDriftChecks = fmt.Errorf("%w: this server stores no reconciliation hist
 // DriftCheckAssignments lists the assignments whose check is due, with the
 // workspaces that have any.
 type DriftCheckAssignments interface {
-	ListConfigWorkspaces(ctx context.Context, after int, limit int) ([]int, error)
-	ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
-	ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
+	ListConfigWorkspaces(ctx context.Context, after domain.WorkspaceID, limit int) ([]domain.WorkspaceID, error)
+	ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
+	ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
 }
 
 // DriftCheckSource finds what is due, from the history of this service.

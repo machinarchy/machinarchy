@@ -33,7 +33,7 @@ var (
 
 // AgentBindings finds the agent bound to a Host.
 type AgentBindings interface {
-	HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error)
+	HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*resource.Agent, error)
 }
 
 // authorizeConfigurations authorizes before anything is read, so a caller
@@ -278,7 +278,7 @@ func (s *ConfigurationService) ListConfigurationRevisions(ctx context.Context, p
 
 // hasSecrets reports whether a stored revision refers to a secret. A revision
 // that cannot be read is an error, never taken as free of secrets.
-func (s *configReader) hasSecrets(ctx context.Context, workspaceID int, configurationID resource.ID, number uint64) (bool, error) {
+func (s *configReader) hasSecrets(ctx context.Context, workspaceID domain.WorkspaceID, configurationID resource.ID, number uint64) (bool, error) {
 	revision, err := s.configurations.GetConfigurationRevision(ctx, workspaceID, configurationID, number)
 	if err != nil {
 		return false, err

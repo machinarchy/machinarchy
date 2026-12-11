@@ -262,7 +262,7 @@ type complianceSource struct {
 
 // complianceSources reads the assignments that hold an item of the pack. It
 // marks the report incomplete when some could not be taken into account.
-func (s *ConfigReportService) complianceSources(ctx context.Context, workspaceID int, pack resource.CompliancePack,
+func (s *ConfigReportService) complianceSources(ctx context.Context, workspaceID domain.WorkspaceID, pack resource.CompliancePack,
 	report *ComplianceReport) ([]*complianceSource, error) {
 	var assignments []resource.ConfigAssignment
 	var after resource.ID

@@ -30,7 +30,7 @@ var ErrNoEnforcement = fmt.Errorf("%w: this server cannot enforce config assignm
 
 // EnforceChecks lists the checks to enforce.
 type EnforceChecks interface {
-	ListConfigChecksToEnforce(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error)
+	ListConfigChecksToEnforce(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error)
 }
 
 // EnforceSource finds the checks to enforce.

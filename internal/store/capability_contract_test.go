@@ -436,7 +436,7 @@ func testHostRecheck(t *testing.T, f *fixture) {
 		return n
 	}
 	rechecker, ok := f.stores.ResourceHosts.(interface {
-		RequestHostRecheck(context.Context, int, resource.ID, string) error
+		RequestHostRecheck(context.Context, domain.WorkspaceID, resource.ID, string) error
 	})
 	if !ok {
 		t.Fatal("the Host store does not implement RequestHostRecheck")

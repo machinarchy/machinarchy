@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -18,11 +19,11 @@ type factsFleet struct {
 	disabled map[resource.ID]bool // Access Profile ID -> disabled
 	profile  map[resource.ID]resource.ID
 	created  []*resource.Operation
-	fail     map[int]error // by workspace
+	fail     map[domain.WorkspaceID]error // by workspace
 	cutoff   time.Time
 }
 
-func (f *factsFleet) add(workspace int, profile resource.ID, n int) {
+func (f *factsFleet) add(workspace domain.WorkspaceID, profile resource.ID, n int) {
 	for range n {
 		id := resource.ID(fmt.Sprintf("00000000-0000-4000-8000-%012d", len(f.due)+1))
 		f.due = append(f.due, resource.HostKey{WorkspaceID: workspace, ID: id})
@@ -47,7 +48,7 @@ func (f *factsFleet) ListHostsDueForFacts(ctx context.Context, cutoff time.Time,
 	return out, nil
 }
 
-func (f *factsFleet) GetHost(_ context.Context, workspace int, id resource.ID) (*resource.Host, error) {
+func (f *factsFleet) GetHost(_ context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
 	profile, ok := f.profile[id]
 	if !ok {
 		return nil, resource.ErrHostNotFound
@@ -56,11 +57,11 @@ func (f *factsFleet) GetHost(_ context.Context, workspace int, id resource.ID) (
 		Spec: resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: profile}}, nil
 }
 
-func (f *factsFleet) GetAccessProfile(_ context.Context, workspace int, id resource.ID) (*resource.AccessProfile, error) {
+func (f *factsFleet) GetAccessProfile(_ context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.AccessProfile, error) {
 	return &resource.AccessProfile{ID: id, WorkspaceID: workspace, CurrentRevision: 3}, nil
 }
 
-func (f *factsFleet) GetAccessProfileRevision(_ context.Context, _ int, id resource.ID, revision uint64) (*resource.AccessProfileRevision, error) {
+func (f *factsFleet) GetAccessProfileRevision(_ context.Context, _ domain.WorkspaceID, id resource.ID, revision uint64) (*resource.AccessProfileRevision, error) {
 	connector := resource.ConnectorAgent
 	if id == sshProfile {
 		connector = resource.ConnectorSSH
@@ -110,7 +111,7 @@ const (
 
 func newFactsFleet(t *testing.T) (*factsFleet, *FactsRefresher) {
 	t.Helper()
-	f := &factsFleet{profile: map[resource.ID]resource.ID{}, disabled: map[resource.ID]bool{disabledProfile: true}, fail: map[int]error{}}
+	f := &factsFleet{profile: map[resource.ID]resource.ID{}, disabled: map[resource.ID]bool{disabledProfile: true}, fail: map[domain.WorkspaceID]error{}}
 	r, err := NewFactsRefresher(FactsRefresherDependencies{Due: f, Hosts: f, Profiles: f, Operations: f, Agents: true}, 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)

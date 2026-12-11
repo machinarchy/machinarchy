@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Agent commands for capability Operations (ADR-057, ADR-082). Each target of
@@ -64,7 +66,7 @@ type AgentCommand struct {
 	CommandID   string
 	OperationID ID
 	HostID      ID
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	AgentID     string
 	// BindingEpoch is the creation time of the host binding the command was
 	// issued under (ADR-069 section 2), compared for equality only. Zero
@@ -109,7 +111,7 @@ type CapabilityRepository interface {
 	DispatchCapabilityTarget(ctx context.Context, command AgentCommand) error
 	// AddCancelCommands records a cancel command for every Running target
 	// of a capability Operation that has a request command.
-	AddCancelCommands(ctx context.Context, workspaceID int, operationID ID, now time.Time, lifetime time.Duration) (int, error)
+	AddCancelCommands(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID, now time.Time, lifetime time.Duration) (int, error)
 	// ListUnsettledAgentCommands returns undelivered commands that must not
 	// be delivered any more: expired, sent MaxAgentSends times with the last
 	// send unacknowledged for AgentAckTimeout, or a request whose host
@@ -155,7 +157,7 @@ type AgentDeliveryRepository interface {
 	// BindingCurrent is CapabilityRepository.BindingCurrent.
 	BindingCurrent(ctx context.Context, command AgentCommand) (bool, error)
 	// GetOperation returns the Operation whose task a request command runs.
-	GetOperation(ctx context.Context, workspaceID int, id ID) (*Operation, error)
+	GetOperation(ctx context.Context, workspaceID domain.WorkspaceID, id ID) (*Operation, error)
 	// AddResultAck queues an acknowledgement.
 	AddResultAck(ctx context.Context, ack AgentCommand) error
 

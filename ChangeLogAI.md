@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — Typed workspace ID (Phase 61.6)
+
+- **Changed:** server code passes workspaces as `domain.WorkspaceID` (`internal/domain/workspace.go`) instead of a bare `int`, so the compiler refuses a user ID, limit or other integer in its place. `domain.DefaultWorkspaceID` has the new type. JSON, SQL, hashes and sealed-data formats are unchanged. No intended behaviour, API or schema change.
+- **Not changed:** the CLI's anchor reader (`internal/cli/anchorcheck`) keeps `int`, because the CLI imports no server package (ADR-035).
+- **Tests:** declarations and fakes use the new type; assertions are unchanged.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint smoke`, `make test-race` and `make test-postgres` (PostgreSQL 15) pass, with `test/e2e` against a clean export of `machinarchy-agent` HEAD. `test/systemd` was only compiled (`go vet -tags systemd`). HA tests not run.
+
 ## 2026-12-11 — Command structs for repository writes (Phase 61.5)
 
 - **Changed:** the 17 repository writes in `internal/domain/resource` that took five or more arguments besides the context (Host, Host Group, Access Profile, Operation target and dispatch, agent lease and result, secret audit) now take a named command struct (`internal/domain/resource/commands.go`), so values of the same type cannot be swapped by position. Service and CLI method signatures are unchanged. No intended behaviour, API or schema change.

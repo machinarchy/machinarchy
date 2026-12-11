@@ -63,19 +63,19 @@ var configPolicyItemTypes = []string{configv1.TypeFile, configv1.TypeDirectory, 
 // ConfigPolicy is a named list of immutable numbered revisions of rules
 // (ADR-089 §1).
 type ConfigPolicy struct {
-	ID             ID        `json:"id"`
-	WorkspaceID    int       `json:"workspaceId"`
-	Name           string    `json:"name"`
-	LatestRevision uint64    `json:"latestRevision"`
-	CreatedAt      time.Time `json:"createdAt"`
-	CreatedBy      int       `json:"createdBy"`
+	ID             ID                 `json:"id"`
+	WorkspaceID    domain.WorkspaceID `json:"workspaceId"`
+	Name           string             `json:"name"`
+	LatestRevision uint64             `json:"latestRevision"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	CreatedBy      int                `json:"createdBy"`
 }
 
 // ConfigPolicyRevision is one revision of a Config Policy. It is never edited.
 type ConfigPolicyRevision struct {
-	PolicyID    ID     `json:"policyId"`
-	WorkspaceID int    `json:"workspaceId"`
-	Number      uint64 `json:"number"`
+	PolicyID    ID                 `json:"policyId"`
+	WorkspaceID domain.WorkspaceID `json:"workspaceId"`
+	Number      uint64             `json:"number"`
 	// Mode is ConfigPolicyReport or ConfigPolicyEnforce. It is stored beside the
 	// document, so that it is known even if the document cannot be read.
 	Mode string `json:"mode"`
@@ -124,26 +124,26 @@ type ConfigPolicyRepository interface {
 	// latest; revision.Number says which. A stale number is ErrConflict.
 	PublishConfigPolicyRevision(ctx context.Context, revision *ConfigPolicyRevision) error
 	// GetConfigPolicy finds a Config Policy by ID or name.
-	GetConfigPolicy(ctx context.Context, workspaceID int, ref string) (*ConfigPolicy, error)
+	GetConfigPolicy(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*ConfigPolicy, error)
 	// ListConfigPolicies returns Config Policies ordered by ID, after the given ID.
-	ListConfigPolicies(ctx context.Context, workspaceID int, after ID, limit int) ([]ConfigPolicy, error)
-	GetConfigPolicyRevision(ctx context.Context, workspaceID int, policyID ID, number uint64) (*ConfigPolicyRevision, error)
+	ListConfigPolicies(ctx context.Context, workspaceID domain.WorkspaceID, after ID, limit int) ([]ConfigPolicy, error)
+	GetConfigPolicyRevision(ctx context.Context, workspaceID domain.WorkspaceID, policyID ID, number uint64) (*ConfigPolicyRevision, error)
 	// ListConfigPolicyRevisions returns revisions by number, after the given one.
-	ListConfigPolicyRevisions(ctx context.Context, workspaceID int, policyID ID, after uint64, limit int) ([]ConfigPolicyRevision, error)
+	ListConfigPolicyRevisions(ctx context.Context, workspaceID domain.WorkspaceID, policyID ID, after uint64, limit int) ([]ConfigPolicyRevision, error)
 	// DeleteConfigPolicy removes a Config Policy and its revisions, if its
 	// latest revision is expected.
-	DeleteConfigPolicy(ctx context.Context, workspaceID int, id ID, expected uint64) error
+	DeleteConfigPolicy(ctx context.Context, workspaceID domain.WorkspaceID, id ID, expected uint64) error
 	// RecordConfigPolicyDecision stores a decision that allowed nothing to be
 	// written with it, such as a blocked one, which it also audits. An
 	// identical decision is stored once.
 	RecordConfigPolicyDecision(ctx context.Context, decision *ConfigPolicyDecision) error
 	// ListConfigPolicyDecisions returns the decisions about an assignment,
 	// newest first.
-	ListConfigPolicyDecisions(ctx context.Context, workspaceID int, assignmentID ID, limit int) ([]ConfigPolicyDecision, error)
+	ListConfigPolicyDecisions(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID, limit int) ([]ConfigPolicyDecision, error)
 }
 
 // NewConfigPolicy builds a Config Policy and its first revision.
-func NewConfigPolicy(workspaceID int, name string, parsed *ParsedConfigPolicy, actor int, now time.Time) (*ConfigPolicy, *ConfigPolicyRevision, error) {
+func NewConfigPolicy(workspaceID domain.WorkspaceID, name string, parsed *ParsedConfigPolicy, actor int, now time.Time) (*ConfigPolicy, *ConfigPolicyRevision, error) {
 	if err := ValidateConfigurationName(name); err != nil {
 		return nil, nil, err
 	}
@@ -156,7 +156,7 @@ func NewConfigPolicy(workspaceID int, name string, parsed *ParsedConfigPolicy, a
 }
 
 // NewConfigPolicyRevision builds one revision from a parsed document.
-func NewConfigPolicyRevision(workspaceID int, policyID ID, number uint64, parsed *ParsedConfigPolicy, actor int, now time.Time) *ConfigPolicyRevision {
+func NewConfigPolicyRevision(workspaceID domain.WorkspaceID, policyID ID, number uint64, parsed *ParsedConfigPolicy, actor int, now time.Time) *ConfigPolicyRevision {
 	mode := parsed.Document.Mode
 	if mode == "" {
 		mode = ConfigPolicyReport

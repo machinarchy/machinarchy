@@ -9,6 +9,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/auditanchor"
 	"github.com/machinarchy/machinarchy/internal/cli/anchorcheck"
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 func chain(ids ...int64) anchorcheck.Chain {
@@ -24,7 +25,7 @@ func chain(ids ...int64) anchorcheck.Chain {
 // does, so the two implementations are checked against each other.
 func seal(t *testing.T, ws int, id int64, hash, prev string) anchorcheck.Record {
 	t.Helper()
-	line, err := json.Marshal(auditanchor.NewRecord(ws, id, hash, int(id), "", prev, time.Unix(1000+id, 0)))
+	line, err := json.Marshal(auditanchor.NewRecord(domain.WorkspaceID(ws), id, hash, int(id), "", prev, time.Unix(1000+id, 0)))
 	if err != nil {
 		t.Fatal(err)
 	}

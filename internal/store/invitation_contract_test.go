@@ -12,7 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
-func newInvite(ws int, email string, by int, hash string, ttl time.Duration) domain.NewInvitation {
+func newInvite(ws domain.WorkspaceID, email string, by int, hash string, ttl time.Duration) domain.NewInvitation {
 	return domain.NewInvitation{WorkspaceID: ws, Email: email, Role: domain.RoleOperator, InvitedBy: by,
 		TokenHash: hash, ExpiresAt: time.Now().UTC().Add(ttl)}
 }

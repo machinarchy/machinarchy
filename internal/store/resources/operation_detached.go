@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
@@ -16,7 +17,7 @@ import (
 // names a mode, unit, pid, state root and endpoint, nothing secret); the
 // live progress holds command output and is encrypted like target output.
 
-func (s *Store) decodeDetached(ctx context.Context, workspaceID int, operationID, hostID, launchText, liveText string) (*resource.LaunchHandle, *resource.LiveOutput, error) {
+func (s *Store) decodeDetached(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID, launchText, liveText string) (*resource.LaunchHandle, *resource.LiveOutput, error) {
 	var launch *resource.LaunchHandle
 	if launchText != "" {
 		launch = &resource.LaunchHandle{}
@@ -40,7 +41,7 @@ func (s *Store) decodeDetached(ctx context.Context, workspaceID int, operationID
 
 // RecordTargetLaunch implements resource.DetachedTargetRepository. It is a
 // single-row write, audited, and never moves a terminal target.
-func (s *Store) RecordTargetLaunch(ctx context.Context, workspaceID int, operationID, hostID resource.ID, handle resource.LaunchHandle) error {
+func (s *Store) RecordTargetLaunch(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID resource.ID, handle resource.LaunchHandle) error {
 	if workspaceID <= 0 || operationID.Validate() != nil || hostID.Validate() != nil || handle.LaunchedAt.IsZero() || handle.Deadline.IsZero() {
 		return fmt.Errorf("%w: workspace, Operation, host and a launch handle are required", resource.ErrInvalidResource)
 	}
@@ -83,7 +84,7 @@ func (s *Store) RecordTargetLaunch(ctx context.Context, workspaceID int, operati
 // UpdateTargetLive stores a Running target's progress. Progress is status,
 // not a change anyone made, so it is not audited (the launch and the result
 // are).
-func (s *Store) UpdateTargetLive(ctx context.Context, workspaceID int, operationID, hostID resource.ID, live resource.LiveOutput) error {
+func (s *Store) UpdateTargetLive(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID resource.ID, live resource.LiveOutput) error {
 	if workspaceID <= 0 || operationID.Validate() != nil || hostID.Validate() != nil {
 		return fmt.Errorf("%w: workspace, Operation and host are required", resource.ErrInvalidResource)
 	}
@@ -155,7 +156,7 @@ func (s *Store) ListDetachedTargets(ctx context.Context, limit int) ([]resource.
 
 // finishedUnlessUpdated maps a write that matched no row to
 // ErrOperationNotFound or ErrOperationFinished.
-func (s *Store) finishedUnlessUpdated(ctx context.Context, tx *sql.Tx, updated sql.Result, workspaceID int, operationID resource.ID) error {
+func (s *Store) finishedUnlessUpdated(ctx context.Context, tx *sql.Tx, updated sql.Result, workspaceID domain.WorkspaceID, operationID resource.ID) error {
 	rows, err := updated.RowsAffected()
 	if err != nil {
 		return fmt.Errorf("read Operation target update result: %w", err)

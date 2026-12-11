@@ -84,7 +84,7 @@ func (s *Store) PublishConfigPolicyRevision(ctx context.Context, revision *resou
 	})
 }
 
-func (s *Store) DeleteConfigPolicy(ctx context.Context, workspaceID int, id resource.ID, expected uint64) error {
+func (s *Store) DeleteConfigPolicy(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expected uint64) error {
 	return s.inTx(ctx, "config policy delete", func(tx *sql.Tx) error {
 		// Holds the row until commit, so that no revision is published meanwhile.
 		last := resource.ConfigPolicyRevision{WorkspaceID: workspaceID, PolicyID: id}
@@ -128,7 +128,7 @@ func (s *Store) auditConfigPolicy(ctx context.Context, tx *sql.Tx, action, name 
 		"name": name, "revision": strconv.FormatUint(revision.Number, 10), "checksum": revision.SHA256})
 }
 
-func (s *Store) GetConfigPolicy(ctx context.Context, workspaceID int, ref string) (*resource.ConfigPolicy, error) {
+func (s *Store) GetConfigPolicy(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*resource.ConfigPolicy, error) {
 	where, value := `workspace_id=? AND name=?`, ref
 	if id, err := resource.ParseResourceID(ref); err == nil {
 		where, value = `workspace_id=? AND id=?`, string(id)
@@ -143,7 +143,7 @@ func (s *Store) GetConfigPolicy(ctx context.Context, workspaceID int, ref string
 	return &found[0], nil
 }
 
-func (s *Store) ListConfigPolicies(ctx context.Context, workspaceID int, after resource.ID, limit int) ([]resource.ConfigPolicy, error) {
+func (s *Store) ListConfigPolicies(ctx context.Context, workspaceID domain.WorkspaceID, after resource.ID, limit int) ([]resource.ConfigPolicy, error) {
 	return s.queryConfigPolicies(ctx, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 
@@ -172,7 +172,7 @@ func (s *Store) queryConfigPolicies(ctx context.Context, where string, args ...a
 	return found, nil
 }
 
-func (s *Store) GetConfigPolicyRevision(ctx context.Context, workspaceID int, policyID resource.ID, number uint64) (*resource.ConfigPolicyRevision, error) {
+func (s *Store) GetConfigPolicyRevision(ctx context.Context, workspaceID domain.WorkspaceID, policyID resource.ID, number uint64) (*resource.ConfigPolicyRevision, error) {
 	found, err := s.queryConfigPolicyRevisions(ctx, `workspace_id=? AND policy_id=? AND number=?`, workspaceID, string(policyID), number)
 	if err != nil {
 		return nil, err
@@ -183,7 +183,7 @@ func (s *Store) GetConfigPolicyRevision(ctx context.Context, workspaceID int, po
 	return &found[0], nil
 }
 
-func (s *Store) ListConfigPolicyRevisions(ctx context.Context, workspaceID int, policyID resource.ID, after uint64, limit int) ([]resource.ConfigPolicyRevision, error) {
+func (s *Store) ListConfigPolicyRevisions(ctx context.Context, workspaceID domain.WorkspaceID, policyID resource.ID, after uint64, limit int) ([]resource.ConfigPolicyRevision, error) {
 	return s.queryConfigPolicyRevisions(ctx, `workspace_id=? AND policy_id=? AND number>? ORDER BY number LIMIT ?`,
 		workspaceID, string(policyID), after, resource.PageLimit(limit))
 }

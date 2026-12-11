@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -31,7 +32,7 @@ func testHostPackages(t *testing.T, f *fixture) {
 	for i := range 5000 {
 		many = append(many, resource.HostPackage{Name: fmt.Sprintf("p%04d", i), Version: "1.0+b1~x", Architecture: "amd64"})
 	}
-	save := func(workspace int, at time.Time, truncated bool, packages []resource.HostPackage) {
+	save := func(workspace domain.WorkspaceID, at time.Time, truncated bool, packages []resource.HostPackage) {
 		t.Helper()
 		if err := repository.SaveHostPackages(ctx, resource.HostPackages{WorkspaceID: workspace, HostID: id, CollectedAt: at,
 			Manager: "dpkg", Truncated: truncated, Packages: packages}); err != nil {
@@ -75,7 +76,7 @@ func testHostPackages(t *testing.T, f *fixture) {
 
 	// A selection holds the named packages only, matched exactly, and a Host
 	// that lists none of them is still known to have an inventory.
-	selections := func(workspace int, names ...string) map[resource.ID]*resource.PackageSelection {
+	selections := func(workspace domain.WorkspaceID, names ...string) map[resource.ID]*resource.PackageSelection {
 		t.Helper()
 		got, err := repository.ListPackageSelections(ctx, workspace, []resource.ID{id, "00000000-0000-4000-8000-00000000dead"}, names)
 		if err != nil {

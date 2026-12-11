@@ -67,7 +67,7 @@ const catalogsPerStep = 200
 
 // SyncConfigCatalogs issues, re-signs and withdraws the catalogs of the
 // workspace's assignments. One assignment's failure does not stop the others.
-func (s *ConfigCatalogService) SyncConfigCatalogs(ctx context.Context, workspaceID int, now time.Time) error {
+func (s *ConfigCatalogService) SyncConfigCatalogs(ctx context.Context, workspaceID domain.WorkspaceID, now time.Time) error {
 	if _, err := s.CatalogSource(); err != nil {
 		return err
 	}

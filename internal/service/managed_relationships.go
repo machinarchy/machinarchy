@@ -89,7 +89,7 @@ func (s *HostService) DeleteHostRelationship(ctx context.Context, principal doma
 
 // hostByRef finds one Host of the workspace by ID or name (ignoring case). An
 // ID wins over a Host that has it as its name.
-func (s *inventoryScope) hostByRef(ctx context.Context, workspaceID int, ref string) (resource.ID, error) {
+func (s *inventoryScope) hostByRef(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (resource.ID, error) {
 	if strings.TrimSpace(ref) == "" {
 		return "", fmt.Errorf("%w: each end of a host relationship needs a host", domain.ErrInvalidInput)
 	}

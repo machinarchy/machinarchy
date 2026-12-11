@@ -5,6 +5,8 @@ import (
 	"math/rand"
 	"sync"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 type ResourceKind string
@@ -13,7 +15,7 @@ const HostResourceKind ResourceKind = "host"
 
 type ResourceKey struct {
 	Kind        ResourceKind
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	ID          string
 }
 
