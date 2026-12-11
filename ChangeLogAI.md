@@ -6,7 +6,7 @@
 - **Incomplete reports:** no check passes if there are more than 200 assignments or if the targets of an assignment that declares a pack item cannot be resolved.
 - **Docs:** `docs/user/commands.md`, ADR-093 status, API spec regenerated.
 - **Limitations:** a pass shows what a drift check observed, not that a Host is secure; Hosts that have reported no facts are `unsupported_platform`. The counts evaluate every selected Host on each request.
-- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke vuln` pass. `make gosec` and `make shellcheck` fail with findings in files this change does not touch. PostgreSQL tests (no local server, Docker not running), `make test-ha` and a report from real Hosts not run.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke vuln` pass. `make gosec` and `make shellcheck` fail with findings in files this change does not touch. All tests also pass against PostgreSQL 15 (`scripts/db/test-postgres.sh ./... -p 1`, run after the code commit). `make test-ha` and a report from real Hosts not run.
 
 ## 2026-12-11 — Add built-in compliance baseline packs (Phase 83.2)
 
