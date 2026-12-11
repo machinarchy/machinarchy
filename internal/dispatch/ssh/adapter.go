@@ -50,6 +50,8 @@ type Adapter struct {
 	mu   sync.Mutex
 	// rechecked is when each Host was last queued for a recheck.
 	rechecked map[resource.ID]time.Time
+	// recheckPruned is when rechecked was last swept.
+	recheckPruned time.Time
 	// factsSlots bounds concurrent SSH fact collections.
 	factsSlots chan struct{}
 	// detached persists detached-execution progress.

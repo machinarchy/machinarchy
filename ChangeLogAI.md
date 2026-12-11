@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Bounded Host recheck throttle (Phase 67.1)
+
+- **Fixed:** the SSH dispatcher kept an entry for every Host that ever failed host-key verification. Entries older than the one-minute recheck interval are now dropped, in a sweep at most once per interval when a new recheck is recorded.
+- **Limitations:** after failures stop, the entries of the last interval stay until the next recheck.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go test -race ./internal/dispatch/...` and `golangci-lint` on `internal/dispatch/ssh` pass. The full suite, PostgreSQL, e2e and HA tests not run.
+
 ## 2026-12-11 — `hosts tag` retries when the host changed
 
 - **Fixed:** `machinarchy hosts tag` failed with "the host changed while you were working on it" when the server recorded a check of the host between the command's read and write, which made `make smoke` fail in CI. It now reads the host again and applies the named tag changes, up to five attempts. A host that moved to another environment needs that environment confirmed.
