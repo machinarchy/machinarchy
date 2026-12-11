@@ -96,7 +96,7 @@ func (g *Gateway) NextCommand(ctx context.Context, agentID string, wait time.Dur
 		}
 		return Delivery{}, false, nil
 	}
-	return Delivery{Payload: payload, Nack: item.Nack, Ack: func() {
+	return Delivery{Payload: payload, Nack: item.Nack, Ack: func() { //nolint:contextcheck // the ack outlives the stream
 		// The stream may have ended by now; the acknowledgement still counts.
 		ackCtx, cancel := context.WithTimeout(context.Background(), g.cfg.ConnectTimeout)
 		defer cancel()
@@ -198,7 +198,7 @@ func (g *Gateway) Start(ctx context.Context) error {
 	if err := g.register(ctx); err != nil {
 		return fmt.Errorf("register the agent delivery engine: %w", err)
 	}
-	defer func() {
+	defer func() { //nolint:contextcheck // runs after ctx is cancelled
 		stopCtx, cancel := context.WithTimeout(context.Background(), g.cfg.ConnectTimeout)
 		defer cancel()
 		if err := g.cfg.Commands.RemoveDeliveryReplica(stopCtx, g.replica); err != nil {

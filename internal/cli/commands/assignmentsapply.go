@@ -108,6 +108,7 @@ func newAssignmentApplyCommand(f *cli.Factory) *cobra.Command {
 	return command
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func runAssignmentApply(command *cobra.Command, f *cli.Factory, planID string, status bool, waitTimeout time.Duration,
 	rollout api.ConfigRolloutSettings) error {
 	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)

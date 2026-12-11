@@ -10,10 +10,10 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-// memHosts is an in-memory resource.HostRepository for service tests. Methods
+// memHosts is an in-memory resource.HostStore for service tests. Methods
 // the service does not call are left to the embedded nil interface.
 type memHosts struct {
-	resource.HostRepository
+	resource.HostStore
 	hosts map[resource.ID]*resource.Host
 }
 
@@ -48,7 +48,7 @@ type memProfiles struct {
 	resource.AccessProfileRepository
 }
 type memOperations struct {
-	resource.OperationRepository
+	resource.ApplicationOperationStore
 	operations map[resource.ID]*resource.Operation
 }
 
@@ -64,7 +64,8 @@ func newManagedService(t *testing.T) (*ManagedResourceService, *memHosts, *memOp
 	t.Helper()
 	hosts := &memHosts{hosts: map[resource.ID]*resource.Host{}}
 	operations := &memOperations{operations: map[resource.ID]*resource.Operation{}}
-	svc, err := NewManagedResourceService(hosts, &memProfiles{}, operations, func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} })
+	svc, err := NewManagedResourceService(ManagedResourceDeps{Hosts: hosts, Profiles: &memProfiles{}, Operations: operations,
+		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,5 +182,26 @@ func TestReadersCannotSeeOperationArgvOrOutput(t *testing.T) {
 	}
 	if len(full.Spec.Task.Argv()) != 2 || full.Status.Targets[0].Result.Stdout != "token=abc" {
 		t.Fatalf("operator should see argv and output: %+v", full)
+	}
+}
+
+// A missing required dependency fails construction, not the first call.
+func TestNewManagedResourceServiceRequiresItsDependencies(t *testing.T) {
+	complete := ManagedResourceDeps{Hosts: &memHosts{}, Profiles: &memProfiles{}, Operations: &memOperations{},
+		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} }}
+	if _, err := NewManagedResourceService(complete); err != nil {
+		t.Fatal(err)
+	}
+	for name, remove := range map[string]func(*ManagedResourceDeps){
+		"hosts":            func(d *ManagedResourceDeps) { d.Hosts = nil },
+		"profiles":         func(d *ManagedResourceDeps) { d.Profiles = nil },
+		"operations":       func(d *ManagedResourceDeps) { d.Operations = nil },
+		"execution policy": func(d *ManagedResourceDeps) { d.ExecutionPolicy = nil },
+	} {
+		deps := complete
+		remove(&deps)
+		if _, err := NewManagedResourceService(deps); err == nil {
+			t.Errorf("constructed without %s", name)
+		}
 	}
 }

@@ -92,7 +92,7 @@ func (s *Store) ListSessions(ctx context.Context, userID int, now time.Time) ([]
 	if err != nil {
 		return nil, fmt.Errorf("list sessions: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list sessions")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list sessions") }()
 	sessions := []domain.Session{}
 	for rows.Next() {
 		session := domain.Session{UserID: userID}

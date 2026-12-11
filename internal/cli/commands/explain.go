@@ -167,6 +167,8 @@ func explainState(state, errorClass string) string {
 
 // showExplanation prints an explanation for people, the reasons first. Every
 // string in it comes from the server or a host and is sanitized.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func showExplanation(out io.Writer, explanation *api.Explanation) {
 	for i, entry := range explanation.Entries {
 		if i > 0 {

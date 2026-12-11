@@ -24,7 +24,7 @@ func TestExplain(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		s.UseAuditTrail(f.stores.Audit)
+		s.auditTrail = f.stores.Audit
 		hosts := approvalHosts(t, f, 2)
 		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "issue", "motd")
 

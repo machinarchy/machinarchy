@@ -130,6 +130,8 @@ type ComplianceEvidence struct {
 // GetComplianceReport computes a report from the latest drift checks (ADR-093
 // §3, §4). It stores nothing, creates no plan or Operation and contacts no
 // Host.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) GetComplianceReport(ctx context.Context, principal domain.Principal, query ComplianceQuery) (*ComplianceReport, error) {
 	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err

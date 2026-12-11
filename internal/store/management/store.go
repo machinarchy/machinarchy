@@ -133,7 +133,7 @@ func (s *Store) ListRevisions(ctx context.Context, limit int, before uint64) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query revision list")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query revision list") }()
 	out := make([]runtimeconfig.Revision, 0, limit)
 	for rows.Next() {
 		var r runtimeconfig.Revision
@@ -244,7 +244,7 @@ func (s *Store) ProcessStatuses(ctx context.Context, since time.Time) ([]runtime
 	if err != nil {
 		return nil, err
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query process statuses")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query process statuses") }()
 
 	out := []runtimeconfig.ProcessStatus{}
 	for rows.Next() {
@@ -385,7 +385,7 @@ func (s *Store) ListSecrets(ctx context.Context, limit int) ([]secrets.Metadata,
 	if err != nil {
 		return nil, err
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query list secrets")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query list secrets") }()
 	out := []secrets.Metadata{}
 	for rows.Next() {
 		var m secrets.Metadata
@@ -432,7 +432,7 @@ func (s *Store) ListSecretVersions(ctx context.Context, id string) ([]secrets.Ve
 	if err != nil {
 		return nil, err
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query list secret versions")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query list secret versions") }()
 
 	out := []secrets.Version{}
 	for rows.Next() {
@@ -512,7 +512,7 @@ func (s *Store) ListRewrapCandidates(ctx context.Context, keyID string, limit in
 	if err != nil {
 		return nil, err
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query secret DEK rewrap batch")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query secret DEK rewrap batch") }()
 	candidates := make([]secrets.RewrapCandidate, 0, limit)
 	for rows.Next() {
 		var candidate secrets.RewrapCandidate

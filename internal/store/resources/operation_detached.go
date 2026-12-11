@@ -127,7 +127,7 @@ func (s *Store) ListDetachedTargets(ctx context.Context, limit int) ([]resource.
 	if err != nil {
 		return nil, fmt.Errorf("list detached Operation targets: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list detached Operation targets")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list detached Operation targets") }()
 	var targets []resource.DetachedTarget
 	for rows.Next() {
 		var target resource.DetachedTarget

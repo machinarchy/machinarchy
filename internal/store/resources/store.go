@@ -250,7 +250,7 @@ func (s *Store) ListHosts(ctx context.Context, filter resource.HostListFilter) (
 	if err != nil {
 		return nil, fmt.Errorf("list managed Hosts: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query list hosts")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query list hosts") }()
 	hosts := make([]resource.Host, 0)
 	for rows.Next() {
 		host, err := scanHost(rows)
@@ -808,6 +808,7 @@ func (s *Store) FindOperationByKey(ctx context.Context, workspaceID, userID int,
 	return resource.ID(id), request, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) validateOperationTargets(ctx context.Context, tx *sql.Tx, operation *resource.Operation) error {
 	for _, target := range operation.Spec.Targets {
 		query := `SELECT generation,desired_presence,access_profile_id FROM managed_hosts WHERE workspace_id=? AND id=?`
@@ -886,7 +887,7 @@ func (s *Store) ListQueuedOperations(ctx context.Context, limit int) ([]resource
 	if err != nil {
 		return nil, fmt.Errorf("list queued Operations: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query queued Operations")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query queued Operations") }()
 	keys := make([]resource.OperationKey, 0, limit)
 	for rows.Next() {
 		var key resource.OperationKey
@@ -908,7 +909,7 @@ func (s *Store) ListActiveOperationsForHost(ctx context.Context, workspace int, 
 	if err != nil {
 		return nil, fmt.Errorf("list active Operations for Host: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query active operations for host")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query active operations for host") }()
 	keys := make([]resource.OperationKey, 0)
 	for rows.Next() {
 		var key resource.OperationKey
@@ -923,6 +924,7 @@ func (s *Store) ListActiveOperationsForHost(ctx context.Context, workspace int, 
 	return keys, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.ID) (*resource.Operation, error) {
 	if workspaceID <= 0 || id.Validate() != nil {
 		return nil, fmt.Errorf("%w: workspace and Operation ID are required", resource.ErrInvalidResource)
@@ -989,7 +991,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	if err != nil {
 		return nil, fmt.Errorf("read Operation targets: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query get operation")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query get operation") }()
 	byHost := make(map[resource.ID]resource.OperationTargetSpec, len(operation.Spec.Targets))
 	for _, target := range operation.Spec.Targets {
 		byHost[target.HostID] = target
@@ -1024,7 +1026,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 			target.Progress = live.Summary()
 		}
 		if exitCode.Valid || output != "" || errorClass != "" {
-			target.Result = &resource.TargetResult{Output: output, ErrorClass: errorClass}
+			target.Result = &resource.TargetResult{Output: output, ErrorClass: resource.ErrorClass(errorClass)}
 			var streams storedStreams
 			if json.Unmarshal([]byte(output), &streams) == nil && (streams.Stdout != "" || streams.Stderr != "") {
 				target.Result.Output = ""
@@ -1054,6 +1056,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 	return &operation, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) UpdateOperation(ctx context.Context, operation *resource.Operation, expectedRevision uint64) error {
 	if operation == nil {
 		return fmt.Errorf("%w: Operation is required", resource.ErrInvalidResource)
@@ -1186,7 +1189,7 @@ func targetErrorClass(result *resource.TargetResult) string {
 	if result == nil {
 		return ""
 	}
-	return result.ErrorClass
+	return string(result.ErrorClass)
 }
 
 func nullableTimeText(value *time.Time) any {

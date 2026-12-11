@@ -9,13 +9,12 @@ import (
 
 // RecordRootExecutor stores what the outcome of a privileged task told about
 // the target Host's root executor service: code is "" for success. It does
-// nothing when the code tells nothing or the store keeps no such records.
+// nothing when the code tells nothing.
 func (s *Sink) RecordRootExecutor(ctx context.Context, workspaceID int, target resource.OperationTargetSpec, code, version string) (bool, error) {
-	records, ok := s.Operations.(resource.HostRootExecutorRepository)
 	state, known := resource.RootExecutorStateOf(code)
-	if !ok || !known {
+	if !known {
 		return false, nil
 	}
-	return records.SaveHostRootExecutor(ctx, resource.HostRootExecutor{WorkspaceID: workspaceID, HostID: target.HostID,
+	return s.Operations.SaveHostRootExecutor(ctx, resource.HostRootExecutor{WorkspaceID: workspaceID, HostID: target.HostID,
 		HostGeneration: target.HostGeneration, State: state, Version: version, CheckedAt: time.Now().UTC()})
 }

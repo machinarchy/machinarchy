@@ -35,14 +35,11 @@ type Dependencies struct {
 type Adapter struct {
 	deps Dependencies
 	sink *core.Sink
-	// capabilities stores agent commands; nil when Operations does not
-	// implement it.
+	// capabilities stores agent commands.
 	capabilities resource.CapabilityRepository
-	// facts stores what hosts report about themselves; nil when Operations
-	// does not implement it.
+	// facts stores what hosts report about themselves.
 	facts resource.HostFactsRepository
-	// catalogs stores the answers to catalog commands; nil when Operations
-	// does not implement it.
+	// catalogs stores the answers to catalog commands.
 	catalogs resource.ConfigCatalogRepository
 }
 
@@ -55,8 +52,7 @@ func New(deps Dependencies) (*Adapter, error) {
 		deps.ResultGrace = defaultCapabilityResultGrace
 	}
 	a := &Adapter{deps: deps, sink: deps.Sink}
-	a.capabilities, _ = deps.Sink.Operations.(resource.CapabilityRepository)
-	a.facts, _ = deps.Sink.Operations.(resource.HostFactsRepository)
-	a.catalogs, _ = deps.Sink.Operations.(resource.ConfigCatalogRepository)
+	store := deps.Sink.Operations
+	a.capabilities, a.facts, a.catalogs = store, store, store
 	return a, nil
 }

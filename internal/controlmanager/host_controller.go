@@ -165,6 +165,7 @@ func (c *HostController) List(ctx context.Context, after ResourceKey, limit int)
 	return keys, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (c *HostController) Reconcile(ctx context.Context, key ResourceKey) (ReconcileResult, error) {
 	id, err := resource.ParseResourceID(key.ID)
 	if err != nil {

@@ -122,7 +122,7 @@ func (s *Store) ListExpiredApprovals(ctx context.Context, now time.Time, limit i
 	if err != nil {
 		return nil, fmt.Errorf("list expired approvals: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query expired approvals")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query expired approvals") }()
 	var keys []resource.OperationKey
 	for rows.Next() {
 		var key resource.OperationKey

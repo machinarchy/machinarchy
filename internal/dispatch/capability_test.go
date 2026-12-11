@@ -317,7 +317,7 @@ func target(op *resource.Operation, host *resource.Host) resource.OperationTarge
 	return resource.OperationTarget{}
 }
 
-func errorClass(t resource.OperationTarget) string {
+func errorClass(t resource.OperationTarget) resource.ErrorClass {
 	if t.Result == nil {
 		return ""
 	}
@@ -428,7 +428,7 @@ func TestCapabilityResultStatusesMapToTargetStates(t *testing.T) {
 		status agentv1.OperationStatus
 		code   string
 		state  resource.TargetState
-		class  string
+		class  resource.ErrorClass
 	}{
 		{"agent-a", agentv1.StatusUnknown, "", resource.TargetInterrupted, "outcome_unknown"},
 		{"agent-b", agentv1.StatusTimedOut, "", resource.TargetTimedOut, "timeout"},

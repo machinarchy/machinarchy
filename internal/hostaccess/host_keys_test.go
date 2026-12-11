@@ -31,6 +31,7 @@ import (
 // trustEnv runs the real Host controller loop over SQLite stores, the Secret
 // Store and SSH test servers, with a chosen deployment default policy.
 type trustEnv struct {
+	deps    service.ManagedResourceDeps
 	t       *testing.T
 	ctx     context.Context
 	stores  *store.Stores
@@ -64,12 +65,13 @@ func newTrustEnv(t *testing.T, deploymentDefault resource.HostKeyPolicy, servers
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := service.NewManagedResourceService(stores.ResourceHosts, stores.ResourceProfiles, stores.Operations,
-		func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} }, secretService)
+	deps := service.ManagedResourceDeps{Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles, Operations: stores.Operations,
+		ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} }, Secrets: secretService}
+	app, err := service.NewManagedResourceService(deps)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &trustEnv{t: t, ctx: ctx, stores: stores, app: app, secrets: secretService,
+	e := &trustEnv{t: t, ctx: ctx, stores: stores, app: app, deps: deps, secrets: secretService,
 		owner: domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}, policy: deploymentDefault,
 		metrics: prometheus.NewRegistry()}
 	for _, server := range servers {

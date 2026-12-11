@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
+
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/members"
@@ -48,7 +50,7 @@ func newRouter(svc domain.MemberService, principal domain.Principal) *echo.Echo 
 	e := echo.New()
 	inject := func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			c.Set("principal", principal)
+			middleware.SetPrincipal(c, principal)
 			return next(c)
 		}
 	}

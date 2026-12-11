@@ -78,7 +78,7 @@ func TestRunApprovalIsOffByDefaultAndFollowsThePolicy(t *testing.T) {
 		t.Fatalf("default policy: %v state %s approval %+v", err, op.Status.State, op.Status.Approval)
 	}
 
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 2, Programs: []string{"reboot"}, TTL: time.Hour})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 2, Programs: []string{"reboot"}, TTL: time.Hour})
 	for name, tc := range map[string]struct {
 		hosts []resource.ID
 		argv  []string
@@ -105,7 +105,7 @@ func TestPendingRunNeverReachesTheQueueUntilApproved(t *testing.T) {
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 2)
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 
 	op, err := f.service.SubmitOperation(ctx, f.operator, hosts, run("uptime"))
 	if err != nil || op.Status.State != resource.OperationPendingApproval {
@@ -150,7 +150,7 @@ func TestApprovalIsRefusedForTheWrongPeople(t *testing.T) {
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 2)
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 	byOperator, err := f.service.SubmitOperation(ctx, f.operator, hosts, run("uptime"))
 	if err != nil {
 		t.Fatal(err)
@@ -211,7 +211,7 @@ func TestRejectCancelsAPendingRunAndNothingRuns(t *testing.T) {
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 2)
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 	op, err := f.service.SubmitOperation(ctx, f.operator, hosts, run("uptime"))
 	if err != nil {
 		t.Fatal(err)
@@ -243,7 +243,7 @@ func TestRejectCancelsAPendingRunAndNothingRuns(t *testing.T) {
 		t.Fatalf("delete after rejection: %v", err)
 	}
 	// The initiator can also withdraw a run that waits.
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{Programs: []string{"uptime"}, TTL: time.Hour})
+	setRunApproval(f.service, domain.RunApprovalPolicy{Programs: []string{"uptime"}, TTL: time.Hour})
 	other, err := f.service.SubmitOperation(ctx, f.operator, hosts[:1], run("uptime"))
 	if err != nil {
 		t.Fatal(err)
@@ -261,7 +261,7 @@ func TestExpiredApprovalCancelsInsteadOfApproving(t *testing.T) {
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	hosts := approvalHosts(t, f, 2)
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: 30 * time.Millisecond})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: 30 * time.Millisecond})
 	late, err := f.service.SubmitOperation(ctx, f.operator, hosts, run("uptime"))
 	if err != nil {
 		t.Fatal(err)
@@ -327,7 +327,7 @@ func TestCapabilityRunsFollowTheApprovalPolicy(t *testing.T) {
 		t.Fatalf("policy unset: %s %+v", op.Status.State, op.Status.Approval)
 	}
 
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 	if op := submit(f.operator, "service.status"); op.Status.State != resource.OperationQueued {
 		t.Fatalf("read-only capability: %s", op.Status.State)
 	}
@@ -349,7 +349,7 @@ func TestCapabilityRunsFollowTheApprovalPolicy(t *testing.T) {
 		t.Fatalf("approval = %v, queued %v", err, queuedIDs(t, f)[held.ID])
 	}
 
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{Programs: []string{"service.control"}, TTL: 30 * time.Millisecond})
+	setRunApproval(f.service, domain.RunApprovalPolicy{Programs: []string{"service.control"}, TTL: 30 * time.Millisecond})
 	late := submit(f.operator, "service.control")
 	time.Sleep(60 * time.Millisecond)
 	if _, err := f.service.ApproveOperation(ctx, f.owner, late.ID); !errors.Is(err, resource.ErrApprovalExpired) || queuedIDs(t, f)[late.ID] {

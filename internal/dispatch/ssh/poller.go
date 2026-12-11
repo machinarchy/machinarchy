@@ -239,6 +239,7 @@ type outcome struct {
 	relaunch bool
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.ID, revisionNumber uint64, batch []resource.DetachedTarget) map[resource.OperationKey]bool {
 	now := time.Now().UTC()
 	persist := context.WithoutCancel(ctx)
@@ -397,6 +398,8 @@ func (p *poller) status(ctx context.Context, host *resource.Host, revision *reso
 }
 
 // observe decides what a status reply means for one target.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, status agentv1.ExecReply, masker *resource.OutputMasker, now time.Time) outcome {
 	o := outcome{target: target}
 	live := &o.target.Live
@@ -415,7 +418,7 @@ func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, st
 	}
 	apply(&live.Stdout, status.Stdout)
 	apply(&live.Stderr, status.Stderr)
-	finish := func(state resource.TargetState, code *int, class string, clean bool) outcome {
+	finish := func(state resource.TargetState, code *int, class resource.ErrorClass, clean bool) outcome {
 		o.state, o.result, o.clean = state, live.Result(code, class), clean
 		return o
 	}
@@ -427,7 +430,7 @@ func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, st
 			o.target.Launch = confirmed
 		}
 	}
-	switch status.State {
+	switch status.State { //nolint:exhaustive // a running task falls through to the checks below
 	case agentv1.ExecStateMissing:
 		if !target.Launch.Confirmed() {
 			if now.Sub(target.Launch.LaunchedAt) < p.cfg.LaunchConfirmGrace {
@@ -437,13 +440,13 @@ func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, st
 				o.relaunch = true
 				return o
 			}
-			return finish(resource.TargetFailed, nil, "launch_failed", false)
+			return finish(resource.TargetFailed, nil, resource.ErrorClassLaunchFailed, false)
 		}
-		return finish(resource.TargetLost, nil, "state_missing", false)
+		return finish(resource.TargetLost, nil, resource.ErrorClassStateMissing, false)
 	case agentv1.ExecStateUnsupported:
-		return finish(resource.TargetLost, nil, "runner_version_unsupported", false)
+		return finish(resource.TargetLost, nil, resource.ErrorClassRunnerVersionUnsupported, false)
 	case agentv1.ExecStateLost:
-		return finish(resource.TargetLost, nil, "supervisor_lost", true)
+		return finish(resource.TargetLost, nil, resource.ErrorClassSupervisorLost, true)
 	case agentv1.ExecStateExited:
 		if !live.Stdout.CaughtUp() || !live.Stderr.CaughtUp() {
 			o.soon = true // read the rest of the output first
@@ -452,9 +455,9 @@ func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, st
 		code := *status.ExitCode
 		switch {
 		case status.Cancelled && live.CancelReason != "timeout":
-			return finish(resource.TargetCancelled, &code, "cancelled", true)
+			return finish(resource.TargetCancelled, &code, resource.ErrorClassCancelled, true)
 		case status.TimedOut || live.CancelReason == "timeout":
-			return finish(resource.TargetTimedOut, &code, "timeout", true)
+			return finish(resource.TargetTimedOut, &code, resource.ErrorClassTimeout, true)
 		case code == 0:
 			return finish(resource.TargetSucceeded, &code, "", true)
 		default:
@@ -484,9 +487,9 @@ func (p *poller) unreachable(target resource.DetachedTarget, now time.Time) outc
 	}
 	switch {
 	case now.After(target.Launch.Deadline.Add(p.cfg.UnreachableGrace)):
-		o.state, o.result = resource.TargetLost, target.Live.Result(nil, "unreachable")
+		o.state, o.result = resource.TargetLost, target.Live.Result(nil, resource.ErrorClassUnreachable)
 	case target.OperationState == resource.OperationCancelRequested && now.Sub(lastContact) > p.cfg.UnreachableGrace:
-		o.state, o.result = resource.TargetLost, target.Live.Result(nil, "unreachable_during_cancel")
+		o.state, o.result = resource.TargetLost, target.Live.Result(nil, resource.ErrorClassUnreachableDuringCancel)
 	}
 	return o
 }

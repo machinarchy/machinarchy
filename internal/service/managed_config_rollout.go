@@ -46,6 +46,8 @@ func (s *ManagedResourceService) RolloutSource() (RolloutSource, error) {
 // StepConfigRollout advances one rollout as far as it can go now and returns it
 // as stored, with changed true if this call wrote it. It returns nil for a
 // rollout that is gone or that someone else wrote first.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ConfigRollout, bool, error) {
 	if _, err := s.RolloutSource(); err != nil {
 		return nil, false, err
@@ -192,7 +194,7 @@ func (s *ManagedResourceService) recordRolloutResults(ctx context.Context, rollo
 		case j >= 0 && resource.TargetProgress(op.Status.Targets[j].State) == 2:
 			class := string(op.Status.Targets[j].State)
 			if result := op.Status.Targets[j].Result; result != nil && result.ErrorClass != "" {
-				class = result.ErrorClass
+				class = string(result.ErrorClass)
 			}
 			rollout.Fail(i, class)
 		case op.IsTerminal():
@@ -277,6 +279,8 @@ func (s *ManagedResourceService) rolloutTarget(ctx context.Context, workspaceID 
 // is a canary Host, nothing is sent to any Host and no batch is released. An
 // enforcing Config Policy that blocks a Host to be sent pauses the rollout;
 // otherwise the decision to store with the release is returned, if any.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
 	plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, *resource.ConfigPolicyDecision, string, error) {
 	run, reason, err := s.checkRolloutRun(ctx, rollout, assignment, plan, now)

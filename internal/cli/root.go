@@ -72,6 +72,7 @@ func NewRootCommand(options Options) *cobra.Command {
 	return root
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func newRoot(options Options) (*cobra.Command, *Factory) {
 	streams := normalizedStreams(options.Streams)
 	factory := &Factory{

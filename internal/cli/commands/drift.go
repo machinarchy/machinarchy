@@ -54,6 +54,7 @@ func localState(local api.ConfigLocalHost) string {
 	return sanitize.Line(local.Delivery)
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func newAssignmentDriftCommand(f *cli.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "drift NAME",

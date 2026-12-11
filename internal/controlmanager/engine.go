@@ -231,7 +231,7 @@ func (e *Engine) CheckReadiness(ctx context.Context) error {
 // Start owns the bounded dispatcher, scanner, and worker lifecycles until ctx
 // is canceled. Shutdown stops admissions first and drains queued/current work
 // up to ShutdownTimeout, then cancels remaining reconcile contexts.
-func (e *Engine) Start(ctx context.Context) error {
+func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // work drains after ctx is cancelled
 	if e == nil || ctx == nil {
 		return errors.New("control manager and context are required")
 	}
@@ -294,7 +294,7 @@ func (e *Engine) Start(ctx context.Context) error {
 			cancelWork()
 			workers.Wait()
 			background.Wait()
-			e.releaseResyncLeases()
+			e.releaseResyncLeases() //nolint:contextcheck // leases are released after ctx is cancelled
 			return err
 		}
 	}
@@ -328,7 +328,7 @@ func (e *Engine) Start(ctx context.Context) error {
 		}
 	}
 	cancelWork()
-	e.releaseResyncLeases()
+	e.releaseResyncLeases() //nolint:contextcheck // leases are released after ctx is cancelled
 	return nil
 }
 
@@ -402,6 +402,7 @@ func (e *Engine) dispatchLoop(ctx context.Context) {
 // after its lease expires.
 var stopReleaseTimeout = 2 * time.Second
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (e *Engine) dispatchBatch(ctx context.Context) error {
 	claimed, err := e.deps.Outbox.Claim(ctx, eventing.ConsumerControlManager, e.ownerID, time.Now().UTC(), e.cfg.OutboxLeaseDuration, 32)
 	if err != nil {
@@ -541,6 +542,8 @@ func (e *Engine) periodicResync(ctx context.Context, r *registration, leaseHeld 
 var errResyncLeaseHeld = errors.New("another Control Manager holds the resync lease")
 
 // resync queues every key the controller lists, under that kind's scan lease.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (e *Engine) resync(ctx context.Context, r *registration) error {
 	controller := r.controller
 	kind := controller.Kind()
@@ -732,7 +735,7 @@ func (e *Engine) reconcile(parent context.Context, r *registration, key Resource
 				}
 			}
 		}()
-		defer func() {
+		defer func() { //nolint:contextcheck // the lease is released after ctx is cancelled
 			stopLease()
 			renewer.Wait()
 			releaseCtx, releaseCancel := context.WithTimeout(context.Background(), 2*time.Second)

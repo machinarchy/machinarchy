@@ -19,7 +19,7 @@ func (s *Store) ListScheduleKeys(ctx context.Context, after resource.ScheduleKey
 	if err != nil {
 		return nil, fmt.Errorf("list schedule keys: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list schedule keys")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list schedule keys") }()
 	var keys []resource.ScheduleKey
 	for rows.Next() {
 		var key resource.ScheduleKey

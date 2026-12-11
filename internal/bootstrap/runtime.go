@@ -46,7 +46,6 @@ import (
 	httpserver "github.com/machinarchy/machinarchy/internal/transport/http"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 	httpv1 "github.com/machinarchy/machinarchy/internal/transport/http/v1"
-	secretapi "github.com/machinarchy/machinarchy/internal/transport/http/v1/secret"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
 
@@ -161,6 +160,7 @@ func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, er
 	return runtime, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg bootconfig.Config, role string) (*Runtime, error) {
 	if stores == nil || stores.Management == nil {
 		return nil, errors.New("configuration repositories are unavailable")
@@ -221,18 +221,12 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err != nil {
 		return nil, err
 	}
-	if pins, ok := stores.ResourceProfiles.(secrets.PinChecker); ok {
-		secretService.SetPinChecker(pins)
-	}
+	secretService.SetPinChecker(stores.ResourceProfiles)
 	operationSecretService, err := secrets.New(stores.Management, keyProvider, operationAuthorizer)
 	if err != nil {
 		return nil, err
 	}
-	configurations, ok := any(stores.ResourceHosts).(resource.ConfigurationRepository)
-	if !ok {
-		return nil, errors.New("resource store does not support configurations")
-	}
-	itemAuthorizer, err := secrets.NewItemAuthorizer(runtimeItemBindings{runtimeProfileBindings: bindings, configurations: configurations,
+	itemAuthorizer, err := secrets.NewItemAuthorizer(runtimeItemBindings{runtimeProfileBindings: bindings, configurations: stores.ResourceHosts,
 		agents: stores.Agents})
 	if err != nil {
 		return nil, fmt.Errorf("initialize configuration secret authorization: %w", err)
@@ -241,11 +235,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err != nil {
 		return nil, err
 	}
-	auditor, ok := stores.Operations.(resource.SecretResolutionAuditor)
-	if !ok {
-		return nil, errors.New("operation store cannot audit secret resolutions")
-	}
-	agentSecrets, err := dispatchagent.NewCommandSecrets(itemSecretService, itemAuthorizer, auditor, componentLogger("agent-secrets"))
+	agentSecrets, err := dispatchagent.NewCommandSecrets(itemSecretService, itemAuthorizer, stores.Operations, componentLogger("agent-secrets"))
 	if err != nil {
 		return nil, err
 	}
@@ -287,23 +277,13 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 		return nil, errors.Join(err, wrapCloseError("close datastore after audit anchor failure", stores.Close()))
 	}
 	if cfg.RunOutputRetention > 0 {
-		expirer, ok := stores.Operations.(resource.OutputExpirer)
-		if !ok {
-			cancel()
-			return nil, errors.Join(errors.New("operation store does not support run output retention"), wrapCloseError("close datastore after retention failure", stores.Close()))
-		}
-		if runtime.outputSweeper, err = outputretention.New(expirer, cfg.RunOutputRetention, metrics, componentLogger("output-retention")); err != nil {
+		if runtime.outputSweeper, err = outputretention.New(stores.Operations, cfg.RunOutputRetention, metrics, componentLogger("output-retention")); err != nil {
 			cancel()
 			return nil, errors.Join(err, wrapCloseError("close datastore after retention failure", stores.Close()))
 		}
 	}
 	if cfg.FactsHistoryRetention > 0 {
-		history, ok := stores.Operations.(resource.HostFactsHistoryRepository)
-		if !ok {
-			cancel()
-			return nil, errors.Join(errors.New("operation store does not support fact history"), wrapCloseError("close datastore after fact history failure", stores.Close()))
-		}
-		if runtime.factsHistorySweeper, err = factshistory.New(history, cfg.FactsHistoryRetention, metrics, componentLogger("facts-history")); err != nil {
+		if runtime.factsHistorySweeper, err = factshistory.New(stores.Operations, cfg.FactsHistoryRetention, metrics, componentLogger("facts-history")); err != nil {
 			cancel()
 			return nil, errors.Join(err, wrapCloseError("close datastore after fact history failure", stores.Close()))
 		}
@@ -344,11 +324,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 
 // newFactsRefresher builds the fact refresh controller.
 func newFactsRefresher(stores *store.Stores, interval time.Duration, agents, ssh bool, registerer prometheus.Registerer) (*controlmanager.FactsRefresher, error) {
-	due, ok := stores.Operations.(resource.FactsRefreshRepository)
-	if !ok {
-		return nil, errors.New("operation store does not support fact refresh")
-	}
-	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: due, Hosts: stores.ResourceHosts,
+	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: stores.Operations, Hosts: stores.ResourceHosts,
 		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Agents: agents, SSH: ssh, Registerer: registerer, Logger: componentLogger("facts-refresh")}, interval)
 }
 
@@ -362,11 +338,7 @@ func (d packagesDue) ListHostsDueForFacts(ctx context.Context, cutoff time.Time,
 }
 
 func newPackagesRefresher(stores *store.Stores, interval time.Duration, registerer prometheus.Registerer) (*controlmanager.FactsRefresher, error) {
-	packages, ok := stores.Operations.(resource.HostPackagesRepository)
-	if !ok {
-		return nil, errors.New("operation store does not support package inventories")
-	}
-	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: packagesDue{packages}, Hosts: stores.ResourceHosts,
+	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: packagesDue{stores.Operations}, Hosts: stores.ResourceHosts,
 		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Agents: true, Packages: true,
 		Registerer: registerer, Logger: componentLogger("packages-refresh")}, interval)
 }
@@ -374,7 +346,10 @@ func newPackagesRefresher(stores *store.Stores, interval time.Duration, register
 type runtimeProfileBindings struct {
 	profiles   resource.AccessProfileRepository
 	hosts      resource.HostRepository
-	operations resource.OperationRepository
+	operations interface {
+		resource.OperationRepository
+		resource.OperationTargetReader
+	}
 }
 
 // runtimeItemBindings adds what authorizes a configuration secret.
@@ -418,13 +393,9 @@ func (b runtimeProfileBindings) GetOperation(ctx context.Context, workspace int,
 }
 
 // GetOperationTarget lets the authorizer read one target row
-// (resource.OperationTargetReader); every store engine implements it.
+// (resource.OperationTargetReader).
 func (b runtimeProfileBindings) GetOperationTarget(ctx context.Context, workspace int, operationID, hostID resource.ID) (resource.OperationState, resource.OperationTargetSpec, error) {
-	reader, ok := b.operations.(resource.OperationTargetReader)
-	if !ok {
-		return "", resource.OperationTargetSpec{}, resource.ErrOperationNotFound
-	}
-	return reader.GetOperationTarget(ctx, workspace, operationID, hostID)
+	return b.operations.GetOperationTarget(ctx, workspace, operationID, hostID)
 }
 
 // Close releases shared infrastructure. Stop servers and workers before calling it.
@@ -469,12 +440,8 @@ func (r *Runtime) newHostReconciler() (*hostaccess.HostReconciler, error) {
 		return nil, fmt.Errorf("construct managed Host SSH connector: %w", err)
 	}
 	reconcilerOptions := []hostaccess.Option{hostaccess.WithDefaultHostKeyPolicy(resource.HostKeyPolicy(r.hostKeyPolicy))}
-	if records, ok := any(r.stores.ResourceHosts).(resource.HostExecutorRepository); ok {
-		reconcilerOptions = append(reconcilerOptions, hostaccess.WithExecutorRecords(records))
-	}
-	if records, ok := any(r.stores.ResourceHosts).(resource.HostRootExecutorRepository); ok {
-		reconcilerOptions = append(reconcilerOptions, hostaccess.WithRootExecutorRecords(records))
-	}
+	reconcilerOptions = append(reconcilerOptions, hostaccess.WithExecutorRecords(r.stores.ResourceHosts),
+		hostaccess.WithRootExecutorRecords(r.stores.ResourceHosts))
 	if r.agentGateway != nil {
 		reconcilerOptions = append(reconcilerOptions, hostaccess.WithAgentBindings(r.stores.Agents))
 	}
@@ -488,6 +455,8 @@ func (r *Runtime) newHostReconciler() (*hostaccess.HostReconciler, error) {
 // NewControlManager creates the background event processor over this runtime's
 // host store and event connection. On SQLite, which has no leases, it first
 // takes the database's control-manager lock and fails if another holds it.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if r == nil || r.stores == nil || r.stores.ResourceHosts == nil || r.stores.Outbox == nil {
 		return nil, errors.New("runtime is not initialized")
@@ -598,45 +567,53 @@ func (r *Runtime) dispatchSlots() *slots.Metrics {
 	return r.slotMetrics
 }
 
+// managedResourceDeps is what every role's ManagedResourceService shares, so
+// the API and the controllers apply the same policies.
+func (r *Runtime) managedResourceDeps() service.ManagedResourceDeps {
+	return service.ManagedResourceDeps{
+		Hosts: r.stores.ResourceHosts, Profiles: r.stores.ResourceProfiles, Operations: r.stores.Operations,
+		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}),
+		Secrets:         r.secrets,
+		Environments:    r.stores.Environments,
+		TargetPolicy:    r.targetPolicyProvider(netpolicy.Default()),
+		RunApproval:     r.runApproval,
+		// Schedules, rollouts, workflow runs and enforce applies act for an actor
+		// rebuilt from storage.
+		Identities:    r.stores.Access,
+		AgentBindings: r.stores.Agents,
+	}
+}
+
+// newManagedResourceService is the only place this package builds the service.
+// A role adds what only it has through role.
+func (r *Runtime) newManagedResourceService(role ...func(*service.ManagedResourceDeps)) (*service.ManagedResourceService, error) {
+	deps := r.managedResourceDeps()
+	for _, add := range role {
+		add(&deps)
+	}
+	return service.NewManagedResourceService(deps)
+}
+
 // newScheduler fires schedules through the same service, with the same
 // policies, as a submission to the API (ADR-073).
 func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
-	schedules, ok := r.stores.Operations.(interface {
-		resource.ScheduleRepository
-		resource.ScheduleFiringRepository
-	})
-	if !ok {
-		return nil, errors.New("operation store does not support schedules")
-	}
-	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}))
+	managed, err := r.newManagedResourceService()
 	if err != nil {
 		return nil, err
 	}
-	managed.UseEnvironments(r.stores.Environments)
-	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managed.SetRunApprovalPolicy(r.runApproval)
-	managed.UseScheduleIdentities(r.stores.Access)
 	slog.Info("scheduled runs use this approval policy", "min_targets", r.runApproval.MinTargets,
 		"programs", r.runApproval.Programs, "ttl", r.runApproval.TTL)
-	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Schedules: schedules, Firer: managed,
+	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Schedules: r.stores.Operations, Firer: managed,
 		Registerer: r.metrics, Logger: componentLogger("scheduler")})
 }
 
 // newRolloutController releases rollout batches through the same service, with
 // the same policies, as an apply requested through the API (ADR-085).
 func (r *Runtime) newRolloutController() (*controlmanager.RolloutController, error) {
-	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
+	managed, err := r.newManagedResourceService()
 	if err != nil {
 		return nil, err
 	}
-	managed.UseEnvironments(r.stores.Environments)
-	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managed.SetRunApprovalPolicy(r.runApproval)
-	managed.UseAgentBindings(r.stores.Agents)
-	// A batch runs as whoever started or last resumed the rollout, rebuilt from storage.
-	managed.UseScheduleIdentities(r.stores.Access)
 	rollouts, err := managed.RolloutSource()
 	if err != nil {
 		return nil, err
@@ -648,17 +625,10 @@ func (r *Runtime) newRolloutController() (*controlmanager.RolloutController, err
 // newWorkflowController starts workflow steps through the same service, with
 // the same policies, as a run submitted to the API (ADR-088).
 func (r *Runtime) newWorkflowController() (*controlmanager.WorkflowController, error) {
-	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
+	managed, err := r.newManagedResourceService()
 	if err != nil {
 		return nil, err
 	}
-	managed.UseEnvironments(r.stores.Environments)
-	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managed.SetRunApprovalPolicy(r.runApproval)
-	managed.UseAgentBindings(r.stores.Agents)
-	// A step runs as whoever created or last resumed the run, rebuilt from storage.
-	managed.UseScheduleIdentities(r.stores.Access)
 	runs, err := managed.WorkflowRunSource()
 	if err != nil {
 		return nil, err
@@ -670,17 +640,16 @@ func (r *Runtime) newWorkflowController() (*controlmanager.WorkflowController, e
 // newDriftChecker plans assignments through the same service, with the same
 // policies, as a plan requested through the API (vision F1).
 func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
-	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
+	// Catalogs of agent-local convergence are signed with the controller's
+	// signing key, as agent commands are.
+	signer, err := r.taskSigner(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("catalog signing key: %w", err)
+	}
+	managed, err := r.newManagedResourceService(func(deps *service.ManagedResourceDeps) { deps.CatalogSigner = signer })
 	if err != nil {
 		return nil, err
 	}
-	managed.UseEnvironments(r.stores.Environments)
-	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managed.SetRunApprovalPolicy(r.runApproval)
-	managed.UseAgentBindings(r.stores.Agents)
-	// An enforce apply runs as the assignment's last editor, rebuilt from storage.
-	managed.UseScheduleIdentities(r.stores.Access)
 	due, err := managed.DriftCheckSource()
 	if err != nil {
 		return nil, err
@@ -689,13 +658,6 @@ func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Catalogs of agent-local convergence are signed with the controller's
-	// signing key, as agent commands are.
-	signer, err := r.taskSigner(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("catalog signing key: %w", err)
-	}
-	managed.UseCatalogSigner(signer)
 	if _, err := managed.CatalogSource(); err != nil {
 		return nil, err
 	}
@@ -729,14 +691,6 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 		return nil, fmt.Errorf("construct Operation SSH connector: %w", err)
 	}
 	connector.SetKeepalive(keepalive)
-	operationStore, ok := r.stores.Operations.(interface {
-		resource.OperationStore
-		resource.DispatchRepository
-		resource.OperationApprovalRepository
-	})
-	if !ok {
-		return nil, errors.New("operation repository does not support dispatch")
-	}
 	operationLeases := r.stores.ResourceLeases
 	if r.stores.Engine() == store.EngineSQLite {
 		operationLeases = nil
@@ -749,15 +703,11 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 		if err != nil {
 			return nil, fmt.Errorf("load executor builds: %w", err)
 		}
-		records, ok := any(r.stores.ResourceHosts).(resource.HostExecutorRepository)
-		if !ok {
-			return nil, errors.New("host repository does not store executor records")
-		}
 		signer, err := r.taskSigner(context.Background())
 		if err != nil {
 			return nil, fmt.Errorf("SSH task signing key: %w", err)
 		}
-		built, err := executor.NewInstaller(release, connector, records, signer)
+		built, err := executor.NewInstaller(release, connector, r.stores.ResourceHosts, signer)
 		if err != nil {
 			return nil, err
 		}
@@ -769,13 +719,11 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 		Profiles: r.stores.ResourceProfiles, Connector: connector,
 		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}), Logger: componentLogger("dispatcher"), Leases: operationLeases,
 		Registerer: r.metrics, Slots: r.dispatchSlots(), ItemSecrets: r.itemSecrets, AgentSecrets: r.agentSecrets,
+		HostRechecker: r.stores.ResourceHosts,
 		Wake: func(key resource.OperationKey) {
 			engine.Wake(controlmanager.ResourceKey{Kind: controlmanager.OperationResourceKind, WorkspaceID: key.WorkspaceID, ID: string(key.ID)})
 		},
 		Settle: func(ctx context.Context, key resource.OperationKey) { controller.Settle(ctx, key) }}
-	if rechecker, ok := any(r.stores.ResourceHosts).(dispatch.HostRechecker); ok {
-		deps.HostRechecker = rechecker
-	}
 	if r.agentGateway != nil {
 		// Capability Operations go through the gateway (ADR-057); it hands
 		// every agent result to the worker before acknowledging it.
@@ -786,7 +734,7 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 		return nil, err
 	}
 	controller, err = controlmanager.NewOperationController(controlmanager.OperationControllerDependencies{
-		Operations: operationStore, Dispatcher: worker, ExecutionPolicy: deps.ExecutionPolicy, Logger: componentLogger("operation-controller"),
+		Operations: r.stores.Operations, Dispatcher: worker, ExecutionPolicy: deps.ExecutionPolicy, Logger: componentLogger("operation-controller"),
 		LeaseTTL: deps.LeaseTTL})
 	if err != nil {
 		return nil, fmt.Errorf("construct Operation controller: %w", err)
@@ -840,23 +788,16 @@ func (r *Runtime) NewAPIServer(
 		return nil, err
 	}
 
-	managedResources, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
-	if err != nil {
-		return nil, fmt.Errorf("construct managed resource application service: %w", err)
-	}
-	managedResources.UseEnvironments(r.stores.Environments)
-	managedResources.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managedResources.SetRunApprovalPolicy(cfg.RunApproval)
 	hostChecker, err := r.newHostReconciler()
 	if err != nil {
 		return nil, err
 	}
-	managedResources.UseHostChecker(hostChecker)
-	// A workflow run acts for a stored actor, so the API accepts one only with these.
-	managedResources.UseScheduleIdentities(r.stores.Access)
-	managedResources.UseAgentBindings(r.stores.Agents)
-	managedResources.UseAuditTrail(r.stores.Audit)
+	managedResources, err := r.newManagedResourceService(func(deps *service.ManagedResourceDeps) {
+		deps.HostChecker, deps.AuditTrail = hostChecker, r.stores.Audit
+	})
+	if err != nil {
+		return nil, fmt.Errorf("construct managed resource application service: %w", err)
+	}
 	invitations, err := newInvitationService(r.stores, cfg)
 	if err != nil {
 		return nil, err
@@ -865,7 +806,7 @@ func (r *Runtime) NewAPIServer(
 		Invitations: invitations,
 		Users:       r.stores.Users, Environments: r.stores.Environments, Access: r.stores.Access,
 		Sessions: r.stores.Sessions, SessionKeys: sessionKeys, SessionTTL: sessionTTL,
-		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, componentLogger("denial-audit")), TokenAudit: middleware.NewTokenAuditor(r.stores.TokenRejections, r.metrics, componentLogger("token-audit")), AnchorGuard: r.anchorGuard, Configuration: r.configuration, Secrets: r.secrets, OperationData: operationData(r.stores), ManagedResources: managedResources,
+		Audit: r.stores.Audit, DenialAudit: middleware.NewDenialAuditor(r.stores.AuthzDenials, r.metrics, componentLogger("denial-audit")), TokenAudit: middleware.NewTokenAuditor(r.stores.TokenRejections, r.metrics, componentLogger("token-audit")), AnchorGuard: r.anchorGuard, Configuration: r.configuration, Secrets: r.secrets, OperationData: r.stores.Operations, ManagedResources: managedResources,
 		Agents:    r.stores.Agents,
 		AgentKeys: agentKeyAPI(r.agentKeys),
 		SignupEnabled: func() bool {
@@ -879,7 +820,7 @@ func (r *Runtime) NewAPIServer(
 	if r.agentGateway != nil {
 		repositories.AgentGateway = r.agentGateway // only when present: a nil pointer in the interface is not nil
 	}
-	server, err := httpserver.NewServer(cfg, authService, repositories, r.stores, additionalReadiness...)
+	server, err := httpserver.NewServer(cfg, authService, repositories, r.stores, additionalReadiness...) //nolint:contextcheck // request deadlines derive from each request context
 	if err != nil {
 		return nil, err
 	}
@@ -1039,18 +980,10 @@ func (r *Runtime) ensureOwner(parent context.Context, cfg bootconfig.Config) err
 // AgentGateway returns the configured gateway, or nil.
 func (r *Runtime) AgentGateway() *agentgateway.Gateway { return r.agentGateway }
 
-// operationData returns the Operation data store for the rewrap endpoint.
-func operationData(stores *store.Stores) secretapi.OperationDataRewrapper {
-	if r, ok := stores.Operations.(secretapi.OperationDataRewrapper); ok {
-		return r
-	}
-	return nil
-}
-
 // taskSigner returns the controller's signing key, which signs SSH tasks as it
 // signs agent commands (ADR-075 §3). Without an agent gateway in this process
 // the key is loaded, or created on first use, here.
-func (r *Runtime) taskSigner(ctx context.Context) (crypto.Signer, error) {
+func (r *Runtime) taskSigner(ctx context.Context) (crypto.Signer, error) { //nolint:contextcheck // the key load is not tied to one caller
 	if r.agentGateway != nil {
 		return r.agentKeys.Signer(), nil
 	}

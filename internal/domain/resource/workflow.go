@@ -273,7 +273,7 @@ func exactFields(value any, t reflect.Type) bool {
 	if t == reflect.TypeFor[json.RawMessage]() {
 		return true
 	}
-	switch t.Kind() {
+	switch t.Kind() { //nolint:exhaustive // other kinds have no fields to check
 	case reflect.Pointer:
 		return exactFields(value, t.Elem())
 	case reflect.Slice:
@@ -351,6 +351,7 @@ const maxWorkflowDepth = 10
 
 var stepIDPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9_-]{0,62}[a-z0-9])?$`)
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (d WorkflowDocument) validate() error {
 	if d.APIVersion != WorkflowAPIVersion {
 		return invalidWorkflow("apiVersion must be %q", WorkflowAPIVersion)

@@ -52,7 +52,7 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 	if err != nil {
 		return nil, fmt.Errorf("list Operations: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query list operations")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query list operations") }()
 	summaries := make([]resource.OperationSummary, 0)
 	index := map[resource.ID]int{}
 	for rows.Next() {
@@ -101,7 +101,7 @@ func (s *Store) countTargets(ctx context.Context, summaries []resource.Operation
 	if err != nil {
 		return fmt.Errorf("count Operation targets: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query count operation targets")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query count operation targets") }()
 	for rows.Next() {
 		var id, state string
 		var count int

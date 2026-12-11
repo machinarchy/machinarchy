@@ -29,7 +29,7 @@ func TestConfigTaskOutcome(t *testing.T) {
 	for _, c := range []struct {
 		name, task, output string
 		state              TargetState
-		class              string
+		class              ErrorClass
 	}{
 		{"changed", agentv1.TaskConfigApply, output("changed", ""), TargetSucceeded, ""},
 		{"unchanged", agentv1.TaskConfigApply, output("unchanged", ""), TargetSucceeded, ""},
@@ -92,7 +92,7 @@ func TestConfigTaskOutcomeSkipped(t *testing.T) {
 		apply bool
 		out   string
 		state TargetState
-		class string
+		class ErrorClass
 	}{
 		{"skip after a failure keeps the cause", true, both(failedPkg, skip(`,"blockedBy":["pkg"]`)), TargetFailed, ErrorClassItemsFailed},
 		{"an unknown cause is still a failure", true, both(pkg("unknown", ""), skip(`,"blockedBy":["pkg"]`)), TargetFailed, ErrorClassItemsFailed},

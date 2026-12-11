@@ -22,7 +22,7 @@ func (s *Store) AuditHeads(ctx context.Context) ([]auditanchor.Head, error) {
 	for rows.Next() {
 		var h auditanchor.Head
 		if err := rows.Scan(&h.WorkspaceID, &h.EventID, &h.Events); err != nil {
-			_ = rows.Close()
+			_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
 			return nil, fmt.Errorf("scan audit head: %w", err)
 		}
 		heads = append(heads, h)

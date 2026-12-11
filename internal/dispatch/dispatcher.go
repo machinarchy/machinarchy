@@ -25,7 +25,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch/ssh"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
 
 // The adapter types callers configure a Dispatcher with.
@@ -38,10 +37,10 @@ type (
 
 type Dependencies struct {
 	// Operations must also implement resource.DispatchRepository.
-	Operations      resource.OperationStore
+	Operations      resource.DispatchStore
 	Hosts           resource.HostRepository
 	Profiles        ssh.ProfileReader
-	Connector       hostaccess.HostConnector
+	Connector       ssh.HostConnector
 	ExecutionPolicy func() domain.ExecutionPolicy
 	// Leases coordinates detached pollers between replicas; nil for one.
 	Leases resource.LeaseStore
@@ -76,8 +75,6 @@ type Dependencies struct {
 	// so Ready follows at once instead of at the next periodic scan.
 	HostRechecker HostRechecker
 	// Poll tunes the detached-target poller (zero values take defaults).
-	// Detached runs need Operations to implement
-	// resource.DetachedTargetRepository.
 	Poll PollConfig
 	// Executor runs SSH tasks (ADR-075); without one they fail.
 	Executor ssh.Executor
@@ -126,10 +123,6 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 	if err := errors.Join(slots.Check(slots.Run, runSlots), slots.Check(slots.Plan, deps.PlanSlots)); err != nil {
 		return nil, fmt.Errorf("operation dispatcher: %w", err)
 	}
-	progress, ok := deps.Operations.(resource.DispatchRepository)
-	if !ok {
-		return nil, errors.New("operation dispatcher requires dispatch persistence")
-	}
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
 	}
@@ -149,7 +142,7 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 	}}
 	base, stop := context.WithCancel(context.Background())
 	d.stopBase = stop
-	d.sink = &core.Sink{Operations: deps.Operations, Progress: progress, Owner: string(id), LeaseTTL: deps.LeaseTTL,
+	d.sink = &core.Sink{Operations: deps.Operations, Progress: deps.Operations, Owner: string(id), LeaseTTL: deps.LeaseTTL,
 		Logger: deps.Logger, Metrics: core.NewMetrics(deps.Registerer), Wake: deps.Wake, Context: base}
 	d.ssh, err = ssh.New(ssh.Dependencies{Sink: d.sink, Hosts: deps.Hosts, Profiles: deps.Profiles, Connector: deps.Connector,
 		ExecutionPolicy: deps.ExecutionPolicy, Leases: deps.Leases, HostRechecker: deps.HostRechecker, Poll: deps.Poll, Executor: deps.Executor, ItemSecrets: deps.ItemSecrets})
@@ -273,7 +266,7 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 	// Nothing here is cut off by a stop: the target is already committed.
 	ctx := context.WithoutCancel(d.sink.Base())
 	op, target, hostID := dispatch.Operation, dispatch.Target, dispatch.Target.HostID
-	fail := func(class string) {
+	fail := func(class resource.ErrorClass) {
 		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 	}
 	current, err := d.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
@@ -282,17 +275,17 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 		return // never sent: it ends as dispatch_lost
 	}
 	if current == resource.OperationCancelRequested {
-		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 		return
 	}
 	host, err := d.deps.Hosts.GetHost(ctx, key.WorkspaceID, hostID)
 	if err != nil || host.Metadata.Generation != target.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
-		fail("host_snapshot_stale")
+		fail(resource.ErrorClassHostSnapshotStale)
 		return
 	}
 	revision, err := d.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, target.AccessProfileID, target.AccessProfileRevision)
 	if err != nil || !revision.Spec.Enabled {
-		fail("access_profile_unavailable")
+		fail(resource.ErrorClassAccessProfileUnavailable)
 		return
 	}
 	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == resource.TaskExecutorPrepare {
@@ -308,15 +301,15 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 		return
 	}
 	if revision.Spec.Connector != resource.ConnectorAgent {
-		fail("not_an_agent_host")
+		fail(resource.ErrorClassNotAnAgentHost)
 		return
 	}
 	// Enqueue takes every agent target it can serve.
 	if !d.agent.Ready() {
-		fail("agent_gateway_unavailable")
+		fail(resource.ErrorClassAgentGatewayUnavailable)
 		return
 	}
-	fail("host_snapshot_stale") // the Host changed since Enqueue looked
+	fail(resource.ErrorClassHostSnapshotStale) // the Host changed since Enqueue looked
 }
 
 // Enqueue implements resource.Dispatcher for agent targets. A target it
@@ -350,7 +343,7 @@ func (d *Dispatcher) Enqueue(ctx context.Context, op *resource.Operation, target
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			d.sink.Panic("Operation target panicked", recovered, "operation_id", key.ID, "host_id", target.HostID)
-			d.sink.Complete(context.WithoutCancel(ctx), key, target.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "worker_panic"})
+			d.sink.Complete(context.WithoutCancel(ctx), key, target.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerPanic})
 			queued, err = true, nil
 		}
 	}()
@@ -429,7 +422,7 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	d.stopBase()
 	d.running.Wait()
 	wg.Wait()
-	d.settle()
+	d.settle() //nolint:contextcheck // settles after ctx is cancelled
 	return nil
 }
 
@@ -461,5 +454,5 @@ func (d *Dispatcher) isolateTargetPanic(ctx context.Context, key resource.Operat
 		return
 	}
 	d.sink.Panic("Operation target panicked", recovered, "operation_id", key.ID, "host_id", hostID)
-	d.sink.Complete(context.WithoutCancel(ctx), key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "worker_panic"})
+	d.sink.Complete(context.WithoutCancel(ctx), key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerPanic})
 }

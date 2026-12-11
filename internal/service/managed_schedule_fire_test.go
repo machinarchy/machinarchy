@@ -18,7 +18,7 @@ type firingFixture struct {
 func newFiringFixture(t *testing.T, hosts int) *firingFixture {
 	t.Helper()
 	f := newManagedFixture(t)
-	f.service.UseScheduleIdentities(f.stores.Access)
+	f.service.identities = f.stores.Access
 	return &firingFixture{managedFixture: f, hosts: approvalHosts(t, f, hosts)}
 }
 
@@ -258,7 +258,7 @@ func TestFireScheduleRefusals(t *testing.T) {
 func TestFireScheduleHeldForApproval(t *testing.T) {
 	ctx := context.Background()
 	f := newFiringFixture(t, 2)
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 	schedule := f.create(t, f.owner, "nightly", scheduleSpec([]string{"uptime"}, f.hosts...))
 	firing := f.fire(t, schedule.ID, 0)
 	operation, err := f.service.GetOperation(ctx, f.owner, firing.OperationID)
@@ -295,7 +295,7 @@ func TestFireScheduleRetriesAndYields(t *testing.T) {
 	ctx := context.Background()
 	f := newFiringFixture(t, 1)
 	identities := &failingIdentities{ScheduleIdentities: f.stores.Access, err: errors.New("storage is down")}
-	f.service.UseScheduleIdentities(identities)
+	f.service.identities = identities
 	schedule := f.create(t, f.operator, "nightly", scheduleSpec([]string{"uptime"}, f.hosts...))
 	now := *schedule.Status.NextFireAt
 	if _, err := f.service.FireSchedule(ctx, f.owner.WorkspaceID, schedule.ID, now); err == nil {

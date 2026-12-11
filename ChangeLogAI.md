@@ -1,5 +1,38 @@
 # ChangeLogAI
 
+## 2026-12-11 — Enable stricter linters (Phase 60.6)
+
+- **Changed:** `.golangci.yml` also runs `contextcheck`, `noctx`, `rowserrcheck`, `sqlclosecheck`, `exhaustive`, `nilerr`, `gocritic` and `gocognit`, and its `std-error-handling` comment now matches the configuration. Database rows are closed in a deferred function literal so `sqlclosecheck` can see it, listeners are opened with `net.ListenConfig`, a few `gocritic` findings are rewritten and four store tests check `rows.Err`. No intended behaviour change.
+- **Limitations:** test files and test-support packages are excluded from some linters; intentional cases carry a `//nolint` with a reason. 72 functions over the `gocognit` limit are marked rather than split.
+- **Checks:** (`GOWORK=off`) `make fmt-check lint vet build api-docs`, `go test ./...` pass. Race detector, PostgreSQL, e2e and HA tests not run.
+
+## 2026-12-11 — Typed principal accessor in the HTTP middleware (Phase 60.5)
+
+- **Changed:** authentication stores the principal with `middleware.SetPrincipal` under an unexported key, and handlers read it with `middleware.Principal`. The `principal`, `user_id`, `username` and `user` context strings are gone; `GET /api/v1/me` takes the username from the principal. No API behaviour change.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make lint`, `go build ./...`, `go test ./internal/transport/... ./internal/bootstrap/ ./internal/` pass. Race detector, PostgreSQL, e2e and HA tests not run.
+
+## 2026-12-11 — Type the target error classes (Phase 60.4)
+
+- **Changed:** every error class the controller writes on a target is a `resource.ErrorClass` constant (`internal/domain/resource/error_class.go`), replacing the string literals in `internal/dispatch` and the Operation controller. The OpenAPI document gains a `resource.ErrorClass` enum, and a test fails when it and the constants differ. Stored and returned values are unchanged.
+- **Limitations:** the set is open: codes reported by a Host's agent or executor are stored as they come and are not all in the enum. Rollout, workflow and plan view classes remain strings.
+- **Checks:** (`GOWORK=off`) `make api-docs`, `make lint`, `go vet ./...`, `go test ./internal/... ./pkg/...` pass. Race detector, e2e, PostgreSQL and HA tests not run.
+
+## 2026-12-11 — Close layering leaks in service and dispatch (Phase 60.3)
+
+- **Changed:** `service` and `dispatch` import no store or adapter, enforced by `internal/architecture_test.go` (`service` also not `pkg/sshclient`). Agent command and operation ID constructors, host CA parsing, secret value masking, the executor prepare types and the host access, executor, agent secret and broker errors moved to `internal/domain/resource`; the adapter packages keep their names as aliases where they used them. The agents API no longer imports `internal/broker`. No behaviour, API, CLI or schema change.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make lint`, `go build ./...`, `go vet ./...`, `go test ./internal/... ./pkg/...` pass. Race detector, PostgreSQL and HA tests not run.
+
+## 2026-12-11 — Check store capabilities at compile time (Phase 60.2)
+
+- **Changed:** the service, dispatcher and bootstrap take composite store ports (`resource.HostStore`, `resource.ApplicationOperationStore`, `resource.DispatchStore`, `store.OperationBackend`, `store.ProfileBackend`) with `var _` checks, replacing their runtime type assertions. A store lacking a capability no longer compiles. The three assertions left (output masker, sudo preparer, atomic owner creation) say why they are optional. No API, CLI or schema change.
+- **Limitations:** the service's `nil` checks on those capabilities can no longer trigger and were not removed.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke` pass. PostgreSQL and HA tests not run.
+
+## 2026-12-11 — Build ManagedResourceService from one factory (Phase 60.1)
+
+- **Changed:** `NewManagedResourceService` takes a `ManagedResourceDeps` struct and refuses a missing repository or execution policy; its eight setters are gone. The API and every controller build it through one bootstrap factory, so the scheduler now has the secret reader and agent bindings the others already had. No API, CLI or schema change.
+- **Checks:** (`GOWORK=off`) `go test ./...`, `make fmt-check tidy-check vet lint build smoke` pass; `go test -race` passes for `internal/service`, `internal/bootstrap`, `internal/hostaccess` and the managed resource handlers. PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Record who reviewed a configuration revision (Phase 84.3)
 
 - **Added:** `configs create` and `configs publish` take `--git --review-url URL --reviewed-by NAME…`; the API takes `review` (ADR-094 §1, §2). It is stored on the revision, kept after the configuration is deleted, added to the audit event, and shown by `configs show`, `configs revisions` and `trace`. With `ifChanged`, a review is recorded even if the document did not change, unless the latest revision already has one.

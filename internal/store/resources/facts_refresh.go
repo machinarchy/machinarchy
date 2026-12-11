@@ -46,7 +46,7 @@ func (s *Store) ListHostsDueForFacts(ctx context.Context, cutoff time.Time, unbo
 	if err != nil {
 		return nil, fmt.Errorf("list Hosts due for facts: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list Hosts due for facts")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list Hosts due for facts") }()
 	var due []resource.FactsDueHost
 	for rows.Next() {
 		var host resource.FactsDueHost

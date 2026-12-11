@@ -28,6 +28,8 @@ type Harness struct {
 }
 
 // Run runs the contract.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func Run(t *testing.T, h Harness) {
 	t.Helper()
 	ctx := context.Background()

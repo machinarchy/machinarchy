@@ -96,11 +96,11 @@ type OperationSpec struct {
 }
 
 type TargetResult struct {
-	ExitCode   *int   `json:"exitCode,omitempty"`
-	Output     string `json:"output,omitempty"`
-	Stdout     string `json:"stdout,omitempty"`
-	Stderr     string `json:"stderr,omitempty"`
-	ErrorClass string `json:"errorClass,omitempty"`
+	ExitCode   *int       `json:"exitCode,omitempty"`
+	Output     string     `json:"output,omitempty"`
+	Stdout     string     `json:"stdout,omitempty"`
+	Stderr     string     `json:"stderr,omitempty"`
+	ErrorClass ErrorClass `json:"errorClass,omitempty"`
 	// StdoutBytes and StderrBytes are the streams' full sizes on the host;
 	// Truncated means the stored text omits part of them (detached runs keep
 	// a head and a tail of each stream).
@@ -208,6 +208,7 @@ func NewOperation(workspaceID int, actor ActorRef, spec OperationSpec, now time.
 	return op, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (o *Operation) Validate() error {
 	if o == nil || o.ID.Validate() != nil || o.WorkspaceID <= 0 || o.Revision == 0 {
 		return fmt.Errorf("%w: operation identity, workspace, and revision are required", ErrInvalidResource)
@@ -500,7 +501,7 @@ func NormalizeTargetResult(result *TargetResult) *TargetResult {
 		remaining = 0
 	}
 	copyResult.Stderr = sanitizeOutput(copyResult.Stderr, remaining)
-	copyResult.ErrorClass = sanitizeMessage(copyResult.ErrorClass, 128)
+	copyResult.ErrorClass = ErrorClass(sanitizeMessage(string(copyResult.ErrorClass), 128))
 	return &copyResult
 }
 

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -15,9 +14,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-// ErrNoReply: the session ended without a reply from the executor, so what the
-// request did is unknown.
-var ErrNoReply = errors.New("no reply from the executor")
+// ErrNoReply is the domain's resource.ErrExecutorNoReply.
+var ErrNoReply = resource.ErrExecutorNoReply
 
 // requestLifetime bounds how long a signed request can be used (ADR-075 §3).
 // The executor reads it right after it is sent.

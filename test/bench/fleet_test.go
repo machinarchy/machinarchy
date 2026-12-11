@@ -136,13 +136,12 @@ func newFleet(b *testing.B) *fleet {
 		b.Fatal(err)
 	}
 	policy := domain.ExecutionPolicy{Enabled: true, AllowAny: true}
-	app, err := service.NewManagedResourceService(stores.ResourceHosts, stores.ResourceProfiles, stores.Operations,
-		func() domain.ExecutionPolicy { return policy }, secretService)
+	app, err := service.NewManagedResourceService(service.ManagedResourceDeps{Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
+		Operations: stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return policy }, Secrets: secretService,
+		Environments: stores.Environments, HostChecker: fakeChecker{}})
 	if err != nil {
 		b.Fatal(err)
 	}
-	app.UseEnvironments(stores.Environments)
-	app.UseHostChecker(fakeChecker{})
 	secret, err := secretService.Create(ctx, owner, secrets.Input{Name: "fleet", Purpose: secrets.PurposeSSHCredential, Value: "pw"})
 	if err != nil {
 		b.Fatal(err)

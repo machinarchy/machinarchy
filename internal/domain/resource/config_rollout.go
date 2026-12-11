@@ -322,7 +322,7 @@ func (r *ConfigRollout) Batches() []ConfigRolloutBatch {
 		}
 		batch := &batches[len(batches)-1]
 		batch.Hosts++
-		switch host.State {
+		switch host.State { //nolint:exhaustive // only finished Hosts are tallied
 		case RolloutHostSucceeded:
 			batch.Succeeded++
 		case RolloutHostFailed:

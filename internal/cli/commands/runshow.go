@@ -228,6 +228,8 @@ type hostStream struct {
 // stdout and stderr on stderr, or one stream with --stream. With follow it
 // keeps asking for more while the command runs. Output is sanitised unless
 // --raw is given and stdout is not a terminal.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func showHostOutput(command *cobra.Command, f *cli.Factory, client api.Client, id string, o runOptions) error {
 	out := command.OutOrStdout()
 	if o.stream != "" && o.stream != "stdout" && o.stream != "stderr" {

@@ -19,11 +19,6 @@ type ScheduleIdentities interface {
 	ListAPITokens(ctx context.Context, userID, workspaceID int) ([]domain.APIToken, error)
 }
 
-// UseScheduleIdentities lets this service fire schedules.
-func (s *ManagedResourceService) UseScheduleIdentities(identities ScheduleIdentities) {
-	s.identities = identities
-}
-
 // schedulerSource is the audit source of everything the scheduler writes.
 const schedulerSource = "scheduler"
 
@@ -133,8 +128,7 @@ func firingRefusal(err error) string {
 // first. On an error nothing is written, so a later call tries again while the
 // starting deadline allows.
 func (s *ManagedResourceService) FireSchedule(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ScheduleFiring, error) {
-	repository, ok := s.schedules.(resource.ScheduleFiringRepository)
-	if !ok || s.identities == nil {
+	if s.schedules == nil || s.identities == nil {
 		return nil, errors.New("this service cannot fire schedules")
 	}
 	schedule, err := s.schedules.GetSchedule(ctx, workspaceID, string(id))
@@ -155,10 +149,10 @@ func (s *ManagedResourceService) FireSchedule(ctx context.Context, workspaceID i
 		Firing: resource.ScheduleFiring{ScheduledFor: due.Fire}}
 	if due.Fire.IsZero() {
 		commit.Firing = resource.ScheduleFiring{ScheduledFor: *schedule.Status.NextFireAt, Outcome: resource.FiringMissed, Reason: "starting_deadline"}
-	} else if err := s.decideFiring(ctx, repository, schedule, &commit, now); err != nil {
+	} else if err := s.decideFiring(ctx, schedule, &commit, now); err != nil {
 		return nil, err
 	}
-	err = repository.CommitFiring(domain.WithAuditActor(ctx, domain.AuditActor{Source: schedulerSource}), schedule, commit)
+	err = s.schedules.CommitFiring(domain.WithAuditActor(ctx, domain.AuditActor{Source: schedulerSource}), schedule, commit)
 	if errors.Is(err, resource.ErrConflict) {
 		return nil, nil
 	}
@@ -169,7 +163,7 @@ func (s *ManagedResourceService) FireSchedule(ctx context.Context, workspaceID i
 }
 
 // decideFiring fills in the outcome of the due time commit.Firing names.
-func (s *ManagedResourceService) decideFiring(ctx context.Context, repository resource.ScheduleFiringRepository,
+func (s *ManagedResourceService) decideFiring(ctx context.Context,
 	schedule *resource.Schedule, commit *resource.FiringCommit, now time.Time) error {
 	principal, reason, err := s.schedulePrincipal(ctx, schedule, now)
 	if err != nil {
@@ -179,7 +173,7 @@ func (s *ManagedResourceService) decideFiring(ctx context.Context, repository re
 		commit.Firing.Outcome, commit.Firing.Reason, commit.Next = resource.FiringSuspended, reason, nil
 		return nil
 	}
-	unfinished, err := repository.ScheduleHasUnfinishedOperation(ctx, schedule.WorkspaceID, schedule.ID)
+	unfinished, err := s.schedules.ScheduleHasUnfinishedOperation(ctx, schedule.WorkspaceID, schedule.ID)
 	if err != nil {
 		return err
 	}

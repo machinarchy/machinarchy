@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
+
 	"github.com/labstack/echo/v4"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -69,7 +71,7 @@ func serve(h *Handler, method, path, body string, username string) *httptest.Res
 	e.GET("/api/v1/me", h.GetMe, func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if username != "" {
-				c.Set("username", username)
+				middleware.SetPrincipal(c, domain.Principal{UserID: 1, WorkspaceID: 1, Username: username})
 			}
 			return next(c)
 		}
@@ -265,9 +267,8 @@ func serveMe(h *Handler, principal *domain.Principal) *httptest.ResponseRecorder
 	e := echo.New()
 	e.GET("/api/v1/me", h.GetMe, func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			c.Set("username", "alice")
 			if principal != nil {
-				c.Set("principal", *principal)
+				middleware.SetPrincipal(c, *principal)
 			}
 			return next(c)
 		}
@@ -288,12 +289,12 @@ func TestGetMeReportsRoleAndTokenDetails(t *testing.T) {
 		{ID: 7, Name: "ci-deploy", Role: domain.RoleOperator, TokenHash: "deadbeef-hash", ExpiresAt: &expires},
 	}})
 
-	session := serveMe(handler, &domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner, SessionID: "s1"})
+	session := serveMe(handler, &domain.Principal{UserID: 1, WorkspaceID: 1, Username: "alice", Role: domain.RoleOwner, SessionID: "s1"})
 	if session.Code != http.StatusOK || !strings.Contains(session.Body.String(), `"role":"owner"`) || !strings.Contains(session.Body.String(), `"authMethod":"session"`) ||
 		strings.Contains(session.Body.String(), "tokenName") || strings.Contains(session.Body.String(), "expiresAt") {
 		t.Fatalf("session me = %d %s", session.Code, session.Body)
 	}
-	token := serveMe(handler, &domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOperator, APITokenID: 7})
+	token := serveMe(handler, &domain.Principal{UserID: 1, WorkspaceID: 1, Username: "alice", Role: domain.RoleOperator, APITokenID: 7})
 	for _, want := range []string{`"role":"operator"`, `"authMethod":"api_token"`, `"tokenId":7`, `"tokenName":"ci-deploy"`, `"expiresAt":"2031-05-06T07:08:00Z"`} {
 		if !strings.Contains(token.Body.String(), want) {
 			t.Fatalf("token me lacks %s: %s", want, token.Body)
@@ -303,7 +304,7 @@ func TestGetMeReportsRoleAndTokenDetails(t *testing.T) {
 		t.Fatalf("token me leaks: %s", token.Body)
 	}
 	// Without a lookup the token is still identified, without name or expiry.
-	bare := serveMe(NewHandler(auth, true, false, time.Hour), &domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOperator, APITokenID: 7})
+	bare := serveMe(NewHandler(auth, true, false, time.Hour), &domain.Principal{UserID: 1, WorkspaceID: 1, Username: "alice", Role: domain.RoleOperator, APITokenID: 7})
 	if !strings.Contains(bare.Body.String(), `"authMethod":"api_token"`) || strings.Contains(bare.Body.String(), "tokenName") {
 		t.Fatalf("bare token me = %s", bare.Body)
 	}

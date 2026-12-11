@@ -23,8 +23,8 @@ func testHostGroupTargets(t *testing.T, f *fixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := service.NewManagedResourceService(f.stores.ResourceHosts, f.stores.ResourceProfiles, f.stores.Operations,
-		func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} }, secretService)
+	app, err := service.NewManagedResourceService(service.ManagedResourceDeps{Hosts: f.stores.ResourceHosts, Profiles: f.stores.ResourceProfiles,
+		Operations: f.stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} }, Secrets: secretService})
 	if err != nil {
 		t.Fatal(err)
 	}

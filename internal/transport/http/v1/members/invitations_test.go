@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
+
 	"github.com/labstack/echo/v4"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -72,7 +74,7 @@ func invRouter(svc domain.InvitationService, principal domain.Principal) *echo.E
 	e := echo.New()
 	inject := func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			c.Set("principal", principal)
+			middleware.SetPrincipal(c, principal)
 			return next(c)
 		}
 	}

@@ -11,8 +11,6 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // Executor runs tasks on SSH Hosts through the uploaded executor (ADR-075);
@@ -35,6 +33,8 @@ type outputMasker interface {
 
 // masker returns the masker for output read from host. Wipe it after use.
 func (a *Adapter) masker(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, operationID resource.ID) (*resource.OutputMasker, error) {
+	// Optional: a connector without it holds no credential to mask, so only the
+	// built-in patterns apply.
 	if connector, ok := a.deps.Connector.(outputMasker); ok {
 		return connector.OutputMasker(ctx, host, revision, string(operationID))
 	}
@@ -68,23 +68,25 @@ func (a *Adapter) ensureExecutor(ctx context.Context, key resource.OperationKey,
 
 // executorErrorClass names a failure of the executor itself, "" when err is
 // something else (usually the connection).
-func executorErrorClass(err error) string {
+func executorErrorClass(err error) resource.ErrorClass {
 	switch {
 	case errors.Is(err, errNoExecutor):
-		return "executor_unavailable"
-	case errors.Is(err, executor.ErrChecksumMismatch):
-		return "executor_checksum_mismatch"
-	case errors.Is(err, executor.ErrUnsupported):
-		return "executor_unsupported"
-	case errors.Is(err, executor.ErrInstall):
-		return "executor_install_failed"
+		return resource.ErrorClassExecutorUnavailable
+	case errors.Is(err, resource.ErrExecutorChecksumMismatch):
+		return resource.ErrorClassExecutorChecksumMismatch
+	case errors.Is(err, resource.ErrExecutorUnsupported):
+		return resource.ErrorClassExecutorUnsupported
+	case errors.Is(err, resource.ErrExecutorInstall):
+		return resource.ErrorClassExecutorInstallFailed
 	}
 	return ""
 }
 
 // refusalClass is the error class of a request the executor refused: nothing
 // was started.
-func refusalClass(refusal *agentv1.ExecRefusal) string { return "executor_" + refusal.Code }
+func refusalClass(refusal *agentv1.ExecRefusal) resource.ErrorClass {
+	return resource.ErrorClass("executor_" + refusal.Code)
+}
 
 // execInput is the input of an exec.run task.
 func execInput(argv []string) (json.RawMessage, error) {
@@ -124,20 +126,20 @@ func attachedOutput(m *resource.OutputMasker, stream *agentv1.ExecStream) string
 }
 
 // connectionErrorClass names a failure to reach the Host.
-func connectionErrorClass(err error) string {
+func connectionErrorClass(err error) resource.ErrorClass {
 	switch {
-	case errors.Is(err, hostaccess.ErrHostKey):
-		return "host_key_rejected"
-	case errors.Is(err, hostaccess.ErrAuth):
-		return "authentication_failed"
-	case errors.Is(err, hostaccess.ErrRefused):
-		return "connection_refused"
-	case errors.Is(err, hostaccess.ErrUnavailable):
-		return "access_profile_unavailable"
-	case errors.Is(err, hostaccess.ErrCapacity):
-		return "connector_at_capacity"
+	case errors.Is(err, resource.ErrSSHHostKey):
+		return resource.ErrorClassHostKeyRejected
+	case errors.Is(err, resource.ErrSSHAuth):
+		return resource.ErrorClassAuthenticationFailed
+	case errors.Is(err, resource.ErrSSHRefused):
+		return resource.ErrorClassConnectionRefused
+	case errors.Is(err, resource.ErrHostAccessUnavailable):
+		return resource.ErrorClassAccessProfileUnavailable
+	case errors.Is(err, resource.ErrHostAccessCapacity):
+		return resource.ErrorClassConnectorAtCapacity
 	case errors.Is(err, domain.ErrTargetNotAllowed):
-		return "target_not_allowed"
+		return resource.ErrorClassTargetNotAllowed
 	}
-	return "connection_failed"
+	return resource.ErrorClassConnectionFailed
 }

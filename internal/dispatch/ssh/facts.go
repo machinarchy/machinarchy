@@ -10,7 +10,6 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // system.facts is the one capability that also runs on SSH Hosts (ADR-057,
@@ -49,7 +48,7 @@ func (a *Adapter) CollectFacts(key resource.OperationKey, d resource.Dispatch, h
 			&resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped})
 	case collectCtx.Err() != nil:
 		if state, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && state == resource.OperationCancelRequested {
-			a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+			a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 		}
 	}
 }
@@ -60,13 +59,15 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 	finish := func(state resource.TargetState, result *resource.TargetResult) {
 		a.sink.Complete(context.WithoutCancel(ctx), key, hostID, state, result)
 	}
-	fail := func(class string) { finish(resource.TargetFailed, &resource.TargetResult{ErrorClass: class}) }
+	fail := func(class resource.ErrorClass) {
+		finish(resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
+	}
 	switch {
 	case a.facts == nil:
 		fail("facts_collector_unavailable")
 		return
 	case !op.Spec.Task.EmptyInput():
-		fail("invalid_input")
+		fail(resource.ErrorClassInvalidInput)
 		return
 	}
 	failed := func(err error) {
@@ -74,7 +75,7 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 			fail(class)
 			return
 		}
-		if errors.Is(err, executor.ErrNoReply) {
+		if errors.Is(err, resource.ErrExecutorNoReply) {
 			fail("executor_no_reply")
 			return
 		}
@@ -107,7 +108,7 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 	}
 	switch {
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
-		finish(resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"})
+		finish(resource.TargetTimedOut, &resource.TargetResult{ErrorClass: resource.ErrorClassTimeout})
 		return
 	case err != nil:
 		failed(err)
@@ -116,17 +117,17 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 		fail(refusalClass(reply.Refusal))
 		return
 	case reply.TimedOut:
-		finish(resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"})
+		finish(resource.TargetTimedOut, &resource.TargetResult{ErrorClass: resource.ErrorClassTimeout})
 		return
 	case reply.State != agentv1.ExecStateExited || reply.ExitCode == nil || *reply.ExitCode != 0:
-		fail("facts_collection_failed")
+		fail(resource.ErrorClassFactsCollectionFailed)
 		return
 	}
 	// The reply is the Host's: its content is never logged. A credential it
 	// echoes is masked before anything is stored.
 	output := append([]byte(nil), reply.Output...)
 	if masker.Withholds() {
-		fail("invalid_facts")
+		fail(resource.ErrorClassInvalidFacts)
 		return
 	}
 	masker.Mask(output)
@@ -135,12 +136,12 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 		err = facts.Validate(time.Now())
 	}
 	if err != nil {
-		fail("invalid_facts")
+		fail(resource.ErrorClassInvalidFacts)
 		return
 	}
 	if err := a.facts.SaveHostFacts(context.WithoutCancel(ctx), facts); err != nil {
 		a.sink.Logger.Warn("store SSH host facts failed", "operation_id", key.ID, "host_id", hostID, "error", err)
-		fail("facts_not_stored")
+		fail(resource.ErrorClassFactsNotStored)
 		return
 	}
 	finish(resource.TargetSucceeded, &resource.TargetResult{Output: string(output)})

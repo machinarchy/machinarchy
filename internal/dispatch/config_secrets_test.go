@@ -74,7 +74,7 @@ func TestConfigSecretsOverSSH(t *testing.T) {
 	for name, tc := range map[string]struct {
 		err    error
 		state  resource.TargetState
-		class  string
+		class  resource.ErrorClass
 		sends  int
 		values bool
 	}{
@@ -211,7 +211,7 @@ func TestConfigSecretsOnAgentHosts(t *testing.T) {
 		denied, unreadable bool
 		output             string
 		state              resource.TargetState
-		class              string
+		class              resource.ErrorClass
 		owner              string
 	}{
 		"masked":       {output: string(echo), state: resource.TargetFailed, class: resource.ErrorClassItemsFailed, owner: strings.Repeat("*", len(itemSecretValue))},

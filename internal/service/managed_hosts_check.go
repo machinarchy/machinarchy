@@ -26,9 +26,6 @@ type HostChecker interface {
 	ReconcileHost(context.Context, *resource.Host) (resource.HostObservation, error)
 }
 
-// UseHostChecker enables CheckHost.
-func (s *ManagedResourceService) UseHostChecker(checker HostChecker) { s.checker = checker }
-
 // HostCheck is the answer of an on-demand check. Reason is the Ready reason
 // (docs/operator/runbook.md, "Host condition reasons"); Message never holds credentials.
 type HostCheck struct {

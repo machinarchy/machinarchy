@@ -93,7 +93,7 @@ func (s *Store) GetHostPackages(ctx context.Context, workspaceID int, hostID res
 	if err != nil {
 		return nil, fmt.Errorf("get Host packages: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "get Host packages")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "get Host packages") }()
 	found := &resource.HostPackages{WorkspaceID: workspaceID, HostID: hostID}
 	for rows.Next() {
 		var collected int64
@@ -144,7 +144,7 @@ func (s *Store) ListPackageSelections(ctx context.Context, workspaceID int, host
 	if err != nil {
 		return nil, fmt.Errorf("list Host package selections: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list Host package selections")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list Host package selections") }()
 	for rows.Next() {
 		var id string
 		var truncated int
@@ -195,7 +195,7 @@ func (s *Store) ListHostsDueForPackages(ctx context.Context, cutoff time.Time, a
 	if err != nil {
 		return nil, fmt.Errorf("list Hosts due for packages: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list Hosts due for packages")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list Hosts due for packages") }()
 	var due []resource.FactsDueHost
 	for rows.Next() {
 		host := resource.FactsDueHost{AgentBound: true}

@@ -66,10 +66,7 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, secureCookie b
 			}
 
 			c.Set(cookieAuthKey, viaCookie)
-			c.Set("user_id", claims.UserID)
-			c.Set("username", claims.Username)
-			c.Set("user", claims)
-			c.Set("principal", domain.Principal{
+			SetPrincipal(c, domain.Principal{
 				UserID: claims.UserID, WorkspaceID: claims.WorkspaceID,
 				Role: role, Username: claims.Username, SessionID: claims.SessionID,
 			})
@@ -92,9 +89,7 @@ func authenticateAPIToken(c echo.Context, next echo.HandlerFunc, access domain.A
 		rejections.apiToken(c, token)
 		return unauthorized(c)
 	}
-	c.Set("user_id", principal.UserID)
-	c.Set("username", principal.Username)
-	c.Set("principal", *principal)
+	SetPrincipal(c, *principal)
 	return next(c)
 }
 
@@ -178,10 +173,19 @@ func unauthorized(c echo.Context) error {
 	return httperr.Status(c, http.StatusUnauthorized, "invalid or expired authorization token")
 }
 
+// principalKey is unexported so that SetPrincipal and Principal are the only
+// way in and out of the Echo context.
+const principalKey = "machinarchy.principal"
+
+// SetPrincipal records who the request was authenticated as.
+func SetPrincipal(c echo.Context, principal domain.Principal) {
+	c.Set(principalKey, principal)
+}
+
 // Principal retrieves the authenticated principal from the Echo context.
 // It returns the principal and true if one is available, or a zero-value
 // principal and false otherwise.
 func Principal(c echo.Context) (domain.Principal, bool) {
-	principal, ok := c.Get("principal").(domain.Principal)
+	principal, ok := c.Get(principalKey).(domain.Principal)
 	return principal, ok && principal.UserID > 0 && principal.WorkspaceID > 0
 }

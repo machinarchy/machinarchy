@@ -11,17 +11,12 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // A privileged task is marked in the signed request; the uploaded executor
 // forwards it to the Host's root executor service and never runs it itself
 // (ADR-075 §4). The service's allow list is the Host's veto, so the execution
 // policy does not apply. It is sent once and never retried.
-
-// errorClassOutcomeUnknown matches what an agent's unknown result is stored as.
-const errorClassOutcomeUnknown = "outcome_unknown"
 
 // RunPrivileged runs one committed privileged target.
 func (a *Adapter) RunPrivileged(key resource.OperationKey, d resource.Dispatch, host *resource.Host, revision *resource.AccessProfileRevision) {
@@ -49,10 +44,10 @@ func (a *Adapter) RunPrivileged(key resource.OperationKey, d resource.Dispatch, 
 		report(resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped})
 	case sent:
 		// Cancelled after the request left: it may have run.
-		report(resource.TargetInterrupted, &resource.TargetResult{ErrorClass: errorClassOutcomeUnknown})
+		report(resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassOutcomeUnknown})
 	default:
 		if current, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
-			report(resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+			report(resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 		}
 	}
 }
@@ -62,12 +57,12 @@ func (a *Adapter) RunPrivileged(key resource.OperationKey, d resource.Dispatch, 
 func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.OperationKey, d resource.Dispatch, host *resource.Host,
 	revision *resource.AccessProfileRevision) (state resource.TargetState, result *resource.TargetResult, sent bool) {
 	op, hostID := d.Operation, host.Metadata.ID
-	ended := func(state resource.TargetState, class string) (resource.TargetState, *resource.TargetResult, bool) {
+	ended := func(state resource.TargetState, class resource.ErrorClass) (resource.TargetState, *resource.TargetResult, bool) {
 		return state, &resource.TargetResult{ErrorClass: class}, sent
 	}
 	definition, err := op.Spec.Task.Definition()
 	if err != nil || (!definition.ConfigItems && !op.Spec.Task.EmptyInput()) {
-		return ended(resource.TargetFailed, "invalid_input")
+		return ended(resource.TargetFailed, resource.ErrorClassInvalidInput)
 	}
 	input := json.RawMessage(`{}`)
 	if definition.ConfigItems {
@@ -100,7 +95,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	}
 	bound := &core.TaskSecrets{Input: input}
 	if definition.ConfigItems {
-		var class string
+		var class resource.ErrorClass
 		if bound, class = a.bindSecrets(callCtx, d, host, revision); class != "" {
 			if ctx.Err() != nil {
 				return "", nil, false
@@ -109,7 +104,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 		}
 	}
 	defer bound.Wipe()
-	values := hostaccess.NewValuesMasker(bound.Values)
+	values := resource.NewValuesMasker(bound.Values)
 	defer values.Wipe()
 	sent = true
 	reply, err := a.deps.Executor.ExecSecrets(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
@@ -120,7 +115,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	}
 	switch {
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
-		return ended(resource.TargetTimedOut, "timeout")
+		return ended(resource.TargetTimedOut, resource.ErrorClassTimeout)
 	case err != nil && executorErrorClass(err) != "":
 		return ended(resource.TargetFailed, executorErrorClass(err))
 	case err != nil && refusedBeforeSending(err):
@@ -128,24 +123,24 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 		return ended(resource.TargetFailed, connectionErrorClass(err))
 	case err != nil:
 		// An error about a reply could quote it.
-		if !errors.Is(err, executor.ErrNoReply) && bound.Line == nil {
+		if !errors.Is(err, resource.ErrExecutorNoReply) && bound.Line == nil {
 			a.sink.Logger.Warn("privileged task has no reply", "operation_id", key.ID, "host_id", hostID, "error", err)
 		}
-		return ended(resource.TargetInterrupted, errorClassOutcomeUnknown)
+		return ended(resource.TargetInterrupted, resource.ErrorClassOutcomeUnknown)
 	case reply.Refusal != nil:
 		code := []byte(reply.Refusal.Code)
 		values.Mask(code)
 		a.recordRootExecutor(ctx, key, d.Target, string(code), "")
 		// The same class an agent Host reports.
-		return ended(resource.TargetFailed, string(code))
+		return ended(resource.TargetFailed, resource.ErrorClass(code))
 	case reply.TimedOut:
-		return ended(resource.TargetTimedOut, "timeout")
+		return ended(resource.TargetTimedOut, resource.ErrorClassTimeout)
 	case reply.Cancelled || reply.State != agentv1.ExecStateExited || reply.ExitCode == nil:
-		return ended(resource.TargetInterrupted, errorClassOutcomeUnknown)
+		return ended(resource.TargetInterrupted, resource.ErrorClassOutcomeUnknown)
 	case *reply.ExitCode != 0:
-		return ended(resource.TargetFailed, agentv1.CodeExecutionFailed)
+		return ended(resource.TargetFailed, resource.ErrorClassExecutionFailed)
 	case masker.Withholds():
-		return ended(resource.TargetFailed, "output_withheld")
+		return ended(resource.TargetFailed, resource.ErrorClassOutputWithheld)
 	}
 	output := append([]byte(nil), reply.Output...)
 	masker.Mask(output)
@@ -165,8 +160,8 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 // refusedBeforeSending reports a connection failure that cannot have carried
 // the request.
 func refusedBeforeSending(err error) bool {
-	return errors.Is(err, hostaccess.ErrHostKey) || errors.Is(err, hostaccess.ErrAuth) || errors.Is(err, hostaccess.ErrRefused) ||
-		errors.Is(err, hostaccess.ErrUnavailable) || errors.Is(err, hostaccess.ErrCapacity) ||
+	return errors.Is(err, resource.ErrSSHHostKey) || errors.Is(err, resource.ErrSSHAuth) || errors.Is(err, resource.ErrSSHRefused) ||
+		errors.Is(err, resource.ErrHostAccessUnavailable) || errors.Is(err, resource.ErrHostAccessCapacity) ||
 		errors.Is(err, domain.ErrTargetNotAllowed) || errors.Is(err, domain.ErrInvalidInput)
 }
 

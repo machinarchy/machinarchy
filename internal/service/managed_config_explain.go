@@ -137,12 +137,6 @@ type ExplainReason struct {
 	BlockedBy []string `json:"blockedBy,omitempty"`
 }
 
-// UseAuditTrail lets explanations list audit events, to callers who may read
-// the audit trail.
-func (s *ManagedResourceService) UseAuditTrail(trail domain.AuditStore) {
-	s.auditTrail = trail
-}
-
 // ExplainHost explains every assignment that matches a Host now, or planned or
 // applied on it. Without runs:execute the changes and messages are left out.
 func (s *ManagedResourceService) ExplainHost(ctx context.Context, principal domain.Principal, hostID resource.ID) (*Explanation, error) {
@@ -436,7 +430,7 @@ func (s *ManagedResourceService) explainApply(ctx context.Context, source *expla
 				continue
 			}
 			items = append(items, item)
-			switch item.Status {
+			switch item.Status { //nolint:exhaustive // every other status is examined below
 			case configv1.StatusUnchanged, configv1.StatusChanged:
 				continue
 			}

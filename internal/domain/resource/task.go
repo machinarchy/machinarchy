@@ -263,13 +263,14 @@ func (t TaskSpec) Normalized() (TaskSpec, error) {
 	if out.TimeoutSeconds == 0 {
 		out.TimeoutSeconds = definition.DefaultTimeoutSeconds
 	}
-	if definition.Command {
+	switch {
+	case definition.Command:
 		input, err := decodeExecInput(out.Input)
 		if err != nil {
 			return t, err
 		}
 		out.Input = ExecTask(input.Argv, input.Detach, 0).Input
-	} else if definition.Elevation {
+	case definition.Elevation:
 		input, err := decodePrepareInput(out.Input)
 		if err != nil {
 			return t, err
@@ -277,13 +278,13 @@ func (t TaskSpec) Normalized() (TaskSpec, error) {
 		if out.Input, err = json.Marshal(input); err != nil {
 			return t, fmt.Errorf("encode %s input: %w", t.Name, err)
 		}
-	} else if definition.ConfigItems {
+	case definition.ConfigItems:
 		// The encoding both transports send, so the size checked is the size
 		// sent. An input that is not JSON is left for validation to refuse.
 		if encoded, err := json.Marshal(out.Input); err == nil && len(out.Input) > 0 {
 			out.Input = encoded
 		}
-	} else if len(out.Input) == 0 {
+	case len(out.Input) == 0:
 		out.Input = json.RawMessage(`{}`)
 	}
 	return out, nil
@@ -335,7 +336,8 @@ func (t TaskSpec) validate(concurrency int, retry *RetrySpec) error {
 		return err
 	}
 	maxTimeout, detached := definition.MaxTimeoutSeconds, false
-	if definition.Command {
+	switch {
+	case definition.Command:
 		input, err := decodeExecInput(t.Input)
 		if err != nil {
 			return err
@@ -349,15 +351,15 @@ func (t TaskSpec) validate(concurrency int, retry *RetrySpec) error {
 		if detached = input.Detach; detached {
 			maxTimeout = definition.MaxDetachedTimeoutSeconds
 		}
-	} else if definition.Elevation {
+	case definition.Elevation:
 		if _, err := decodePrepareInput(t.Input); err != nil {
 			return err
 		}
-	} else if definition.ConfigItems {
+	case definition.ConfigItems:
 		if err := validateConfigInput(t.Name, t.Input); err != nil {
 			return err
 		}
-	} else if len(t.Input) > MaxTaskInputBytes || !json.Valid(t.Input) || (len(t.Input) > 0 && t.Input[0] != '{') {
+	case len(t.Input) > MaxTaskInputBytes || !json.Valid(t.Input) || (len(t.Input) > 0 && t.Input[0] != '{'):
 		return fmt.Errorf("%w: task input must be a JSON object of at most %d bytes", ErrInvalidResource, MaxTaskInputBytes)
 	}
 	if t.TimeoutSeconds < 1 || t.TimeoutSeconds > maxTimeout {

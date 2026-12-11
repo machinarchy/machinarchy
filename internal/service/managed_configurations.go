@@ -36,11 +36,6 @@ type AgentBindings interface {
 	HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error)
 }
 
-// UseAgentBindings lets acceptance cover which agent serves a Host.
-func (s *ManagedResourceService) UseAgentBindings(bindings AgentBindings) {
-	s.agentBindings = bindings
-}
-
 // authorizeConfigurations authorizes before anything is read, so a caller
 // without permission learns nothing.
 func (s *ManagedResourceService) authorizeConfigurations(principal domain.Principal, permissions ...domain.Permission) error {

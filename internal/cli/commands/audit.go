@@ -227,6 +227,7 @@ type auditSummary struct {
 	Truncated   bool  `json:"truncated"`
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func newAuditExportCommand(f *cli.Factory) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "export",

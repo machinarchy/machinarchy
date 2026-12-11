@@ -195,7 +195,7 @@ func (s *Store) ListAgents(ctx context.Context) ([]resource.Agent, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list agents: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list agents")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list agents") }()
 	return collect(rows, scanAgent)
 }
 
@@ -234,7 +234,7 @@ func (s *Store) RevokeAgent(ctx context.Context, id string, now time.Time) error
 	for rows.Next() {
 		var host string
 		if err := rows.Scan(&host); err != nil {
-			_ = rows.Close()
+			_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
 			return fmt.Errorf("read the revoked agent's hosts: %w", err)
 		}
 		hosts = append(hosts, host)
@@ -446,7 +446,7 @@ func (s *Store) ListEnrollmentTokens(ctx context.Context) ([]resource.Enrollment
 	if err != nil {
 		return nil, fmt.Errorf("list enrollment tokens: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list enrollment tokens")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list enrollment tokens") }()
 	return collect(rows, scanToken)
 }
 

@@ -14,7 +14,7 @@ import (
 )
 
 func masked(secret, text string) string {
-	m := newOutputMasker([]byte(secret))
+	m := resource.NewValuesMasker([][]byte{[]byte(secret)})
 	defer m.Wipe()
 	data := []byte(text)
 	m.Mask(data)
@@ -49,7 +49,7 @@ func TestOutputMaskerForms(t *testing.T) {
 	if got := masked("abcde", "abcde"); got != "abcde" {
 		t.Fatalf("short value masked: %q", got)
 	}
-	long := newOutputMasker([]byte(strings.Repeat("x", resource.MaxMaskedFormBytes)))
+	long := resource.NewValuesMasker([][]byte{[]byte(strings.Repeat("x", resource.MaxMaskedFormBytes))})
 	if !long.Withholds() {
 		t.Fatal("a value too long to mask must withhold output")
 	}

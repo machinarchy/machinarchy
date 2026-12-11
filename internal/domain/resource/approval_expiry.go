@@ -41,7 +41,7 @@ func ExpireApprovalOf(ctx context.Context, operations OperationRepository, appro
 	}
 	expected := op.Revision
 	if op.Status.Approval == nil || now.Before(op.Status.Approval.ExpiresAt) || op.ExpireApproval(now) != nil {
-		return false, nil
+		return false, nil //nolint:nilerr // an approval that cannot expire is left alone
 	}
 	if err := approvals.DecideOperationApproval(ctx, op, expected, nil); err != nil {
 		if errors.Is(err, ErrConflict) {

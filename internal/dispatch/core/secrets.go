@@ -20,11 +20,7 @@ type ItemSecrets interface {
 }
 
 // Error classes of a target that was sent nothing because of its secrets.
-const (
-	ErrorClassSecretDenied      = "secret_access_denied"
-	ErrorClassSecretUnavailable = "secret_unavailable"
-	ErrorClassAuditUnavailable  = "audit_unavailable"
-)
+const ()
 
 // SecretDispatch is what resolving the secrets of one Host's task needs.
 type SecretDispatch struct {
@@ -61,27 +57,27 @@ func (s *TaskSecrets) Wipe() {
 // and binds each to the input with a fresh salt (ADR-079 §3). Every value read
 // is audited. A refused resolution fails with the class returned. A value that
 // cannot be read is left out, so the Host refuses its items and runs the others.
-func BindTaskSecrets(ctx context.Context, d SecretDispatch, task resource.TaskSpec) (*TaskSecrets, string) {
+func BindTaskSecrets(ctx context.Context, d SecretDispatch, task resource.TaskSpec) (*TaskSecrets, resource.ErrorClass) {
 	bound := &TaskSecrets{Input: task.Input}
 	input, err := configv1.DecodeTaskInput(task.Input, task.Name == agentv1.TaskConfigApply)
 	if err != nil {
-		return nil, "invalid_input"
+		return nil, resource.ErrorClassInvalidInput
 	}
 	refs, backed, err := resource.TaskSecretRefs(input.Items)
 	if err != nil {
 		// Revisions are validated when written; never guess what is secret.
-		return nil, "invalid_input"
+		return nil, resource.ErrorClassInvalidInput
 	}
 	if len(refs) == 0 {
 		return bound, ""
 	}
 	bound.Backed = backed
 	if d.Secrets == nil || d.Auditor == nil {
-		return nil, ErrorClassSecretUnavailable
+		return nil, resource.ErrorClassSecretUnavailable
 	}
 	var values []configv1.SecretValue
 	total := 0
-	fail := func(class string) (*TaskSecrets, string) {
+	fail := func(class resource.ErrorClass) (*TaskSecrets, resource.ErrorClass) {
 		bound.Wipe()
 		return nil, class
 	}
@@ -91,7 +87,7 @@ func BindTaskSecrets(ctx context.Context, d SecretDispatch, task resource.TaskSp
 		request.Ref = secrets.Ref{ID: ref.ID, Version: uint64(max(ref.Version, 0))}
 		value, err := d.Secrets.Resolve(ctx, request)
 		if errors.Is(err, secrets.ErrUnauthorized) {
-			return fail(ErrorClassSecretDenied)
+			return fail(resource.ErrorClassSecretDenied)
 		}
 		if err != nil {
 			log.Warn("configuration secret cannot be read", "secret_id", ref.ID, "error", err)
@@ -107,11 +103,11 @@ func BindTaskSecrets(ctx context.Context, d SecretDispatch, task resource.TaskSp
 		if err := d.Auditor.AuditSecretResolution(ctx, request.WorkspaceID, ref.ID, ref.Version,
 			resource.ID(request.HostID), resource.ID(request.OperationID)); err != nil {
 			log.Warn("audit of a secret resolution failed", "error", err)
-			return fail(ErrorClassAuditUnavailable)
+			return fail(resource.ErrorClassAuditUnavailable)
 		}
 		binding, err := configv1.BindSecret(ref, value)
 		if err != nil {
-			return fail(ErrorClassSecretUnavailable)
+			return fail(resource.ErrorClassSecretUnavailable)
 		}
 		input.Secrets = append(input.Secrets, binding)
 		values = append(values, configv1.SecretValue{ID: ref.ID, Version: ref.Version, Value: value})
@@ -120,10 +116,10 @@ func BindTaskSecrets(ctx context.Context, d SecretDispatch, task resource.TaskSp
 		return bound, ""
 	}
 	if bound.Line, err = configv1.EncodeSecretValues(values); err != nil {
-		return fail(ErrorClassSecretUnavailable)
+		return fail(resource.ErrorClassSecretUnavailable)
 	}
 	if bound.Input, err = json.Marshal(input); err != nil || len(bound.Input) > agentv1.MaxOperationInput {
-		return fail("invalid_input")
+		return fail(resource.ErrorClassInvalidInput)
 	}
 	return bound, ""
 }

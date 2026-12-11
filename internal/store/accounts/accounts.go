@@ -268,7 +268,7 @@ func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID int) ([]do
 	if err != nil {
 		return nil, fmt.Errorf("list workspace members: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list workspace members")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list workspace members") }()
 	members := make([]domain.WorkspaceMember, 0)
 	for rows.Next() {
 		var member domain.WorkspaceMember

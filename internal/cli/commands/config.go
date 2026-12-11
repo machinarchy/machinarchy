@@ -151,6 +151,7 @@ func redact(c *cred.Credential, now time.Time) *showCredential {
 	return &showCredential{Kind: c.Kind, Secret: "***", User: c.User, Name: c.Name, Role: c.Role, ExpiresAt: c.ExpiresAt, Expired: c.Expired(now)}
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func printShow(command *cobra.Command, doc showDocument) error {
 	out := command.OutOrStdout()
 	line := func(format string, args ...any) error {

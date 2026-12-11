@@ -151,7 +151,7 @@ func TestConfigPolicyBlocksApproval(t *testing.T) {
 		s := f.service
 		approvalHosts(t, f, 2)
 		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
-		s.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+		setRunApproval(s, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 		plan := observedPlan(t, f, "motd", func(resource.ID) []configv1.ItemResult { return []configv1.ItemResult{drifted("motd")} })
 		applied, err := applyConfig(t, f, f.operator, plan.ID, plan.Hash)
 		if err != nil || len(applied) != 1 {

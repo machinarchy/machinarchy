@@ -15,8 +15,9 @@ package broker
 
 import (
 	"context"
-	"errors"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // Delivery is one message handed to a consumer. Ack removes it from the
@@ -45,4 +46,4 @@ type Broker interface {
 }
 
 // ErrUnavailable reports that the bus is not connected or not running.
-var ErrUnavailable = errors.New("agent command broker is not available")
+var ErrUnavailable = resource.ErrBrokerUnavailable

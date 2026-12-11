@@ -3,7 +3,6 @@ package bootstrap
 import (
 	"context"
 	"crypto/ed25519"
-	"errors"
 	"fmt"
 	"log/slog"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/agentkeys"
 	"github.com/machinarchy/machinarchy/internal/bootconfig"
-	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/agents"
 )
@@ -33,16 +31,12 @@ func newAgentGateway(ctx context.Context, cfg bootconfig.AgentGatewayConfig, sto
 		return nil, nil, fmt.Errorf("agent gateway signing key: %w", err)
 	}
 	publicKeys := keys.PublicKeys()
-	rows, ok := stores.Operations.(resource.AgentDeliveryRepository)
-	if !ok {
-		return nil, nil, errors.New("operation store does not support agent command delivery")
-	}
-	engine, err := newDelivery(cfg, rows, listen)
+	engine, err := newDelivery(cfg, stores.Operations, listen)
 	if err != nil {
 		return nil, nil, fmt.Errorf("configure agent command delivery: %w", err)
 	}
 	gateway, err := agentgateway.New(stores.Agents, agentgateway.Config{
-		Delivery: engine, Commands: rows, Secrets: commandSecrets, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
+		Delivery: engine, Commands: stores.Operations, Secrets: commandSecrets, Signer: keys.Signer(), EnrollmentToken: cfg.EnrollmentToken,
 		LeaseTTL: cfg.LeaseTTL, Heartbeat: cfg.Heartbeat, Logger: slog.Default(), Registerer: registry,
 	})
 	if err != nil {

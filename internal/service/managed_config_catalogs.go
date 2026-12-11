@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"crypto"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
@@ -53,10 +52,6 @@ const catalogAuditSource = "agent-catalog"
 
 // ErrNoCatalogs: this server cannot issue catalogs.
 var ErrNoCatalogs = errors.New("this server cannot issue config catalogs")
-
-// UseCatalogSigner lets the service issue catalogs, signed with the
-// controller's signing key.
-func (s *ManagedResourceService) UseCatalogSigner(signer crypto.Signer) { s.catalogSigner = signer }
 
 // CatalogSource returns the store of issued catalogs, or ErrNoCatalogs.
 func (s *ManagedResourceService) CatalogSource() (resource.ConfigCatalogRepository, error) {

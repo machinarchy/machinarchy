@@ -10,6 +10,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/secrets"
+	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/testutil/sshtest"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
 )
@@ -25,7 +26,7 @@ func (e *trustEnv) useChecker() {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	e.app.UseHostChecker(reconciler)
+	e.setChecker(reconciler)
 }
 
 // A check against the trusted key verifies sign-in, sends no command and
@@ -137,7 +138,7 @@ func TestCheckHostHonoursTheAddressPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.app.UseHostChecker(reconciler)
+	e.setChecker(reconciler)
 
 	got, err := e.app.CheckHost(e.ctx, e.owner, id)
 	if err != nil {
@@ -146,4 +147,16 @@ func TestCheckHostHonoursTheAddressPolicy(t *testing.T) {
 	if got.Ready || got.Reason != "TargetNotAllowed" || server.Accepted() != 0 {
 		t.Fatalf("check = %+v accepted=%d", got, server.Accepted())
 	}
+}
+
+// setChecker rebuilds the application service with checker.
+func (e *trustEnv) setChecker(checker service.HostChecker) {
+	e.t.Helper()
+	deps := e.deps
+	deps.HostChecker = checker
+	app, err := service.NewManagedResourceService(deps)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	e.app = app
 }

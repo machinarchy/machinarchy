@@ -87,9 +87,9 @@ type Stores struct {
 	AuthzDenials     domain.AuthzDenialStore
 	TokenRejections  domain.TokenRejectionStore
 	AuditAnchors     auditanchor.Store
-	ResourceHosts    resource.HostRepository
-	ResourceProfiles resource.AccessProfileRepository
-	Operations       resource.OperationStore
+	ResourceHosts    resource.HostStore
+	ResourceProfiles ProfileBackend
+	Operations       OperationBackend
 	Outbox           eventing.OutboxStore
 	ResourceLeases   resource.LeaseStore
 	Management       *management.Store

@@ -38,7 +38,7 @@ func (s *ManagedResourceService) stepGate(ctx context.Context, rollout *resource
 		rollout.Gates = append(rollout.Gates, resource.ConfigRolloutGate{Batch: batch, State: resource.RolloutGateWaiting, CheckAt: now.Add(delay).UTC()})
 		return nil, "", true, nil
 	}
-	switch gate.State {
+	switch gate.State { //nolint:exhaustive // a decided gate needs no work
 	case resource.RolloutGateWaiting:
 		if now.Before(gate.CheckAt) {
 			return nil, "", false, nil
@@ -217,7 +217,7 @@ func (s *ManagedResourceService) readGate(ctx context.Context, rollout *resource
 func gateTargetClass(task resource.TaskSpec, target resource.OperationTarget) string {
 	if target.State != resource.TargetSucceeded {
 		if target.Result != nil && target.Result.ErrorClass != "" {
-			return target.Result.ErrorClass
+			return string(target.Result.ErrorClass)
 		}
 		return string(target.State)
 	}
@@ -226,11 +226,11 @@ func gateTargetClass(task resource.TaskSpec, target resource.OperationTarget) st
 	}
 	input, err := configv1.DecodeTaskInput(task.Input, false)
 	if err != nil {
-		return resource.ErrorClassInvalidResult
+		return string(resource.ErrorClassInvalidResult)
 	}
 	items, ok := resource.DecodeConfigResults(target.Result.Output, input.Items, false)
 	if !ok {
-		return resource.ErrorClassInvalidResult
+		return string(resource.ErrorClassInvalidResult)
 	}
 	if slices.ContainsFunc(items, func(item configv1.ItemResult) bool { return item.Status != configv1.StatusCompliant }) {
 		return rolloutNotCompliant

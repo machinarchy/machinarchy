@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
 
 // HostRechecker queues a reconcile of one Host.
@@ -22,7 +21,7 @@ const recheckInterval = time.Minute
 // recheckAfterHostKeyFailure asks for a reconcile of the Host when err is a
 // host-key verification failure. It never fails the run.
 func (a *Adapter) recheckAfterHostKeyFailure(ctx context.Context, workspaceID int, hostID resource.ID, err error) {
-	if a.deps.HostRechecker == nil || !errors.Is(err, hostaccess.ErrHostKey) {
+	if a.deps.HostRechecker == nil || !errors.Is(err, resource.ErrSSHHostKey) {
 		return
 	}
 	now := time.Now()

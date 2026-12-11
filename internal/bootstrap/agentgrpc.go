@@ -45,7 +45,7 @@ func newAgentGRPC(cfg bootconfig.AgentGatewayConfig, gateway *agentgateway.Gatew
 // Start listens and serves until ctx ends, then stops gracefully within the
 // shutdown budget.
 func (a *agentGRPC) Start(ctx context.Context) error {
-	listener, err := net.Listen("tcp", a.addr)
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.addr)
 	if err != nil {
 		return fmt.Errorf("listen for agents on %s: %w", a.addr, err)
 	}

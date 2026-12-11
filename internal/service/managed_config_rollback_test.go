@@ -143,7 +143,7 @@ func TestConfigRollbackIsANormalPlan(t *testing.T) {
 func TestConfigRollbackAbortsARollout(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.UseScheduleIdentities(f.stores.Access)
+		f.service.identities = f.stores.Access
 		approvalHosts(t, f, 3)
 		assignment := revisions(t, f, 2, rollbackDocument("before", ""), rollbackDocument("after", ""))
 		forward := driftedPlan(t, f, "motd")

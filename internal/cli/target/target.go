@@ -50,6 +50,8 @@ func GroupRef(s string) bool { return groupRef.MatchString(s) }
 
 // Parse reads --on, --except, the active env and the --group values. env may
 // be empty or "any"; on may be empty only when groups are given.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func Parse(on, except, env string, groups ...string) (Plan, error) {
 	plan := Plan{}
 	if env = strings.TrimSpace(env); env != "" && !strings.EqualFold(env, AnyEnv) {

@@ -608,6 +608,7 @@ func newAccessRemoveCommand(f *cli.Factory) *cobra.Command {
 	}
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func newAccessRotateCommand(f *cli.Factory) *cobra.Command {
 	var version uint64
 	var checkAll bool

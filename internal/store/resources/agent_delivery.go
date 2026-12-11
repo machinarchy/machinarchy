@@ -255,7 +255,7 @@ func (s *Store) AgentsWithQueuedCommands(ctx context.Context, agentIDs []string,
 	if err != nil {
 		return nil, fmt.Errorf("list agents with queued commands: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list agents with queued commands")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list agents with queued commands") }()
 	var out []string
 	for rows.Next() {
 		var id string
@@ -289,7 +289,7 @@ func (s *Store) ListDueAgentCommands(ctx context.Context, now time.Time, limit i
 	if err != nil {
 		return nil, err
 	}
-	due := append(commands, acks...)
+	due := slices.Concat(commands, acks)
 	slices.SortStableFunc(due, func(a, b resource.AgentCommand) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	return due, nil
 }
@@ -299,7 +299,7 @@ func (s *Store) listResultAcks(ctx context.Context, query string, args ...any) (
 	if err != nil {
 		return nil, fmt.Errorf("list result acknowledgements: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list result acknowledgements")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list result acknowledgements") }()
 	var acks []resource.AgentCommand
 	for rows.Next() {
 		c, err := scanResultAck(rows)

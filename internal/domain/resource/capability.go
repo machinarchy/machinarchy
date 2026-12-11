@@ -100,10 +100,6 @@ type AgentQueueStats struct {
 // ErrAgentCommandNotFound reports an unknown agent operation or command.
 var ErrAgentCommandNotFound = errors.New("agent command not found")
 
-// ErrorClassStaleAssignment marks a target whose result came after its host
-// binding was replaced or its agent revoked.
-const ErrorClassStaleAssignment = "stale_assignment"
-
 // CapabilityRepository persists agent commands and capability targets.
 type CapabilityRepository interface {
 	// DispatchCapabilityTarget records the request command and moves the

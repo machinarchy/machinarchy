@@ -67,7 +67,7 @@ func (s *Store) ListAccessProfiles(ctx context.Context, workspaceID int, after r
 	if err != nil {
 		return nil, fmt.Errorf("list Access Profiles: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query list access profiles")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query list access profiles") }()
 	profiles := make([]resource.AccessProfile, 0)
 	for rows.Next() {
 		p, err := scanAccessProfile(rows)
@@ -322,7 +322,7 @@ func (s *Store) SecretVersionPins(ctx context.Context, ref secrets.Ref) ([]strin
 		var id, document string
 		var revision uint64
 		if err = rows.Scan(&id, &revision, &document); err != nil {
-			_ = rows.Close()
+			_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
 			return nil, err
 		}
 		if pinned(document) {
@@ -343,7 +343,7 @@ func (s *Store) SecretVersionPins(ctx context.Context, ref secrets.Ref) ([]strin
 		var id, document string
 		var revision uint64
 		if err = rows.Scan(&id, &revision, &document); err != nil {
-			_ = rows.Close()
+			_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
 			return nil, err
 		}
 		if pinned(document) {

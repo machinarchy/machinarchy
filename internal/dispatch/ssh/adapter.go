@@ -11,7 +11,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
 
 // ProfileReader reads the Access Profile revisions targets were pinned to.
@@ -20,13 +19,19 @@ type ProfileReader interface {
 	GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error)
 }
 
+// HostConnector checks that a Host can be reached; the SSH connector of
+// internal/hostaccess implements it.
+type HostConnector interface {
+	Verify(context.Context, *resource.Host, *resource.AccessProfileRevision) error
+}
+
 // Dependencies are what the adapter works with. Leases, HostRechecker and
 // Poll are optional.
 type Dependencies struct {
 	Sink            *core.Sink
 	Hosts           resource.HostRepository
 	Profiles        ProfileReader
-	Connector       hostaccess.HostConnector
+	Connector       HostConnector
 	ExecutionPolicy func() domain.ExecutionPolicy
 	Leases          resource.LeaseStore
 	HostRechecker   HostRechecker
@@ -47,12 +52,11 @@ type Adapter struct {
 	rechecked map[resource.ID]time.Time
 	// factsSlots bounds concurrent SSH fact collections.
 	factsSlots chan struct{}
-	// detached persists detached-execution progress; nil disables it.
+	// detached persists detached-execution progress.
 	detached resource.DetachedTargetRepository
-	// facts stores what hosts report about themselves; nil when Operations
-	// does not implement it.
+	// facts stores what hosts report about themselves.
 	facts resource.HostFactsRepository
-	// attempts records the attempts of retried runs; nil disables retry.
+	// attempts records the attempts of retried runs.
 	attempts resource.TargetAttemptRepository
 }
 
@@ -62,9 +66,8 @@ func New(deps Dependencies) (*Adapter, error) {
 		return nil, errors.New("SSH dispatcher requires a sink, persistence, a connector and a policy")
 	}
 	a := &Adapter{deps: deps, sink: deps.Sink, factsSlots: make(chan struct{}, sshFactsConcurrency)}
-	a.detached, _ = deps.Sink.Operations.(resource.DetachedTargetRepository)
-	a.facts, _ = deps.Sink.Operations.(resource.HostFactsRepository)
-	a.attempts, _ = deps.Sink.Operations.(resource.TargetAttemptRepository)
+	store := deps.Sink.Operations
+	a.detached, a.facts, a.attempts = store, store, store
 	return a, nil
 }
 

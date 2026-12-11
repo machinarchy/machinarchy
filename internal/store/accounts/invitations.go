@@ -50,7 +50,7 @@ func (s *Store) CreateInvitation(ctx context.Context, invitation domain.NewInvit
 		var id int
 		var rowEmail, expires string
 		if err := rows.Scan(&id, &rowEmail, &expires); err != nil {
-			_ = rows.Close()
+			_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
 			return nil, fmt.Errorf("scan invitation: %w", err)
 		}
 		expiry, err := sqldialect.ParseTime(expires)

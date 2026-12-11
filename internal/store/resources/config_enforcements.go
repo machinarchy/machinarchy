@@ -22,7 +22,7 @@ func (s *Store) ListConfigChecksToEnforce(ctx context.Context, workspaceID int, 
 	if err != nil {
 		return nil, fmt.Errorf("list config checks to enforce: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list config checks to enforce")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list config checks to enforce") }()
 	found := []resource.ConfigReconciliation{}
 	for rows.Next() {
 		var body string
@@ -48,7 +48,7 @@ func (s *Store) ListConfigEnforcementAttempts(ctx context.Context, workspaceID i
 	if err != nil {
 		return nil, fmt.Errorf("list config enforcement attempts: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list config enforcement attempts")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list config enforcement attempts") }()
 	found := []resource.ConfigEnforcementAttempt{}
 	for rows.Next() {
 		attempt := resource.ConfigEnforcementAttempt{AssignmentID: assignmentID}

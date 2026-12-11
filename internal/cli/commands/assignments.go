@@ -475,6 +475,7 @@ func newAssignmentCreateCommand(f *cli.Factory) *cobra.Command {
 	return command
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func newAssignmentUpdateCommand(f *cli.Factory) *cobra.Command {
 	var o assignmentFlags
 	var accept bool

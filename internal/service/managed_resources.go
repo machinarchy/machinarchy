@@ -14,7 +14,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
-	"github.com/machinarchy/machinarchy/pkg/sshclient"
 )
 
 var ErrAccessProfileOwnerRequired = errors.New("workspace owner permission is required for Access Profile management")
@@ -22,9 +21,9 @@ var ErrAccessProfileOwnerRequired = errors.New("workspace owner permission is re
 // ManagedResourceService contains the authenticated application use cases for
 // canonical managed Hosts, Access Profiles, and Operations.
 type ManagedResourceService struct {
-	hosts        resource.HostRepository
+	hosts        resource.HostStore
 	profiles     resource.AccessProfileRepository
-	operations   resource.OperationRepository
+	operations   resource.ApplicationOperationStore
 	policy       func() domain.ExecutionPolicy
 	secretReader SecretReferenceReader
 	environments EnvironmentNames
@@ -32,19 +31,20 @@ type ManagedResourceService struct {
 	checking     sync.Map // resource.ID of Hosts with a check in flight
 	approval     domain.RunApprovalPolicy
 	targetPolicy func() netpolicy.Policy
-	facts        resource.HostFactsRepository    // nil when the store keeps none
-	packages     resource.HostPackagesRepository // nil when the store keeps none
-	groups       resource.HostGroupRepository    // nil when the store keeps none
-	// relationships is nil when the store keeps none.
+	// The store capabilities below are views of hosts and operations, all set
+	// at construction.
+	facts         factsStore
+	packages      resource.HostPackagesRepository
+	groups        resource.HostGroupRepository
 	relationships resource.HostRelationshipRepository
-	schedules     resource.ScheduleRepository    // nil when the store keeps none
-	workflows     resource.WorkflowRepository    // nil when the store keeps none
-	workflowRuns  resource.WorkflowRunRepository // nil when the store keeps none
-	identities    ScheduleIdentities             // set where schedules fire
-	// configurations is nil when the store keeps none; agentBindings is needed
-	// to accept agent Hosts for secret-bearing assignments.
+	schedules     scheduleStore
+	workflows     resource.WorkflowRepository
+	workflowRuns  resource.WorkflowRunRepository
+	identities    ScheduleIdentities // set where schedules fire
+	// agentBindings is needed to accept agent Hosts for secret-bearing
+	// assignments.
 	configurations resource.ConfigurationRepository
-	configPolicies resource.ConfigPolicyRepository // nil when the store keeps none
+	configPolicies resource.ConfigPolicyRepository
 	rollouts       resource.ConfigRolloutRepository
 	auditTrail     domain.AuditStore // nil where explain shows no audit events
 	// reconciliations holds the history of drift checks (vision F1).
@@ -60,47 +60,86 @@ type ManagedResourceService struct {
 	catalogSigner crypto.Signer
 }
 
+type factsStore interface {
+	resource.HostFactsRepository
+	resource.HostFactsHistoryRepository
+}
+
+type scheduleStore interface {
+	resource.ScheduleRepository
+	resource.ScheduleFiringRepository
+}
+
 type SecretReferenceReader interface {
 	Describe(context.Context, domain.Principal, string) (secrets.Metadata, error)
 	Versions(context.Context, domain.Principal, string) ([]secrets.Version, error)
 }
 
-func NewManagedResourceService(hosts resource.HostRepository, profiles resource.AccessProfileRepository, operations resource.OperationRepository,
-	policy func() domain.ExecutionPolicy, secretReaders ...SecretReferenceReader) (*ManagedResourceService, error) {
-	if hosts == nil || profiles == nil || operations == nil || policy == nil {
+// ManagedResourceDeps is what a ManagedResourceService is built from. Nothing
+// can be added or replaced after construction.
+type ManagedResourceDeps struct {
+	// Required.
+	Hosts           resource.HostStore
+	Profiles        resource.AccessProfileRepository
+	Operations      resource.ApplicationOperationStore
+	ExecutionPolicy func() domain.ExecutionPolicy
+
+	// Every server process sets these; without one the calls that need it are
+	// refused, except as noted.
+	Secrets SecretReferenceReader
+	// Environments enables the "environment" selector field.
+	Environments EnvironmentNames
+	// TargetPolicy makes host registration and update refuse an endpoint the
+	// SSH target policy denies. Without it only dialing enforces the policy.
+	TargetPolicy func() netpolicy.Policy
+	// RunApproval is which runs wait for a second owner's approval (ADR-066).
+	// The zero policy requires none.
+	RunApproval domain.RunApprovalPolicy
+	// Identities rebuilds who a schedule, rollout, workflow run or enforce
+	// apply acts for.
+	Identities ScheduleIdentities
+	// AgentBindings lets acceptance cover which agent serves a Host.
+	AgentBindings AgentBindings
+
+	// Optional by role.
+
+	// HostChecker enables CheckHost (API).
+	HostChecker HostChecker
+	// AuditTrail lets explanations list audit events, to callers who may read
+	// the audit trail (API).
+	AuditTrail domain.AuditStore
+	// CatalogSigner lets the service issue agent-local convergence catalogs,
+	// signed with the controller's signing key (drift checker).
+	CatalogSigner crypto.Signer
+}
+
+func NewManagedResourceService(deps ManagedResourceDeps) (*ManagedResourceService, error) {
+	hosts, operations := deps.Hosts, deps.Operations
+	if hosts == nil || deps.Profiles == nil || operations == nil || deps.ExecutionPolicy == nil {
 		return nil, errors.New("managed resource service requires repositories and execution policy")
 	}
-	service := &ManagedResourceService{hosts: hosts, profiles: profiles, operations: operations, policy: policy}
-	service.facts, _ = hosts.(resource.HostFactsRepository)
-	service.packages, _ = hosts.(resource.HostPackagesRepository)
-	service.groups, _ = hosts.(resource.HostGroupRepository)
-	service.relationships, _ = hosts.(resource.HostRelationshipRepository)
-	service.schedules, _ = operations.(resource.ScheduleRepository)
-	service.workflows, _ = operations.(resource.WorkflowRepository)
-	service.workflowRuns, _ = operations.(resource.WorkflowRunRepository)
-	service.configurations, _ = hosts.(resource.ConfigurationRepository)
-	// Optional like the other repositories: a store without it refuses the calls.
-	service.configPolicies, _ = hosts.(resource.ConfigPolicyRepository)
-	service.rollouts, _ = hosts.(resource.ConfigRolloutRepository)
-	service.reconciliations, _ = hosts.(resource.ConfigReconciliationRepository)
-	service.enforcements, _ = hosts.(resource.ConfigEnforcementRepository)
-	service.standing, _ = hosts.(resource.ConfigStandingApprovalRepository)
-	service.pauses, _ = hosts.(resource.ConfigEnforcementPauseRepository)
-	service.catalogs, _ = hosts.(resource.ConfigCatalogRepository)
-	if len(secretReaders) > 0 {
-		service.secretReader = secretReaders[0]
-	}
+	service := &ManagedResourceService{hosts: hosts, profiles: deps.Profiles, operations: operations, policy: deps.ExecutionPolicy,
+		secretReader: deps.Secrets, environments: deps.Environments, targetPolicy: deps.TargetPolicy,
+		approval: withApprovalTTL(deps.RunApproval), identities: deps.Identities, agentBindings: deps.AgentBindings,
+		checker: deps.HostChecker, auditTrail: deps.AuditTrail, catalogSigner: deps.CatalogSigner}
+	service.facts, service.packages, service.groups, service.relationships = hosts, hosts, hosts, hosts
+	service.schedules, service.workflows, service.workflowRuns = operations, operations, operations
+	service.configurations, service.configPolicies, service.rollouts, service.catalogs = hosts, hosts, hosts, hosts
+	service.reconciliations, service.enforcements, service.standing, service.pauses = hosts, hosts, hosts, hosts
 	return service, nil
+}
+
+// withApprovalTTL gives a held run an hour to be approved unless the policy
+// says otherwise.
+func withApprovalTTL(policy domain.RunApprovalPolicy) domain.RunApprovalPolicy {
+	if policy.TTL <= 0 {
+		policy.TTL = time.Hour
+	}
+	return policy
 }
 
 // errTargetDenied is fixed so a refusal does not describe the policy's rules.
 var errTargetDenied = fmt.Errorf("%w: %w (check the address and port)", domain.ErrInvalidInput, domain.ErrTargetNotAllowed)
-
-// UseTargetPolicy makes host registration and update refuse an endpoint the
-// SSH target policy denies. Without it only dialing enforces the policy.
-func (s *ManagedResourceService) UseTargetPolicy(policy func() netpolicy.Policy) {
-	s.targetPolicy = policy
-}
 
 // checkTarget refuses a denied endpoint before it is stored. Hostnames are not
 // resolved here. Agent hosts are never dialed, so their endpoint is not checked.
@@ -273,7 +312,7 @@ func (s *ManagedResourceService) CreateAccessProfile(ctx context.Context, princi
 	if err := s.validateSecretReference(ctx, principal, spec); err != nil {
 		return nil, err
 	}
-	if _, err := sshclient.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
+	if _, err := resource.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
 		return nil, err
 	}
 	profile, revision, err := resource.NewAccessProfile(principal.WorkspaceID, name, description, spec, principal.UserID, time.Now().UTC())
@@ -293,7 +332,7 @@ func (s *ManagedResourceService) UpdateAccessProfile(ctx context.Context, princi
 	if err := s.validateSecretReference(ctx, principal, spec); err != nil {
 		return nil, err
 	}
-	if _, err := sshclient.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
+	if _, err := resource.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
 		return nil, err
 	}
 	return s.profiles.UpdateAccessProfile(ctx, principal.WorkspaceID, id, expected, spec, principal.UserID, time.Now().UTC())
@@ -346,15 +385,6 @@ func (s *ManagedResourceService) RotateAccessProfileCredential(ctx context.Conte
 	}
 	spec.Credential.Version = secretVersion
 	return s.UpdateAccessProfile(ctx, principal, id, expected, spec)
-}
-
-// SetRunApprovalPolicy sets which runs wait for a second owner's approval
-// (ADR-066). Call it before serving requests; the zero policy requires none.
-func (s *ManagedResourceService) SetRunApprovalPolicy(policy domain.RunApprovalPolicy) {
-	if policy.TTL <= 0 {
-		policy.TTL = time.Hour
-	}
-	s.approval = policy
 }
 
 // TaskRequest is what a submission asks to run, and how.
@@ -589,10 +619,6 @@ func (s *ManagedResourceService) ExportOperation(ctx context.Context, principal 
 	if !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
-	recorder, ok := s.operations.(resource.OperationExportRecorder)
-	if !ok {
-		return nil, errors.New("operation store cannot record exports")
-	}
 	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
 	if err != nil {
 		return nil, err
@@ -600,7 +626,7 @@ func (s *ManagedResourceService) ExportOperation(ctx context.Context, principal 
 	if !op.IsTerminal() {
 		return nil, resource.ErrOperationNotFinished
 	}
-	if err := recorder.RecordOperationExport(ctx, principal.WorkspaceID, op.ID, len(op.Status.Targets)); err != nil {
+	if err := s.operations.RecordOperationExport(ctx, principal.WorkspaceID, op.ID, len(op.Status.Targets)); err != nil {
 		return nil, fmt.Errorf("record Operation export: %w", err)
 	}
 	return &resource.OperationExport{ExportedAt: time.Now().UTC(), Operation: withoutPlanKey(op)}, nil
@@ -682,11 +708,10 @@ func (s *ManagedResourceService) GetHostFactsHistory(ctx context.Context, princi
 		return nil, err
 	}
 	result := &HostFactsHistory{Items: []resource.HostFacts{}}
-	history, ok := s.facts.(resource.HostFactsHistoryRepository)
-	if !ok {
+	if s.facts == nil {
 		return result, nil
 	}
-	items, err := history.ListHostFactsHistory(ctx, principal.WorkspaceID, id)
+	items, err := s.facts.ListHostFactsHistory(ctx, principal.WorkspaceID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -771,10 +796,6 @@ func (s *ManagedResourceService) decideApproval(ctx context.Context, principal d
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsApprove) {
 		return nil, domain.ErrPermissionDenied
 	}
-	approvals, ok := s.operations.(resource.OperationApprovalRepository)
-	if !ok {
-		return nil, errors.New("operation store cannot record approvals")
-	}
 	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
 	if err != nil {
 		return nil, err
@@ -792,7 +813,7 @@ func (s *ManagedResourceService) decideApproval(ctx context.Context, principal d
 		if err = op.ExpireApproval(now); err != nil {
 			return nil, err
 		}
-		if err = approvals.DecideOperationApproval(domain.WithAuditActor(context.WithoutCancel(ctx), domain.AuditActor{Source: "system"}), op, expected, nil); err != nil && !errors.Is(err, resource.ErrConflict) {
+		if err = s.operations.DecideOperationApproval(domain.WithAuditActor(context.WithoutCancel(ctx), domain.AuditActor{Source: "system"}), op, expected, nil); err != nil && !errors.Is(err, resource.ErrConflict) {
 			return nil, err
 		}
 		return nil, resource.ErrApprovalExpired
@@ -801,7 +822,7 @@ func (s *ManagedResourceService) decideApproval(ctx context.Context, principal d
 	if err != nil {
 		return nil, err
 	}
-	if err = approvals.DecideOperationApproval(ctx, op, expected, decision); err != nil {
+	if err = s.operations.DecideOperationApproval(ctx, op, expected, decision); err != nil {
 		return nil, err
 	}
 	decided, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)

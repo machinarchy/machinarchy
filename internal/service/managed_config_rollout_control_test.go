@@ -16,7 +16,7 @@ import (
 // operator, and returns the apply answer.
 func requestRollout(t *testing.T, f *managedFixture, n int, settings resource.ConfigRolloutSettings) *ConfigApplyView {
 	t.Helper()
-	f.service.UseScheduleIdentities(f.stores.Access)
+	f.service.identities = f.stores.Access
 	approvalHosts(t, f, n)
 	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"), nil, nil)
 	if err != nil {
@@ -121,7 +121,7 @@ func TestConfigRolloutApproval(t *testing.T) {
 	ctx := context.Background()
 	held := func(t *testing.T) (*managedFixture, resource.ID) {
 		f := newManagedFixture(t)
-		f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1})
+		setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1})
 		// Batches of one do not avoid a policy that counts both Hosts.
 		id := requestRollout(t, f, 2, resource.ConfigRolloutSettings{BatchSize: 1}).RolloutID
 		if rollout, _ := stepRollout(t, f, id, time.Now()); rollout.State != resource.RolloutPendingApproval || len(queuedIDs(t, f)) != 0 {
@@ -185,7 +185,7 @@ func TestConfigRolloutResumeFailsClosed(t *testing.T) {
 
 	t.Run("the policy now requires approval", func(t *testing.T) {
 		f, id := paused(t)
-		f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1})
+		setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1})
 		if _, err := f.service.ResumeConfigRollout(ctx, f.operator, id); !errors.Is(err, resource.ErrConfigRolloutRefused) {
 			t.Fatalf("resume = %v", err)
 		}

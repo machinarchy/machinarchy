@@ -29,6 +29,8 @@ type Harness struct {
 }
 
 // Run executes the contract against a fresh harness from newHarness.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 	t.Helper()
 	start := func(t *testing.T) *Harness {

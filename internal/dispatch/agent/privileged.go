@@ -12,10 +12,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-// errorClassAgentTooOld: the agent would discard a privileged command without
-// a result, so none is sent.
-const errorClassAgentTooOld = "agent_version_unsupported"
-
 // forwardsPrivileged reports whether an agent of this version forwards the
 // privileged task: configuration tasks need agent 0.6.0 (0.7.0 with secret
 // references), the others 0.4.0. A

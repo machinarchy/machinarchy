@@ -205,7 +205,7 @@ func (e *Engine) Next(ctx context.Context, agentID string, wait time.Duration) (
 			return delivery.Item{}, false, err
 		}
 		if ok {
-			return delivery.Item{ID: id, Ack: func() { e.wake(agentID) }, Nack: func() { e.release(agentID, id) }}, true, nil
+			return delivery.Item{ID: id, Ack: func() { e.wake(agentID) }, Nack: func() { e.release(agentID, id) }}, true, nil //nolint:contextcheck // the nack outlives the Next call
 		}
 	}
 }

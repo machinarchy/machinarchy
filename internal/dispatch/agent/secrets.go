@@ -11,10 +11,8 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 )
 
@@ -28,8 +26,6 @@ type CommandSecrets struct {
 	auditor    resource.SecretResolutionAuditor
 	logger     *slog.Logger
 }
-
-var _ agentgateway.CommandSecrets = (*CommandSecrets)(nil)
 
 // NewCommandSecrets requires every dependency.
 func NewCommandSecrets(resolver core.ItemSecrets, authorizer secrets.ResolutionAuthorizer,
@@ -67,39 +63,39 @@ func request(op *resource.Operation, hostID resource.ID) (secrets.ResolutionRequ
 
 // check says, without reading a value, why the Host may not be sent the task;
 // "" when it may.
-func (c *CommandSecrets) check(ctx context.Context, op *resource.Operation, hostID resource.ID) string {
+func (c *CommandSecrets) check(ctx context.Context, op *resource.Operation, hostID resource.ID) resource.ErrorClass {
 	refs, _, err := taskRefs(op.Spec.Task)
 	if err != nil {
-		return "invalid_input"
+		return resource.ErrorClassInvalidInput
 	}
 	if len(refs) == 0 {
 		return ""
 	}
 	if c == nil {
-		return core.ErrorClassSecretUnavailable
+		return resource.ErrorClassSecretUnavailable
 	}
 	asked, ok := request(op, hostID)
 	if !ok {
-		return core.ErrorClassSecretDenied
+		return resource.ErrorClassSecretDenied
 	}
 	for _, ref := range refs {
 		asked.Ref = secrets.Ref{ID: ref.ID, Version: uint64(max(ref.Version, 0))}
 		if err := c.authorizer.AuthorizeSecretResolution(ctx, asked); err != nil {
-			return core.ErrorClassSecretDenied
+			return resource.ErrorClassSecretDenied
 		}
 	}
 	return ""
 }
 
-func (c *CommandSecrets) bind(ctx context.Context, op *resource.Operation, hostID resource.ID) (*core.TaskSecrets, string) {
+func (c *CommandSecrets) bind(ctx context.Context, op *resource.Operation, hostID resource.ID) (*core.TaskSecrets, resource.ErrorClass) {
 	asked, ok := request(op, hostID)
 	if !ok {
-		return nil, core.ErrorClassSecretDenied
+		return nil, resource.ErrorClassSecretDenied
 	}
 	return core.BindTaskSecrets(ctx, core.SecretDispatch{Secrets: c.secrets, Auditor: c.auditor, Logger: c.logger, Request: asked}, op.Spec.Task)
 }
 
-// Input implements agentgateway.CommandSecrets.
+// Input implements agentgateway.CommandSecrets (checked in bootstrap).
 func (c *CommandSecrets) Input(ctx context.Context, op *resource.Operation, hostID resource.ID) (json.RawMessage, bool, error) {
 	refs, _, err := taskRefs(op.Spec.Task)
 	if err != nil {
@@ -111,8 +107,8 @@ func (c *CommandSecrets) Input(ctx context.Context, op *resource.Operation, host
 	bound, class := c.bind(ctx, op, hostID)
 	switch class {
 	case "":
-	case core.ErrorClassAuditUnavailable:
-		return nil, false, errors.New(class) // offered again
+	case resource.ErrorClassAuditUnavailable:
+		return nil, false, errors.New(string(class)) // offered again
 	default:
 		c.logger.Warn("agent command with secrets not sent", "operation_id", op.ID, "host_id", hostID, "class", class)
 		return nil, false, nil
@@ -127,15 +123,15 @@ func (c *CommandSecrets) Values(ctx context.Context, op *resource.Operation, hos
 	bound, class := c.bind(ctx, op, hostID)
 	switch class {
 	case "":
-	case core.ErrorClassSecretDenied:
-		return nil, agentgateway.ErrNotAuthorized
+	case resource.ErrorClassSecretDenied:
+		return nil, resource.ErrAgentNotAuthorized
 	default:
-		return nil, agentgateway.ErrSecretsUnavailable
+		return nil, resource.ErrSecretValuesUnavailable
 	}
 	line := append([]byte(nil), bound.Line...)
 	bound.Wipe()
 	if len(line) == 0 {
-		return nil, agentgateway.ErrSecretsUnavailable
+		return nil, resource.ErrSecretValuesUnavailable
 	}
 	return line, nil
 }
@@ -152,7 +148,7 @@ func (c *CommandSecrets) sanitize(ctx context.Context, op *resource.Operation, h
 		if bound, class := c.bind(ctx, op, hostID); class == "" {
 			defer bound.Wipe()
 			if !bound.Missing {
-				masker = hostaccess.NewValuesMasker(bound.Values)
+				masker = resource.NewValuesMasker(bound.Values)
 				defer masker.Wipe()
 			}
 		}
@@ -168,7 +164,7 @@ func (c *CommandSecrets) sanitize(ctx context.Context, op *resource.Operation, h
 		// Never stored: it may hold anything.
 		result.Output = nil
 		if result.Status == agentv1.StatusSucceeded {
-			result.Status, result.Code = agentv1.StatusFailed, "invalid_result"
+			result.Status, result.Code = agentv1.StatusFailed, string(resource.ErrorClassInvalidResult)
 		}
 		return
 	}

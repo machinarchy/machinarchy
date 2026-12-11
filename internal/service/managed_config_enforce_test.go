@@ -100,9 +100,9 @@ func TestEnforceNeedsStandingApproval(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		s.UseScheduleIdentities(f.stores.Access)
+		s.identities = f.stores.Access
 		approvalHosts(t, f, 2)
-		s.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+		setRunApproval(s, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 		assignment := enforcing(t, f, "motd")
 		now := time.Now().UTC().Truncate(time.Second)
 
@@ -227,7 +227,7 @@ func TestEnforceNeedsStandingApproval(t *testing.T) {
 func TestEnforceNeedsNoApprovalWhereNothingHoldsTheApply(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.UseScheduleIdentities(f.stores.Access)
+		f.service.identities = f.stores.Access
 		approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		if status := enforceStatus(t, f, assignment); status.State != resource.EnforcementActive {
@@ -255,7 +255,7 @@ func TestEnforceProtectedEnvironmentBoundToHosts(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		s.UseScheduleIdentities(f.stores.Access)
+		s.identities = f.stores.Access
 		hosts := approvalHosts(t, f, 3)
 		prod := &domain.Environment{WorkspaceID: f.owner.WorkspaceID, Name: "prod", Protected: true}
 		if err := f.stores.Environments.CreateEnvironment(ctx, prod); err != nil {
@@ -327,7 +327,7 @@ func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		s.UseScheduleIdentities(f.stores.Access)
+		s.identities = f.stores.Access
 		hosts := approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		start := time.Now().UTC().Truncate(time.Second)
@@ -431,13 +431,13 @@ func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
 func TestEnforceFailsClosed(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.UseScheduleIdentities(f.stores.Access)
+		f.service.identities = f.stores.Access
 		approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		now := time.Now().UTC().Truncate(time.Second)
 
 		// A policy that now asks approval turns enforcement into detection.
-		f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+		setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 		got, _ := enforceRound(t, f, assignment, now, drifted("motd"))
 		if got == nil || got.Outcome != resource.EnforceHeld || got.Message == "" {
 			t.Fatalf("approval required = %+v", got)
@@ -448,7 +448,7 @@ func TestEnforceFailsClosed(t *testing.T) {
 		if counts := attemptsOf(t, f, assignment); len(counts) != 0 {
 			t.Fatalf("held check counted attempts: %v", counts)
 		}
-		f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{})
+		setRunApproval(f.service, domain.RunApprovalPolicy{})
 
 		// An assignment that changed after the check is not enforced on stale results.
 		entry, err := f.service.CheckConfigAssignment(ctx, assignment, now.Add(time.Hour))

@@ -33,7 +33,7 @@ func (s *Store) ListActiveOperationKeys(ctx context.Context, after resource.Oper
 	if err != nil {
 		return nil, fmt.Errorf("list active Operations: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list active Operations")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list active Operations") }()
 	var keys []resource.OperationKey
 	for rows.Next() {
 		var key resource.OperationKey
@@ -59,7 +59,7 @@ func (s *Store) GetDispatchState(ctx context.Context, workspaceID int, operation
 	if err != nil {
 		return result, fmt.Errorf("read Operation dispatch state: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "read Operation dispatch state")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "read Operation dispatch state") }()
 	for rows.Next() {
 		var target resource.DispatchTarget
 		var hostID, targetState string

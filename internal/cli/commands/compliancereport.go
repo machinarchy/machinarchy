@@ -96,7 +96,8 @@ func complianceReport(command *cobra.Command, client api.ComplianceClient, query
 		if err != nil {
 			return report, fmt.Errorf("read compliance report: %w", err)
 		}
-		hosts := append(report.Hosts, page.Hosts...)
+		report.Hosts = append(report.Hosts, page.Hosts...)
+		hosts := report.Hosts
 		// A report is incomplete if any of its pages was.
 		if report.Incomplete {
 			page.Incomplete, page.IncompleteReasons = true, report.IncompleteReasons
@@ -113,6 +114,7 @@ func complianceReport(command *cobra.Command, client api.ComplianceClient, query
 	return report, clierr.Usagef("the report has more than %d pages; narrow it with --environment", maxListPages)
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func printComplianceReport(command *cobra.Command, printer *output.Printer, report api.ComplianceReport, evidence bool) error {
 	out := command.OutOrStdout()
 	if report.Incomplete {

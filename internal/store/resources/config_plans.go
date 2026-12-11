@@ -12,6 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan, operations []*resource.Operation,
 	policies *resource.ConfigPolicyResult) error {
 	if plan == nil || plan.ID.Validate() != nil || plan.WorkspaceID <= 0 || plan.AssignmentID.Validate() != nil {

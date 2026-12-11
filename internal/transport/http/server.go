@@ -380,13 +380,15 @@ func (s *Server) StartWithReady(address string, ready func()) error {
 	if strings.TrimSpace(address) == "" {
 		return errors.New("HTTP listen address is required")
 	}
-	listener, err := net.Listen("tcp", address)
+	// Start takes no context; Shutdown closes both listeners.
+	var listen net.ListenConfig
+	listener, err := listen.Listen(context.Background(), "tcp", address)
 	if err != nil {
 		return fmt.Errorf("listen on %q: %w", address, err)
 	}
 	s.httpServer.Addr = address
 	if s.metricsServer != nil {
-		metricsListener, err := net.Listen("tcp", s.metricsAddr)
+		metricsListener, err := listen.Listen(context.Background(), "tcp", s.metricsAddr)
 		if err != nil {
 			_ = listener.Close()
 			return fmt.Errorf("listen for metrics on %q: %w", s.metricsAddr, err)

@@ -115,7 +115,7 @@ func (c *OperationController) step(ctx context.Context, key resource.OperationKe
 	if err != nil {
 		return ReconcileResult{}, err
 	}
-	switch state.State {
+	switch state.State { //nolint:exhaustive // finished Operations need no work
 	case resource.OperationPendingApproval:
 		return c.expireApproval(ctx, key)
 	case resource.OperationQueued:
@@ -174,7 +174,7 @@ type targetCount struct {
 func count(state resource.DispatchState, now time.Time) targetCount {
 	var n targetCount
 	for _, target := range state.Targets {
-		switch target.State {
+		switch target.State { //nolint:exhaustive // other finished targets are not counted
 		case resource.TargetPending:
 			n.pending++
 		case resource.TargetRunning:
@@ -184,7 +184,7 @@ func count(state resource.DispatchState, now time.Time) targetCount {
 			}
 		case resource.TargetInterrupted:
 			if target.ErrorClass == resource.ErrorClassDispatchLost || target.ErrorClass == resource.ErrorClassWorkerStopped {
-				n.interrupted = target.ErrorClass
+				n.interrupted = string(target.ErrorClass)
 			}
 		}
 	}
@@ -192,6 +192,8 @@ func count(state resource.DispatchState, now time.Time) targetCount {
 }
 
 // progress moves a Running or CancelRequested Operation forward.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (c *OperationController) progress(ctx context.Context, key resource.OperationKey, state resource.DispatchState) (ReconcileResult, error) {
 	again := ReconcileResult{RequeueAfter: operationRequeue}
 	now := c.now().UTC()
@@ -205,7 +207,7 @@ func (c *OperationController) progress(ctx context.Context, key resource.Operati
 		switch {
 		case cancelled && target.State == resource.TargetPending:
 			err = c.deps.Operations.UpdateOperationTarget(ctx, key.WorkspaceID, key.ID, target.HostID, resource.TargetCancelled,
-				&resource.TargetResult{ErrorClass: "cancelled"})
+				&resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 		case target.State == resource.TargetRunning && !target.External && !target.LeaseExpiresAt.After(now) && target.Attempt > 0:
 			// Its dispatcher stopped reporting: what it did is unknown, so it
 			// is never run again.
@@ -252,17 +254,17 @@ func (c *OperationController) progress(ctx context.Context, key resource.Operati
 			if n.running > 0 {
 				return again, nil
 			}
-			return ReconcileResult{}, c.finishAs(ctx, key, resource.OperationTimedOut, "operation_deadline_exceeded")
+			return ReconcileResult{}, c.finishAs(ctx, key, resource.OperationTimedOut, string(resource.ErrorClassOperationDeadlineExceeded))
 		}
-		return again, c.failPending(ctx, op, resource.TargetTimedOut, "operation_deadline_exceeded")
+		return again, c.failPending(ctx, op, resource.TargetTimedOut, resource.ErrorClassOperationDeadlineExceeded)
 	}
 	if err := task.CheckPolicy(c.deps.ExecutionPolicy()); err != nil {
-		return again, c.failPending(ctx, op, resource.TargetFailed, "execution_denied")
+		return again, c.failPending(ctx, op, resource.TargetFailed, resource.ErrorClassExecutionDenied)
 	}
 	return again, c.dispatch(ctx, op, state, n)
 }
 
-func (c *OperationController) failPending(ctx context.Context, op *resource.Operation, state resource.TargetState, class string) error {
+func (c *OperationController) failPending(ctx context.Context, op *resource.Operation, state resource.TargetState, class resource.ErrorClass) error {
 	for _, target := range op.Status.Targets {
 		if target.State != resource.TargetPending {
 			continue
@@ -336,12 +338,12 @@ func (c *OperationController) finish(ctx context.Context, key resource.Operation
 			return nil
 		case target.State == resource.TargetSucceeded:
 			succeeded++
-		case target.Result != nil && target.Result.ErrorClass == "execution_denied":
+		case target.Result != nil && target.Result.ErrorClass == resource.ErrorClassExecutionDenied:
 			denied++
 		}
 		if target.State == resource.TargetInterrupted && target.Result != nil && op.Spec.Task.IsCommand() && !op.Spec.Task.Detached() &&
 			(target.Result.ErrorClass == resource.ErrorClassDispatchLost || target.Result.ErrorClass == resource.ErrorClassWorkerStopped) {
-			return c.finishAs(ctx, key, resource.OperationInterrupted, target.Result.ErrorClass)
+			return c.finishAs(ctx, key, resource.OperationInterrupted, string(target.Result.ErrorClass))
 		}
 	}
 	switch {

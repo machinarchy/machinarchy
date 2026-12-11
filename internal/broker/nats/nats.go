@@ -154,7 +154,7 @@ func (b *Broker) Next(ctx context.Context, agentID string, wait time.Duration) (
 		}
 		// The server reports a refused acknowledgement only by not confirming
 		// it, and it holds back the agent's next command: wait, so it is seen.
-		ack := func() error {
+		ack := func() error { //nolint:contextcheck // the ack outlives the Next call
 			ctx, cancel := context.WithTimeout(context.Background(), b.cfg.ConnectTimeout)
 			defer cancel()
 			return msg.DoubleAck(ctx)

@@ -17,8 +17,7 @@ import (
 // panickingStore panics while a target is set up (simulating a bug outside
 // the connector) and records the outcome the worker then reports.
 type panickingStore struct {
-	resource.OperationStore
-	resource.DispatchRepository
+	resource.DispatchStore
 	mu     sync.Mutex
 	state  resource.TargetState
 	result *resource.TargetResult

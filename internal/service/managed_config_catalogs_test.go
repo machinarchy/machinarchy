@@ -22,9 +22,9 @@ func catalogFixture(t *testing.T, f *managedFixture, hosts int) ed25519.PublicKe
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.service.UseScheduleIdentities(f.stores.Access)
-	f.service.UseAgentBindings(&boundAgent{agent: &resource.Agent{ID: "agent-1"}})
-	f.service.UseCatalogSigner(private)
+	f.service.identities = f.stores.Access
+	f.service.agentBindings = &boundAgent{agent: &resource.Agent{ID: "agent-1"}}
+	f.service.catalogSigner = private
 	approvalHosts(t, f, hosts)
 	return public
 }
@@ -154,7 +154,7 @@ func TestSyncConfigCatalogsHoldsWhereEnforcementWould(t *testing.T) {
 func TestSyncConfigCatalogsSkipsHostsWithoutAnAgent(t *testing.T) {
 	f := newManagedFixture(t)
 	catalogFixture(t, f, 1)
-	f.service.UseAgentBindings(&boundAgent{})
+	f.service.agentBindings = &boundAgent{}
 	assignment := localAssignment(t, f, nil)
 	if err := f.service.SyncConfigCatalogs(context.Background(), assignment.WorkspaceID, time.Now()); err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestSyncConfigCatalogsNeedsStandingApprovalWhereRequired(t *testing.T) {
 	ctx := context.Background()
 	catalogFixture(t, f, 2)
 	// Every apply of two Hosts needs approval, so enforcement does too.
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 	assignment := localAssignment(t, f, nil)
 	now := time.Now().UTC()
 	if err := f.service.SyncConfigCatalogs(ctx, assignment.WorkspaceID, now); err != nil {

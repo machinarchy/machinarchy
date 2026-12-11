@@ -15,6 +15,7 @@ import (
 
 var _ resource.ConfigRolloutRepository = (*Store)(nil)
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPlan, rollout *resource.ConfigRollout) error {
 	if err := rollout.Validate(); err != nil {
 		return err
@@ -98,6 +99,8 @@ func (s *Store) CreateConfigRollout(ctx context.Context, plan *resource.ConfigPl
 
 // GetConfigRollout reads a rollout and its Hosts in one statement, so that they
 // are of the same moment.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) GetConfigRollout(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigRollout, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT r.assignment_id,r.plan_id,r.state,r.reason,r.batch_size,r.failure_threshold,
 		r.released_batch,r.failures,r.total_failures,r.actor_user_id,r.actor_token_id,r.confirmed_environments,r.approval,
@@ -189,6 +192,7 @@ func (s *Store) ListActiveConfigRolloutKeys(ctx context.Context, after resource.
 	return keys, rows.Err()
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.ConfigRollout, assignmentVersion uint64, operations []*resource.Operation,
 	decisions ...*resource.ConfigPolicyDecision) error {
 	if err := rollout.Validate(); err != nil {
@@ -338,7 +342,7 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 		if gate != nil && gate.State != gateWas {
 			details := map[string]string{"batch": strconv.Itoa(gate.Batch)}
 			action := ""
-			switch gate.State {
+			switch gate.State { //nolint:exhaustive // a waiting gate records no event
 			case resource.RolloutGateChecking:
 				action, details["operations"] = domain.AuditConfigAssignmentRolloutGateStarted, strconv.Itoa(len(operations))
 			case resource.RolloutGatePassed:
