@@ -63,6 +63,11 @@ beside `machinarchy/`.
     commit. It gates releases: the release job needs it, so a push whose HA
     scenarios fail or are cancelled creates no release (about 25 minutes
     later than without it). On a release commit `ha` is skipped, which passes.
+  - `real-hosts` (D12): `test/systemd/run.sh` and the root-executor end-to-end test
+    (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`) against privileged systemd containers
+    on the runner; it checks out `machinarchy-agent`. It does not gate releases or
+    `ci-gate` yet (it has not run on GitHub). Containers share the runner's kernel and
+    use a stock `sshd`, so they prove neither kernel behavior nor `sshd` hardening.
   - Release Please pull requests run the checks; merging one (a push whose
     commit is `chore(<branch>): release …`) skips them and only releases.
     This relies on required, up-to-date status checks. Tags trigger nothing.

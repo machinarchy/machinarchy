@@ -199,7 +199,7 @@ Starting point (2026-12-11):
 
 - CI runs unit, contract and agent end-to-end tests (NATS and RabbitMQ) on SQLite and PostgreSQL 16 for every pull request.
 - The HA scenarios run only after a push to `main`, and the release job does not wait for them (`.github/workflows/ci.yml`).
-- The root-executor end-to-end test (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`) and the systemd suite (`test/systemd`) run only by hand.
+- The root-executor end-to-end test (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`) and the systemd suite (`test/systemd`) run only by hand (until step 89.1, which adds the `real-hosts` CI job).
 - `make shellcheck` is not in CI and fails on `scripts/dev/setup-local.sh`. Running `make gosec` on its own reports older findings.
 - The fleet benchmark measures 100 Hosts (`test/bench`), while D6 promises about 500. The 2 h soak (`make test-soak`) has no recorded run.
 - Several breaking changes have no upgrade note yet.

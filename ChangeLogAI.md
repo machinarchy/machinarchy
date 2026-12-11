@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J4: real systemd Hosts in CI (89.1)
+
+- **Added:** CI job `real-hosts` (`.github/workflows/ci.yml`, D12 option a): runs `test/systemd/run.sh` (pinned executor over SSH on a systemd container) and `TestPrivilegedTaskThroughTheRootExecutorService` (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`, SSH host, agent host and prepared host) on the runner's Docker, with `machinarchy-agent` checked out. Runs on pushes and pull requests unless docs-only or a release commit. `.github/WORKFLOWS.md`, `deployments/testing/README.md` and the vision text updated.
+- **Not done:** it is not in `ci-gate` or the release needs until it has passed on GitHub. Containers share the runner's kernel and use a stock `sshd`, so they do not prove kernel behavior or `sshd` hardening.
+- **Checks:** workflow YAML parses; not run on GitHub; `test/systemd/run.sh` passes locally (8 of 8 subtests); the root-executor e2e could not run locally: the sibling `machinarchy-agent` checkout lacks a `go.sum` entry for `golang.org/x/net@v0.64.0`, so the Linux agent does not build (agent repo, not changed). Full suite, race, HA not run.
+
 ## 2026-12-11 — J3: upgrade test from the previous release's database (88.5)
 
 - **Added:** `TestUpgradeFromThePreviousRelease` (`internal/store/upgrade_release_test.go`). It builds the real schema of the previous release (the embedded migrations up to `previousReleaseSchema` = 45, v0.38.2's last), writes a user, membership, Host and Operation with SQL valid at that schema, opens the store with this build, and checks the data is served and that new Hosts and users can be created. SQLite always; PostgreSQL with `MACHINARCHY_TEST_POSTGRES_URL` (`make test-postgres`). Raise `previousReleaseSchema` when a release is cut.
