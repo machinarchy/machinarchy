@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // ExecutorState is what the controller last found about the executor on an
@@ -23,7 +25,7 @@ const (
 
 // HostExecutor records the executor of one Host at one generation.
 type HostExecutor struct {
-	WorkspaceID    int
+	WorkspaceID    domain.WorkspaceID
 	HostID         ID
 	HostGeneration uint64
 	State          ExecutorState
@@ -42,7 +44,7 @@ type HostExecutorRepository interface {
 	// version or generation changed. A Host that is gone is ignored.
 	SaveHostExecutor(ctx context.Context, record HostExecutor) (bool, error)
 	// GetHostExecutor returns ErrHostExecutorNotFound when none is stored.
-	GetHostExecutor(ctx context.Context, workspaceID int, hostID ID) (*HostExecutor, error)
+	GetHostExecutor(ctx context.Context, workspaceID domain.WorkspaceID, hostID ID) (*HostExecutor, error)
 }
 
 // Validate checks a record before it is stored.

@@ -63,7 +63,7 @@ func decodeJSON(text string, value any) error {
 	return nil
 }
 
-func (s *Store) audit(ctx context.Context, tx *sql.Tx, workspaceID int, action, targetType string,
+func (s *Store) audit(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, action, targetType string,
 	targetID string, details map[string]string) error {
 	return s.appendAudit(ctx, tx, domain.AuditEvent{WorkspaceID: workspaceID, Action: action,
 		TargetType: targetType, TargetID: targetID, Details: details})
@@ -133,7 +133,7 @@ func (s *Store) CreateHost(ctx context.Context, host *resource.Host) error {
 	return nil
 }
 
-func (s *Store) GetHost(ctx context.Context, workspaceID int, id resource.ID) (*resource.Host, error) {
+func (s *Store) GetHost(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
 	if workspaceID <= 0 || id.Validate() != nil {
 		return nil, fmt.Errorf("%w: workspace and canonical Host ID are required", resource.ErrInvalidResource)
 	}
@@ -148,7 +148,7 @@ const hostColumns = `id, workspace_id, environment_id, name, labels, desired_pre
 		access_profile_revision, generation, revision, observed_generation, phase, conditions,
 		last_observed_at, deletion_timestamp, created_at, updated_at, observed_host_keys`
 
-func (s *Store) getHost(ctx context.Context, q queryRower, workspaceID int, id resource.ID) (*resource.Host, error) {
+func (s *Store) getHost(ctx context.Context, q queryRower, workspaceID domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
 	host, err := scanHost(q.QueryRowContext(ctx, s.bind(`SELECT `+hostColumns+` FROM managed_hosts WHERE workspace_id = ? AND id = ?`), workspaceID, string(id)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, resource.ErrHostNotFound
@@ -265,8 +265,8 @@ func (s *Store) ListHosts(ctx context.Context, filter resource.HostListFilter) (
 	return hosts, nil
 }
 
-func (s *Store) UpdateHostSpec(ctx context.Context, workspaceID int, id resource.ID,
-	expectedRevision, expectedGeneration uint64, spec resource.HostSpec, now time.Time) error {
+func (s *Store) UpdateHostSpec(ctx context.Context, cmd resource.UpdateHostSpecCommand) error {
+	workspaceID, id, expectedRevision, expectedGeneration, spec, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Spec, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err
@@ -296,8 +296,8 @@ func (s *Store) UpdateHostSpec(ctx context.Context, workspaceID int, id resource
 // Trust is part of the spec: the generation changes and a spec-changed event
 // makes the Host controller verify the Host again. source names who trusted
 // the keys ("owner" or "tofu") in the audit event.
-func (s *Store) TrustHostKeys(ctx context.Context, workspaceID int, id resource.ID, expectedRevision uint64,
-	fingerprints []string, replace bool, source string, now time.Time) error {
+func (s *Store) TrustHostKeys(ctx context.Context, cmd resource.TrustHostKeysCommand) error {
+	workspaceID, id, expectedRevision, fingerprints, replace, source, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Fingerprints, cmd.Replace, cmd.Source, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err
@@ -317,8 +317,8 @@ func (s *Store) TrustHostKeys(ctx context.Context, workspaceID int, id resource.
 	return s.writeHost(ctx, host, expectedRevision, false, domain.AuditResourceHostKeyTrusted, details, eventing.HostSpecChanged, "host-keys-trusted", fence)
 }
 
-func (s *Store) UpdateHostMetadata(ctx context.Context, workspaceID int, id resource.ID,
-	expectedRevision uint64, name string, environmentID int, labels map[string]string, now time.Time) error {
+func (s *Store) UpdateHostMetadata(ctx context.Context, cmd resource.UpdateHostMetadataCommand) error {
+	workspaceID, id, expectedRevision, name, environmentID, labels, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Name, cmd.EnvironmentID, cmd.Labels, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err
@@ -332,8 +332,8 @@ func (s *Store) UpdateHostMetadata(ctx context.Context, workspaceID int, id reso
 	return s.writeHost(ctx, host, expectedRevision, true, domain.AuditResourceHostUpdated, nil, "", "", nil)
 }
 
-func (s *Store) ObserveHost(ctx context.Context, workspaceID int, id resource.ID,
-	expectedGeneration uint64, phase resource.HostPhase, conditions []resource.Condition, keys []resource.ObservedHostKey, now time.Time) error {
+func (s *Store) ObserveHost(ctx context.Context, cmd resource.ObserveHostCommand) error {
+	workspaceID, id, expectedGeneration, phase, conditions, keys, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedGeneration, cmd.Phase, cmd.Conditions, cmd.Keys, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err
@@ -365,7 +365,8 @@ func (s *Store) ObserveHost(ctx context.Context, workspaceID int, id resource.ID
 
 // MarkHostProbe records that no result stands for the Host's checks
 // (ADR-074 §4). Like a reconcile's status, it is not audited.
-func (s *Store) MarkHostProbe(ctx context.Context, workspaceID int, id resource.ID, expectedGeneration uint64, reason string, now time.Time) error {
+func (s *Store) MarkHostProbe(ctx context.Context, cmd resource.MarkHostProbeCommand) error {
+	workspaceID, id, expectedGeneration, reason, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedGeneration, cmd.Reason, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err
@@ -460,7 +461,7 @@ func (s *Store) writeHost(ctx context.Context, host *resource.Host, expectedRevi
 	return nil
 }
 
-func (s *Store) DeleteHost(ctx context.Context, workspaceID int, id resource.ID, expectedRevision uint64) error {
+func (s *Store) DeleteHost(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expectedRevision uint64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin managed Host deletion: %w", err)
@@ -545,7 +546,7 @@ func (s *Store) appendHostEvent(ctx context.Context, tx *sql.Tx, host *resource.
 // host key), so waiting for the next periodic scan would leave it Ready for
 // minutes (AUDIT G-13C-01). It changes no Host field. A Host that no longer
 // exists is not an error.
-func (s *Store) RequestHostRecheck(ctx context.Context, workspaceID int, id resource.ID, reason string) error {
+func (s *Store) RequestHostRecheck(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, reason string) error {
 	if workspaceID <= 0 || id.Validate() != nil {
 		return fmt.Errorf("%w: workspace and canonical Host ID are required", resource.ErrInvalidResource)
 	}
@@ -788,7 +789,7 @@ func parseScheduledFor(text string) (*time.Time, error) {
 }
 
 // FindOperationByKey implements resource.IdempotencyRepository.
-func (s *Store) FindOperationByKey(ctx context.Context, workspaceID, userID int, key string) (resource.ID, []byte, error) {
+func (s *Store) FindOperationByKey(ctx context.Context, workspaceID domain.WorkspaceID, userID int, key string) (resource.ID, []byte, error) {
 	if workspaceID <= 0 || userID <= 0 || !resource.ValidIdempotencyKey(key) {
 		return "", nil, fmt.Errorf("%w: workspace, user and key are required", resource.ErrInvalidResource)
 	}
@@ -902,7 +903,7 @@ func (s *Store) ListQueuedOperations(ctx context.Context, limit int) ([]resource
 	return keys, nil
 }
 
-func (s *Store) ListActiveOperationsForHost(ctx context.Context, workspace int, hostID resource.ID) ([]resource.OperationKey, error) {
+func (s *Store) ListActiveOperationsForHost(ctx context.Context, workspace domain.WorkspaceID, hostID resource.ID) ([]resource.OperationKey, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT DISTINCT o.workspace_id,o.id FROM operations o JOIN operation_targets t ON t.operation_id=o.id
 		WHERE o.workspace_id=? AND t.host_id=? AND o.state IN (?,?,?,?) ORDER BY o.id`), workspace, string(hostID),
 		string(resource.OperationPendingApproval), string(resource.OperationQueued), string(resource.OperationRunning), string(resource.OperationCancelRequested))
@@ -925,7 +926,7 @@ func (s *Store) ListActiveOperationsForHost(ctx context.Context, workspace int, 
 }
 
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.ID) (*resource.Operation, error) {
+func (s *Store) GetOperation(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
 	if workspaceID <= 0 || id.Validate() != nil {
 		return nil, fmt.Errorf("%w: workspace and Operation ID are required", resource.ErrInvalidResource)
 	}
@@ -1160,7 +1161,7 @@ func nullableInt(result *resource.TargetResult, value func(*resource.TargetResul
 	}
 	return *value(result)
 }
-func (s *Store) encryptTargetOutput(ctx context.Context, workspaceID int, operationID, hostID resource.ID, result *resource.TargetResult) (string, error) {
+func (s *Store) encryptTargetOutput(ctx context.Context, workspaceID domain.WorkspaceID, operationID, hostID resource.ID, result *resource.TargetResult) (string, error) {
 	if result == nil || (result.Output == "" && result.Stdout == "" && result.Stderr == "") {
 		return "", nil
 	}
@@ -1213,7 +1214,7 @@ var _ resource.IdempotencyRepository = (*Store)(nil)
 // labelConditions renders label constraints as SQL over managed_host_labels
 // (AUDIT A-12). Positive conditions select host IDs through the lookup index;
 // negative ones exclude hosts that have a matching row.
-func labelConditions(workspaceID int, constraints []domain.LabelConstraint) (string, []any) {
+func labelConditions(workspaceID domain.WorkspaceID, constraints []domain.LabelConstraint) (string, []any) {
 	var sql strings.Builder
 	var args []any
 	for _, c := range constraints {
@@ -1244,7 +1245,7 @@ func placeholders(n int) string {
 
 // writeHostLabels mirrors a Host's labels into managed_host_labels in the
 // transaction that writes the Host.
-func (s *Store) writeHostLabels(ctx context.Context, tx *sql.Tx, workspaceID int, id resource.ID, labels map[string]string) error {
+func (s *Store) writeHostLabels(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, id resource.ID, labels map[string]string) error {
 	if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM managed_host_labels WHERE host_id = ?`), string(id)); err != nil {
 		return fmt.Errorf("clear Host labels: %w", err)
 	}

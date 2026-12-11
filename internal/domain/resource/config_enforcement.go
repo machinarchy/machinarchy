@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Enforcement of an assignment in enforce mode (vision F2, ADR-078 §4). After a
@@ -41,12 +43,12 @@ type EnforceResult struct {
 
 // ConfigEnforcement records that a check was handled.
 type ConfigEnforcement struct {
-	ReconciliationID ID        `json:"reconciliationId"`
-	WorkspaceID      int       `json:"workspaceId"`
-	AssignmentID     ID        `json:"assignmentId"`
-	HandledAt        time.Time `json:"handledAt"`
-	Outcome          string    `json:"outcome"`
-	Message          string    `json:"message,omitempty"`
+	ReconciliationID ID                 `json:"reconciliationId"`
+	WorkspaceID      domain.WorkspaceID `json:"workspaceId"`
+	AssignmentID     ID                 `json:"assignmentId"`
+	HandledAt        time.Time          `json:"handledAt"`
+	Outcome          string             `json:"outcome"`
+	Message          string             `json:"message,omitempty"`
 }
 
 // Validate checks an enforcement record before it is stored.
@@ -93,14 +95,14 @@ type ConfigEnforcementKey struct {
 // a change to any of them needs a new approval. For Hosts in protected
 // environments it names the exact Hosts the owner was shown.
 type ConfigStandingApproval struct {
-	AssignmentID      ID        `json:"assignmentId"`
-	WorkspaceID       int       `json:"workspaceId"`
-	AssignmentVersion uint64    `json:"assignmentVersion"`
-	DocumentSHA256    string    `json:"documentSha256"`
-	MaxTargets        int       `json:"maxTargets"`
-	ProtectedHosts    []ID      `json:"protectedHosts,omitempty"`
-	ApprovedBy        int       `json:"approvedBy"`
-	ApprovedAt        time.Time `json:"approvedAt"`
+	AssignmentID      ID                 `json:"assignmentId"`
+	WorkspaceID       domain.WorkspaceID `json:"workspaceId"`
+	AssignmentVersion uint64             `json:"assignmentVersion"`
+	DocumentSHA256    string             `json:"documentSha256"`
+	MaxTargets        int                `json:"maxTargets"`
+	ProtectedHosts    []ID               `json:"protectedHosts,omitempty"`
+	ApprovedBy        int                `json:"approvedBy"`
+	ApprovedAt        time.Time          `json:"approvedAt"`
 }
 
 // Validate checks an approval before it is stored.
@@ -133,7 +135,7 @@ var ErrConfigStandingApprovalNotFound = errors.New("config standing approval not
 // ConfigStandingApprovalRepository stores standing approvals, one per assignment.
 type ConfigStandingApprovalRepository interface {
 	// GetConfigStandingApproval returns the approval or ErrConfigStandingApprovalNotFound.
-	GetConfigStandingApproval(ctx context.Context, workspaceID int, assignmentID ID) (*ConfigStandingApproval, error)
+	GetConfigStandingApproval(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID) (*ConfigStandingApproval, error)
 	// SaveConfigStandingApproval replaces the assignment's approval, audited.
 	// The assignment must still be at approval.AssignmentVersion, else ErrConflict.
 	SaveConfigStandingApproval(ctx context.Context, approval *ConfigStandingApproval) error
@@ -143,9 +145,9 @@ type ConfigStandingApprovalRepository interface {
 type ConfigEnforcementRepository interface {
 	// ListConfigChecksToEnforce returns checks of enforce assignments started at
 	// or after cutoff that were not handled, by ID after the given one.
-	ListConfigChecksToEnforce(ctx context.Context, workspaceID int, cutoff time.Time, after ID, limit int) ([]ConfigReconciliation, error)
+	ListConfigChecksToEnforce(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after ID, limit int) ([]ConfigReconciliation, error)
 	// ListConfigEnforcementAttempts returns the attempts of an assignment.
-	ListConfigEnforcementAttempts(ctx context.Context, workspaceID int, assignmentID ID) ([]ConfigEnforcementAttempt, error)
+	ListConfigEnforcementAttempts(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID) ([]ConfigEnforcementAttempt, error)
 	// RecordConfigEnforcement stores the record, upserts the attempts and
 	// deletes the cleared ones in one transaction. A check already handled is
 	// ErrConflict, and nothing is written.

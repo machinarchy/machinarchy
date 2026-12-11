@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -27,7 +28,7 @@ type Dependencies struct {
 	// HostRechecker, when set, is asked to reconcile a Host whose
 	// RootExecutor record changed.
 	HostRechecker interface {
-		RequestHostRecheck(ctx context.Context, workspaceID int, id resource.ID, reason string) error
+		RequestHostRecheck(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, reason string) error
 	}
 }
 

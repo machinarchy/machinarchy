@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -128,7 +129,7 @@ func (r *rows) AgentsWithQueuedCommands(_ context.Context, ids []string, _ time.
 
 func (r *rows) BindingCurrent(context.Context, resource.AgentCommand) (bool, error) { return true, nil }
 
-func (r *rows) GetOperation(context.Context, int, resource.ID) (*resource.Operation, error) {
+func (r *rows) GetOperation(context.Context, domain.WorkspaceID, resource.ID) (*resource.Operation, error) {
 	op := &resource.Operation{}
 	op.Spec.Task.Name = "runtime.info"
 	op.Spec.Task.Input = json.RawMessage(`{}`)

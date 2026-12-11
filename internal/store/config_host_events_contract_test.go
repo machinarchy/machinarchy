@@ -115,7 +115,13 @@ func testConfigHostEvents(t *testing.T, f *fixture) {
 
 	renew := func(at time.Time) {
 		t.Helper()
-		if err := f.stores.Agents.RenewAgentLease(ctx, agent.ID, "lease", at.Add(time.Minute), at, false); err != nil {
+		if err := f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{
+			AgentID:    agent.ID,
+			LeaseID:    "lease",
+			ExpiresAt:  at.Add(time.Minute),
+			Now:        at,
+			ClientCert: false,
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}

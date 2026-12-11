@@ -34,10 +34,10 @@ const DefaultEnvironmentName = "default"
 
 // Environment represents a deployment environment within a workspace.
 type Environment struct {
-	ID          int    `json:"id"`
-	WorkspaceID int    `json:"-"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	ID          int         `json:"id"`
+	WorkspaceID WorkspaceID `json:"-"`
+	Name        string      `json:"name"`
+	Description string      `json:"description"`
 	// Protected environments need a confirmation (ConfirmedEnvironments) for
 	// host changes and runs; the server enforces it for every client.
 	Protected bool      `json:"protected"`
@@ -47,10 +47,10 @@ type Environment struct {
 // EnvironmentStore defines the interface for managing environments in the data store.
 type EnvironmentStore interface {
 	CreateEnvironment(ctx context.Context, env *Environment) error
-	GetEnvironmentByID(ctx context.Context, workspaceID, id int) (*Environment, error)
-	ListEnvironments(ctx context.Context, workspaceID int) ([]*Environment, error)
+	GetEnvironmentByID(ctx context.Context, workspaceID WorkspaceID, id int) (*Environment, error)
+	ListEnvironments(ctx context.Context, workspaceID WorkspaceID) ([]*Environment, error)
 	UpdateEnvironment(ctx context.Context, env *Environment) error
-	DeleteEnvironment(ctx context.Context, workspaceID, id int) error
+	DeleteEnvironment(ctx context.Context, workspaceID WorkspaceID, id int) error
 }
 
 // ProtectedEnvironmentError names the protected environments a call touched

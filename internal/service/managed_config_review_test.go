@@ -72,7 +72,7 @@ func TestConfigurationRevisionReview(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("after delete", func(number uint64) (*resource.ConfigurationRevision, error) {
-			return s.configurations.GetRecordedRevision(ctx, f.operator.WorkspaceID, created.ID, number)
+			return s.configReader.configurations.GetRecordedRevision(ctx, f.operator.WorkspaceID, created.ID, number)
 		})
 	})
 }

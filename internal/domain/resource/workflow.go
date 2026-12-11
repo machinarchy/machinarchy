@@ -52,19 +52,19 @@ var (
 
 // Workflow is a named list of immutable numbered versions (ADR-088 §1).
 type Workflow struct {
-	ID            ID        `json:"id"`
-	WorkspaceID   int       `json:"workspaceId"`
-	Name          string    `json:"name"`
-	LatestVersion uint64    `json:"latestVersion"`
-	CreatedAt     time.Time `json:"createdAt"`
-	CreatedBy     int       `json:"createdBy"`
+	ID            ID                 `json:"id"`
+	WorkspaceID   domain.WorkspaceID `json:"workspaceId"`
+	Name          string             `json:"name"`
+	LatestVersion uint64             `json:"latestVersion"`
+	CreatedAt     time.Time          `json:"createdAt"`
+	CreatedBy     int                `json:"createdBy"`
 }
 
 // WorkflowVersion is one version of a Workflow. It is never edited.
 type WorkflowVersion struct {
-	WorkflowID  ID     `json:"workflowId"`
-	WorkspaceID int    `json:"workspaceId"`
-	Number      uint64 `json:"number"`
+	WorkflowID  ID                 `json:"workflowId"`
+	WorkspaceID domain.WorkspaceID `json:"workspaceId"`
+	Number      uint64             `json:"number"`
 	// Document is the canonical form and SHA256 its digest in hexadecimal.
 	// The store keeps the document sealed, since it holds arguments.
 	Document  json.RawMessage `json:"document,omitempty" swaggertype:"object"`
@@ -127,17 +127,17 @@ type WorkflowRepository interface {
 	// version.Number says which. A stale number is ErrConflict.
 	PublishWorkflowVersion(ctx context.Context, version *WorkflowVersion) error
 	// GetWorkflow finds a Workflow by ID or name.
-	GetWorkflow(ctx context.Context, workspaceID int, ref string) (*Workflow, error)
+	GetWorkflow(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*Workflow, error)
 	// ListWorkflows returns Workflows ordered by ID, after the given ID.
-	ListWorkflows(ctx context.Context, workspaceID int, after ID, limit int) ([]Workflow, error)
-	GetWorkflowVersion(ctx context.Context, workspaceID int, workflowID ID, number uint64) (*WorkflowVersion, error)
+	ListWorkflows(ctx context.Context, workspaceID domain.WorkspaceID, after ID, limit int) ([]Workflow, error)
+	GetWorkflowVersion(ctx context.Context, workspaceID domain.WorkspaceID, workflowID ID, number uint64) (*WorkflowVersion, error)
 	// ListWorkflowVersions returns versions by number, after the given one,
 	// without their documents.
-	ListWorkflowVersions(ctx context.Context, workspaceID int, workflowID ID, after uint64, limit int) ([]WorkflowVersion, error)
+	ListWorkflowVersions(ctx context.Context, workspaceID domain.WorkspaceID, workflowID ID, after uint64, limit int) ([]WorkflowVersion, error)
 }
 
 // NewWorkflow builds a Workflow and its first version.
-func NewWorkflow(workspaceID int, name string, parsed *ParsedWorkflow, actor int, now time.Time) (*Workflow, *WorkflowVersion, error) {
+func NewWorkflow(workspaceID domain.WorkspaceID, name string, parsed *ParsedWorkflow, actor int, now time.Time) (*Workflow, *WorkflowVersion, error) {
 	if err := ValidateConfigurationName(name); err != nil {
 		return nil, nil, err
 	}
@@ -150,7 +150,7 @@ func NewWorkflow(workspaceID int, name string, parsed *ParsedWorkflow, actor int
 }
 
 // NewWorkflowVersion builds one version from a parsed document.
-func NewWorkflowVersion(workspaceID int, workflowID ID, number uint64, parsed *ParsedWorkflow, actor int, now time.Time) *WorkflowVersion {
+func NewWorkflowVersion(workspaceID domain.WorkspaceID, workflowID ID, number uint64, parsed *ParsedWorkflow, actor int, now time.Time) *WorkflowVersion {
 	return &WorkflowVersion{WorkflowID: workflowID, WorkspaceID: workspaceID, Number: number,
 		Document: parsed.Canonical, SHA256: parsed.SHA256, CreatedAt: now.UTC(), CreatedBy: actor}
 }

@@ -158,7 +158,7 @@ func (s *Store) createUser(ctx context.Context, username, email, passwordHash st
 
 // UpdateWorkspaceMemberRole changes a member's role. Demoting the last owner
 // fails with domain.ErrLastOwner; the check and the update are one statement.
-func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID, userID int, role domain.Role) error {
+func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domain.WorkspaceID, userID int, role domain.Role) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin member role transaction: %w", err)
@@ -210,7 +210,7 @@ func (s *Store) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID, user
 // RemoveWorkspaceMember deletes a membership and, through the foreign key, the
 // member's API tokens. Removing the last owner fails with domain.ErrLastOwner;
 // the check and the delete are one statement.
-func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID, userID int) error {
+func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID domain.WorkspaceID, userID int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin remove member transaction: %w", err)
@@ -260,7 +260,7 @@ func (s *Store) RemoveWorkspaceMember(ctx context.Context, workspaceID, userID i
 const memberLockClass = 0x4D45
 
 // ListWorkspaceMembers lists up to domain.MaxWorkspaceMembers members.
-func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID int) ([]domain.WorkspaceMember, error) {
+func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID domain.WorkspaceID) ([]domain.WorkspaceMember, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT users.id, users.username, COALESCE(users.email, ''),
 		workspace_memberships.role, users.created_at
 		FROM workspace_memberships JOIN users ON users.id = workspace_memberships.user_id
@@ -289,7 +289,7 @@ func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID int) ([]do
 }
 
 // CountWorkspaceOwners counts the owners of a workspace.
-func (s *Store) CountWorkspaceOwners(ctx context.Context, workspaceID int) (int, error) {
+func (s *Store) CountWorkspaceOwners(ctx context.Context, workspaceID domain.WorkspaceID) (int, error) {
 	var count int
 	if err := s.db.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM workspace_memberships WHERE workspace_id = ? AND role = ?`),
 		workspaceID, string(domain.RoleOwner)).Scan(&count); err != nil {

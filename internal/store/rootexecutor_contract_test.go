@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
 )
 
@@ -70,11 +71,14 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
 		t.Fatal(err)
 	}
+	if err := f.stores.Management.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 1)); err != nil {
+		t.Fatal(err)
+	}
 	// Undo everything after the baseline, as a database of release 0.8.0 is.
 	for _, statement := range []string{`DROP TABLE config_policy_decisions`, `DROP TABLE host_relationships`, `DROP TABLE config_plan_policy_results`, `DROP TABLE config_policy_revisions`, `DROP TABLE config_policies`, `DROP TABLE config_apply_history`, `DROP TABLE config_plan_history`, `DROP TABLE configuration_revision_history`, `DROP TABLE workflow_run_plans`, `DROP TABLE workflow_run_claims`, `DROP TABLE workflow_run_results`, `DROP TABLE workflow_run_hosts`, `DROP TABLE workflow_runs`, `DROP TABLE workflow_versions`, `DROP TABLE workflows`, `DROP TABLE config_rollout_hosts`, `DROP TABLE config_rollouts`, `DROP TABLE config_host_events`, `DROP TABLE config_local_runs`, `DROP TABLE config_catalogs`, `DROP TABLE config_enforcement_pauses`, `DROP TABLE config_standing_approvals`, `DROP TABLE config_enforcement_attempts`, `DROP TABLE config_enforcements`, `DROP TABLE config_reconciliations`, `DROP TABLE config_apply_operations`, `DROP TABLE config_plan_operations`, `DROP TABLE config_plans`, `DROP TABLE config_assignments`, `DROP TABLE configuration_revisions`, `DROP TABLE configurations`,
 		postgresOnly(f, `DROP FUNCTION configuration_revisions_immutable()`),
 		`DROP TABLE managed_host_root_executors`,
-		`ALTER TABLE agent_result_acks DROP COLUMN type`, `ALTER TABLE agent_result_acks DROP COLUMN input`, `DELETE FROM schema_migrations WHERE version > 17`} {
+		`ALTER TABLE agent_result_acks DROP COLUMN type`, `ALTER TABLE agent_result_acks DROP COLUMN input`, `ALTER TABLE secret_metadata DROP COLUMN workspace_id`, `ALTER TABLE secret_versions DROP COLUMN workspace_id`, `DELETE FROM schema_migrations WHERE version > 17`} {
 		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}
@@ -92,6 +96,9 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 	}
 	if list, err := upgraded.ResourceHosts.(resource.ConfigurationRepository).ListConfigurations(ctx, 1, "", 10); err != nil || len(list) != 0 {
 		t.Fatalf("the configuration tables = %+v, %v", list, err)
+	}
+	if _, err := upgraded.Management.GetSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}); err != nil {
+		t.Fatalf("a secret after the upgrade belongs to the default workspace: %v", err)
 	}
 }
 

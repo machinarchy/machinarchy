@@ -30,11 +30,11 @@ var ErrNoEnforcement = fmt.Errorf("%w: this server cannot enforce config assignm
 
 // EnforceChecks lists the checks to enforce.
 type EnforceChecks interface {
-	ListConfigChecksToEnforce(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error)
+	ListConfigChecksToEnforce(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error)
 }
 
 // EnforceSource finds the checks to enforce.
-func (s *ManagedResourceService) EnforceSource() (EnforceChecks, error) {
+func (s *ConfigEnforcementService) EnforceSource() (EnforceChecks, error) {
 	if s.enforcements == nil || s.reconciliations == nil || s.configurations == nil || s.identities == nil {
 		return nil, ErrNoEnforcement
 	}
@@ -54,8 +54,8 @@ func enforceBackoff(interval time.Duration, attempts int) time.Duration {
 }
 
 // refuseEnforce says whether the policy would hold an apply of hosts Hosts.
-func (s *ManagedResourceService) enforceNeedsApproval(hosts int) bool {
-	return resource.TaskSpec{Name: agentv1.TaskConfigApply}.NeedsApproval(s.approval, hosts)
+func (s *ConfigEnforcementService) enforceNeedsApproval(hosts int) bool {
+	return resource.TaskSpec{Name: agentv1.TaskConfigApply}.NeedsApproval(s.rules.approval, hosts)
 }
 
 // EnforceConfigCheck handles one completed check of an enforce assignment. It
@@ -65,7 +65,7 @@ func (s *ManagedResourceService) enforceNeedsApproval(hosts int) bool {
 // can only count too much, never too little.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check resource.ConfigReconciliation, interval time.Duration, now time.Time) (*resource.EnforceResult, error) {
+func (s *ConfigEnforcementService) EnforceConfigCheck(ctx context.Context, check resource.ConfigReconciliation, interval time.Duration, now time.Time) (*resource.EnforceResult, error) {
 	if _, err := s.EnforceSource(); err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	if err != nil {
 		return nil, err
 	}
-	view, err := s.configPlanView(ctx, plan, true)
+	view, err := s.reader.configPlanView(ctx, plan, true)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	case ConfigPlanExpired:
 		return skip("the plan's results expired")
 	}
-	parsed, err := s.parsedRevision(ctx, check.WorkspaceID, assignment)
+	parsed, err := s.reader.parsedRevision(ctx, check.WorkspaceID, assignment)
 	if errors.Is(err, resource.ErrConfigurationRevisionNotFound) || errors.Is(err, resource.ErrConfigurationNotFound) {
 		return skip("the revision is gone")
 	}
@@ -158,7 +158,7 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 		return hold(reason)
 	}
 	standing := approval != nil
-	principal, reason, err := s.storedPrincipal(ctx, assignment.UpdatedBy, assignment.UpdatedByTokenID, assignment.WorkspaceID, now)
+	principal, reason, err := s.actors.storedPrincipal(ctx, assignment.UpdatedBy, assignment.UpdatedByTokenID, assignment.WorkspaceID, now)
 	if err != nil {
 		return nil, err
 	}
@@ -219,7 +219,7 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	for id := range changes {
 		ids = append(ids, id)
 	}
-	blocked, decision, reason, err := s.skipBlockedHosts(ctx, resource.ConfigPolicyPathEnforce, principal, plan, assignment, parsed, ids)
+	blocked, decision, reason, err := s.gate.skipBlockedHosts(ctx, resource.ConfigPolicyPathEnforce, principal, plan, assignment, parsed, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -241,7 +241,7 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 	if standing {
 		ctx = domain.WithConfirmedEnvironments(ctx, assignment.ConfirmEnvironment)
 	}
-	operations, err := s.prepareApply(ctx, principal, plan, assignment, parsed, changes, standing)
+	operations, err := s.applyService.prepareApply(ctx, principal, plan, assignment, parsed, changes, standing)
 	var protected *domain.ProtectedEnvironmentError
 	switch {
 	case errors.As(err, &protected):
@@ -265,7 +265,7 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 // returns the attempts to store and the ones to forget.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) enforcementDecision(view *ConfigPlanView, parsed *resource.ParsedConfiguration, assignment *resource.ConfigAssignment,
+func (s *ConfigEnforcementService) enforcementDecision(view *ConfigPlanView, parsed *resource.ParsedConfiguration, assignment *resource.ConfigAssignment,
 	stored []resource.ConfigEnforcementAttempt, checked time.Time, interval time.Duration) (map[resource.ID][]plannedChange, []resource.ConfigEnforcementAttempt, []resource.ConfigEnforcementKey) {
 	byKey := map[resource.ConfigEnforcementKey]resource.ConfigEnforcementAttempt{}
 	for _, row := range stored {

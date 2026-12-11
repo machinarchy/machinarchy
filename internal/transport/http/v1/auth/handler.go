@@ -32,7 +32,7 @@ type Handler struct {
 
 // TokenLookup finds the API token a request was made with, for GET /me.
 type TokenLookup interface {
-	ListAPITokens(ctx context.Context, userID, workspaceID int) ([]domain.APIToken, error)
+	ListAPITokens(ctx context.Context, userID int, workspaceID domain.WorkspaceID) ([]domain.APIToken, error)
 }
 
 // SetTokenLookup enables tokenName and expiresAt in GET /api/v1/me.

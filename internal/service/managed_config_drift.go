@@ -22,13 +22,13 @@ var ErrNoDriftChecks = fmt.Errorf("%w: this server stores no reconciliation hist
 // DriftCheckAssignments lists the assignments whose check is due, with the
 // workspaces that have any.
 type DriftCheckAssignments interface {
-	ListConfigWorkspaces(ctx context.Context, after int, limit int) ([]int, error)
-	ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
-	ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
+	ListConfigWorkspaces(ctx context.Context, after domain.WorkspaceID, limit int) ([]domain.WorkspaceID, error)
+	ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
+	ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
 }
 
 // DriftCheckSource finds what is due, from the history of this service.
-func (s *ManagedResourceService) DriftCheckSource() (DriftCheckAssignments, error) {
+func (s *ConfigDriftService) DriftCheckSource() (DriftCheckAssignments, error) {
 	if s.reconciliations == nil || s.configurations == nil {
 		return nil, ErrNoDriftChecks
 	}
@@ -42,14 +42,14 @@ func (s *ManagedResourceService) DriftCheckSource() (DriftCheckAssignments, erro
 // never lost and never duplicated. A rule that cannot be planned (no Hosts,
 // more than maxTargets, a deleted revision) is recorded as refused, so the next
 // check is after the interval. Any other failure is returned and retried.
-func (s *ManagedResourceService) CheckConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error) {
+func (s *ConfigDriftService) CheckConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error) {
 	if s.reconciliations == nil || s.configurations == nil {
 		return nil, ErrNoDriftChecks
 	}
 	if assignment == nil || (assignment.Mode != resource.ModeDetect && assignment.Mode != resource.ModeEnforce) {
 		return nil, domain.ErrInvalidInput
 	}
-	plan, err := s.planAssignment(ctx, assignment, resource.ActorRef{})
+	plan, err := s.planService.planAssignment(ctx, assignment, resource.ActorRef{})
 	var entry *resource.ConfigReconciliation
 	switch {
 	case err == nil:
@@ -74,7 +74,7 @@ func (s *ManagedResourceService) CheckConfigAssignment(ctx context.Context, assi
 // changed, or a Host it matches had an event. It returns nil with no error when
 // neither holds, and otherwise what CheckConfigAssignment returns. Any number
 // of events between two checks lead to one check; the caller holds the cooldown.
-func (s *ManagedResourceService) CheckTriggeredConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error) {
+func (s *ConfigDriftService) CheckTriggeredConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error) {
 	if s.reconciliations == nil || s.configurations == nil {
 		return nil, ErrNoDriftChecks
 	}
@@ -98,12 +98,12 @@ func (s *ManagedResourceService) CheckTriggeredConfigAssignment(ctx context.Cont
 // matchesAnyHost reports whether the assignment matches a Host with an event
 // after since. A rule that cannot be resolved matches none: the check at the
 // interval records why.
-func (s *ManagedResourceService) matchesAnyHost(ctx context.Context, assignment *resource.ConfigAssignment, since time.Time) (bool, error) {
+func (s *ConfigDriftService) matchesAnyHost(ctx context.Context, assignment *resource.ConfigAssignment, since time.Time) (bool, error) {
 	ids, err := s.reconciliations.ListConfigHostEvents(ctx, assignment.WorkspaceID, since)
 	if err != nil || len(ids) == 0 {
 		return false, err
 	}
-	set, err := s.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
+	set, err := s.targets.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
 	if errors.Is(err, domain.ErrInvalidInput) || errors.Is(err, resource.ErrInvalidResource) {
 		return false, nil
 	}

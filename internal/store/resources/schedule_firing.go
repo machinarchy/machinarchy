@@ -34,7 +34,7 @@ func (s *Store) ListScheduleKeys(ctx context.Context, after resource.ScheduleKey
 	return keys, nil
 }
 
-func (s *Store) ScheduleHasUnfinishedOperation(ctx context.Context, workspaceID int, id resource.ID) (bool, error) {
+func (s *Store) ScheduleHasUnfinishedOperation(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (bool, error) {
 	var count int
 	if err := s.db.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM operations
 		WHERE workspace_id=? AND schedule_id=? AND schedule_id<>'' AND state IN (?,?,?,?)`), workspaceID, string(id),

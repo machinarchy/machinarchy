@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/slots"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -23,7 +24,7 @@ type Checker interface {
 
 // HostReader reads the Host a probe is about to check.
 type HostReader interface {
-	GetHost(context.Context, int, resource.ID) (*resource.Host, error)
+	GetHost(context.Context, domain.WorkspaceID, resource.ID) (*resource.Host, error)
 }
 
 const (

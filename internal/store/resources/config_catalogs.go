@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
@@ -42,7 +43,7 @@ func scanCatalog(row rowScanner) (*resource.ConfigCatalog, error) {
 }
 
 // GetConfigCatalog implements resource.ConfigCatalogRepository.
-func (s *Store) GetConfigCatalog(ctx context.Context, workspaceID int, assignmentID, hostID resource.ID) (*resource.ConfigCatalog, error) {
+func (s *Store) GetConfigCatalog(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID resource.ID) (*resource.ConfigCatalog, error) {
 	// #nosec G202 -- catalogColumns is a constant.
 	c, err := scanCatalog(s.db.QueryRowContext(ctx, s.bind(`SELECT `+catalogColumns+` FROM config_catalogs WHERE workspace_id=? AND assignment_id=? AND host_id=?`),
 		workspaceID, string(assignmentID), string(hostID)))
@@ -56,7 +57,7 @@ func (s *Store) GetConfigCatalog(ctx context.Context, workspaceID int, assignmen
 }
 
 // ListConfigCatalogs implements resource.ConfigCatalogRepository.
-func (s *Store) ListConfigCatalogs(ctx context.Context, workspaceID int, assignmentID resource.ID) ([]resource.ConfigCatalog, error) {
+func (s *Store) ListConfigCatalogs(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID) ([]resource.ConfigCatalog, error) {
 	// #nosec G202 -- catalogColumns is a constant.
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+catalogColumns+` FROM config_catalogs WHERE workspace_id=? AND assignment_id=? ORDER BY host_id`),
 		workspaceID, string(assignmentID))
@@ -246,7 +247,7 @@ func (s *Store) RecordConfigLocalRun(ctx context.Context, run *resource.ConfigLo
 }
 
 // ListConfigLocalRuns implements resource.ConfigCatalogRepository.
-func (s *Store) ListConfigLocalRuns(ctx context.Context, workspaceID int, assignmentID resource.ID) ([]resource.ConfigLocalRun, error) {
+func (s *Store) ListConfigLocalRuns(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID) ([]resource.ConfigLocalRun, error) {
 	// #nosec G202 -- localRunColumns is a constant.
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT `+localRunColumns+` FROM config_local_runs
 		WHERE workspace_id=? AND assignment_id=? ORDER BY host_id, completed_at DESC, operation_id DESC`), workspaceID, string(assignmentID))

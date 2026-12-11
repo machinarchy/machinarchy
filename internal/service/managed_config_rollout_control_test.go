@@ -16,7 +16,7 @@ import (
 // operator, and returns the apply answer.
 func requestRollout(t *testing.T, f *managedFixture, n int, settings resource.ConfigRolloutSettings) *ConfigApplyView {
 	t.Helper()
-	f.service.identities = f.stores.Access
+	setDependency(t, f.service, "identities", f.stores.Access)
 	approvalHosts(t, f, n)
 	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"), nil, nil)
 	if err != nil {
@@ -205,8 +205,15 @@ func TestConfigRolloutResumeFailsClosed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, f.owner.WorkspaceID, host.Metadata.ID, host.Metadata.Revision,
-			host.Metadata.Name, prod.ID, host.Metadata.Labels, time.Now()); err != nil {
+		if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
+			WorkspaceID:      f.owner.WorkspaceID,
+			ID:               host.Metadata.ID,
+			ExpectedRevision: host.Metadata.Revision,
+			Name:             host.Metadata.Name,
+			EnvironmentID:    prod.ID,
+			Labels:           host.Metadata.Labels,
+			Now:              time.Now(),
+		}); err != nil {
 			t.Fatal(err)
 		}
 		var protected *domain.ProtectedEnvironmentError

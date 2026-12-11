@@ -33,7 +33,7 @@ type relationshipRequest struct {
 func (h *Handler) ListHostRelationships(c echo.Context) error {
 	var limit int
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.HostRelationship], error) {
-		return h.service.ListHostRelationships(ctx, p, c.QueryParam("host"), resource.ID(c.QueryParam("cursor")), limit)
+		return h.hosts.ListHostRelationships(ctx, p, c.QueryParam("host"), resource.ID(c.QueryParam("cursor")), limit)
 	})
 }
 
@@ -54,7 +54,7 @@ func (h *Handler) ListHostRelationships(c echo.Context) error {
 func (h *Handler) CreateHostRelationship(c echo.Context) error {
 	var request relationshipRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.HostRelationship, error) {
-		return h.service.CreateHostRelationship(ctx, p, request.From, request.To)
+		return h.hosts.CreateHostRelationship(ctx, p, request.From, request.To)
 	})
 }
 
@@ -72,6 +72,6 @@ func (h *Handler) CreateHostRelationship(c echo.Context) error {
 func (h *Handler) DeleteHostRelationship(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusNoContent, pathID(c, &id), func(ctx context.Context, p domain.Principal) (any, error) {
-		return nil, h.service.DeleteHostRelationship(ctx, p, id)
+		return nil, h.hosts.DeleteHostRelationship(ctx, p, id)
 	})
 }

@@ -51,8 +51,13 @@ func TestExportOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	exit := 0
-	if err = f.stores.Operations.UpdateOperationTarget(ctx, f.operator.WorkspaceID, op.ID, host.Metadata.ID, resource.TargetSucceeded,
-		&resource.TargetResult{ExitCode: &exit, Stdout: "hello"}); err != nil {
+	if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: f.operator.WorkspaceID,
+		OperationID: op.ID,
+		HostID:      host.Metadata.ID,
+		State:       resource.TargetSucceeded,
+		Result:      &resource.TargetResult{ExitCode: &exit, Stdout: "hello"},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if stored, err = f.stores.Operations.GetOperation(ctx, f.operator.WorkspaceID, op.ID); err != nil {

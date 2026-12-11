@@ -33,12 +33,12 @@ var (
 
 // AgentBindings finds the agent bound to a Host.
 type AgentBindings interface {
-	HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error)
+	HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*resource.Agent, error)
 }
 
 // authorizeConfigurations authorizes before anything is read, so a caller
 // without permission learns nothing.
-func (s *ManagedResourceService) authorizeConfigurations(principal domain.Principal, permissions ...domain.Permission) error {
+func (s *configReader) authorizeConfigurations(principal domain.Principal, permissions ...domain.Permission) error {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 {
 		return domain.ErrPermissionDenied
 	}
@@ -62,7 +62,7 @@ func authorizeSecretConfiguration(principal domain.Principal) error {
 
 // parseForPublish parses a submitted document and checks that the caller may
 // publish it and that every secret it refers to may be referred to.
-func (s *ManagedResourceService) parseForPublish(ctx context.Context, principal domain.Principal, document []byte) (*resource.ParsedConfiguration, error) {
+func (s *ConfigurationService) parseForPublish(ctx context.Context, principal domain.Principal, document []byte) (*resource.ParsedConfiguration, error) {
 	parsed, err := resource.ParseConfigurationDocument(document)
 	if err != nil {
 		return nil, err
@@ -81,7 +81,7 @@ func (s *ManagedResourceService) parseForPublish(ctx context.Context, principal 
 	return parsed, nil
 }
 
-func (s *ManagedResourceService) checkItemSecret(ctx context.Context, principal domain.Principal, ref configv1.SecretRef) error {
+func (s *ConfigurationService) checkItemSecret(ctx context.Context, principal domain.Principal, ref configv1.SecretRef) error {
 	if s.secretReader == nil {
 		return errors.New("configuration secret validation is unavailable")
 	}
@@ -111,9 +111,9 @@ func (s *ManagedResourceService) checkItemSecret(ctx context.Context, principal 
 // CreateConfiguration stores a Configuration with its first revision. source,
 // if not nil, is where the publisher says the document came from (ADR-090), and
 // review who they say reviewed it, which needs a source (ADR-094).
-func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, principal domain.Principal, name string, document []byte,
+func (s *ConfigurationService) CreateConfiguration(ctx context.Context, principal domain.Principal, name string, document []byte,
 	source *resource.ConfigSource, review *resource.ConfigReview) (*resource.Configuration, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
 		return nil, err
 	}
 	if err := validateOrigin(source, review); err != nil {
@@ -139,9 +139,9 @@ func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, princi
 // ifChanged, a document the latest revision already holds publishes nothing and
 // returns that revision, with its own source (ADR-090 §3), unless it has no
 // review and this publish does: then the review is recorded (ADR-094 §1).
-func (s *ManagedResourceService) PublishConfigurationRevision(ctx context.Context, principal domain.Principal, id resource.ID,
+func (s *ConfigurationService) PublishConfigurationRevision(ctx context.Context, principal domain.Principal, id resource.ID,
 	expected uint64, document []byte, source *resource.ConfigSource, review *resource.ConfigReview, ifChanged bool) (*resource.ConfigurationRevision, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
 		return nil, err
 	}
 	if err := validateOrigin(source, review); err != nil {
@@ -192,23 +192,23 @@ func validateOrigin(source *resource.ConfigSource, review *resource.ConfigReview
 }
 
 // DeleteConfiguration removes a Configuration that no assignment uses.
-func (s *ManagedResourceService) DeleteConfiguration(ctx context.Context, principal domain.Principal, id resource.ID, latest uint64) error {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
+func (s *ConfigurationService) DeleteConfiguration(ctx context.Context, principal domain.Principal, id resource.ID, latest uint64) error {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
 		return err
 	}
 	return s.configurations.DeleteConfiguration(ctx, principal.WorkspaceID, id, latest)
 }
 
 // GetConfiguration finds a Configuration by ID or name.
-func (s *ManagedResourceService) GetConfiguration(ctx context.Context, principal domain.Principal, ref string) (*resource.Configuration, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead); err != nil {
+func (s *ConfigurationService) GetConfiguration(ctx context.Context, principal domain.Principal, ref string) (*resource.Configuration, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
 	return s.configurations.GetConfiguration(ctx, principal.WorkspaceID, ref)
 }
 
-func (s *ManagedResourceService) ListConfigurations(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Configuration], error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead); err != nil {
+func (s *ConfigurationService) ListConfigurations(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Configuration], error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
 	limit = resource.PageLimit(limit)
@@ -224,7 +224,7 @@ func (s *ManagedResourceService) ListConfigurations(ctx context.Context, princip
 }
 
 // GetConfigurationRevision returns one revision of the Configuration ref names.
-func (s *ManagedResourceService) GetConfigurationRevision(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.ConfigurationRevision, error) {
+func (s *ConfigurationService) GetConfigurationRevision(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.ConfigurationRevision, error) {
 	configuration, err := s.GetConfiguration(ctx, principal, ref)
 	if err != nil {
 		return nil, err
@@ -235,7 +235,7 @@ func (s *ManagedResourceService) GetConfigurationRevision(ctx context.Context, p
 // GetConfigurationRevisionByDigest returns the highest-numbered revision of the
 // Configuration ref names whose document has the digest ("sha256:..."). The
 // stored document is hashed again and refused if it differs (ADR-094 §4).
-func (s *ManagedResourceService) GetConfigurationRevisionByDigest(ctx context.Context, principal domain.Principal, ref, digest string) (*resource.ConfigurationRevision, error) {
+func (s *ConfigurationService) GetConfigurationRevisionByDigest(ctx context.Context, principal domain.Principal, ref, digest string) (*resource.ConfigurationRevision, error) {
 	parsed, err := resource.ParseRevisionDigest(digest)
 	if err != nil {
 		return nil, err
@@ -255,7 +255,7 @@ func (s *ManagedResourceService) GetConfigurationRevisionByDigest(ctx context.Co
 }
 
 // ListConfigurationRevisions lists revisions without their documents.
-func (s *ManagedResourceService) ListConfigurationRevisions(ctx context.Context, principal domain.Principal, ref string,
+func (s *ConfigurationService) ListConfigurationRevisions(ctx context.Context, principal domain.Principal, ref string,
 	after uint64, limit int) (*resource.Page[resource.ConfigurationRevision], error) {
 	configuration, err := s.GetConfiguration(ctx, principal, ref)
 	if err != nil {
@@ -278,7 +278,7 @@ func (s *ManagedResourceService) ListConfigurationRevisions(ctx context.Context,
 
 // hasSecrets reports whether a stored revision refers to a secret. A revision
 // that cannot be read is an error, never taken as free of secrets.
-func (s *ManagedResourceService) hasSecrets(ctx context.Context, workspaceID int, configurationID resource.ID, number uint64) (bool, error) {
+func (s *configReader) hasSecrets(ctx context.Context, workspaceID domain.WorkspaceID, configurationID resource.ID, number uint64) (bool, error) {
 	revision, err := s.configurations.GetConfigurationRevision(ctx, workspaceID, configurationID, number)
 	if err != nil {
 		return false, err
@@ -293,7 +293,7 @@ func (s *ManagedResourceService) hasSecrets(ctx context.Context, workspaceID int
 // checkEnforceMode refuses enforce mode where the Control Manager could not
 // enforce: no enforcement store. Where an apply needs approval the assignment
 // is saved and acts as detect until an owner approves it (ADR-078 §3).
-func (s *ManagedResourceService) checkEnforceMode(spec resource.ConfigAssignmentSpec) error {
+func (s *ConfigAssignmentService) checkEnforceMode(spec resource.ConfigAssignmentSpec) error {
 	if spec.Mode != resource.ModeEnforce {
 		return nil
 	}
@@ -310,9 +310,9 @@ func (s *ManagedResourceService) checkEnforceMode(spec resource.ConfigAssignment
 // maxTargets or in an unconfirmed protected environment, and returns the Hosts
 // to record as accepted: none unless the revision, or the one it replaces,
 // refers to a secret.
-func (s *ManagedResourceService) checkAssignment(ctx context.Context, principal domain.Principal, spec resource.ConfigAssignmentSpec,
+func (s *ConfigAssignmentService) checkAssignment(ctx context.Context, principal domain.Principal, spec resource.ConfigAssignmentSpec,
 	replacesSecrets bool, expectTargetsHash string) ([]resource.AcceptedHost, error) {
-	secretBearing, err := s.hasSecrets(ctx, principal.WorkspaceID, spec.ConfigurationID, spec.Revision)
+	secretBearing, err := s.reader.hasSecrets(ctx, principal.WorkspaceID, spec.ConfigurationID, spec.Revision)
 	if err != nil {
 		return nil, err
 	}
@@ -325,7 +325,7 @@ func (s *ManagedResourceService) checkAssignment(ctx context.Context, principal 
 	if secretBearing && expectTargetsHash == "" {
 		return nil, fmt.Errorf("%w: a revision with secret references needs expectTargetsHash from a target preview", domain.ErrInvalidInput)
 	}
-	set, err := s.resolveTargets(ctx, principal.WorkspaceID, spec.Targets)
+	set, err := s.targets.resolveTargets(ctx, principal.WorkspaceID, spec.Targets)
 	if err != nil {
 		return nil, err
 	}
@@ -343,7 +343,7 @@ func (s *ManagedResourceService) checkAssignment(ctx context.Context, principal 
 		environments[i] = set.Matched[i].Metadata.EnvironmentID
 	}
 	// Only the assignment's stored confirmation counts.
-	if err := s.guardEnvironments(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal.WorkspaceID, environments...); err != nil {
+	if err := s.scope.guardEnvironments(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal.WorkspaceID, environments...); err != nil {
 		return nil, err
 	}
 	if !secretBearing {
@@ -351,7 +351,7 @@ func (s *ManagedResourceService) checkAssignment(ctx context.Context, principal 
 	}
 	accepted := make([]resource.AcceptedHost, len(set.Matched))
 	for i := range set.Matched {
-		binding, err := s.hostBinding(ctx, &set.Matched[i])
+		binding, err := s.reader.hostBinding(ctx, &set.Matched[i])
 		if err != nil {
 			return nil, err
 		}
@@ -362,12 +362,12 @@ func (s *ManagedResourceService) checkAssignment(ctx context.Context, principal 
 
 // hostBinding is the resource.HostBinding of the Host as it is now, with the
 // connector its profile's current revision names.
-func (s *ManagedResourceService) hostBinding(ctx context.Context, host *resource.Host) (string, error) {
+func (s *configReader) hostBinding(ctx context.Context, host *resource.Host) (string, error) {
 	binding, _, err := s.hostBindingAndConnector(ctx, host)
 	return binding, err
 }
 
-func (s *ManagedResourceService) hostBindingAndConnector(ctx context.Context, host *resource.Host) (string, resource.ConnectorKind, error) {
+func (s *configReader) hostBindingAndConnector(ctx context.Context, host *resource.Host) (string, resource.ConnectorKind, error) {
 	workspaceID := host.Metadata.WorkspaceID
 	var current *resource.AccessProfileRevision
 	if host.Spec.AccessProfileID != "" {
@@ -406,9 +406,9 @@ func (s *ManagedResourceService) hostBindingAndConnector(ctx context.Context, ho
 // CreateConfigAssignment pins a revision to a target rule. expectTargetsHash,
 // from a preview, binds the rule to the reviewed Hosts; a revision with secret
 // references requires it.
-func (s *ManagedResourceService) CreateConfigAssignment(ctx context.Context, principal domain.Principal, name string,
+func (s *ConfigAssignmentService) CreateConfigAssignment(ctx context.Context, principal domain.Principal, name string,
 	spec resource.ConfigAssignmentSpec, expectTargetsHash string) (*resource.ConfigAssignment, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
 	assignment, err := resource.NewConfigAssignment(principal.WorkspaceID, name, spec, principal.UserID, time.Now().UTC())
@@ -431,9 +431,9 @@ func (s *ManagedResourceService) CreateConfigAssignment(ctx context.Context, pri
 // UpdateConfigAssignment replaces the spec and makes the caller the last
 // editor. For a revision with secret references it is also how an owner accepts
 // the Hosts again.
-func (s *ManagedResourceService) UpdateConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64,
+func (s *ConfigAssignmentService) UpdateConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64,
 	spec resource.ConfigAssignmentSpec, expectTargetsHash string) (*resource.ConfigAssignment, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
 	if err := spec.Validate(); err != nil {
@@ -449,7 +449,7 @@ func (s *ManagedResourceService) UpdateConfigAssignment(ctx context.Context, pri
 	if assignment.ResourceVersion != expected {
 		return nil, resource.ErrConflict
 	}
-	replacesSecrets, err := s.hasSecrets(ctx, principal.WorkspaceID, assignment.ConfigurationID, assignment.Revision)
+	replacesSecrets, err := s.reader.hasSecrets(ctx, principal.WorkspaceID, assignment.ConfigurationID, assignment.Revision)
 	if err != nil {
 		return nil, err
 	}
@@ -467,8 +467,8 @@ func (s *ManagedResourceService) UpdateConfigAssignment(ctx context.Context, pri
 
 // DeleteConfigAssignment removes an assignment. It changes no Host and takes
 // access away, so it needs no owner.
-func (s *ManagedResourceService) DeleteConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+func (s *ConfigAssignmentService) DeleteConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
 		return err
 	}
 	return s.configurations.DeleteConfigAssignment(ctx, principal.WorkspaceID, id, expected)
@@ -476,15 +476,15 @@ func (s *ManagedResourceService) DeleteConfigAssignment(ctx context.Context, pri
 
 // GetConfigAssignment finds an assignment by ID or name and reports which
 // accepted Hosts need acceptance again.
-func (s *ManagedResourceService) GetConfigAssignment(ctx context.Context, principal domain.Principal, ref string) (*resource.ConfigAssignment, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigAssignmentService) GetConfigAssignment(ctx context.Context, principal domain.Principal, ref string) (*resource.ConfigAssignment, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
 	if err != nil {
 		return nil, err
 	}
-	if assignment.Enforcement, err = s.enforcementStatus(ctx, assignment); err != nil {
+	if assignment.Enforcement, err = s.enforcementService.enforcementStatus(ctx, assignment); err != nil {
 		return nil, err
 	}
 	for _, accepted := range assignment.AcceptedHosts {
@@ -496,7 +496,7 @@ func (s *ManagedResourceService) GetConfigAssignment(ctx context.Context, princi
 		if err != nil {
 			return nil, err
 		}
-		binding, err := s.hostBinding(ctx, host)
+		binding, err := s.reader.hostBinding(ctx, host)
 		if err != nil {
 			return nil, err
 		}
@@ -507,8 +507,8 @@ func (s *ManagedResourceService) GetConfigAssignment(ctx context.Context, princi
 	return assignment, nil
 }
 
-func (s *ManagedResourceService) ListConfigAssignments(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.ConfigAssignment], error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigAssignmentService) ListConfigAssignments(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.ConfigAssignment], error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	limit = resource.PageLimit(limit)

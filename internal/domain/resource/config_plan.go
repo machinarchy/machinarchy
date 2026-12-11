@@ -3,6 +3,8 @@ package resource
 import (
 	"errors"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 var (
@@ -24,9 +26,9 @@ var (
 // results: they are the results of its config.observe Operations. It holds no
 // item content and no fingerprint key.
 type ConfigPlan struct {
-	ID           ID  `json:"id"`
-	WorkspaceID  int `json:"workspaceId"`
-	AssignmentID ID  `json:"assignmentId"`
+	ID           ID                 `json:"id"`
+	WorkspaceID  domain.WorkspaceID `json:"workspaceId"`
+	AssignmentID ID                 `json:"assignmentId"`
 	// AssignmentVersion, ConfigurationID, Revision and DocumentSHA256 are what
 	// was planned; the assignment may have changed since.
 	AssignmentVersion uint64           `json:"assignmentVersion"`

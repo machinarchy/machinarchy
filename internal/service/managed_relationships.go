@@ -23,7 +23,7 @@ type HostRelationshipEndSpec struct {
 }
 
 // CreateHostRelationship declares that from depends on to.
-func (s *ManagedResourceService) CreateHostRelationship(ctx context.Context, principal domain.Principal, from, to HostRelationshipEndSpec) (*resource.HostRelationship, error) {
+func (s *HostService) CreateHostRelationship(ctx context.Context, principal domain.Principal, from, to HostRelationshipEndSpec) (*resource.HostRelationship, error) {
 	if err := authorizeManagedHost(principal); err != nil {
 		return nil, err
 	}
@@ -32,7 +32,7 @@ func (s *ManagedResourceService) CreateHostRelationship(ctx context.Context, pri
 	}
 	var ends [2]resource.HostRelationshipEnd
 	for i, spec := range []HostRelationshipEndSpec{from, to} {
-		id, err := s.hostByRef(ctx, principal.WorkspaceID, spec.Host)
+		id, err := s.scope.hostByRef(ctx, principal.WorkspaceID, spec.Host)
 		if err != nil {
 			return nil, err
 		}
@@ -51,7 +51,7 @@ func (s *ManagedResourceService) CreateHostRelationship(ctx context.Context, pri
 
 // ListHostRelationships returns those naming the Host given by name or ID, or
 // all when hostRef is empty.
-func (s *ManagedResourceService) ListHostRelationships(ctx context.Context, principal domain.Principal, hostRef string, after resource.ID, limit int) (*resource.Page[resource.HostRelationship], error) {
+func (s *HostService) ListHostRelationships(ctx context.Context, principal domain.Principal, hostRef string, after resource.ID, limit int) (*resource.Page[resource.HostRelationship], error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (s *ManagedResourceService) ListHostRelationships(ctx context.Context, prin
 	var hostID resource.ID
 	if hostRef != "" {
 		var err error
-		if hostID, err = s.hostByRef(ctx, principal.WorkspaceID, hostRef); err != nil {
+		if hostID, err = s.scope.hostByRef(ctx, principal.WorkspaceID, hostRef); err != nil {
 			return nil, err
 		}
 	}
@@ -77,7 +77,7 @@ func (s *ManagedResourceService) ListHostRelationships(ctx context.Context, prin
 	return page, nil
 }
 
-func (s *ManagedResourceService) DeleteHostRelationship(ctx context.Context, principal domain.Principal, id resource.ID) error {
+func (s *HostService) DeleteHostRelationship(ctx context.Context, principal domain.Principal, id resource.ID) error {
 	if err := authorizeManagedHost(principal); err != nil {
 		return err
 	}
@@ -89,7 +89,7 @@ func (s *ManagedResourceService) DeleteHostRelationship(ctx context.Context, pri
 
 // hostByRef finds one Host of the workspace by ID or name (ignoring case). An
 // ID wins over a Host that has it as its name.
-func (s *ManagedResourceService) hostByRef(ctx context.Context, workspaceID int, ref string) (resource.ID, error) {
+func (s *inventoryScope) hostByRef(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (resource.ID, error) {
 	if strings.TrimSpace(ref) == "" {
 		return "", fmt.Errorf("%w: each end of a host relationship needs a host", domain.ErrInvalidInput)
 	}

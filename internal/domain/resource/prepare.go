@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"slices"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // TaskExecutorPrepare installs, updates or removes the root executor service of
@@ -84,5 +86,5 @@ func decodePrepareInput(raw json.RawMessage) (PrepareInput, error) {
 // ExecutorPrepareAuditor records what is about to be written to a Host as
 // root. The change is not made when it cannot be recorded.
 type ExecutorPrepareAuditor interface {
-	AuditExecutorPrepare(ctx context.Context, workspaceID int, hostID ID, details map[string]string) error
+	AuditExecutorPrepare(ctx context.Context, workspaceID domain.WorkspaceID, hostID ID, details map[string]string) error
 }

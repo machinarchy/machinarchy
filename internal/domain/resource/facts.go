@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Host facts are what a host reported about itself. They are observations:
@@ -49,15 +51,15 @@ var ErrHostFactsNotFound = errors.New("host facts not found")
 
 // HostFacts is the latest observation of one Host.
 type HostFacts struct {
-	WorkspaceID  int       `json:"-"`
-	HostID       ID        `json:"-"`
-	CollectedAt  time.Time `json:"collectedAt"`
-	OSPlatform   string    `json:"osPlatform"`
-	OSName       string    `json:"osName,omitempty"`
-	OSVersion    string    `json:"osVersion,omitempty"`
-	Kernel       string    `json:"kernel,omitempty"`
-	Architecture string    `json:"architecture"`
-	LogicalCPUs  int       `json:"logicalCpus"`
+	WorkspaceID  domain.WorkspaceID `json:"-"`
+	HostID       ID                 `json:"-"`
+	CollectedAt  time.Time          `json:"collectedAt"`
+	OSPlatform   string             `json:"osPlatform"`
+	OSName       string             `json:"osName,omitempty"`
+	OSVersion    string             `json:"osVersion,omitempty"`
+	Kernel       string             `json:"kernel,omitempty"`
+	Architecture string             `json:"architecture"`
+	LogicalCPUs  int                `json:"logicalCpus"`
 	// Memory and RootFS are nil when the host cannot report them.
 	Memory *Capacity `json:"memory,omitempty"`
 	RootFS *Capacity `json:"rootFs,omitempty"`
@@ -101,10 +103,10 @@ type HostFactsRepository interface {
 	// workspace, are dropped without an error.
 	SaveHostFacts(ctx context.Context, facts HostFacts) error
 	// GetHostFacts returns ErrHostFactsNotFound when none are stored.
-	GetHostFacts(ctx context.Context, workspaceID int, hostID ID) (*HostFacts, error)
+	GetHostFacts(ctx context.Context, workspaceID domain.WorkspaceID, hostID ID) (*HostFacts, error)
 	// ListHostFacts returns the stored facts of the named Hosts, at most
 	// MaxPageSize of them. Hosts without facts are absent from the result.
-	ListHostFacts(ctx context.Context, workspaceID int, hostIDs []ID) (map[ID]*HostFacts, error)
+	ListHostFacts(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []ID) (map[ID]*HostFacts, error)
 }
 
 // Validate checks facts received at now.

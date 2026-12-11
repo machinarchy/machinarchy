@@ -9,6 +9,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -46,7 +47,7 @@ func (e *capabilityEnv) enrol(host *resource.Host, seed byte) resource.Agent {
 // storeBindings reads bindings from the agent store.
 type storeBindings struct{ e *capabilityEnv }
 
-func (b storeBindings) HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error) {
+func (b storeBindings) HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*resource.Agent, error) {
 	return b.e.stores.Agents.HostAgent(ctx, workspaceID, hostID)
 }
 

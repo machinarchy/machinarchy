@@ -16,7 +16,7 @@ import (
 
 var errNoWorkflows = fmt.Errorf("%w: this server stores no workflows", domain.ErrInvalidInput)
 
-func (s *ManagedResourceService) authorizeWorkflows(principal domain.Principal, permission domain.Permission) error {
+func (s *WorkflowService) authorizeWorkflows(principal domain.Principal, permission domain.Permission) error {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(permission) {
 		return domain.ErrPermissionDenied
 	}
@@ -28,12 +28,12 @@ func (s *ManagedResourceService) authorizeWorkflows(principal domain.Principal, 
 
 // parseWorkflow parses a submitted document and applies the execution setting
 // and allow list to every command in it. A run checks them again.
-func (s *ManagedResourceService) parseWorkflow(document []byte) (*resource.ParsedWorkflow, error) {
+func (s *WorkflowService) parseWorkflow(document []byte) (*resource.ParsedWorkflow, error) {
 	parsed, err := resource.ParseWorkflowDocument(document)
 	if err != nil {
 		return nil, err
 	}
-	policy := s.policy()
+	policy := s.rules.policy()
 	for _, task := range parsed.Document.Tasks() {
 		if err := task.CheckPolicy(policy); err != nil {
 			return nil, err
@@ -43,7 +43,7 @@ func (s *ManagedResourceService) parseWorkflow(document []byte) (*resource.Parse
 }
 
 // CreateWorkflow stores a Workflow with its first version.
-func (s *ManagedResourceService) CreateWorkflow(ctx context.Context, principal domain.Principal, name string, document []byte) (*resource.Workflow, error) {
+func (s *WorkflowService) CreateWorkflow(ctx context.Context, principal domain.Principal, name string, document []byte) (*resource.Workflow, error) {
 	if err := s.authorizeWorkflows(principal, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
@@ -63,7 +63,7 @@ func (s *ManagedResourceService) CreateWorkflow(ctx context.Context, principal d
 
 // PublishWorkflowVersion adds the version after expected, the latest the caller
 // saw. Earlier versions are unchanged.
-func (s *ManagedResourceService) PublishWorkflowVersion(ctx context.Context, principal domain.Principal, id resource.ID,
+func (s *WorkflowService) PublishWorkflowVersion(ctx context.Context, principal domain.Principal, id resource.ID,
 	expected uint64, document []byte) (*resource.WorkflowVersion, error) {
 	if err := s.authorizeWorkflows(principal, domain.PermissionRunsExecute); err != nil {
 		return nil, err
@@ -87,14 +87,14 @@ func (s *ManagedResourceService) PublishWorkflowVersion(ctx context.Context, pri
 }
 
 // GetWorkflow finds a Workflow by ID or name.
-func (s *ManagedResourceService) GetWorkflow(ctx context.Context, principal domain.Principal, ref string) (*resource.Workflow, error) {
+func (s *WorkflowService) GetWorkflow(ctx context.Context, principal domain.Principal, ref string) (*resource.Workflow, error) {
 	if err := s.authorizeWorkflows(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	return s.workflows.GetWorkflow(ctx, principal.WorkspaceID, ref)
 }
 
-func (s *ManagedResourceService) ListWorkflows(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Workflow], error) {
+func (s *WorkflowService) ListWorkflows(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Workflow], error) {
 	if err := s.authorizeWorkflows(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func (s *ManagedResourceService) ListWorkflows(ctx context.Context, principal do
 }
 
 // GetWorkflowVersion returns one version of the Workflow ref names.
-func (s *ManagedResourceService) GetWorkflowVersion(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.WorkflowVersion, error) {
+func (s *WorkflowService) GetWorkflowVersion(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.WorkflowVersion, error) {
 	workflow, err := s.GetWorkflow(ctx, principal, ref)
 	if err != nil {
 		return nil, err
@@ -129,7 +129,7 @@ func (s *ManagedResourceService) GetWorkflowVersion(ctx context.Context, princip
 }
 
 // ListWorkflowVersions lists versions without their documents.
-func (s *ManagedResourceService) ListWorkflowVersions(ctx context.Context, principal domain.Principal, ref string,
+func (s *WorkflowService) ListWorkflowVersions(ctx context.Context, principal domain.Principal, ref string,
 	after uint64, limit int) (*resource.Page[resource.WorkflowVersion], error) {
 	workflow, err := s.GetWorkflow(ctx, principal, ref)
 	if err != nil {

@@ -8,19 +8,21 @@ import (
 	"encoding/hex"
 	"fmt"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Record is one anchor: the head of a workspace's audit chain at a time,
 // linked to the previous anchor of that workspace.
 type Record struct {
-	WorkspaceID    int    `json:"workspaceId"`
-	EventID        int64  `json:"eventId"`
-	Hash           string `json:"hash"`
-	Events         int    `json:"events"`
-	CheckpointHash string `json:"checkpointHash,omitempty"`
-	CreatedAt      string `json:"createdAt"`
-	PrevAnchorHash string `json:"prevAnchorHash,omitempty"`
-	AnchorHash     string `json:"anchorHash"`
+	WorkspaceID    domain.WorkspaceID `json:"workspaceId"`
+	EventID        int64              `json:"eventId"`
+	Hash           string             `json:"hash"`
+	Events         int                `json:"events"`
+	CheckpointHash string             `json:"checkpointHash,omitempty"`
+	CreatedAt      string             `json:"createdAt"`
+	PrevAnchorHash string             `json:"prevAnchorHash,omitempty"`
+	AnchorHash     string             `json:"anchorHash"`
 }
 
 // ComputeHash returns the SHA-256 over every field except AnchorHash.
@@ -31,7 +33,7 @@ func (r Record) ComputeHash() string {
 }
 
 // NewRecord builds a sealed record.
-func NewRecord(workspaceID int, eventID int64, hash string, events int, checkpointHash, prev string, at time.Time) Record {
+func NewRecord(workspaceID domain.WorkspaceID, eventID int64, hash string, events int, checkpointHash, prev string, at time.Time) Record {
 	r := Record{WorkspaceID: workspaceID, EventID: eventID, Hash: hash, Events: events, CheckpointHash: checkpointHash,
 		CreatedAt: at.UTC().Format(time.RFC3339Nano), PrevAnchorHash: prev}
 	r.AnchorHash = r.ComputeHash()

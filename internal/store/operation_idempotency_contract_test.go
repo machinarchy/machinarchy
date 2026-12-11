@@ -133,7 +133,12 @@ func testOperationAttempts(t *testing.T, f *fixture, op *resource.Operation) {
 	if err := f.stores.Operations.UpdateOperation(ctx, op, revision); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Operations.UpdateOperationTarget(ctx, op.WorkspaceID, op.ID, host, resource.TargetRunning, nil); err != nil {
+	if err := f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: op.WorkspaceID,
+		OperationID: op.ID,
+		HostID:      host,
+		State:       resource.TargetRunning,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := set(2); err != nil {

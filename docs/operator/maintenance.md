@@ -16,7 +16,10 @@ trust) wraps that data key under a named root key. Covered:
 
 Every value records its key ID (`local:<id>`) and is bound to its row
 (AAD), so a value copied to another row does not decrypt. Operation data
-written before key IDs existed is still read, and the rewrap reseals it.
+without a key ID is refused. No release has written it; if a database from a
+development build holds some, the server logs how many values at startup, and
+reading them or rewrapping the key fails. Run the rewrap on release 0.37 before
+upgrading to keep them.
 
 **Built-in provider (`local`, default).** Root keys are derived from
 `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` under `MACHINARCHY_ENCRYPTION_KEY_ID`.
@@ -26,7 +29,12 @@ environment variables are visible in `docker inspect` and process listings.
 
 ### Rotating the root key (drill)
 
-Only data keys are rewrapped; the data itself is not re-encrypted.
+Only data keys are rewrapped; the data itself is not re-encrypted. The one
+exception is a secret stored before secrets were scoped to a workspace: the
+rewrap also re-encrypts it, so that its workspace is part of its AAD.
+
+An older release cannot open a secret written or rewrapped by this one. Upgrade
+all replicas together, and rewrap only once all of them are upgraded.
 
 1. Write the current secret into the keyring under its key ID, e.g.
    `{"bootstrap-v1": "<current secret>"}`.

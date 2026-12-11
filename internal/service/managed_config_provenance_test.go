@@ -143,13 +143,13 @@ func TestConfigProvenanceSurvivesDeletion(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := s.configurations.DeleteConfigAssignment(ctx, f.owner.WorkspaceID, assignment.ID, assignment.ResourceVersion+1); !errors.Is(err, resource.ErrConflict) {
+		if err := s.configReader.configurations.DeleteConfigAssignment(ctx, f.owner.WorkspaceID, assignment.ID, assignment.ResourceVersion+1); !errors.Is(err, resource.ErrConflict) {
 			t.Fatalf("stale delete = %v", err)
 		}
-		if err := s.configurations.DeleteConfigAssignment(ctx, f.owner.WorkspaceID, assignment.ID, assignment.ResourceVersion); err != nil {
+		if err := s.configReader.configurations.DeleteConfigAssignment(ctx, f.owner.WorkspaceID, assignment.ID, assignment.ResourceVersion); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.configurations.DeleteConfiguration(ctx, f.owner.WorkspaceID, assignment.ConfigurationID, 1); err != nil {
+		if err := s.configReader.configurations.DeleteConfiguration(ctx, f.owner.WorkspaceID, assignment.ConfigurationID, 1); err != nil {
 			t.Fatal(err)
 		}
 
@@ -181,7 +181,7 @@ func TestConfigProvenanceSurvivesDeletion(t *testing.T) {
 		if _, err := s.GetConfigApply(ctx, f.owner, plan.ID); !errors.Is(err, resource.ErrConfigPlanNotFound) {
 			t.Errorf("apply = %v", err)
 		}
-		if _, err := s.configurations.GetConfigPlanByApplyOperation(ctx, f.owner.WorkspaceID, operations[0]); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+		if _, err := s.configReader.configurations.GetConfigPlanByApplyOperation(ctx, f.owner.WorkspaceID, operations[0]); !errors.Is(err, resource.ErrConfigPlanNotFound) {
 			t.Errorf("an Operation of a deleted assignment keeps no authority: %v", err)
 		}
 		// A plan that changed nothing is not kept.

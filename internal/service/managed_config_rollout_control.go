@@ -77,9 +77,9 @@ func configRolloutView(r *resource.ConfigRollout) *ConfigRolloutView {
 // StartConfigRollout stores a rollout of a complete plan. It checks what an
 // apply checks, for every Host, and sends nothing: the Control Manager releases
 // the batches. The answer is the apply, with no Hosts released yet.
-func (s *ManagedResourceService) StartConfigRollout(ctx context.Context, principal domain.Principal, planID resource.ID, hash string,
+func (s *ConfigRolloutService) StartConfigRollout(ctx context.Context, principal domain.Principal, planID resource.ID, hash string,
 	settings resource.ConfigRolloutSettings) (*ConfigApplyView, error) {
-	reviewed, err := s.reviewedPlan(ctx, principal, planID, hash)
+	reviewed, err := s.applyService.reviewedPlan(ctx, principal, planID, hash)
 	if err != nil {
 		return nil, err
 	}
@@ -89,7 +89,7 @@ func (s *ManagedResourceService) StartConfigRollout(ctx context.Context, princip
 	if len(reviewed.changes) == 0 {
 		return nil, notApplicable("it found nothing to change")
 	}
-	if _, err := s.applyTargets(ctx, reviewed.assignment, reviewed.parsed, reviewed.plan, reviewed.changes); err != nil {
+	if _, err := s.applyService.applyTargets(ctx, reviewed.assignment, reviewed.parsed, reviewed.plan, reviewed.changes); err != nil {
 		return nil, err
 	}
 	changes := make(map[resource.ID][]resource.ConfigRolloutItem, len(reviewed.changes))
@@ -109,14 +109,14 @@ func (s *ManagedResourceService) StartConfigRollout(ctx context.Context, princip
 		ids[i] = host.Target.HostID
 	}
 	// Refuses only: an allowed decision is stored with the batch it releases.
-	if _, err := s.enforceConfigPolicies(ctx, resource.ConfigPolicyPathRolloutStart, principal, reviewed.plan,
+	if _, err := s.gate.enforceConfigPolicies(ctx, resource.ConfigPolicyPathRolloutStart, principal, reviewed.plan,
 		reviewed.assignment, reviewed.parsed, ids); err != nil {
 		return nil, err
 	}
 	// The policy counts the Hosts of the whole rollout, so batches never avoid
 	// approval.
-	if (resource.TaskSpec{Name: agentv1.TaskConfigApply}).NeedsApproval(s.approval, len(rollout.Hosts)) {
-		if err := rollout.RequireApproval(now.Add(s.approvalTTL())); err != nil {
+	if (resource.TaskSpec{Name: agentv1.TaskConfigApply}).NeedsApproval(s.rules.approval, len(rollout.Hosts)) {
+		if err := rollout.RequireApproval(now.Add(s.rules.approvalTTL())); err != nil {
 			return nil, err
 		}
 	}
@@ -128,8 +128,8 @@ func (s *ManagedResourceService) StartConfigRollout(ctx context.Context, princip
 }
 
 // GetConfigRollout reads a rollout.
-func (s *ManagedResourceService) GetConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigRolloutService) GetConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	if s.rollouts == nil {
@@ -148,7 +148,7 @@ func rolloutRefused(format string, args ...any) error {
 
 // PauseConfigRollout stops a running rollout from releasing further batches.
 // Operations already released go on.
-func (s *ManagedResourceService) PauseConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+func (s *ConfigRolloutService) PauseConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.ConfigRollout, _ time.Time) error {
 		if r.State != resource.RolloutRunning {
 			return rolloutRefused("it is %s, not running", r.State)
@@ -160,7 +160,7 @@ func (s *ManagedResourceService) PauseConfigRollout(ctx context.Context, princip
 
 // AbortConfigRollout ends a rollout, also one that waits for approval.
 // Operations already released are not cancelled.
-func (s *ManagedResourceService) AbortConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+func (s *ConfigRolloutService) AbortConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.ConfigRollout, _ time.Time) error {
 		if r.State.Final() {
 			return rolloutRefused("it is already %s", r.State)
@@ -174,7 +174,7 @@ func (s *ManagedResourceService) AbortConfigRollout(ctx context.Context, princip
 // count and a new health gate, acting for the caller from now on. The caller confirms the protected
 // environments of the Hosts still to be released or checked, and the approval, or the lack
 // of one, must still hold.
-func (s *ManagedResourceService) ResumeConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
+func (s *ConfigRolloutService) ResumeConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigRolloutView, error) {
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.ConfigRollout, now time.Time) error {
 		if r.State != resource.RolloutPaused {
 			return rolloutRefused("it is %s, not paused", r.State)
@@ -195,7 +195,7 @@ func (s *ManagedResourceService) ResumeConfigRollout(ctx context.Context, princi
 		if err := s.guardPendingHosts(ctx, r); err != nil {
 			return err
 		}
-		if err := s.enforceRolloutPolicies(ctx, resource.ConfigPolicyPathRolloutResume, principal, r); err != nil {
+		if err := s.gate.enforceRolloutPolicies(ctx, resource.ConfigPolicyPathRolloutResume, principal, r); err != nil {
 			return err
 		}
 		r.State, r.Reason, r.Failures = resource.RolloutRunning, "", 0
@@ -211,7 +211,7 @@ func (s *ManagedResourceService) ResumeConfigRollout(ctx context.Context, princi
 // needs runs:approve and someone other than whoever started it. The caller
 // names the stage, so that a decision about the canary never covers the other
 // Hosts (ADR-087 §4).
-func (s *ManagedResourceService) ApproveConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*ConfigRolloutView, error) {
+func (s *ConfigRolloutService) ApproveConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*ConfigRolloutView, error) {
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.ConfigRollout, now time.Time) error {
 		if err := decideRollout(r, stage, principal.UserID, now, resource.ApprovalApproved); err != nil {
 			return err
@@ -219,7 +219,7 @@ func (s *ManagedResourceService) ApproveConfigRollout(ctx context.Context, princ
 		if err := s.rolloutStillCurrent(ctx, r, now); err != nil {
 			return err
 		}
-		if err := s.enforceRolloutPolicies(ctx, resource.ConfigPolicyPathRolloutApproval, principal, r); err != nil {
+		if err := s.gate.enforceRolloutPolicies(ctx, resource.ConfigPolicyPathRolloutApproval, principal, r); err != nil {
 			return err
 		}
 		r.State, r.Reason = resource.RolloutRunning, ""
@@ -229,7 +229,7 @@ func (s *ManagedResourceService) ApproveConfigRollout(ctx context.Context, princ
 
 // RejectConfigRollout ends a rollout that waits for approval. At stage 1
 // nothing was sent; at stage 2 the canary Hosts stay changed.
-func (s *ManagedResourceService) RejectConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*ConfigRolloutView, error) {
+func (s *ConfigRolloutService) RejectConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*ConfigRolloutView, error) {
 	return s.changeRollout(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.ConfigRollout, now time.Time) error {
 		if err := decideRollout(r, stage, principal.UserID, now, resource.ApprovalRejected); err != nil {
 			return err
@@ -261,7 +261,7 @@ func decideRollout(r *resource.ConfigRollout, stage, by int, now time.Time, deci
 
 // rolloutStillCurrent refuses to let a rollout run that the controller would
 // abort.
-func (s *ManagedResourceService) rolloutStillCurrent(ctx context.Context, r *resource.ConfigRollout, now time.Time) error {
+func (s *ConfigRolloutService) rolloutStillCurrent(ctx context.Context, r *resource.ConfigRollout, now time.Time) error {
 	if !now.Before(r.ExpiresAt) {
 		return rolloutRefused("it is older than its lifetime; plan again")
 	}
@@ -269,14 +269,14 @@ func (s *ManagedResourceService) rolloutStillCurrent(ctx context.Context, r *res
 	if err != nil {
 		return err
 	}
-	_, err = s.plannedAssignment(ctx, plan)
+	_, err = s.reader.plannedAssignment(ctx, plan)
 	return err
 }
 
 // guardPendingHosts requires the confirmation of the protected environments the
 // unreleased Hosts, and those a health gate has yet to check, are in now. A Host
 // that is gone is left to the release or the gate.
-func (s *ManagedResourceService) guardPendingHosts(ctx context.Context, r *resource.ConfigRollout) error {
+func (s *ConfigRolloutService) guardPendingHosts(ctx context.Context, r *resource.ConfigRollout) error {
 	var environments []int
 	for _, host := range r.Hosts {
 		checked := r.AwaitsGate() && host.Batch == r.ReleasedBatch && host.State == resource.RolloutHostSucceeded
@@ -292,14 +292,14 @@ func (s *ManagedResourceService) guardPendingHosts(ctx context.Context, r *resou
 		}
 		environments = append(environments, current.Metadata.EnvironmentID)
 	}
-	return s.guardEnvironments(ctx, r.WorkspaceID, environments...)
+	return s.scope.guardEnvironments(ctx, r.WorkspaceID, environments...)
 }
 
 // changeRollout authorizes, then writes what change did against the version it
 // read, trying again when the controller wrote in between.
-func (s *ManagedResourceService) changeRollout(ctx context.Context, principal domain.Principal, id resource.ID, permission domain.Permission,
+func (s *ConfigRolloutService) changeRollout(ctx context.Context, principal domain.Principal, id resource.ID, permission domain.Permission,
 	change func(*resource.ConfigRollout, time.Time) error) (*ConfigRolloutView, error) {
-	if err := s.authorizeConfigurations(principal, permission); err != nil {
+	if err := s.reader.authorizeConfigurations(principal, permission); err != nil {
 		return nil, err
 	}
 	if s.rollouts == nil {

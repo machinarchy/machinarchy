@@ -9,13 +9,14 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
 
 type countingRechecker struct{ calls []resource.ID }
 
-func (c *countingRechecker) RequestHostRecheck(_ context.Context, _ int, id resource.ID, _ string) error {
+func (c *countingRechecker) RequestHostRecheck(_ context.Context, _ domain.WorkspaceID, id resource.ID, _ string) error {
 	c.calls = append(c.calls, id)
 	return nil
 }

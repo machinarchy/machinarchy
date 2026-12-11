@@ -29,7 +29,7 @@ const (
 // stepGate moves the gate of the last released batch on. It returns the
 // Operations of a check that starts, a reason when the rollout must pause, and
 // whether the gate changed.
-func (s *ManagedResourceService) stepGate(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
+func (s *ConfigRolloutService) stepGate(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
 	plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, string, bool, error) {
 	batch := rollout.ReleasedBatch
 	gate := rollout.Gate(batch)
@@ -77,7 +77,7 @@ func gateReason(gate *resource.ConfigRolloutGate) string {
 // Operations of the gate, one for each distinct set of items. If a Host cannot
 // be checked, or none succeeded, the gate fails and nothing is sent. A reason
 // says why the rollout must pause with the gate still waiting.
-func (s *ManagedResourceService) startGate(ctx context.Context, rollout *resource.ConfigRollout, gate *resource.ConfigRolloutGate,
+func (s *ConfigRolloutService) startGate(ctx context.Context, rollout *resource.ConfigRollout, gate *resource.ConfigRolloutGate,
 	assignment *resource.ConfigAssignment, plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, string, error) {
 	run, reason, err := s.checkRolloutRun(ctx, rollout, assignment, plan, now)
 	if err != nil || reason != "" {
@@ -95,7 +95,7 @@ func (s *ManagedResourceService) startGate(ctx context.Context, rollout *resourc
 		gate.State = resource.RolloutGateFailed
 		return nil, "", nil
 	}
-	conflicts, err := s.planConflicts(ctx, assignment, run.parsed, ids)
+	conflicts, err := s.planService.planConflicts(ctx, assignment, run.parsed, ids)
 	if err != nil {
 		return nil, "", err
 	}
@@ -116,7 +116,7 @@ func (s *ManagedResourceService) startGate(ctx context.Context, rollout *resourc
 			fail(rolloutNotMatched)
 			continue
 		}
-		target, class, reason, err := s.rolloutTarget(ctx, rollout.WorkspaceID, host.Target)
+		target, class, reason, err := s.builder.rolloutTarget(ctx, rollout.WorkspaceID, host.Target)
 		if err != nil || reason != "" {
 			return nil, reason, err
 		}
@@ -141,7 +141,7 @@ func (s *ManagedResourceService) startGate(ctx context.Context, rollout *resourc
 		gate.State, gate.FailedHosts = resource.RolloutGateFailed, failed
 		return nil, "", nil
 	}
-	key, err := s.planKey(ctx, plan)
+	key, err := s.applyService.planKey(ctx, plan)
 	if err != nil {
 		return nil, "", err
 	}
@@ -169,7 +169,7 @@ func (s *ManagedResourceService) startGate(ctx context.Context, rollout *resourc
 
 // readGate reads what the check has found. done is true when every checked Host
 // has answered or the results are overdue.
-func (s *ManagedResourceService) readGate(ctx context.Context, rollout *resource.ConfigRollout, gate *resource.ConfigRolloutGate,
+func (s *ConfigRolloutService) readGate(ctx context.Context, rollout *resource.ConfigRollout, gate *resource.ConfigRolloutGate,
 	now time.Time) (failed []resource.ConfigRolloutGateFailure, done bool, err error) {
 	var operations []*resource.Operation
 	for _, id := range gate.OperationIDs {

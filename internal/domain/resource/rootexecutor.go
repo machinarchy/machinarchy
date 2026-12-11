@@ -8,6 +8,8 @@ import (
 	"time"
 
 	agentv1 "github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // RootExecutorState is what the last privileged task found about the root
@@ -26,7 +28,7 @@ const maxExecutorVersionLength = 32
 
 // HostRootExecutor records the root executor of one Host at one generation.
 type HostRootExecutor struct {
-	WorkspaceID    int
+	WorkspaceID    domain.WorkspaceID
 	HostID         ID
 	HostGeneration uint64
 	State          RootExecutorState
@@ -46,7 +48,7 @@ type HostRootExecutorRepository interface {
 	SaveHostRootExecutor(ctx context.Context, record HostRootExecutor) (bool, error)
 	// GetHostRootExecutor returns ErrHostRootExecutorNotFound when none is
 	// stored.
-	GetHostRootExecutor(ctx context.Context, workspaceID int, hostID ID) (*HostRootExecutor, error)
+	GetHostRootExecutor(ctx context.Context, workspaceID domain.WorkspaceID, hostID ID) (*HostRootExecutor, error)
 }
 
 // Validate checks a record before it is stored.

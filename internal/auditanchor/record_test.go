@@ -11,9 +11,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
-func seal(ws int, id int64, hash, prev string) Record {
+func seal(ws domain.WorkspaceID, id int64, hash, prev string) Record {
 	return NewRecord(ws, id, hash, int(id), "", prev, time.Unix(1000+id, 0))
 }
 

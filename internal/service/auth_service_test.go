@@ -89,7 +89,7 @@ func (m *memSessions) active(id string, now time.Time) (*domain.Session, bool) {
 	return session, ok && !revoked && now.Before(session.ExpiresAt)
 }
 
-func (m *memSessions) GetSessionRole(_ context.Context, id string, userID, workspaceID int, now time.Time) (domain.Role, error) {
+func (m *memSessions) GetSessionRole(_ context.Context, id string, userID int, workspaceID domain.WorkspaceID, now time.Time) (domain.Role, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if session, ok := m.active(id, now); ok && session.UserID == userID && session.WorkspaceID == workspaceID {

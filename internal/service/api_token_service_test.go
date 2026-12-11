@@ -22,12 +22,12 @@ func (s *memAccess) CreateAPIToken(_ context.Context, token *domain.APIToken) er
 	s.created = append(s.created, token)
 	return nil
 }
-func (s *memAccess) ListAPITokens(_ context.Context, userID, workspaceID int) ([]domain.APIToken, error) {
-	s.listed = [2]int{userID, workspaceID}
+func (s *memAccess) ListAPITokens(_ context.Context, userID int, workspaceID domain.WorkspaceID) ([]domain.APIToken, error) {
+	s.listed = [2]int{userID, int(workspaceID)}
 	return nil, nil
 }
-func (s *memAccess) RevokeAPIToken(_ context.Context, id, userID, workspaceID int) error {
-	s.revoked = [3]int{id, userID, workspaceID}
+func (s *memAccess) RevokeAPIToken(_ context.Context, id, userID int, workspaceID domain.WorkspaceID) error {
+	s.revoked = [3]int{id, userID, int(workspaceID)}
 	return nil
 }
 

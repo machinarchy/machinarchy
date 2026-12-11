@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -17,48 +16,6 @@ import (
 )
 
 var ErrAccessProfileOwnerRequired = errors.New("workspace owner permission is required for Access Profile management")
-
-// ManagedResourceService contains the authenticated application use cases for
-// canonical managed Hosts, Access Profiles, and Operations.
-type ManagedResourceService struct {
-	hosts        resource.HostStore
-	profiles     resource.AccessProfileRepository
-	operations   resource.ApplicationOperationStore
-	policy       func() domain.ExecutionPolicy
-	secretReader SecretReferenceReader
-	environments EnvironmentNames
-	checker      HostChecker
-	checking     sync.Map // resource.ID of Hosts with a check in flight
-	approval     domain.RunApprovalPolicy
-	targetPolicy func() netpolicy.Policy
-	// The store capabilities below are views of hosts and operations, all set
-	// at construction.
-	facts         factsStore
-	packages      resource.HostPackagesRepository
-	groups        resource.HostGroupRepository
-	relationships resource.HostRelationshipRepository
-	schedules     scheduleStore
-	workflows     resource.WorkflowRepository
-	workflowRuns  resource.WorkflowRunRepository
-	identities    ScheduleIdentities // set where schedules fire
-	// agentBindings is needed to accept agent Hosts for secret-bearing
-	// assignments.
-	configurations resource.ConfigurationRepository
-	configPolicies resource.ConfigPolicyRepository
-	rollouts       resource.ConfigRolloutRepository
-	auditTrail     domain.AuditStore // nil where explain shows no audit events
-	// reconciliations holds the history of drift checks (vision F1).
-	reconciliations resource.ConfigReconciliationRepository
-	// enforcements holds what enforce mode did (vision F2).
-	enforcements resource.ConfigEnforcementRepository
-	standing     resource.ConfigStandingApprovalRepository
-	// pauses holds maintenance windows and suppressions (vision F3).
-	pauses        resource.ConfigEnforcementPauseRepository
-	agentBindings AgentBindings
-	// catalogs and catalogSigner issue agent-local convergence catalogs (vision F4).
-	catalogs      resource.ConfigCatalogRepository
-	catalogSigner crypto.Signer
-}
 
 type factsStore interface {
 	resource.HostFactsRepository
@@ -114,19 +71,10 @@ type ManagedResourceDeps struct {
 }
 
 func NewManagedResourceService(deps ManagedResourceDeps) (*ManagedResourceService, error) {
-	hosts, operations := deps.Hosts, deps.Operations
-	if hosts == nil || deps.Profiles == nil || operations == nil || deps.ExecutionPolicy == nil {
+	if deps.Hosts == nil || deps.Profiles == nil || deps.Operations == nil || deps.ExecutionPolicy == nil {
 		return nil, errors.New("managed resource service requires repositories and execution policy")
 	}
-	service := &ManagedResourceService{hosts: hosts, profiles: deps.Profiles, operations: operations, policy: deps.ExecutionPolicy,
-		secretReader: deps.Secrets, environments: deps.Environments, targetPolicy: deps.TargetPolicy,
-		approval: withApprovalTTL(deps.RunApproval), identities: deps.Identities, agentBindings: deps.AgentBindings,
-		checker: deps.HostChecker, auditTrail: deps.AuditTrail, catalogSigner: deps.CatalogSigner}
-	service.facts, service.packages, service.groups, service.relationships = hosts, hosts, hosts, hosts
-	service.schedules, service.workflows, service.workflowRuns = operations, operations, operations
-	service.configurations, service.configPolicies, service.rollouts, service.catalogs = hosts, hosts, hosts, hosts
-	service.reconciliations, service.enforcements, service.standing, service.pauses = hosts, hosts, hosts, hosts
-	return service, nil
+	return compose(deps), nil
 }
 
 // withApprovalTTL gives a held run an hour to be approved unless the policy
@@ -144,7 +92,7 @@ var errTargetDenied = fmt.Errorf("%w: %w (check the address and port)", domain.E
 // checkTarget refuses a denied endpoint before it is stored. Hostnames are not
 // resolved here. Agent hosts are never dialed, so their endpoint is not checked.
 // A profile that cannot be read does not exempt the endpoint.
-func (s *ManagedResourceService) checkTarget(ctx context.Context, workspaceID int, spec resource.HostSpec) error {
+func (s *HostService) checkTarget(ctx context.Context, workspaceID domain.WorkspaceID, spec resource.HostSpec) error {
 	if s.targetPolicy == nil || s.targetPolicy().CheckEndpoint(spec.AccessTarget.Endpoint) == nil {
 		return nil
 	}
@@ -161,14 +109,14 @@ func (s *ManagedResourceService) checkTarget(ctx context.Context, workspaceID in
 }
 
 // CreateHost creates a host in the workspace's default environment.
-func (s *ManagedResourceService) CreateHost(ctx context.Context, principal domain.Principal, name string, labels map[string]string, spec resource.HostSpec) (*resource.Host, error) {
+func (s *HostService) CreateHost(ctx context.Context, principal domain.Principal, name string, labels map[string]string, spec resource.HostSpec) (*resource.Host, error) {
 	return s.CreateHostInEnvironment(ctx, principal, 0, name, labels, spec)
 }
 
 // resolveEnvironment returns the environment a host should be in. 0 means the
 // workspace's default environment; any other ID must exist in the workspace.
 // Without an environment source (tests) 0 stays 0.
-func (s *ManagedResourceService) resolveEnvironment(ctx context.Context, workspaceID, requested int) (int, error) {
+func (s *inventoryScope) resolveEnvironment(ctx context.Context, workspaceID domain.WorkspaceID, requested int) (int, error) {
 	if requested < 0 {
 		return 0, domain.ErrEnvironmentUnknown
 	}
@@ -197,7 +145,7 @@ func (s *ManagedResourceService) resolveEnvironment(ctx context.Context, workspa
 }
 
 // CreateHostInEnvironment creates a host in environmentID (0 = default).
-func (s *ManagedResourceService) CreateHostInEnvironment(ctx context.Context, principal domain.Principal, environmentID int, name string, labels map[string]string, spec resource.HostSpec) (*resource.Host, error) {
+func (s *HostService) CreateHostInEnvironment(ctx context.Context, principal domain.Principal, environmentID int, name string, labels map[string]string, spec resource.HostSpec) (*resource.Host, error) {
 	if err := authorizeManagedHost(principal); err != nil {
 		return nil, err
 	}
@@ -208,7 +156,7 @@ func (s *ManagedResourceService) CreateHostInEnvironment(ctx context.Context, pr
 			return nil, err
 		}
 	}
-	environmentID, err := s.resolveEnvironment(ctx, principal.WorkspaceID, environmentID)
+	environmentID, err := s.scope.resolveEnvironment(ctx, principal.WorkspaceID, environmentID)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +173,7 @@ func (s *ManagedResourceService) CreateHostInEnvironment(ctx context.Context, pr
 	return host, nil
 }
 
-func (s *ManagedResourceService) UpdateHost(ctx context.Context, principal domain.Principal, id resource.ID, revision, generation uint64, spec resource.HostSpec) error {
+func (s *HostService) UpdateHost(ctx context.Context, principal domain.Principal, id resource.ID, revision, generation uint64, spec resource.HostSpec) error {
 	return s.UpdateHostInEnvironment(ctx, principal, id, revision, generation, 0, spec)
 }
 
@@ -235,18 +183,18 @@ func (s *ManagedResourceService) UpdateHost(ctx context.Context, principal domai
 // credential is presented. The two writes are separate revisions, so a failure
 // between them leaves the host moved with its old spec; the caller sees the
 // error and retries against the new revision.
-func (s *ManagedResourceService) UpdateHostInEnvironment(ctx context.Context, principal domain.Principal, id resource.ID, revision, generation uint64, environmentID int, spec resource.HostSpec) error {
+func (s *HostService) UpdateHostInEnvironment(ctx context.Context, principal domain.Principal, id resource.ID, revision, generation uint64, environmentID int, spec resource.HostSpec) error {
 	if err := authorizeManagedHost(principal); err != nil {
 		return err
 	}
 	target := 0
 	if environmentID != 0 {
 		var err error
-		if target, err = s.resolveEnvironment(ctx, principal.WorkspaceID, environmentID); err != nil {
+		if target, err = s.scope.resolveEnvironment(ctx, principal.WorkspaceID, environmentID); err != nil {
 			return err
 		}
 	}
-	if err := s.guardHost(ctx, principal.WorkspaceID, id, target); err != nil {
+	if err := s.scope.guardHost(ctx, principal.WorkspaceID, id, target); err != nil {
 		return err
 	}
 	// Before any write, so a refused update does not move the host either.
@@ -254,7 +202,14 @@ func (s *ManagedResourceService) UpdateHostInEnvironment(ctx context.Context, pr
 		return err
 	}
 	if spec.AccessProfileID == "" && target == 0 {
-		return s.hosts.UpdateHostSpec(ctx, principal.WorkspaceID, id, revision, generation, spec, time.Now().UTC())
+		return s.hosts.UpdateHostSpec(ctx, resource.UpdateHostSpecCommand{
+			WorkspaceID:        principal.WorkspaceID,
+			ID:                 id,
+			ExpectedRevision:   revision,
+			ExpectedGeneration: generation,
+			Spec:               spec,
+			Now:                time.Now().UTC(),
+		})
 	}
 	current, err := s.hosts.GetHost(ctx, principal.WorkspaceID, id)
 	if err != nil {
@@ -278,13 +233,27 @@ func (s *ManagedResourceService) UpdateHostInEnvironment(ctx context.Context, pr
 		}
 	}
 	if target != 0 && current.Metadata.EnvironmentID != target {
-		if err = s.hosts.UpdateHostMetadata(ctx, principal.WorkspaceID, id, revision, current.Metadata.Name,
-			target, current.Metadata.Labels, time.Now().UTC()); err != nil {
+		if err = s.hosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
+			WorkspaceID:      principal.WorkspaceID,
+			ID:               id,
+			ExpectedRevision: revision,
+			Name:             current.Metadata.Name,
+			EnvironmentID:    target,
+			Labels:           current.Metadata.Labels,
+			Now:              time.Now().UTC(),
+		}); err != nil {
 			return err
 		}
 		revision++
 	}
-	return s.hosts.UpdateHostSpec(ctx, principal.WorkspaceID, id, revision, generation, spec, time.Now().UTC())
+	return s.hosts.UpdateHostSpec(ctx, resource.UpdateHostSpecCommand{
+		WorkspaceID:        principal.WorkspaceID,
+		ID:                 id,
+		ExpectedRevision:   revision,
+		ExpectedGeneration: generation,
+		Spec:               spec,
+		Now:                time.Now().UTC(),
+	})
 }
 
 // credentialBindingChanged reports whether next changes where the bound
@@ -305,7 +274,7 @@ func credentialBindingChanged(current, next resource.HostSpec) bool {
 	return false
 }
 
-func (s *ManagedResourceService) CreateAccessProfile(ctx context.Context, principal domain.Principal, name, description string, spec resource.AccessProfileSpec) (*resource.AccessProfile, error) {
+func (s *AccessProfileService) CreateAccessProfile(ctx context.Context, principal domain.Principal, name, description string, spec resource.AccessProfileSpec) (*resource.AccessProfile, error) {
 	if err := authorizeProfileOwner(principal); err != nil {
 		return nil, err
 	}
@@ -325,7 +294,7 @@ func (s *ManagedResourceService) CreateAccessProfile(ctx context.Context, princi
 	return profile, nil
 }
 
-func (s *ManagedResourceService) UpdateAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64, spec resource.AccessProfileSpec) (*resource.AccessProfileRevision, error) {
+func (s *AccessProfileService) UpdateAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64, spec resource.AccessProfileSpec) (*resource.AccessProfileRevision, error) {
 	if err := authorizeProfileOwner(principal); err != nil {
 		return nil, err
 	}
@@ -335,7 +304,14 @@ func (s *ManagedResourceService) UpdateAccessProfile(ctx context.Context, princi
 	if _, err := resource.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
 		return nil, err
 	}
-	return s.profiles.UpdateAccessProfile(ctx, principal.WorkspaceID, id, expected, spec, principal.UserID, time.Now().UTC())
+	return s.profiles.UpdateAccessProfile(ctx, resource.UpdateAccessProfileCommand{
+		WorkspaceID:      principal.WorkspaceID,
+		ID:               id,
+		ExpectedRevision: expected,
+		Spec:             spec,
+		ActorID:          principal.UserID,
+		Now:              time.Now().UTC(),
+	})
 }
 
 // ErrCredentialRotationUnsupported is returned when a profile holds no
@@ -347,7 +323,7 @@ var ErrCredentialRotationUnsupported = errors.New("access profile has no rotatab
 // version that is not retired. It creates a new profile revision under the
 // same optimistic-concurrency rule as UpdateAccessProfile; queued and running
 // Operations keep the revision they captured.
-func (s *ManagedResourceService) RotateAccessProfileCredential(ctx context.Context, principal domain.Principal, id resource.ID, expected, secretVersion uint64) (*resource.AccessProfileRevision, error) {
+func (s *AccessProfileService) RotateAccessProfileCredential(ctx context.Context, principal domain.Principal, id resource.ID, expected, secretVersion uint64) (*resource.AccessProfileRevision, error) {
 	if err := authorizeProfileOwner(principal); err != nil {
 		return nil, err
 	}
@@ -396,8 +372,8 @@ type TaskRequest struct {
 
 // SubmitOperation creates an Operation of one task on the given hosts
 // (ADR-081).
-func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
-	operation, err := s.newOperation(ctx, principal, hostIDs, request)
+func (s *OperationService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
+	operation, err := s.builder.newOperation(ctx, principal, hostIDs, request)
 	if err != nil {
 		return nil, err
 	}
@@ -409,7 +385,7 @@ func (s *ManagedResourceService) SubmitOperation(ctx context.Context, principal 
 
 // newOperation checks a submission and builds the Operation, held for
 // approval when the policy asks for it, without storing it.
-func (s *ManagedResourceService) newOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
+func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
@@ -430,7 +406,7 @@ func (s *ManagedResourceService) newOperation(ctx context.Context, principal dom
 			return nil, err
 		}
 	}
-	if err = task.CheckPolicy(s.policy()); err != nil {
+	if err = task.CheckPolicy(s.rules.policy()); err != nil {
 		return nil, err
 	}
 	if definition.Elevation && principal.Role != domain.RoleOwner {
@@ -450,8 +426,8 @@ func (s *ManagedResourceService) newOperation(ctx context.Context, principal dom
 	if err != nil {
 		return nil, err
 	}
-	if task.NeedsApproval(s.approval, len(targets)) {
-		ttl := s.approval.TTL
+	if task.NeedsApproval(s.rules.approval, len(targets)) {
+		ttl := s.rules.approval.TTL
 		if ttl <= 0 {
 			ttl = time.Hour
 		}
@@ -471,7 +447,7 @@ func errInternalTask(name string) error {
 // operationTargets snapshots the hosts and their current Access Profile
 // revisions; every host must use one of the given connectors, the first of
 // which decides what a refusal says.
-func (s *ManagedResourceService) operationTargets(ctx context.Context, workspaceID int, hostIDs []resource.ID, connectors ...resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
+func (s *operationBuilder) operationTargets(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []resource.ID, connectors ...resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
 	targets := make([]resource.OperationTargetSpec, 0, len(hostIDs))
 	environmentIDs := make([]int, 0, len(hostIDs))
 	for _, id := range hostIDs {
@@ -508,7 +484,7 @@ func (s *ManagedResourceService) operationTargets(ctx context.Context, workspace
 			AccessProfileID: profile.ID, AccessProfileRevision: profile.CurrentRevision})
 	}
 	// Checked once the host set is known to be valid.
-	if err := s.guardEnvironments(ctx, workspaceID, environmentIDs...); err != nil {
+	if err := s.scope.guardEnvironments(ctx, workspaceID, environmentIDs...); err != nil {
 		return nil, err
 	}
 	return targets, nil
@@ -516,7 +492,7 @@ func (s *ManagedResourceService) operationTargets(ctx context.Context, workspace
 
 // elevateTargets replaces each target's Access Profile with the one the task
 // names, which must be an enabled SSH profile that is not the Host's own.
-func (s *ManagedResourceService) elevateTargets(ctx context.Context, workspaceID int, task resource.TaskSpec, targets []resource.OperationTargetSpec) error {
+func (s *operationBuilder) elevateTargets(ctx context.Context, workspaceID domain.WorkspaceID, task resource.TaskSpec, targets []resource.OperationTargetSpec) error {
 	input, err := task.PrepareInput()
 	if err != nil {
 		return err
@@ -544,16 +520,16 @@ func (s *ManagedResourceService) elevateTargets(ctx context.Context, workspaceID
 	return nil
 }
 
-func (s *ManagedResourceService) SubmitOperationForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,
+func (s *OperationService) SubmitOperationForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,
 	expectTargetsHash string, request TaskRequest) (*resource.Operation, error) {
-	ids, err := s.ruleHosts(ctx, principal, rule, expectTargetsHash)
+	ids, err := s.targets.ruleHosts(ctx, principal, rule, expectTargetsHash)
 	if err != nil {
 		return nil, err
 	}
 	return s.SubmitOperation(ctx, principal, ids, request)
 }
 
-func (s *ManagedResourceService) ruleHosts(ctx context.Context, principal domain.Principal, rule domain.TargetRule, expectTargetsHash string) ([]resource.ID, error) {
+func (s *targetResolver) ruleHosts(ctx context.Context, principal domain.Principal, rule domain.TargetRule, expectTargetsHash string) ([]resource.ID, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
@@ -574,7 +550,7 @@ func (s *ManagedResourceService) ruleHosts(ctx context.Context, principal domain
 	return ids, nil
 }
 
-func (s *ManagedResourceService) GetOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
+func (s *OperationService) GetOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
@@ -612,7 +588,7 @@ func redactOperation(op *resource.Operation) *resource.Operation {
 // document (ADR-066). Output can carry secrets, so it needs the permission to
 // execute runs, as the output endpoint does; the export is audited before the
 // data is returned, and refused when it cannot be recorded.
-func (s *ManagedResourceService) ExportOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.OperationExport, error) {
+func (s *OperationService) ExportOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.OperationExport, error) {
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
@@ -636,7 +612,7 @@ func (s *ManagedResourceService) ExportOperation(ctx context.Context, principal 
 // while a detached command runs, final afterwards. Output can carry
 // secrets, so only principals allowed to execute runs may read it, as with
 // GetOperation's unredacted view (AUDIT S-04).
-func (s *ManagedResourceService) TargetOutput(ctx context.Context, principal domain.Principal, id, hostID resource.ID, stream resource.OutputStream, from int64) (*resource.TargetOutput, error) {
+func (s *OperationService) TargetOutput(ctx context.Context, principal domain.Principal, id, hostID resource.ID, stream resource.OutputStream, from int64) (*resource.TargetOutput, error) {
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
@@ -659,7 +635,7 @@ func (s *ManagedResourceService) TargetOutput(ctx context.Context, principal dom
 	return nil, resource.ErrOperationNotFound
 }
 
-func (s *ManagedResourceService) GetHost(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Host, error) {
+func (s *HostService) GetHost(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Host, error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
@@ -674,16 +650,16 @@ type HostDetail struct {
 }
 
 // GetHostDetail reads a Host and its facts with the authority of a Host read.
-func (s *ManagedResourceService) GetHostDetail(ctx context.Context, principal domain.Principal, id resource.ID) (*HostDetail, error) {
+func (s *HostService) GetHostDetail(ctx context.Context, principal domain.Principal, id resource.ID) (*HostDetail, error) {
 	host, err := s.GetHost(ctx, principal, id)
 	if err != nil {
 		return nil, err
 	}
 	detail := &HostDetail{Host: *host}
-	if s.facts == nil {
+	if s.factHistory == nil {
 		return detail, nil
 	}
-	facts, err := s.facts.GetHostFacts(ctx, principal.WorkspaceID, id)
+	facts, err := s.factHistory.GetHostFacts(ctx, principal.WorkspaceID, id)
 	if errors.Is(err, resource.ErrHostFactsNotFound) {
 		return detail, nil
 	}
@@ -703,15 +679,15 @@ type HostFactsHistory struct {
 
 // GetHostFactsHistory reads a Host's fact history with the authority of a Host
 // read. The history is bounded, so it is returned whole.
-func (s *ManagedResourceService) GetHostFactsHistory(ctx context.Context, principal domain.Principal, id resource.ID) (*HostFactsHistory, error) {
+func (s *HostService) GetHostFactsHistory(ctx context.Context, principal domain.Principal, id resource.ID) (*HostFactsHistory, error) {
 	if _, err := s.GetHost(ctx, principal, id); err != nil {
 		return nil, err
 	}
 	result := &HostFactsHistory{Items: []resource.HostFacts{}}
-	if s.facts == nil {
+	if s.factHistory == nil {
 		return result, nil
 	}
-	items, err := s.facts.ListHostFactsHistory(ctx, principal.WorkspaceID, id)
+	items, err := s.factHistory.ListHostFactsHistory(ctx, principal.WorkspaceID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -726,15 +702,15 @@ type HostPackages struct {
 }
 
 // GetHostPackages reads a Host's inventory with the authority of a Host read.
-func (s *ManagedResourceService) GetHostPackages(ctx context.Context, principal domain.Principal, id resource.ID) (*HostPackages, error) {
+func (s *HostService) GetHostPackages(ctx context.Context, principal domain.Principal, id resource.ID) (*HostPackages, error) {
 	if _, err := s.GetHost(ctx, principal, id); err != nil {
 		return nil, err
 	}
 	result := &HostPackages{}
-	if s.packages == nil {
+	if s.inventory == nil {
 		return result, nil
 	}
-	inventory, err := s.packages.GetHostPackages(ctx, principal.WorkspaceID, id)
+	inventory, err := s.inventory.GetHostPackages(ctx, principal.WorkspaceID, id)
 	if errors.Is(err, resource.ErrHostPackagesNotFound) {
 		return result, nil
 	}
@@ -745,7 +721,7 @@ func (s *ManagedResourceService) GetHostPackages(ctx context.Context, principal 
 	return result, nil
 }
 
-func (s *ManagedResourceService) CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
+func (s *OperationService) CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
@@ -774,9 +750,9 @@ func (s *ManagedResourceService) CancelOperation(ctx context.Context, principal 
 // ApproveOperation releases a run that waits for approval to the queue
 // (ADR-066). Only an owner other than the run's initiator may decide; the
 // decision is audited with the decider as actor.
-func (s *ManagedResourceService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
+func (s *OperationService) ApproveOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
 	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
-		decision, err := s.checkApplyApproval(ctx, principal, op)
+		decision, err := s.applyService.checkApplyApproval(ctx, principal, op)
 		if err != nil {
 			return nil, err
 		}
@@ -785,13 +761,13 @@ func (s *ManagedResourceService) ApproveOperation(ctx context.Context, principal
 }
 
 // RejectOperation cancels a run that waits for approval; nothing has run.
-func (s *ManagedResourceService) RejectOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
+func (s *OperationService) RejectOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
 	return s.decideApproval(ctx, principal, id, func(op *resource.Operation, now time.Time) (*resource.ConfigPolicyDecision, error) {
 		return nil, op.Reject(principal.UserID, now)
 	})
 }
 
-func (s *ManagedResourceService) decideApproval(ctx context.Context, principal domain.Principal, id resource.ID,
+func (s *OperationService) decideApproval(ctx context.Context, principal domain.Principal, id resource.ID,
 	decide func(*resource.Operation, time.Time) (*resource.ConfigPolicyDecision, error)) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsApprove) {
 		return nil, domain.ErrPermissionDenied
@@ -842,7 +818,7 @@ func (s *ManagedResourceService) decideApproval(ctx context.Context, principal d
 // saw; status updates from the controller do not change it, so approval does
 // not race them. A Host that already trusts keys needs replace, so a changed
 // key is never accepted by accident.
-func (s *ManagedResourceService) TrustHostKeys(ctx context.Context, principal domain.Principal, id resource.ID, expectedGeneration uint64,
+func (s *HostService) TrustHostKeys(ctx context.Context, principal domain.Principal, id resource.ID, expectedGeneration uint64,
 	fingerprints []string, replace bool) (*resource.Host, error) {
 	if err := authorizeProfileOwner(principal); err != nil {
 		return nil, err
@@ -850,7 +826,7 @@ func (s *ManagedResourceService) TrustHostKeys(ctx context.Context, principal do
 	if len(fingerprints) == 0 {
 		return nil, fmt.Errorf("%w: name the host key fingerprints to trust", domain.ErrInvalidInput)
 	}
-	if err := s.guardHost(ctx, principal.WorkspaceID, id); err != nil {
+	if err := s.scope.guardHost(ctx, principal.WorkspaceID, id); err != nil {
 		return nil, err
 	}
 	for attempt := 0; attempt < 5; attempt++ {
@@ -861,7 +837,15 @@ func (s *ManagedResourceService) TrustHostKeys(ctx context.Context, principal do
 		if host.Metadata.Generation != expectedGeneration {
 			return nil, resource.ErrConflict
 		}
-		err = s.hosts.TrustHostKeys(ctx, principal.WorkspaceID, id, host.Metadata.Revision, fingerprints, replace, "owner", time.Now().UTC())
+		err = s.hosts.TrustHostKeys(ctx, resource.TrustHostKeysCommand{
+			WorkspaceID:      principal.WorkspaceID,
+			ID:               id,
+			ExpectedRevision: host.Metadata.Revision,
+			Fingerprints:     fingerprints,
+			Replace:          replace,
+			Source:           "owner",
+			Now:              time.Now().UTC(),
+		})
 		if errors.Is(err, resource.ErrConflict) {
 			continue // a status write landed in between; the generation check above decides
 		}
@@ -886,7 +870,7 @@ func authorizeProfileOwner(principal domain.Principal) error {
 	return nil
 }
 
-func (s *ManagedResourceService) validateSecretReference(ctx context.Context, principal domain.Principal, spec resource.AccessProfileSpec) error {
+func (s *AccessProfileService) validateSecretReference(ctx context.Context, principal domain.Principal, spec resource.AccessProfileSpec) error {
 	if spec.Connector == resource.ConnectorAgent {
 		return nil // the agent authenticates itself; the profile holds no SecretRef
 	}

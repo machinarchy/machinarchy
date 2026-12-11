@@ -19,8 +19,8 @@ import (
 var ErrNoPauses = fmt.Errorf("%w: this server cannot pause enforcement", domain.ErrInvalidInput)
 
 // pausable validates the repository and the person's access to pause.
-func (s *ManagedResourceService) pausable(principal domain.Principal, permissions ...domain.Permission) error {
-	if err := s.authorizeConfigurations(principal, permissions...); err != nil {
+func (s *ConfigEnforcementService) pausable(principal domain.Principal, permissions ...domain.Permission) error {
+	if err := s.reader.authorizeConfigurations(principal, permissions...); err != nil {
 		return err
 	}
 	if s.pauses == nil {
@@ -32,7 +32,7 @@ func (s *ManagedResourceService) pausable(principal domain.Principal, permission
 // PauseConfigEnforcement sets a maintenance window (start and end given) or a
 // suppression (start zero: it begins now), optionally for one Host. hostID is
 // allowed only for a suppression.
-func (s *ManagedResourceService) PauseConfigEnforcement(ctx context.Context, principal domain.Principal, ref, kind string, hostID resource.ID,
+func (s *ConfigEnforcementService) PauseConfigEnforcement(ctx context.Context, principal domain.Principal, ref, kind string, hostID resource.ID,
 	start, end time.Time, reason string) (*resource.ConfigEnforcementPause, error) {
 	if err := s.pausable(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func (s *ManagedResourceService) PauseConfigEnforcement(ctx context.Context, pri
 }
 
 // ResumeConfigEnforcement ends a pause early.
-func (s *ManagedResourceService) ResumeConfigEnforcement(ctx context.Context, principal domain.Principal, ref, pauseRef string) error {
+func (s *ConfigEnforcementService) ResumeConfigEnforcement(ctx context.Context, principal domain.Principal, ref, pauseRef string) error {
 	if err := s.pausable(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
 		return err
 	}
@@ -78,7 +78,7 @@ func (s *ManagedResourceService) ResumeConfigEnforcement(ctx context.Context, pr
 
 // ListConfigEnforcementPauses lists the windows and suppressions of an
 // assignment that have not ended.
-func (s *ManagedResourceService) ListConfigEnforcementPauses(ctx context.Context, principal domain.Principal, ref string) ([]resource.ConfigEnforcementPause, error) {
+func (s *ConfigEnforcementService) ListConfigEnforcementPauses(ctx context.Context, principal domain.Principal, ref string) ([]resource.ConfigEnforcementPause, error) {
 	if err := s.pausable(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func (s *ManagedResourceService) ListConfigEnforcementPauses(ctx context.Context
 }
 
 // openPauses are the pauses of the assignment that have not ended at now.
-func (s *ManagedResourceService) openPauses(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) ([]resource.ConfigEnforcementPause, error) {
+func (s *ConfigEnforcementService) openPauses(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) ([]resource.ConfigEnforcementPause, error) {
 	if s.pauses == nil {
 		return []resource.ConfigEnforcementPause{}, nil
 	}
@@ -106,7 +106,7 @@ func (s *ManagedResourceService) openPauses(ctx context.Context, assignment *res
 
 // activePauses splits the pauses holding at now into one that stops the whole
 // assignment (the one that ends last) and the Hosts that are suppressed.
-func (s *ManagedResourceService) activePauses(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigEnforcementPause, []resource.ID, error) {
+func (s *ConfigEnforcementService) activePauses(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigEnforcementPause, []resource.ID, error) {
 	open, err := s.openPauses(ctx, assignment, now)
 	if err != nil {
 		return nil, nil, err

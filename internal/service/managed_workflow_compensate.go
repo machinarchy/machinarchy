@@ -16,7 +16,7 @@ import (
 // startWorkflowCompensations builds the Operations of the next compensation step
 // of each Host that has one, and records them as started. If any may not be sent,
 // it records that, pauses the run and sends nothing.
-func (s *ManagedResourceService) startWorkflowCompensations(ctx context.Context, run *resource.WorkflowRun, principal domain.Principal,
+func (s *WorkflowStepService) startWorkflowCompensations(ctx context.Context, run *resource.WorkflowRun, principal domain.Principal,
 	compensating []resource.WorkflowCompensation, now time.Time) ([]*resource.Operation, *workflowHalt, error) {
 	ctx = domain.WithConfirmedEnvironments(ctx, run.ConfirmedEnvironments)
 	// Hosts at the same compensation step share its Operation.
@@ -38,7 +38,7 @@ func (s *ManagedResourceService) startWorkflowCompensations(ctx context.Context,
 		if err != nil {
 			return nil, nil, err
 		}
-		allowed := task.CheckPolicy(s.policy()) == nil
+		allowed := task.CheckPolicy(s.rules.policy()) == nil
 		result := func(host resource.ID, state resource.WorkflowResultState) resource.WorkflowStepResult {
 			return resource.WorkflowStepResult{Step: position, StepID: step.ID, HostID: host, State: state, StartedAt: at, DueAt: at}
 		}
@@ -54,7 +54,7 @@ func (s *ManagedResourceService) startWorkflowCompensations(ctx context.Context,
 				refuse(planned.HostID, workflowExecutionRefused)
 				continue
 			}
-			current, class, reason, err := s.rolloutTarget(ctx, run.WorkspaceID, planned)
+			current, class, reason, err := s.builder.rolloutTarget(ctx, run.WorkspaceID, planned)
 			switch {
 			case err != nil:
 				return nil, nil, err

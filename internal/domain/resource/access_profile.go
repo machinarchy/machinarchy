@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 type ConnectorKind string
@@ -42,30 +44,30 @@ type AccessProfileSpec struct {
 }
 
 type AccessProfileRevision struct {
-	ProfileID   ID                `json:"profileId"`
-	WorkspaceID int               `json:"workspaceId"`
-	Revision    uint64            `json:"revision"`
-	Spec        AccessProfileSpec `json:"spec"`
-	Checksum    string            `json:"checksum"`
-	CreatedAt   time.Time         `json:"createdAt"`
-	CreatedBy   int               `json:"createdBy"`
+	ProfileID   ID                 `json:"profileId"`
+	WorkspaceID domain.WorkspaceID `json:"workspaceId"`
+	Revision    uint64             `json:"revision"`
+	Spec        AccessProfileSpec  `json:"spec"`
+	Checksum    string             `json:"checksum"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	CreatedBy   int                `json:"createdBy"`
 }
 
 type AccessProfile struct {
-	ID              ID         `json:"id"`
-	WorkspaceID     int        `json:"workspaceId"`
-	Name            string     `json:"name"`
-	Description     string     `json:"description,omitempty"`
-	CurrentRevision uint64     `json:"currentRevision"`
-	CreatedAt       time.Time  `json:"createdAt"`
-	UpdatedAt       time.Time  `json:"updatedAt"`
-	CreatedBy       int        `json:"createdBy"`
-	DeletedAt       *time.Time `json:"deletedAt,omitempty"`
+	ID              ID                 `json:"id"`
+	WorkspaceID     domain.WorkspaceID `json:"workspaceId"`
+	Name            string             `json:"name"`
+	Description     string             `json:"description,omitempty"`
+	CurrentRevision uint64             `json:"currentRevision"`
+	CreatedAt       time.Time          `json:"createdAt"`
+	UpdatedAt       time.Time          `json:"updatedAt"`
+	CreatedBy       int                `json:"createdBy"`
+	DeletedAt       *time.Time         `json:"deletedAt,omitempty"`
 }
 
 var ErrAccessProfileNotFound = errors.New("access profile not found")
 
-func NewAccessProfile(workspaceID int, name, description string, spec AccessProfileSpec, actor int, now time.Time) (*AccessProfile, AccessProfileRevision, error) {
+func NewAccessProfile(workspaceID domain.WorkspaceID, name, description string, spec AccessProfileSpec, actor int, now time.Time) (*AccessProfile, AccessProfileRevision, error) {
 	id, err := NewResourceID()
 	if err != nil {
 		return nil, AccessProfileRevision{}, err

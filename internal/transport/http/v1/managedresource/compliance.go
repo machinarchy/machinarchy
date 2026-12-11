@@ -25,7 +25,7 @@ type compliancePackList struct {
 // @Router /api/v1/managed/compliance-packs [get]
 func (h *Handler) ListCompliancePacks(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*compliancePackList, error) {
-		packs, err := h.service.ListCompliancePacks(ctx, p)
+		packs, err := h.configurations.ListCompliancePacks(ctx, p)
 		if err != nil {
 			return nil, err
 		}
@@ -54,6 +54,6 @@ func (h *Handler) GetComplianceReport(c echo.Context) error {
 		After: resource.ID(c.QueryParam("cursor"))}
 	return call(c, http.StatusOK, all(queryInt(c, "environment", &query.EnvironmentID), queryInt(c, "limit", &query.Limit)),
 		func(ctx context.Context, p domain.Principal) (*service.ComplianceReport, error) {
-			return h.service.GetComplianceReport(ctx, p, query)
+			return h.reports.GetComplianceReport(ctx, p, query)
 		})
 }

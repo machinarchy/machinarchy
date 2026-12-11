@@ -10,7 +10,7 @@ import (
 )
 
 // AuditExecutorPrepare implements resource.ExecutorPrepareAuditor.
-func (s *Store) AuditExecutorPrepare(ctx context.Context, workspaceID int, hostID resource.ID, details map[string]string) error {
+func (s *Store) AuditExecutorPrepare(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID, details map[string]string) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin executor prepare audit: %w", err)

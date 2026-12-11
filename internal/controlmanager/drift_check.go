@@ -53,9 +53,9 @@ const (
 type DriftCheckerDependencies struct {
 	// Due finds the workspaces with assignments and the assignments due.
 	Due interface {
-		ListConfigWorkspaces(ctx context.Context, after int, limit int) ([]int, error)
-		ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
-		ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
+		ListConfigWorkspaces(ctx context.Context, after domain.WorkspaceID, limit int) ([]domain.WorkspaceID, error)
+		ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
+		ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
 	}
 	// Checker makes and records one check (service.ManagedResourceService).
 	Checker interface {
@@ -65,7 +65,7 @@ type DriftCheckerDependencies struct {
 	// Enforce, when set with Enforcer, applies what completed checks of enforce
 	// assignments found (vision F2).
 	Enforce interface {
-		ListConfigChecksToEnforce(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error)
+		ListConfigChecksToEnforce(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigReconciliation, error)
 	}
 	Enforcer interface {
 		EnforceConfigCheck(ctx context.Context, check resource.ConfigReconciliation, interval time.Duration, now time.Time) (*resource.EnforceResult, error)
@@ -73,7 +73,7 @@ type DriftCheckerDependencies struct {
 	// Catalogs, when set, issues and re-signs the catalogs of assignments with
 	// local convergence after each step (vision F4).
 	Catalogs interface {
-		SyncConfigCatalogs(ctx context.Context, workspaceID int, now time.Time) error
+		SyncConfigCatalogs(ctx context.Context, workspaceID domain.WorkspaceID, now time.Time) error
 	}
 	Registerer prometheus.Registerer
 	Logger     *slog.Logger
@@ -154,7 +154,7 @@ func (c *DriftChecker) Reconcile(ctx context.Context, key ResourceKey) (result R
 	return ReconcileResult{RequeueAfter: driftCadence}, nil
 }
 
-func (c *DriftChecker) step(ctx context.Context, workspaceID int) error {
+func (c *DriftChecker) step(ctx context.Context, workspaceID domain.WorkspaceID) error {
 	now := c.now()
 	ctx = domain.WithAuditActor(ctx, domain.AuditActor{Source: DriftAuditSource})
 	// Both passes share one budget of plans per step; the interval goes first.
@@ -179,12 +179,12 @@ type driftPass struct {
 	trigger string
 	// cutoff is the latest start of a previous check that still allows one now.
 	cutoff time.Time
-	list   func(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
+	list   func(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error)
 	check  func(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ConfigReconciliation, error)
 }
 
 // check checks what the pass finds until made reaches the budget of the step.
-func (c *DriftChecker) check(ctx context.Context, workspaceID int, now time.Time, pass driftPass, made *int) error {
+func (c *DriftChecker) check(ctx context.Context, workspaceID domain.WorkspaceID, now time.Time, pass driftPass, made *int) error {
 	var failed error
 	var after resource.ID
 	// Assignments whose plan still runs are skipped without using the budget,
@@ -228,7 +228,7 @@ func (c *DriftChecker) check(ctx context.Context, workspaceID int, now time.Time
 // enforce applies what completed checks of enforce assignments found. A check
 // whose plan still runs stays for the next step; one older than the interval is
 // no longer enforced, since the next check replaces it.
-func (c *DriftChecker) enforce(ctx context.Context, workspaceID int, now time.Time) error {
+func (c *DriftChecker) enforce(ctx context.Context, workspaceID domain.WorkspaceID, now time.Time) error {
 	if c.deps.Enforce == nil {
 		return nil
 	}

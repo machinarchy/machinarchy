@@ -11,6 +11,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -65,7 +66,7 @@ type targetKey struct {
 }
 
 type hostKey struct {
-	workspace int
+	workspace domain.WorkspaceID
 	host      resource.ID
 }
 

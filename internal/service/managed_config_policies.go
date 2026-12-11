@@ -20,7 +20,7 @@ var (
 
 // authorizeConfigPolicyRead authorizes before anything is read, so a caller
 // without permission learns nothing.
-func (s *ManagedResourceService) authorizeConfigPolicyRead(principal domain.Principal) error {
+func (s *ConfigPolicyService) authorizeConfigPolicyRead(principal domain.Principal) error {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionInventoryRead) {
 		return domain.ErrPermissionDenied
 	}
@@ -30,7 +30,7 @@ func (s *ManagedResourceService) authorizeConfigPolicyRead(principal domain.Prin
 	return nil
 }
 
-func (s *ManagedResourceService) authorizeConfigPolicyWrite(principal domain.Principal) error {
+func (s *ConfigPolicyService) authorizeConfigPolicyWrite(principal domain.Principal) error {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 {
 		return domain.ErrPermissionDenied
 	}
@@ -44,7 +44,7 @@ func (s *ManagedResourceService) authorizeConfigPolicyWrite(principal domain.Pri
 }
 
 // CreateConfigPolicy stores a Config Policy with its first revision.
-func (s *ManagedResourceService) CreateConfigPolicy(ctx context.Context, principal domain.Principal, name string, document []byte) (*resource.ConfigPolicy, error) {
+func (s *ConfigPolicyService) CreateConfigPolicy(ctx context.Context, principal domain.Principal, name string, document []byte) (*resource.ConfigPolicy, error) {
 	if err := s.authorizeConfigPolicyWrite(principal); err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (s *ManagedResourceService) CreateConfigPolicy(ctx context.Context, princip
 
 // PublishConfigPolicyRevision adds the revision after expected, the latest the
 // caller saw.
-func (s *ManagedResourceService) PublishConfigPolicyRevision(ctx context.Context, principal domain.Principal, id resource.ID,
+func (s *ConfigPolicyService) PublishConfigPolicyRevision(ctx context.Context, principal domain.Principal, id resource.ID,
 	expected uint64, document []byte) (*resource.ConfigPolicyRevision, error) {
 	if err := s.authorizeConfigPolicyWrite(principal); err != nil {
 		return nil, err
@@ -88,7 +88,7 @@ func (s *ManagedResourceService) PublishConfigPolicyRevision(ctx context.Context
 }
 
 // DeleteConfigPolicy removes a Config Policy whose latest revision is latest.
-func (s *ManagedResourceService) DeleteConfigPolicy(ctx context.Context, principal domain.Principal, id resource.ID, latest uint64) error {
+func (s *ConfigPolicyService) DeleteConfigPolicy(ctx context.Context, principal domain.Principal, id resource.ID, latest uint64) error {
 	if err := s.authorizeConfigPolicyWrite(principal); err != nil {
 		return err
 	}
@@ -96,14 +96,14 @@ func (s *ManagedResourceService) DeleteConfigPolicy(ctx context.Context, princip
 }
 
 // GetConfigPolicy finds a Config Policy by ID or name.
-func (s *ManagedResourceService) GetConfigPolicy(ctx context.Context, principal domain.Principal, ref string) (*resource.ConfigPolicy, error) {
+func (s *ConfigPolicyService) GetConfigPolicy(ctx context.Context, principal domain.Principal, ref string) (*resource.ConfigPolicy, error) {
 	if err := s.authorizeConfigPolicyRead(principal); err != nil {
 		return nil, err
 	}
 	return s.configPolicies.GetConfigPolicy(ctx, principal.WorkspaceID, ref)
 }
 
-func (s *ManagedResourceService) ListConfigPolicies(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.ConfigPolicy], error) {
+func (s *ConfigPolicyService) ListConfigPolicies(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.ConfigPolicy], error) {
 	if err := s.authorizeConfigPolicyRead(principal); err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (s *ManagedResourceService) ListConfigPolicies(ctx context.Context, princip
 }
 
 // GetConfigPolicyRevision returns one revision of the Config Policy ref names.
-func (s *ManagedResourceService) GetConfigPolicyRevision(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.ConfigPolicyRevision, error) {
+func (s *ConfigPolicyService) GetConfigPolicyRevision(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.ConfigPolicyRevision, error) {
 	policy, err := s.GetConfigPolicy(ctx, principal, ref)
 	if err != nil {
 		return nil, err
@@ -129,7 +129,7 @@ func (s *ManagedResourceService) GetConfigPolicyRevision(ctx context.Context, pr
 }
 
 // ListConfigPolicyRevisions lists revisions without their documents.
-func (s *ManagedResourceService) ListConfigPolicyRevisions(ctx context.Context, principal domain.Principal, ref string,
+func (s *ConfigPolicyService) ListConfigPolicyRevisions(ctx context.Context, principal domain.Principal, ref string,
 	after uint64, limit int) (*resource.Page[resource.ConfigPolicyRevision], error) {
 	policy, err := s.GetConfigPolicy(ctx, principal, ref)
 	if err != nil {

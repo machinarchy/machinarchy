@@ -55,7 +55,7 @@ func answer(t *testing.T, f *managedFixture, c resource.AgentCommand, status age
 
 func catalogsOf(t *testing.T, f *managedFixture, assignment *resource.ConfigAssignment) []resource.ConfigCatalog {
 	t.Helper()
-	list, err := f.service.catalogs.ListConfigCatalogs(context.Background(), assignment.WorkspaceID, assignment.ID)
+	list, err := f.service.ConfigCatalogService.catalogs.ListConfigCatalogs(context.Background(), assignment.WorkspaceID, assignment.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func localRun(t *testing.T, f *managedFixture, catalog resource.ConfigCatalog, o
 
 func localRuns(t *testing.T, f *managedFixture, assignment *resource.ConfigAssignment) []resource.ConfigLocalRun {
 	t.Helper()
-	runs, err := f.service.catalogs.ListConfigLocalRuns(context.Background(), assignment.WorkspaceID, assignment.ID)
+	runs, err := f.service.ConfigCatalogService.catalogs.ListConfigLocalRuns(context.Background(), assignment.WorkspaceID, assignment.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

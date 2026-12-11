@@ -60,7 +60,7 @@ func TestConfigurationRevisionByDigest(t *testing.T) {
 		}
 		altered := resource.NewConfigurationRevision(f.operator.WorkspaceID, other.ID, 2, parsed, f.operator.UserID, time.Now())
 		altered.Document = read(2).Document
-		if err := s.configurations.PublishConfigurationRevision(ctx, altered); err != nil {
+		if err := s.configReader.configurations.PublishConfigurationRevision(ctx, altered); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := s.GetConfigurationRevisionByDigest(ctx, f.operator, "other", "sha256:"+parsed.SHA256); !errors.Is(err, resource.ErrConfigurationRevisionDigest) || got != nil {

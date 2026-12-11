@@ -268,7 +268,7 @@ func AuditActorFrom(ctx context.Context) (AuditActor, bool) {
 // so editing, removing, or reordering an earlier event is detectable.
 type AuditEvent struct {
 	ID            int64             `json:"id"`
-	WorkspaceID   int               `json:"-"`
+	WorkspaceID   WorkspaceID       `json:"-"`
 	OccurredAt    time.Time         `json:"occurredAt"`
 	ActorUserID   int               `json:"actorUserId,omitempty"`
 	ActorUsername string            `json:"actorUsername,omitempty"`
@@ -346,17 +346,17 @@ var ErrAuditArchiveMismatch = errors.New("the archive does not match the events 
 // AuditStore reads audit events. Writing happens inside the stores' own
 // transactions so an event can never exist without its change, or the reverse.
 type AuditStore interface {
-	ListAuditEvents(ctx context.Context, workspaceID int, filter AuditFilter) ([]AuditEvent, error)
-	VerifyAuditChain(ctx context.Context, workspaceID int) (*AuditVerification, error)
+	ListAuditEvents(ctx context.Context, workspaceID WorkspaceID, filter AuditFilter) ([]AuditEvent, error)
+	VerifyAuditChain(ctx context.Context, workspaceID WorkspaceID) (*AuditVerification, error)
 	// PruneAudit removes the events below req.BeforeID behind a checkpoint and
 	// records audit.pruned, all in one transaction. now bounds the age check.
-	PruneAudit(ctx context.Context, workspaceID int, req AuditPruneRequest, now time.Time) (*AuditCheckpoint, error)
+	PruneAudit(ctx context.Context, workspaceID WorkspaceID, req AuditPruneRequest, now time.Time) (*AuditCheckpoint, error)
 }
 
 // DeniedAttempt describes one authorization denial to record. Target is the
 // permission name, or "owner_only" / "human_session_required".
 type DeniedAttempt struct {
-	WorkspaceID int
+	WorkspaceID WorkspaceID
 	Target      string
 	Method      string
 	// Route is the route pattern, never the raw path or query.
@@ -376,7 +376,7 @@ type AuthzDenialStore interface {
 
 // AnchorGuard refuses an audit prune while the external anchor is stale.
 type AnchorGuard interface {
-	CheckAnchorFresh(ctx context.Context, workspaceID int) error
+	CheckAnchorFresh(ctx context.Context, workspaceID WorkspaceID) error
 }
 
 // AuditService exposes the audit trail to workspace owners.

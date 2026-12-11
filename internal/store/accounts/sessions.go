@@ -63,7 +63,7 @@ func (s *Store) CreateSession(ctx context.Context, session domain.Session) error
 
 // GetSessionRole implements domain.SessionStore: one query per request, the
 // same cost as the membership lookup it replaces.
-func (s *Store) GetSessionRole(ctx context.Context, sessionID string, userID, workspaceID int, now time.Time) (domain.Role, error) {
+func (s *Store) GetSessionRole(ctx context.Context, sessionID string, userID int, workspaceID domain.WorkspaceID, now time.Time) (domain.Role, error) {
 	if !domain.ValidSessionID(sessionID) {
 		return "", domain.ErrSessionNotFound
 	}
@@ -116,7 +116,7 @@ func (s *Store) RevokeSession(ctx context.Context, sessionID string, userID int,
 		return fmt.Errorf("begin revoke session: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "revoke session")
-	var workspaceID int
+	var workspaceID domain.WorkspaceID
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id FROM user_sessions
 		WHERE id = ? AND user_id = ? AND revoked_at_ns = 0 AND expires_at_ns > ?`), sessionID, userID, now.UnixNano()).Scan(&workspaceID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -190,7 +190,7 @@ func (s *Store) ChangePassword(ctx context.Context, userID int, passwordHash str
 	if err != nil {
 		return 0, err
 	}
-	var workspaceID int
+	var workspaceID domain.WorkspaceID
 	if err := tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id FROM workspace_memberships WHERE user_id = ? ORDER BY workspace_id LIMIT 1`),
 		userID).Scan(&workspaceID); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return 0, fmt.Errorf("read membership for audit: %w", err)
@@ -210,8 +210,8 @@ func (s *Store) ChangePassword(ctx context.Context, userID int, passwordHash str
 
 // revokeAll ends every active session of userID and returns the count and
 // the workspace of one of them (for the audit event).
-func (s *Store) revokeAll(ctx context.Context, tx *sql.Tx, userID int, reason string, now time.Time) (int, int, error) {
-	var workspaceID int
+func (s *Store) revokeAll(ctx context.Context, tx *sql.Tx, userID int, reason string, now time.Time) (int, domain.WorkspaceID, error) {
+	var workspaceID domain.WorkspaceID
 	err := tx.QueryRowContext(ctx, s.bind(`SELECT workspace_id FROM user_sessions
 		WHERE user_id = ? AND revoked_at_ns = 0 ORDER BY created_at_ns DESC LIMIT 1`), userID).Scan(&workspaceID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {

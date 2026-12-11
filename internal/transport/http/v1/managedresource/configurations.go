@@ -85,7 +85,7 @@ func (r *revisionRef) UnmarshalJSON(data []byte) error {
 func (h *Handler) assignmentSpec(ctx context.Context, p domain.Principal, d assignmentDefinition) (resource.ConfigAssignmentSpec, error) {
 	spec := d.spec()
 	if d.Revision.digest != "" {
-		revision, err := h.service.GetConfigurationRevisionByDigest(ctx, p, string(d.ConfigurationID), d.Revision.digest)
+		revision, err := h.configurations.GetConfigurationRevisionByDigest(ctx, p, string(d.ConfigurationID), d.Revision.digest)
 		if err != nil {
 			return spec, err
 		}
@@ -134,7 +134,7 @@ func queryUint(c echo.Context, name string, target *uint64) func() error {
 func (h *Handler) ListConfigurations(c echo.Context) error {
 	var limit int
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.Configuration], error) {
-		return h.service.ListConfigurations(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+		return h.configurations.ListConfigurations(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
 	})
 }
 
@@ -154,7 +154,7 @@ func (h *Handler) ListConfigurations(c echo.Context) error {
 func (h *Handler) CreateConfiguration(c echo.Context) error {
 	var request configurationRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
-		return h.service.CreateConfiguration(ctx, p, request.Name, []byte(request.Document), request.Source, request.Review)
+		return h.configurations.CreateConfiguration(ctx, p, request.Name, []byte(request.Document), request.Source, request.Review)
 	})
 }
 
@@ -170,7 +170,7 @@ func (h *Handler) CreateConfiguration(c echo.Context) error {
 // @Router /api/v1/managed/configurations/{id} [get]
 func (h *Handler) GetConfiguration(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
-		return h.service.GetConfiguration(ctx, p, c.Param("id"))
+		return h.configurations.GetConfiguration(ctx, p, c.Param("id"))
 	})
 }
 
@@ -194,7 +194,7 @@ func (h *Handler) DeleteConfiguration(c echo.Context) error {
 		revision, err = strconv.ParseUint(c.QueryParam("revision"), 10, 64)
 		return err
 	}), func(ctx context.Context, p domain.Principal) (struct{}, error) {
-		return struct{}{}, h.service.DeleteConfiguration(ctx, p, id, revision)
+		return struct{}{}, h.configurations.DeleteConfiguration(ctx, p, id, revision)
 	})
 }
 
@@ -217,7 +217,7 @@ func (h *Handler) ListConfigurationRevisions(c echo.Context) error {
 	var after uint64
 	return call(c, http.StatusOK, all(queryInt(c, "limit", &limit), queryUint(c, "cursor", &after)),
 		func(ctx context.Context, p domain.Principal) (*resource.Page[resource.ConfigurationRevision], error) {
-			return h.service.ListConfigurationRevisions(ctx, p, c.Param("id"), after, limit)
+			return h.configurations.ListConfigurationRevisions(ctx, p, c.Param("id"), after, limit)
 		})
 }
 
@@ -241,7 +241,7 @@ func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 	var id resource.ID
 	var request configurationRevisionRequest
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (any, error) {
-		revision, err := h.service.PublishConfigurationRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document),
+		revision, err := h.configurations.PublishConfigurationRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document),
 			request.Source, request.Review, request.IfChanged)
 		if err == nil && revision.Number == request.ExpectedRevision {
 			return withStatus{status: http.StatusOK, body: revision}, nil
@@ -274,9 +274,9 @@ func (h *Handler) GetConfigurationRevision(c echo.Context) error {
 		return err
 	}, func(ctx context.Context, p domain.Principal) (*resource.ConfigurationRevision, error) {
 		if byDigest {
-			return h.service.GetConfigurationRevisionByDigest(ctx, p, c.Param("id"), raw)
+			return h.configurations.GetConfigurationRevisionByDigest(ctx, p, c.Param("id"), raw)
 		}
-		return h.service.GetConfigurationRevision(ctx, p, c.Param("id"), number)
+		return h.configurations.GetConfigurationRevision(ctx, p, c.Param("id"), number)
 	})
 }
 
@@ -294,7 +294,7 @@ func (h *Handler) GetConfigurationRevision(c echo.Context) error {
 func (h *Handler) ListConfigAssignments(c echo.Context) error {
 	var limit int
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.ConfigAssignment], error) {
-		return h.service.ListConfigAssignments(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+		return h.assignments.ListConfigAssignments(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
 	})
 }
 
@@ -319,7 +319,7 @@ func (h *Handler) CreateConfigAssignment(c echo.Context) error {
 		if err != nil {
 			return nil, err
 		}
-		return h.service.CreateConfigAssignment(ctx, p, request.Name, spec, request.ExpectTargetsHash)
+		return h.assignments.CreateConfigAssignment(ctx, p, request.Name, spec, request.ExpectTargetsHash)
 	})
 }
 
@@ -336,7 +336,7 @@ func (h *Handler) CreateConfigAssignment(c echo.Context) error {
 // @Router /api/v1/managed/config-assignments/{id} [get]
 func (h *Handler) GetConfigAssignment(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
-		return h.service.GetConfigAssignment(ctx, p, c.Param("id"))
+		return h.assignments.GetConfigAssignment(ctx, p, c.Param("id"))
 	})
 }
 
@@ -363,7 +363,7 @@ func (h *Handler) UpdateConfigAssignment(c echo.Context) error {
 		if err != nil {
 			return nil, err
 		}
-		return h.service.UpdateConfigAssignment(ctx, p, id, request.ExpectedResourceVersion, spec, request.ExpectTargetsHash)
+		return h.assignments.UpdateConfigAssignment(ctx, p, id, request.ExpectedResourceVersion, spec, request.ExpectTargetsHash)
 	})
 }
 
@@ -386,7 +386,7 @@ func (h *Handler) DeleteConfigAssignment(c echo.Context) error {
 		version, err = strconv.ParseUint(c.QueryParam("resourceVersion"), 10, 64)
 		return err
 	}), func(ctx context.Context, p domain.Principal) (struct{}, error) {
-		return struct{}{}, h.service.DeleteConfigAssignment(ctx, p, id, version)
+		return struct{}{}, h.assignments.DeleteConfigAssignment(ctx, p, id, version)
 	})
 }
 
@@ -413,7 +413,7 @@ type enforcementApprovalRequest struct {
 func (h *Handler) ApproveConfigEnforcement(c echo.Context) error {
 	var request enforcementApprovalRequest
 	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
-		return h.service.ApproveConfigEnforcement(ctx, p, c.Param("id"), request.ExpectedResourceVersion)
+		return h.enforcement.ApproveConfigEnforcement(ctx, p, c.Param("id"), request.ExpectedResourceVersion)
 	})
 }
 
@@ -432,7 +432,7 @@ func (h *Handler) ApproveConfigEnforcement(c echo.Context) error {
 // @Router /api/v1/managed/config-assignments/{id}/plans [post]
 func (h *Handler) PlanConfigAssignment(c echo.Context) error {
 	return call(c, http.StatusCreated, nil, func(ctx context.Context, p domain.Principal) (*service.ConfigPlanView, error) {
-		return h.service.PlanConfigAssignment(ctx, p, c.Param("id"))
+		return h.plans.PlanConfigAssignment(ctx, p, c.Param("id"))
 	})
 }
 
@@ -451,7 +451,7 @@ func (h *Handler) PlanConfigAssignment(c echo.Context) error {
 func (h *Handler) GetConfigPlan(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.ConfigPlanView, error) {
-		return h.service.GetConfigPlan(ctx, p, id)
+		return h.plans.GetConfigPlan(ctx, p, id)
 	})
 }
 
@@ -486,9 +486,9 @@ func (h *Handler) ApplyConfigPlan(c echo.Context) error {
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*service.ConfigApplyView, error) {
 		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
 		if request.Rollout != nil {
-			return h.service.StartConfigRollout(ctx, p, id, request.Hash, *request.Rollout)
+			return h.rollouts.StartConfigRollout(ctx, p, id, request.Hash, *request.Rollout)
 		}
-		return h.service.ApplyConfigPlan(ctx, p, id, request.Hash)
+		return h.applies.ApplyConfigPlan(ctx, p, id, request.Hash)
 	})
 }
 
@@ -507,7 +507,7 @@ func (h *Handler) ApplyConfigPlan(c echo.Context) error {
 func (h *Handler) GetConfigApply(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.ConfigApplyView, error) {
-		return h.service.GetConfigApply(ctx, p, id)
+		return h.applies.GetConfigApply(ctx, p, id)
 	})
 }
 
@@ -526,7 +526,7 @@ func (h *Handler) GetConfigApply(c echo.Context) error {
 func (h *Handler) GetConfigPlanProvenance(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.ConfigProvenance, error) {
-		return h.service.GetConfigPlanProvenance(ctx, p, id)
+		return h.reports.GetConfigPlanProvenance(ctx, p, id)
 	})
 }
 
@@ -545,7 +545,7 @@ func (h *Handler) GetConfigPlanProvenance(c echo.Context) error {
 func (h *Handler) GetOperationProvenance(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.ConfigProvenance, error) {
-		return h.service.GetOperationProvenance(ctx, p, id)
+		return h.reports.GetOperationProvenance(ctx, p, id)
 	})
 }
 
@@ -563,7 +563,7 @@ func (h *Handler) GetOperationProvenance(c echo.Context) error {
 // @Router /api/v1/managed/config-assignments/{id}/drift [get]
 func (h *Handler) GetConfigAssignmentDrift(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*service.ConfigDriftView, error) {
-		return h.service.GetConfigAssignmentDrift(ctx, p, c.Param("id"))
+		return h.drift.GetConfigAssignmentDrift(ctx, p, c.Param("id"))
 	})
 }
 
@@ -582,7 +582,7 @@ func (h *Handler) GetConfigAssignmentDrift(c echo.Context) error {
 func (h *Handler) GetHostDrift(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.HostDrift, error) {
-		return h.service.GetHostDrift(ctx, p, id)
+		return h.drift.GetHostDrift(ctx, p, id)
 	})
 }
 
@@ -601,7 +601,7 @@ func (h *Handler) GetHostDrift(c echo.Context) error {
 func (h *Handler) ExplainHost(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.Explanation, error) {
-		return h.service.ExplainHost(ctx, p, id)
+		return h.reports.ExplainHost(ctx, p, id)
 	})
 }
 
@@ -620,6 +620,6 @@ func (h *Handler) ExplainHost(c echo.Context) error {
 // @Router /api/v1/managed/config-assignments/{id}/items/{item}/explain [get]
 func (h *Handler) ExplainConfigItem(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*service.Explanation, error) {
-		return h.service.ExplainConfigItem(ctx, p, c.Param("id"), c.Param("item"))
+		return h.reports.ExplainConfigItem(ctx, p, c.Param("id"), c.Param("item"))
 	})
 }

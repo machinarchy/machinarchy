@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -13,11 +14,11 @@ type oneProfile struct {
 	revision *resource.AccessProfileRevision
 }
 
-func (p oneProfile) GetAccessProfile(_ context.Context, ws int, id resource.ID) (*resource.AccessProfile, error) {
+func (p oneProfile) GetAccessProfile(_ context.Context, ws domain.WorkspaceID, id resource.ID) (*resource.AccessProfile, error) {
 	return &resource.AccessProfile{ID: id, WorkspaceID: ws, CurrentRevision: 1}, nil
 }
 
-func (p oneProfile) GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error) {
+func (p oneProfile) GetAccessProfileRevision(context.Context, domain.WorkspaceID, resource.ID, uint64) (*resource.AccessProfileRevision, error) {
 	return p.revision, nil
 }
 

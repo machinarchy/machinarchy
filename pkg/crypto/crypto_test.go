@@ -55,41 +55,6 @@ func TestKeyLengthRejected(t *testing.T) {
 		if _, err := DecryptBytes(make([]byte, 64), k, nil); err == nil {
 			t.Errorf("DecryptBytes accepted %d-byte key", n)
 		}
-		if _, err := Encrypt("x", k); err == nil {
-			t.Errorf("Encrypt accepted %d-byte key", n)
-		}
-		if _, err := Decrypt("AAAA", k); err == nil {
-			t.Errorf("Decrypt accepted %d-byte key", n)
-		}
-	}
-}
-
-func TestStringEncryptRoundTripAndFailures(t *testing.T) {
-	key := key32(3)
-	enc, err := Encrypt("hello", key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := Decrypt(enc, key); err != nil || got != "hello" {
-		t.Fatalf("round trip = %q, %v", got, err)
-	}
-	if _, err := Decrypt(enc, key32(4)); err == nil {
-		t.Fatal("wrong key must fail")
-	}
-	if _, err := Decrypt("not base64!!", key); err == nil {
-		t.Fatal("bad base64 must fail")
-	}
-	if _, err := Decrypt("AAAA", key); err == nil {
-		t.Fatal("short payload must fail")
-	}
-	flipped := []byte(enc)
-	if flipped[10] == 'A' {
-		flipped[10] = 'B'
-	} else {
-		flipped[10] = 'A'
-	}
-	if _, err := Decrypt(string(flipped), key); err == nil {
-		t.Fatal("tampered payload must fail")
 	}
 }
 

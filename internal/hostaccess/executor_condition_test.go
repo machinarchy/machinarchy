@@ -5,12 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 type executorRecords struct{ record *resource.HostExecutor }
 
-func (r executorRecords) GetHostExecutor(context.Context, int, resource.ID) (*resource.HostExecutor, error) {
+func (r executorRecords) GetHostExecutor(context.Context, domain.WorkspaceID, resource.ID) (*resource.HostExecutor, error) {
 	if r.record == nil {
 		return nil, resource.ErrHostExecutorNotFound
 	}
@@ -43,7 +44,7 @@ func TestExecutorCondition(t *testing.T) {
 
 type rootExecutorRecords struct{ record *resource.HostRootExecutor }
 
-func (r rootExecutorRecords) GetHostRootExecutor(context.Context, int, resource.ID) (*resource.HostRootExecutor, error) {
+func (r rootExecutorRecords) GetHostRootExecutor(context.Context, domain.WorkspaceID, resource.ID) (*resource.HostRootExecutor, error) {
 	if r.record == nil {
 		return nil, resource.ErrHostRootExecutorNotFound
 	}

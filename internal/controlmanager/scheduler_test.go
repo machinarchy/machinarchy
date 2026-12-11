@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
 )
@@ -32,7 +33,7 @@ func (f *fakeSchedules) ListScheduleKeys(_ context.Context, after resource.Sched
 	return []resource.ScheduleKey{{WorkspaceID: 1, ID: testScheduleID}}, f.err
 }
 
-func (f *fakeSchedules) GetSchedule(context.Context, int, string) (*resource.Schedule, error) {
+func (f *fakeSchedules) GetSchedule(context.Context, domain.WorkspaceID, string) (*resource.Schedule, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.gone {
@@ -41,7 +42,7 @@ func (f *fakeSchedules) GetSchedule(context.Context, int, string) (*resource.Sch
 	return &resource.Schedule{ID: testScheduleID, WorkspaceID: 1, Enabled: f.enabled, Status: resource.ScheduleStatus{NextFireAt: f.next}}, nil
 }
 
-func (f *fakeSchedules) FireSchedule(_ context.Context, _ int, _ resource.ID, now time.Time) (*resource.ScheduleFiring, error) {
+func (f *fakeSchedules) FireSchedule(_ context.Context, _ domain.WorkspaceID, _ resource.ID, now time.Time) (*resource.ScheduleFiring, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {

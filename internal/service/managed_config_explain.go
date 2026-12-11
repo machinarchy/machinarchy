@@ -139,8 +139,8 @@ type ExplainReason struct {
 
 // ExplainHost explains every assignment that matches a Host now, or planned or
 // applied on it. Without runs:execute the changes and messages are left out.
-func (s *ManagedResourceService) ExplainHost(ctx context.Context, principal domain.Principal, hostID resource.ID) (*Explanation, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigReportService) ExplainHost(ctx context.Context, principal domain.Principal, hostID resource.ID) (*Explanation, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	host, err := s.hosts.GetHost(ctx, principal.WorkspaceID, hostID)
@@ -189,8 +189,8 @@ func (s *ManagedResourceService) ExplainHost(ctx context.Context, principal doma
 
 // ExplainConfigItem explains one item of an assignment on each Host the
 // assignment matches now or last planned.
-func (s *ManagedResourceService) ExplainConfigItem(ctx context.Context, principal domain.Principal, ref, itemID string) (*Explanation, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigReportService) ExplainConfigItem(ctx context.Context, principal domain.Principal, ref, itemID string) (*Explanation, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
@@ -246,11 +246,11 @@ func (s *ManagedResourceService) ExplainConfigItem(ctx context.Context, principa
 	return result, nil
 }
 
-func (s *ManagedResourceService) explainsAudit(principal domain.Principal) bool {
+func (s *ConfigReportService) explainsAudit(principal domain.Principal) bool {
 	return s.auditTrail != nil && authorizeAuditRead(principal) == nil
 }
 
-func (s *ManagedResourceService) assignmentEvents(ctx context.Context, assignment *resource.ConfigAssignment) ([]domain.AuditEvent, error) {
+func (s *ConfigReportService) assignmentEvents(ctx context.Context, assignment *resource.ConfigAssignment) ([]domain.AuditEvent, error) {
 	return s.auditTrail.ListAuditEvents(ctx, assignment.WorkspaceID, domain.AuditFilter{
 		TargetType: domain.AuditTargetAssignment, TargetID: string(assignment.ID), Limit: maxExplainEvents})
 }
@@ -269,7 +269,7 @@ type explainSource struct {
 	drift      *ConfigDriftView // nil when the store keeps no drift checks
 }
 
-func (s *ManagedResourceService) explainSource(ctx context.Context, assignment *resource.ConfigAssignment) (*explainSource, error) {
+func (s *ConfigReportService) explainSource(ctx context.Context, assignment *resource.ConfigAssignment) (*explainSource, error) {
 	workspace := assignment.WorkspaceID
 	revision, err := s.configurations.GetConfigurationRevision(ctx, workspace, assignment.ConfigurationID, assignment.Revision)
 	if err != nil {
@@ -283,7 +283,7 @@ func (s *ManagedResourceService) explainSource(ctx context.Context, assignment *
 		revision: ExplainRevision{ConfigurationID: revision.ConfigurationID, Number: revision.Number, SHA256: revision.SHA256,
 			CreatedAt: revision.CreatedAt, CreatedBy: revision.CreatedBy, Source: revision.Source, Review: revision.Review},
 		matched: map[resource.ID]string{}, views: map[resource.ID]*ConfigPlanView{}}
-	if set, err := s.resolveTargets(ctx, workspace, assignment.Targets); err != nil {
+	if set, err := s.targets.resolveTargets(ctx, workspace, assignment.Targets); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -297,7 +297,7 @@ func (s *ManagedResourceService) explainSource(ctx context.Context, assignment *
 		return nil, err
 	}
 	if s.reconciliations != nil {
-		if source.drift, err = s.assignmentDrift(ctx, assignment, 1); err != nil {
+		if source.drift, err = s.driftService.assignmentDrift(ctx, assignment, 1); err != nil {
 			return nil, err
 		}
 	}
@@ -306,7 +306,7 @@ func (s *ManagedResourceService) explainSource(ctx context.Context, assignment *
 
 // explainEntry builds the entry of one Host. itemID, when set, limits it to
 // that item and to what concerns the whole Host.
-func (s *ManagedResourceService) explainEntry(ctx context.Context, principal domain.Principal, source *explainSource,
+func (s *ConfigReportService) explainEntry(ctx context.Context, principal domain.Principal, source *explainSource,
 	hostID resource.ID, name, itemID string) (*ExplainEntry, error) {
 	assignment := source.assignment
 	detailed := principal.Role.Allows(domain.PermissionRunsExecute)
@@ -353,7 +353,7 @@ func (s *ManagedResourceService) explainEntry(ctx context.Context, principal dom
 	return entry, nil
 }
 
-func (s *ManagedResourceService) explainPlan(ctx context.Context, source *explainSource, entry *ExplainEntry,
+func (s *ConfigReportService) explainPlan(ctx context.Context, source *explainSource, entry *ExplainEntry,
 	detailed bool, other func(string) bool) error {
 	for i := range source.plans {
 		plan := &source.plans[i]
@@ -363,7 +363,7 @@ func (s *ManagedResourceService) explainPlan(ctx context.Context, source *explai
 		view := source.views[plan.ID]
 		if view == nil {
 			var err error
-			if view, err = s.configPlanView(ctx, plan, detailed); err != nil {
+			if view, err = s.reader.configPlanView(ctx, plan, detailed); err != nil {
 				return err
 			}
 			source.views[plan.ID] = view
@@ -398,7 +398,7 @@ func (s *ManagedResourceService) explainPlan(ctx context.Context, source *explai
 	return nil
 }
 
-func (s *ManagedResourceService) explainApply(ctx context.Context, source *explainSource, entry *ExplainEntry,
+func (s *ConfigReportService) explainApply(ctx context.Context, source *explainSource, entry *ExplainEntry,
 	detailed bool, other func(string) bool) error {
 	workspace := source.assignment.WorkspaceID
 	id, err := s.configurations.GetLatestConfigHostApply(ctx, workspace, source.assignment.ID, entry.HostID)

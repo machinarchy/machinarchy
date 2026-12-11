@@ -99,7 +99,7 @@ func (s *Store) CreateInvitation(ctx context.Context, invitation domain.NewInvit
 }
 
 // ListInvitations returns the unexpired invitations of a workspace, oldest first.
-func (s *Store) ListInvitations(ctx context.Context, workspaceID int) ([]domain.Invitation, error) {
+func (s *Store) ListInvitations(ctx context.Context, workspaceID domain.WorkspaceID) ([]domain.Invitation, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT o.id, COALESCE(o.email, ''), o.role, COALESCE(u.username, ''), o.created_at, o.expires_at
 		FROM member_onboarding o LEFT JOIN users u ON u.id = o.created_by
 		WHERE o.workspace_id = ? AND o.kind = ? ORDER BY o.id LIMIT ?`), workspaceID, kindInvite, domain.MaxPendingInvitations*2)
@@ -133,7 +133,7 @@ func (s *Store) ListInvitations(ctx context.Context, workspaceID int) ([]domain.
 }
 
 // RevokeInvitation deletes an invitation, so its token stops working.
-func (s *Store) RevokeInvitation(ctx context.Context, workspaceID, id int) error {
+func (s *Store) RevokeInvitation(ctx context.Context, workspaceID domain.WorkspaceID, id int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin revoke invitation transaction: %w", err)
@@ -182,7 +182,8 @@ func (s *Store) AcceptInvitation(ctx context.Context, tokenHash, username, passw
 	}
 	defer sqldialect.Rollback(tx, s.logger, "accept invitation")
 
-	var id, workspaceID int
+	var id int
+	var workspaceID domain.WorkspaceID
 	var kind, email, role, expires, addedUsername string
 	err = tx.QueryRowContext(ctx, s.bind(`SELECT id, workspace_id, kind, COALESCE(email, ''), role, expires_at, COALESCE(username, '')
 		FROM member_onboarding WHERE token_hash = ?`), tokenHash).Scan(&id, &workspaceID, &kind, &email, &role, &expires, &addedUsername)

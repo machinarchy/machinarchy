@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/auditanchor"
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 var _ auditanchor.Store = (*Store)(nil)
@@ -50,7 +51,7 @@ func (s *Store) AuditHeads(ctx context.Context) ([]auditanchor.Head, error) {
 }
 
 // LastAnchor implements auditanchor.Store.
-func (s *Store) LastAnchor(ctx context.Context, workspaceID int) (*auditanchor.Last, error) {
+func (s *Store) LastAnchor(ctx context.Context, workspaceID domain.WorkspaceID) (*auditanchor.Last, error) {
 	var (
 		last auditanchor.Last
 		at   string

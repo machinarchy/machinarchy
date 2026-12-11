@@ -135,8 +135,8 @@ type HostDrift struct {
 
 // GetConfigAssignmentDrift reads the latest drift check of an assignment. It
 // needs what reading a plan needs and shows statuses and classes only.
-func (s *ManagedResourceService) GetConfigAssignmentDrift(ctx context.Context, principal domain.Principal, ref string) (*ConfigDriftView, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigDriftService) GetConfigAssignmentDrift(ctx context.Context, principal domain.Principal, ref string) (*ConfigDriftView, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	if s.reconciliations == nil {
@@ -150,8 +150,8 @@ func (s *ManagedResourceService) GetConfigAssignmentDrift(ctx context.Context, p
 }
 
 // GetHostDrift reads what the latest drift checks found on a Host.
-func (s *ManagedResourceService) GetHostDrift(ctx context.Context, principal domain.Principal, hostID resource.ID) (*HostDrift, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigDriftService) GetHostDrift(ctx context.Context, principal domain.Principal, hostID resource.ID) (*HostDrift, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	if s.reconciliations == nil {
@@ -196,7 +196,7 @@ func (s *ManagedResourceService) GetHostDrift(ctx context.Context, principal dom
 }
 
 // assignmentDrift classifies the latest check of an assignment.
-func (s *ManagedResourceService) assignmentDrift(ctx context.Context, assignment *resource.ConfigAssignment, history int) (*ConfigDriftView, error) {
+func (s *ConfigDriftService) assignmentDrift(ctx context.Context, assignment *resource.ConfigAssignment, history int) (*ConfigDriftView, error) {
 	checks, err := s.reconciliations.ListConfigReconciliations(ctx, assignment.WorkspaceID, assignment.ID, history)
 	if err != nil {
 		return nil, err
@@ -206,7 +206,7 @@ func (s *ManagedResourceService) assignmentDrift(ctx context.Context, assignment
 	if view.Local, err = s.localConvergence(ctx, assignment); err != nil {
 		return nil, err
 	}
-	if view.Pauses, err = s.openPauses(ctx, assignment, time.Now()); err != nil {
+	if view.Pauses, err = s.enforcementService.openPauses(ctx, assignment, time.Now()); err != nil {
 		return nil, err
 	}
 	if assignment.Mode == resource.ModeEnforce && s.enforcements != nil {
@@ -241,7 +241,7 @@ func (s *ManagedResourceService) assignmentDrift(ctx context.Context, assignment
 	if err != nil {
 		return nil, err
 	}
-	planView, err := s.configPlanView(ctx, plan, false)
+	planView, err := s.reader.configPlanView(ctx, plan, false)
 	if err != nil {
 		return nil, err
 	}
@@ -309,7 +309,7 @@ func worseDrift(a, b string) string {
 }
 
 // localConvergence reads the catalogs of an assignment and their local runs.
-func (s *ManagedResourceService) localConvergence(ctx context.Context, assignment *resource.ConfigAssignment) ([]ConfigLocalHostView, error) {
+func (s *ConfigDriftService) localConvergence(ctx context.Context, assignment *resource.ConfigAssignment) ([]ConfigLocalHostView, error) {
 	views := []ConfigLocalHostView{}
 	if s.catalogs == nil {
 		return views, nil

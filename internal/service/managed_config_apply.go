@@ -25,7 +25,7 @@ import (
 // plan the caller reviewed. Anything that no longer holds refuses the whole
 // apply: it never changes a different set of Hosts or items than was shown.
 // Protected environments are confirmed by the caller, as for a run.
-func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) (*ConfigApplyView, error) {
+func (s *ConfigApplyService) ApplyConfigPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) (*ConfigApplyView, error) {
 	reviewed, err := s.reviewedPlan(ctx, principal, planID, hash)
 	if err != nil {
 		return nil, err
@@ -38,7 +38,7 @@ func (s *ManagedResourceService) ApplyConfigPlan(ctx context.Context, principal 
 	if err != nil {
 		return nil, err
 	}
-	decision, err := s.enforceConfigPolicies(ctx, resource.ConfigPolicyPathApply, principal, reviewed.plan,
+	decision, err := s.gate.enforceConfigPolicies(ctx, resource.ConfigPolicyPathApply, principal, reviewed.plan,
 		reviewed.assignment, reviewed.parsed, targetHosts(operations...))
 	if err != nil {
 		return nil, err
@@ -60,15 +60,15 @@ type reviewed struct {
 }
 
 // reviewedPlan authorizes an apply and checks that the plan can still be one.
-func (s *ManagedResourceService) reviewedPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) (*reviewed, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead, domain.PermissionRunsExecute); err != nil {
+func (s *ConfigApplyService) reviewedPlan(ctx context.Context, principal domain.Principal, planID resource.ID, hash string) (*reviewed, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
 	plan, err := s.configurations.GetConfigPlan(ctx, principal.WorkspaceID, planID)
 	if err != nil {
 		return nil, err
 	}
-	view, err := s.configPlanView(ctx, plan, true)
+	view, err := s.reader.configPlanView(ctx, plan, true)
 	if err != nil {
 		return nil, err
 	}
@@ -78,11 +78,11 @@ func (s *ManagedResourceService) reviewedPlan(ctx context.Context, principal dom
 	case hash == "" || hash != view.Hash:
 		return nil, notApplicable("the hash is not the hash of this plan")
 	}
-	assignment, err := s.plannedAssignment(ctx, plan)
+	assignment, err := s.reader.plannedAssignment(ctx, plan)
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := s.parsedRevision(ctx, principal.WorkspaceID, assignment)
+	parsed, err := s.reader.parsedRevision(ctx, principal.WorkspaceID, assignment)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +96,7 @@ func (s *ManagedResourceService) reviewedPlan(ctx context.Context, principal dom
 // the Operations of an apply of changes, without storing them. standing is true
 // where an owner's standing approval of the assignment replaces the approval of
 // each Operation (ADR-078 §3).
-func (s *ManagedResourceService) prepareApply(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan,
+func (s *ConfigApplyService) prepareApply(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan,
 	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, changes map[resource.ID][]plannedChange, standing bool) ([]*resource.Operation, error) {
 	if len(changes) == 0 {
 		return nil, notApplicable("it found nothing to change")
@@ -113,7 +113,7 @@ func notApplicable(format string, args ...any) error {
 }
 
 // plannedAssignment returns the assignment if it is still as planned.
-func (s *ManagedResourceService) plannedAssignment(ctx context.Context, plan *resource.ConfigPlan) (*resource.ConfigAssignment, error) {
+func (s *configReader) plannedAssignment(ctx context.Context, plan *resource.ConfigPlan) (*resource.ConfigAssignment, error) {
 	assignment, err := s.configurations.GetConfigAssignment(ctx, plan.WorkspaceID, string(plan.AssignmentID))
 	if errors.Is(err, resource.ErrConfigAssignmentNotFound) {
 		return nil, notApplicable("the assignment was deleted")
@@ -130,7 +130,7 @@ func (s *ManagedResourceService) plannedAssignment(ctx context.Context, plan *re
 // checkApplyApproval refuses the approval of a config.apply whose assignment
 // changed or was deleted while it waited, or that an enforcing Config Policy
 // now blocks. It returns the decision to store with the approval, if any.
-func (s *ManagedResourceService) checkApplyApproval(ctx context.Context, principal domain.Principal, op *resource.Operation) (*resource.ConfigPolicyDecision, error) {
+func (s *ConfigApplyService) checkApplyApproval(ctx context.Context, principal domain.Principal, op *resource.Operation) (*resource.ConfigPolicyDecision, error) {
 	if op.Spec.Task.Name != agentv1.TaskConfigApply {
 		return nil, nil
 	}
@@ -144,15 +144,15 @@ func (s *ManagedResourceService) checkApplyApproval(ctx context.Context, princip
 	if err != nil {
 		return nil, err
 	}
-	assignment, err := s.plannedAssignment(ctx, plan)
+	assignment, err := s.reader.plannedAssignment(ctx, plan)
 	if err != nil {
 		return nil, err
 	}
-	parsed, err := s.parsedRevision(ctx, op.WorkspaceID, assignment)
+	parsed, err := s.reader.parsedRevision(ctx, op.WorkspaceID, assignment)
 	if err != nil {
 		return nil, err
 	}
-	return s.enforceConfigPolicies(ctx, resource.ConfigPolicyPathApproval, principal, plan, assignment, parsed, targetHosts(op))
+	return s.gate.enforceConfigPolicies(ctx, resource.ConfigPolicyPathApproval, principal, plan, assignment, parsed, targetHosts(op))
 }
 
 // targetHosts lists the Hosts the Operations would change.
@@ -189,9 +189,9 @@ func plannedChanges(view *ConfigPlanView) map[resource.ID][]plannedChange {
 
 // applyTargets checks that every Host to change still matches the rule, is as it
 // was observed and has gained no conflict, and snapshots it in plan order.
-func (s *ManagedResourceService) applyTargets(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
+func (s *ConfigApplyService) applyTargets(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
 	plan *resource.ConfigPlan, changes map[resource.ID][]plannedChange) ([]resource.OperationTargetSpec, error) {
-	set, err := s.resolveTargets(ctx, plan.WorkspaceID, assignment.Targets)
+	set, err := s.targets.resolveTargets(ctx, plan.WorkspaceID, assignment.Targets)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +210,7 @@ func (s *ManagedResourceService) applyTargets(ctx context.Context, assignment *r
 		}
 		ids, planned = append(ids, id), append(planned, host.Target)
 	}
-	conflicts, err := s.planConflicts(ctx, assignment, parsed, ids)
+	conflicts, err := s.planService.planConflicts(ctx, assignment, parsed, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +221,7 @@ func (s *ManagedResourceService) applyTargets(ctx context.Context, assignment *r
 			}
 		}
 	}
-	targets, err := s.operationTargets(ctx, plan.WorkspaceID, ids, resource.ConnectorAgent, resource.ConnectorSSH)
+	targets, err := s.builder.operationTargets(ctx, plan.WorkspaceID, ids, resource.ConnectorAgent, resource.ConnectorSSH)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +238,7 @@ func (s *ManagedResourceService) applyTargets(ctx context.Context, assignment *r
 // items and fingerprints, since an Operation has one input for all its targets.
 // The approval policy counts the Hosts of the whole apply, so that splitting it
 // never avoids approval.
-func (s *ManagedResourceService) newApplyOperations(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan,
+func (s *ConfigApplyService) newApplyOperations(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan,
 	parsed *resource.ParsedConfiguration, targets []resource.OperationTargetSpec, changes map[resource.ID][]plannedChange, standing bool) ([]*resource.Operation, error) {
 	key, err := s.planKey(ctx, plan)
 	if err != nil {
@@ -288,8 +288,8 @@ func (s *ManagedResourceService) newApplyOperations(ctx context.Context, princip
 		if err != nil {
 			return nil, err
 		}
-		if !standing && operation.Spec.Task.NeedsApproval(s.approval, len(targets)) {
-			if err := operation.RequireApproval(now.Add(s.approvalTTL())); err != nil {
+		if !standing && operation.Spec.Task.NeedsApproval(s.rules.approval, len(targets)) {
+			if err := operation.RequireApproval(now.Add(s.rules.approvalTTL())); err != nil {
 				return nil, err
 			}
 		}
@@ -299,7 +299,7 @@ func (s *ManagedResourceService) newApplyOperations(ctx context.Context, princip
 }
 
 // approvalTTL is how long a held apply or rollout waits for a decision.
-func (s *ManagedResourceService) approvalTTL() time.Duration {
+func (s *runRules) approvalTTL() time.Duration {
 	if s.approval.TTL <= 0 {
 		return time.Hour
 	}
@@ -308,7 +308,7 @@ func (s *ManagedResourceService) approvalTTL() time.Duration {
 
 // planKey reads the fingerprint key from an observation of the plan, the only
 // place it is stored.
-func (s *ManagedResourceService) planKey(ctx context.Context, plan *resource.ConfigPlan) ([]byte, error) {
+func (s *ConfigApplyService) planKey(ctx context.Context, plan *resource.ConfigPlan) ([]byte, error) {
 	i := slices.IndexFunc(plan.Hosts, func(h resource.ConfigPlanHost) bool { return h.OperationID != "" })
 	if i < 0 {
 		return nil, errors.New("a config plan with changes has no Operation")

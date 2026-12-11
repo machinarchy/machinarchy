@@ -214,7 +214,14 @@ func TestAnOldGenerationProbeResultIsDropped(t *testing.T) {
 	before := e.host(host.Metadata.ID)
 	next := before.Spec
 	next.AccessTarget.Endpoint = "other:22"
-	if err := e.stores.ResourceHosts.UpdateHostSpec(context.Background(), 1, host.Metadata.ID, before.Metadata.Revision, before.Metadata.Generation, next, time.Now()); err != nil {
+	if err := e.stores.ResourceHosts.UpdateHostSpec(context.Background(), resource.UpdateHostSpecCommand{
+		WorkspaceID:        1,
+		ID:                 host.Metadata.ID,
+		ExpectedRevision:   before.Metadata.Revision,
+		ExpectedGeneration: before.Metadata.Generation,
+		Spec:               next,
+		Now:                time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	observation, err := readyChecker{}.ReconcileHost(context.Background(), before)

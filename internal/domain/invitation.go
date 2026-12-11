@@ -51,7 +51,7 @@ type Invitation struct {
 
 // NewInvitation is what the store needs to record an invitation.
 type NewInvitation struct {
-	WorkspaceID int
+	WorkspaceID WorkspaceID
 	Email       string
 	Role        Role
 	InvitedBy   int
@@ -67,10 +67,10 @@ type InvitationStore interface {
 	// transaction. It returns ErrInvitationLimit when the workspace is full.
 	CreateInvitation(ctx context.Context, invitation NewInvitation) (*Invitation, error)
 	// ListInvitations returns the unexpired invitations, oldest first.
-	ListInvitations(ctx context.Context, workspaceID int) ([]Invitation, error)
+	ListInvitations(ctx context.Context, workspaceID WorkspaceID) ([]Invitation, error)
 	// RevokeInvitation deletes an invitation and audits it. It returns
 	// ErrInvitationNotFound when there is none in that workspace.
-	RevokeInvitation(ctx context.Context, workspaceID, id int) error
+	RevokeInvitation(ctx context.Context, workspaceID WorkspaceID, id int) error
 	// AcceptInvitation consumes the invitation with the token hash and creates
 	// the account and membership with the invited role in one transaction. It
 	// returns ErrInvitationInvalid for an unknown, expired or used token and
@@ -83,7 +83,7 @@ type InvitationStore interface {
 	// ReissueMemberLink replaces the activation token of a member who is still
 	// locked. It returns ErrUserNotFound for a non-member and ErrMemberActive
 	// when the account already has a password.
-	ReissueMemberLink(ctx context.Context, workspaceID, userID, createdBy int, tokenHash string, expiresAt time.Time) error
+	ReissueMemberLink(ctx context.Context, workspaceID WorkspaceID, userID, createdBy int, tokenHash string, expiresAt time.Time) error
 	// AcceptInvitation consumes an invitation or activation token. For an
 	// invitation it creates the account; for an activation token it sets the
 	// first password of the added member, and username must be that member's.
@@ -92,7 +92,7 @@ type InvitationStore interface {
 
 // NewMember is an account an owner adds without email.
 type NewMember struct {
-	WorkspaceID int
+	WorkspaceID WorkspaceID
 	Username    string
 	Email       string // optional
 	Role        Role

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
@@ -30,7 +31,7 @@ func (s *Store) RecordConfigReconciliation(ctx context.Context, entry *resource.
 }
 
 // ListConfigReconciliations implements resource.ConfigReconciliationRepository.
-func (s *Store) ListConfigReconciliations(ctx context.Context, workspaceID int, assignmentID resource.ID, limit int) ([]resource.ConfigReconciliation, error) {
+func (s *Store) ListConfigReconciliations(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID, limit int) ([]resource.ConfigReconciliation, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT body FROM config_reconciliations WHERE workspace_id=? AND assignment_id=?
 		ORDER BY started_at DESC, id DESC LIMIT ?`), workspaceID, string(assignmentID), resource.PageLimit(limit))
 	if err != nil {
@@ -56,16 +57,16 @@ func (s *Store) ListConfigReconciliations(ctx context.Context, workspaceID int, 
 }
 
 // ListConfigWorkspaces implements resource.ConfigReconciliationRepository.
-func (s *Store) ListConfigWorkspaces(ctx context.Context, after int, limit int) ([]int, error) {
+func (s *Store) ListConfigWorkspaces(ctx context.Context, after domain.WorkspaceID, limit int) ([]domain.WorkspaceID, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT DISTINCT workspace_id FROM config_assignments WHERE workspace_id>? ORDER BY workspace_id LIMIT ?`),
 		after, resource.PageLimit(limit))
 	if err != nil {
 		return nil, fmt.Errorf("list config workspaces: %w", err)
 	}
 	defer func() { sqldialect.CloseRows(rows, s.logger, "list config workspaces") }()
-	var ids []int
+	var ids []domain.WorkspaceID
 	for rows.Next() {
-		var id int
+		var id domain.WorkspaceID
 		if err := rows.Scan(&id); err != nil {
 			return nil, fmt.Errorf("read config workspace: %w", err)
 		}
@@ -78,7 +79,7 @@ func (s *Store) ListConfigWorkspaces(ctx context.Context, after int, limit int) 
 }
 
 // ListConfigAssignmentsDueForCheck implements resource.ConfigReconciliationRepository.
-func (s *Store) ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+func (s *Store) ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
 	return s.queryAssignments(ctx, s.db, `workspace_id=? AND mode IN (?,?) AND id>? AND NOT EXISTS (SELECT 1 FROM config_reconciliations r
 		WHERE r.workspace_id=config_assignments.workspace_id AND r.assignment_id=config_assignments.id AND r.started_at>?)
 		ORDER BY id LIMIT ?`, workspaceID, resource.ModeDetect, resource.ModeEnforce, string(after), sqldialect.Time(cutoff), resource.PageLimit(limit))
@@ -87,7 +88,7 @@ func (s *Store) ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceI
 // ListConfigAssignmentsWithEvents implements resource.ConfigReconciliationRepository.
 // An assignment with no check yet has no latest start, so neither comparison
 // holds: it is due by its interval instead.
-func (s *Store) ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID int, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
+func (s *Store) ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after resource.ID, limit int) ([]resource.ConfigAssignment, error) {
 	const lastCheck = `(SELECT MAX(r.started_at) FROM config_reconciliations r
 		WHERE r.workspace_id=config_assignments.workspace_id AND r.assignment_id=config_assignments.id)`
 	return s.queryAssignments(ctx, s.db, `workspace_id=? AND mode IN (?,?) AND id>? AND `+lastCheck+`<=?
@@ -97,7 +98,7 @@ func (s *Store) ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID
 }
 
 // ListConfigHostEvents implements resource.ConfigReconciliationRepository.
-func (s *Store) ListConfigHostEvents(ctx context.Context, workspaceID int, since time.Time) ([]resource.ID, error) {
+func (s *Store) ListConfigHostEvents(ctx context.Context, workspaceID domain.WorkspaceID, since time.Time) ([]resource.ID, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT host_id FROM config_host_events WHERE workspace_id=? AND occurred_at>? ORDER BY host_id`),
 		workspaceID, sqldialect.Time(since))
 	if err != nil {

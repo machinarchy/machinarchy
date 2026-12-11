@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
@@ -15,10 +16,10 @@ type agentProfiles struct {
 	revision resource.AccessProfileRevision
 }
 
-func (p agentProfiles) GetAccessProfile(context.Context, int, resource.ID) (*resource.AccessProfile, error) {
+func (p agentProfiles) GetAccessProfile(context.Context, domain.WorkspaceID, resource.ID) (*resource.AccessProfile, error) {
 	return p.profile, nil
 }
-func (p agentProfiles) GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error) {
+func (p agentProfiles) GetAccessProfileRevision(context.Context, domain.WorkspaceID, resource.ID, uint64) (*resource.AccessProfileRevision, error) {
 	return &p.revision, nil
 }
 
@@ -27,7 +28,7 @@ type agentBinding struct {
 	err   error
 }
 
-func (b agentBinding) HostAgent(context.Context, int, string) (*resource.Agent, error) {
+func (b agentBinding) HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error) {
 	return b.agent, b.err
 }
 

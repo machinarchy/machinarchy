@@ -166,7 +166,7 @@ func TestSecretsStoredBeforeProvidersStillWork(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	if err := repo.CreateSecret(ctx, secrets.Metadata{ID: id, Name: "legacy", Purpose: secrets.PurposeSSHCredential, CurrentVersion: 1, CreatedAt: now, UpdatedAt: now},
-		secrets.StoredVersion{Version: secrets.Version{Ref: secrets.Ref{ID: id, Version: 1}, CreatedAt: now, CreatedBy: 1},
+		secrets.StoredVersion{Version: secrets.Version{Ref: secrets.Ref{ID: id, Version: 1, WorkspaceID: 1}, CreatedAt: now, CreatedBy: 1},
 			Ciphertext: secrets.Ciphertext{KeyID: "kek-a", AADVersion: 2, WrappedDEK: wrapped, Value: sealed}}); err != nil {
 		t.Fatal(err)
 	}

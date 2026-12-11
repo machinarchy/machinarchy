@@ -106,5 +106,5 @@ func SanitizeConfigOutput(output []byte, backed map[string]bool, masker *OutputM
 // SecretResolutionAuditor records that a secret version is about to be sent to
 // a Host, without its value (ADR-079 §3). Nothing is sent when it cannot.
 type SecretResolutionAuditor interface {
-	AuditSecretResolution(ctx context.Context, workspaceID int, secretID string, version int64, hostID, operationID ID) error
+	AuditSecretResolution(ctx context.Context, cmd AuditSecretResolutionCommand) error
 }

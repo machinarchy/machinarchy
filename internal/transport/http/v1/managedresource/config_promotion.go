@@ -77,7 +77,7 @@ func (h *Handler) PromoteConfigAssignment(c echo.Context) error {
 	var id resource.ID
 	var request configPromoteRequest
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*configMoveResponse, error) {
-		moved, err := h.service.PromoteConfigAssignment(ctx, p, id, request.From, request.request())
+		moved, err := h.assignments.PromoteConfigAssignment(ctx, p, id, request.From, request.request())
 		return moveResponse(c, moved, err)
 	})
 }
@@ -101,7 +101,7 @@ func (h *Handler) RollbackConfigAssignment(c echo.Context) error {
 	var id resource.ID
 	var request configRollbackRequest
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*configMoveResponse, error) {
-		moved, err := h.service.RollbackConfigAssignment(ctx, p, id, request.To.number, request.To.digest, request.request())
+		moved, err := h.assignments.RollbackConfigAssignment(ctx, p, id, request.To.number, request.To.digest, request.request())
 		return moveResponse(c, moved, err)
 	})
 }

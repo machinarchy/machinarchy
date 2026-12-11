@@ -458,35 +458,35 @@ func TestConfigPlanSecrets(t *testing.T) {
 // itemBindings reads the fixture's stores for the item authorizer.
 type itemBindings struct{ f *managedFixture }
 
-func (b itemBindings) GetAccessProfile(ctx context.Context, w int, id resource.ID) (*resource.AccessProfile, error) {
+func (b itemBindings) GetAccessProfile(ctx context.Context, w domain.WorkspaceID, id resource.ID) (*resource.AccessProfile, error) {
 	return b.f.stores.ResourceProfiles.GetAccessProfile(ctx, w, id)
 }
-func (b itemBindings) GetAccessProfileRevision(ctx context.Context, w int, id resource.ID, n uint64) (*resource.AccessProfileRevision, error) {
+func (b itemBindings) GetAccessProfileRevision(ctx context.Context, w domain.WorkspaceID, id resource.ID, n uint64) (*resource.AccessProfileRevision, error) {
 	return b.f.stores.ResourceProfiles.GetAccessProfileRevision(ctx, w, id, n)
 }
-func (b itemBindings) GetHost(ctx context.Context, w int, id resource.ID) (*resource.Host, error) {
+func (b itemBindings) GetHost(ctx context.Context, w domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
 	return b.f.stores.ResourceHosts.GetHost(ctx, w, id)
 }
-func (b itemBindings) GetOperation(ctx context.Context, w int, id resource.ID) (*resource.Operation, error) {
+func (b itemBindings) GetOperation(ctx context.Context, w domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
 	return b.f.stores.Operations.GetOperation(ctx, w, id)
 }
-func (b itemBindings) HostAgent(ctx context.Context, w int, hostID string) (*resource.Agent, error) {
-	if b.f.service.agentBindings == nil {
+func (b itemBindings) HostAgent(ctx context.Context, w domain.WorkspaceID, hostID string) (*resource.Agent, error) {
+	if b.f.service.configReader.agentBindings == nil {
 		return nil, resource.ErrHostNotBound
 	}
-	return b.f.service.agentBindings.HostAgent(ctx, w, hostID)
+	return b.f.service.configReader.agentBindings.HostAgent(ctx, w, hostID)
 }
-func (b itemBindings) GetConfigPlanByOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
-	return b.f.service.configurations.GetConfigPlanByOperation(ctx, w, id)
+func (b itemBindings) GetConfigPlanByOperation(ctx context.Context, w domain.WorkspaceID, id resource.ID) (*resource.ConfigPlan, error) {
+	return b.f.service.configReader.configurations.GetConfigPlanByOperation(ctx, w, id)
 }
-func (b itemBindings) GetConfigPlanByGateOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
-	return b.f.service.configurations.GetConfigPlanByGateOperation(ctx, w, id)
+func (b itemBindings) GetConfigPlanByGateOperation(ctx context.Context, w domain.WorkspaceID, id resource.ID) (*resource.ConfigPlan, error) {
+	return b.f.service.configReader.configurations.GetConfigPlanByGateOperation(ctx, w, id)
 }
-func (b itemBindings) GetConfigPlanByApplyOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
-	return b.f.service.configurations.GetConfigPlanByApplyOperation(ctx, w, id)
+func (b itemBindings) GetConfigPlanByApplyOperation(ctx context.Context, w domain.WorkspaceID, id resource.ID) (*resource.ConfigPlan, error) {
+	return b.f.service.configReader.configurations.GetConfigPlanByApplyOperation(ctx, w, id)
 }
-func (b itemBindings) GetConfigAssignment(ctx context.Context, w int, ref string) (*resource.ConfigAssignment, error) {
-	return b.f.service.configurations.GetConfigAssignment(ctx, w, ref)
+func (b itemBindings) GetConfigAssignment(ctx context.Context, w domain.WorkspaceID, ref string) (*resource.ConfigAssignment, error) {
+	return b.f.service.configReader.configurations.GetConfigAssignment(ctx, w, ref)
 }
 
 func TestConfigPlanRefusals(t *testing.T) {

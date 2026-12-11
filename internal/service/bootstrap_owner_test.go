@@ -20,7 +20,7 @@ type bootstrapFakeUsers struct {
 	actors     []domain.AuditActor
 }
 
-func (f *bootstrapFakeUsers) CountWorkspaceOwners(context.Context, int) (int, error) {
+func (f *bootstrapFakeUsers) CountWorkspaceOwners(context.Context, domain.WorkspaceID) (int, error) {
 	return f.owners, nil
 }
 
@@ -35,7 +35,7 @@ func (f *bootstrapFakeUsers) CreateUser(ctx context.Context, username, _ string,
 	return &domain.User{ID: 42, Username: username, WorkspaceID: domain.DefaultWorkspaceID, Role: domain.RoleReader}, nil
 }
 
-func (f *bootstrapFakeUsers) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID, userID int, role domain.Role) error {
+func (f *bootstrapFakeUsers) UpdateWorkspaceMemberRole(ctx context.Context, workspaceID domain.WorkspaceID, userID int, role domain.Role) error {
 	actor, _ := domain.AuditActorFrom(ctx)
 	f.actors = append(f.actors, actor)
 	if workspaceID != domain.DefaultWorkspaceID {

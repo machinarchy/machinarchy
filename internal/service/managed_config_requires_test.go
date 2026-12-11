@@ -82,7 +82,7 @@ func TestConfigRequires(t *testing.T) {
 			}
 		}
 		// The hash does not cover them, so it is the one the plan had before.
-		stored, err := s.configurations.GetConfigPlan(ctx, f.operator.WorkspaceID, plan.ID)
+		stored, err := s.configReader.configurations.GetConfigPlan(ctx, f.operator.WorkspaceID, plan.ID)
 		if err != nil {
 			t.Fatal(err)
 		}

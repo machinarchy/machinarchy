@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
@@ -53,13 +54,13 @@ func (s *Store) SaveHostRootExecutor(ctx context.Context, record resource.HostRo
 }
 
 // GetHostRootExecutor implements resource.HostRootExecutorRepository.
-func (s *Store) GetHostRootExecutor(ctx context.Context, workspaceID int, hostID resource.ID) (*resource.HostRootExecutor, error) {
+func (s *Store) GetHostRootExecutor(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID) (*resource.HostRootExecutor, error) {
 	return s.getRootExecutor(ctx, s.db, workspaceID, hostID)
 }
 
 func (s *Store) getRootExecutor(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, workspaceID int, hostID resource.ID) (*resource.HostRootExecutor, error) {
+}, workspaceID domain.WorkspaceID, hostID resource.ID) (*resource.HostRootExecutor, error) {
 	record := resource.HostRootExecutor{WorkspaceID: workspaceID, HostID: hostID}
 	var checked int64
 	var state string

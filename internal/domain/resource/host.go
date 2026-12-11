@@ -45,16 +45,16 @@ type Condition struct {
 }
 
 type HostMetadata struct {
-	ID                ID                `json:"id"`
-	WorkspaceID       int               `json:"workspaceId"`
-	EnvironmentID     int               `json:"environmentId,omitempty"`
-	Name              string            `json:"name"`
-	Labels            map[string]string `json:"labels,omitempty"`
-	Generation        uint64            `json:"generation"`
-	Revision          uint64            `json:"revision"`
-	DeletionTimestamp *time.Time        `json:"deletionTimestamp,omitempty"`
-	CreatedAt         time.Time         `json:"createdAt"`
-	UpdatedAt         time.Time         `json:"updatedAt"`
+	ID                ID                 `json:"id"`
+	WorkspaceID       domain.WorkspaceID `json:"workspaceId"`
+	EnvironmentID     int                `json:"environmentId,omitempty"`
+	Name              string             `json:"name"`
+	Labels            map[string]string  `json:"labels,omitempty"`
+	Generation        uint64             `json:"generation"`
+	Revision          uint64             `json:"revision"`
+	DeletionTimestamp *time.Time         `json:"deletionTimestamp,omitempty"`
+	CreatedAt         time.Time          `json:"createdAt"`
+	UpdatedAt         time.Time          `json:"updatedAt"`
 }
 
 type HostSpec struct {
@@ -107,7 +107,7 @@ var (
 	ErrSelfApproval = errors.New("the person who started a run cannot decide its approval")
 )
 
-func NewHost(workspaceID, environmentID int, name string, labels map[string]string, spec HostSpec, now time.Time) (*Host, error) {
+func NewHost(workspaceID domain.WorkspaceID, environmentID int, name string, labels map[string]string, spec HostSpec, now time.Time) (*Host, error) {
 	if spec.Presence == "" {
 		spec.Presence = PresenceManaged
 	}

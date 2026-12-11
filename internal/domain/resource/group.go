@@ -37,16 +37,16 @@ var groupNamePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9_.-]*[a-z0-9])?$`)
 // workspace (ADR-071). Membership is computed at each resolution, never
 // stored.
 type HostGroup struct {
-	ID          ID        `json:"id"`
-	WorkspaceID int       `json:"workspaceId"`
-	Name        string    `json:"name"`
-	Description string    `json:"description,omitempty"`
-	Selector    string    `json:"selector,omitempty"`
-	Includes    []ID      `json:"includes"`
-	Revision    uint64    `json:"revision"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-	CreatedBy   int       `json:"createdBy"`
+	ID          ID                 `json:"id"`
+	WorkspaceID domain.WorkspaceID `json:"workspaceId"`
+	Name        string             `json:"name"`
+	Description string             `json:"description,omitempty"`
+	Selector    string             `json:"selector,omitempty"`
+	Includes    []ID               `json:"includes"`
+	Revision    uint64             `json:"revision"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	UpdatedAt   time.Time          `json:"updatedAt"`
+	CreatedBy   int                `json:"createdBy"`
 }
 
 // HostGroupSpec is the definition a caller writes. Includes names other groups
@@ -63,17 +63,17 @@ type HostGroupRepository interface {
 	// CreateHostGroup resolves includes, sets group.Includes and stores group.
 	CreateHostGroup(ctx context.Context, group *HostGroup, includes []string) error
 	// GetHostGroup finds a group by ID or name.
-	GetHostGroup(ctx context.Context, workspaceID int, ref string) (*HostGroup, error)
+	GetHostGroup(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*HostGroup, error)
 	// ListHostGroups returns groups ordered by ID, after the given ID.
-	ListHostGroups(ctx context.Context, workspaceID int, after ID, limit int) ([]HostGroup, error)
+	ListHostGroups(ctx context.Context, workspaceID domain.WorkspaceID, after ID, limit int) ([]HostGroup, error)
 	// UpdateHostGroup replaces the definition of the group at revision expected.
-	UpdateHostGroup(ctx context.Context, workspaceID int, id ID, expected uint64, spec HostGroupSpec, now time.Time) (*HostGroup, error)
-	DeleteHostGroup(ctx context.Context, workspaceID int, id ID, expected uint64) error
+	UpdateHostGroup(ctx context.Context, cmd UpdateHostGroupCommand) (*HostGroup, error)
+	DeleteHostGroup(ctx context.Context, workspaceID domain.WorkspaceID, id ID, expected uint64) error
 }
 
 // NewHostGroup builds a group without its includes, which the repository
 // resolves.
-func NewHostGroup(workspaceID int, name string, spec HostGroupSpec, actor int, now time.Time) (*HostGroup, error) {
+func NewHostGroup(workspaceID domain.WorkspaceID, name string, spec HostGroupSpec, actor int, now time.Time) (*HostGroup, error) {
 	id, err := NewResourceID()
 	if err != nil {
 		return nil, err

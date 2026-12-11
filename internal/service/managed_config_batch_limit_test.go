@@ -16,7 +16,7 @@ import (
 // at most limit of them at once.
 func limitedPlan(t *testing.T, f *managedFixture, limit int) (*resource.ConfigAssignment, *ConfigPlanView) {
 	t.Helper()
-	f.service.identities = f.stores.Access
+	setDependency(t, f.service, "identities", f.stores.Access)
 	approvalHosts(t, f, 3)
 	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"), nil, nil)
 	if err != nil {
@@ -75,7 +75,7 @@ func TestMaxBatchSizeIsCheckedBeforeABatch(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		assignment, view := limitedPlan(t, f, 1)
-		plan, err := f.service.configurations.GetConfigPlan(ctx, f.owner.WorkspaceID, view.ID)
+		plan, err := f.service.configReader.configurations.GetConfigPlan(ctx, f.owner.WorkspaceID, view.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestMaxBatchSizeIsCheckedBeforeABatch(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := f.service.rollouts.CreateConfigRollout(ctx, plan, rollout); err != nil {
+		if err := f.service.ConfigRolloutService.rollouts.CreateConfigRollout(ctx, plan, rollout); err != nil {
 			t.Fatal(err)
 		}
 		queued := len(queuedIDs(t, f))

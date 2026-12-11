@@ -9,6 +9,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
@@ -31,7 +32,7 @@ type recheckLog struct {
 	reasons []string
 }
 
-func (r *recheckLog) RequestHostRecheck(_ context.Context, _ int, _ resource.ID, reason string) error {
+func (r *recheckLog) RequestHostRecheck(_ context.Context, _ domain.WorkspaceID, _ resource.ID, reason string) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.reasons = append(r.reasons, reason)

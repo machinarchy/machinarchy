@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Outcomes of one drift check of a config assignment (vision F1). A check only
@@ -23,10 +25,10 @@ const MaxReconciliationMessage = 300
 // ConfigReconciliation is one entry of the reconciliation history of a config
 // assignment: one drift check, made by the Control Manager on its own.
 type ConfigReconciliation struct {
-	ID                ID     `json:"id"`
-	WorkspaceID       int    `json:"workspaceId"`
-	AssignmentID      ID     `json:"assignmentId"`
-	AssignmentVersion uint64 `json:"assignmentVersion"`
+	ID                ID                 `json:"id"`
+	WorkspaceID       domain.WorkspaceID `json:"workspaceId"`
+	AssignmentID      ID                 `json:"assignmentId"`
+	AssignmentVersion uint64             `json:"assignmentVersion"`
 	// PlanID is the plan the check requested. Empty when it was refused.
 	PlanID    ID        `json:"planId,omitempty"`
 	StartedAt time.Time `json:"startedAt"`
@@ -74,19 +76,19 @@ type ConfigReconciliationRepository interface {
 	// RecordConfigReconciliation stores one check.
 	RecordConfigReconciliation(ctx context.Context, entry *ConfigReconciliation) error
 	// ListConfigReconciliations returns the checks of an assignment, newest first.
-	ListConfigReconciliations(ctx context.Context, workspaceID int, assignmentID ID, limit int) ([]ConfigReconciliation, error)
+	ListConfigReconciliations(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID, limit int) ([]ConfigReconciliation, error)
 	// ListConfigWorkspaces returns the IDs of workspaces with config
 	// assignments, ascending, after the given ID.
-	ListConfigWorkspaces(ctx context.Context, after int, limit int) ([]int, error)
+	ListConfigWorkspaces(ctx context.Context, after domain.WorkspaceID, limit int) ([]domain.WorkspaceID, error)
 	// ListConfigAssignmentsDueForCheck returns assignments in detect or enforce mode with
 	// no check started at or after cutoff, ordered by ID after the given one.
-	ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID int, cutoff time.Time, after ID, limit int) ([]ConfigAssignment, error)
+	ListConfigAssignmentsDueForCheck(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after ID, limit int) ([]ConfigAssignment, error)
 	// ListConfigAssignmentsWithEvents returns assignments in detect or enforce
 	// mode whose latest check started at or before cutoff and that changed
 	// since, or whose workspace had a Host event since, ordered by ID after the
 	// given one. Whether such a Host matches the assignment is not decided here.
-	ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID int, cutoff time.Time, after ID, limit int) ([]ConfigAssignment, error)
+	ListConfigAssignmentsWithEvents(ctx context.Context, workspaceID domain.WorkspaceID, cutoff time.Time, after ID, limit int) ([]ConfigAssignment, error)
 	// ListConfigHostEvents returns the Hosts of the workspace with an event
 	// after since: an agent bound or reconnected, or changed facts.
-	ListConfigHostEvents(ctx context.Context, workspaceID int, since time.Time) ([]ID, error)
+	ListConfigHostEvents(ctx context.Context, workspaceID domain.WorkspaceID, since time.Time) ([]ID, error)
 }

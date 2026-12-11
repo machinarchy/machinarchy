@@ -13,7 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-func newGroup(t *testing.T, workspaceID int, name string) *resource.HostGroup {
+func newGroup(t *testing.T, workspaceID domain.WorkspaceID, name string) *resource.HostGroup {
 	t.Helper()
 	group, err := resource.NewHostGroup(workspaceID, name, resource.HostGroupSpec{Selector: "role=" + name}, 1, time.Now())
 	if err != nil {
@@ -35,7 +35,7 @@ func testHostGroups(t *testing.T, f *fixture) {
 	ctx := context.Background()
 	groups := f.stores.ResourceHosts.(resource.HostGroupRepository)
 	other := f.newWorkspace(t, "other")
-	create := func(workspaceID int, name string, includes ...string) *resource.HostGroup {
+	create := func(workspaceID domain.WorkspaceID, name string, includes ...string) *resource.HostGroup {
 		t.Helper()
 		group := newGroup(t, workspaceID, name)
 		if err := groups.CreateHostGroup(ctx, group, includes); err != nil {
@@ -62,7 +62,13 @@ func testHostGroups(t *testing.T, f *fixture) {
 	if err := groups.CreateHostGroup(ctx, newGroup(t, 1, "outside"), []string{string(foreign.ID)}); !errors.Is(err, domain.ErrInvalidInput) {
 		t.Fatalf("include outside the workspace error = %v", err)
 	}
-	if _, err := groups.UpdateHostGroup(ctx, other, web.ID, 1, resource.HostGroupSpec{Selector: "a"}, time.Now()); !errors.Is(err, resource.ErrHostGroupNotFound) {
+	if _, err := groups.UpdateHostGroup(ctx, resource.UpdateHostGroupCommand{
+		WorkspaceID:      other,
+		ID:               web.ID,
+		ExpectedRevision: 1,
+		Spec:             resource.HostGroupSpec{Selector: "a"},
+		Now:              time.Now(),
+	}); !errors.Is(err, resource.ErrHostGroupNotFound) {
 		t.Fatalf("cross-workspace update error = %v", err)
 	}
 	if err := groups.DeleteHostGroup(ctx, other, web.ID, 1); !errors.Is(err, resource.ErrHostGroupNotFound) {
@@ -85,7 +91,13 @@ func testHostGroups(t *testing.T, f *fixture) {
 	events := countRows(t, f, `SELECT COUNT(*) FROM audit_events`)
 	top := create(1, "top", "all")
 	for _, ref := range []string{"web", "all", "top"} {
-		if _, err := groups.UpdateHostGroup(ctx, 1, web.ID, 1, resource.HostGroupSpec{Includes: []string{ref}}, time.Now()); !errors.Is(err, domain.ErrInvalidInput) {
+		if _, err := groups.UpdateHostGroup(ctx, resource.UpdateHostGroupCommand{
+			WorkspaceID:      1,
+			ID:               web.ID,
+			ExpectedRevision: 1,
+			Spec:             resource.HostGroupSpec{Includes: []string{ref}},
+			Now:              time.Now(),
+		}); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Fatalf("web includes %s error = %v", ref, err)
 		}
 	}
@@ -96,11 +108,23 @@ func testHostGroups(t *testing.T, f *fixture) {
 		t.Fatalf("audit events = %d, want %d", after, events+1)
 	}
 
-	updated, err := groups.UpdateHostGroup(ctx, 1, all.ID, 1, resource.HostGroupSpec{Description: "d", Selector: "role=x"}, time.Now())
+	updated, err := groups.UpdateHostGroup(ctx, resource.UpdateHostGroupCommand{
+		WorkspaceID:      1,
+		ID:               all.ID,
+		ExpectedRevision: 1,
+		Spec:             resource.HostGroupSpec{Description: "d", Selector: "role=x"},
+		Now:              time.Now(),
+	})
 	if err != nil || updated.Revision != 2 || len(updated.Includes) != 0 {
 		t.Fatalf("update = %+v, %v", updated, err)
 	}
-	if _, err := groups.UpdateHostGroup(ctx, 1, all.ID, 1, resource.HostGroupSpec{Selector: "a"}, time.Now()); !errors.Is(err, resource.ErrConflict) {
+	if _, err := groups.UpdateHostGroup(ctx, resource.UpdateHostGroupCommand{
+		WorkspaceID:      1,
+		ID:               all.ID,
+		ExpectedRevision: 1,
+		Spec:             resource.HostGroupSpec{Selector: "a"},
+		Now:              time.Now(),
+	}); !errors.Is(err, resource.ErrConflict) {
 		t.Fatalf("stale update error = %v", err)
 	}
 
@@ -170,8 +194,13 @@ func testHostGroupCycleRace(t *testing.T, f *fixture) {
 			go func() {
 				defer wait.Done()
 				<-start
-				_, results[i] = groups.UpdateHostGroup(ctx, 1, pair[0].ID, 1,
-					resource.HostGroupSpec{Includes: []string{pair[1].Name}}, time.Now())
+				_, results[i] = groups.UpdateHostGroup(ctx, resource.UpdateHostGroupCommand{
+					WorkspaceID:      1,
+					ID:               pair[0].ID,
+					ExpectedRevision: 1,
+					Spec:             resource.HostGroupSpec{Includes: []string{pair[1].Name}},
+					Now:              time.Now(),
+				})
 			}()
 		}
 		close(start)

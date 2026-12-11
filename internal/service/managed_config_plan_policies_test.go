@@ -43,7 +43,7 @@ func TestConfigPlanShowsPolicyViolations(t *testing.T) {
 		}
 
 		// The hash is that of the plan without any result.
-		stored, err := s.configurations.GetConfigPlan(ctx, f.owner.WorkspaceID, plan.ID)
+		stored, err := s.configReader.configurations.GetConfigPlan(ctx, f.owner.WorkspaceID, plan.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -75,23 +75,23 @@ func TestConfigPlanShowsPolicyViolations(t *testing.T) {
 		}
 
 		// A plan made without evaluating says so.
-		repository := s.configPolicies
-		s.configPolicies = nil
+		repository := s.policyGate.configPolicies
+		setDependency(t, s, "configPolicies", nil)
 		assign(t, f, "third", domain.TargetRule{All: true}, "hosts")
 		unevaluated, err := s.PlanConfigAssignment(ctx, f.operator, "third")
-		s.configPolicies = repository
+		setDependency(t, s, "configPolicies", repository)
 		if err != nil || unevaluated.ConfigPolicies == nil || unevaluated.ConfigPolicies.Evaluated {
 			t.Fatalf("unevaluated = %+v, %v", unevaluated, err)
 		}
 
 		// The result goes with its plan.
-		if result, err := s.configurations.GetConfigPolicyResult(ctx, f.owner.WorkspaceID+1, plan.ID); err != nil || result != nil {
+		if result, err := s.configReader.configurations.GetConfigPolicyResult(ctx, f.owner.WorkspaceID+1, plan.ID); err != nil || result != nil {
 			t.Fatalf("other workspace = %+v, %v", result, err)
 		}
 		if err := s.DeleteConfigAssignment(ctx, f.operator, assignment.ID, assignment.ResourceVersion); err != nil {
 			t.Fatal(err)
 		}
-		if result, err := s.configurations.GetConfigPolicyResult(ctx, f.owner.WorkspaceID, plan.ID); err != nil || result != nil {
+		if result, err := s.configReader.configurations.GetConfigPolicyResult(ctx, f.owner.WorkspaceID, plan.ID); err != nil || result != nil {
 			t.Fatalf("after deleting the assignment = %+v, %v", result, err)
 		}
 	})

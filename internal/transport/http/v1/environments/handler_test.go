@@ -18,7 +18,7 @@ import (
 // fakeEnvironments records the workspace of every call.
 type fakeEnvironments struct {
 	err        error
-	workspaces []int
+	workspaces []domain.WorkspaceID
 	protected  bool                // the stored environment's protection
 	saved      *domain.Environment // the last environment passed to Update
 }
@@ -28,14 +28,14 @@ func (f *fakeEnvironments) CreateEnvironment(_ context.Context, env *domain.Envi
 	env.ID = 5
 	return f.err
 }
-func (f *fakeEnvironments) GetEnvironmentByID(_ context.Context, workspaceID, id int) (*domain.Environment, error) {
+func (f *fakeEnvironments) GetEnvironmentByID(_ context.Context, workspaceID domain.WorkspaceID, id int) (*domain.Environment, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	f.workspaces = append(f.workspaces, workspaceID)
 	return &domain.Environment{ID: id, WorkspaceID: workspaceID, Name: "x", Protected: f.protected}, nil
 }
-func (f *fakeEnvironments) ListEnvironments(_ context.Context, workspaceID int) ([]*domain.Environment, error) {
+func (f *fakeEnvironments) ListEnvironments(_ context.Context, workspaceID domain.WorkspaceID) ([]*domain.Environment, error) {
 	f.workspaces = append(f.workspaces, workspaceID)
 	return []*domain.Environment{{ID: 1, WorkspaceID: workspaceID, Name: "prod"}}, f.err
 }
@@ -44,7 +44,7 @@ func (f *fakeEnvironments) UpdateEnvironment(_ context.Context, env *domain.Envi
 	f.workspaces = append(f.workspaces, env.WorkspaceID)
 	return f.err
 }
-func (f *fakeEnvironments) DeleteEnvironment(_ context.Context, workspaceID, _ int) error {
+func (f *fakeEnvironments) DeleteEnvironment(_ context.Context, workspaceID domain.WorkspaceID, _ int) error {
 	f.workspaces = append(f.workspaces, workspaceID)
 	return f.err
 }

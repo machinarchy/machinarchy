@@ -9,6 +9,7 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
@@ -85,7 +86,7 @@ func (s *Store) savePackages(ctx context.Context, tx *sql.Tx, packages resource.
 }
 
 // GetHostPackages implements resource.HostPackagesRepository.
-func (s *Store) GetHostPackages(ctx context.Context, workspaceID int, hostID resource.ID) (*resource.HostPackages, error) {
+func (s *Store) GetHostPackages(ctx context.Context, workspaceID domain.WorkspaceID, hostID resource.ID) (*resource.HostPackages, error) {
 	// One statement, so a concurrent replacement cannot mix two inventories.
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT i.collected_at_ns, i.manager, i.truncated, p.name, p.version, p.architecture
 		FROM managed_host_inventories i JOIN managed_host_packages p ON p.host_id = i.host_id
@@ -117,7 +118,7 @@ func (s *Store) GetHostPackages(ctx context.Context, workspaceID int, hostID res
 }
 
 // ListPackageSelections implements resource.HostPackagesRepository.
-func (s *Store) ListPackageSelections(ctx context.Context, workspaceID int, hostIDs []resource.ID, names []string) (map[resource.ID]*resource.PackageSelection, error) {
+func (s *Store) ListPackageSelections(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []resource.ID, names []string) (map[resource.ID]*resource.PackageSelection, error) {
 	if len(hostIDs) > resource.MaxPageSize || len(names) > resource.MaxSelectionPackageNames {
 		return nil, fmt.Errorf("%w: packages are read for at most %d Hosts and %d names at once",
 			resource.ErrInvalidResource, resource.MaxPageSize, resource.MaxSelectionPackageNames)

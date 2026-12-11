@@ -129,7 +129,7 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 
 // refuseUnfinishedPlan refuses while an observation of the assignment is
 // unfinished. The caller holds the assignment's row.
-func (s *Store) refuseUnfinishedPlan(ctx context.Context, tx *sql.Tx, workspaceID int, assignmentID resource.ID) error {
+func (s *Store) refuseUnfinishedPlan(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, assignmentID resource.ID) error {
 	var running int
 	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_plans p
 		JOIN config_plan_operations po ON po.plan_id=p.id JOIN operations o ON o.id=po.operation_id
@@ -178,11 +178,11 @@ func (s *Store) refuseUnfinishedApply(ctx context.Context, tx *sql.Tx, plan *res
 	return nil
 }
 
-func (s *Store) GetConfigPlan(ctx context.Context, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
+func (s *Store) GetConfigPlan(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.ConfigPlan, error) {
 	return s.configPlan(ctx, `SELECT body FROM config_plans WHERE workspace_id=? AND id=?`, workspaceID, id)
 }
 
-func (s *Store) GetConfigPolicyResult(ctx context.Context, workspaceID int, planID resource.ID) (*resource.ConfigPolicyResult, error) {
+func (s *Store) GetConfigPolicyResult(ctx context.Context, workspaceID domain.WorkspaceID, planID resource.ID) (*resource.ConfigPolicyResult, error) {
 	var body string
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT r.body FROM config_plan_policy_results r JOIN config_plans p ON p.id=r.plan_id
 		WHERE p.workspace_id=? AND p.id=?`), workspaceID, string(planID)).Scan(&body)
@@ -199,12 +199,12 @@ func (s *Store) GetConfigPolicyResult(ctx context.Context, workspaceID int, plan
 	return result, nil
 }
 
-func (s *Store) GetConfigPlanByOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {
+func (s *Store) GetConfigPlanByOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID) (*resource.ConfigPlan, error) {
 	return s.configPlan(ctx, `SELECT p.body FROM config_plans p JOIN config_plan_operations o ON o.plan_id=p.id
 		WHERE p.workspace_id=? AND o.operation_id=?`, workspaceID, operationID)
 }
 
-func (s *Store) GetConfigPlanByApplyOperation(ctx context.Context, workspaceID int, operationID resource.ID) (*resource.ConfigPlan, error) {
+func (s *Store) GetConfigPlanByApplyOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID resource.ID) (*resource.ConfigPlan, error) {
 	return s.configPlan(ctx, `SELECT p.body FROM config_plans p JOIN config_apply_operations a ON a.plan_id=p.id
 		WHERE p.workspace_id=? AND a.operation_id=?`, workspaceID, operationID)
 }
@@ -212,7 +212,7 @@ func (s *Store) GetConfigPlanByApplyOperation(ctx context.Context, workspaceID i
 // ListConfigApplyOperations returns the Operations of the latest apply of a
 // plan: those created at the same instant, and, where that apply is a rollout,
 // those of all its batches. A workflow run counts as a rollout does.
-func (s *Store) ListConfigApplyOperations(ctx context.Context, workspaceID int, planID resource.ID) ([]resource.ID, error) {
+func (s *Store) ListConfigApplyOperations(ctx context.Context, workspaceID domain.WorkspaceID, planID resource.ID) ([]resource.ID, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT a.operation_id FROM config_apply_operations a
 		JOIN config_plans p ON p.id=a.plan_id JOIN operations o ON o.id=a.operation_id
 		WHERE p.workspace_id=? AND a.plan_id=? AND (o.created_at=(SELECT MAX(latest.created_at) FROM config_apply_operations b
@@ -238,7 +238,7 @@ func (s *Store) ListConfigApplyOperations(ctx context.Context, workspaceID int, 
 	return ids, rows.Err()
 }
 
-func (s *Store) ListConfigPlans(ctx context.Context, workspaceID int, assignmentID resource.ID, limit int) ([]resource.ConfigPlan, error) {
+func (s *Store) ListConfigPlans(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID, limit int) ([]resource.ConfigPlan, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT body FROM config_plans WHERE workspace_id=? AND assignment_id=?
 		ORDER BY created_at DESC,id DESC LIMIT ?`), workspaceID, string(assignmentID), limit)
 	if err != nil {
@@ -260,7 +260,7 @@ func (s *Store) ListConfigPlans(ctx context.Context, workspaceID int, assignment
 	return plans, rows.Err()
 }
 
-func (s *Store) GetLatestConfigHostApply(ctx context.Context, workspaceID int, assignmentID, hostID resource.ID) (resource.ID, error) {
+func (s *Store) GetLatestConfigHostApply(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID resource.ID) (resource.ID, error) {
 	var id string
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT a.operation_id FROM config_apply_operations a
 		JOIN config_plans p ON p.id=a.plan_id JOIN operations o ON o.id=a.operation_id
@@ -276,7 +276,7 @@ func (s *Store) GetLatestConfigHostApply(ctx context.Context, workspaceID int, a
 	return resource.ID(id), nil
 }
 
-func (s *Store) configPlan(ctx context.Context, query string, workspaceID int, id resource.ID) (*resource.ConfigPlan, error) {
+func (s *Store) configPlan(ctx context.Context, query string, workspaceID domain.WorkspaceID, id resource.ID) (*resource.ConfigPlan, error) {
 	var body string
 	err := s.db.QueryRowContext(ctx, s.bind(query), workspaceID, string(id)).Scan(&body)
 	if errors.Is(err, sql.ErrNoRows) {

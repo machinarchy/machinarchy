@@ -46,7 +46,7 @@ func (s *Store) CreateAccessProfile(ctx context.Context, profile *resource.Acces
 
 const accessProfileColumns = `id,workspace_id,name,description,current_revision,created_at,updated_at,created_by,deleted_at`
 
-func (s *Store) GetAccessProfile(ctx context.Context, workspaceID int, id resource.ID) (*resource.AccessProfile, error) {
+func (s *Store) GetAccessProfile(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*resource.AccessProfile, error) {
 	if workspaceID <= 0 || id.Validate() != nil {
 		return nil, resource.ErrAccessProfileNotFound
 	}
@@ -58,7 +58,7 @@ func (s *Store) GetAccessProfile(ctx context.Context, workspaceID int, id resour
 }
 
 // ListAccessProfiles returns live profiles ordered by ID, after the given ID.
-func (s *Store) ListAccessProfiles(ctx context.Context, workspaceID int, after resource.ID, limit int) ([]resource.AccessProfile, error) {
+func (s *Store) ListAccessProfiles(ctx context.Context, workspaceID domain.WorkspaceID, after resource.ID, limit int) ([]resource.AccessProfile, error) {
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", resource.ErrInvalidResource)
 	}
@@ -109,7 +109,7 @@ func scanAccessProfile(row rowScanner) (*resource.AccessProfile, error) {
 	return &p, nil
 }
 
-func (s *Store) GetAccessProfileRevision(ctx context.Context, workspaceID int, id resource.ID, revision uint64) (*resource.AccessProfileRevision, error) {
+func (s *Store) GetAccessProfileRevision(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, revision uint64) (*resource.AccessProfileRevision, error) {
 	var r resource.AccessProfileRevision
 	var doc, created string
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT profile_id,workspace_id,revision,document,checksum,created_at,created_by FROM access_profile_revisions WHERE workspace_id=? AND profile_id=? AND revision=?`), workspaceID, string(id), revision).Scan(&r.ProfileID, &r.WorkspaceID, &r.Revision, &doc, &r.Checksum, &created, &r.CreatedBy)
@@ -131,7 +131,8 @@ func (s *Store) GetAccessProfileRevision(ctx context.Context, workspaceID int, i
 	return &r, nil
 }
 
-func (s *Store) UpdateAccessProfile(ctx context.Context, workspaceID int, id resource.ID, expected uint64, spec resource.AccessProfileSpec, actor int, now time.Time) (*resource.AccessProfileRevision, error) {
+func (s *Store) UpdateAccessProfile(ctx context.Context, cmd resource.UpdateAccessProfileCommand) (*resource.AccessProfileRevision, error) {
+	workspaceID, id, expected, spec, actor, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Spec, cmd.ActorID, cmd.Now
 	p, err := s.GetAccessProfile(ctx, workspaceID, id)
 	if err != nil {
 		return nil, err
@@ -198,7 +199,8 @@ func (s *Store) UpdateAccessProfile(ctx context.Context, workspaceID int, id res
 	return &r, nil
 }
 
-func (s *Store) DisableAccessProfile(ctx context.Context, workspaceID int, id resource.ID, expected uint64, actor int, now time.Time) (*resource.AccessProfileRevision, error) {
+func (s *Store) DisableAccessProfile(ctx context.Context, cmd resource.DisableAccessProfileCommand) (*resource.AccessProfileRevision, error) {
+	workspaceID, id, expected, actor, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.ActorID, cmd.Now
 	r, err := s.GetAccessProfileRevision(ctx, workspaceID, id, expected)
 	if err != nil {
 		return nil, err
@@ -207,10 +209,17 @@ func (s *Store) DisableAccessProfile(ctx context.Context, workspaceID int, id re
 		return r, nil
 	}
 	r.Spec.Enabled = false
-	return s.UpdateAccessProfile(ctx, workspaceID, id, expected, r.Spec, actor, now)
+	return s.UpdateAccessProfile(ctx, resource.UpdateAccessProfileCommand{
+		WorkspaceID:      workspaceID,
+		ID:               id,
+		ExpectedRevision: expected,
+		Spec:             r.Spec,
+		ActorID:          actor,
+		Now:              now,
+	})
 }
 
-func (s *Store) ListHostsByAccessProfile(ctx context.Context, workspaceID int, id resource.ID) ([]resource.HostKey, error) {
+func (s *Store) ListHostsByAccessProfile(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) ([]resource.HostKey, error) {
 	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT workspace_id,id FROM managed_hosts WHERE workspace_id=? AND access_profile_id=? ORDER BY id`), workspaceID, string(id))
 	if err != nil {
 		return nil, err
@@ -227,7 +236,7 @@ func (s *Store) ListHostsByAccessProfile(ctx context.Context, workspaceID int, i
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteAccessProfile(ctx context.Context, workspaceID int, id resource.ID, actor int, now time.Time) error {
+func (s *Store) DeleteAccessProfile(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, actor int, now time.Time) error {
 	_ = actor
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -254,7 +263,7 @@ func (s *Store) DeleteAccessProfile(ctx context.Context, workspaceID int, id res
 	return tx.Commit()
 }
 
-func (s *Store) accessProfileAuditAndEvent(ctx context.Context, tx *sql.Tx, workspace int, p resource.AccessProfile, r resource.AccessProfileRevision, created bool) error {
+func (s *Store) accessProfileAuditAndEvent(ctx context.Context, tx *sql.Tx, workspace domain.WorkspaceID, p resource.AccessProfile, r resource.AccessProfileRevision, created bool) error {
 	action := "access_profile.revised"
 	if created {
 		action = "access_profile.created"
@@ -291,7 +300,7 @@ func profileDocument(spec resource.AccessProfileSpec) (string, string, error) {
 	return string(b), hex.EncodeToString(sum[:]), nil
 }
 
-func (s *Store) validateHostAccessProfile(ctx context.Context, q queryRower, workspaceID int, id resource.ID) error {
+func (s *Store) validateHostAccessProfile(ctx context.Context, q queryRower, workspaceID domain.WorkspaceID, id resource.ID) error {
 	var exists int
 	err := q.QueryRowContext(ctx, s.bind(`SELECT 1 FROM access_profiles WHERE workspace_id=? AND id=? AND deleted_at IS NULL`), workspaceID, string(id)).Scan(&exists)
 	if errors.Is(err, sql.ErrNoRows) {

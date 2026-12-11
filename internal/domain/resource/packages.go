@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // The package inventory is what an agent Host reported as installed
@@ -23,9 +25,9 @@ var ErrHostPackagesNotFound = errors.New("host package inventory not found")
 
 // HostPackages is the latest package inventory of one Host.
 type HostPackages struct {
-	WorkspaceID int       `json:"-"`
-	HostID      ID        `json:"-"`
-	CollectedAt time.Time `json:"collectedAt"`
+	WorkspaceID domain.WorkspaceID `json:"-"`
+	HostID      ID                 `json:"-"`
+	CollectedAt time.Time          `json:"collectedAt"`
 	// Manager is the package manager read: dpkg or rpm.
 	Manager string `json:"manager"`
 	// Truncated reports that at least one installed package was left out.
@@ -66,12 +68,12 @@ type HostPackagesRepository interface {
 	SaveHostPackages(ctx context.Context, packages HostPackages) error
 	// GetHostPackages returns ErrHostPackagesNotFound when none is stored.
 	// The packages are ordered by name, version and architecture.
-	GetHostPackages(ctx context.Context, workspaceID int, hostID ID) (*HostPackages, error)
+	GetHostPackages(ctx context.Context, workspaceID domain.WorkspaceID, hostID ID) (*HostPackages, error)
 	// ListPackageSelections reads only the named packages (at most
 	// MaxSelectionPackageNames), matched exactly,
 	// of at most MaxPageSize Hosts. A Host without an inventory is not in the
 	// result; one that lists none of the names is.
-	ListPackageSelections(ctx context.Context, workspaceID int, hostIDs []ID, names []string) (map[ID]*PackageSelection, error)
+	ListPackageSelections(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []ID, names []string) (map[ID]*PackageSelection, error)
 	// ListHostsDueForPackages is ListHostsDueForFacts for the inventory: only
 	// Hosts bound to an unrevoked agent that offers system.packages.
 	ListHostsDueForPackages(ctx context.Context, cutoff time.Time, after HostKey, limit int) ([]FactsDueHost, error)

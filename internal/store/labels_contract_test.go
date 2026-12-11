@@ -20,7 +20,7 @@ func testHostLabelSelectors(t *testing.T, f *fixture) {
 	ws := f.newWorkspace(t, "labels")
 	other := f.newWorkspace(t, "labels-other")
 	now := time.Now().UTC()
-	create := func(workspace int, name string, labels map[string]string) *resource.Host {
+	create := func(workspace domain.WorkspaceID, name string, labels map[string]string) *resource.Host {
 		t.Helper()
 		host, err := resource.NewHost(workspace, 0, name, labels, resource.HostSpec{}, now)
 		if err != nil {
@@ -89,8 +89,15 @@ func testHostLabelSelectors(t *testing.T, f *fixture) {
 
 	// The index follows label changes and deletions.
 	web2 := hosts["web-2"]
-	if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, ws, web2.Metadata.ID, web2.Metadata.Revision, web2.Metadata.Name, 0,
-		map[string]string{"tier": "db"}, now); err != nil {
+	if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
+		WorkspaceID:      ws,
+		ID:               web2.Metadata.ID,
+		ExpectedRevision: web2.Metadata.Revision,
+		Name:             web2.Metadata.Name,
+		EnvironmentID:    0,
+		Labels:           map[string]string{"tier": "db"},
+		Now:              now,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	tierWeb := []domain.LabelConstraint{{Key: "tier", Op: domain.LabelIn, Values: []string{"web"}}}

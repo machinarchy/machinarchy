@@ -14,27 +14,31 @@ type memberFakeUsers struct {
 	updateErr   error
 	removeErr   error
 	removeCalls int
-	lastRemove  struct{ workspaceID, userID int }
+	lastRemove  struct {
+		workspaceID domain.WorkspaceID
+		userID      int
+	}
 	updateCalls int
 	lastUpdate  struct {
-		workspaceID, userID int
-		role                domain.Role
+		workspaceID domain.WorkspaceID
+		userID      int
+		role        domain.Role
 	}
 }
 
-func (f *memberFakeUsers) ListWorkspaceMembers(_ context.Context, _ int) ([]domain.WorkspaceMember, error) {
+func (f *memberFakeUsers) ListWorkspaceMembers(_ context.Context, _ domain.WorkspaceID) ([]domain.WorkspaceMember, error) {
 	out := make([]domain.WorkspaceMember, len(f.members))
 	copy(out, f.members)
 	return out, nil
 }
 
-func (f *memberFakeUsers) UpdateWorkspaceMemberRole(_ context.Context, workspaceID, userID int, role domain.Role) error {
+func (f *memberFakeUsers) UpdateWorkspaceMemberRole(_ context.Context, workspaceID domain.WorkspaceID, userID int, role domain.Role) error {
 	f.updateCalls++
 	f.lastUpdate.workspaceID, f.lastUpdate.userID, f.lastUpdate.role = workspaceID, userID, role
 	return f.updateErr
 }
 
-func (f *memberFakeUsers) RemoveWorkspaceMember(_ context.Context, workspaceID, userID int) error {
+func (f *memberFakeUsers) RemoveWorkspaceMember(_ context.Context, workspaceID domain.WorkspaceID, userID int) error {
 	f.removeCalls++
 	f.lastRemove.workspaceID, f.lastRemove.userID = workspaceID, userID
 	return f.removeErr

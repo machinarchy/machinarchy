@@ -26,7 +26,7 @@ stages:
 // item and every other Host none.
 func plannedWorkflow(t *testing.T, f *managedFixture, n, batch int) (resource.WorkflowRunSettings, *resource.ConfigAssignment) {
 	t.Helper()
-	f.service.identities = f.stores.Access
+	setDependency(t, f.service, "identities", f.stores.Access)
 	ids := approvalHosts(t, f, n)
 	assignment := assign(t, f, "web", domain.TargetRule{All: true}, "motd", "other")
 	if _, err := f.service.CreateWorkflow(context.Background(), f.operator, "maintain", []byte(applyThenCheck)); err != nil {

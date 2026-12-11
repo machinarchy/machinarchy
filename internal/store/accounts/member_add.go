@@ -58,7 +58,7 @@ func (s *Store) AddMember(ctx context.Context, m domain.NewMember) (*domain.User
 	return &domain.User{ID: userID, WorkspaceID: m.WorkspaceID, Role: m.Role, Username: m.Username, Email: m.Email, CreatedAt: now}, nil
 }
 
-func (s *Store) insertAddToken(ctx context.Context, tx *sql.Tx, workspaceID int, username, email string, role domain.Role, createdBy int, tokenHash string, now, expires time.Time) error {
+func (s *Store) insertAddToken(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, username, email string, role domain.Role, createdBy int, tokenHash string, now, expires time.Time) error {
 	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO member_onboarding
 		(workspace_id, kind, token_hash, email, username, role, created_by, created_at, expires_at)
 		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?)`),
@@ -73,7 +73,7 @@ func (s *Store) insertAddToken(ctx context.Context, tx *sql.Tx, workspaceID int,
 // when the user is not a member of the workspace and ErrMemberActive when the
 // account already has a password: a link must never be a way to take over a
 // working account.
-func (s *Store) ReissueMemberLink(ctx context.Context, workspaceID, userID, createdBy int, tokenHash string, expires time.Time) error {
+func (s *Store) ReissueMemberLink(ctx context.Context, workspaceID domain.WorkspaceID, userID, createdBy int, tokenHash string, expires time.Time) error {
 	if tokenHash == "" {
 		return fmt.Errorf("%w: token is required", domain.ErrInvalidInput)
 	}
@@ -122,7 +122,7 @@ func (s *Store) ReissueMemberLink(ctx context.Context, workspaceID, userID, crea
 // locked and in the token's workspace, so a token can never change the
 // password of a working account, and the username given must be the one the
 // owner added.
-func (s *Store) activateAddedMember(ctx context.Context, tx *sql.Tx, workspaceID, tokenID int, addedUsername, givenUsername, passwordHash, role string, now time.Time) (*domain.User, error) {
+func (s *Store) activateAddedMember(ctx context.Context, tx *sql.Tx, workspaceID domain.WorkspaceID, tokenID int, addedUsername, givenUsername, passwordHash, role string, now time.Time) (*domain.User, error) {
 	if !strings.EqualFold(addedUsername, givenUsername) {
 		return nil, domain.ErrInvitationInvalid
 	}

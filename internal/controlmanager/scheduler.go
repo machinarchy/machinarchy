@@ -9,6 +9,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/telemetry"
 )
@@ -32,11 +33,11 @@ const (
 type SchedulerDependencies struct {
 	Schedules interface {
 		ListScheduleKeys(ctx context.Context, after resource.ScheduleKey, limit int) ([]resource.ScheduleKey, error)
-		GetSchedule(ctx context.Context, workspaceID int, ref string) (*resource.Schedule, error)
+		GetSchedule(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*resource.Schedule, error)
 	}
 	// Firer decides and writes one firing (service.ManagedResourceService).
 	Firer interface {
-		FireSchedule(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ScheduleFiring, error)
+		FireSchedule(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, now time.Time) (*resource.ScheduleFiring, error)
 	}
 	Registerer prometheus.Registerer
 	Logger     *slog.Logger
@@ -111,7 +112,7 @@ func (s *Scheduler) Reconcile(ctx context.Context, key ResourceKey) (result Reco
 	return result, retErr
 }
 
-func (s *Scheduler) step(ctx context.Context, workspaceID int, id resource.ID) (ReconcileResult, error) {
+func (s *Scheduler) step(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (ReconcileResult, error) {
 	next, err := s.nextFireAt(ctx, workspaceID, id)
 	if err != nil || next == nil {
 		return ReconcileResult{}, err
@@ -139,7 +140,7 @@ func (s *Scheduler) step(ctx context.Context, workspaceID int, id resource.ID) (
 }
 
 // nextFireAt is nil for a schedule that will not fire: disabled or gone.
-func (s *Scheduler) nextFireAt(ctx context.Context, workspaceID int, id resource.ID) (*time.Time, error) {
+func (s *Scheduler) nextFireAt(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID) (*time.Time, error) {
 	schedule, err := s.deps.Schedules.GetSchedule(ctx, workspaceID, string(id))
 	if errors.Is(err, resource.ErrScheduleNotFound) {
 		return nil, nil

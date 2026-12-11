@@ -31,9 +31,9 @@ var (
 
 // Configuration is a named list of immutable numbered revisions (ADR-076).
 type Configuration struct {
-	ID          ID     `json:"id"`
-	WorkspaceID int    `json:"workspaceId"`
-	Name        string `json:"name"`
+	ID          ID                 `json:"id"`
+	WorkspaceID domain.WorkspaceID `json:"workspaceId"`
+	Name        string             `json:"name"`
 	// LatestRevision is the highest published number. Nothing follows it: an
 	// assignment pins a number (ADR-076 rule 3).
 	LatestRevision uint64    `json:"latestRevision"`
@@ -43,9 +43,9 @@ type Configuration struct {
 
 // ConfigurationRevision is one version of a Configuration. It is never edited.
 type ConfigurationRevision struct {
-	ConfigurationID ID     `json:"configurationId"`
-	WorkspaceID     int    `json:"workspaceId"`
-	Number          uint64 `json:"number"`
+	ConfigurationID ID                 `json:"configurationId"`
+	WorkspaceID     domain.WorkspaceID `json:"workspaceId"`
+	Number          uint64             `json:"number"`
 	// Document is the canonical form; SHA256 is its digest in hexadecimal
 	// (ADR-077 §4). It holds secret references, never values.
 	Document  json.RawMessage `json:"document,omitempty" swaggertype:"object"`
@@ -96,9 +96,9 @@ type ConfigAssignmentMove struct {
 
 // ConfigAssignment is a stored assignment.
 type ConfigAssignment struct {
-	ID          ID     `json:"id"`
-	WorkspaceID int    `json:"workspaceId"`
-	Name        string `json:"name"`
+	ID          ID                 `json:"id"`
+	WorkspaceID domain.WorkspaceID `json:"workspaceId"`
+	Name        string             `json:"name"`
 	ConfigAssignmentSpec
 	// ResourceVersion guards concurrent changes; Revision is the pinned
 	// Configuration revision.
@@ -165,23 +165,23 @@ type ConfigurationRepository interface {
 	// latest; revision.Number says which. A stale number is ErrConflict.
 	PublishConfigurationRevision(ctx context.Context, revision *ConfigurationRevision) error
 	// GetConfiguration finds a Configuration by ID or name.
-	GetConfiguration(ctx context.Context, workspaceID int, ref string) (*Configuration, error)
+	GetConfiguration(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*Configuration, error)
 	// ListConfigurations returns Configurations ordered by ID, after the given ID.
-	ListConfigurations(ctx context.Context, workspaceID int, after ID, limit int) ([]Configuration, error)
-	GetConfigurationRevision(ctx context.Context, workspaceID int, configurationID ID, number uint64) (*ConfigurationRevision, error)
+	ListConfigurations(ctx context.Context, workspaceID domain.WorkspaceID, after ID, limit int) ([]Configuration, error)
+	GetConfigurationRevision(ctx context.Context, workspaceID domain.WorkspaceID, configurationID ID, number uint64) (*ConfigurationRevision, error)
 	// FindConfigurationRevision returns the highest-numbered revision of the
 	// Configuration with the document digest, in hexadecimal.
-	FindConfigurationRevision(ctx context.Context, workspaceID int, configurationID ID, digest string) (*ConfigurationRevision, error)
+	FindConfigurationRevision(ctx context.Context, workspaceID domain.WorkspaceID, configurationID ID, digest string) (*ConfigurationRevision, error)
 	// ListConfigurationRevisions returns revisions by number, after the given one.
-	ListConfigurationRevisions(ctx context.Context, workspaceID int, configurationID ID, after uint64, limit int) ([]ConfigurationRevision, error)
+	ListConfigurationRevisions(ctx context.Context, workspaceID domain.WorkspaceID, configurationID ID, after uint64, limit int) ([]ConfigurationRevision, error)
 	// DeleteConfiguration removes a Configuration and its revisions, if its
 	// latest revision is expected and no assignment uses it.
-	DeleteConfiguration(ctx context.Context, workspaceID int, id ID, expected uint64) error
+	DeleteConfiguration(ctx context.Context, workspaceID domain.WorkspaceID, id ID, expected uint64) error
 
 	CreateConfigAssignment(ctx context.Context, assignment *ConfigAssignment) error
 	// GetConfigAssignment finds an assignment by ID or name.
-	GetConfigAssignment(ctx context.Context, workspaceID int, ref string) (*ConfigAssignment, error)
-	ListConfigAssignments(ctx context.Context, workspaceID int, after ID, limit int) ([]ConfigAssignment, error)
+	GetConfigAssignment(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*ConfigAssignment, error)
+	ListConfigAssignments(ctx context.Context, workspaceID domain.WorkspaceID, after ID, limit int) ([]ConfigAssignment, error)
 	// UpdateConfigAssignment replaces the spec, accepted Hosts and last editor
 	// of the assignment at resource version expected.
 	UpdateConfigAssignment(ctx context.Context, assignment *ConfigAssignment, expected uint64) error
@@ -191,7 +191,7 @@ type ConfigurationRepository interface {
 	// ErrConfigRolloutInProgress while a plan, an apply or a rollout of the
 	// assignment is unfinished.
 	MoveConfigAssignment(ctx context.Context, assignment *ConfigAssignment, expected uint64, move ConfigAssignmentMove) error
-	DeleteConfigAssignment(ctx context.Context, workspaceID int, id ID, expected uint64) error
+	DeleteConfigAssignment(ctx context.Context, workspaceID domain.WorkspaceID, id ID, expected uint64) error
 
 	// CreateConfigPlan stores a plan with its Operations and, unless nil, what
 	// the Config Policies said about it, in one transaction. It
@@ -199,12 +199,12 @@ type ConfigurationRepository interface {
 	// resource version, and with ErrConfigPlanInProgress while an Operation of
 	// an earlier plan of the assignment is unfinished.
 	CreateConfigPlan(ctx context.Context, plan *ConfigPlan, operations []*Operation, policies *ConfigPolicyResult) error
-	GetConfigPlan(ctx context.Context, workspaceID int, id ID) (*ConfigPlan, error)
+	GetConfigPlan(ctx context.Context, workspaceID domain.WorkspaceID, id ID) (*ConfigPlan, error)
 	// GetConfigPolicyResult returns what the Config Policies said about a plan,
 	// nil when the plan was not evaluated.
-	GetConfigPolicyResult(ctx context.Context, workspaceID int, planID ID) (*ConfigPolicyResult, error)
+	GetConfigPolicyResult(ctx context.Context, workspaceID domain.WorkspaceID, planID ID) (*ConfigPolicyResult, error)
 	// GetConfigPlanByOperation finds the plan an Operation observes for.
-	GetConfigPlanByOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
+	GetConfigPlanByOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID) (*ConfigPlan, error)
 	// CreateConfigApply stores the config.apply Operations of a plan in one
 	// transaction. It refuses with ErrConflict when the assignment is no longer
 	// at the planned resource version, with ErrConfigApplyInProgress while an
@@ -214,31 +214,31 @@ type ConfigurationRepository interface {
 	CreateConfigApply(ctx context.Context, plan *ConfigPlan, operations []*Operation, decision *ConfigPolicyDecision) error
 	// ListConfigApplyOperations returns the Operations of the latest apply of a
 	// plan, none when it was never applied.
-	ListConfigApplyOperations(ctx context.Context, workspaceID int, planID ID) ([]ID, error)
+	ListConfigApplyOperations(ctx context.Context, workspaceID domain.WorkspaceID, planID ID) ([]ID, error)
 	// ListConfigApplyHistory returns the Operations of every apply of a plan,
 	// newest first, also after the plan's assignment was deleted.
-	ListConfigApplyHistory(ctx context.Context, workspaceID int, planID ID, limit int) ([]ID, error)
+	ListConfigApplyHistory(ctx context.Context, workspaceID domain.WorkspaceID, planID ID, limit int) ([]ID, error)
 	// GetRecordedConfigPlan, GetRecordedConfigPlanByApplyOperation and
 	// GetRecordedRevision read for provenance: they also find applied plans of
 	// deleted assignments, and revisions (without their document) of deleted
 	// Configurations.
-	GetRecordedConfigPlan(ctx context.Context, workspaceID int, id ID) (*ConfigPlan, error)
-	GetRecordedConfigPlanByApplyOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
-	GetRecordedRevision(ctx context.Context, workspaceID int, configurationID ID, number uint64) (*ConfigurationRevision, error)
+	GetRecordedConfigPlan(ctx context.Context, workspaceID domain.WorkspaceID, id ID) (*ConfigPlan, error)
+	GetRecordedConfigPlanByApplyOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID) (*ConfigPlan, error)
+	GetRecordedRevision(ctx context.Context, workspaceID domain.WorkspaceID, configurationID ID, number uint64) (*ConfigurationRevision, error)
 	// GetConfigPlanByGateOperation finds the plan of the running rollout whose
 	// health gate is checking with the Operation.
-	GetConfigPlanByGateOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
+	GetConfigPlanByGateOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID) (*ConfigPlan, error)
 	// GetConfigPlanByApplyOperation finds the plan an Operation applies.
-	GetConfigPlanByApplyOperation(ctx context.Context, workspaceID int, operationID ID) (*ConfigPlan, error)
+	GetConfigPlanByApplyOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID) (*ConfigPlan, error)
 	// ListConfigPlans returns the plans of an assignment, newest first.
-	ListConfigPlans(ctx context.Context, workspaceID int, assignmentID ID, limit int) ([]ConfigPlan, error)
+	ListConfigPlans(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID, limit int) ([]ConfigPlan, error)
 	// GetLatestConfigHostApply returns the ID of the newest apply Operation of
 	// an assignment that targets the Host, or ErrConfigApplyNotFound.
-	GetLatestConfigHostApply(ctx context.Context, workspaceID int, assignmentID, hostID ID) (ID, error)
+	GetLatestConfigHostApply(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID ID) (ID, error)
 }
 
 // NewConfiguration builds a Configuration and its first revision.
-func NewConfiguration(workspaceID int, name string, parsed *ParsedConfiguration, actor int, now time.Time) (*Configuration, *ConfigurationRevision, error) {
+func NewConfiguration(workspaceID domain.WorkspaceID, name string, parsed *ParsedConfiguration, actor int, now time.Time) (*Configuration, *ConfigurationRevision, error) {
 	if err := ValidateConfigurationName(name); err != nil {
 		return nil, nil, err
 	}
@@ -251,13 +251,13 @@ func NewConfiguration(workspaceID int, name string, parsed *ParsedConfiguration,
 }
 
 // NewConfigurationRevision builds one revision from a parsed document.
-func NewConfigurationRevision(workspaceID int, configurationID ID, number uint64, parsed *ParsedConfiguration, actor int, now time.Time) *ConfigurationRevision {
+func NewConfigurationRevision(workspaceID domain.WorkspaceID, configurationID ID, number uint64, parsed *ParsedConfiguration, actor int, now time.Time) *ConfigurationRevision {
 	return &ConfigurationRevision{ConfigurationID: configurationID, WorkspaceID: workspaceID, Number: number,
 		Document: parsed.Canonical, SHA256: parsed.SHA256, CreatedAt: now.UTC(), CreatedBy: actor}
 }
 
 // NewConfigAssignment builds an assignment from a spec it validates.
-func NewConfigAssignment(workspaceID int, name string, spec ConfigAssignmentSpec, actor int, now time.Time) (*ConfigAssignment, error) {
+func NewConfigAssignment(workspaceID domain.WorkspaceID, name string, spec ConfigAssignmentSpec, actor int, now time.Time) (*ConfigAssignment, error) {
 	if err := ValidateConfigurationName(name); err != nil {
 		return nil, err
 	}

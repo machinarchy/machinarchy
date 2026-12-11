@@ -452,7 +452,13 @@ func deliveryContract(t *testing.T, install func(t *testing.T) *installation) {
 			t.Fatal(err)
 		}
 		past := time.Now().Add(-time.Second)
-		if err := r.stores.Agents.RenewAgentLease(context.Background(), expired, "lease-old", past, past, false); err != nil {
+		if err := r.stores.Agents.RenewAgentLease(context.Background(), resource.RenewAgentLeaseCommand{
+			AgentID:    expired,
+			LeaseID:    "lease-old",
+			ExpiresAt:  past,
+			Now:        past,
+			ClientCert: false,
+		}); err != nil {
 			t.Fatal(err)
 		}
 		for agentID, id := range map[string]string{revoked: forRevoked, expired: forExpired} {

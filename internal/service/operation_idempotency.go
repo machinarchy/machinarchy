@@ -57,7 +57,7 @@ type idempotency struct {
 // caller already used returns that Operation without resolving targets,
 // checking policy or creating anything; submit's Operation carries the key
 // otherwise. A failed submit does not use the key up.
-func (s *ManagedResourceService) SubmitIdempotent(ctx context.Context, principal domain.Principal, key string, request SubmitRequest,
+func (s *OperationService) SubmitIdempotent(ctx context.Context, principal domain.Principal, key string, request SubmitRequest,
 	submit func(context.Context) (*resource.Operation, error)) (*resource.Operation, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
@@ -97,7 +97,7 @@ func (s *ManagedResourceService) SubmitIdempotent(ctx context.Context, principal
 }
 
 // createOperation stores a submitted Operation with the request's key, if any.
-func (s *ManagedResourceService) createOperation(ctx context.Context, operation *resource.Operation) error {
+func (s *OperationService) createOperation(ctx context.Context, operation *resource.Operation) error {
 	if value, ok := ctx.Value(idempotencyContextKey{}).(idempotency); ok {
 		operation.IdempotencyKey, operation.RequestFingerprint = value.key, value.fingerprint
 	}

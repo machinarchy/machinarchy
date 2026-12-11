@@ -4,25 +4,27 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 var ErrLeaseUnsupported = errors.New("database does not support distributed resource leases")
 var ErrLeaseRequired = errors.New("a valid resource lease fence is required")
 
 type HostKeyCursor struct {
-	AfterWorkspaceID int
+	AfterWorkspaceID domain.WorkspaceID
 	AfterID          string
 	Limit            int
 }
 
 type HostKey struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	ID          ID
 }
 
 type Lease struct {
 	Kind        string
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	ID          string
 	Owner       string
 	Token       uint64
@@ -41,7 +43,7 @@ type LeaseStore interface {
 
 type LeaseFence struct {
 	Kind        string
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	ID          string
 	Token       uint64
 }

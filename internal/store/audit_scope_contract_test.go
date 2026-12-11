@@ -65,7 +65,14 @@ func testAuditScope(t *testing.T, f *fixture) {
 	}
 	// A reconcile's status update: not audited.
 	ready := []resource.Condition{{Type: "Ready", Status: resource.ConditionTrue, Reason: "SSHVerified", ObservedGeneration: 1, LastTransitionTime: now}}
-	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, ws, host.Metadata.ID, 1, resource.HostActive, ready, nil, now); err != nil {
+	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, resource.ObserveHostCommand{
+		WorkspaceID:        ws,
+		ID:                 host.Metadata.ID,
+		ExpectedGeneration: 1,
+		Phase:              resource.HostActive,
+		Conditions:         ready,
+		Now:                now,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := actions(string(host.Metadata.ID)); !slices.Equal(got, []string{domain.AuditResourceHostCreated}) {
@@ -73,7 +80,14 @@ func testAuditScope(t *testing.T, f *fixture) {
 	}
 	// A host starting to present another key: audited.
 	changed := []resource.Condition{{Type: "Ready", Status: resource.ConditionFalse, Reason: "HostKeyChanged", ObservedGeneration: 1, LastTransitionTime: now}}
-	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, ws, host.Metadata.ID, 1, resource.HostActive, changed, nil, now); err != nil {
+	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, resource.ObserveHostCommand{
+		WorkspaceID:        ws,
+		ID:                 host.Metadata.ID,
+		ExpectedGeneration: 1,
+		Phase:              resource.HostActive,
+		Conditions:         changed,
+		Now:                now,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := actions(string(host.Metadata.ID)); !slices.Contains(got, domain.AuditResourceHostKeyChanged) {
@@ -102,11 +116,22 @@ func testAuditScope(t *testing.T, f *fixture) {
 	if err := f.stores.Operations.UpdateOperation(ctx, op, expected); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Operations.UpdateOperationTarget(ctx, ws, op.ID, targetHost.Metadata.ID, resource.TargetRunning, nil); err != nil {
+	if err := f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: ws,
+		OperationID: op.ID,
+		HostID:      targetHost.Metadata.ID,
+		State:       resource.TargetRunning,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	code := 0
-	if err := f.stores.Operations.UpdateOperationTarget(ctx, ws, op.ID, targetHost.Metadata.ID, resource.TargetSucceeded, &resource.TargetResult{ExitCode: &code}); err != nil {
+	if err := f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: ws,
+		OperationID: op.ID,
+		HostID:      targetHost.Metadata.ID,
+		State:       resource.TargetSucceeded,
+		Result:      &resource.TargetResult{ExitCode: &code},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got := actions(string(op.ID)); !slices.Equal(got, []string{domain.AuditOperationCreated}) {

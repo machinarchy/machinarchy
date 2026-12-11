@@ -22,6 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"golang.org/x/crypto/ssh"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
@@ -124,7 +125,7 @@ func (records) SaveHostExecutor(_ context.Context, r resource.HostExecutor) (boo
 	return false, r.Validate()
 }
 
-func (records) GetHostExecutor(context.Context, int, resource.ID) (*resource.HostExecutor, error) {
+func (records) GetHostExecutor(context.Context, domain.WorkspaceID, resource.ID) (*resource.HostExecutor, error) {
 	return nil, resource.ErrHostNotFound
 }
 

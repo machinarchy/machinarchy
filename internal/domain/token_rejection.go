@@ -25,7 +25,7 @@ const (
 // RejectedToken is a refused credential that can be attributed to a
 // workspace. It never carries the token or its hash.
 type RejectedToken struct {
-	WorkspaceID int
+	WorkspaceID WorkspaceID
 	UserID      int
 	// APITokenID is set for an API token, Session (a prefix of the session
 	// ID) for a session token.

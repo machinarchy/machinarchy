@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -31,7 +32,7 @@ type WorkflowControllerDependencies struct {
 	}
 	// Stepper decides and writes one step (service.ManagedResourceService).
 	Stepper interface {
-		StepWorkflowRun(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.WorkflowRun, bool, error)
+		StepWorkflowRun(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, now time.Time) (*resource.WorkflowRun, bool, error)
 	}
 	Logger *slog.Logger
 }

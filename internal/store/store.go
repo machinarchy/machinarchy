@@ -24,7 +24,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/resources"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
-	"github.com/machinarchy/machinarchy/pkg/crypto"
 )
 
 // Database engine identifiers.
@@ -54,9 +53,6 @@ type Config struct {
 	// Keys is the root of trust for Operation data (AUDIT S-07). Nil builds
 	// the built-in local provider from EncryptionSecret, as bootstrap does.
 	Keys secrets.KeyProvider
-	// PreviousSecrets are earlier encryption secrets, to read Operation data
-	// written before Phase 16 under a secret that has since been rotated.
-	PreviousSecrets []string
 	// Logger is the process logger; each repository adds its own component
 	// attribute to it. Nil takes slog.Default().
 	Logger *slog.Logger
@@ -196,17 +192,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 		keys = local
 	}
 	stores.Keys = keys
-	// Operation data written before Phase 16 used one key derived from the
-	// secret, without a key ID; keep every such key to read and rewrap it.
-	var legacy [][]byte
-	for _, secret := range append([]string{cfg.EncryptionSecret}, cfg.PreviousSecrets...) {
-		key, err := crypto.DeriveKey(secret, "machinarchy-operation-spec-v1")
-		if err != nil {
-			return fail(fmt.Errorf("derive legacy Operation data key: %w", err))
-		}
-		legacy = append(legacy, key)
-	}
-	cipher, err := resources.NewDataCipher(keys, legacy)
+	cipher, err := resources.NewDataCipher(keys)
 	if err != nil {
 		return fail(err)
 	}
@@ -214,6 +200,7 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	if err != nil {
 		return fail(fmt.Errorf("initialize managed resource repositories: %w", err))
 	}
+	warnUnsealedData(migrationCtx, resourceStore, cfg.logger("store-resources"))
 	stores.Users, stores.Access, stores.Environments, stores.Audit = accountStore, accountStore, accountStore, accountStore
 	stores.Invitations, stores.AuthzDenials, stores.AuditAnchors = accountStore, accountStore, accountStore
 	stores.Sessions, stores.LoginThrottle = accountStore, accountStore
@@ -230,6 +217,18 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	stores.Management = managementStore
 
 	return stores, nil
+}
+
+// warnUnsealedData reports stored Operation data that can no longer be read.
+// It does not stop startup: only the rows concerned are affected.
+func warnUnsealedData(ctx context.Context, resourceStore *resources.Store, logger *slog.Logger) {
+	count, err := resourceStore.CountUnsealedOperationData(ctx)
+	switch {
+	case err != nil:
+		logger.Warn("could not check for unsealed Operation data", "error", err)
+	case count > 0:
+		logger.Warn("stored Operation data is not sealed and cannot be read; see the key management guide", "values", count)
+	}
 }
 
 // Close releases the resources held by all configured storage backends.

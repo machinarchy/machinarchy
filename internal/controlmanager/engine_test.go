@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
 )
@@ -411,7 +412,7 @@ func (a awareController) Requested(key ResourceKey) { a.requested <- key }
 
 type fakeProfileHosts struct{ hosts []resource.HostKey }
 
-func (f fakeProfileHosts) ListHostsByAccessProfile(context.Context, int, resource.ID) ([]resource.HostKey, error) {
+func (f fakeProfileHosts) ListHostsByAccessProfile(context.Context, domain.WorkspaceID, resource.ID) ([]resource.HostKey, error) {
 	return append([]resource.HostKey(nil), f.hosts...), nil
 }
 

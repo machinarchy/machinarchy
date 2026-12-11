@@ -69,15 +69,15 @@ func TestConfigRolloutSecondApproval(t *testing.T) {
 		// Nor does the store release without the approval.
 		forced := *rollout
 		forced.State = resource.RolloutRunning
-		if err := f.service.rollouts.CommitConfigRollout(ctx, &forced, 0, nil); err != nil {
+		if err := f.service.ConfigRolloutService.rollouts.CommitConfigRollout(ctx, &forced, 0, nil); err != nil {
 			t.Fatal(err)
 		}
 		forced.ReleasedBatch = 2
-		if err := f.service.rollouts.CommitConfigRollout(ctx, &forced, 1, nil); !errors.Is(err, resource.ErrConflict) {
+		if err := f.service.ConfigRolloutService.rollouts.CommitConfigRollout(ctx, &forced, 1, nil); !errors.Is(err, resource.ErrConflict) {
 			t.Fatalf("forced release = %v", err)
 		}
 		forced.State, forced.ReleasedBatch = resource.RolloutPendingApproval, 1
-		if err := f.service.rollouts.CommitConfigRollout(ctx, &forced, 0, nil); err != nil {
+		if err := f.service.ConfigRolloutService.rollouts.CommitConfigRollout(ctx, &forced, 0, nil); err != nil {
 			t.Fatal(err)
 		}
 

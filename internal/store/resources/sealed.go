@@ -9,6 +9,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/pkg/crypto"
 )
@@ -24,9 +25,9 @@ import (
 //
 //	{"v":2,"k":"local:bootstrap-v1","w":"<wrapped data key>","c":"<value>"}
 //
-// Values written before Phase 16 are base64 AES-GCM under one key derived
-// from the encryption secret, with no key ID or AAD. They stay readable with
-// the legacy keys and are resealed by the rewrap.
+// Any other form is refused. Builds from before the first release stored
+// ciphertext with no key ID or AAD, which could be moved between rows; no
+// released build wrote it.
 
 const sealedPrefix = `{"v":2,"k":`
 
@@ -37,25 +38,22 @@ type sealedValue struct {
 	Value   []byte `json:"c"`
 }
 
+// ErrUnsealedData marks a stored value that is not in the sealed form. It is
+// never decrypted: nothing binds it to its row.
+var ErrUnsealedData = errors.New("operation data is not sealed for its row and is not accepted")
+
 // DataCipher seals Operation data.
 type DataCipher struct {
 	keys   secrets.KeyProvider
-	legacy [][]byte
 	random io.Reader
 }
 
-// NewDataCipher uses keys for new values and legacy keys to read values
-// written before Phase 16.
-func NewDataCipher(keys secrets.KeyProvider, legacy [][]byte) (*DataCipher, error) {
+// NewDataCipher seals and opens values with keys.
+func NewDataCipher(keys secrets.KeyProvider) (*DataCipher, error) {
 	if keys == nil {
 		return nil, errors.New("operation data cipher requires a key provider")
 	}
-	for _, key := range legacy {
-		if len(key) != 32 {
-			return nil, errors.New("legacy operation data keys must be 32 bytes")
-		}
-	}
-	return &DataCipher{keys: keys, legacy: legacy, random: rand.Reader}, nil
+	return &DataCipher{keys: keys, random: rand.Reader}, nil
 }
 
 // Column names bound into the AAD.
@@ -72,7 +70,7 @@ const (
 )
 
 // dataAAD binds a value to where it is stored.
-func dataAAD(column string, workspaceID int, operationID, hostID string) string {
+func dataAAD(column string, workspaceID domain.WorkspaceID, operationID, hostID string) string {
 	return fmt.Sprintf("machinarchy/operation-data/v2/%s/%d/%s/%s", column, workspaceID, operationID, hostID)
 }
 
@@ -102,10 +100,10 @@ func (c *DataCipher) Seal(ctx context.Context, plain []byte, aad string) (string
 	return string(encoded), nil
 }
 
-// Open decrypts a value sealed for the given place, or a legacy value.
+// Open decrypts a value sealed for the given place.
 func (c *DataCipher) Open(ctx context.Context, text, aad string) ([]byte, error) {
 	if !strings.HasPrefix(text, sealedPrefix) {
-		return c.openLegacy(text)
+		return nil, ErrUnsealedData
 	}
 	var sealed sealedValue
 	if err := json.Unmarshal([]byte(text), &sealed); err != nil || sealed.Version != 2 || sealed.KeyID == "" {
@@ -123,31 +121,15 @@ func (c *DataCipher) Open(ctx context.Context, text, aad string) ([]byte, error)
 	return plain, nil
 }
 
-func (c *DataCipher) openLegacy(text string) ([]byte, error) {
-	for _, key := range c.legacy {
-		if plain, err := crypto.Decrypt(text, key); err == nil {
-			return []byte(plain), nil
-		}
-	}
-	return nil, errors.New("legacy operation data does not open with any configured secret")
-}
-
 // Rewrap returns text with its data key wrapped under the current key, the
-// value unchanged; a legacy value is resealed. It reports false when text is
-// already under the current key.
+// value unchanged. It reports false when text is already under the current key.
 func (c *DataCipher) Rewrap(ctx context.Context, text, aad string) (string, bool, error) {
 	current, err := c.keys.CurrentKeyID(ctx)
 	if err != nil {
 		return "", false, err
 	}
 	if !strings.HasPrefix(text, sealedPrefix) {
-		plain, err := c.openLegacy(text)
-		if err != nil {
-			return "", false, err
-		}
-		sealed, err := c.Seal(ctx, plain, aad)
-		wipe(plain)
-		return sealed, err == nil, err
+		return "", false, ErrUnsealedData
 	}
 	var sealed sealedValue
 	if err := json.Unmarshal([]byte(text), &sealed); err != nil || sealed.Version != 2 {
@@ -170,8 +152,8 @@ func (c *DataCipher) Rewrap(ctx context.Context, text, aad string) (string, bool
 }
 
 // keyPrefixes are the stored prefixes of values under keyID, in every
-// spelling of it (bare local IDs written before Phase 16 are never used for
-// Operation data, but the canonical and bare forms are both matched).
+// spelling of it (bare local IDs are never used for Operation data, but the
+// canonical and bare forms are both matched).
 func keyPrefixes(keyID string) ([]string, error) {
 	ids := []string{keyID}
 	if bare, ok := strings.CutPrefix(keyID, secrets.LocalKeyIDPrefix); ok {

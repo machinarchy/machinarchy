@@ -55,13 +55,23 @@ func testOperationOutputExpiry(t *testing.T, f *fixture) {
 			t.Fatal(err)
 		}
 		if finishedAt == nil {
-			if err = f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, host.Metadata.ID, resource.TargetRunning, nil); err != nil {
+			if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+				WorkspaceID: workspaceID,
+				OperationID: op.ID,
+				HostID:      host.Metadata.ID,
+				State:       resource.TargetRunning,
+			}); err != nil {
 				t.Fatal(err)
 			}
 			return op.ID
 		}
-		if err = f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, host.Metadata.ID, resource.TargetFailed,
-			&resource.TargetResult{ExitCode: &exit, Stdout: "TOKEN=secret-value", ErrorClass: "remote_execution_failed"}); err != nil {
+		if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+			WorkspaceID: workspaceID,
+			OperationID: op.ID,
+			HostID:      host.Metadata.ID,
+			State:       resource.TargetFailed,
+			Result:      &resource.TargetResult{ExitCode: &exit, Stdout: "TOKEN=secret-value", ErrorClass: "remote_execution_failed"},
+		}); err != nil {
 			t.Fatal(err)
 		}
 		loaded, err := f.stores.Operations.GetOperation(ctx, workspaceID, op.ID)

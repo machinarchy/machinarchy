@@ -12,6 +12,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -25,7 +26,7 @@ type Transport interface {
 
 // Bindings finds the agent bound to a managed host.
 type Bindings interface {
-	HostAgent(ctx context.Context, workspaceID int, hostID string) (*resource.Agent, error)
+	HostAgent(ctx context.Context, workspaceID domain.WorkspaceID, hostID string) (*resource.Agent, error)
 }
 
 const (
@@ -228,7 +229,13 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 		return err
 	}
 	key := resource.OperationKey{WorkspaceID: c.WorkspaceID, ID: c.OperationID}
-	stale, err := a.capabilities.StoreAgentResult(ctx, c, state, stored, facts, packages)
+	stale, err := a.capabilities.StoreAgentResult(ctx, resource.StoreAgentResultCommand{
+		Command:  c,
+		State:    state,
+		Result:   stored,
+		Facts:    facts,
+		Packages: packages,
+	})
 	if err != nil && !errors.Is(err, resource.ErrOperationFinished) {
 		return err // not stored: no ack, the agent republishes
 	}

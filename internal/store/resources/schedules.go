@@ -67,7 +67,7 @@ func (s *Store) CreateSchedule(ctx context.Context, schedule *resource.Schedule)
 	return tx.Commit()
 }
 
-func (s *Store) GetSchedule(ctx context.Context, workspaceID int, ref string) (*resource.Schedule, error) {
+func (s *Store) GetSchedule(ctx context.Context, workspaceID domain.WorkspaceID, ref string) (*resource.Schedule, error) {
 	where, value := `workspace_id=? AND name=?`, ref
 	if id, err := resource.ParseResourceID(ref); err == nil {
 		where, value = `workspace_id=? AND id=?`, string(id)
@@ -82,7 +82,7 @@ func (s *Store) GetSchedule(ctx context.Context, workspaceID int, ref string) (*
 	return &schedules[0], nil
 }
 
-func (s *Store) ListSchedules(ctx context.Context, workspaceID int, after resource.ID, limit int) ([]resource.Schedule, error) {
+func (s *Store) ListSchedules(ctx context.Context, workspaceID domain.WorkspaceID, after resource.ID, limit int) ([]resource.Schedule, error) {
 	return s.querySchedules(ctx, `workspace_id=? AND id>? ORDER BY id LIMIT ?`, workspaceID, string(after), resource.PageLimit(limit))
 }
 
@@ -180,7 +180,7 @@ func (s *Store) UpdateSchedule(ctx context.Context, schedule *resource.Schedule,
 	return tx.Commit()
 }
 
-func (s *Store) DeleteSchedule(ctx context.Context, workspaceID int, id resource.ID, expected uint64) error {
+func (s *Store) DeleteSchedule(ctx context.Context, workspaceID domain.WorkspaceID, id resource.ID, expected uint64) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin schedule deletion: %w", err)

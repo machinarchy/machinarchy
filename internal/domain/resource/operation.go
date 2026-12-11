@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 type OperationState string
@@ -157,15 +159,15 @@ type OperationStatus struct {
 }
 
 type Operation struct {
-	ID          ID              `json:"id"`
-	WorkspaceID int             `json:"workspaceId"`
-	CreatedBy   ActorRef        `json:"createdBy"`
-	Revision    uint64          `json:"revision"`
-	CreatedAt   time.Time       `json:"createdAt"`
-	StartedAt   *time.Time      `json:"startedAt,omitempty"`
-	FinishedAt  *time.Time      `json:"finishedAt,omitempty"`
-	Spec        OperationSpec   `json:"spec"`
-	Status      OperationStatus `json:"status"`
+	ID          ID                 `json:"id"`
+	WorkspaceID domain.WorkspaceID `json:"workspaceId"`
+	CreatedBy   ActorRef           `json:"createdBy"`
+	Revision    uint64             `json:"revision"`
+	CreatedAt   time.Time          `json:"createdAt"`
+	StartedAt   *time.Time         `json:"startedAt,omitempty"`
+	FinishedAt  *time.Time         `json:"finishedAt,omitempty"`
+	Spec        OperationSpec      `json:"spec"`
+	Status      OperationStatus    `json:"status"`
 	// IdempotencyKey is the submitter's Idempotency-Key (ADR-072), empty
 	// when none was sent.
 	IdempotencyKey string `json:"idempotencyKey,omitempty"`
@@ -184,7 +186,7 @@ type Operation struct {
 }
 
 // NewOperation creates a queued Operation of spec.Task on spec.Targets.
-func NewOperation(workspaceID int, actor ActorRef, spec OperationSpec, now time.Time) (*Operation, error) {
+func NewOperation(workspaceID domain.WorkspaceID, actor ActorRef, spec OperationSpec, now time.Time) (*Operation, error) {
 	id, err := NewResourceID()
 	if err != nil {
 		return nil, err

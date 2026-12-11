@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -139,7 +140,7 @@ func testHostFactsHistory(t *testing.T, f *fixture) {
 			t.Fatal(err)
 		}
 	}
-	kernels := func(workspace int, id resource.ID) []string {
+	kernels := func(workspace domain.WorkspaceID, id resource.ID) []string {
 		t.Helper()
 		history, err := repository.ListHostFactsHistory(ctx, workspace, id)
 		if err != nil {

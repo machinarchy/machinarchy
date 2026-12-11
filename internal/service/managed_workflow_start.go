@@ -37,7 +37,7 @@ type startingStep struct {
 // Operations are returned. moved is true if the run changed.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) startWorkflowSteps(ctx context.Context, run *resource.WorkflowRun, principal domain.Principal,
+func (s *WorkflowStepService) startWorkflowSteps(ctx context.Context, run *resource.WorkflowRun, principal domain.Principal,
 	steps []resource.WorkflowStep, now time.Time) (operations []*resource.Operation,
 	decisions []*resource.ConfigPolicyDecision, stopped *workflowHalt, moved bool, err error) {
 	ctx = domain.WithConfirmedEnvironments(ctx, run.ConfirmedEnvironments)
@@ -68,7 +68,7 @@ func (s *ManagedResourceService) startWorkflowSteps(ctx context.Context, run *re
 		if len(ids) == 0 {
 			continue
 		}
-		decision, err := s.enforceConfigPolicies(domain.WithAuditActor(ctx, domain.AuditActor{Source: workflowRunSource}),
+		decision, err := s.gate.enforceConfigPolicies(domain.WithAuditActor(ctx, domain.AuditActor{Source: workflowRunSource}),
 			resource.ConfigPolicyPathWorkflowStep, principal, next.opened.plan, next.opened.assignment, next.opened.parsed, ids)
 		if errors.Is(err, resource.ErrConfigPolicyBlocked) {
 			return nil, nil, haltPaused("step %s: %v", next.step.ID, err), false, nil
@@ -140,7 +140,7 @@ func (s *ManagedResourceService) startWorkflowSteps(ctx context.Context, run *re
 // checkWorkflowStep applies the step's condition to the Hosts of the batch that
 // still take steps, and checks those it holds for. It adds to refused the Hosts
 // that must be sent nothing, and changes nothing else.
-func (s *ManagedResourceService) checkWorkflowStep(ctx context.Context, run *resource.WorkflowRun, step resource.WorkflowStep,
+func (s *WorkflowStepService) checkWorkflowStep(ctx context.Context, run *resource.WorkflowRun, step resource.WorkflowStep,
 	refused map[resource.ID]string) (startingStep, *workflowHalt, error) {
 	next := startingStep{step: step, planned: run.Plan(step.ID)}
 	matched, err := s.workflowCondition(ctx, run.WorkspaceID, step)
@@ -170,7 +170,7 @@ func (s *ManagedResourceService) checkWorkflowStep(ctx context.Context, run *res
 			return next, nil, err
 		}
 		// The setting and allow list may have changed since the run was created.
-		if next.task.CheckPolicy(s.policy()) != nil {
+		if next.task.CheckPolicy(s.rules.policy()) != nil {
 			for _, id := range ids {
 				refused[id] = workflowExecutionRefused
 			}
@@ -194,7 +194,7 @@ func (s *ManagedResourceService) checkWorkflowStep(ctx context.Context, run *res
 				continue
 			}
 		}
-		current, class, reason, err := s.rolloutTarget(ctx, run.WorkspaceID, run.Hosts[i].Target)
+		current, class, reason, err := s.builder.rolloutTarget(ctx, run.WorkspaceID, run.Hosts[i].Target)
 		switch {
 		case err != nil:
 			return next, nil, err
@@ -211,12 +211,12 @@ func (s *ManagedResourceService) checkWorkflowStep(ctx context.Context, run *res
 
 // workflowCondition returns the Hosts the step's condition holds for now, as
 // stored; nil for a step without one.
-func (s *ManagedResourceService) workflowCondition(ctx context.Context, workspaceID int,
+func (s *WorkflowStepService) workflowCondition(ctx context.Context, workspaceID domain.WorkspaceID,
 	step resource.WorkflowStep) (map[resource.ID]bool, error) {
 	if step.When == nil {
 		return nil, nil
 	}
-	set, err := s.resolveTargets(ctx, workspaceID, step.When.HostMatches)
+	set, err := s.targets.resolveTargets(ctx, workspaceID, step.When.HostMatches)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +229,7 @@ func (s *ManagedResourceService) workflowCondition(ctx context.Context, workspac
 
 // workflowStepOperations builds the Operations that send one step to targets.
 // waves is how many timeouts the step may take.
-func (s *ManagedResourceService) workflowStepOperations(ctx context.Context, run *resource.WorkflowRun, principal domain.Principal,
+func (s *WorkflowStepService) workflowStepOperations(ctx context.Context, run *resource.WorkflowRun, principal domain.Principal,
 	next startingStep, targets []resource.OperationTargetSpec, now time.Time) ([]*resource.Operation, int, error) {
 	switch {
 	case next.isTask:

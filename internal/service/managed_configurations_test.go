@@ -268,7 +268,7 @@ func TestConfigPlanSecretsOnAgentHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	bound := &boundAgent{agent: &resource.Agent{ID: "agent-1", BindingEpoch: 1}}
-	s.agentBindings = bound
+	setDependency(t, s, "agentBindings", bound)
 	if _, err := s.CreateHost(ctx, f.owner, "web", nil, resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: profile.ID}); err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestConfigPlanSecretsOnAgentHosts(t *testing.T) {
 
 type boundAgent struct{ agent *resource.Agent }
 
-func (b *boundAgent) HostAgent(context.Context, int, string) (*resource.Agent, error) {
+func (b *boundAgent) HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error) {
 	if b.agent == nil {
 		return nil, resource.ErrHostNotBound
 	}
@@ -339,7 +339,7 @@ func TestHostBinding(t *testing.T) {
 		t.Fatalf("agent host without bindings = %v", err)
 	}
 	agents := &boundAgent{}
-	f.service.agentBindings = agents
+	setDependency(t, f.service, "agentBindings", agents)
 	seen := map[string]string{}
 	record := func(change string) {
 		binding, err := f.service.hostBinding(ctx, &host)

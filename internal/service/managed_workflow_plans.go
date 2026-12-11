@@ -24,7 +24,7 @@ import (
 // plan for each assignment the steps name, covering every Host.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) workflowRunPlans(ctx context.Context, principal domain.Principal, document resource.WorkflowDocument,
+func (s *WorkflowStepService) workflowRunPlans(ctx context.Context, principal domain.Principal, document resource.WorkflowDocument,
 	settings resource.WorkflowRunSettings, targets []resource.OperationTargetSpec) ([]resource.WorkflowRunPlan, error) {
 	invalid := func(format string, args ...any) error {
 		return fmt.Errorf("%w: %s", domain.ErrInvalidInput, fmt.Sprintf(format, args...))
@@ -32,7 +32,7 @@ func (s *ManagedResourceService) workflowRunPlans(ctx context.Context, principal
 	given := map[resource.ID]*reviewed{}
 	hashes := map[resource.ID]string{}
 	for _, reference := range settings.Plans {
-		plan, err := s.reviewedPlan(ctx, principal, reference.PlanID, reference.Hash)
+		plan, err := s.applyService.reviewedPlan(ctx, principal, reference.PlanID, reference.Hash)
 		if err != nil {
 			return nil, err
 		}
@@ -136,7 +136,7 @@ type openedPlan struct {
 }
 
 // openWorkflowPlan reads what a plan needs before anything is sent to hosts.
-func (s *ManagedResourceService) openWorkflowPlan(ctx context.Context, run *resource.WorkflowRun, planned resource.WorkflowRunPlan,
+func (s *WorkflowStepService) openWorkflowPlan(ctx context.Context, run *resource.WorkflowRun, planned resource.WorkflowRunPlan,
 	hosts []resource.ID) (*openedPlan, *workflowHalt, error) {
 	assignment, err := s.configurations.GetConfigAssignment(ctx, run.WorkspaceID, string(planned.AssignmentID))
 	if errors.Is(err, resource.ErrConfigAssignmentNotFound) {
@@ -155,7 +155,7 @@ func (s *ManagedResourceService) openWorkflowPlan(ctx context.Context, run *reso
 	if err != nil {
 		return nil, nil, err
 	}
-	parsed, err := s.parsedRevision(ctx, run.WorkspaceID, assignment)
+	parsed, err := s.reader.parsedRevision(ctx, run.WorkspaceID, assignment)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -166,7 +166,7 @@ func (s *ManagedResourceService) openWorkflowPlan(ctx context.Context, run *reso
 		return nil, haltPaused("the batch has %d hosts, more than the maxBatchSize %d of assignment %s",
 			len(hosts), assignment.MaxBatchSize, assignment.Name), nil
 	}
-	set, err := s.resolveTargets(ctx, run.WorkspaceID, assignment.Targets)
+	set, err := s.targets.resolveTargets(ctx, run.WorkspaceID, assignment.Targets)
 	if errors.Is(err, resource.ErrHostGroupNotFound) {
 		return nil, haltPaused("a group of the target rule of assignment %s is gone", assignment.Name), nil
 	}
@@ -176,7 +176,7 @@ func (s *ManagedResourceService) openWorkflowPlan(ctx context.Context, run *reso
 	if len(set.Matched) > assignment.MaxTargets {
 		return nil, haltPaused("assignment %s matches %d hosts, more than maxTargets %d", assignment.Name, len(set.Matched), assignment.MaxTargets), nil
 	}
-	conflicts, err := s.planConflicts(ctx, assignment, parsed, hosts)
+	conflicts, err := s.planService.planConflicts(ctx, assignment, parsed, hosts)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -200,7 +200,7 @@ func (o *openedPlan) refusal(planned resource.WorkflowRunPlan, host resource.ID)
 
 // applyOperations builds the config.apply Operations of an apply step, which
 // send only the planned changes.
-func (s *ManagedResourceService) applyOperations(ctx context.Context, principal domain.Principal, opened *openedPlan,
+func (s *WorkflowStepService) applyOperations(ctx context.Context, principal domain.Principal, opened *openedPlan,
 	planned resource.WorkflowRunPlan, targets []resource.OperationTargetSpec) ([]*resource.Operation, error) {
 	if len(targets) == 0 {
 		return nil, nil
@@ -212,18 +212,18 @@ func (s *ManagedResourceService) applyOperations(ctx context.Context, principal 
 		}
 	}
 	// The run's approval, or the policy asking for none, covers the apply.
-	return s.newApplyOperations(ctx, principal, opened.plan, opened.parsed, targets, changes, true)
+	return s.applyService.newApplyOperations(ctx, principal, opened.plan, opened.parsed, targets, changes, true)
 }
 
 // checkOperations builds the config.observe Operations of a health_check step,
 // which ask for every item of the planned revision.
-func (s *ManagedResourceService) checkOperations(ctx context.Context, principal domain.Principal, opened *openedPlan,
+func (s *WorkflowStepService) checkOperations(ctx context.Context, principal domain.Principal, opened *openedPlan,
 	targets []resource.OperationTargetSpec, now time.Time) ([]*resource.Operation, error) {
 	if len(targets) == 0 {
 		return nil, nil
 	}
 	items, _ := observeItems(opened.parsed, nil)
-	key, err := s.planKey(ctx, opened.plan)
+	key, err := s.applyService.planKey(ctx, opened.plan)
 	if err != nil {
 		return nil, err
 	}

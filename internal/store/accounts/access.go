@@ -16,7 +16,7 @@ import (
 // ---- workspace roles and API tokens ----------------------------------------
 
 // GetWorkspaceRole returns a member's role.
-func (s *Store) GetWorkspaceRole(ctx context.Context, userID, workspaceID int) (domain.Role, error) {
+func (s *Store) GetWorkspaceRole(ctx context.Context, userID int, workspaceID domain.WorkspaceID) (domain.Role, error) {
 	var role string
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT role FROM workspace_memberships WHERE user_id = ? AND workspace_id = ?`),
 		userID, workspaceID).Scan(&role)
@@ -60,7 +60,7 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 }
 
 // ListAPITokens lists a user's tokens in a workspace, newest first.
-func (s *Store) ListAPITokens(ctx context.Context, userID, workspaceID int) ([]domain.APIToken, error) {
+func (s *Store) ListAPITokens(ctx context.Context, userID int, workspaceID domain.WorkspaceID) ([]domain.APIToken, error) {
 	if userID <= 0 || workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: user and workspace IDs must be positive", domain.ErrInvalidInput)
 	}
@@ -138,7 +138,7 @@ func (s *Store) CreateAPIToken(ctx context.Context, token *domain.APIToken) erro
 }
 
 // RevokeAPIToken revokes a live token owned by userID.
-func (s *Store) RevokeAPIToken(ctx context.Context, id, userID, workspaceID int) error {
+func (s *Store) RevokeAPIToken(ctx context.Context, id, userID int, workspaceID domain.WorkspaceID) error {
 	if id <= 0 || userID <= 0 || workspaceID <= 0 {
 		return fmt.Errorf("%w: token, user, and workspace IDs must be positive", domain.ErrInvalidInput)
 	}
@@ -212,7 +212,7 @@ func scanEnvironment(row interface{ Scan(...any) error }) (*domain.Environment, 
 }
 
 // GetEnvironmentByID returns one environment of a workspace.
-func (s *Store) GetEnvironmentByID(ctx context.Context, workspaceID, id int) (*domain.Environment, error) {
+func (s *Store) GetEnvironmentByID(ctx context.Context, workspaceID domain.WorkspaceID, id int) (*domain.Environment, error) {
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
@@ -228,7 +228,7 @@ func (s *Store) GetEnvironmentByID(ctx context.Context, workspaceID, id int) (*d
 }
 
 // ListEnvironments lists a workspace's environments by ID.
-func (s *Store) ListEnvironments(ctx context.Context, workspaceID int) ([]*domain.Environment, error) {
+func (s *Store) ListEnvironments(ctx context.Context, workspaceID domain.WorkspaceID) ([]*domain.Environment, error) {
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
@@ -299,7 +299,7 @@ func (s *Store) UpdateEnvironment(ctx context.Context, environment *domain.Envir
 }
 
 // DeleteEnvironment removes an environment.
-func (s *Store) DeleteEnvironment(ctx context.Context, workspaceID, id int) error {
+func (s *Store) DeleteEnvironment(ctx context.Context, workspaceID domain.WorkspaceID, id int) error {
 	if workspaceID <= 0 {
 		return fmt.Errorf("%w: workspace ID must be positive", domain.ErrInvalidInput)
 	}
@@ -422,7 +422,7 @@ func scanAuditEvent(row interface{ Scan(...any) error }) (domain.StoredAuditEven
 }
 
 // ListAuditEvents lists a workspace's events newest first.
-func (s *Store) ListAuditEvents(ctx context.Context, workspaceID int, filter domain.AuditFilter) ([]domain.AuditEvent, error) {
+func (s *Store) ListAuditEvents(ctx context.Context, workspaceID domain.WorkspaceID, filter domain.AuditFilter) ([]domain.AuditEvent, error) {
 	filter, err := domain.NormalizeAuditFilter(filter)
 	if err != nil {
 		return nil, err
@@ -469,7 +469,7 @@ func (s *Store) ListAuditEvents(ctx context.Context, workspaceID int, filter dom
 }
 
 // VerifyAuditChain walks a workspace's chain in pages of 1000.
-func (s *Store) VerifyAuditChain(ctx context.Context, workspaceID int) (*domain.AuditVerification, error) {
+func (s *Store) VerifyAuditChain(ctx context.Context, workspaceID domain.WorkspaceID) (*domain.AuditVerification, error) {
 	checkpoint, err := s.latestAuditCheckpoint(ctx, s.db, workspaceID)
 	if err != nil {
 		return nil, err
@@ -493,7 +493,7 @@ func (s *Store) VerifyAuditChain(ctx context.Context, workspaceID int) (*domain.
 	}
 }
 
-func (s *Store) verifyPage(ctx context.Context, q rowQuerier, workspaceID int, after *int64, verifier *domain.AuditChainVerifier) (bool, error) {
+func (s *Store) verifyPage(ctx context.Context, q rowQuerier, workspaceID domain.WorkspaceID, after *int64, verifier *domain.AuditChainVerifier) (bool, error) {
 	const pageSize = 1000
 	rows, err := q.QueryContext(ctx, s.bind(`SELECT `+auditColumns+` FROM audit_events
 		WHERE workspace_id = ? AND id > ? ORDER BY id LIMIT ?`), workspaceID, *after, pageSize)

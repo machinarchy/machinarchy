@@ -192,8 +192,14 @@ func (e *dispatchEnv) load(op *resource.Operation) *resource.Operation {
 }
 
 func (e *dispatchEnv) complete(d resource.Dispatch, attempt int) error {
-	return e.repository().CompleteTargetAttempt(context.Background(), d.Operation.WorkspaceID, d.Operation.ID, d.Target.HostID,
-		attempt, resource.TargetSucceeded, &resource.TargetResult{})
+	return e.repository().CompleteTargetAttempt(context.Background(), resource.CompleteTargetAttemptCommand{
+		WorkspaceID: d.Operation.WorkspaceID,
+		OperationID: d.Operation.ID,
+		HostID:      d.Target.HostID,
+		Attempt:     attempt,
+		State:       resource.TargetSucceeded,
+		Result:      &resource.TargetResult{},
+	})
 }
 
 func reason(op *resource.Operation) string {
@@ -353,7 +359,7 @@ func TestExternalTargetIsNotExpired(t *testing.T) {
 	controller := e.controller(dispatcher)
 	e.step(controller, op)
 	launches := e.stores.Operations.(interface {
-		RecordTargetLaunch(context.Context, int, resource.ID, resource.ID, resource.LaunchHandle) error
+		RecordTargetLaunch(context.Context, domain.WorkspaceID, resource.ID, resource.ID, resource.LaunchHandle) error
 	})
 	if err := launches.RecordTargetLaunch(context.Background(), 1, op.ID, dispatcher.started[0].Target.HostID,
 		resource.LaunchHandle{Endpoint: "h:22", LaunchedAt: time.Now(), Deadline: time.Now().Add(time.Minute), Attempt: 1}); err != nil {

@@ -19,7 +19,7 @@ type rowQuerier interface {
 
 // latestAuditCheckpoint returns the workspace's newest prune checkpoint, or nil
 // when nothing was ever pruned.
-func (s *Store) latestAuditCheckpoint(ctx context.Context, q rowQuerier, workspaceID int) (*domain.AuditCheckpoint, error) {
+func (s *Store) latestAuditCheckpoint(ctx context.Context, q rowQuerier, workspaceID domain.WorkspaceID) (*domain.AuditCheckpoint, error) {
 	var (
 		cp      domain.AuditCheckpoint
 		created string
@@ -47,7 +47,7 @@ func (s *Store) latestAuditCheckpoint(ctx context.Context, q rowQuerier, workspa
 // the deletion and the audit.pruned event commit together or not at all.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *Store) PruneAudit(ctx context.Context, workspaceID int, req domain.AuditPruneRequest, now time.Time) (*domain.AuditCheckpoint, error) {
+func (s *Store) PruneAudit(ctx context.Context, workspaceID domain.WorkspaceID, req domain.AuditPruneRequest, now time.Time) (*domain.AuditCheckpoint, error) {
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: a workspace is required", domain.ErrInvalidInput)
 	}

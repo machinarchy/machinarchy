@@ -76,8 +76,14 @@ func restoreExercise(t *testing.T, f *fixture) {
 	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.ResourceHosts.UpdateHostSpec(ctx, workspace, host.Metadata.ID, 1, 1,
-		resource.HostSpec{Presence: resource.PresenceAbsent}, now.Add(time.Second)); err != nil {
+	if err := f.stores.ResourceHosts.UpdateHostSpec(ctx, resource.UpdateHostSpecCommand{
+		WorkspaceID:        workspace,
+		ID:                 host.Metadata.ID,
+		ExpectedRevision:   1,
+		ExpectedGeneration: 1,
+		Spec:               resource.HostSpec{Presence: resource.PresenceAbsent},
+		Now:                now.Add(time.Second),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// Deliver the first event, leave the second pending: the backup must keep

@@ -325,7 +325,7 @@ func TestSecretKEKRewrapResumesInBoundedBatches(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacyRef := secrets.Ref{ID: string(legacyID), Version: 1}
+	legacyRef := secrets.Ref{ID: string(legacyID), Version: 1, WorkspaceID: 1}
 	legacyAAD := "machinarchy/secret/v1/" + legacyRef.ID + "/1/kek-v1/ssh-credential"
 	dek := []byte("fedcba9876543210fedcba9876543210")
 	wrappedDEK, err := crypto.EncryptBytes(dek, oldKey, []byte("dek:"+legacyAAD))

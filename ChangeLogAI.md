@@ -1,5 +1,45 @@
 # ChangeLogAI
 
+## 2026-12-11 — Typed workspace ID (Phase 61.6)
+
+- **Changed:** server code passes workspaces as `domain.WorkspaceID` (`internal/domain/workspace.go`) instead of a bare `int`, so the compiler refuses a user ID, limit or other integer in its place. `domain.DefaultWorkspaceID` has the new type. JSON, SQL, hashes and sealed-data formats are unchanged. No intended behaviour, API or schema change.
+- **Not changed:** the CLI's anchor reader (`internal/cli/anchorcheck`) keeps `int`, because the CLI imports no server package (ADR-035).
+- **Tests:** declarations and fakes use the new type; assertions are unchanged.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint smoke`, `make test-race` and `make test-postgres` (PostgreSQL 15) pass, with `test/e2e` against a clean export of `machinarchy-agent` HEAD. `test/systemd` was only compiled (`go vet -tags systemd`). HA tests not run.
+
+## 2026-12-11 — Command structs for repository writes (Phase 61.5)
+
+- **Changed:** the 17 repository writes in `internal/domain/resource` that took five or more arguments besides the context (Host, Host Group, Access Profile, Operation target and dispatch, agent lease and result, secret audit) now take a named command struct (`internal/domain/resource/commands.go`), so values of the same type cannot be swapped by position. Service and CLI method signatures are unchanged. No intended behaviour, API or schema change.
+- **Tests:** callers and test fakes pass the new structs; assertions are unchanged.
+- **Checks:** (`GOWORK=off`) `make fmt-check lint smoke`, `go vet ./...`, `make test` (see below), `-race` on the touched packages, and `make test-postgres` (PostgreSQL 15) pass. `test/e2e` could not build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); it passes against a clean export of its HEAD. HA tests not run.
+
+## 2026-12-11 — Dispatcher task registry (Phase 61.4)
+
+- **Changed:** the dispatcher picks how to run a non-program task over SSH from a registry keyed by connector and task name (`internal/dispatch/dispatcher.go`), replacing a chain of conditions. A task not in it still goes to the agent path, so an unknown task on an SSH Host fails with `not_an_agent_host`. No intended behaviour change.
+- **Tests:** the registry is checked against the task definitions, and an unknown task on an SSH Host is covered.
+- **Checks:** (`GOWORK=off`) `make fmt-check lint vet build smoke`, `go test -race ./internal/dispatch/...` and `go test ./...` pass, except that `test/e2e` could not build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); it passes against a clean export of its HEAD. PostgreSQL and HA tests not run.
+
+## 2026-12-11 — Split ManagedResourceService by aggregate (Phase 61.3)
+
+- **Changed:** the use cases of the one `ManagedResourceService` type now live on per-aggregate services (Hosts, Access Profiles, Host Groups, Operations, schedules, the config services, workflows) and a few shared parts, each listing only its own dependencies (`internal/service/managed_services.go`). `ManagedResourceService` remains as their composition, so its constructor and callers are unchanged. The HTTP handlers depend on one narrow interface per service. A test keeps every service at 25 methods or fewer. No intended behaviour, API or schema change.
+- **Tests:** service tests reach replaced dependencies through `setDependency` or the owning service; assertions are unchanged.
+- **Limitations:** controllers still take the whole composition. Some services refer to each other (for example enforcement and assignments).
+- **Checks:** (`GOWORK=off`) `make fmt lint smoke`, `go vet ./...`, tests of `internal`, `pkg`, `cmd` and `test`, and `-race` on `internal/service`, `internal/transport/...`, `internal/bootstrap` and `internal/controlmanager`, pass. `test/e2e` ran against a clean export of `machinarchy-agent` HEAD because the sibling checkout does not build. PostgreSQL and HA tests not run.
+
+## 2026-12-11 — Refuse unsealed Operation data (Phase 61.2)
+
+- **Security:** Operation data is read only in the sealed form with a key ID and row-bound AAD. The fallback that decrypted values without AAD, which a database writer could move between rows, is removed, with `pkg/crypto.Encrypt`/`Decrypt` and `store.Config.PreviousSecrets`.
+- **Upgrade:** no release wrote the old form. A database from a development build that still holds it needs `secret rewrap` on release 0.37 first. Otherwise the server starts, logs how many values are unsealed, and reading them or rewrapping the key fails.
+- **Docs:** `docs/operator/maintenance.md`, ADR-056.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint build smoke vuln test-postgres` (PostgreSQL 15) pass. `make test-race` passes except `test/e2e`, which failed to build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); `test/e2e` passes with `-race` against a clean export of its HEAD. HA tests and PostgreSQL 16 not run.
+
+## 2026-12-11 — Scope secrets to a workspace (Phase 61.1)
+
+- **Changed:** migration `000045` adds `workspace_id` to `secret_metadata` and `secret_versions`; existing rows move to the default workspace. Every secret lookup and change is scoped to the caller's workspace, and another workspace's secret is reported as not found. New secret values use AAD v3, which binds the workspace to the wrapped data key and the value. v1 and v2 rows still open, and a key rewrap re-seals them as v3. System secrets stay in the default workspace. No API or CLI change.
+- **Upgrade:** a release without this change cannot open v3 secrets, so upgrade all replicas together.
+- **Limitations:** multiple workspaces are still not offered. Secret names remain unique across the installation, secret audit events stay on the default workspace's chain (ADR-083), and v1/v2 rows move to v3 only when the key is rotated.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint build smoke test-race`, and `make test-postgres` on PostgreSQL 15, pass. End-to-end tests used a clean export of `machinarchy-agent` 0.13.1 because the sibling checkout had uncommitted changes. HA tests and PostgreSQL 16 not run.
+
 ## 2026-12-11 — Enable stricter linters (Phase 60.6)
 
 - **Changed:** `.golangci.yml` also runs `contextcheck`, `noctx`, `rowserrcheck`, `sqlclosecheck`, `exhaustive`, `nilerr`, `gocritic` and `gocognit`, and its `std-error-handling` comment now matches the configuration. Database rows are closed in a deferred function literal so `sqlclosecheck` can see it, listeners are opened with `net.ListenConfig`, a few `gocritic` findings are rewritten and four store tests check `rows.Err`. No intended behaviour change.

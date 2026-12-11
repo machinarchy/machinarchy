@@ -20,7 +20,7 @@ const pauseColumns = `id,kind,host_id,starts_at,ends_at,reason,created_by,create
 
 func (s *Store) queryPauses(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, workspaceID int, assignmentID resource.ID) ([]resource.ConfigEnforcementPause, error) {
+}, workspaceID domain.WorkspaceID, assignmentID resource.ID) ([]resource.ConfigEnforcementPause, error) {
 	rows, err := q.QueryContext(ctx, s.bind(`SELECT `+pauseColumns+` FROM config_enforcement_pauses WHERE workspace_id=? AND assignment_id=?`),
 		workspaceID, string(assignmentID))
 	if err != nil {
@@ -45,7 +45,7 @@ func (s *Store) queryPauses(ctx context.Context, q interface {
 }
 
 // ListConfigEnforcementPauses implements resource.ConfigEnforcementPauseRepository.
-func (s *Store) ListConfigEnforcementPauses(ctx context.Context, workspaceID int, assignmentID resource.ID, endsAfter time.Time) ([]resource.ConfigEnforcementPause, error) {
+func (s *Store) ListConfigEnforcementPauses(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID resource.ID, endsAfter time.Time) ([]resource.ConfigEnforcementPause, error) {
 	pauses, err := s.queryPauses(ctx, s.db, workspaceID, assignmentID)
 	if err != nil {
 		return nil, err
@@ -101,7 +101,7 @@ func (s *Store) CreateConfigEnforcementPause(ctx context.Context, pause *resourc
 }
 
 // DeleteConfigEnforcementPause implements resource.ConfigEnforcementPauseRepository.
-func (s *Store) DeleteConfigEnforcementPause(ctx context.Context, workspaceID int, assignmentID, id resource.ID) error {
+func (s *Store) DeleteConfigEnforcementPause(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, id resource.ID) error {
 	return s.inTx(ctx, "config enforcement pause delete", func(tx *sql.Tx) error {
 		current, err := s.queryAssignments(ctx, tx, `workspace_id=? AND id=?`, workspaceID, string(assignmentID))
 		if err != nil {

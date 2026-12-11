@@ -73,7 +73,7 @@ func DefaultConfig() Config {
 
 type Dependencies struct {
 	Profiles interface {
-		ListHostsByAccessProfile(context.Context, int, resource.ID) ([]resource.HostKey, error)
+		ListHostsByAccessProfile(context.Context, domain.WorkspaceID, resource.ID) ([]resource.HostKey, error)
 	}
 	Outbox eventing.OutboxStore
 	Leases resource.LeaseStore // nil for the SQLite single-manager profile

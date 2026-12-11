@@ -227,16 +227,28 @@ func TestChangedHostOrDisabledProfileStopRetries(t *testing.T) {
 		"host changed": func(t *testing.T, e *env, host *resource.Host) {
 			spec := host.Spec
 			spec.AccessTarget.Endpoint = "elsewhere:22"
-			if err := e.stores.ResourceHosts.UpdateHostSpec(context.Background(), 1, host.Metadata.ID,
-				host.Metadata.Revision, host.Metadata.Generation, spec, time.Now()); err != nil {
+			if err := e.stores.ResourceHosts.UpdateHostSpec(context.Background(), resource.UpdateHostSpecCommand{
+				WorkspaceID:        1,
+				ID:                 host.Metadata.ID,
+				ExpectedRevision:   host.Metadata.Revision,
+				ExpectedGeneration: host.Metadata.Generation,
+				Spec:               spec,
+				Now:                time.Now(),
+			}); err != nil {
 				t.Error(err)
 			}
 		},
 		"profile disabled": func(t *testing.T, e *env, _ *resource.Host) {
 			spec := e.rev.Spec
 			spec.Enabled = false
-			if _, err := e.stores.ResourceProfiles.UpdateAccessProfile(context.Background(), 1, e.profile.ID,
-				e.profile.CurrentRevision, spec, 1, time.Now()); err != nil {
+			if _, err := e.stores.ResourceProfiles.UpdateAccessProfile(context.Background(), resource.UpdateAccessProfileCommand{
+				WorkspaceID:      1,
+				ID:               e.profile.ID,
+				ExpectedRevision: e.profile.CurrentRevision,
+				Spec:             spec,
+				ActorID:          1,
+				Now:              time.Now(),
+			}); err != nil {
 				t.Error(err)
 			}
 		},

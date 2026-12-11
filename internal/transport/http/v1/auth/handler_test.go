@@ -259,7 +259,7 @@ func TestLogoutRevokesTheSessionOfTheTokenSent(t *testing.T) {
 
 type fakeTokens struct{ tokens []domain.APIToken }
 
-func (f fakeTokens) ListAPITokens(context.Context, int, int) ([]domain.APIToken, error) {
+func (f fakeTokens) ListAPITokens(context.Context, int, domain.WorkspaceID) ([]domain.APIToken, error) {
 	return f.tokens, nil
 }
 

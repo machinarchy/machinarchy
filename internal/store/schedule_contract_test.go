@@ -15,7 +15,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/eventing"
 )
 
-func newSchedule(t *testing.T, workspaceID int, name, argument string) *resource.Schedule {
+func newSchedule(t *testing.T, workspaceID domain.WorkspaceID, name, argument string) *resource.Schedule {
 	t.Helper()
 	schedule, err := resource.NewSchedule(workspaceID, name, resource.ScheduleSpec{
 		Timetable: resource.ScheduleTimetable{Cron: "0 3 * * *"}, Task: resource.ExecTask([]string{"echo", argument}, false, 0),

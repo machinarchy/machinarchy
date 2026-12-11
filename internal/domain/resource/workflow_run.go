@@ -243,10 +243,10 @@ type WorkflowRunSettings struct {
 
 // WorkflowRun is the stored state of a run.
 type WorkflowRun struct {
-	ID          ID     `json:"id"`
-	WorkspaceID int    `json:"workspaceId"`
-	WorkflowID  ID     `json:"workflowId"`
-	Version     uint64 `json:"workflowVersion"`
+	ID          ID                 `json:"id"`
+	WorkspaceID domain.WorkspaceID `json:"workspaceId"`
+	WorkflowID  ID                 `json:"workflowId"`
+	Version     uint64             `json:"workflowVersion"`
 	// DocumentSHA256 is the digest of the version the run was created with.
 	DocumentSHA256 string           `json:"-"`
 	State          WorkflowRunState `json:"state"`
@@ -470,7 +470,7 @@ func (s WorkflowStep) Execution() (TaskSpec, bool) { return s.task() }
 
 // WorkflowRunKey names a run across workspaces.
 type WorkflowRunKey struct {
-	WorkspaceID int
+	WorkspaceID domain.WorkspaceID
 	ID          ID
 }
 
@@ -496,10 +496,10 @@ type WorkflowRunRepository interface {
 	// ErrConfigApplyInProgress while an assignment an apply step names has an
 	// unfinished apply, rollout or run.
 	CreateWorkflowRun(ctx context.Context, run *WorkflowRun) error
-	GetWorkflowRun(ctx context.Context, workspaceID int, id ID) (*WorkflowRun, error)
+	GetWorkflowRun(ctx context.Context, workspaceID domain.WorkspaceID, id ID) (*WorkflowRun, error)
 	// ListWorkflowRuns returns the runs of a workflow, newest first, after the
 	// run with ID after.
-	ListWorkflowRuns(ctx context.Context, workspaceID int, workflowID, after ID, limit int) ([]WorkflowRunSummary, error)
+	ListWorkflowRuns(ctx context.Context, workspaceID domain.WorkspaceID, workflowID, after ID, limit int) ([]WorkflowRunSummary, error)
 	// ListActiveWorkflowRunKeys pages through the runs that are not final or
 	// still await a result.
 	ListActiveWorkflowRunKeys(ctx context.Context, after WorkflowRunKey, limit int) ([]WorkflowRunKey, error)

@@ -16,8 +16,8 @@ import (
 var errNoHostGroups = fmt.Errorf("%w: this server stores no host groups", domain.ErrInvalidInput)
 
 // checkGroupSelector refuses a selector this server could not evaluate.
-func (s *ManagedResourceService) checkGroupSelector(spec resource.HostGroupSpec) error {
-	if s.groups == nil {
+func (s *HostGroupService) checkGroupSelector(spec resource.HostGroupSpec) error {
+	if s.store == nil {
 		return errNoHostGroups
 	}
 	if strings.TrimSpace(spec.Selector) == "" {
@@ -27,10 +27,10 @@ func (s *ManagedResourceService) checkGroupSelector(spec resource.HostGroupSpec)
 	if err != nil {
 		return err
 	}
-	return s.checkHostSelector(selector)
+	return s.targets.checkHostSelector(selector)
 }
 
-func (s *ManagedResourceService) CreateHostGroup(ctx context.Context, principal domain.Principal, name string, spec resource.HostGroupSpec) (*resource.HostGroup, error) {
+func (s *HostGroupService) CreateHostGroup(ctx context.Context, principal domain.Principal, name string, spec resource.HostGroupSpec) (*resource.HostGroup, error) {
 	if err := authorizeManagedHost(principal); err != nil {
 		return nil, err
 	}
@@ -41,32 +41,32 @@ func (s *ManagedResourceService) CreateHostGroup(ctx context.Context, principal 
 	if err != nil {
 		return nil, err
 	}
-	if err := s.groups.CreateHostGroup(ctx, group, spec.Includes); err != nil {
+	if err := s.store.CreateHostGroup(ctx, group, spec.Includes); err != nil {
 		return nil, err
 	}
 	return group, nil
 }
 
 // GetHostGroup finds a group by ID or name.
-func (s *ManagedResourceService) GetHostGroup(ctx context.Context, principal domain.Principal, ref string) (*resource.HostGroup, error) {
+func (s *HostGroupService) GetHostGroup(ctx context.Context, principal domain.Principal, ref string) (*resource.HostGroup, error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
-	if s.groups == nil {
+	if s.store == nil {
 		return nil, errNoHostGroups
 	}
-	return s.groups.GetHostGroup(ctx, principal.WorkspaceID, ref)
+	return s.store.GetHostGroup(ctx, principal.WorkspaceID, ref)
 }
 
-func (s *ManagedResourceService) ListHostGroups(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.HostGroup], error) {
+func (s *HostGroupService) ListHostGroups(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.HostGroup], error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
-	if s.groups == nil {
+	if s.store == nil {
 		return nil, errNoHostGroups
 	}
 	limit = resource.PageLimit(limit)
-	groups, err := s.groups.ListHostGroups(ctx, principal.WorkspaceID, after, limit)
+	groups, err := s.store.ListHostGroups(ctx, principal.WorkspaceID, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -77,22 +77,28 @@ func (s *ManagedResourceService) ListHostGroups(ctx context.Context, principal d
 	return page, nil
 }
 
-func (s *ManagedResourceService) UpdateHostGroup(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64, spec resource.HostGroupSpec) (*resource.HostGroup, error) {
+func (s *HostGroupService) UpdateHostGroup(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64, spec resource.HostGroupSpec) (*resource.HostGroup, error) {
 	if err := authorizeManagedHost(principal); err != nil {
 		return nil, err
 	}
 	if err := s.checkGroupSelector(spec); err != nil {
 		return nil, err
 	}
-	return s.groups.UpdateHostGroup(ctx, principal.WorkspaceID, id, expected, spec, time.Now().UTC())
+	return s.store.UpdateHostGroup(ctx, resource.UpdateHostGroupCommand{
+		WorkspaceID:      principal.WorkspaceID,
+		ID:               id,
+		ExpectedRevision: expected,
+		Spec:             spec,
+		Now:              time.Now().UTC(),
+	})
 }
 
-func (s *ManagedResourceService) DeleteHostGroup(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {
+func (s *HostGroupService) DeleteHostGroup(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {
 	if err := authorizeManagedHost(principal); err != nil {
 		return err
 	}
-	if s.groups == nil {
+	if s.store == nil {
 		return errNoHostGroups
 	}
-	return s.groups.DeleteHostGroup(ctx, principal.WorkspaceID, id, expected)
+	return s.store.DeleteHostGroup(ctx, principal.WorkspaceID, id, expected)
 }

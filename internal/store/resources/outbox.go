@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/eventing"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
@@ -259,7 +260,7 @@ func validateLease(lease resource.Lease, ttl time.Duration) error {
 	return nil
 }
 
-func (s *Store) verifyLeaseFence(ctx context.Context, tx *sql.Tx, fence resource.LeaseFence, workspaceID int, id resource.ID) error {
+func (s *Store) verifyLeaseFence(ctx context.Context, tx *sql.Tx, fence resource.LeaseFence, workspaceID domain.WorkspaceID, id resource.ID) error {
 	if s.dialect != sqldialect.PostgreSQL || (fence.Kind != "host" && fence.Kind != "operation") || fence.WorkspaceID != workspaceID || fence.ID != string(id) || fence.Token == 0 {
 		return resource.ErrLeaseRequired
 	}

@@ -5,10 +5,6 @@ import (
 	"fmt"
 )
 
-// DefaultWorkspaceID is the single shared workspace (ADR-0003). The schema
-// keeps workspace_id columns so multi-tenancy stays possible later.
-const DefaultWorkspaceID = 1
-
 // Errors shared across services and adapters.
 var (
 	// ErrInvalidInput marks a request the caller must fix. Messages wrapping

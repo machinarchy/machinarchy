@@ -140,9 +140,9 @@ func (f *fixture) pick(sqliteSQL, postgresSQL string) string {
 	return sqliteSQL
 }
 
-func (f *fixture) newWorkspace(t *testing.T, name string) int {
+func (f *fixture) newWorkspace(t *testing.T, name string) domain.WorkspaceID {
 	t.Helper()
-	var id int
+	var id domain.WorkspaceID
 	query := f.pick(`INSERT INTO workspaces (name, created_at) VALUES (?, ?) RETURNING id`,
 		`INSERT INTO workspaces (name, created_at) VALUES ($1, $2) RETURNING id`)
 	if err := f.stores.DB.QueryRowContext(context.Background(), query, name, time.Now().UTC().Format(time.RFC3339Nano)).Scan(&id); err != nil {
@@ -183,6 +183,7 @@ var contractTests = []struct {
 	{"login sessions", testSessions},
 	{"login throttling", testLoginThrottle},
 	{"secret store key providers", testSecretStoreKeyProviders},
+	{"secret workspace isolation", testSecretWorkspaceIsolation},
 	{"agent signing keys", testAgentSigningKeys},
 	{"operation data keys", testOperationDataKeys},
 	{"capability operations", testCapabilityOperations},
@@ -290,7 +291,7 @@ func testSignup(t *testing.T, f *fixture) {
 	if _, err := f.stores.Users.GetUserByUsername(ctx, "nobody"); !errors.Is(err, sql.ErrNoRows) {
 		t.Errorf("unknown user error = %v, want sql.ErrNoRows", err)
 	}
-	var workspaces int
+	var workspaces domain.WorkspaceID
 	if err := f.stores.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM workspaces`).Scan(&workspaces); err != nil || workspaces != 1 {
 		t.Errorf("workspace rows = %d, %v; signups must not create workspaces", workspaces, err)
 	}
@@ -573,7 +574,7 @@ func testMigrationsIdempotent(t *testing.T, f *fixture) {
 	}
 }
 
-func auditEvents(t *testing.T, f *fixture, workspaceID int) []domain.AuditEvent {
+func auditEvents(t *testing.T, f *fixture, workspaceID domain.WorkspaceID) []domain.AuditEvent {
 	t.Helper()
 	newest, err := f.stores.Audit.ListAuditEvents(context.Background(), workspaceID, domain.AuditFilter{Limit: domain.MaxAuditPageSize})
 	if err != nil {
@@ -956,19 +957,37 @@ func testAgents(t *testing.T, f *fixture) {
 		t.Fatalf("GetAgent = %+v, %v", got, err)
 	}
 	later := now.Add(30 * time.Second)
-	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-2", later.Add(time.Minute), later, true); err != nil {
+	if err := f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{
+		AgentID:    "agent-1",
+		LeaseID:    "lease-2",
+		ExpiresAt:  later.Add(time.Minute),
+		Now:        later,
+		ClientCert: true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if renewed, err := f.stores.Agents.GetAgent(ctx, "agent-1"); err != nil || got.ClientCert || !renewed.ClientCert {
 		t.Fatalf("client certificate use = %v then %+v, %v", got.ClientCert, renewed, err)
 	}
-	if err := f.stores.Agents.RenewAgentLease(ctx, "ghost", "lease-x", later, later, false); !errors.Is(err, resource.ErrAgentNotFound) {
+	if err := f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{
+		AgentID:    "ghost",
+		LeaseID:    "lease-x",
+		ExpiresAt:  later,
+		Now:        later,
+		ClientCert: false,
+	}); !errors.Is(err, resource.ErrAgentNotFound) {
 		t.Fatalf("renew unknown agent = %v", err)
 	}
 	if err := f.stores.Agents.RevokeAgent(ctx, "agent-1", later); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-3", later, later, false); !errors.Is(err, resource.ErrAgentRevoked) {
+	if err := f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{
+		AgentID:    "agent-1",
+		LeaseID:    "lease-3",
+		ExpiresAt:  later,
+		Now:        later,
+		ClientCert: false,
+	}); !errors.Is(err, resource.ErrAgentRevoked) {
 		t.Fatalf("renew revoked agent = %v", err)
 	}
 	fresh, _ := issue("", time.Hour)

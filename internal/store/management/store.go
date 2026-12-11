@@ -308,12 +308,15 @@ func versionDetails(version uint64) map[string]string {
 }
 
 func (s *Store) CreateSecret(ctx context.Context, m secrets.Metadata, v secrets.StoredVersion) error {
+	if v.Ref.WorkspaceID <= 0 {
+		return secrets.ErrInvalid
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer sqldialect.Rollback(tx, s.logger, "create secret")
-	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO secret_metadata(id,name,description,purpose,current_version,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?)`), m.ID, m.Name, m.Description, string(m.Purpose), m.CurrentVersion, ts(m.CreatedAt), ts(m.UpdatedAt), v.CreatedBy); err != nil {
+	if _, err = tx.ExecContext(ctx, s.bind(`INSERT INTO secret_metadata(id,workspace_id,name,description,purpose,current_version,created_at,updated_at,created_by) VALUES(?,?,?,?,?,?,?,?,?)`), m.ID, v.Ref.WorkspaceID, m.Name, m.Description, string(m.Purpose), m.CurrentVersion, ts(m.CreatedAt), ts(m.UpdatedAt), v.CreatedBy); err != nil {
 		return err
 	}
 	if err = s.insertSecretVersion(ctx, tx, v); err != nil {
@@ -332,7 +335,7 @@ func (s *Store) AppendSecretVersion(ctx context.Context, id string, expected uin
 	}
 	defer sqldialect.Rollback(tx, s.logger, "append secret version")
 
-	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_metadata SET current_version=?,updated_at=? WHERE id=? AND current_version=? AND retired_at IS NULL`), v.Ref.Version, ts(v.CreatedAt), id, expected)
+	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_metadata SET current_version=?,updated_at=? WHERE id=? AND workspace_id=? AND current_version=? AND retired_at IS NULL`), v.Ref.Version, ts(v.CreatedAt), id, v.Ref.WorkspaceID, expected)
 	if err != nil {
 		return err
 	}
@@ -352,14 +355,14 @@ func (s *Store) AppendSecretVersion(ctx context.Context, id string, expected uin
 	return tx.Commit()
 }
 func (s *Store) insertSecretVersion(ctx context.Context, tx *sql.Tx, v secrets.StoredVersion) error {
-	_, err := tx.ExecContext(ctx, s.bind(`INSERT INTO secret_versions(secret_id,version,key_id,data_aad_version,data_aad_key_id,wrapped_dek,ciphertext,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?)`), v.Ref.ID, v.Ref.Version, v.Ciphertext.KeyID, v.Ciphertext.AADVersion, v.Ciphertext.DataAADKeyID, v.Ciphertext.WrappedDEK, v.Ciphertext.Value, ts(v.CreatedAt), v.CreatedBy)
+	_, err := tx.ExecContext(ctx, s.bind(`INSERT INTO secret_versions(secret_id,workspace_id,version,key_id,data_aad_version,data_aad_key_id,wrapped_dek,ciphertext,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`), v.Ref.ID, v.Ref.WorkspaceID, v.Ref.Version, v.Ciphertext.KeyID, v.Ciphertext.AADVersion, v.Ciphertext.DataAADKeyID, v.Ciphertext.WrappedDEK, v.Ciphertext.Value, ts(v.CreatedAt), v.CreatedBy)
 	return err
 }
-func (s *Store) GetSecret(ctx context.Context, id string) (secrets.Metadata, error) {
+func (s *Store) GetSecret(ctx context.Context, workspaceID domain.WorkspaceID, id string) (secrets.Metadata, error) {
 	var m secrets.Metadata
 	var created, updated string
 	var retired sql.NullString
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT id,name,description,purpose,current_version,created_at,updated_at,retired_at FROM secret_metadata WHERE id=?`), id).Scan(&m.ID, &m.Name, &m.Description, &m.Purpose, &m.CurrentVersion, &created, &updated, &retired)
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT id,name,description,purpose,current_version,created_at,updated_at,retired_at FROM secret_metadata WHERE id=? AND workspace_id=?`), id, workspaceID).Scan(&m.ID, &m.Name, &m.Description, &m.Purpose, &m.CurrentVersion, &created, &updated, &retired)
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, secrets.ErrNotFound
 	}
@@ -377,11 +380,11 @@ func (s *Store) GetSecret(ctx context.Context, id string) (secrets.Metadata, err
 	}
 	return m, nil
 }
-func (s *Store) ListSecrets(ctx context.Context, limit int) ([]secrets.Metadata, error) {
+func (s *Store) ListSecrets(ctx context.Context, workspaceID domain.WorkspaceID, limit int) ([]secrets.Metadata, error) {
 	if limit < 1 || limit > 200 {
 		limit = 100
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT id,name,description,purpose,current_version,created_at,updated_at,retired_at FROM secret_metadata ORDER BY name LIMIT ?`), limit)
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT id,name,description,purpose,current_version,created_at,updated_at,retired_at FROM secret_metadata WHERE workspace_id=? ORDER BY name LIMIT ?`), workspaceID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -411,7 +414,7 @@ func (s *Store) GetSecretVersion(ctx context.Context, ref secrets.Ref) (secrets.
 	var v secrets.StoredVersion
 	var created string
 	var retired sql.NullString
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT v.secret_id,v.version,v.created_at,v.created_by,v.retired_at,v.key_id,v.data_aad_version,v.data_aad_key_id,v.wrapped_dek,v.ciphertext FROM secret_versions v JOIN secret_metadata m ON m.id=v.secret_id WHERE v.secret_id=? AND v.version=? AND m.retired_at IS NULL AND v.retired_at IS NULL`), ref.ID, ref.Version).Scan(&v.Ref.ID, &v.Ref.Version, &created, &v.CreatedBy, &retired, &v.Ciphertext.KeyID, &v.Ciphertext.AADVersion, &v.Ciphertext.DataAADKeyID, &v.Ciphertext.WrappedDEK, &v.Ciphertext.Value)
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT v.secret_id,v.version,v.created_at,v.created_by,v.retired_at,v.key_id,v.data_aad_version,v.data_aad_key_id,v.wrapped_dek,v.ciphertext FROM secret_versions v JOIN secret_metadata m ON m.id=v.secret_id WHERE v.secret_id=? AND v.version=? AND v.workspace_id=? AND m.workspace_id=? AND m.retired_at IS NULL AND v.retired_at IS NULL`), ref.ID, ref.Version, ref.WorkspaceID, ref.WorkspaceID).Scan(&v.Ref.ID, &v.Ref.Version, &created, &v.CreatedBy, &retired, &v.Ciphertext.KeyID, &v.Ciphertext.AADVersion, &v.Ciphertext.DataAADKeyID, &v.Ciphertext.WrappedDEK, &v.Ciphertext.Value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, secrets.ErrNotFound
 	}
@@ -420,6 +423,7 @@ func (s *Store) GetSecretVersion(ctx context.Context, ref secrets.Ref) (secrets.
 	}
 	//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
 	v.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+	v.Ref.WorkspaceID = ref.WorkspaceID
 	if retired.Valid {
 		//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
 		t, _ := time.Parse(time.RFC3339Nano, retired.String)
@@ -427,8 +431,8 @@ func (s *Store) GetSecretVersion(ctx context.Context, ref secrets.Ref) (secrets.
 	}
 	return v, nil
 }
-func (s *Store) ListSecretVersions(ctx context.Context, id string) ([]secrets.Version, error) {
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT version,created_at,created_by,retired_at FROM secret_versions WHERE secret_id=? ORDER BY version DESC`), id)
+func (s *Store) ListSecretVersions(ctx context.Context, workspaceID domain.WorkspaceID, id string) ([]secrets.Version, error) {
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT version,created_at,created_by,retired_at FROM secret_versions WHERE secret_id=? AND workspace_id=? ORDER BY version DESC`), id, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -439,7 +443,7 @@ func (s *Store) ListSecretVersions(ctx context.Context, id string) ([]secrets.Ve
 		var v secrets.Version
 		var created string
 		var retired sql.NullString
-		v.Ref.ID = id
+		v.Ref.ID, v.Ref.WorkspaceID = id, workspaceID
 		if err = rows.Scan(&v.Ref.Version, &created, &v.CreatedBy, &retired); err != nil {
 			return nil, err
 		}
@@ -462,7 +466,7 @@ func (s *Store) RetireSecretVersion(ctx context.Context, ref secrets.Ref, actor 
 		return err
 	}
 	defer sqldialect.Rollback(tx, s.logger, "retire secret version")
-	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_versions SET retired_at=? WHERE secret_id=? AND version=? AND retired_at IS NULL AND version <> (SELECT current_version FROM secret_metadata WHERE id=?)`), ts(time.Now()), ref.ID, ref.Version, ref.ID)
+	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_versions SET retired_at=? WHERE secret_id=? AND version=? AND workspace_id=? AND retired_at IS NULL AND version <> (SELECT current_version FROM secret_metadata WHERE id=?)`), ts(time.Now()), ref.ID, ref.Version, ref.WorkspaceID, ref.ID)
 	if err != nil {
 		return err
 	}
@@ -478,14 +482,14 @@ func (s *Store) RetireSecretVersion(ctx context.Context, ref secrets.Ref, actor 
 	}
 	return tx.Commit()
 }
-func (s *Store) RetireSecret(ctx context.Context, id string, actor int) error {
+func (s *Store) RetireSecret(ctx context.Context, workspaceID domain.WorkspaceID, id string, actor int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer sqldialect.Rollback(tx, s.logger, "retire secret")
 	now := ts(time.Now())
-	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_metadata SET retired_at=?,updated_at=? WHERE id=? AND retired_at IS NULL`), now, now, id)
+	res, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_metadata SET retired_at=?,updated_at=? WHERE id=? AND workspace_id=? AND retired_at IS NULL`), now, now, id, workspaceID)
 	if err != nil {
 		return err
 	}
@@ -506,7 +510,7 @@ func (s *Store) ListRewrapCandidates(ctx context.Context, keyID string, limit in
 	if strings.TrimSpace(keyID) == "" || limit < 1 || limit > 256 {
 		return nil, errors.New("secret rewrap query requires a key ID and batch size from 1 to 256")
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT v.secret_id,v.version,m.purpose,v.key_id,v.data_aad_version,v.data_aad_key_id,v.wrapped_dek
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT v.secret_id,v.version,v.workspace_id,m.purpose,v.key_id,v.data_aad_version,v.data_aad_key_id,v.wrapped_dek,v.ciphertext
 		FROM secret_versions v JOIN secret_metadata m ON m.id=v.secret_id
 		WHERE v.key_id=? ORDER BY v.secret_id,v.version LIMIT ?`), keyID, limit)
 	if err != nil {
@@ -516,8 +520,8 @@ func (s *Store) ListRewrapCandidates(ctx context.Context, keyID string, limit in
 	candidates := make([]secrets.RewrapCandidate, 0, limit)
 	for rows.Next() {
 		var candidate secrets.RewrapCandidate
-		if err = rows.Scan(&candidate.Ref.ID, &candidate.Ref.Version, &candidate.Purpose,
-			&candidate.Ciphertext.KeyID, &candidate.Ciphertext.AADVersion, &candidate.Ciphertext.DataAADKeyID, &candidate.Ciphertext.WrappedDEK); err != nil {
+		if err = rows.Scan(&candidate.Ref.ID, &candidate.Ref.Version, &candidate.Ref.WorkspaceID, &candidate.Purpose,
+			&candidate.Ciphertext.KeyID, &candidate.Ciphertext.AADVersion, &candidate.Ciphertext.DataAADKeyID, &candidate.Ciphertext.WrappedDEK, &candidate.Ciphertext.Value); err != nil {
 			return nil, err
 		}
 		candidates = append(candidates, candidate)
@@ -525,14 +529,18 @@ func (s *Store) ListRewrapCandidates(ctx context.Context, keyID string, limit in
 	return candidates, rows.Err()
 }
 
-func (s *Store) RewrapDEK(ctx context.Context, ref secrets.Ref, oldKeyID, newKeyID string, wrapped []byte, actor int) error {
+// RewrapSecretVersion replaces the whole envelope in one statement, so the
+// wrapped key, the value and their AAD version never disagree.
+func (s *Store) RewrapSecretVersion(ctx context.Context, r secrets.Rewrap, actor int) error {
+	ref, next := r.Ref, r.Ciphertext
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer sqldialect.Rollback(tx, s.logger, "rewrap secret DEK")
-	result, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_versions SET key_id=?,wrapped_dek=?
-		WHERE secret_id=? AND version=? AND key_id=?`), newKeyID, wrapped, ref.ID, ref.Version, oldKeyID)
+	result, err := tx.ExecContext(ctx, s.bind(`UPDATE secret_versions SET key_id=?,wrapped_dek=?,ciphertext=?,data_aad_version=?,data_aad_key_id=?
+		WHERE secret_id=? AND version=? AND workspace_id=? AND key_id=?`), next.KeyID, next.WrappedDEK, next.Value, next.AADVersion, next.DataAADKeyID,
+		ref.ID, ref.Version, ref.WorkspaceID, r.OldKeyID)
 	if err != nil {
 		return err
 	}
@@ -544,7 +552,7 @@ func (s *Store) RewrapDEK(ctx context.Context, ref secrets.Ref, oldKeyID, newKey
 		return secrets.ErrConflict
 	}
 	if err = s.audit(ctx, tx, actor, domain.AuditSecretDEKRewrapped, domain.AuditTargetSecret, ref.ID, map[string]string{
-		"version": fmt.Sprint(ref.Version), "old_key_id": oldKeyID, "new_key_id": newKeyID,
+		"version": fmt.Sprint(ref.Version), "old_key_id": r.OldKeyID, "new_key_id": next.KeyID,
 	}); err != nil {
 		return err
 	}

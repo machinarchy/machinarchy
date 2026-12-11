@@ -19,24 +19,26 @@ type accessStoreStub struct {
 	gotHash   string
 }
 
-func (s *accessStoreStub) GetWorkspaceRole(context.Context, int, int) (domain.Role, error) {
+func (s *accessStoreStub) GetWorkspaceRole(context.Context, int, domain.WorkspaceID) (domain.Role, error) {
 	return "", domain.ErrMembershipNotFound
 }
 func (s *accessStoreStub) ResolveAPIToken(_ context.Context, hash string) (*domain.Principal, error) {
 	s.gotHash = hash
 	return &s.principal, nil
 }
-func (*accessStoreStub) ListAPITokens(context.Context, int, int) ([]domain.APIToken, error) {
+func (*accessStoreStub) ListAPITokens(context.Context, int, domain.WorkspaceID) ([]domain.APIToken, error) {
 	return nil, nil
 }
 func (*accessStoreStub) CreateAPIToken(context.Context, *domain.APIToken) error { return nil }
-func (*accessStoreStub) RevokeAPIToken(context.Context, int, int, int) error    { return nil }
+func (*accessStoreStub) RevokeAPIToken(context.Context, int, int, domain.WorkspaceID) error {
+	return nil
+}
 
 // sessionStoreStub refuses every session; embed it to override one method.
 type sessionStoreStub struct{}
 
 func (sessionStoreStub) CreateSession(context.Context, domain.Session) error { return nil }
-func (sessionStoreStub) GetSessionRole(context.Context, string, int, int, time.Time) (domain.Role, error) {
+func (sessionStoreStub) GetSessionRole(context.Context, string, int, domain.WorkspaceID, time.Time) (domain.Role, error) {
 	return "", domain.ErrSessionNotFound
 }
 func (sessionStoreStub) ListSessions(context.Context, int, time.Time) ([]domain.Session, error) {

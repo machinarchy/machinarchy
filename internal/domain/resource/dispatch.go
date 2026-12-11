@@ -3,6 +3,8 @@ package resource
 import (
 	"context"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Dispatch at most once (ADR-074 §3). The Operation controller commits a
@@ -76,19 +78,19 @@ type DispatchRepository interface {
 	// controller, ordered by (workspace, ID), after the given key: Queued,
 	// Running, CancelRequested, and PendingApproval past its window.
 	ListActiveOperationKeys(ctx context.Context, after OperationKey, now time.Time, limit int) ([]OperationKey, error)
-	GetDispatchState(ctx context.Context, workspaceID int, operationID ID) (DispatchState, error)
+	GetDispatchState(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID) (DispatchState, error)
 	// StartTargetDispatch moves a Pending target of a Running Operation to
 	// Running with attempt 1 and a lease.
-	StartTargetDispatch(ctx context.Context, workspaceID int, operationID, hostID ID, owner string, leaseUntil time.Time) error
+	StartTargetDispatch(ctx context.Context, cmd StartTargetDispatchCommand) error
 	// RenewTargetLease extends the lease the owner holds on the attempt.
-	RenewTargetLease(ctx context.Context, workspaceID int, operationID, hostID ID, owner string, attempt int, leaseUntil time.Time) error
+	RenewTargetLease(ctx context.Context, cmd RenewTargetLeaseCommand) error
 	// ReleaseTargetLease ends the lease once the outcome is External.
-	ReleaseTargetLease(ctx context.Context, workspaceID int, operationID, hostID ID, owner string, attempt int) error
+	ReleaseTargetLease(ctx context.Context, cmd ReleaseTargetLeaseCommand) error
 	// ExpireTargetDispatch finishes a Running target as Interrupted with
 	// ErrorClassDispatchLost, only if the attempt matches, its lease expired
 	// by now and nothing External can still report it.
-	ExpireTargetDispatch(ctx context.Context, workspaceID int, operationID, hostID ID, attempt int, now time.Time) error
+	ExpireTargetDispatch(ctx context.Context, cmd ExpireTargetDispatchCommand) error
 	// CompleteTargetAttempt is UpdateOperationTarget for one attempt: a
 	// result of an earlier attempt is refused.
-	CompleteTargetAttempt(ctx context.Context, workspaceID int, operationID, hostID ID, attempt int, state TargetState, result *TargetResult) error
+	CompleteTargetAttempt(ctx context.Context, cmd CompleteTargetAttemptCommand) error
 }

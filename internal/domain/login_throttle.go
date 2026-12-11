@@ -79,7 +79,7 @@ type LoginFailure struct {
 	Network string
 	// WorkspaceID, when the account exists, receives the audit event when
 	// the account first enters backoff; 0 for no audit.
-	WorkspaceID int
+	WorkspaceID WorkspaceID
 	UserID      int
 }
 

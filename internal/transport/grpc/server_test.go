@@ -22,6 +22,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/delivery/database"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	grpctransport "github.com/machinarchy/machinarchy/internal/transport/grpc"
 )
@@ -93,17 +94,17 @@ func (s *store) GetAgent(_ context.Context, id string) (*resource.Agent, error) 
 	return &copied, nil
 }
 
-func (s *store) RenewAgentLease(_ context.Context, id, leaseID string, expiresAt, now time.Time, clientCert bool) error {
+func (s *store) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLeaseCommand) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	agent, ok := s.agents[id]
+	agent, ok := s.agents[cmd.AgentID]
 	switch {
 	case !ok:
 		return resource.ErrAgentNotFound
 	case agent.RevokedAt != nil:
 		return resource.ErrAgentRevoked
 	}
-	agent.LeaseID, agent.LeaseExpiresAt, agent.LastSeenAt, agent.ClientCert = leaseID, expiresAt, now, clientCert
+	agent.LeaseID, agent.LeaseExpiresAt, agent.LastSeenAt, agent.ClientCert = cmd.LeaseID, cmd.ExpiresAt, cmd.Now, cmd.ClientCert
 	return nil
 }
 
@@ -116,7 +117,7 @@ func (s *store) RevokeAgent(_ context.Context, id string, now time.Time) error {
 	return nil
 }
 
-func (s *store) HostAgent(context.Context, int, string) (*resource.Agent, error) {
+func (s *store) HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error) {
 	return nil, resource.ErrHostNotBound
 }
 

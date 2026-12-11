@@ -41,19 +41,19 @@ import (
 
 type bindings struct{ stores *store.Stores }
 
-func (b bindings) GetAccessProfile(c context.Context, w int, id resource.ID) (*resource.AccessProfile, error) {
+func (b bindings) GetAccessProfile(c context.Context, w domain.WorkspaceID, id resource.ID) (*resource.AccessProfile, error) {
 	return b.stores.ResourceProfiles.GetAccessProfile(c, w, id)
 }
-func (b bindings) GetAccessProfileRevision(c context.Context, w int, id resource.ID, n uint64) (*resource.AccessProfileRevision, error) {
+func (b bindings) GetAccessProfileRevision(c context.Context, w domain.WorkspaceID, id resource.ID, n uint64) (*resource.AccessProfileRevision, error) {
 	return b.stores.ResourceProfiles.GetAccessProfileRevision(c, w, id, n)
 }
-func (b bindings) GetHost(c context.Context, w int, id resource.ID) (*resource.Host, error) {
+func (b bindings) GetHost(c context.Context, w domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
 	return b.stores.ResourceHosts.GetHost(c, w, id)
 }
-func (b bindings) GetOperation(c context.Context, w int, id resource.ID) (*resource.Operation, error) {
+func (b bindings) GetOperation(c context.Context, w domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
 	return b.stores.Operations.GetOperation(c, w, id)
 }
-func (b bindings) GetOperationTarget(c context.Context, w int, op, host resource.ID) (resource.OperationState, resource.OperationTargetSpec, error) {
+func (b bindings) GetOperationTarget(c context.Context, w domain.WorkspaceID, op, host resource.ID) (resource.OperationState, resource.OperationTargetSpec, error) {
 	return b.stores.Operations.(resource.OperationTargetReader).GetOperationTarget(c, w, op, host)
 }
 

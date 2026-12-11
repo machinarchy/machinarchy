@@ -72,8 +72,8 @@ type ConfigProvenanceHost struct {
 }
 
 // GetConfigPlanProvenance traces a plan and every apply of it.
-func (s *ManagedResourceService) GetConfigPlanProvenance(ctx context.Context, principal domain.Principal, planID resource.ID) (*ConfigProvenance, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigReportService) GetConfigPlanProvenance(ctx context.Context, principal domain.Principal, planID resource.ID) (*ConfigProvenance, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	plan, err := s.configurations.GetRecordedConfigPlan(ctx, principal.WorkspaceID, planID)
@@ -84,8 +84,8 @@ func (s *ManagedResourceService) GetConfigPlanProvenance(ctx context.Context, pr
 }
 
 // GetOperationProvenance traces the plan an Operation applied.
-func (s *ManagedResourceService) GetOperationProvenance(ctx context.Context, principal domain.Principal, operationID resource.ID) (*ConfigProvenance, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigReportService) GetOperationProvenance(ctx context.Context, principal domain.Principal, operationID resource.ID) (*ConfigProvenance, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	plan, err := s.configurations.GetRecordedConfigPlanByApplyOperation(ctx, principal.WorkspaceID, operationID)
@@ -95,7 +95,7 @@ func (s *ManagedResourceService) GetOperationProvenance(ctx context.Context, pri
 	return s.configProvenance(ctx, principal, plan)
 }
 
-func (s *ManagedResourceService) configProvenance(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan) (*ConfigProvenance, error) {
+func (s *ConfigReportService) configProvenance(ctx context.Context, principal domain.Principal, plan *resource.ConfigPlan) (*ConfigProvenance, error) {
 	workspace := principal.WorkspaceID
 	result := &ConfigProvenance{AssignmentID: plan.AssignmentID, AuditIncluded: s.explainsAudit(principal),
 		Revision: ExplainRevision{ConfigurationID: plan.ConfigurationID, Number: plan.Revision, SHA256: plan.DocumentSHA256},
@@ -164,7 +164,7 @@ func (s *ManagedResourceService) configProvenance(ctx context.Context, principal
 
 // provenanceEvents collects the audit events that name the revision, the plan
 // or one of its apply Operations.
-func (s *ManagedResourceService) provenanceEvents(ctx context.Context, plan *resource.ConfigPlan, operations []resource.ID, result *ConfigProvenance) error {
+func (s *ConfigReportService) provenanceEvents(ctx context.Context, plan *resource.ConfigPlan, operations []resource.ID, result *ConfigProvenance) error {
 	list := func(filter domain.AuditFilter) ([]domain.AuditEvent, error) {
 		filter.Limit = domain.MaxAuditPageSize
 		events, err := s.auditTrail.ListAuditEvents(ctx, plan.WorkspaceID, filter)

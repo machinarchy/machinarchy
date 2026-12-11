@@ -65,10 +65,10 @@ func TestConfigRolloutHealthGatePasses(t *testing.T) {
 			t.Fatalf("gate Operation = %+v, %v", op, err)
 		}
 		// Its secrets resolve through the rollout's plan, while it is checking.
-		if plan, err := f.service.configurations.GetConfigPlanByGateOperation(ctx, f.owner.WorkspaceID, op.ID); err != nil || plan.ID != rollout.PlanID {
+		if plan, err := f.service.configReader.configurations.GetConfigPlanByGateOperation(ctx, f.owner.WorkspaceID, op.ID); err != nil || plan.ID != rollout.PlanID {
 			t.Fatalf("plan of the gate Operation = %+v, %v", plan, err)
 		}
-		if _, err := f.service.configurations.GetConfigPlanByGateOperation(ctx, f.owner.WorkspaceID, rollout.Hosts[0].OperationID); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+		if _, err := f.service.configReader.configurations.GetConfigPlanByGateOperation(ctx, f.owner.WorkspaceID, rollout.Hosts[0].OperationID); !errors.Is(err, resource.ErrConfigPlanNotFound) {
 			t.Errorf("plan of a batch Operation = %v", err)
 		}
 		if again, changed := stepRollout(t, f, id, now.Add(2*time.Minute)); changed || again.ReleasedBatch != 1 {
@@ -154,7 +154,7 @@ func TestConfigRolloutHealthGateRunsAgainAfterResume(t *testing.T) {
 	if _, err := f.service.PauseConfigRollout(ctx, f.operator, rollout.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.service.configurations.GetConfigPlanByGateOperation(ctx, f.owner.WorkspaceID, first); !errors.Is(err, resource.ErrConfigPlanNotFound) {
+	if _, err := f.service.configReader.configurations.GetConfigPlanByGateOperation(ctx, f.owner.WorkspaceID, first); !errors.Is(err, resource.ErrConfigPlanNotFound) {
 		t.Errorf("plan of a paused gate = %v", err)
 	}
 	finishObserve(t, f, first, answerWith(compliant("motd")))

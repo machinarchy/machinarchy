@@ -22,7 +22,7 @@ func parsedFile(t *testing.T, path string) *resource.ParsedConfiguration {
 	return parsed
 }
 
-func createConfiguration(t *testing.T, repository resource.ConfigurationRepository, workspaceID int, name string) *resource.Configuration {
+func createConfiguration(t *testing.T, repository resource.ConfigurationRepository, workspaceID domain.WorkspaceID, name string) *resource.Configuration {
 	t.Helper()
 	configuration, first, err := resource.NewConfiguration(workspaceID, name, parsedFile(t, "/etc/a"), 1, time.Now())
 	if err != nil {
@@ -145,7 +145,7 @@ func testConfigAssignments(t *testing.T, f *fixture) {
 	foreign := createConfiguration(t, repository, other, "foreign")
 	spec := resource.ConfigAssignmentSpec{ConfigurationID: web.ID, Revision: 1,
 		Targets: domain.TargetRule{Selector: "role=web"}, MaxTargets: 5, MaxBatchSize: 4, ConfirmEnvironment: []string{"prod"}}
-	build := func(workspaceID int, name string, spec resource.ConfigAssignmentSpec) *resource.ConfigAssignment {
+	build := func(workspaceID domain.WorkspaceID, name string, spec resource.ConfigAssignmentSpec) *resource.ConfigAssignment {
 		t.Helper()
 		assignment, err := resource.NewConfigAssignment(workspaceID, name, spec, 1, time.Now())
 		if err != nil {

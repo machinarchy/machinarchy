@@ -31,7 +31,7 @@ stages:
 func newRun(t *testing.T, f *managedFixture, document string, n, batch, threshold int) *resource.WorkflowRun {
 	t.Helper()
 	ctx := context.Background()
-	f.service.identities = f.stores.Access
+	setDependency(t, f.service, "identities", f.stores.Access)
 	ids := approvalHosts(t, f, n)
 	if _, err := f.service.CreateWorkflow(ctx, f.operator, "maintain", []byte(document)); err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func stepRun(t *testing.T, f *managedFixture, id resource.ID, now time.Time) (*r
 	if err != nil {
 		t.Fatal(err)
 	}
-	run, err := f.service.workflowRuns.GetWorkflowRun(context.Background(), f.owner.WorkspaceID, id)
+	run, err := f.service.WorkflowRunService.workflowRuns.GetWorkflowRun(context.Background(), f.owner.WorkspaceID, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestWorkflowRunTakesBatchesThroughStepsInOrder(t *testing.T) {
 				t.Errorf("%s events = %d, want %d", action, len(events), want)
 			}
 		}
-		keys, err := f.service.workflowRuns.ListActiveWorkflowRunKeys(context.Background(), resource.WorkflowRunKey{}, 10)
+		keys, err := f.service.WorkflowRunService.workflowRuns.ListActiveWorkflowRunKeys(context.Background(), resource.WorkflowRunKey{}, 10)
 		if err != nil || len(keys) != 0 {
 			t.Fatalf("active = %v, %v", keys, err)
 		}
@@ -276,7 +276,7 @@ func TestWorkflowRunRefusals(t *testing.T) {
 		// A stale write loses, so a second replica cannot start a step again.
 		stale := *first
 		settle(t, f, first.ID, now)
-		if err := f.service.workflowRuns.CommitWorkflowRun(ctx, &stale, nil); !errors.Is(err, resource.ErrConflict) {
+		if err := f.service.WorkflowRunService.workflowRuns.CommitWorkflowRun(ctx, &stale, nil); !errors.Is(err, resource.ErrConflict) {
 			t.Fatalf("stale write = %v", err)
 		}
 

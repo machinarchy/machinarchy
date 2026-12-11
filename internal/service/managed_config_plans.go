@@ -92,8 +92,8 @@ type ConfigPlanItemView struct {
 
 // PlanConfigAssignment observes the Hosts an assignment matches now. It uses
 // the assignment's stored environment confirmations (ADR-078 §3).
-func (s *ManagedResourceService) PlanConfigAssignment(ctx context.Context, principal domain.Principal, ref string) (*ConfigPlanView, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+func (s *ConfigPlanService) PlanConfigAssignment(ctx context.Context, principal domain.Principal, ref string) (*ConfigPlanView, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, ref)
@@ -110,12 +110,12 @@ func (s *ManagedResourceService) PlanConfigAssignment(ctx context.Context, princ
 // planAssignment observes the Hosts an assignment matches now and stores the
 // plan. It checks no permission: callers do (a requested plan) or act for the
 // Control Manager (a drift check).
-func (s *ManagedResourceService) planAssignment(ctx context.Context, assignment *resource.ConfigAssignment, actor resource.ActorRef) (*resource.ConfigPlan, error) {
-	parsed, err := s.parsedRevision(ctx, assignment.WorkspaceID, assignment)
+func (s *ConfigPlanService) planAssignment(ctx context.Context, assignment *resource.ConfigAssignment, actor resource.ActorRef) (*resource.ConfigPlan, error) {
+	parsed, err := s.reader.parsedRevision(ctx, assignment.WorkspaceID, assignment)
 	if err != nil {
 		return nil, err
 	}
-	set, err := s.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
+	set, err := s.targets.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +135,7 @@ func (s *ManagedResourceService) planAssignment(ctx context.Context, assignment 
 	}
 	var targets []resource.OperationTargetSpec
 	if len(ids) > 0 {
-		if targets, err = s.operationTargets(domain.WithConfirmedEnvironments(ctx, assignment.ConfirmEnvironment), assignment.WorkspaceID, ids,
+		if targets, err = s.builder.operationTargets(domain.WithConfirmedEnvironments(ctx, assignment.ConfirmEnvironment), assignment.WorkspaceID, ids,
 			resource.ConnectorAgent, resource.ConnectorSSH); err != nil {
 			return nil, err
 		}
@@ -158,7 +158,7 @@ func (s *ManagedResourceService) planAssignment(ctx context.Context, assignment 
 // planHosts returns the matched Hosts a plan observes. For a revision with
 // secret references these are the Hosts an owner accepted, unchanged since; any
 // other is recorded as excluded and gets nothing (ADR-079 §2).
-func (s *ManagedResourceService) planHosts(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
+func (s *ConfigPlanService) planHosts(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
 	matched []resource.Host) ([]resource.ID, []resource.ConfigPlanHost, error) {
 	var ids []resource.ID
 	var excluded []resource.ConfigPlanHost
@@ -168,7 +168,7 @@ func (s *ManagedResourceService) planHosts(ctx context.Context, assignment *reso
 			ids = append(ids, host.Metadata.ID)
 			continue
 		}
-		binding, _, err := s.hostBindingAndConnector(ctx, host)
+		binding, _, err := s.reader.hostBindingAndConnector(ctx, host)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -182,7 +182,7 @@ func (s *ManagedResourceService) planHosts(ctx context.Context, assignment *reso
 	return ids, excluded, nil
 }
 
-func (s *ManagedResourceService) parsedRevision(ctx context.Context, workspaceID int, assignment *resource.ConfigAssignment) (*resource.ParsedConfiguration, error) {
+func (s *configReader) parsedRevision(ctx context.Context, workspaceID domain.WorkspaceID, assignment *resource.ConfigAssignment) (*resource.ParsedConfiguration, error) {
 	revision, err := s.configurations.GetConfigurationRevision(ctx, workspaceID, assignment.ConfigurationID, assignment.Revision)
 	if err != nil {
 		return nil, err
@@ -213,7 +213,7 @@ func targetKeys(parsed *resource.ParsedConfiguration) (map[[2]string]string, err
 // matching nothing. A rule matching more than its maxTargets still conflicts.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) planConflicts(ctx context.Context, planned *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
+func (s *ConfigPlanService) planConflicts(ctx context.Context, planned *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
 	hostIDs []resource.ID) (map[resource.ID][]resource.ConfigPlanConflict, error) {
 	own, err := targetKeys(parsed)
 	if err != nil {
@@ -230,7 +230,7 @@ func (s *ManagedResourceService) planConflicts(ctx context.Context, planned *res
 			if other.ID == planned.ID {
 				continue
 			}
-			otherParsed, err := s.parsedRevision(ctx, planned.WorkspaceID, other)
+			otherParsed, err := s.reader.parsedRevision(ctx, planned.WorkspaceID, other)
 			if err != nil {
 				return nil, err
 			}
@@ -248,7 +248,7 @@ func (s *ManagedResourceService) planConflicts(ctx context.Context, planned *res
 				continue
 			}
 			slices.SortFunc(shared, func(a, b resource.ConfigPlanConflict) int { return strings.Compare(a.ItemID, b.ItemID) })
-			set, err := s.resolveTargets(ctx, planned.WorkspaceID, other.Targets)
+			set, err := s.targets.resolveTargets(ctx, planned.WorkspaceID, other.Targets)
 			if err != nil {
 				return nil, fmt.Errorf("resolve the targets of assignment %s, which manages the same items: %w", other.Name, err)
 			}
@@ -289,7 +289,7 @@ func observeItems(parsed *resource.ParsedConfiguration, conflicts []resource.Con
 // distinct set of items to observe, so a Host never receives an item in
 // conflict. All share the plan's fingerprint key, which is stored only in
 // their encrypted input.
-func (s *ManagedResourceService) newConfigPlan(actor resource.ActorRef, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
+func (s *ConfigPlanService) newConfigPlan(actor resource.ActorRef, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
 	targets []resource.OperationTargetSpec, conflicts map[resource.ID][]resource.ConfigPlanConflict) (*resource.ConfigPlan, []*resource.Operation, error) {
 	id, err := resource.NewResourceID()
 	if err != nil {
@@ -341,8 +341,8 @@ func (s *ManagedResourceService) newConfigPlan(actor resource.ActorRef, assignme
 		if err != nil {
 			return nil, nil, err
 		}
-		if operation.Spec.Task.NeedsApproval(s.approval, len(g.targets)) {
-			ttl := s.approval.TTL
+		if operation.Spec.Task.NeedsApproval(s.rules.approval, len(g.targets)) {
+			ttl := s.rules.approval.TTL
 			if ttl <= 0 {
 				ttl = time.Hour
 			}
@@ -360,8 +360,8 @@ func (s *ManagedResourceService) newConfigPlan(actor resource.ActorRef, assignme
 
 // GetConfigPlan reads a plan and what it has found. Without runs:execute the
 // changes, messages, fingerprints and plan hash are left out.
-func (s *ManagedResourceService) GetConfigPlan(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigPlanView, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigPlanService) GetConfigPlan(ctx context.Context, principal domain.Principal, id resource.ID) (*ConfigPlanView, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	plan, err := s.configurations.GetConfigPlan(ctx, principal.WorkspaceID, id)
@@ -372,7 +372,7 @@ func (s *ManagedResourceService) GetConfigPlan(ctx context.Context, principal do
 }
 
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) configPlanView(ctx context.Context, plan *resource.ConfigPlan, detailed bool) (*ConfigPlanView, error) {
+func (s *configReader) configPlanView(ctx context.Context, plan *resource.ConfigPlan, detailed bool) (*ConfigPlanView, error) {
 	view := &ConfigPlanView{ID: plan.ID, AssignmentID: plan.AssignmentID, AssignmentVersion: plan.AssignmentVersion,
 		ConfigurationID: plan.ConfigurationID, Revision: plan.Revision, DocumentSHA256: plan.DocumentSHA256,
 		CreatedAt: plan.CreatedAt, CreatedBy: plan.CreatedBy, State: ConfigPlanComplete, Hosts: []ConfigPlanHostView{}}

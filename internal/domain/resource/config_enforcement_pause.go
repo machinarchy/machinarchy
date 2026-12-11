@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Maintenance windows and suppression (vision F3). A pause stops enforcement
@@ -33,10 +35,10 @@ const (
 
 // ConfigEnforcementPause is one window or suppression.
 type ConfigEnforcementPause struct {
-	ID           ID     `json:"id"`
-	WorkspaceID  int    `json:"workspaceId"`
-	AssignmentID ID     `json:"assignmentId"`
-	Kind         string `json:"kind"`
+	ID           ID                 `json:"id"`
+	WorkspaceID  domain.WorkspaceID `json:"workspaceId"`
+	AssignmentID ID                 `json:"assignmentId"`
+	Kind         string             `json:"kind"`
 	// HostID limits a suppression to one Host; empty means the whole assignment.
 	HostID           ID        `json:"hostId,omitempty"`
 	StartsAt         time.Time `json:"startsAt"`
@@ -49,7 +51,7 @@ type ConfigEnforcementPause struct {
 
 // NewConfigEnforcementPause validates and builds a pause made at now. A
 // suppression starts at now whatever start is given.
-func NewConfigEnforcementPause(workspaceID int, assignmentID ID, kind string, hostID ID, start, end time.Time, reason string, createdBy, tokenID int, now time.Time) (*ConfigEnforcementPause, error) {
+func NewConfigEnforcementPause(workspaceID domain.WorkspaceID, assignmentID ID, kind string, hostID ID, start, end time.Time, reason string, createdBy, tokenID int, now time.Time) (*ConfigEnforcementPause, error) {
 	id, err := NewResourceID()
 	if err != nil {
 		return nil, err
@@ -115,7 +117,7 @@ type ConfigEnforcementPauseRepository interface {
 	CreateConfigEnforcementPause(ctx context.Context, pause *ConfigEnforcementPause) error
 	// ListConfigEnforcementPauses returns the pauses that end after the given
 	// time, soonest first.
-	ListConfigEnforcementPauses(ctx context.Context, workspaceID int, assignmentID ID, endsAfter time.Time) ([]ConfigEnforcementPause, error)
+	ListConfigEnforcementPauses(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID, endsAfter time.Time) ([]ConfigEnforcementPause, error)
 	// DeleteConfigEnforcementPause ends a pause early, audited.
-	DeleteConfigEnforcementPause(ctx context.Context, workspaceID int, assignmentID, id ID) error
+	DeleteConfigEnforcementPause(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, id ID) error
 }

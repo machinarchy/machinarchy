@@ -12,13 +12,13 @@ import (
 
 type fakeStore struct {
 	heads []auditanchor.Head
-	last  map[int]*auditanchor.Last
+	last  map[domain.WorkspaceID]*auditanchor.Last
 	saved []auditanchor.Record
 	err   error
 }
 
 func (f *fakeStore) AuditHeads(context.Context) ([]auditanchor.Head, error) { return f.heads, f.err }
-func (f *fakeStore) LastAnchor(_ context.Context, ws int) (*auditanchor.Last, error) {
+func (f *fakeStore) LastAnchor(_ context.Context, ws domain.WorkspaceID) (*auditanchor.Last, error) {
 	return f.last[ws], f.err
 }
 func (f *fakeStore) SaveAnchor(_ context.Context, r auditanchor.Record, at time.Time) error {
@@ -42,7 +42,7 @@ func (f *fakeSink) Write(_ context.Context, r auditanchor.Record) error {
 
 func setup(t *testing.T) (*Anchorer, *fakeStore, *fakeSink, *time.Time) {
 	t.Helper()
-	store := &fakeStore{heads: []auditanchor.Head{{WorkspaceID: 1, EventID: 3, Hash: "h3", Events: 3}}, last: map[int]*auditanchor.Last{}}
+	store := &fakeStore{heads: []auditanchor.Head{{WorkspaceID: 1, EventID: 3, Hash: "h3", Events: 3}}, last: map[domain.WorkspaceID]*auditanchor.Last{}}
 	sink := &fakeSink{}
 	a, err := New(store, sink, 5*time.Minute, nil, nil)
 	if err != nil {
@@ -111,7 +111,7 @@ func TestLagGaugeShowsAnOverdueUnacknowledgedHead(t *testing.T) {
 }
 
 func TestGuardRefusesOnlyWhenTheAnchorIsStale(t *testing.T) {
-	store := &fakeStore{heads: []auditanchor.Head{{WorkspaceID: 1, EventID: 3, Hash: "h3"}}, last: map[int]*auditanchor.Last{}}
+	store := &fakeStore{heads: []auditanchor.Head{{WorkspaceID: 1, EventID: 3, Hash: "h3"}}, last: map[domain.WorkspaceID]*auditanchor.Last{}}
 	now := time.Unix(10_000, 0)
 	g := Guard{Store: store, Interval: time.Minute, Now: func() time.Time { return now }}
 	if err := g.CheckAnchorFresh(context.Background(), 1); !errors.Is(err, domain.ErrAuditAnchorStale) {

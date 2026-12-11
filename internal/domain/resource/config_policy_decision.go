@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 )
 
 // Paths on which enforcing Config Policies decide (ADR-092 §3).
@@ -48,10 +50,10 @@ var ErrConfigPolicyBlocked = errors.New("a config policy blocks this change")
 // ConfigPolicyDecision records what the enforcing Config Policy revisions said
 // about Hosts that were about to be changed (ADR-092 §5).
 type ConfigPolicyDecision struct {
-	ID                ID     `json:"id"`
-	WorkspaceID       int    `json:"workspaceId"`
-	AssignmentID      ID     `json:"assignmentId"`
-	AssignmentVersion uint64 `json:"assignmentVersion"`
+	ID                ID                 `json:"id"`
+	WorkspaceID       domain.WorkspaceID `json:"workspaceId"`
+	AssignmentID      ID                 `json:"assignmentId"`
+	AssignmentVersion uint64             `json:"assignmentVersion"`
 	// PlanID is empty for a catalog, which is made without a plan.
 	PlanID    ID        `json:"planId,omitempty"`
 	Path      string    `json:"path"`
