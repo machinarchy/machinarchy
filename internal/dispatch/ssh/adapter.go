@@ -11,7 +11,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
 
 // ProfileReader reads the Access Profile revisions targets were pinned to.
@@ -20,13 +19,19 @@ type ProfileReader interface {
 	GetAccessProfileRevision(context.Context, int, resource.ID, uint64) (*resource.AccessProfileRevision, error)
 }
 
+// HostConnector checks that a Host can be reached; the SSH connector of
+// internal/hostaccess implements it.
+type HostConnector interface {
+	Verify(context.Context, *resource.Host, *resource.AccessProfileRevision) error
+}
+
 // Dependencies are what the adapter works with. Leases, HostRechecker and
 // Poll are optional.
 type Dependencies struct {
 	Sink            *core.Sink
 	Hosts           resource.HostRepository
 	Profiles        ProfileReader
-	Connector       hostaccess.HostConnector
+	Connector       HostConnector
 	ExecutionPolicy func() domain.ExecutionPolicy
 	Leases          resource.LeaseStore
 	HostRechecker   HostRechecker

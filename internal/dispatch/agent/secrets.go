@@ -11,10 +11,8 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
-	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 )
 
@@ -28,8 +26,6 @@ type CommandSecrets struct {
 	auditor    resource.SecretResolutionAuditor
 	logger     *slog.Logger
 }
-
-var _ agentgateway.CommandSecrets = (*CommandSecrets)(nil)
 
 // NewCommandSecrets requires every dependency.
 func NewCommandSecrets(resolver core.ItemSecrets, authorizer secrets.ResolutionAuthorizer,
@@ -99,7 +95,7 @@ func (c *CommandSecrets) bind(ctx context.Context, op *resource.Operation, hostI
 	return core.BindTaskSecrets(ctx, core.SecretDispatch{Secrets: c.secrets, Auditor: c.auditor, Logger: c.logger, Request: asked}, op.Spec.Task)
 }
 
-// Input implements agentgateway.CommandSecrets.
+// Input implements agentgateway.CommandSecrets (checked in bootstrap).
 func (c *CommandSecrets) Input(ctx context.Context, op *resource.Operation, hostID resource.ID) (json.RawMessage, bool, error) {
 	refs, _, err := taskRefs(op.Spec.Task)
 	if err != nil {
@@ -128,14 +124,14 @@ func (c *CommandSecrets) Values(ctx context.Context, op *resource.Operation, hos
 	switch class {
 	case "":
 	case core.ErrorClassSecretDenied:
-		return nil, agentgateway.ErrNotAuthorized
+		return nil, resource.ErrAgentNotAuthorized
 	default:
-		return nil, agentgateway.ErrSecretsUnavailable
+		return nil, resource.ErrSecretValuesUnavailable
 	}
 	line := append([]byte(nil), bound.Line...)
 	bound.Wipe()
 	if len(line) == 0 {
-		return nil, agentgateway.ErrSecretsUnavailable
+		return nil, resource.ErrSecretValuesUnavailable
 	}
 	return line, nil
 }
@@ -152,7 +148,7 @@ func (c *CommandSecrets) sanitize(ctx context.Context, op *resource.Operation, h
 		if bound, class := c.bind(ctx, op, hostID); class == "" {
 			defer bound.Wipe()
 			if !bound.Missing {
-				masker = hostaccess.NewValuesMasker(bound.Values)
+				masker = resource.NewValuesMasker(bound.Values)
 				defer masker.Wipe()
 			}
 		}

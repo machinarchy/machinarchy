@@ -14,7 +14,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/pkg/netpolicy"
-	"github.com/machinarchy/machinarchy/pkg/sshclient"
 )
 
 var ErrAccessProfileOwnerRequired = errors.New("workspace owner permission is required for Access Profile management")
@@ -313,7 +312,7 @@ func (s *ManagedResourceService) CreateAccessProfile(ctx context.Context, princi
 	if err := s.validateSecretReference(ctx, principal, spec); err != nil {
 		return nil, err
 	}
-	if _, err := sshclient.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
+	if _, err := resource.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
 		return nil, err
 	}
 	profile, revision, err := resource.NewAccessProfile(principal.WorkspaceID, name, description, spec, principal.UserID, time.Now().UTC())
@@ -333,7 +332,7 @@ func (s *ManagedResourceService) UpdateAccessProfile(ctx context.Context, princi
 	if err := s.validateSecretReference(ctx, principal, spec); err != nil {
 		return nil, err
 	}
-	if _, err := sshclient.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
+	if _, err := resource.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
 		return nil, err
 	}
 	return s.profiles.UpdateAccessProfile(ctx, principal.WorkspaceID, id, expected, spec, principal.UserID, time.Now().UTC())

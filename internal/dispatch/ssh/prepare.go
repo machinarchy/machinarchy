@@ -12,14 +12,13 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // preparer is the part of the executor that changes a Host's root executor
 // service (ADR-075 §4.4).
 type preparer interface {
 	Prepare(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID string,
-		request executor.PrepareRequest) (executor.PrepareResult, error)
+		request resource.PrepareRequest) (resource.PrepareResult, error)
 }
 
 var errAuditUnavailable = errors.New("the change cannot be audited")
@@ -85,9 +84,9 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 	elevated.Spec.AccessProfileID = revision.ProfileID
 	callCtx, cancel := context.WithTimeout(ctx, time.Duration(op.Spec.Task.TimeoutSeconds)*time.Second)
 	defer cancel()
-	written, err := service.Prepare(callCtx, &elevated, revision, string(op.ID), executor.PrepareRequest{
+	written, err := service.Prepare(callCtx, &elevated, revision, string(op.ID), resource.PrepareRequest{
 		LoginUser: login, Allow: input.Allow, Remove: input.Remove,
-		Before: func(about executor.PrepareResult) error {
+		Before: func(about resource.PrepareResult) error {
 			err := a.sink.Operations.AuditExecutorPrepare(context.WithoutCancel(ctx), key.WorkspaceID, host.Metadata.ID, map[string]string{
 				"operation_id": string(op.ID), "executor_version": about.Version, "key_fingerprint": about.KeyFingerprint,
 				"allow": strings.Join(input.Allow, ","), "login_user": login, "remove": strconv.FormatBool(input.Remove),
@@ -101,22 +100,22 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 		a.sink.Logger.Warn("preparing the root executor failed", "operation_id", key.ID, "host_id", host.Metadata.ID, "error", err)
 	}
 	switch {
-	case errors.Is(err, executor.ErrPrepareUnknown):
+	case errors.Is(err, resource.ErrPrepareUnknown):
 		return resource.TargetInterrupted, &resource.TargetResult{ErrorClass: errorClassOutcomeUnknown}
 	case errors.Is(err, errAuditUnavailable):
 		return failed("audit_failed")
-	case errors.Is(err, executor.ErrSudoUnavailable):
+	case errors.Is(err, resource.ErrSudoUnavailable):
 		return failed("sudo_unavailable")
-	case errors.Is(err, executor.ErrNoSystemd):
+	case errors.Is(err, resource.ErrNoSystemd):
 		return failed("systemd_unavailable")
 	case errors.Is(err, domain.ErrInvalidInput):
 		// Refused before anything was sent: the name cannot go to a root command.
 		return failed("login_user_unsupported")
-	case errors.Is(err, executor.ErrLoginUnknown):
+	case errors.Is(err, resource.ErrLoginUnknown):
 		return failed("login_user_unknown")
-	case errors.Is(err, executor.ErrAgentInstalled):
+	case errors.Is(err, resource.ErrAgentInstalled):
 		return failed("agent_installed")
-	case errors.Is(err, executor.ErrPrepareFailed):
+	case errors.Is(err, resource.ErrPrepareFailed):
 		return failed("prepare_failed")
 	case err != nil && ctx.Err() != nil:
 		if a.sink.Base().Err() != nil {

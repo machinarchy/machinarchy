@@ -16,7 +16,7 @@ import (
 
 // ErrNotAuthorized reports a request whose signature, agent or lease does not
 // check out. Callers answer it without detail.
-var ErrNotAuthorized = errors.New("agent request is not authorized")
+var ErrNotAuthorized = resource.ErrAgentNotAuthorized
 
 // ErrRateLimited reports an authenticated agent that sends too fast.
 var ErrRateLimited = errors.New("agent is sending too fast")

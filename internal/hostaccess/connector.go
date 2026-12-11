@@ -24,14 +24,16 @@ import (
 	"github.com/machinarchy/machinarchy/pkg/sshclient"
 )
 
+// The errors the connector returns, defined in the domain so that dispatchers
+// need not import this adapter.
 var (
-	ErrUnavailable = errors.New("host access configuration unavailable")
-	ErrCapacity    = errors.New("host connector capacity unavailable")
-	ErrConnection  = errors.New("ssh connection failed")
-	ErrHostKey     = errors.New("ssh host key verification failed")
-	ErrAuth        = errors.New("ssh authentication failed")
-	ErrTimeout     = errors.New("ssh operation timed out")
-	ErrRefused     = errors.New("ssh connection refused")
+	ErrUnavailable = resource.ErrHostAccessUnavailable
+	ErrCapacity    = resource.ErrHostAccessCapacity
+	ErrConnection  = resource.ErrSSHConnection
+	ErrHostKey     = resource.ErrSSHHostKey
+	ErrAuth        = resource.ErrSSHAuth
+	ErrTimeout     = resource.ErrSSHTimeout
+	ErrRefused     = resource.ErrSSHRefused
 )
 
 // HostConnector contains only the capability reconciliation needs. Tasks run
@@ -104,7 +106,7 @@ func (c *SSHConnector) OutputMasker(ctx context.Context, host *resource.Host, pr
 		return nil, err
 	}
 	defer cleanup()
-	return newOutputMasker([]byte(params.SecretData)), nil
+	return resource.NewValuesMasker([][]byte{[]byte(params.SecretData)}), nil
 }
 
 // RunExecutor runs a fixed command of the executor package, with stdin as its

@@ -9,7 +9,6 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
 
 // Detached execution (AUDIT/10b §1.3). The launcher records a launch handle
@@ -157,15 +156,15 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 // host (the session failed before it could start anything).
 func notLaunched(err error) (string, bool) {
 	switch {
-	case errors.Is(err, hostaccess.ErrHostKey):
+	case errors.Is(err, resource.ErrSSHHostKey):
 		return "launch_host_key_rejected", true
-	case errors.Is(err, hostaccess.ErrAuth):
+	case errors.Is(err, resource.ErrSSHAuth):
 		return "launch_authentication_failed", true
-	case errors.Is(err, hostaccess.ErrRefused):
+	case errors.Is(err, resource.ErrSSHRefused):
 		return "launch_connection_refused", true
-	case errors.Is(err, hostaccess.ErrUnavailable):
+	case errors.Is(err, resource.ErrHostAccessUnavailable):
 		return "launch_access_unavailable", true
-	case errors.Is(err, hostaccess.ErrCapacity):
+	case errors.Is(err, resource.ErrHostAccessCapacity):
 		return "launch_connector_at_capacity", true
 	case errors.Is(err, domain.ErrTargetNotAllowed):
 		return "launch_target_not_allowed", true

@@ -153,6 +153,54 @@ func TestControllersImportNoAdapterOrTransport(t *testing.T) {
 	}
 }
 
+// coreMayImport says whether the application core (service, dispatch) may
+// import to: it reaches stores, networks and hosts only through ports.
+func coreMayImport(from, to string) bool {
+	if adapterOf(to) != "" {
+		return false
+	}
+	// The service validates and records; it never speaks SSH.
+	return from != "service" || to != "pkg/sshclient"
+}
+
+func TestServiceAndDispatchImportNoStoreOrAdapter(t *testing.T) {
+	for _, to := range []string{"store/resources", "hostaccess", "hostaccess/executor", "agentgateway", "transport/grpc", "broker/nats", "pkg/sshclient"} {
+		if coreMayImport("service", to) {
+			t.Errorf("service must not import %s", to)
+		}
+	}
+	for _, root := range []string{"service", "dispatch"} {
+		checked := 0
+		err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+				return err
+			}
+			checked++
+			parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+			if err != nil {
+				return err
+			}
+			for _, spec := range parsed.Imports {
+				imported, err := strconv.Unquote(spec.Path.Value)
+				if err != nil {
+					return err
+				}
+				to, ok := strings.CutPrefix(imported, modulePrefix)
+				if !ok {
+					to, ok = strings.CutPrefix(imported, strings.TrimSuffix(modulePrefix, "internal/"))
+				}
+				if ok && !coreMayImport(root, to) {
+					t.Errorf("internal/%s imports %s: use a port or a type from internal/domain", file, to)
+				}
+			}
+			return nil
+		})
+		if err != nil || checked == 0 {
+			t.Fatalf("checked %d files under %s: %v", checked, root, err)
+		}
+	}
+}
+
 // TestCodeMapListsEveryFolder keeps README.md complete: one table row per
 // top-level folder.
 func TestCodeMapListsEveryFolder(t *testing.T) {

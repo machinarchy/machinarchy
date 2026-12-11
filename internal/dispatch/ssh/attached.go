@@ -10,8 +10,6 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // runAttached runs one committed attempt of an attached run, and the
@@ -141,7 +139,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	lost := func(err error) (resource.TargetState, *resource.TargetResult, bool) {
 		if class := executorErrorClass(err); class != "" {
 			// Only an unfinished upload may go better next time.
-			return failed(class, errors.Is(err, executor.ErrInstall))
+			return failed(class, errors.Is(err, resource.ErrExecutorInstall))
 		}
 		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, targetSpec.HostID, err)
 		return failed("remote_execution_failed", transientFailure(err))
@@ -219,14 +217,14 @@ func transientFailure(err error) bool {
 	if neverRetried(err) {
 		return false
 	}
-	return errors.Is(err, hostaccess.ErrRefused) || errors.Is(err, hostaccess.ErrCapacity) ||
-		errors.Is(err, hostaccess.ErrConnection) || errors.Is(err, hostaccess.ErrTimeout)
+	return errors.Is(err, resource.ErrSSHRefused) || errors.Is(err, resource.ErrHostAccessCapacity) ||
+		errors.Is(err, resource.ErrSSHConnection) || errors.Is(err, resource.ErrSSHTimeout)
 }
 
 // neverRetried reports a refusal that repeating cannot change, or must not.
 func neverRetried(err error) bool {
-	return errors.Is(err, hostaccess.ErrHostKey) || errors.Is(err, hostaccess.ErrAuth) ||
-		errors.Is(err, hostaccess.ErrUnavailable) || errors.Is(err, domain.ErrTargetNotAllowed) ||
+	return errors.Is(err, resource.ErrSSHHostKey) || errors.Is(err, resource.ErrSSHAuth) ||
+		errors.Is(err, resource.ErrHostAccessUnavailable) || errors.Is(err, domain.ErrTargetNotAllowed) ||
 		errors.Is(err, context.Canceled)
 }
 

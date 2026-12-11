@@ -23,7 +23,7 @@ type CommandSecrets interface {
 }
 
 // ErrSecretsUnavailable reports that no value can be given now.
-var ErrSecretsUnavailable = errors.New("secret values are not available")
+var ErrSecretsUnavailable = resource.ErrSecretValuesUnavailable
 
 // Secrets answers an agent's signed request for the values of one command it
 // holds (ADR-079 §3): only with the client certificate of that agent's key, its

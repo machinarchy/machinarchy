@@ -23,14 +23,11 @@ type Runner interface {
 	RunExecutor(ctx context.Context, host *resource.Host, profile *resource.AccessProfileRevision, operationID, command string, stdin io.Reader) (string, error)
 }
 
+// The errors of an install, as the dispatchers know them.
 var (
-	// ErrChecksumMismatch: the host held a file that was not the pinned
-	// build. It was replaced, not run; the target that found it must fail.
-	ErrChecksumMismatch = errors.New("executor on the host did not match its checksum")
-	// ErrUnsupported: the host cannot hold or run the executor.
-	ErrUnsupported = errors.New("host cannot run the executor")
-	// ErrInstall: this attempt did not finish; another one may.
-	ErrInstall = errors.New("executor install failed")
+	ErrChecksumMismatch = resource.ErrExecutorChecksumMismatch
+	ErrUnsupported      = resource.ErrExecutorUnsupported
+	ErrInstall          = resource.ErrExecutorInstall
 )
 
 // installTimeout bounds one check and upload.

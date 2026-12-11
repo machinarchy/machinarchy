@@ -10,7 +10,6 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // system.facts is the one capability that also runs on SSH Hosts (ADR-057,
@@ -74,7 +73,7 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 			fail(class)
 			return
 		}
-		if errors.Is(err, executor.ErrNoReply) {
+		if errors.Is(err, resource.ErrExecutorNoReply) {
 			fail("executor_no_reply")
 			return
 		}

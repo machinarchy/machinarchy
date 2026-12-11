@@ -12,7 +12,6 @@ import (
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
-	"github.com/machinarchy/machinarchy/internal/broker"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/transport/http/httperr"
@@ -294,7 +293,7 @@ func (h *Handler) Revoke(c echo.Context) error {
 
 var errorMappings = []httperr.Mapping{
 	httperr.Map(resource.ErrAgentNotFound, http.StatusNotFound, "agent not found"),
-	httperr.Map(broker.ErrUnavailable, http.StatusServiceUnavailable, ""),
+	httperr.Map(resource.ErrBrokerUnavailable, http.StatusServiceUnavailable, ""),
 	httperr.Map(context.DeadlineExceeded, http.StatusGatewayTimeout, "the agent did not answer in time"),
 }
 

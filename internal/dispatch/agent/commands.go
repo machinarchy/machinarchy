@@ -13,7 +13,6 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/store/resources"
 )
 
 // Transport is what the adapter needs of the agent gateway. The gateway
@@ -64,11 +63,11 @@ func (a *Adapter) Enqueue(ctx context.Context, op *resource.Operation, hostID re
 		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 		return nil
 	}
-	commandID, err := resources.NewAgentCommandID()
+	commandID, err := resource.NewAgentCommandID()
 	if err != nil {
 		return err
 	}
-	agentOperationID, err := resources.NewAgentOperationID()
+	agentOperationID, err := resource.NewAgentOperationID()
 	if err != nil {
 		return err
 	}

@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — Close layering leaks in service and dispatch (Phase 60.3)
+
+- **Changed:** `service` and `dispatch` import no store or adapter, enforced by `internal/architecture_test.go` (`service` also not `pkg/sshclient`). Agent command and operation ID constructors, host CA parsing, secret value masking, the executor prepare types and the host access, executor, agent secret and broker errors moved to `internal/domain/resource`; the adapter packages keep their names as aliases where they used them. The agents API no longer imports `internal/broker`. No behaviour, API, CLI or schema change.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make lint`, `go build ./...`, `go vet ./...`, `go test ./internal/... ./pkg/...` pass. Race detector, PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Check store capabilities at compile time (Phase 60.2)
 
 - **Changed:** the service, dispatcher and bootstrap take composite store ports (`resource.HostStore`, `resource.ApplicationOperationStore`, `resource.DispatchStore`, `store.OperationBackend`, `store.ProfileBackend`) with `var _` checks, replacing their runtime type assertions. A store lacking a capability no longer compiles. The three assertions left (output masker, sudo preparer, atomic owner creation) say why they are optional. No API, CLI or schema change.

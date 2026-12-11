@@ -2,9 +2,7 @@ package resources
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"strings"
@@ -136,7 +134,7 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID int, operatio
 		return 0, err
 	}
 	for _, request := range requests {
-		id, err := NewAgentCommandID()
+		id, err := resource.NewAgentCommandID()
 		if err != nil {
 			return 0, err
 		}
@@ -308,20 +306,6 @@ func (s *Store) StoreAgentResult(ctx context.Context, c resource.AgentCommand, s
 		return false, fmt.Errorf("commit agent result: %w", err)
 	}
 	return !current, targetErr
-}
-
-// NewAgentCommandID returns a command ID for the agent protocol.
-func NewAgentCommandID() (string, error) { return randomAgentID("cmd-") }
-
-// NewAgentOperationID returns the agent's ID for one target's call.
-func NewAgentOperationID() (string, error) { return randomAgentID("op-") }
-
-func randomAgentID(prefix string) (string, error) {
-	raw := make([]byte, 12)
-	if _, err := rand.Read(raw); err != nil {
-		return "", err
-	}
-	return prefix + hex.EncodeToString(raw), nil
 }
 
 // prefixed qualifies a comma-separated column list with a table alias.

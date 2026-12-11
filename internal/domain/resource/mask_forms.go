@@ -1,10 +1,8 @@
-package hostaccess
+package resource
 
 import (
 	"bytes"
 	"encoding/base64"
-
-	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 const (
@@ -16,21 +14,16 @@ const (
 
 // NewValuesMasker builds a masker of the forms of ADR-072 §2 for several
 // values, such as the secrets sent with a task (ADR-079 §4).
-func NewValuesMasker(values [][]byte) *resource.OutputMasker {
+func NewValuesMasker(values [][]byte) *OutputMasker {
 	var forms [][]byte
 	for _, value := range values {
 		forms = append(forms, maskedForms(value)...)
 	}
-	return resource.NewOutputMasker(forms)
+	return NewOutputMasker(forms)
 }
 
-// newOutputMasker builds the forms ADR-072 §2 matches: the credential, its
-// base64 encodings and, for a multi-line value such as a private key, each of
-// its longer lines.
-func newOutputMasker(credential []byte) *resource.OutputMasker {
-	return resource.NewOutputMasker(maskedForms(credential))
-}
-
+// maskedForms are what ADR-072 §2 matches: the value, its base64 encodings
+// and, for a multi-line value such as a private key, each of its longer lines.
 func maskedForms(credential []byte) [][]byte {
 	var forms [][]byte
 	add := func(form []byte) {
@@ -48,10 +41,10 @@ func maskedForms(credential []byte) [][]byte {
 	for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
 		encoded := encoding.AppendEncode(nil, credential)
 		add(encoded)
-		wipe(encoded)
+		clear(encoded)
 	}
 	// A value too long to mask is withheld whatever its lines are.
-	if len(credential) <= resource.MaxMaskedFormBytes && bytes.ContainsRune(bytes.TrimRight(credential, "\r\n"), '\n') {
+	if len(credential) <= MaxMaskedFormBytes && bytes.ContainsRune(bytes.TrimRight(credential, "\r\n"), '\n') {
 		for _, line := range bytes.Split(credential, []byte("\n")) {
 			line = bytes.TrimRight(line, "\r")
 			if len(line) >= minMaskedLine && !bytes.HasPrefix(line, []byte("-----BEGIN")) && !bytes.HasPrefix(line, []byte("-----END")) {

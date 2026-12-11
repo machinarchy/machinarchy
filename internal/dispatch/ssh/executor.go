@@ -11,8 +11,6 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // Executor runs tasks on SSH Hosts through the uploaded executor (ADR-075);
@@ -74,11 +72,11 @@ func executorErrorClass(err error) string {
 	switch {
 	case errors.Is(err, errNoExecutor):
 		return "executor_unavailable"
-	case errors.Is(err, executor.ErrChecksumMismatch):
+	case errors.Is(err, resource.ErrExecutorChecksumMismatch):
 		return "executor_checksum_mismatch"
-	case errors.Is(err, executor.ErrUnsupported):
+	case errors.Is(err, resource.ErrExecutorUnsupported):
 		return "executor_unsupported"
-	case errors.Is(err, executor.ErrInstall):
+	case errors.Is(err, resource.ErrExecutorInstall):
 		return "executor_install_failed"
 	}
 	return ""
@@ -128,15 +126,15 @@ func attachedOutput(m *resource.OutputMasker, stream *agentv1.ExecStream) string
 // connectionErrorClass names a failure to reach the Host.
 func connectionErrorClass(err error) string {
 	switch {
-	case errors.Is(err, hostaccess.ErrHostKey):
+	case errors.Is(err, resource.ErrSSHHostKey):
 		return "host_key_rejected"
-	case errors.Is(err, hostaccess.ErrAuth):
+	case errors.Is(err, resource.ErrSSHAuth):
 		return "authentication_failed"
-	case errors.Is(err, hostaccess.ErrRefused):
+	case errors.Is(err, resource.ErrSSHRefused):
 		return "connection_refused"
-	case errors.Is(err, hostaccess.ErrUnavailable):
+	case errors.Is(err, resource.ErrHostAccessUnavailable):
 		return "access_profile_unavailable"
-	case errors.Is(err, hostaccess.ErrCapacity):
+	case errors.Is(err, resource.ErrHostAccessCapacity):
 		return "connector_at_capacity"
 	case errors.Is(err, domain.ErrTargetNotAllowed):
 		return "target_not_allowed"

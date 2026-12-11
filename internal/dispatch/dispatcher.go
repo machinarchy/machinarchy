@@ -25,7 +25,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch/ssh"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
 )
 
 // The adapter types callers configure a Dispatcher with.
@@ -41,7 +40,7 @@ type Dependencies struct {
 	Operations      resource.DispatchStore
 	Hosts           resource.HostRepository
 	Profiles        ssh.ProfileReader
-	Connector       hostaccess.HostConnector
+	Connector       ssh.HostConnector
 	ExecutionPolicy func() domain.ExecutionPolicy
 	// Leases coordinates detached pollers between replicas; nil for one.
 	Leases resource.LeaseStore

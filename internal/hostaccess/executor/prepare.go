@@ -8,7 +8,6 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"regexp"
@@ -29,43 +28,24 @@ var (
 	serviceUnit string
 )
 
+// The errors of Prepare, as the dispatchers know them.
 var (
-	// ErrSudoUnavailable: the login cannot run `sudo -n`.
-	ErrSudoUnavailable = errors.New("login cannot use sudo without a password")
-	// ErrNoSystemd: the host does not run systemd.
-	ErrNoSystemd = errors.New("host does not run systemd")
-	// ErrLoginUnknown: the Host's own login user does not exist there.
-	ErrLoginUnknown = errors.New("login user does not exist on the host")
-	// ErrAgentInstalled: the agent manages the root executor on this host.
-	ErrAgentInstalled = errors.New("the agent is installed on this host")
-	// ErrPrepareFailed: the host refused or failed a step. Running again
-	// completes the change.
-	ErrPrepareFailed = errors.New("preparing the root executor failed")
-	// ErrPrepareUnknown: the root script was sent and nothing says how it ended.
-	ErrPrepareUnknown = errors.New("outcome of preparing the root executor is unknown")
+	ErrSudoUnavailable = resource.ErrSudoUnavailable
+	ErrNoSystemd       = resource.ErrNoSystemd
+	ErrLoginUnknown    = resource.ErrLoginUnknown
+	ErrAgentInstalled  = resource.ErrAgentInstalled
+	ErrPrepareFailed   = resource.ErrPrepareFailed
+	ErrPrepareUnknown  = resource.ErrPrepareUnknown
 )
 
 // loginPattern is what useradd accepts; the name reaches a root command line.
 var loginPattern = regexp.MustCompile(`^[a-z_][a-z0-9_.-]{0,30}[a-z0-9_$-]?$`)
 
-// PrepareRequest is one change to a host's root executor.
-type PrepareRequest struct {
-	// LoginUser is the Host's own login, which joins or leaves the group that
-	// may use the service.
-	LoginUser string
-	// Allow is the new allow list, validated task names.
-	Allow  []string
-	Remove bool
-	// Before is called with what is about to be written, after the host was
-	// checked and before anything changes. An error stops the change.
-	Before func(PrepareResult) error
-}
-
-// PrepareResult names what was written.
-type PrepareResult struct {
-	Version        string
-	KeyFingerprint string
-}
+// PrepareRequest and PrepareResult are the domain's.
+type (
+	PrepareRequest = resource.PrepareRequest
+	PrepareResult  = resource.PrepareResult
+)
 
 // Prepare installs, updates or removes the root executor service on host with
 // profile, whose login has sudo. The build is sent straight to a root-owned

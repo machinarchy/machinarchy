@@ -11,8 +11,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/hostaccess"
-	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
 )
 
 // A privileged task is marked in the signed request; the uploaded executor
@@ -109,7 +107,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 		}
 	}
 	defer bound.Wipe()
-	values := hostaccess.NewValuesMasker(bound.Values)
+	values := resource.NewValuesMasker(bound.Values)
 	defer values.Wipe()
 	sent = true
 	reply, err := a.deps.Executor.ExecSecrets(callCtx, host, revision, string(op.ID), agentv1.ExecRequest{
@@ -128,7 +126,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 		return ended(resource.TargetFailed, connectionErrorClass(err))
 	case err != nil:
 		// An error about a reply could quote it.
-		if !errors.Is(err, executor.ErrNoReply) && bound.Line == nil {
+		if !errors.Is(err, resource.ErrExecutorNoReply) && bound.Line == nil {
 			a.sink.Logger.Warn("privileged task has no reply", "operation_id", key.ID, "host_id", hostID, "error", err)
 		}
 		return ended(resource.TargetInterrupted, errorClassOutcomeUnknown)
@@ -165,8 +163,8 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 // refusedBeforeSending reports a connection failure that cannot have carried
 // the request.
 func refusedBeforeSending(err error) bool {
-	return errors.Is(err, hostaccess.ErrHostKey) || errors.Is(err, hostaccess.ErrAuth) || errors.Is(err, hostaccess.ErrRefused) ||
-		errors.Is(err, hostaccess.ErrUnavailable) || errors.Is(err, hostaccess.ErrCapacity) ||
+	return errors.Is(err, resource.ErrSSHHostKey) || errors.Is(err, resource.ErrSSHAuth) || errors.Is(err, resource.ErrSSHRefused) ||
+		errors.Is(err, resource.ErrHostAccessUnavailable) || errors.Is(err, resource.ErrHostAccessCapacity) ||
 		errors.Is(err, domain.ErrTargetNotAllowed) || errors.Is(err, domain.ErrInvalidInput)
 }
 
