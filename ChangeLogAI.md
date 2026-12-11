@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — J3: shellcheck SC2015 in two scripts (fix for 88.1)
+
+- **Fixed:** CI's `make shellcheck` (newer shellcheck than the local one) reported SC2015 (`A && B || C`) in `scripts/dev/bench-real-hosts.sh` and `scripts/smoke.sh` cleanup functions. They are now `if` blocks with the same behavior: errors from `down`, `kill` and `wait` are still ignored.
+- **Checks:** `make shellcheck` passes locally, local shellcheck 0.11.0 did not report SC2015 before the change, so the CI run is the real check. `bash -n` on both scripts passes. `make smoke` not run.
+
 ## 2026-12-11 — J4: real systemd Hosts in CI (89.1)
 
 - **Added:** CI job `real-hosts` (`.github/workflows/ci.yml`, D12 option a): runs `test/systemd/run.sh` (pinned executor over SSH on a systemd container) and `TestPrivilegedTaskThroughTheRootExecutorService` (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`, SSH host, agent host and prepared host) on the runner's Docker, with `machinarchy-agent` checked out. Runs on pushes and pull requests unless docs-only or a release commit. `.github/WORKFLOWS.md`, `deployments/testing/README.md` and the vision text updated.
