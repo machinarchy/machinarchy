@@ -553,7 +553,7 @@ jobs:
   # runs test/systemd (the pinned executor over SSH) and the root-executor e2e
   # (SSH host, agent host, prepared host). Containers share the runner's kernel
   # and run a stock sshd, so they do not prove kernel behavior or sshd
-  # hardening. Not a release need yet: it has not run on GitHub.
+  # hardening. A release need and a ci-gate need (passed on GitHub, 89.1).
   real-hosts:
     name: Real systemd Hosts (containers)
     needs: changes
@@ -601,7 +601,7 @@ jobs:
   ci-gate:
     name: ci-gate
     if: always()
-    needs: [changes, docs, checks, test, coverage, security, images]
+    needs: [changes, docs, checks, test, coverage, security, images, real-hosts]
     runs-on: ubuntu-24.04
     steps:
       - name: Fail if a needed job failed or was cancelled
@@ -623,7 +623,7 @@ jobs:
       !contains(needs.*.result, 'cancelled') &&
       github.event_name == 'push' &&
       contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref)
-    needs: [checks, test, coverage, security, images, ha]
+    needs: [checks, test, coverage, security, images, ha, real-hosts]
     uses: ./.github/workflows/release.yml
     permissions:
       contents: read

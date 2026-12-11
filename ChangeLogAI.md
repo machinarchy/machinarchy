@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-12 — J4: `real-hosts` gates CI and releases (89.1)
+
+- **Changed:** `real-hosts` is now a need of `ci-gate` and of the release job (`.github/workflows/ci.yml`). It passed on GitHub for commit 736b635 (pull request run 48883599892), including the root-executor e2e. A skipped run (docs-only, release commit) still passes the gate.
+- **Limits:** containers share the runner's kernel and use a stock `sshd`; they do not prove kernel behavior or `sshd` hardening.
+- **Checks:** workflow YAML parse and the GitHub run above; the gated run itself not yet seen. Local full suite not run.
+
 ## 2026-12-11 — Fix size guard failure in `internal/bootstrap/runtime.go`
 
 - **Fixed:** `TestNoFileExceedsSizeLimit` failed in CI: `runtime.go` had grown to 1022 lines (cap 1019) through the D14–D16 steps. The read-only secret and profile binding types moved to `internal/bootstrap/bindings.go` (no behavior change); the allow-list cap for `runtime.go` is now 967.
