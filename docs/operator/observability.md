@@ -115,6 +115,26 @@ Traces: HTTP spans through OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT`
 is set. Logs: JSON (`log/slog`) on stdout; every error log carries the cause
 under `"error"`.
 
+## Profiling
+
+`MACHINARCHY_PPROF_ENABLED=true` (default `false`) serves Go's `/debug/pprof/`
+on the metrics listener, next to `/metrics`. It needs
+`MACHINARCHY_METRICS_LISTEN_ADDR`: without it startup fails, and the API
+listener never serves profiles. Off, `/debug/pprof/` is a 404.
+
+```sh
+go tool pprof "http://<metrics-addr>/debug/pprof/profile?seconds=30"   # CPU
+go tool pprof "http://<metrics-addr>/debug/pprof/heap"                 # memory in use
+curl -o goroutines.txt "http://<metrics-addr>/debug/pprof/goroutine?debug=2"
+```
+
+The metrics listener has no authentication. Keep it on an internal network
+only (loopback, a pod network, or a firewall rule), and turn profiling off
+when done. A CPU profile costs CPU for its duration. A heap profile and a
+goroutine dump describe internals, and a heap profile can contain secret bytes
+that are in memory (tokens, keys, plaintext secrets): treat the file as a
+secret and do not attach it to a ticket.
+
 ## Metrics cardinality
 
 Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label takes values from a fixed set, so series count does not grow with hosts, users, Operations or requests:

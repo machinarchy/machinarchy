@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — Opt-in pprof on the metrics listener (Phase 67.6)
+
+- **Added:** `MACHINARCHY_PPROF_ENABLED` (default `false`, flag `--pprof-enabled`) serves `/debug/pprof/` on the metrics listener beside `/metrics`. It is refused at startup without `MACHINARCHY_METRICS_LISTEN_ADDR`; the API listener never serves it. With pprof on, the metrics listener's write timeout is 5 minutes so a 30 s CPU profile completes. Documented in `docs/operator/observability.md` (including that heap profiles can hold secret bytes and the listener must stay internal) and `.env.example`.
+- **Changed:** the metrics listener now routes with a method-aware mux; a non-GET request to `/metrics` returns 405 instead of 404.
+- **Limitations:** the metrics listener has no authentication; the Control Manager's operations server has no pprof.
+- **Checks:** (`GOWORK=off`) `go vet`, `golangci-lint` and `go test -race -count=1` on `internal/transport/http/...` and `internal/bootconfig/...` pass. The full suite, PostgreSQL, e2e and HA tests not run.
+
 ## 2026-12-11 — Fleet growth test (Phase 67.5)
 
 - **Tests:** `TestFleetNoGrowth` in `test/bench` runs 2 and then 10 more Operations over the 100-host fleet and fails if goroutines grow by more than 5, or heap by more than 1.5× plus 16 MiB. It skips under `-short`. Observed: 13 goroutines and about 3.3 MiB both times. The fleet benchmark helpers now take `testing.TB`; its execute case is unchanged in behavior. No production code changed.

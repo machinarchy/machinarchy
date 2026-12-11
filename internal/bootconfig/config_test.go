@@ -19,6 +19,7 @@ func setCommonEnv(t *testing.T) {
 		"MACHINARCHY_SIGNUP_ENABLED":                 "",
 		"MACHINARCHY_API_DOCS_ENABLED":               "",
 		"MACHINARCHY_METRICS_LISTEN_ADDR":            "",
+		"MACHINARCHY_PPROF_ENABLED":                  "",
 		"MACHINARCHY_SSH_HOST_KEY_POLICY":            "",
 		"MACHINARCHY_DATABASE_ENGINE":                "sqlite",
 		"MACHINARCHY_DATABASE_PATH":                  "",
