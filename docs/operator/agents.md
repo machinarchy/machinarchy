@@ -23,7 +23,7 @@ see [rotating the controller signing key](#rotating-the-controller-signing-key).
 | `MACHINARCHY_AGENT_GATEWAY_LEASE_TTL` / `_HEARTBEAT` | Default 60s / 15s; the heartbeat must be at least 5s and at most half the TTL. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR` | Listen address (`host:port`) of the agent-facing gRPC service (ADR-059). Off when empty. The service speaks HTTP/2; behind a proxy it must pass gRPC through. |
 | `MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE` / `_KEY_FILE` | TLS certificate and key for that listener, set together. **Required in production**; without them the listener is plaintext (development only, logged as a warning). |
-| `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | `optional` (default) or `required` (needs the TLS files above). See [agent client certificates](#agent-client-certificates). |
+| `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | `required` (default in production when the gRPC listener is served) or `optional` (default otherwise); `required` needs the TLS files above. See [agent client certificates](#agent-client-certificates). |
 
 ### Agent gRPC service
 
@@ -38,15 +38,16 @@ certificate with any other key is always refused.
 
 With `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT=optional` a call without a
 certificate is accepted, so mutual TLS is **not enforced**. With `required` it
-is refused. Agents from 0.2.0 present one over TLS; `required` locks out older
-agents. To enforce it:
+is refused. Unset, production with a served listener means `required` and
+development means `optional` (ADR-100). Agents from 0.2.0 present one over TLS;
+`required` locks out older agents. Before relying on the production default:
 
 1. Upgrade the controller, then every agent.
 2. Check `GET /api/v1/agents`: every agent that is not revoked must show
    `"clientCertificate": true` (the state of its last registration or lease
    renewal). `machinarchy_agent_gateway_client_certificates_total` counts calls
    by method and outcome (`presented`, `missing`, `mismatch`).
-3. Set `required`. To roll back, set `optional`.
+3. Leave the variable unset or set `required`. To roll back, set `optional`.
 
 A proxy in front of the listener must pass TLS through: one that terminates TLS
 hides the certificate and only works with `optional`. The setting covers the

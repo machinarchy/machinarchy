@@ -261,6 +261,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err != nil {
 		return nil, errors.Join(err, wrapCloseError("close datastore after agent gRPC failure", stores.Close()))
 	}
+	if warning := cfg.HostKeyPolicyWarning(); warning != "" {
+		slog.Warn(warning)
+	}
 	watchCtx, cancel := context.WithCancel(ctx)
 	runtime := &Runtime{executorDir: cfg.ExecutorDir, signingSeed: importSeed(cfg.AgentGateway), probeSlots: cfg.HostProbeSlots, runApproval: cfg.RunApproval, driftInterval: cfg.DriftCheckInterval, hostKeyPolicy: cfg.SSHHostKeyPolicy, stores: stores, configuration: configuration, snapshots: snapshots, secrets: secretService,
 		operationSecrets: operationSecretService, itemSecrets: itemSecretService, agentSecrets: agentSecrets, configCancel: cancel, shutdownTimeout: cfg.ShutdownTimeout,
@@ -337,61 +340,6 @@ func newPackagesRefresher(stores *store.Stores, interval time.Duration, register
 	return controlmanager.NewFactsRefresher(controlmanager.FactsRefresherDependencies{Due: packagesDue{stores.Operations}, Hosts: stores.ResourceHosts,
 		Profiles: stores.ResourceProfiles, Operations: stores.Operations, Agents: true, Packages: true,
 		Registerer: registerer, Logger: componentLogger("packages-refresh")}, interval)
-}
-
-type runtimeProfileBindings struct {
-	profiles   resource.AccessProfileRepository
-	hosts      resource.HostRepository
-	operations interface {
-		resource.OperationRepository
-		resource.OperationTargetReader
-	}
-}
-
-// runtimeItemBindings adds what authorizes a configuration secret.
-type runtimeItemBindings struct {
-	runtimeProfileBindings
-	configurations resource.ConfigurationRepository
-	agents         interface {
-		HostAgent(context.Context, domain.WorkspaceID, string) (*resource.Agent, error)
-	}
-}
-
-func (b runtimeItemBindings) HostAgent(ctx context.Context, workspace domain.WorkspaceID, hostID string) (*resource.Agent, error) {
-	return b.agents.HostAgent(ctx, workspace, hostID)
-}
-
-func (b runtimeItemBindings) GetConfigPlanByOperation(ctx context.Context, workspace domain.WorkspaceID, operationID resource.ID) (*resource.ConfigPlan, error) {
-	return b.configurations.GetConfigPlanByOperation(ctx, workspace, operationID)
-}
-func (b runtimeItemBindings) GetConfigPlanByGateOperation(ctx context.Context, workspace domain.WorkspaceID, operationID resource.ID) (*resource.ConfigPlan, error) {
-	return b.configurations.GetConfigPlanByGateOperation(ctx, workspace, operationID)
-}
-
-func (b runtimeItemBindings) GetConfigPlanByApplyOperation(ctx context.Context, workspace domain.WorkspaceID, operationID resource.ID) (*resource.ConfigPlan, error) {
-	return b.configurations.GetConfigPlanByApplyOperation(ctx, workspace, operationID)
-}
-func (b runtimeItemBindings) GetConfigAssignment(ctx context.Context, workspace domain.WorkspaceID, ref string) (*resource.ConfigAssignment, error) {
-	return b.configurations.GetConfigAssignment(ctx, workspace, ref)
-}
-
-func (b runtimeProfileBindings) GetAccessProfile(ctx context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.AccessProfile, error) {
-	return b.profiles.GetAccessProfile(ctx, workspace, id)
-}
-func (b runtimeProfileBindings) GetAccessProfileRevision(ctx context.Context, workspace domain.WorkspaceID, id resource.ID, revision uint64) (*resource.AccessProfileRevision, error) {
-	return b.profiles.GetAccessProfileRevision(ctx, workspace, id, revision)
-}
-func (b runtimeProfileBindings) GetHost(ctx context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.Host, error) {
-	return b.hosts.GetHost(ctx, workspace, id)
-}
-func (b runtimeProfileBindings) GetOperation(ctx context.Context, workspace domain.WorkspaceID, id resource.ID) (*resource.Operation, error) {
-	return b.operations.GetOperation(ctx, workspace, id)
-}
-
-// GetOperationTarget lets the authorizer read one target row
-// (resource.OperationTargetReader).
-func (b runtimeProfileBindings) GetOperationTarget(ctx context.Context, workspace domain.WorkspaceID, operationID, hostID resource.ID) (resource.OperationState, resource.OperationTargetSpec, error) {
-	return b.operations.GetOperationTarget(ctx, workspace, operationID, hostID)
 }
 
 // Close releases shared infrastructure. Stop servers and workers before calling it.

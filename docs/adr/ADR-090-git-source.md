@@ -2,6 +2,7 @@
 
 **Status:** Accepted 2026-12-10 (owner; roadmap 80.2). Proposed in roadmap 80.1. Implemented (roadmap 80.3). The publish audit event shortens a path or repository longer than 256 characters; the revision keeps it whole.
 **Date:** 2026-12-10
+**Amended by:** [ADR-094](ADR-094-review-and-promotion.md) (2026-12-11): §2: a revision may record a review; §3: when `ifChanged` publishes
 **Decides:** `docs/product/product-vision.md` H4 (Git source)
 **Builds on:** ADR-037 (egress), ADR-076 (configurations and revisions), ADR-077 (strict documents), ADR-079 (secret references), ADR-083 (one audit trail)
 

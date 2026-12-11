@@ -81,5 +81,5 @@ on Docker Desktop for macOS only. Results are in `docs/operator/maintenance.md`.
 builds `root-executor.Dockerfile` with the sibling `../machinarchy-agent`
 checkout, runs three **privileged** systemd containers (an SSH host and an agent
 host with the root executor from the agent's installer, and an SSH host the
-server prepares with `executor.prepare`) and removes them afterwards. It is not part of `make test` or CI. Tried on Docker
+server prepares with `executor.prepare`) and removes them afterwards. It is not part of `make test`; CI runs it in the `real-hosts` job. Tried on Docker
 Desktop for macOS only.

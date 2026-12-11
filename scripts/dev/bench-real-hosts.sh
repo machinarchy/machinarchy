@@ -28,8 +28,14 @@ server_pid=""
 agent_up=""
 
 cleanup() {
-	[[ -n $agent_up ]] && "${compose[@]}" down -v >/dev/null 2>&1 || true
-	[[ -n $server_pid ]] && kill "$server_pid" 2>/dev/null && wait "$server_pid" 2>/dev/null || true
+	if [[ -n $agent_up ]]; then
+		"${compose[@]}" down -v >/dev/null 2>&1 || true
+	fi
+	if [[ -n $server_pid ]]; then
+		if kill "$server_pid" 2>/dev/null; then
+			wait "$server_pid" 2>/dev/null || true
+		fi
+	fi
 	rm -rf "$work"
 }
 trap cleanup EXIT

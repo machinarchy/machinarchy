@@ -2,6 +2,7 @@
 
 **Status:** Accepted and implemented (step 12.2); owner approved 2026-11-28
 **Date:** 2026-11-28
+**Amended by:** [ADR-083](ADR-083-one-audit-trail.md) (2026-12-05): both leave management audit events out
 **Extends:** ADR-040 (anchor audit evidence outside the database), ADR-061 (checkpoints)
 
 ## Context

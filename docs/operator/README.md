@@ -10,5 +10,6 @@ How to configure, deploy, observe and stop Machinarchy.
 | [Execution and host keys](execution.md) | run approval, SSH host keys, detached and privileged tasks, schedules, output retention |
 | [Observability](observability.md) | metrics, queues, audit anchors, host facts and packages |
 | [Backup, upgrades and objectives](maintenance.md) | keys, backup and restore, upgrades, recovery and service objectives |
+| [Upgrade notes](upgrade-notes.md) | breaking changes and behaviour changes by release |
 | [Runbook](runbook.md) | a symptom, how to confirm it and what to do |
 | [Security assessment](threat-model.md) | assets, trust boundaries and known risks |

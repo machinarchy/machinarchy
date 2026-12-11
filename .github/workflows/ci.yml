@@ -151,6 +151,9 @@ jobs:
       - name: Vet
         run: make vet
 
+      - name: Shell scripts (shellcheck)
+        run: make shellcheck
+
       - name: Build
         run: make build
 
@@ -546,6 +549,55 @@ jobs:
   # pull requests must never be required: they never report on a pull request.
   # Add a new pull request job to `needs` in the pull request that adds it.
   # Skipped jobs pass; failed or cancelled ones fail.
+  # D12 (a): real systemd Hosts as privileged containers on the runner. This
+  # runs test/systemd (the pinned executor over SSH) and the root-executor e2e
+  # (SSH host, agent host, prepared host). Containers share the runner's kernel
+  # and run a stock sshd, so they do not prove kernel behavior or sshd
+  # hardening. Not a release need yet: it has not run on GitHub.
+  real-hosts:
+    name: Real systemd Hosts (containers)
+    needs: changes
+    if: >-
+      !cancelled() &&
+      needs.changes.outputs.docs_only != 'true' &&
+      !(github.event_name == 'push' &&
+      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: machinarchy
+    steps:
+      - name: Checkout machinarchy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: machinarchy
+          persist-credentials: false
+
+      - name: Checkout machinarchy-agent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/machinarchy-agent
+          ref: ${{ env.AGENT_REF }}
+          path: machinarchy-agent
+          token: ${{ secrets.AGENT_REPO_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: machinarchy/go.mod
+          cache: false
+
+      - name: Pinned executor on a systemd Host
+        run: sh test/systemd/run.sh
+
+      - name: Root executor on systemd Hosts (SSH, agent, prepared)
+        env:
+          MACHINARCHY_E2E_ROOT_EXECUTOR: "1"
+          MACHINARCHY_E2E_REQUIRED: "1"
+        run: go test -count=1 -timeout 900s -v -run RootExecutorService ./test/e2e/
+
   ci-gate:
     name: ci-gate
     if: always()
@@ -564,12 +616,14 @@ jobs:
     # The checks are skipped on a release merge, and a skipped need would skip
     # this job too without the status functions.
     # A check that was cancelled on its own (not a failure()) must still block.
+    # ha is a need (D11): a release waits for the HA scenarios of the same
+    # commit. On the release commit itself ha is skipped, which passes.
     if: >-
       !cancelled() && !failure() &&
       !contains(needs.*.result, 'cancelled') &&
       github.event_name == 'push' &&
       contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref)
-    needs: [checks, test, coverage, security, images]
+    needs: [checks, test, coverage, security, images, ha]
     uses: ./.github/workflows/release.yml
     permissions:
       contents: read

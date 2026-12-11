@@ -96,7 +96,7 @@ func newAuditPruneCommand(f *cli.Factory) *cobra.Command {
 // other. The server still recomputes everything from its own data.
 func auditPruneFromArchive(path string, before int64) (api.AuditPruneRequest, error) {
 	var request api.AuditPruneRequest
-	file, err := os.Open(path) //nolint:gosec // user-chosen archive path
+	file, err := os.Open(path) // #nosec G304 -- user-chosen archive path
 	if err != nil {
 		return request, clierr.Detailed(clierr.ExitUsage, fmt.Errorf("cannot read the archive %s: %w", sanitize.Line(path), err), "", "machinarchy audit export --output audit.jsonl")
 	}

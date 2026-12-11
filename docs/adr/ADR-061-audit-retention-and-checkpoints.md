@@ -2,6 +2,7 @@
 
 **Status:** Accepted and implemented (step 3.2), 2026-11-27. Retention defaults and the API shape approved by the owner the same day.
 **Date:** 2026-11-27
+**Amended by:** [ADR-083](ADR-083-one-audit-trail.md) (2026-12-05): both leave management audit events out
 **Builds on:** ADR-022 (audit is not pruned until verified archival/export exists), ADR-040 (head hashes belong outside the database), step 3.1 (CLI `audit export`)
 
 ## Context

@@ -2,6 +2,7 @@
 
 **Status:** Accepted 2026-12-03 (owner, as proposed; roadmap 32.2). Implemented so far: the schedule resource, its API, authorization, audit and migration (§1, §2, §4 checks on write, §5 permissions, roadmap 32.3). Firing (§3–§8, roadmap 32.4) and the CLI (§8, roadmap 32.5) are implemented too. Settled in 32.5: the CLI keeps hosts given by name or pattern as `hostIds`, and tags, groups and `all` as a rule. Details settled in 32.3: enabling checks the definition again and replaces the standing confirmation with the one in the request; the audit checksum leaves out arguments and capability input, which could be guessed from a hash; `time/tzdata` is Go's fallback, so a system time zone database, where present, takes precedence over the built-in one. Settled in 32.4: the last firing is stored in the schedules table of the same, still unreleased, migration 000010; suspending raises the schedule's revision, firing does not; the count of missed times stops at 1000; a run with no due time inside the deadline records the first missed time.
 **Date:** 2026-12-03
+**Amended by:** [ADR-081](ADR-081-operations-carry-tasks.md) (2026-12-04): §1
 **Extends:** ADR-004 (command execution), ADR-011 (Operations), ADR-048 (leases), ADR-066 (approval), ADR-071 (groups), ADR-072 (retry)
 
 ## Context

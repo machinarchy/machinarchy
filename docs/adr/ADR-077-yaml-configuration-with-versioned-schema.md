@@ -1,7 +1,8 @@
 # ADR-077: Configurations are YAML or JSON with a versioned schema, and no templating
 
-**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Implemented; see the index row for releases.
 **Date:** 2026-12-03
+**Amended by:** [ADR-084](ADR-084-item-dependencies.md) (2026-12-09): document, versions
 **Decides:** `docs/product/product-vision.md` D4 (configuration format)
 **Builds on:** ADR-067 (no new DSL), ADR-068 (tagged protocol module), ADR-076 (names)
 

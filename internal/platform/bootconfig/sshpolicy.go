@@ -57,3 +57,15 @@ func parseAllowedPorts(value string) ([]uint16, error) {
 	}
 	return ports, nil
 }
+
+// HostKeyPolicyWarning returns the reminder logged at start when production
+// trusts the first SSH host key it sees (ADR-098), or "" when none is due.
+// Production allows tofu only when an operator sets it; it is a warning, not a
+// refusal.
+func (c Config) HostKeyPolicyWarning() string {
+	if c.Environment == Development || c.SSHHostKeyPolicy != "tofu" {
+		return ""
+	}
+	return "MACHINARCHY_SSH_HOST_KEY_POLICY=tofu in production: the first host key a Host presents is trusted and pinned, so someone on the path at first contact can be pinned. " +
+		"Prefer approve (an owner checks each key), pinned, or move the Host to an agent."
+}

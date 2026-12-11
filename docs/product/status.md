@@ -31,6 +31,25 @@ Do not grant elevated roles merely because someone can self-register. Define a t
 
 Planned direction (owner, 2026-12-01): the default workspace stays, and the ability to add further workspaces (with their own members, roles and policies) is a planned later feature, not shipped yet and not scheduled in the current plan. Organizations may then have separate workspaces, member invitations and role assignment, and possibly environment-level policies. That future feature must be designed as an explicit organization lifecycle and authorization model, rather than emerging from account signup. Before changing the shipped workspace behavior, provide a reviewed migration that identifies which existing workspace's data becomes shared; never silently merge independently owned workspaces.
 
+## Shipped capabilities by stage
+
+Stages are defined in [`product-vision.md`](product-vision.md) §5; versions are in [`CHANGELOG.md`](../../CHANGELOG.md). Everything below is released (latest: v0.38.2, 2026-12-11). Known limits are what was recorded when each stage closed. Several stage exit checks used simulated Hosts or local systemd containers, and the HA scenarios (`test/ha`) and the 2 h soak were often not run; stage J closes those gaps.
+
+| Stage | Released | Capabilities | Known limits |
+| --- | --- | --- | --- |
+| A — Verify the foundation | v0.1.0–v0.1.2 | Unrun checks run (e2e, PostgreSQL contract suite, HA scenarios), work merged and released, docs corrected, protocol module pinned to a tag, PostgreSQL benchmark baseline; audit anchoring, run approval and credential rotation (v0.1.0) | |
+| B — Finish the host platform | v0.1.1–v0.2.6 | Failed-login audit, SSH-target and SQLite-manager gap fixes, agent mTLS with binding epochs and capability approval, host facts (OS, disks, interfaces, packages, custom facts, history), targeting by facts, one-command agent install, named groups, idempotency keys, output masking, opt-in retry, scheduled runs | Agent client certificates are optional by default; B10 benchmarks on real hosts are not recorded here |
+| C — Decide the configuration model | v0.2.7 | Decision stage: ADRs for the execution and configuration models (no feature) | |
+| R — Reshape the core | v0.3.0–v0.8.0 | One generic control-loop engine, task model, at-most-once dispatch with split dispatchers, database-backed agent delivery, verified ephemeral SSH executor, one audit trail for configuration and secrets | Breaking: databases from 0.2.7 or earlier, then each baseline up to 000017, must be recreated |
+| Privileged executor (extra) | v0.9.0 | Privileged tasks, root service routing, `hosts prepare` | Root service not tried on a non-container systemd host; `hosts prepare` cannot write the `config.*` scope lines and replaces the allow list |
+| D — Configuration vertical slice | v0.10.0–v0.13.0 | Configurations and assignments, `file` items, plan and apply over SSH and agent, secret references | Exit confirmed on local systemd containers, not in CI; secret retirement does not check revisions; only the latest apply of a plan is readable |
+| E — Core item types | v0.14.0–v0.18.0 | `directory`, `package`, `service`, `user`/`group` items; item dependencies (`requires`, ordering, skipped results) | Account items need fixed uid/gid in e2e; other types (`repository`, `cron`, `sysctl`, …) are not built |
+| F — Drift and convergence | v0.19.0–v0.23.0 | Drift detection (15 min default), enforce mode, flapping suspension, maintenance windows, suppression, agent-local convergence with signed catalogs, event-triggered checks | Not tried against a real agent; history row written outside the plan transaction; no API/CLI view of enforcement attempts; fixed 5 min event cooldown |
+| Hardening (extra) | v0.24.0–v0.24.1 | Process logging with level override, HTTP API and agent gateway hardening | Non-JSON bodies get 415, cookie writes need `Origin`, browser sessions end |
+| G — Safe rollouts | v0.25.0–v0.29.0 | Batched rollouts with pause on failure, canary batches and health gates, approval, batch limits, rollback; versioned workflows with parallel stages, conditions, approval and compensation (API and `machinarchy workflows`) | HA not run; exit checked with simulated Host results; a held apply is approved one Operation at a time; no workflow deletion or scheduling, no Host maintenance state; listing rollouts not built |
+| H — Governance and explainability | v0.30.0–v0.37.0 | Explain API/CLI, provenance, detect-only and enforced Config Policies, Git source, Host relationships with impact analysis, compliance baseline packs and reports, review evidence, promotion and rollback | Not tried on real Hosts |
+| Review follow-ups (extra) | v0.38.0–v0.38.2 | Workspace-scoped secrets, composition and contract tightening, bounded agent rate limiters, leak checks, pprof, soak harness | Breaking in 0.38.0 (see [`CHANGELOG.md`](../../CHANGELOG.md)); HA and the 2 h soak not run; lease fence still uses the wall clock |
+
 ## Current-state assessment
 
 ### Verified capabilities
@@ -40,7 +59,7 @@ Planned direction (owner, 2026-12-01): the default workspace stays, and the abil
 - SSH host keys follow the `tofu`, `approve`, `pinned` or `ca` policy and fail closed on a mismatch. The SSH client uses the Go SSH library, applies timeouts/cancellation, and caps captured command output.
 - SSH operations have a process-local concurrency limit. Host credentials are encrypted by the storage adapters and omitted from ordinary host JSON responses.
 - Environments, managed Host list/create/update/delete, Operation history, and CLI context configuration are present.
-- Workflows (ADR-088): versioned stages of steps run over Hosts in batches, with parallel stages, conditions, approval steps and declared compensation, through the API and `machinarchy workflows`, with status by stage, step and Host and a run history. Not yet released, and not tried against a real Host or agent. No deletion or scheduling of workflows, and no Host maintenance state.
+- Workflows (ADR-088): versioned stages of steps run over Hosts in batches, with parallel stages, conditions, approval steps and declared compensation, through the API and `machinarchy workflows` (released in v0.29.0; see the stage table above for limits).
 - Accounts are assigned a workspace; inventory and Operation queries are workspace-scoped. Human JWT access rechecks current membership on each request.
 - Workspace owners can issue operator or reader API tokens. Tokens are random, shown once, stored as SHA-256 hashes, expire within 365 days, and can be revoked immediately. API token permissions are intersected with the user's current workspace role.
 
@@ -175,7 +194,7 @@ These are functional references only. Machinarchy remains SSH-first and should a
 - **Acceptance criteria:** Reconciliation is idempotent and observable; workflows are versioned and reviewable; agent support has authenticated enrollment, revocation, secure updates, and bounded resource use; scale claims are benchmarked.
 - **Security considerations:** Prevent untrusted workflow code, supply-chain compromise, agent impersonation, and privilege escalation.
 - **Tests required:** State transition/property tests, compatibility tests, agent protocol security tests, upgrade/revocation tests, and scale benchmarks.
-- **Status:** Planned.
+- **Status:** Largely shipped as stages R–H; see "Shipped capabilities by stage". Remaining work is stage J (production readiness) and the stage I backlog.
 
 ## Risks and sequencing
 

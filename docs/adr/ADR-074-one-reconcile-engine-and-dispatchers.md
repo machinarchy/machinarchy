@@ -1,6 +1,6 @@
 # ADR-074: The controller reconciles; one engine, an Operation controller and dispatchers
 
-**Status:** Accepted 2026-12-03 (owner, as amended; roadmap 36.3). Proposed in roadmap 36.1, amended 2026-12-03 after review: §2 metrics and settings, §3 dispatch at most once, §4 probes and Host conditions, §5 other loops). Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner, as amended; roadmap 36.3). Proposed in roadmap 36.1, amended 2026-12-03 after review: §2 metrics and settings, §3 dispatch at most once, §4 probes and Host conditions, §5 other loops). Implemented; see the index row for releases.
 **Date:** 2026-12-03
 **Decides:** `docs/product/product-vision.md` D1 (who reconciles)
 **Amends:** ADR-013 (control loop), ADR-030 (bounded Operations); also ADR-006 (controller and Operation ownership) and ADR-014 (one workqueue)

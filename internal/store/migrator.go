@@ -27,6 +27,9 @@ type Migrator struct {
 	db     *sql.DB
 	engine string
 	logger *slog.Logger
+	// stopAfter, when above zero, leaves later migrations unapplied. Only
+	// tests set it, to build the schema of an earlier release.
+	stopAfter int
 }
 
 // migrationLockKey is the PostgreSQL advisory lock held while migrating
@@ -123,7 +126,7 @@ func (m *Migrator) Up(ctx context.Context) error {
 
 	// 4. Run pending migrations atomically
 	for _, ver := range versions {
-		if applied[ver] {
+		if applied[ver] || (m.stopAfter > 0 && ver > m.stopAfter) {
 			continue
 		}
 

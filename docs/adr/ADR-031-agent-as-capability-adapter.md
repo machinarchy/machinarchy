@@ -2,6 +2,7 @@
 
 **Status:** Accepted on the recommended defaults when Phase 8 was authorized
 **Date:** 2026-11-11
+**Amended by:** [ADR-075](ADR-075-one-host-executor-resident-and-ephemeral.md) (2026-12-03): agent as a capability adapter
 
 ## Context
 

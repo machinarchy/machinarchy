@@ -32,7 +32,9 @@ type AgentGatewayConfig struct {
 	GRPCKeyFile  string
 	// GRPCClientCert says whether agents must present their client
 	// certificate (MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT, ADR-069):
-	// ClientCertOptional (default, also "") or ClientCertRequired.
+	// ClientCertOptional or ClientCertRequired. Unset (""), it is resolved by
+	// WithClientCertDefault: required in production when the listener is
+	// served (ADR-100), otherwise optional.
 	GRPCClientCert string
 }
 
@@ -41,6 +43,20 @@ const (
 	ClientCertOptional = "optional"
 	ClientCertRequired = "required"
 )
+
+// WithClientCertDefault resolves an unset GRPCClientCert: ClientCertRequired
+// in production when the gRPC listener is served, ClientCertOptional
+// otherwise. An explicit value is kept (ADR-100, D16).
+func (c AgentGatewayConfig) WithClientCertDefault(environment Environment) AgentGatewayConfig {
+	if !c.Enabled() || c.GRPCClientCert != "" {
+		return c
+	}
+	c.GRPCClientCert = ClientCertOptional
+	if environment == Production && c.GRPCAddr != "" {
+		c.GRPCClientCert = ClientCertRequired
+	}
+	return c
+}
 
 // Enabled reports whether the gateway is on.
 func (c AgentGatewayConfig) Enabled() bool { return c.On }
@@ -137,7 +153,7 @@ func readAgentGRPC(cfg *AgentGatewayConfig, get func(string, ...string) string) 
 	cfg.GRPCAddr = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR"))
 	cfg.GRPCCertFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_CERT_FILE"))
 	cfg.GRPCKeyFile = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_GRPC_KEY_FILE"))
-	cfg.GRPCClientCert = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT", ClientCertOptional))
+	cfg.GRPCClientCert = strings.TrimSpace(get("MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT"))
 }
 
 // validateGRPC checks the gRPC listener settings. TLS is never optional in

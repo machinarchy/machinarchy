@@ -2,6 +2,7 @@
 
 **Status:** Accepted as the working design baseline when Phase 9 was authorized
 **Date:** 2026-11-11
+**Amended by:** [ADR-081](ADR-081-operations-carry-tasks.md) (2026-12-04): what an Operation stores
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 **Status:** Accepted as the working design baseline when Phase 10 was authorized
 **Date:** 2026-11-11
+**Amended by:** [ADR-099](ADR-099-production-requires-ssh-allowed-cidrs.md) (2026-12-11): production requires `MACHINARCHY_SSH_ALLOWED_CIDRS`; egress is a deploy-time setting
 
 ## Context
 

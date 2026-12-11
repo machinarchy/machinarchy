@@ -56,7 +56,7 @@ func exportRun(command *cobra.Command, f *cli.Factory, client api.Client, id str
 // writeNewFile creates path with mode 0600 and refuses an existing file; a
 // partial file is removed.
 func writeNewFile(path string, data []byte) error {
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // user-chosen output path
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- user-chosen output path
 	if err != nil {
 		hint := ""
 		if errors.Is(err, os.ErrExist) {

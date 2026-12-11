@@ -1,6 +1,6 @@
 # ADR-084: Items may require other items; a failed dependency skips its dependents
 
-**Status:** Accepted 2026-12-09 (owner, with the proposed answers to both open points; roadmap 56.2). Proposed in roadmap 56.1. Nothing here is implemented.
+**Status:** Accepted 2026-12-09 (owner, with the proposed answers to both open points; roadmap 56.2). Proposed in roadmap 56.1. Implemented; see the index row for releases.
 **Date:** 2026-12-09
 **Decides:** `docs/product/product-vision.md` E5 (dependencies)
 **Amends:** ADR-077 §1 and §3 (document, versions), the provider contract §3–§5 and §8 (tasks, results, error classes, tests). ADR-076 §5 gains one sentence: a dependency is not a conflict.

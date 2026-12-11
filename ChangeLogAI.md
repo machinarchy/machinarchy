@@ -1,5 +1,126 @@
 # ChangeLogAI
 
+## 2026-12-11 — Fix size guard failure in `internal/bootstrap/runtime.go`
+
+- **Fixed:** `TestNoFileExceedsSizeLimit` failed in CI: `runtime.go` had grown to 1022 lines (cap 1019) through the D14–D16 steps. The read-only secret and profile binding types moved to `internal/bootstrap/bindings.go` (no behavior change); the allow-list cap for `runtime.go` is now 967.
+- **Checks:** `go test ./internal/` and `./internal/bootstrap/`, `go vet`, `make lint` pass. Full race suite not run locally.
+
+## 2026-12-11 — J3: shellcheck SC2015 in two scripts (fix for 88.1)
+
+- **Fixed:** CI's `make shellcheck` (newer shellcheck than the local one) reported SC2015 (`A && B || C`) in `scripts/dev/bench-real-hosts.sh` and `scripts/smoke.sh` cleanup functions. They are now `if` blocks with the same behavior: errors from `down`, `kill` and `wait` are still ignored.
+- **Checks:** `make shellcheck` passes locally, local shellcheck 0.11.0 did not report SC2015 before the change, so the CI run is the real check. `bash -n` on both scripts passes. `make smoke` not run.
+
+## 2026-12-11 — J4: real systemd Hosts in CI (89.1)
+
+- **Added:** CI job `real-hosts` (`.github/workflows/ci.yml`, D12 option a): runs `test/systemd/run.sh` (pinned executor over SSH on a systemd container) and `TestPrivilegedTaskThroughTheRootExecutorService` (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`, SSH host, agent host and prepared host) on the runner's Docker, with `machinarchy-agent` checked out. Runs on pushes and pull requests unless docs-only or a release commit. `.github/WORKFLOWS.md`, `deployments/testing/README.md` and the vision text updated.
+- **Not done:** it is not in `ci-gate` or the release needs until it has passed on GitHub. Containers share the runner's kernel and use a stock `sshd`, so they do not prove kernel behavior or `sshd` hardening.
+- **Checks:** workflow YAML parses; not run on GitHub; `test/systemd/run.sh` passes locally (8 of 8 subtests); the root-executor e2e could not run locally: the sibling `machinarchy-agent` checkout lacks a `go.sum` entry for `golang.org/x/net@v0.64.0`, so the Linux agent does not build (agent repo, not changed). Full suite, race, HA not run.
+
+## 2026-12-11 — J3: upgrade test from the previous release's database (88.5)
+
+- **Added:** `TestUpgradeFromThePreviousRelease` (`internal/store/upgrade_release_test.go`). It builds the real schema of the previous release (the embedded migrations up to `previousReleaseSchema` = 45, v0.38.2's last), writes a user, membership, Host and Operation with SQL valid at that schema, opens the store with this build, and checks the data is served and that new Hosts and users can be created. SQLite always; PostgreSQL with `MACHINARCHY_TEST_POSTGRES_URL` (`make test-postgres`). Raise `previousReleaseSchema` when a release is cut.
+- **Changed (test support only):** the migrator has an unexported `stopAfter` limit that only `export_test.go` (`MigrateUpTo`) sets; `newFixtureOf` in the contract tests can return an unmigrated fixture. No production behavior change.
+- **Checks run:** `go build ./...`, `go vet ./internal/store/`, `gofmt`; `TestUpgradeFromThePreviousRelease` on SQLite and PostgreSQL 16 (`scripts/db/test-postgres.sh`) pass; the rest of `internal/store/...` passes on both engines except `TestRestoreExercise/postgres`, which fails because the local `pg_dump` is 15.1 and the server is 16 (environment, not this change). Not run: full suite, race detector.
+- **Limits:** the data is a small seed, not a dump written by a real v0.38.2 binary; the Operation row is checked by count only (its sealed data is not readable).
+
+## 2026-12-11 — J3: the release job waits for the HA scenarios (88.4)
+
+- **Changed:** decision D11 (a): `orchestrate-release` in `.github/workflows/ci.yml` now needs `ha` as well as `checks`, `test`, `coverage`, `security` and `images`, so a release is cut only from a commit whose three HA engine jobs passed. A failed or cancelled `ha` job blocks it; on the release commit `ha` is skipped, which still passes. `ha` stays off pull requests and out of `ci-gate`. `.github/WORKFLOWS.md` updated.
+- **Cost:** releases start about 25 minutes later.
+- **Checks:** workflow reviewed by reading only; the YAML parses; not run on GitHub.
+
+## 2026-12-11 — J3: deflake `TestDetachedPollHostKeyFailureQueuesAHostRecheck` (88.3)
+
+- **Fixed:** the test waited 30 s for the poller's recheck although it takes 5–13 s alone, so a loaded full suite could exhaust it; the deadline is now 90 s, as in the sibling detached tests. `hostKeyRechecks` also kept `root-executor-changed` calls (only `" executor-changed"` was dropped); it now keeps only `host-key-rejected` calls. Test-only change.
+- **Cause not reproduced:** 9 runs under `-race` and `make`-less load passed before the change; the fix follows from timing and the filter, not from an observed failure.
+- **Checks:** `go vet ./internal/dispatch` and the two host-key recheck tests ×5 with `-race` pass; full suite, HA, PostgreSQL not run.
+
+## 2026-12-11 — J3: `make gosec` passes (88.2)
+
+- **Fixed:** standalone `gosec` ignores `//nolint:gosec`, so it reported 6 findings the lint run already excluded (G304 on user-chosen file paths in `audit.go`, `audit_prune.go`, `runexport.go`; G101 on audit action names in `internal/domain/audit.go`). Each is now a reviewed `// #nosec <rule> -- <reason>` exclusion, which both gosec and golangci-lint honor. No behavior change.
+- **Checks:** `make gosec` 0 issues (with `.claude/` excluded: local gitignored worktrees there are scanned by default and hold copies of old code); `make lint` 0 issues; `go test ./internal/domain/ ./internal/cli/...` pass. Full suite, HA, PostgreSQL not run.
+
+## 2026-12-11 — J3: shellcheck gates CI (88.1)
+
+- **Fixed:** `scripts/dev/setup-local.sh` began with a blank line before the shebang (SC1128); removed it.
+- **Added:** CI step `make shellcheck` after Vet in the checks job (`.github/workflows/ci.yml`; shellcheck is preinstalled on GitHub's ubuntu runners, not verified here).
+- **Checks:** `make shellcheck` passes locally; CI workflow not run.
+
+## 2026-12-11 — J2: ADR-100 production requires agent client certificates (87.6)
+
+- **Added:** decision D16 (a) as the owner confirmed it: an unset `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` resolves to `required` in production when the agent gRPC listener is served, otherwise `optional` (`AgentGatewayConfig.WithClientCertDefault`, called from `bootconfig.Load`). Explicit values are kept. `docs/adr/ADR-100-production-requires-agent-client-certificates.md` amends ADR-069, ADR-050 and ADR-079 (back-links, index rows; the "no released agent presents a certificate" text corrected, agents present one from 0.2.0). Agents docs, upgrade note, threat model and `.env.example` updated.
+- **Supported agents checked:** the controller supports agents from 0.4.0 (runbook), all of which present a certificate over TLS.
+- **Breaking:** production installations that serve the listener and never set the variable now refuse agents without a certificate and TLS-terminating proxies; set `optional` to keep the old behavior. Listed in `docs/operator/upgrade-notes.md` as "Unreleased".
+- **Not built:** a startup warning for explicit `optional` in production.
+- **Checks:** see commit; HA, PostgreSQL and e2e tests not run.
+
+## 2026-12-11 — J2: ADR-099 production requires `MACHINARCHY_SSH_ALLOWED_CIDRS` (87.5)
+
+- **Added:** decision D15 (a) as the owner confirmed it: in production `bootconfig.Load` refuses to start unless `MACHINARCHY_SSH_ALLOWED_CIDRS` lists at least one CIDR or IP (`0.0.0.0/0` for every public address). Development is unchanged. `docs/adr/ADR-099-production-requires-ssh-allowed-cidrs.md` amends ADR-037 and ADR-041 (back-links, index rows); upgrade note, `.env.example`, threat model and runbook updated.
+- **Breaking:** production installations with no CIDRs, including the container image defaults, no longer start. Listed in `docs/operator/upgrade-notes.md` as "Unreleased".
+- **Not built:** runtime egress configuration with in-app approval (D15 c, ADR-041 step-up); the check applies to every process type, including ones that never dial.
+- **Checks:** see commit; HA, PostgreSQL and e2e tests not run.
+
+## 2026-12-11 — J2: ADR-098 `tofu` host keys in production (87.4)
+
+- **Added:** decision D14 as the owner chose it: `tofu` stays allowed in production when set explicitly, instead of being refused. The server logs a warning at every start in that case (`Config.HostKeyPolicyWarning`, `internal/platform/bootconfig/sshpolicy.go`, logged from `internal/bootstrap/runtime.go`). `docs/adr/ADR-098-tofu-host-keys-in-production.md` amends ADR-029; operator docs updated.
+- **Unchanged:** defaults (`approve` in production, `tofu` in development) and the `source=tofu` audit event. Agent promotion for password or `tofu` Hosts is backlog, not built. The warning is log-only.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go test` for `bootconfig`, `bootstrap` and `docs`, and `golangci-lint` on the touched packages pass. HA and PostgreSQL tests not run.
+
+## 2026-12-11 — J2: ADR-097 workspace-scoped secrets (87.3)
+
+- **Added:** `docs/adr/ADR-097-workspace-scoped-secrets.md` records workspace-scoped secrets (migration `000045`, AAD v3, v1/v2 re-sealed on rewrap, installation-wide names, audit chain and keys) against ADR-026, 027 and 083; index row "Implemented". ADR-083 §2 is amended (`Amended by` back-link and index note).
+- **Known limitation:** read from the code in `internal/secrets/secrets.go`, migration `000045` and the 61.1 changelog entry; store-level queries and tests were not re-read.
+- **Checks:** `GOWORK=off go test ./docs/...` (see commit); docs only.
+
+## 2026-12-11 — J2: ADR-096 drift checks and enforcement limits (87.2)
+
+- **Added:** `docs/adr/ADR-096-drift-checks-and-enforcement-limits.md` records the shipped cadence, enforcement limits, windows, suppression and event triggers (F1–F3, F5) from `docs/operator/observability.md`, which it reuses as source; index row "Implemented".
+- **Known limitation:** numbers were taken from the operator documentation and spot-checked in code (minimum interval, 3 attempts, 20 pauses, 5 minute event cooldown); 8 calm intervals, 20 checks per step and the 7/30 day pause limits were not re-read.
+- **Checks:** `GOWORK=off go test ./docs/...` (see commit); docs only.
+
+## 2026-12-11 — J2: ADR-095 agent-local convergence (87.1)
+
+- **Added:** `docs/adr/ADR-095-agent-local-convergence.md` checks the shipped catalogs (v0.22.0) against each ADR-080 §2 rule, citing the controller code and agent ADR-0015; index row "Partially implemented".
+- **Known limitation:** D17 is not answered by the owner. The ADR records the recommended lower controller ceiling (e.g. 4 h) as a recommendation; the code still allows windows up to 24 h. The agent-side rules were read from agent ADR-0015, not re-tested here.
+- **Checks:** `GOWORK=off go test ./docs/...` (see commit); docs only.
+
+## 2026-12-11 — J1: upgrade notes for breaking changes (86.7)
+
+- **Added:** `docs/operator/upgrade-notes.md`: per-release table of breaking and behaviour changes (0.3.0–0.8.0 recreated databases, 0.24.1 hardening, 0.38.0 sealing), checked against `CHANGELOG.md`; linked from `docs/README.md`, `docs/operator/README.md` and `maintenance.md`.
+- **Known limitation:** controller/agent version compatibility is not tabulated; "Release notes owed" in the plan was matched to changelog entries, not re-run on a live upgrade.
+- **Checks:** `GOWORK=off go test ./docs/...` (see commit); docs only.
+
+## 2026-12-11 — J1: stale "nothing implemented" ADR status text (86.6)
+
+- **Changed:** the `**Status:**` line of ADR-074, 076, 077, 078, 079, 080 and 084 no longer says "Nothing here is implemented"; each now says it is implemented and points to the index row. ADR-093 already read correctly. ADR-075's dated implementation notes ("not implemented, as of 44.3/46.2") are history, left as is.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (docs only).
+
+## 2026-12-11 — J1: ADR "Amended by" back-links (86.5)
+
+- **Changed:** 26 ADRs that later ADRs amend (23 of them new, ADR-059, 062 and 065 already had one) gain an `**Amended by:**` line naming each amending ADR; generated from the `**Amends:**` lines, plus ADR-084 amending ADR-076 §5. The plan said 28; the lines name 26 distinct ADRs.
+- **Added:** `docs/adr_amends_test.go`: every ADR named on an `**Amends:**` line has an `**Amended by:**` line linking the amender.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (docs only).
+
+## 2026-12-11 — J1: phase, pull request and release table (86.4)
+
+- **Added:** `docs/history/phases.md` maps phases and stages to pull requests and first releases, from `git log` and `CHANGELOG.md`; linked from `docs/history/README.md`. Phases 2–18 are left to this changelog.
+- **Known limitation:** PRs #88 and #89 are not on `main` as separate commits and have no row; stage D rows are labelled 47–51 as a group.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (docs only; history is not link-checked).
+
+## 2026-12-11 — J1: ADR index statuses match releases (86.3)
+
+- **Changed:** `docs/adr/README.md`: 19 ADRs whose rows said "Accepted" or "Partially implemented" with "not implemented yet" notes now read "Implemented" with the release or roadmap step (ADR-057, 058, 062, 070–074, 076–080, 084–088, 091–093). Notes of ADR-094 and others already correct are untouched.
+- **Added:** `docs/adr_index_test.go`: each ADR file has exactly one index row, each row points at an existing file, and each status is an allowed word.
+- **Not done:** status lines inside the ADR files (86.6) and `Amended by` links (86.5). Release numbers for ADR-076 to 079 are given as the stage D range, not per step.
+- **Checks:** `GOWORK=off go test ./docs/...` passes. No other tests run (docs and a docs test only).
+
+## 2026-12-11 — J1: status.md lists shipped capabilities per stage (86.2)
+
+- **Changed:** `docs/product/status.md` gains "Shipped capabilities by stage" (stages A–H and the extra phases, each with releases, capabilities and known limits, from `CHANGELOG.md` and the plan). The workflow bullet no longer says "not yet released" (v0.29.0), and Phase 7 status points to the table.
+- **Not done:** the rest of the document (older phase text) is not rewritten; the ADR index, `Amended by` links and upgrade notes are 86.3–86.7. Stage A–C rows summarise the vision's phases, not each pull request.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (links). Docs only; no code tests run.
+
 ## 2026-12-11 — ADR template and leftover ADR wording
 
 - **Added:** `docs/adr/TEMPLATE.md` (status line records acceptance only, `Amends`/`Amended by`, references to pull requests and releases instead of plan steps), linked from `docs/adr/README.md` with the rule that an amending ADR adds `Amended by` to the one it amends.

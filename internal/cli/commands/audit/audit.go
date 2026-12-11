@@ -154,7 +154,7 @@ func newAuditVerifyCommand(f *cli.Factory) *cobra.Command {
 
 // verifyAnchors checks the sink's anchor records against the server's trail.
 func verifyAnchors(command *cobra.Command, client api.AuditClient, verification *api.AuditVerification, path string) error {
-	file, err := os.Open(path) //nolint:gosec // user-chosen input path
+	file, err := os.Open(path) // #nosec G304 -- user-chosen input path
 	if err != nil {
 		return clierr.Detailed(clierr.ExitFailure, fmt.Errorf("cannot read %s: %w", sanitize.Line(path), err), "", "")
 	}
@@ -263,7 +263,7 @@ func newAuditExportCommand(f *cli.Factory) *cobra.Command {
 			out := command.OutOrStdout()
 			var file *os.File
 			if path != "" {
-				file, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // user-chosen output path
+				file, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) // #nosec G304 -- user-chosen output path
 				if err != nil {
 					return clierr.Detailed(clierr.ExitFailure, fmt.Errorf("cannot create %s: %w", sanitize.Line(path), err), "an existing file is never overwritten", "")
 				}

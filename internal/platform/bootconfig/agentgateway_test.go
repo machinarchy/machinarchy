@@ -176,3 +176,51 @@ func TestLoadAgentGatewayGRPC(t *testing.T) {
 		t.Fatalf("production plaintext gRPC = %v, want a TLS error", err)
 	}
 }
+
+// TestClientCertDefault covers ADR-100 (D16): an unset client certificate mode
+// is required in production when the gRPC listener is served, optional
+// otherwise; an explicit value always wins.
+func TestClientCertDefault(t *testing.T) {
+	read := func(value string) AgentGatewayConfig {
+		cfg := AgentGatewayConfig{On: true}
+		readAgentGRPC(&cfg, func(key string, _ ...string) string {
+			switch key {
+			case "MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT":
+				return value
+			case "MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR":
+				return ":8443"
+			}
+			return ""
+		})
+		return cfg
+	}
+	for name, tc := range map[string]struct {
+		cfg  AgentGatewayConfig
+		env  Environment
+		want string
+	}{
+		"production unset":         {read(""), Production, ClientCertRequired},
+		"production explicit":      {read(ClientCertOptional), Production, ClientCertOptional},
+		"development unset":        {read(""), Development, ClientCertOptional},
+		"development explicit":     {read(ClientCertRequired), Development, ClientCertRequired},
+		"production listener off":  {AgentGatewayConfig{On: true}, Production, ClientCertOptional},
+		"production gateway off":   {AgentGatewayConfig{}, Production, ""},
+		"production unknown stays": {read("never"), Production, "never"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := tc.cfg.WithClientCertDefault(tc.env).GRPCClientCert; got != tc.want {
+				t.Fatalf("GRPCClientCert = %q, want %q", got, tc.want)
+			}
+		})
+	}
+	// Required in production still needs the TLS files, which production
+	// already demands for a served listener.
+	cfg := read("").WithClientCertDefault(Production)
+	if err := cfg.validateGRPC(Production); err == nil || !strings.Contains(err.Error(), "CERT_FILE") {
+		t.Fatalf("production default without TLS files = %v, want a TLS files error", err)
+	}
+	cfg.GRPCCertFile, cfg.GRPCKeyFile = "/c", "/k"
+	if err := cfg.validateGRPC(Production); err != nil {
+		t.Fatalf("production default with TLS files = %v, want nil", err)
+	}
+}

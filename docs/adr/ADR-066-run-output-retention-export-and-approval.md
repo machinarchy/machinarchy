@@ -2,6 +2,9 @@
 
 **Status:** Accepted 2026-12-01 (owner "start"; open questions answered with the proposed defaults, work split). Retention, export and approval implemented (roadmap 14.2)
 **Date:** 2026-12-01
+**Amended by:** [ADR-078](ADR-078-detect-and-enforce-modes.md) (2026-12-03): one approval per change
+**Amended by:** [ADR-081](ADR-081-operations-carry-tasks.md) (2026-12-04): §3: approval rules apply per task
+**Amended by:** [ADR-085](ADR-085-rollouts.md) (2026-12-10): one approval may cover Operations created later
 **Extends:** ADR-061 (audit retention), ADR-060 (members), the Operations model (`runs:execute`, preview-bound targets hash)
 
 ## Context

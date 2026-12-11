@@ -1,10 +1,14 @@
 package bootconfig
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestLoadSSHTargetPolicy(t *testing.T) {
 	t.Run("defaults deny private and loopback networks", func(t *testing.T) {
 		setCommonEnv(t)
+		t.Setenv("MACHINARCHY_SSH_ALLOWED_CIDRS", "")
 		cfg, err := Load()
 		if err != nil {
 			t.Fatalf("Load() error = %v", err)
@@ -49,4 +53,54 @@ func TestLoadSSHTargetPolicy(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestHostKeyPolicyWarning(t *testing.T) {
+	cases := []struct {
+		env    Environment
+		policy string
+		warn   bool
+	}{
+		{Production, "tofu", true},
+		{Production, "approve", false},
+		{Production, "pinned", false},
+		{Development, "tofu", false},
+		{Development, "approve", false},
+	}
+	for _, tc := range cases {
+		got := Config{Environment: tc.env, SSHHostKeyPolicy: tc.policy}.HostKeyPolicyWarning()
+		if (got != "") != tc.warn {
+			t.Errorf("%s/%s: warning = %q, want warning %v", tc.env, tc.policy, got, tc.warn)
+		}
+	}
+}
+
+func TestProductionRequiresAllowedCIDRs(t *testing.T) {
+	cases := map[string]struct {
+		env, cidrs string
+		wantErr    bool
+	}{
+		"production without CIDRs is refused":    {"production", "", true},
+		"production with blank CIDRs is refused": {"production", " , ", true},
+		"production with a CIDR":                 {"production", "10.0.0.0/8", false},
+		"production with every public address":   {"production", "0.0.0.0/0", false},
+		"development without CIDRs":              {"development", "", false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			setCommonEnv(t)
+			t.Setenv("MACHINARCHY_ENVIRONMENT", tc.env)
+			t.Setenv("MACHINARCHY_SSH_ALLOWED_CIDRS", tc.cidrs)
+			_, err := Load()
+			if tc.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "MACHINARCHY_SSH_ALLOWED_CIDRS") {
+					t.Fatalf("Load() error = %v, want one naming MACHINARCHY_SSH_ALLOWED_CIDRS", err)
+				}
+				return
+			}
+			if err != nil && strings.Contains(err.Error(), "MACHINARCHY_SSH_ALLOWED_CIDRS") {
+				t.Fatalf("Load() error = %v, want no CIDR error", err)
+			}
+		})
+	}
 }

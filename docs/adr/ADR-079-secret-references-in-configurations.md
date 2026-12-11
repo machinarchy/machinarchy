@@ -1,7 +1,8 @@
 # ADR-079: Configurations hold secret references only; values are resolved per Host at dispatch and never stored
 
-**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.2. Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.2. Implemented; see the index row for releases.
 **Date:** 2026-12-03
+**Amended by:** [ADR-100](ADR-100-production-requires-agent-client-certificates.md) (2026-12-11): agents from 0.2.0 present a client certificate, and production requires it by default
 **Decides:** `docs/product/product-vision.md` D9 (secrets in configuration)
 **Builds on:** ADR-038 (purpose-bound resolution), ADR-054 (owner-only binding), ADR-069 (agent client certificates), ADR-072 (masking), ADR-075 (executor), ADR-076 to ADR-078 (configuration model)
 
@@ -56,7 +57,7 @@ contentFrom:
 - Observing a secret-backed item needs the value, so `detect` resolves secrets at every interval and the audit grows accordingly.
 - Root on the target Host, the agent account and the SSH login account can read the values sent to that Host. Anyone allowed to run a program there that reads the file can too.
 - Someone who can read a stored command can test guesses against its salted digests. This matters only for low-entropy values; the documentation says to use generated secrets.
-- Agent hosts need client certificates for these items. No released agent presents one yet (ADR-069), so agent support waits for that release.
+- Agent hosts need client certificates for these items. Agents present one from 0.2.0 (ADR-069, ADR-100).
 - Fleet-wide secret rotation costs a revision and an owner acceptance.
 - A new secret purpose and a gateway message need a migration and a protocol release.
 

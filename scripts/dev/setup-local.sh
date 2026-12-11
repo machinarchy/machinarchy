@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 # ============================================================================
 # MACHINARCHY - LOCAL DEVELOPMENT ENVIRONMENT BOOTSTRAPPER

@@ -138,7 +138,7 @@ earlier, is refused (`ErrIncompatibleSchema`) and must be recreated (delete the
 SQLite file, or drop and recreate the PostgreSQL database). There is no
 downgrade: a build refuses a database that records a migration it does not
 ship. Back up before any upgrade, and stop all old replicas before starting the
-new build.
+new build. Breaking changes by release are in [upgrade notes](upgrade-notes.md).
 
 Migrations run at startup within `MACHINARCHY_DATABASE_MIGRATION_TIMEOUT`
 (10 minutes by default), separately from `MACHINARCHY_DATABASE_CONNECT_TIMEOUT`.

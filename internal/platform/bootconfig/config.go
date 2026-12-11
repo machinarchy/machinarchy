@@ -350,6 +350,11 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	// ADR-099: production states where Hosts may be reached. 0.0.0.0/0 means
+	// every public address is intended.
+	if cfg.Environment == Production && len(targetPolicy.Allow) == 0 {
+		return Config{}, errors.New("MACHINARCHY_SSH_ALLOWED_CIDRS is required in production: list the networks Hosts may be reached on (0.0.0.0/0 for every public address)")
+	}
 	cfg.SSHTargetPolicy = targetPolicy
 	// Development pins the keys seen on first contact; production waits for
 	// an owner to approve them. ca needs per-profile keys, so it is not a
@@ -389,7 +394,7 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	if cfg.AgentGateway, err = loadAgentGateway(get); err != nil {
 		return Config{}, err
 	}
-	cfg.AgentGateway = cfg.AgentGateway.WithDefaults()
+	cfg.AgentGateway = cfg.AgentGateway.WithDefaults().WithClientCertDefault(cfg.Environment)
 	if err := cfg.AgentGateway.Validate(cfg.Environment); err != nil {
 		return Config{}, err
 	}
