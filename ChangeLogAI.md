@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Propose review and promotion (Phase 84.5)
+
+- **Added:** `docs/adr/ADR-094-review-and-promotion.md` (status Proposed) and its index entry: review evidence sent by CI on publish, a Config Policy check that can require it, revisions named by digest, and promote and rollback that each create a plan and an audit event.
+- **Not implemented:** documentation only; the ADR waits for the owner's acceptance.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`. Code tests not run.
+
 ## 2026-12-11 — Add the compliance report (Phase 83.3)
 
 - **Added:** `GET /api/v1/managed/compliance-report` and `machinarchy compliance report PACK [--environment E | --host H]` (ADR-093 §3–§5): `pass`, `fail` or `unknown` with a reason per Host and check, the drift check behind each item, and counts per environment. Needs `inventory:read` and `operations:read`. It is computed when read; no migration.
