@@ -192,7 +192,7 @@ func (s *ManagedResourceService) recordRolloutResults(ctx context.Context, rollo
 		case j >= 0 && resource.TargetProgress(op.Status.Targets[j].State) == 2:
 			class := string(op.Status.Targets[j].State)
 			if result := op.Status.Targets[j].Result; result != nil && result.ErrorClass != "" {
-				class = result.ErrorClass
+				class = string(result.ErrorClass)
 			}
 			rollout.Fail(i, class)
 		case op.IsTerminal():

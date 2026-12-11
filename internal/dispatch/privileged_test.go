@@ -90,7 +90,7 @@ func TestPrivilegedTaskOverSSH(t *testing.T) {
 		reply  agentv1.ExecReply
 		err    error
 		state  resource.TargetState
-		class  string
+		class  resource.ErrorClass
 		record resource.RootExecutorState
 		sends  int
 	}

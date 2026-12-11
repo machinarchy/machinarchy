@@ -43,7 +43,7 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 		remove bool
 		err    error
 		state  resource.TargetState
-		class  string
+		class  resource.ErrorClass
 		record resource.RootExecutorState
 	}{
 		"install":  {state: resource.TargetSucceeded, record: resource.RootExecutorPresent},

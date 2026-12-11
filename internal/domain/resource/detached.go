@@ -244,7 +244,7 @@ type DetachedTarget struct {
 }
 
 // Result turns a finished detached target's capture into its stored result.
-func (l *LiveOutput) Result(exitCode *int, errorClass string) *TargetResult {
+func (l *LiveOutput) Result(exitCode *int, errorClass ErrorClass) *TargetResult {
 	stdout, stdoutOmitted := l.Stdout.Render()
 	stderr, stderrOmitted := l.Stderr.Render()
 	return &TargetResult{ExitCode: exitCode, Stdout: stdout, Stderr: stderr, ErrorClass: errorClass,

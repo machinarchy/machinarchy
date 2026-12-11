@@ -108,7 +108,7 @@ func TestConfigRolloutHealthGateFailsClosed(t *testing.T) {
 	}{
 		{"an item drifted", answerWith(drifted("motd")), rolloutNotCompliant},
 		{"an item failed", answerWith(failedItem), rolloutNotCompliant},
-		{"the answer is not of the items", answerWith(compliant("other")), resource.ErrorClassInvalidResult},
+		{"the answer is not of the items", answerWith(compliant("other")), string(resource.ErrorClassInvalidResult)},
 		{"the target failed", func(resource.ID) (resource.TargetState, resource.TargetResult) {
 			return resource.TargetFailed, resource.TargetResult{ErrorClass: "unreachable"}
 		}, "unreachable"},

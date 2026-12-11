@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Type the target error classes (Phase 60.4)
+
+- **Changed:** every error class the controller writes on a target is a `resource.ErrorClass` constant (`internal/domain/resource/error_class.go`), replacing the string literals in `internal/dispatch` and the Operation controller. The OpenAPI document gains a `resource.ErrorClass` enum, and a test fails when it and the constants differ. Stored and returned values are unchanged.
+- **Limitations:** the set is open: codes reported by a Host's agent or executor are stored as they come and are not all in the enum. Rollout, workflow and plan view classes remain strings.
+- **Checks:** (`GOWORK=off`) `make api-docs`, `make lint`, `go vet ./...`, `go test ./internal/... ./pkg/...` pass. Race detector, e2e, PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Close layering leaks in service and dispatch (Phase 60.3)
 
 - **Changed:** `service` and `dispatch` import no store or adapter, enforced by `internal/architecture_test.go` (`service` also not `pkg/sshclient`). Agent command and operation ID constructors, host CA parsing, secret value masking, the executor prepare types and the host access, executor, agent secret and broker errors moved to `internal/domain/resource`; the adapter packages keep their names as aliases where they used them. The agents API no longer imports `internal/broker`. No behaviour, API, CLI or schema change.

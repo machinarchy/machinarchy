@@ -53,7 +53,7 @@ type DispatchSlot interface {
 type DispatchTarget struct {
 	HostID     ID
 	State      TargetState
-	ErrorClass string
+	ErrorClass ErrorClass
 	Attempt    int
 	// LeaseExpiresAt is zero once the dispatcher released the target.
 	LeaseExpiresAt time.Time
@@ -92,9 +92,3 @@ type DispatchRepository interface {
 	// result of an earlier attempt is refused.
 	CompleteTargetAttempt(ctx context.Context, workspaceID int, operationID, hostID ID, attempt int, state TargetState, result *TargetResult) error
 }
-
-// Error classes of targets nobody can report on.
-const (
-	ErrorClassDispatchLost  = "dispatch_lost"
-	ErrorClassWorkerStopped = "worker_stopped"
-)

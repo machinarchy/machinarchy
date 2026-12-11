@@ -48,14 +48,14 @@ func (a *Adapter) Enqueue(ctx context.Context, op *resource.Operation, hostID re
 	key := resource.OperationKey{WorkspaceID: op.WorkspaceID, ID: op.ID}
 	agent, err := a.deps.Bindings.HostAgent(ctx, key.WorkspaceID, string(hostID))
 	if errors.Is(err, resource.ErrHostNotBound) {
-		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "agent_not_bound"})
+		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: resource.ErrorClassAgentNotBound})
 		return nil
 	}
 	if err != nil {
 		return fmt.Errorf("read host agent binding: %w", err)
 	}
 	if op.Spec.Task.Privileged() && !forwardsPrivileged(op.Spec.Task, agent.AgentVersion) {
-		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: errorClassAgentTooOld})
+		a.sink.Complete(ctx, key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: resource.ErrorClassAgentVersionUnsupported})
 		return nil
 	}
 	// The same classes an SSH Host reports when it may be sent nothing.
@@ -146,12 +146,12 @@ func (a *Adapter) settleCommands(ctx context.Context) {
 		if c.Type != resource.AgentCommandRequest {
 			continue
 		}
-		var class string
+		var class resource.ErrorClass
 		switch {
 		case superseded:
-			class = "assignment_superseded"
+			class = resource.ErrorClassAssignmentSuperseded
 		case c.Sends == 0:
-			class = "agent_command_undelivered" // the agent cannot have it
+			class = resource.ErrorClassAgentCommandUndelivered // the agent cannot have it
 		default:
 			continue // it may be running: its result, or Lost when overdue
 		}
@@ -173,7 +173,7 @@ func (a *Adapter) settleOverdue(ctx context.Context) {
 	}
 	for _, c := range overdue {
 		key := resource.OperationKey{WorkspaceID: c.WorkspaceID, ID: c.OperationID}
-		a.sink.Complete(ctx, key, c.HostID, resource.TargetLost, &resource.TargetResult{ErrorClass: "no_result"})
+		a.sink.Complete(ctx, key, c.HostID, resource.TargetLost, &resource.TargetResult{ErrorClass: resource.ErrorClassNoResult})
 		a.sink.WakeOperation(key)
 	}
 }
@@ -244,23 +244,23 @@ func (a *Adapter) HandleResult(ctx context.Context, result agentv1.Result) error
 
 // targetOutcome maps an agent result to a target state (ADR-057 §5).
 func targetOutcome(result agentv1.Result) (resource.TargetState, *resource.TargetResult, bool) {
-	stored := &resource.TargetResult{Output: string(result.Output), ErrorClass: result.Code}
+	stored := &resource.TargetResult{Output: string(result.Output), ErrorClass: resource.ErrorClass(result.Code)}
 	switch result.Status {
 	case agentv1.StatusSucceeded:
 		stored.ErrorClass = ""
 		return resource.TargetSucceeded, stored, true
 	case agentv1.StatusFailed, agentv1.StatusRejected:
 		if stored.ErrorClass == "" {
-			stored.ErrorClass = string(result.Status)
+			stored.ErrorClass = resource.ErrorClass(result.Status)
 		}
 		return resource.TargetFailed, stored, true
 	case agentv1.StatusTimedOut:
-		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"}, true
+		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: resource.ErrorClassTimeout}, true
 	case agentv1.StatusCancelled:
-		return resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"}, true
+		return resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled}, true
 	case agentv1.StatusUnknown:
 		// The agent cannot tell whether it ran; never retried.
-		return resource.TargetInterrupted, &resource.TargetResult{ErrorClass: "outcome_unknown"}, true
+		return resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassOutcomeUnknown}, true
 	default:
 		return "", nil, false
 	}

@@ -124,7 +124,7 @@ func TestConfigRolloutReleasesOneBatchAtATimeAndPauses(t *testing.T) {
 		finishBatch(t, f, rollout, resource.TargetFailed)
 		rollout, _ = stepRollout(t, f, id, now)
 		if rollout.State != resource.RolloutPaused || rollout.Reason == "" || rollout.Failures != 2 || rollout.ReleasedBatch != 2 ||
-			rollout.Hosts[2].ErrorClass != resource.ErrorClassItemsFailed || rollout.Hosts[4].State != resource.RolloutHostPending {
+			rollout.Hosts[2].ErrorClass != string(resource.ErrorClassItemsFailed) || rollout.Hosts[4].State != resource.RolloutHostPending {
 			t.Fatalf("at the threshold = %+v", rollout)
 		}
 		if again, changed := stepRollout(t, f, id, now); changed || again.State != resource.RolloutPaused || len(queuedIDs(t, f)) != 0 {

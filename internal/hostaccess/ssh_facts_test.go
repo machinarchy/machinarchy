@@ -159,7 +159,7 @@ func TestSSHSystemFacts(t *testing.T) {
 		return op.Status.Targets[0]
 	}
 	facts := stores.Operations.(resource.HostFactsRepository)
-	refused := func(id resource.ID, h *resource.Host, class string) {
+	refused := func(id resource.ID, h *resource.Host, class resource.ErrorClass) {
 		t.Helper()
 		got := finished(id)
 		if got.State != resource.TargetFailed || got.Result == nil || got.Result.ErrorClass != class || got.Result.Output != "" {

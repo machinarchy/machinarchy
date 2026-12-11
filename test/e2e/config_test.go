@@ -95,7 +95,7 @@ func testConfigTasks(t *testing.T, client *api, env []string, probeID, sshID, ag
 		sshState, sshOutput, sshClass := op.target(sshID)
 		agentState, agentOutput, agentClass := op.target(agentID)
 		// The item outside the scope fails, so each target does (contract §6).
-		if sshState != "Failed" || agentState != "Failed" || sshClass != resource.ErrorClassItemsFailed || agentClass != sshClass ||
+		if sshState != "Failed" || agentState != "Failed" || sshClass != string(resource.ErrorClassItemsFailed) || agentClass != sshClass ||
 			sshOutput != agentOutput {
 			t.Fatalf("%s: SSH %s %s %q, agent %s %s %q", task, sshState, sshClass, sshOutput, agentState, agentClass, agentOutput)
 		}

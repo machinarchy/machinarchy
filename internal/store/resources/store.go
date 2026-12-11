@@ -1024,7 +1024,7 @@ func (s *Store) GetOperation(ctx context.Context, workspaceID int, id resource.I
 			target.Progress = live.Summary()
 		}
 		if exitCode.Valid || output != "" || errorClass != "" {
-			target.Result = &resource.TargetResult{Output: output, ErrorClass: errorClass}
+			target.Result = &resource.TargetResult{Output: output, ErrorClass: resource.ErrorClass(errorClass)}
 			var streams storedStreams
 			if json.Unmarshal([]byte(output), &streams) == nil && (streams.Stdout != "" || streams.Stderr != "") {
 				target.Result.Output = ""
@@ -1186,7 +1186,7 @@ func targetErrorClass(result *resource.TargetResult) string {
 	if result == nil {
 		return ""
 	}
-	return result.ErrorClass
+	return string(result.ErrorClass)
 }
 
 func nullableTimeText(value *time.Time) any {

@@ -449,13 +449,13 @@ func planHostView(plan *resource.ConfigPlan, host resource.ConfigPlanHost, targe
 		case target.State != resource.TargetSucceeded && !itemsFailed(target):
 			view.State, view.ErrorClass = ConfigHostFailed, strings.ToLower(string(target.State))
 			if target.Result != nil && target.Result.ErrorClass != "" {
-				view.ErrorClass = target.Result.ErrorClass
+				view.ErrorClass = string(target.Result.ErrorClass)
 			}
 		case target.OutputExpired:
 		default:
 			var ok bool
 			if observed, ok = observedItems(target.Result, asked); !ok {
-				view.State, view.ErrorClass = ConfigHostFailed, resource.ErrorClassInvalidResult
+				view.State, view.ErrorClass = ConfigHostFailed, string(resource.ErrorClassInvalidResult)
 			}
 		}
 	}

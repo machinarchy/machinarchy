@@ -42,7 +42,7 @@ func (a *Adapter) PrepareExecutor(key resource.OperationKey, d resource.Dispatch
 		if a.sink.Base().Err() != nil {
 			report(resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped})
 		} else if current, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
-			report(resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+			report(resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 		}
 		return
 	}
@@ -53,30 +53,30 @@ func (a *Adapter) PrepareExecutor(key resource.OperationKey, d resource.Dispatch
 func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, d resource.Dispatch, host *resource.Host,
 	revision *resource.AccessProfileRevision) (resource.TargetState, *resource.TargetResult) {
 	op := d.Operation
-	failed := func(class string) (resource.TargetState, *resource.TargetResult) {
+	failed := func(class resource.ErrorClass) (resource.TargetState, *resource.TargetResult) {
 		return resource.TargetFailed, &resource.TargetResult{ErrorClass: class}
 	}
 	// Whatever created the Operation, nothing runs as root without approval.
 	if !op.ApprovedBySecondPerson() {
-		return failed("approval_missing")
+		return failed(resource.ErrorClassApprovalMissing)
 	}
 	input, err := op.Spec.Task.PrepareInput()
 	if err != nil || input.Profile != revision.ProfileID || host.Spec.AccessProfileID == revision.ProfileID {
-		return failed("invalid_input")
+		return failed(resource.ErrorClassInvalidInput)
 	}
 	// Optional: only the real installer can set up sudo; Executor is just what
 	// running tasks needs.
 	service, ok := a.deps.Executor.(preparer)
 	if !ok {
-		return failed("executor_unavailable")
+		return failed(resource.ErrorClassExecutorUnavailable)
 	}
 	own, err := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, host.Spec.AccessProfileID)
 	if err != nil {
-		return failed("access_profile_unavailable")
+		return failed(resource.ErrorClassAccessProfileUnavailable)
 	}
 	ownRevision, err := a.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, own.ID, own.CurrentRevision)
 	if err != nil || ownRevision.Spec.Connector != resource.ConnectorSSH {
-		return failed("access_profile_unavailable")
+		return failed(resource.ErrorClassAccessProfileUnavailable)
 	}
 	login := ownRevision.Spec.Username
 	// The sudo login reaches the Host's address and pinned keys.
@@ -101,29 +101,29 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 	}
 	switch {
 	case errors.Is(err, resource.ErrPrepareUnknown):
-		return resource.TargetInterrupted, &resource.TargetResult{ErrorClass: errorClassOutcomeUnknown}
+		return resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassOutcomeUnknown}
 	case errors.Is(err, errAuditUnavailable):
-		return failed("audit_failed")
+		return failed(resource.ErrorClassAuditFailed)
 	case errors.Is(err, resource.ErrSudoUnavailable):
-		return failed("sudo_unavailable")
+		return failed(resource.ErrorClassSudoUnavailable)
 	case errors.Is(err, resource.ErrNoSystemd):
-		return failed("systemd_unavailable")
+		return failed(resource.ErrorClassSystemdUnavailable)
 	case errors.Is(err, domain.ErrInvalidInput):
 		// Refused before anything was sent: the name cannot go to a root command.
-		return failed("login_user_unsupported")
+		return failed(resource.ErrorClassLoginUserUnsupported)
 	case errors.Is(err, resource.ErrLoginUnknown):
-		return failed("login_user_unknown")
+		return failed(resource.ErrorClassLoginUserUnknown)
 	case errors.Is(err, resource.ErrAgentInstalled):
-		return failed("agent_installed")
+		return failed(resource.ErrorClassAgentInstalled)
 	case errors.Is(err, resource.ErrPrepareFailed):
-		return failed("prepare_failed")
+		return failed(resource.ErrorClassPrepareFailed)
 	case err != nil && ctx.Err() != nil:
 		if a.sink.Base().Err() != nil {
 			return resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped}
 		}
-		return resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"}
+		return resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled}
 	case err != nil && errors.Is(callCtx.Err(), context.DeadlineExceeded):
-		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"}
+		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: resource.ErrorClassTimeout}
 	case err != nil && executorErrorClass(err) != "":
 		return failed(executorErrorClass(err))
 	case err != nil:
@@ -137,7 +137,7 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 		Removed         bool     `json:"removed"`
 	}{written.Version, written.KeyFingerprint, login, input.Allow, input.Remove})
 	if err != nil {
-		return failed("prepare_failed")
+		return failed(resource.ErrorClassPrepareFailed)
 	}
 	code, version := "", written.Version
 	if input.Remove {

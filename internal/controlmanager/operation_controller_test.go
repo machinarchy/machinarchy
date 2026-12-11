@@ -217,9 +217,9 @@ func TestCrashedDispatchIsNeverRepeated(t *testing.T) {
 		condition string
 	}{
 		{name: "after the Running commit", state: resource.OperationInterrupted, first: resource.TargetInterrupted,
-			second: resource.TargetInterrupted, condition: resource.ErrorClassDispatchLost},
+			second: resource.TargetInterrupted, condition: string(resource.ErrorClassDispatchLost)},
 		{name: "after the remote call", remote: true, runs: 1, state: resource.OperationInterrupted, first: resource.TargetInterrupted,
-			second: resource.TargetInterrupted, condition: resource.ErrorClassDispatchLost},
+			second: resource.TargetInterrupted, condition: string(resource.ErrorClassDispatchLost)},
 		{name: "after the result write", remote: true, result: true, runs: 1, state: resource.OperationSucceeded,
 			first: resource.TargetSucceeded, second: resource.TargetSucceeded},
 	} {

@@ -429,7 +429,7 @@ func TestRestartWith50RunningTargetsLosesNone(t *testing.T) {
 	e.start(nil)
 	op := e.waitTerminal(id, 90*time.Second)
 	if op.Status.State != resource.OperationSucceeded {
-		classes := map[string]int{}
+		classes := map[resource.ErrorClass]int{}
 		for _, target := range op.Status.Targets {
 			if target.Result != nil && target.Result.ErrorClass != "" {
 				classes[target.Result.ErrorClass]++

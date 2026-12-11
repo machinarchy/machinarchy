@@ -50,7 +50,9 @@ func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationK
 	finish := func(state resource.TargetState, result *resource.TargetResult) {
 		a.sink.Report(context.WithoutCancel(ctx), key, targetSpec.HostID, int(counted.Load()), state, result)
 	}
-	cancelled := func() { finish(resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"}) }
+	cancelled := func() {
+		finish(resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
+	}
 	host, revision, errorClass := a.targetAccess(ctx, key, targetSpec)
 	if ctx.Err() != nil {
 		return
@@ -106,18 +108,18 @@ func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationK
 
 // targetAccess loads what a target needs to connect, as pinned at submit. A
 // non-empty errorClass says why it must not connect.
-func (a *Adapter) targetAccess(ctx context.Context, key resource.OperationKey, targetSpec resource.OperationTargetSpec) (*resource.Host, *resource.AccessProfileRevision, string) {
+func (a *Adapter) targetAccess(ctx context.Context, key resource.OperationKey, targetSpec resource.OperationTargetSpec) (*resource.Host, *resource.AccessProfileRevision, resource.ErrorClass) {
 	host, hostErr := a.deps.Hosts.GetHost(ctx, key.WorkspaceID, targetSpec.HostID)
 	if hostErr != nil || host.Metadata.Generation != targetSpec.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
-		return nil, nil, "host_snapshot_stale"
+		return nil, nil, resource.ErrorClassHostSnapshotStale
 	}
 	profile, profileErr := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, targetSpec.AccessProfileID)
 	if profileErr != nil || profile.DeletedAt != nil {
-		return nil, nil, "access_profile_unavailable"
+		return nil, nil, resource.ErrorClassAccessProfileUnavailable
 	}
 	revision, revisionErr := a.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, targetSpec.AccessProfileID, targetSpec.AccessProfileRevision)
 	if revisionErr != nil || !revision.Spec.Enabled {
-		return nil, nil, "access_profile_unavailable"
+		return nil, nil, resource.ErrorClassAccessProfileUnavailable
 	}
 	return host, revision, ""
 }
@@ -130,11 +132,11 @@ const replyGrace = 20 * time.Second
 // marked run may try again.
 func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
 	host *resource.Host, revision *resource.AccessProfileRevision, attempt int) (resource.TargetState, *resource.TargetResult, bool) {
-	failed := func(class string, retryable bool) (resource.TargetState, *resource.TargetResult, bool) {
+	failed := func(class resource.ErrorClass, retryable bool) (resource.TargetState, *resource.TargetResult, bool) {
 		return resource.TargetFailed, &resource.TargetResult{ErrorClass: class}, retryable
 	}
 	timedOutResult := func(retryable bool) (resource.TargetState, *resource.TargetResult, bool) {
-		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "timeout"}, retryable
+		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: resource.ErrorClassTimeout}, retryable
 	}
 	lost := func(err error) (resource.TargetState, *resource.TargetResult, bool) {
 		if class := executorErrorClass(err); class != "" {
@@ -142,7 +144,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 			return failed(class, errors.Is(err, resource.ErrExecutorInstall))
 		}
 		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, targetSpec.HostID, err)
-		return failed("remote_execution_failed", transientFailure(err))
+		return failed(resource.ErrorClassRemoteExecutionFailed, transientFailure(err))
 	}
 	// The upload has its own bound and is not part of the task's timeout.
 	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
@@ -154,7 +156,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	// Nothing starts for a run cancelled during the upload; the caller records
 	// the cancel.
 	if current, err := a.sink.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID); err == nil && current == resource.OperationCancelRequested {
-		return resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"}, false
+		return resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled}, false
 	}
 	timeout := time.Duration(op.Spec.Task.TimeoutSeconds) * time.Second
 	// The Operation deadline bounds all attempts of a retried run.
@@ -165,7 +167,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	}
 	input, err := execInput(op.Spec.Task.Argv())
 	if err != nil {
-		return failed("launch_invalid", false)
+		return failed(resource.ErrorClassLaunchInvalid, false)
 	}
 	// The executor enforces the timeout; the context is the backstop.
 	commandCtx, commandCancel := context.WithTimeout(ctx, timeout+replyGrace)
@@ -201,7 +203,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	case reply.Cancelled || reply.State != agentv1.ExecStateExited || reply.ExitCode == nil:
 		// The executor stopped the program because the session ended, or
 		// cannot say what happened to it.
-		return failed("remote_execution_failed", false)
+		return failed(resource.ErrorClassRemoteExecutionFailed, false)
 	}
 	code := *reply.ExitCode
 	stored := &resource.TargetResult{Stdout: attachedOutput(masker, reply.Stdout), Stderr: attachedOutput(masker, reply.Stderr), ExitCode: &code}
@@ -276,9 +278,9 @@ func (a *Adapter) mayRetry(ctx context.Context, key resource.OperationKey, op *r
 		// pinned one still says enabled.
 		profile, err := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, targetSpec.AccessProfileID)
 		if err != nil {
-			errorClass = "access_profile_unavailable"
+			errorClass = resource.ErrorClassAccessProfileUnavailable
 		} else if current, err := a.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, profile.ID, profile.CurrentRevision); err != nil || !current.Spec.Enabled {
-			errorClass = "access_profile_unavailable"
+			errorClass = resource.ErrorClassAccessProfileUnavailable
 		}
 	}
 	if errorClass != "" {

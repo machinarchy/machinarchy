@@ -96,11 +96,11 @@ type OperationSpec struct {
 }
 
 type TargetResult struct {
-	ExitCode   *int   `json:"exitCode,omitempty"`
-	Output     string `json:"output,omitempty"`
-	Stdout     string `json:"stdout,omitempty"`
-	Stderr     string `json:"stderr,omitempty"`
-	ErrorClass string `json:"errorClass,omitempty"`
+	ExitCode   *int       `json:"exitCode,omitempty"`
+	Output     string     `json:"output,omitempty"`
+	Stdout     string     `json:"stdout,omitempty"`
+	Stderr     string     `json:"stderr,omitempty"`
+	ErrorClass ErrorClass `json:"errorClass,omitempty"`
 	// StdoutBytes and StderrBytes are the streams' full sizes on the host;
 	// Truncated means the stored text omits part of them (detached runs keep
 	// a head and a tail of each stream).
@@ -500,7 +500,7 @@ func NormalizeTargetResult(result *TargetResult) *TargetResult {
 		remaining = 0
 	}
 	copyResult.Stderr = sanitizeOutput(copyResult.Stderr, remaining)
-	copyResult.ErrorClass = sanitizeMessage(copyResult.ErrorClass, 128)
+	copyResult.ErrorClass = ErrorClass(sanitizeMessage(string(copyResult.ErrorClass), 128))
 	return &copyResult
 }
 

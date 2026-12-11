@@ -23,7 +23,7 @@ const launchCallTimeout = 60 * time.Second
 func (a *Adapter) LaunchDetached(key resource.OperationKey, d resource.Dispatch) {
 	persist := context.WithoutCancel(a.sink.Base())
 	if a.deps.Executor == nil || a.detached == nil {
-		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: "detached_unsupported"})
+		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: resource.ErrorClassDetachedUnsupported})
 		return
 	}
 	ctx, release := a.sink.Lease(key, d.Target.HostID, func() int { return d.Attempt })
@@ -32,7 +32,7 @@ func (a *Adapter) LaunchDetached(key resource.OperationKey, d resource.Dispatch)
 	// launch itself runs to its own timeout.
 	ctx = context.WithoutCancel(ctx)
 	if state, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && state == resource.OperationCancelRequested {
-		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+		a.sink.Report(persist, key, d.Target.HostID, d.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 		return
 	}
 	a.launchTarget(ctx, key, d.Operation, d.Target, 1)
@@ -42,23 +42,23 @@ func (a *Adapter) LaunchDetached(key resource.OperationKey, d resource.Dispatch)
 
 func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, spec resource.OperationTargetSpec, attempt int) {
 	persist := context.WithoutCancel(ctx)
-	fail := func(class string) {
+	fail := func(class resource.ErrorClass) {
 		a.sink.Metrics.Launches.WithLabelValues("failed").Inc()
 		a.sink.Complete(persist, key, spec.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 	}
 	host, err := a.deps.Hosts.GetHost(ctx, key.WorkspaceID, spec.HostID)
 	if err != nil || host.Metadata.Generation != spec.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
-		fail("host_snapshot_stale")
+		fail(resource.ErrorClassHostSnapshotStale)
 		return
 	}
 	profile, err := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, spec.AccessProfileID)
 	if err != nil || profile.DeletedAt != nil {
-		fail("access_profile_unavailable")
+		fail(resource.ErrorClassAccessProfileUnavailable)
 		return
 	}
 	revision, err := a.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, spec.AccessProfileID, spec.AccessProfileRevision)
 	if err != nil || !revision.Spec.Enabled {
-		fail("access_profile_unavailable")
+		fail(resource.ErrorClassAccessProfileUnavailable)
 		return
 	}
 	settings := resource.ExecutionSettings{}
@@ -73,7 +73,7 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 	}
 	input, err := execInput(op.Spec.Task.Argv())
 	if err != nil {
-		fail("launch_invalid")
+		fail(resource.ErrorClassLaunchInvalid)
 		return
 	}
 	// A worker stop does not cut the upload off, as it does not cut off the
@@ -85,7 +85,7 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 				a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, spec.HostID, err)
 				class, _ = notLaunched(err)
 				if class == "" {
-					class = "launch_connection_failed"
+					class = resource.ErrorClassLaunchConnectionFailed
 				}
 			}
 			fail(class)
@@ -93,7 +93,7 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 		}
 	}
 	if state, err := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); err == nil && state == resource.OperationCancelRequested {
-		a.sink.Complete(persist, key, spec.HostID, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+		a.sink.Complete(persist, key, spec.HostID, resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 		return
 	}
 	now := time.Now().UTC()
@@ -103,7 +103,7 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 	}
 	timeout := int(deadline.Sub(now).Seconds() + 0.999)
 	if timeout < 1 {
-		a.sink.Complete(persist, key, spec.HostID, resource.TargetTimedOut, &resource.TargetResult{ErrorClass: "operation_deadline_exceeded"})
+		a.sink.Complete(persist, key, spec.HostID, resource.TargetTimedOut, &resource.TargetResult{ErrorClass: resource.ErrorClassOperationDeadlineExceeded})
 		return
 	}
 	handle := resource.LaunchHandle{Root: settings.StateRoot, Endpoint: host.Spec.AccessTarget.Endpoint, LaunchedAt: now, Deadline: deadline, Attempt: attempt}
@@ -154,22 +154,22 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 
 // notLaunched reports whether err proves the command never reached the
 // host (the session failed before it could start anything).
-func notLaunched(err error) (string, bool) {
+func notLaunched(err error) (resource.ErrorClass, bool) {
 	switch {
 	case errors.Is(err, resource.ErrSSHHostKey):
-		return "launch_host_key_rejected", true
+		return resource.ErrorClassLaunchHostKeyRejected, true
 	case errors.Is(err, resource.ErrSSHAuth):
-		return "launch_authentication_failed", true
+		return resource.ErrorClassLaunchAuthenticationFailed, true
 	case errors.Is(err, resource.ErrSSHRefused):
-		return "launch_connection_refused", true
+		return resource.ErrorClassLaunchConnectionRefused, true
 	case errors.Is(err, resource.ErrHostAccessUnavailable):
-		return "launch_access_unavailable", true
+		return resource.ErrorClassLaunchAccessUnavailable, true
 	case errors.Is(err, resource.ErrHostAccessCapacity):
-		return "launch_connector_at_capacity", true
+		return resource.ErrorClassLaunchConnectorAtCapacity, true
 	case errors.Is(err, domain.ErrTargetNotAllowed):
-		return "launch_target_not_allowed", true
+		return resource.ErrorClassLaunchTargetNotAllowed, true
 	case errors.Is(err, domain.ErrInvalidInput):
-		return "launch_invalid", true
+		return resource.ErrorClassLaunchInvalid, true
 	}
 	// An executor that could not be put there was sent nothing.
 	if class := executorErrorClass(err); class != "" {

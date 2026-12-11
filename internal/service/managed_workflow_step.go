@@ -129,7 +129,7 @@ func (s *ManagedResourceService) recordWorkflowResults(ctx context.Context, run 
 			case j >= 0 && resource.TargetProgress(op.Status.Targets[j].State) == 2:
 				class = string(op.Status.Targets[j].State)
 				if r := op.Status.Targets[j].Result; r != nil && r.ErrorClass != "" {
-					class = r.ErrorClass
+					class = string(r.ErrorClass)
 				}
 			case op.IsTerminal():
 				// An Operation that ended without an answer for the Host.

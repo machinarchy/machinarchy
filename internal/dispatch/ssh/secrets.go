@@ -13,7 +13,7 @@ type ItemSecrets = core.ItemSecrets
 
 // bindSecrets resolves and binds what the task sends this Host.
 func (a *Adapter) bindSecrets(ctx context.Context, d resource.Dispatch, host *resource.Host,
-	revision *resource.AccessProfileRevision) (*core.TaskSecrets, string) {
+	revision *resource.AccessProfileRevision) (*core.TaskSecrets, resource.ErrorClass) {
 	return core.BindTaskSecrets(ctx, core.SecretDispatch{Secrets: a.deps.ItemSecrets, Auditor: a.sink.Operations, Logger: a.sink.Logger,
 		Request: secrets.ResolutionRequest{WorkloadID: secrets.WorkloadDispatcher, Purpose: secrets.PurposeConfigurationItem,
 			WorkspaceID: host.Metadata.WorkspaceID, AccessProfileID: string(revision.ProfileID), AccessProfileRevision: revision.Revision,

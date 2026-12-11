@@ -68,23 +68,25 @@ func (a *Adapter) ensureExecutor(ctx context.Context, key resource.OperationKey,
 
 // executorErrorClass names a failure of the executor itself, "" when err is
 // something else (usually the connection).
-func executorErrorClass(err error) string {
+func executorErrorClass(err error) resource.ErrorClass {
 	switch {
 	case errors.Is(err, errNoExecutor):
-		return "executor_unavailable"
+		return resource.ErrorClassExecutorUnavailable
 	case errors.Is(err, resource.ErrExecutorChecksumMismatch):
-		return "executor_checksum_mismatch"
+		return resource.ErrorClassExecutorChecksumMismatch
 	case errors.Is(err, resource.ErrExecutorUnsupported):
-		return "executor_unsupported"
+		return resource.ErrorClassExecutorUnsupported
 	case errors.Is(err, resource.ErrExecutorInstall):
-		return "executor_install_failed"
+		return resource.ErrorClassExecutorInstallFailed
 	}
 	return ""
 }
 
 // refusalClass is the error class of a request the executor refused: nothing
 // was started.
-func refusalClass(refusal *agentv1.ExecRefusal) string { return "executor_" + refusal.Code }
+func refusalClass(refusal *agentv1.ExecRefusal) resource.ErrorClass {
+	return resource.ErrorClass("executor_" + refusal.Code)
+}
 
 // execInput is the input of an exec.run task.
 func execInput(argv []string) (json.RawMessage, error) {
@@ -124,20 +126,20 @@ func attachedOutput(m *resource.OutputMasker, stream *agentv1.ExecStream) string
 }
 
 // connectionErrorClass names a failure to reach the Host.
-func connectionErrorClass(err error) string {
+func connectionErrorClass(err error) resource.ErrorClass {
 	switch {
 	case errors.Is(err, resource.ErrSSHHostKey):
-		return "host_key_rejected"
+		return resource.ErrorClassHostKeyRejected
 	case errors.Is(err, resource.ErrSSHAuth):
-		return "authentication_failed"
+		return resource.ErrorClassAuthenticationFailed
 	case errors.Is(err, resource.ErrSSHRefused):
-		return "connection_refused"
+		return resource.ErrorClassConnectionRefused
 	case errors.Is(err, resource.ErrHostAccessUnavailable):
-		return "access_profile_unavailable"
+		return resource.ErrorClassAccessProfileUnavailable
 	case errors.Is(err, resource.ErrHostAccessCapacity):
-		return "connector_at_capacity"
+		return resource.ErrorClassConnectorAtCapacity
 	case errors.Is(err, domain.ErrTargetNotAllowed):
-		return "target_not_allowed"
+		return resource.ErrorClassTargetNotAllowed
 	}
-	return "connection_failed"
+	return resource.ErrorClassConnectionFailed
 }

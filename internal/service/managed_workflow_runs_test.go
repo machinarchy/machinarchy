@@ -140,7 +140,7 @@ func TestWorkflowRunFailedStepSendsNothingFurther(t *testing.T) {
 		finishStep(t, f, started.Hosts[0].Target.HostID)
 		run := settle(t, f, id, now)
 		if run.State != resource.WorkflowRunPaused || run.Reason == "" || run.Batch != 1 ||
-			run.Hosts[0].State != resource.WorkflowHostFailed || run.Hosts[0].ErrorClass != resource.ErrorClassItemsFailed ||
+			run.Hosts[0].State != resource.WorkflowHostFailed || run.Hosts[0].ErrorClass != string(resource.ErrorClassItemsFailed) ||
 			run.Hosts[2].State != resource.WorkflowHostPending || len(queuedIDs(t, f)) != 0 {
 			t.Fatalf("after the failure = %+v", run)
 		}

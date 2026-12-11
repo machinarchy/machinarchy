@@ -71,7 +71,7 @@ func TestWorkflowRunFailedStepCompensates(t *testing.T) {
 		sent(t, f, id, "undrain", one)
 		run := sent(t, f, id, "verify", one)
 		if run.State != resource.WorkflowRunPaused || run.TotalFailures != 1 || run.Hosts[0].State != resource.WorkflowHostFailed ||
-			run.Hosts[0].ErrorClass != resource.ErrorClassItemsFailed || len(queuedIDs(t, f)) != 0 {
+			run.Hosts[0].ErrorClass != string(resource.ErrorClassItemsFailed) || len(queuedIDs(t, f)) != 0 {
 			t.Fatalf("after compensation = %+v", run)
 		}
 		if events := auditActions(t, f, domain.AuditWorkflowRunCompensationStarted); len(events) != 3 {

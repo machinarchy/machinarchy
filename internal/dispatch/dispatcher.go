@@ -266,7 +266,7 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 	// Nothing here is cut off by a stop: the target is already committed.
 	ctx := context.WithoutCancel(d.sink.Base())
 	op, target, hostID := dispatch.Operation, dispatch.Target, dispatch.Target.HostID
-	fail := func(class string) {
+	fail := func(class resource.ErrorClass) {
 		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetFailed, &resource.TargetResult{ErrorClass: class})
 	}
 	current, err := d.deps.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
@@ -275,17 +275,17 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 		return // never sent: it ends as dispatch_lost
 	}
 	if current == resource.OperationCancelRequested {
-		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: "cancelled"})
+		d.sink.Report(ctx, key, hostID, dispatch.Attempt, resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 		return
 	}
 	host, err := d.deps.Hosts.GetHost(ctx, key.WorkspaceID, hostID)
 	if err != nil || host.Metadata.Generation != target.HostGeneration || host.Spec.Presence != resource.PresenceManaged {
-		fail("host_snapshot_stale")
+		fail(resource.ErrorClassHostSnapshotStale)
 		return
 	}
 	revision, err := d.deps.Profiles.GetAccessProfileRevision(ctx, key.WorkspaceID, target.AccessProfileID, target.AccessProfileRevision)
 	if err != nil || !revision.Spec.Enabled {
-		fail("access_profile_unavailable")
+		fail(resource.ErrorClassAccessProfileUnavailable)
 		return
 	}
 	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == resource.TaskExecutorPrepare {
@@ -301,15 +301,15 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 		return
 	}
 	if revision.Spec.Connector != resource.ConnectorAgent {
-		fail("not_an_agent_host")
+		fail(resource.ErrorClassNotAnAgentHost)
 		return
 	}
 	// Enqueue takes every agent target it can serve.
 	if !d.agent.Ready() {
-		fail("agent_gateway_unavailable")
+		fail(resource.ErrorClassAgentGatewayUnavailable)
 		return
 	}
-	fail("host_snapshot_stale") // the Host changed since Enqueue looked
+	fail(resource.ErrorClassHostSnapshotStale) // the Host changed since Enqueue looked
 }
 
 // Enqueue implements resource.Dispatcher for agent targets. A target it
@@ -343,7 +343,7 @@ func (d *Dispatcher) Enqueue(ctx context.Context, op *resource.Operation, target
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			d.sink.Panic("Operation target panicked", recovered, "operation_id", key.ID, "host_id", target.HostID)
-			d.sink.Complete(context.WithoutCancel(ctx), key, target.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "worker_panic"})
+			d.sink.Complete(context.WithoutCancel(ctx), key, target.HostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerPanic})
 			queued, err = true, nil
 		}
 	}()
@@ -454,5 +454,5 @@ func (d *Dispatcher) isolateTargetPanic(ctx context.Context, key resource.Operat
 		return
 	}
 	d.sink.Panic("Operation target panicked", recovered, "operation_id", key.ID, "host_id", hostID)
-	d.sink.Complete(context.WithoutCancel(ctx), key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: "worker_panic"})
+	d.sink.Complete(context.WithoutCancel(ctx), key, hostID, resource.TargetFailed, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerPanic})
 }

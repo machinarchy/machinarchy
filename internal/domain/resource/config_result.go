@@ -9,18 +9,6 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 )
 
-// Error classes of a configuration target (item provider contract §6).
-const (
-	// ErrorClassItemsFailed: the task ran and gave item results, and at least
-	// one item did not succeed. The results are kept.
-	ErrorClassItemsFailed = "items_failed"
-	// ErrorClassItemsSkipped: no item failed, but at least one was skipped
-	// because a dependency stopped it (ADR-084 §7). The results are kept.
-	ErrorClassItemsSkipped = "items_skipped"
-	// ErrorClassInvalidResult: the Host's answer does not match what was asked.
-	ErrorClassInvalidResult = "invalid_result"
-)
-
 var itemFingerprint = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
 // ConfigTaskOutcome judges the output of a task its Host reports as succeeded:
@@ -28,7 +16,7 @@ var itemFingerprint = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // or skipped (contract §6, ADR-084 §7). A skipped item is counted apart from a
 // failure: the class stays items_failed while an item failed, so the root cause
 // is not hidden. Any other task keeps its success.
-func ConfigTaskOutcome(task TaskSpec, output string) (TargetState, string) {
+func ConfigTaskOutcome(task TaskSpec, output string) (TargetState, ErrorClass) {
 	apply := task.Name == agentv1.TaskConfigApply
 	if !apply && task.Name != agentv1.TaskConfigObserve {
 		return TargetSucceeded, ""
@@ -70,7 +58,7 @@ func RequiresAmong(requires []string, included map[string]bool) []string {
 
 // ItemsStopped says a failed target holds item results, whether an item failed
 // or only skipped.
-func ItemsStopped(class string) bool {
+func ItemsStopped(class ErrorClass) bool {
 	return class == ErrorClassItemsFailed || class == ErrorClassItemsSkipped
 }
 

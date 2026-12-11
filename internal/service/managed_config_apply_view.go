@@ -167,7 +167,7 @@ func applyHostView(operation *resource.Operation, target *resource.OperationTarg
 	case target.State != resource.TargetSucceeded && !itemsFailed(target):
 		view.State, view.ErrorClass = ConfigHostFailed, strings.ToLower(string(target.State))
 		if target.Result != nil && target.Result.ErrorClass != "" {
-			view.ErrorClass = target.Result.ErrorClass
+			view.ErrorClass = string(target.Result.ErrorClass)
 		}
 		return view
 	case target.OutputExpired:
@@ -179,7 +179,7 @@ func applyHostView(operation *resource.Operation, target *resource.OperationTarg
 		results, ok = resource.DecodeConfigResults(target.Result.Output, sent, true)
 	}
 	if !ok {
-		view.State, view.ErrorClass = ConfigHostFailed, resource.ErrorClassInvalidResult
+		view.State, view.ErrorClass = ConfigHostFailed, string(resource.ErrorClassInvalidResult)
 		return view
 	}
 	for _, result := range results {
