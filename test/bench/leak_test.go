@@ -73,11 +73,11 @@ func settled() (int, float64) {
 	for range 40 {
 		time.Sleep(50 * time.Millisecond)
 		runtime.GC()
-		if n := runtime.NumGoroutine(); n >= goroutines {
+		n := runtime.NumGoroutine()
+		if n >= goroutines {
 			break
-		} else {
-			goroutines = n
 		}
+		goroutines = n
 	}
 	runtime.GC()
 	runtime.ReadMemStats(&m)
