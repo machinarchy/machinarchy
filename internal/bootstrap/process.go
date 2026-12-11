@@ -65,7 +65,7 @@ func RunControlManager(ctx context.Context, cfg bootconfig.Config) error {
 // not duplicate their service or worker construction.
 func RunMonolith(ctx context.Context, cfg bootconfig.Config) error {
 	return runWithOpener(ctx, cfg, monolithServiceName, Open, func(runtime *Runtime) (httpLifecycle, workerLifecycle, error) {
-		engine, err := runtime.NewControlManager()
+		engine, err := runtime.NewControlManager() //nolint:contextcheck // construction only; the workers get their context at Start
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct control manager: %w", err)
 		}
@@ -77,7 +77,7 @@ func RunMonolith(ctx context.Context, cfg bootconfig.Config) error {
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct API server: %w", err)
 		}
-		operations, err := runtime.NewDispatcher(engine)
+		operations, err := runtime.NewDispatcher(engine) //nolint:contextcheck // construction only; the dispatcher gets its context at Start
 		if err != nil {
 			return nil, nil, fmt.Errorf("construct dispatcher: %w", err)
 		}
@@ -161,7 +161,7 @@ func runWithOpener(ctx context.Context, cfg bootconfig.Config, serviceName strin
 	if err != nil {
 		return err
 	}
-	defer func() {
+	defer func() { //nolint:contextcheck // shutdown runs after ctx is cancelled
 		shutdownCtx, cancel := budget.context()
 		defer cancel()
 		if err := shutdownTelemetry(shutdownCtx); err != nil {
@@ -243,7 +243,7 @@ func runComponents(ctx context.Context, address string, server httpLifecycle, wo
 		if ctx.Err() == nil {
 			shutdownCtx, cancel := budget.context()
 			defer cancel()
-			return errors.Join(unexpectedComponentStop("HTTP server", err), server.Shutdown(shutdownCtx))
+			return errors.Join(unexpectedComponentStop("HTTP server", err), server.Shutdown(shutdownCtx)) //nolint:contextcheck // shutdown has its own budget
 		}
 		return nil
 	case <-ctx.Done():
@@ -284,11 +284,11 @@ func runComponents(ctx context.Context, address string, server httpLifecycle, wo
 
 	shutdownCtx, cancelShutdown := budget.context()
 	defer cancelShutdown()
-	if err := server.Shutdown(shutdownCtx); err != nil {
+	if err := server.Shutdown(shutdownCtx); err != nil { //nolint:contextcheck // shutdown has its own budget
 		componentErr = errors.Join(componentErr, fmt.Errorf("shutdown HTTP server: %w", err))
 	}
 	if !serverFinished {
-		if err := waitForServer(shutdownCtx, serverErrors); err != nil {
+		if err := waitForServer(shutdownCtx, serverErrors); err != nil { //nolint:contextcheck // shutdown has its own budget
 			componentErr = errors.Join(componentErr, err)
 		}
 	}
@@ -297,7 +297,7 @@ func runComponents(ctx context.Context, address string, server httpLifecycle, wo
 	if workerErrors != nil && !workerFinished {
 		// Wait inside the same budget; the runtime is closed only after this
 		// returns, so a worker that is still running is reported distinctly.
-		if err := waitForWorker(shutdownCtx, workerErrors); err != nil {
+		if err := waitForWorker(shutdownCtx, workerErrors); err != nil { //nolint:contextcheck // shutdown has its own budget
 			componentErr = errors.Join(componentErr, err)
 		}
 	}

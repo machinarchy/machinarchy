@@ -239,6 +239,7 @@ type outcome struct {
 	relaunch bool
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (p *poller) pollBatch(ctx context.Context, hk hostKey, profileID resource.ID, revisionNumber uint64, batch []resource.DetachedTarget) map[resource.OperationKey]bool {
 	now := time.Now().UTC()
 	persist := context.WithoutCancel(ctx)
@@ -397,6 +398,8 @@ func (p *poller) status(ctx context.Context, host *resource.Host, revision *reso
 }
 
 // observe decides what a status reply means for one target.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, status agentv1.ExecReply, masker *resource.OutputMasker, now time.Time) outcome {
 	o := outcome{target: target}
 	live := &o.target.Live
@@ -427,7 +430,7 @@ func (p *poller) observe(ctx context.Context, target resource.DetachedTarget, st
 			o.target.Launch = confirmed
 		}
 	}
-	switch status.State {
+	switch status.State { //nolint:exhaustive // a running task falls through to the checks below
 	case agentv1.ExecStateMissing:
 		if !target.Launch.Confirmed() {
 			if now.Sub(target.Launch.LaunchedAt) < p.cfg.LaunchConfirmGrace {

@@ -63,6 +63,8 @@ func (s *ManagedResourceService) enforceNeedsApproval(hosts int) bool {
 // runs) or another replica handled the check. Every check is handled once; the
 // attempts it counts are recorded before the apply is requested, so a failure
 // can only count too much, never too little.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check resource.ConfigReconciliation, interval time.Duration, now time.Time) (*resource.EnforceResult, error) {
 	if _, err := s.EnforceSource(); err != nil {
 		return nil, err
@@ -261,6 +263,8 @@ func (s *ManagedResourceService) EnforceConfigCheck(ctx context.Context, check r
 // enforcementDecision picks the drifted items to apply: those under the attempt
 // cap whose backoff has passed, without any that need an item held back. It
 // returns the attempts to store and the ones to forget.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) enforcementDecision(view *ConfigPlanView, parsed *resource.ParsedConfiguration, assignment *resource.ConfigAssignment,
 	stored []resource.ConfigEnforcementAttempt, checked time.Time, interval time.Duration) (map[resource.ID][]plannedChange, []resource.ConfigEnforcementAttempt, []resource.ConfigEnforcementKey) {
 	byKey := map[resource.ConfigEnforcementKey]resource.ConfigEnforcementAttempt{}
@@ -283,7 +287,7 @@ func (s *ManagedResourceService) enforcementDecision(view *ConfigPlanView, parse
 		for _, item := range host.Items {
 			key := resource.ConfigEnforcementKey{HostID: host.HostID, ItemID: item.ID}
 			row, seen := byKey[key]
-			switch item.Status {
+			switch item.Status { //nolint:exhaustive // other statuses leave the row as it is
 			case configv1.StatusCompliant:
 				// A row of an older assignment version, or one that stayed calm, is forgotten.
 				if seen && (row.AssignmentVersion != assignment.ResourceVersion || checked.Sub(row.LastAttemptAt) >= enforceCalm(interval)) {

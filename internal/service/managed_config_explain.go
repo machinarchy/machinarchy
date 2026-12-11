@@ -430,7 +430,7 @@ func (s *ManagedResourceService) explainApply(ctx context.Context, source *expla
 				continue
 			}
 			items = append(items, item)
-			switch item.Status {
+			switch item.Status { //nolint:exhaustive // every other status is examined below
 			case configv1.StatusUnchanged, configv1.StatusChanged:
 				continue
 			}

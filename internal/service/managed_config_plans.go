@@ -211,6 +211,8 @@ func targetKeys(parsed *resource.ParsedConfiguration) (map[[2]string]string, err
 // planConflicts finds, per Host, the items another assignment matching it also
 // manages. A rule that cannot be resolved fails the plan: it is never taken as
 // matching nothing. A rule matching more than its maxTargets still conflicts.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) planConflicts(ctx context.Context, planned *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
 	hostIDs []resource.ID) (map[resource.ID][]resource.ConfigPlanConflict, error) {
 	own, err := targetKeys(parsed)
@@ -369,6 +371,7 @@ func (s *ManagedResourceService) GetConfigPlan(ctx context.Context, principal do
 	return s.shownConfigPlan(ctx, plan, principal.Role.Allows(domain.PermissionRunsExecute))
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) configPlanView(ctx context.Context, plan *resource.ConfigPlan, detailed bool) (*ConfigPlanView, error) {
 	view := &ConfigPlanView{ID: plan.ID, AssignmentID: plan.AssignmentID, AssignmentVersion: plan.AssignmentVersion,
 		ConfigurationID: plan.ConfigurationID, Revision: plan.Revision, DocumentSHA256: plan.DocumentSHA256,

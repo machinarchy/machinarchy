@@ -168,6 +168,6 @@ func moveAssignment(command *cobra.Command, f *cli.Factory, name string, waitTim
 				"the assignment moved, but no plan was created: %s", sanitize.Line(moved.PlanError))
 		}
 
-		return followPlan(command, f, printer, client, configurations, moved.Plan, current.Name, true, waitTimeout)
+		return followPlan(command, f, printer, client, configurations, moved.Plan, current.Name, true, waitTimeout) //nolint:contextcheck // the context travels in command
 	})
 }

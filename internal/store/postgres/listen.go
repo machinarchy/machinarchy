@@ -33,7 +33,7 @@ func listen(ctx context.Context, dsn, channel string, handle func(string)) error
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
-	defer func() {
+	defer func() { //nolint:contextcheck // closes after ctx is cancelled
 		closeCtx, cancel := context.WithTimeout(context.Background(), listenRetry)
 		defer cancel()
 		_ = conn.Close(closeCtx)

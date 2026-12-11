@@ -132,7 +132,7 @@ func (s *Store) queryWorkflows(ctx context.Context, where string, args ...any) (
 	if err != nil {
 		return nil, fmt.Errorf("query workflows: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query workflows")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query workflows") }()
 	found := []resource.Workflow{}
 	for rows.Next() {
 		var item resource.Workflow
@@ -193,7 +193,7 @@ func (s *Store) queryWorkflowVersions(ctx context.Context, where string, args ..
 	if err != nil {
 		return nil, fmt.Errorf("query workflow versions: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query workflow versions")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query workflow versions") }()
 	found := []sealedWorkflowVersion{}
 	for rows.Next() {
 		var item sealedWorkflowVersion

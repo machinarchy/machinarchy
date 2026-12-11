@@ -63,7 +63,7 @@ func (s *Store) ListConfigCatalogs(ctx context.Context, workspaceID int, assignm
 	if err != nil {
 		return nil, fmt.Errorf("list config catalogs: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list config catalogs")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list config catalogs") }()
 	found := []resource.ConfigCatalog{}
 	for rows.Next() {
 		c, err := scanCatalog(rows)
@@ -253,7 +253,7 @@ func (s *Store) ListConfigLocalRuns(ctx context.Context, workspaceID int, assign
 	if err != nil {
 		return nil, fmt.Errorf("list config local runs: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list config local runs")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list config local runs") }()
 	found := []resource.ConfigLocalRun{}
 	for rows.Next() {
 		var run resource.ConfigLocalRun

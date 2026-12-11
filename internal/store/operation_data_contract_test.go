@@ -102,6 +102,9 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 			}
 			values = append(values, v)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return values
 	}
 	stored := func() []string {

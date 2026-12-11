@@ -40,6 +40,7 @@ func (a *Adapter) LaunchDetached(key resource.OperationKey, d resource.Dispatch)
 	a.sink.ReleaseLease(persist, key, d.Target.HostID, d.Attempt)
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, spec resource.OperationTargetSpec, attempt int) {
 	persist := context.WithoutCancel(ctx)
 	fail := func(class resource.ErrorClass) {

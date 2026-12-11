@@ -451,6 +451,8 @@ func (o *scheduleFlags) apply(command *cobra.Command, spec *api.ScheduleSpec, pa
 
 // applyWork sets what runs. A new program or capability replaces the old one,
 // and with it the statement that it is safe to run again.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (o *scheduleFlags) applyWork(command *cobra.Command, spec *api.ScheduleSpec, pairs, program []string) error {
 	flags := command.Flags()
 	switch {

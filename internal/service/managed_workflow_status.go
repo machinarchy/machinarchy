@@ -124,6 +124,8 @@ func (s *ManagedResourceService) GetWorkflowRunStatus(ctx context.Context, princ
 }
 
 // workflowRunView arranges the results of a run by the stages of its version.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func workflowRunView(run *resource.WorkflowRun, document resource.WorkflowDocument) *WorkflowRunView {
 	view := &WorkflowRunView{WorkflowRun: *run}
 	if approval, step := run.WaitingApproval(); approval != nil {
@@ -145,7 +147,7 @@ func workflowRunView(run *resource.WorkflowRun, document resource.WorkflowDocume
 		}
 		batch := &view.Batches[host.Batch-1]
 		batch.Hosts++
-		switch host.State {
+		switch host.State { //nolint:exhaustive // pending Hosts are not tallied
 		case resource.WorkflowHostSucceeded:
 			batch.Succeeded++
 		case resource.WorkflowHostFailed:

@@ -34,6 +34,9 @@ func testAuditScope(t *testing.T, f *fixture) {
 			}
 			out = append(out, action)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return out
 	}
 

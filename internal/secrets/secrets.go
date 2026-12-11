@@ -289,6 +289,8 @@ func (s *Service) Delete(ctx context.Context, actor domain.Principal, id string)
 // RewrapKey re-encrypts stored DEKs under the provider's current KEK in a
 // bounded, repeatable batch. Secret ciphertext and version identity are left
 // unchanged. Keep the old KEK configured until Remaining reaches zero.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Service) RewrapKey(ctx context.Context, actor domain.Principal, oldKeyID string, batchSize int) (RewrapResult, error) {
 	if err := authorize(actor); err != nil {
 		return RewrapResult{}, err

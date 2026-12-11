@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Enable stricter linters (Phase 60.6)
+
+- **Changed:** `.golangci.yml` also runs `contextcheck`, `noctx`, `rowserrcheck`, `sqlclosecheck`, `exhaustive`, `nilerr`, `gocritic` and `gocognit`, and its `std-error-handling` comment now matches the configuration. Database rows are closed in a deferred function literal so `sqlclosecheck` can see it, listeners are opened with `net.ListenConfig`, a few `gocritic` findings are rewritten and four store tests check `rows.Err`. No intended behaviour change.
+- **Limitations:** test files and test-support packages are excluded from some linters; intentional cases carry a `//nolint` with a reason. 72 functions over the `gocognit` limit are marked rather than split.
+- **Checks:** (`GOWORK=off`) `make fmt-check lint vet build api-docs`, `go test ./...` pass. Race detector, PostgreSQL, e2e and HA tests not run.
+
 ## 2026-12-11 — Typed principal accessor in the HTTP middleware (Phase 60.5)
 
 - **Changed:** authentication stores the principal with `middleware.SetPrincipal` under an unexported key, and handlers read it with `middleware.Principal`. The `principal`, `user_id`, `username` and `user` context strings are gone; `GET /api/v1/me` takes the username from the principal. No API behaviour change.

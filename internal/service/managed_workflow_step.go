@@ -98,6 +98,8 @@ func (s *ManagedResourceService) StepWorkflowRun(ctx context.Context, workspaceI
 // recordWorkflowResults takes over the final target states of the running
 // steps. A Host without a result when its step is due counts as failed, and the
 // Operation it is in is cancelled.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) recordWorkflowResults(ctx context.Context, run *resource.WorkflowRun, now time.Time) (bool, error) {
 	changed := false
 	operations := map[resource.ID]*resource.Operation{}
@@ -176,6 +178,8 @@ func (s *ManagedResourceService) recordWorkflowResults(ctx context.Context, run 
 // advanceWorkflowRun moves a running run on. It returns the Operations of a
 // step that starts, the Config Policy decisions that allowed them, and whether
 // it changed the run.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *resource.WorkflowRun,
 	now time.Time) ([]*resource.Operation, []*resource.ConfigPolicyDecision, bool, error) {
 	version, document, err := s.workflowDocument(ctx, run.WorkspaceID, run.WorkflowID, run.Version)

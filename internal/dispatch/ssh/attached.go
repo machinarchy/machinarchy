@@ -45,6 +45,8 @@ func (a *Adapter) attachedStopped(ctx context.Context, key resource.OperationKey
 // run marked with retry (ADR-072 §3) may try again, up to its bounds; any other
 // run executes once. When the worker stops mid-command or between attempts,
 // the target is left for runAttached to finish as Interrupted.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (a *Adapter) runAttachedTarget(ctx context.Context, key resource.OperationKey, op *resource.Operation, targetSpec resource.OperationTargetSpec,
 	counted *atomic.Int64) {
 	finish := func(state resource.TargetState, result *resource.TargetResult) {
@@ -174,7 +176,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	defer commandCancel()
 	watchCtx, stopWatching := context.WithCancel(context.Background())
 	defer stopWatching()
-	go a.sink.WatchCancellation(watchCtx, key, commandCancel)
+	go a.sink.WatchCancellation(watchCtx, key, commandCancel) //nolint:contextcheck // cancellation is watched while the process shuts down
 	masker, err := a.masker(commandCtx, host, revision, op.ID)
 	if err != nil {
 		if ctx.Err() != nil {

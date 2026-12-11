@@ -42,6 +42,8 @@ func NewMigrator(db *sql.DB, engine string, logger *slog.Logger) *Migrator {
 }
 
 // Up applies all pending migrations for the configured database engine.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (m *Migrator) Up(ctx context.Context) error {
 	if m.engine == "postgres" {
 		// Replicas start together on one database: they take turns, and each
@@ -205,7 +207,7 @@ func (m *Migrator) getAppliedVersions(ctx context.Context) (map[int]bool, error)
 	if err != nil {
 		return nil, err
 	}
-	defer sqldialect.CloseRows(rows, m.logger, "query schema_migrations")
+	defer func() { sqldialect.CloseRows(rows, m.logger, "query schema_migrations") }()
 
 	applied := make(map[int]bool)
 	for rows.Next() {

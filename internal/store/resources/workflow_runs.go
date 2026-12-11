@@ -15,6 +15,7 @@ import (
 
 var _ resource.WorkflowRunRepository = (*Store)(nil)
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) CreateWorkflowRun(ctx context.Context, run *resource.WorkflowRun) error {
 	if err := run.Validate(); err != nil {
 		return err
@@ -306,6 +307,7 @@ func (s *Store) ListActiveWorkflowRunKeys(ctx context.Context, after resource.Wo
 	return keys, rows.Err()
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) CommitWorkflowRun(ctx context.Context, run *resource.WorkflowRun, operations []*resource.Operation,
 	decisions ...*resource.ConfigPolicyDecision) error {
 	if err := run.Validate(); err != nil {
@@ -474,7 +476,7 @@ func (s *Store) workflowCheckPlan(ctx context.Context, workspaceID int, runID, o
 
 // workflowRunTransition names the audit event of a change of state.
 func workflowRunTransition(from resource.WorkflowRunState, run *resource.WorkflowRun) string {
-	switch run.State {
+	switch run.State { //nolint:exhaustive // other transitions are audited elsewhere or not at all
 	case resource.WorkflowRunPendingApproval:
 		return domain.AuditWorkflowRunApprovalRequested
 	case resource.WorkflowRunRunning:

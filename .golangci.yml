@@ -19,10 +19,24 @@ linters:
     # Code quality
     - misspell
     - revive
+    - exhaustive   # switches over enum types
+    - gocognit
+    - gocritic
+    - nilerr
+
+    # Context and resource use
+    - contextcheck
+    - noctx
+    - rowserrcheck
+    - sqlclosecheck
 
   settings:
     errcheck:
       check-blank: true
+
+    exhaustive:
+      # A default clause is a deliberate catch-all.
+      default-signifies-exhaustive: true
 
     gosec:
       # Include all available security rules.
@@ -42,17 +56,32 @@ linters:
 
     presets:
       - comments
+      # Unchecked Close, Flush, os.Remove and fmt.Print* are accepted.
       - std-error-handling
 
     rules:
-      # Skip errcheck in test files.
+      # Test files may ignore errors, use calls without a context and grow long
+      # table-driven functions.
       - path: '(.+)_test\.go'
         linters:
+          - contextcheck
           - errcheck
+          - gocognit
+          - gocritic # padded map keys and slice tricks are the point of a case
           - gosec
-    # No blanket test-file exclusions.
-    # No std-error-handling preset.
-    # Add targeted exceptions only when justified.
+          - noctx
+      # The HA harness logs diagnostics best effort.
+      - path: '^test/ha/'
+        linters:
+          - rowserrcheck
+          - sqlclosecheck
+      # Packages that only support tests, for the same reason.
+      - path: '(^|/)(testutil|providertest|rabbitmqtest)/'
+        linters:
+          - contextcheck
+          - noctx
+    # Everything else is excluded where it occurs, with a //nolint comment
+    # giving the reason.
 
 formatters:
   enable:

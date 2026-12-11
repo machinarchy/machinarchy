@@ -35,6 +35,8 @@ type startingStep struct {
 // skipped. A halt says why the run must stop instead, also when an enforcing
 // Config Policy blocks an apply step; otherwise the decisions to store with the
 // Operations are returned. moved is true if the run changed.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) startWorkflowSteps(ctx context.Context, run *resource.WorkflowRun, principal domain.Principal,
 	steps []resource.WorkflowStep, now time.Time) (operations []*resource.Operation,
 	decisions []*resource.ConfigPolicyDecision, stopped *workflowHalt, moved bool, err error) {

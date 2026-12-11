@@ -377,6 +377,8 @@ func (o runOptions) followUp(f *cli.Factory, r *runRequest) followUp {
 
 // executeRun is `run --on TARGET -- PROGRAM`: resolve the hosts, show them,
 // confirm, submit, then wait.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func executeRun(command *cobra.Command, f *cli.Factory, o *runOptions, pos, program []string) error {
 	ctx := command.Context()
 	flags := command.Flags()

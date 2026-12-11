@@ -22,6 +22,8 @@ import (
 // workflowRunPlans checks the reviewed plans of a new run and fixes what each
 // apply and health_check step will do on each of targets. It needs exactly one
 // plan for each assignment the steps name, covering every Host.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) workflowRunPlans(ctx context.Context, principal domain.Principal, document resource.WorkflowDocument,
 	settings resource.WorkflowRunSettings, targets []resource.OperationTargetSpec) ([]resource.WorkflowRunPlan, error) {
 	invalid := func(format string, args ...any) error {

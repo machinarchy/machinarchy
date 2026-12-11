@@ -29,6 +29,7 @@ type HostQuery struct {
 	Limit int
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain.Principal, query HostQuery) (*resource.Page[resource.Host], error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
@@ -218,6 +219,7 @@ func (s *ManagedResourceService) PreviewTargets(ctx context.Context, principal d
 	return s.resolveTargets(ctx, principal.WorkspaceID, rule)
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID int, rule domain.TargetRule) (*resource.HostTargetSet, error) {
 	if err := rule.Validate(); err != nil {
 		return nil, err

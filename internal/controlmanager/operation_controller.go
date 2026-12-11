@@ -115,7 +115,7 @@ func (c *OperationController) step(ctx context.Context, key resource.OperationKe
 	if err != nil {
 		return ReconcileResult{}, err
 	}
-	switch state.State {
+	switch state.State { //nolint:exhaustive // finished Operations need no work
 	case resource.OperationPendingApproval:
 		return c.expireApproval(ctx, key)
 	case resource.OperationQueued:
@@ -174,7 +174,7 @@ type targetCount struct {
 func count(state resource.DispatchState, now time.Time) targetCount {
 	var n targetCount
 	for _, target := range state.Targets {
-		switch target.State {
+		switch target.State { //nolint:exhaustive // other finished targets are not counted
 		case resource.TargetPending:
 			n.pending++
 		case resource.TargetRunning:
@@ -192,6 +192,8 @@ func count(state resource.DispatchState, now time.Time) targetCount {
 }
 
 // progress moves a Running or CancelRequested Operation forward.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (c *OperationController) progress(ctx context.Context, key resource.OperationKey, state resource.DispatchState) (ReconcileResult, error) {
 	again := ReconcileResult{RequeueAfter: operationRequeue}
 	now := c.now().UTC()

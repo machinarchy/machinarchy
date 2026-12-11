@@ -112,6 +112,7 @@ func (s *Store) AddCancelCommands(ctx context.Context, workspaceID int, operatio
 		return 0, fmt.Errorf("begin capability cancel: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "capability cancel")
+	//nolint:sqlclosecheck // closed before the inserts below use the transaction
 	rows, err := tx.QueryContext(ctx, s.bind(`SELECT `+prefixed("c.", agentCommandColumns)+`
 		FROM operation_agent_commands c JOIN operation_targets t ON t.operation_id = c.operation_id AND t.host_id = c.host_id
 		WHERE c.operation_id = ? AND c.workspace_id = ? AND c.type = ? AND t.state = ?
@@ -170,7 +171,7 @@ func (s *Store) listAgentCommands(ctx context.Context, query string, args ...any
 	if err != nil {
 		return nil, fmt.Errorf("list agent commands: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list agent commands")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list agent commands") }()
 	var commands []resource.AgentCommand
 	for rows.Next() {
 		c, err := scanAgentCommand(rows)
@@ -244,6 +245,8 @@ func (s *Store) lockBinding(ctx context.Context, tx *sql.Tx, c resource.AgentCom
 }
 
 // StoreAgentResult implements resource.CapabilityRepository.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) StoreAgentResult(ctx context.Context, c resource.AgentCommand, state resource.TargetState,
 	result *resource.TargetResult, facts *resource.HostFacts, packages *resource.HostPackages) (bool, error) {
 	if err := validateTargetUpdate(c.WorkspaceID, c.OperationID, c.HostID, state); err != nil {

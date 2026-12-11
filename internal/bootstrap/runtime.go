@@ -160,6 +160,7 @@ func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, er
 	return runtime, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg bootconfig.Config, role string) (*Runtime, error) {
 	if stores == nil || stores.Management == nil {
 		return nil, errors.New("configuration repositories are unavailable")
@@ -454,6 +455,8 @@ func (r *Runtime) newHostReconciler() (*hostaccess.HostReconciler, error) {
 // NewControlManager creates the background event processor over this runtime's
 // host store and event connection. On SQLite, which has no leases, it first
 // takes the database's control-manager lock and fails if another holds it.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	if r == nil || r.stores == nil || r.stores.ResourceHosts == nil || r.stores.Outbox == nil {
 		return nil, errors.New("runtime is not initialized")
@@ -817,7 +820,7 @@ func (r *Runtime) NewAPIServer(
 	if r.agentGateway != nil {
 		repositories.AgentGateway = r.agentGateway // only when present: a nil pointer in the interface is not nil
 	}
-	server, err := httpserver.NewServer(cfg, authService, repositories, r.stores, additionalReadiness...)
+	server, err := httpserver.NewServer(cfg, authService, repositories, r.stores, additionalReadiness...) //nolint:contextcheck // request deadlines derive from each request context
 	if err != nil {
 		return nil, err
 	}
@@ -980,7 +983,7 @@ func (r *Runtime) AgentGateway() *agentgateway.Gateway { return r.agentGateway }
 // taskSigner returns the controller's signing key, which signs SSH tasks as it
 // signs agent commands (ADR-075 §3). Without an agent gateway in this process
 // the key is loaded, or created on first use, here.
-func (r *Runtime) taskSigner(ctx context.Context) (crypto.Signer, error) {
+func (r *Runtime) taskSigner(ctx context.Context) (crypto.Signer, error) { //nolint:contextcheck // the key load is not tied to one caller
 	if r.agentGateway != nil {
 		return r.agentKeys.Signer(), nil
 	}

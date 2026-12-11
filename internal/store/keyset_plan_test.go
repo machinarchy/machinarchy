@@ -55,6 +55,9 @@ func testHostKeysPlan(t *testing.T, f *fixture) {
 			}
 			plan = append(plan, line)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 		text := strings.Join(plan, "\n")
 		if strings.Contains(text, "Sort") || strings.Contains(text, "Seq Scan") {
 			t.Fatalf("the resync keyset sorts or scans the table on PostgreSQL:\n%s", text)
@@ -74,6 +77,9 @@ func testHostKeysPlan(t *testing.T, f *fixture) {
 			t.Fatal(err)
 		}
 		plan = append(plan, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	text := strings.Join(plan, "\n")
 	if strings.Contains(text, "TEMP B-TREE") || !strings.Contains(text, "INDEX") {

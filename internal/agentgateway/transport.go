@@ -65,7 +65,7 @@ func (g *Gateway) ReceiveResult(ctx context.Context, data []byte, cert ClientCer
 	if allow != nil && !allow(result.AgentID) {
 		return ErrRateLimited
 	}
-	g.processResult(result)
+	g.processResult(result) //nolint:contextcheck // a received result is stored even if the caller leaves
 	return nil
 }
 

@@ -399,7 +399,7 @@ func lines(text string) []string {
 }
 
 func symbolFor(c Class) ui.Symbol {
-	switch c {
+	switch c { //nolint:exhaustive // classCount is a sentinel
 	case ClassFailed, ClassTimedOut:
 		return ui.SymFail
 	case ClassUnknown:
@@ -425,7 +425,7 @@ func describe(c Class, g View, timeout string) string {
 	}
 	class := sanitize.Line(g.ErrorClass)
 
-	switch c {
+	switch c { //nolint:exhaustive // classCount is a sentinel
 	case ClassSucceeded:
 		if exit == "" {
 			return "exit 0"

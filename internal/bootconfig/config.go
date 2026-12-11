@@ -115,6 +115,7 @@ func load() (Config, error) {
 	return loadWithGetter(GetEnv)
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func loadWithGetter(get func(string, ...string) string) (Config, error) {
 	cfg := Config{
 		ListenAddr:    get("MACHINARCHY_LISTEN_ADDR", ":8080"),

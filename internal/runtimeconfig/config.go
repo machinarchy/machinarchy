@@ -183,6 +183,7 @@ func Defaults() Config {
 		Logging:        Logging{Level: "info"}, Features: Features{SignupEnabled: false}}
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (c Config) Validate() error {
 	if c.SchemaVersion != SchemaVersion {
 		return fmt.Errorf("%w: unsupported schema version %d", ErrInvalid, c.SchemaVersion)

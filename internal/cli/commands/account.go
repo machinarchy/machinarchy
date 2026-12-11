@@ -199,6 +199,7 @@ func NewLogoutCommand(f *cli.Factory) *cobra.Command {
 	return command
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func runLogout(command *cobra.Command, f *cli.Factory, everywhere bool) error {
 	ctx := command.Context()
 	store := f.Config()

@@ -31,7 +31,7 @@ func ConfigTaskOutcome(task TaskSpec, output string) (TargetState, ErrorClass) {
 	}
 	skipped := false
 	for _, item := range items {
-		switch item.Status {
+		switch item.Status { //nolint:exhaustive // every other status counts as success
 		case configv1.StatusFailed, configv1.StatusNotRun, configv1.StatusUnknown:
 			return TargetFailed, ErrorClassItemsFailed
 		case configv1.StatusSkipped:
@@ -65,6 +65,8 @@ func ItemsStopped(class ErrorClass) bool {
 // DecodeConfigResults reads the output of config.apply (apply true) or
 // config.observe. The Host is not trusted: the output must answer exactly the
 // items asked, in order, with a status that task can give.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func DecodeConfigResults(raw string, asked []configv1.TaskItem, apply bool) ([]configv1.ItemResult, bool) {
 	var output configv1.TaskOutput
 	if json.Unmarshal([]byte(raw), &output) != nil || len(output.Items) != len(asked) {

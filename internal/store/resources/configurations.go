@@ -193,7 +193,7 @@ func (s *Store) queryConfigurations(ctx context.Context, where string, args ...a
 	if err != nil {
 		return nil, fmt.Errorf("query configurations: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query configurations")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query configurations") }()
 	found := []resource.Configuration{}
 	for rows.Next() {
 		var item resource.Configuration
@@ -246,7 +246,7 @@ func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) (
 	if err != nil {
 		return nil, fmt.Errorf("query configuration revisions: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query configuration revisions")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query configuration revisions") }()
 	found := []resource.ConfigurationRevision{}
 	for rows.Next() {
 		var item resource.ConfigurationRevision
@@ -503,7 +503,7 @@ func (s *Store) queryAssignments(ctx context.Context, q rowsQueryer, where strin
 	if err != nil {
 		return nil, fmt.Errorf("query config assignments: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query config assignments")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query config assignments") }()
 	found := []resource.ConfigAssignment{}
 	for rows.Next() {
 		var item resource.ConfigAssignment

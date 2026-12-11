@@ -586,6 +586,7 @@ func staleHost(err error) error {
 	return err
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func newHostsMoveCommand(f *cli.Factory) *cobra.Command {
 	return &cobra.Command{
 		Use:   "move NAME --env ENV",

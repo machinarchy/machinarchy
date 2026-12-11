@@ -36,7 +36,7 @@ func (s *Store) ListConfigReconciliations(ctx context.Context, workspaceID int, 
 	if err != nil {
 		return nil, fmt.Errorf("list config reconciliations: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list config reconciliations")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list config reconciliations") }()
 	found := []resource.ConfigReconciliation{}
 	for rows.Next() {
 		var body string
@@ -62,7 +62,7 @@ func (s *Store) ListConfigWorkspaces(ctx context.Context, after int, limit int) 
 	if err != nil {
 		return nil, fmt.Errorf("list config workspaces: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list config workspaces")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list config workspaces") }()
 	var ids []int
 	for rows.Next() {
 		var id int
@@ -103,7 +103,7 @@ func (s *Store) ListConfigHostEvents(ctx context.Context, workspaceID int, since
 	if err != nil {
 		return nil, fmt.Errorf("list config host events: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list config host events")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list config host events") }()
 	var ids []resource.ID
 	for rows.Next() {
 		var id string

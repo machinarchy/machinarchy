@@ -115,7 +115,7 @@ func (s *Store) ListConfigApplyHistory(ctx context.Context, workspaceID int, pla
 	if err != nil {
 		return nil, fmt.Errorf("list config apply history: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list config apply history")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list config apply history") }()
 	var ids []resource.ID
 	for rows.Next() {
 		var id, at string

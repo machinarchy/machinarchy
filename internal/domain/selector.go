@@ -184,6 +184,7 @@ func splitRequirements(expr string) ([]string, error) {
 	return append(parts, expr[start:]), nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func parseRequirement(part string) (requirement, error) {
 	part = strings.TrimSpace(part)
 	if part == "" {

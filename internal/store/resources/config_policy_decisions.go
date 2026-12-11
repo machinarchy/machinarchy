@@ -70,7 +70,7 @@ func (s *Store) ListConfigPolicyDecisions(ctx context.Context, workspaceID int, 
 	if err != nil {
 		return nil, fmt.Errorf("query config policy decisions: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query config policy decisions")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query config policy decisions") }()
 	found := []resource.ConfigPolicyDecision{}
 	for rows.Next() {
 		var body string

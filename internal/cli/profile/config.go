@@ -445,7 +445,7 @@ func DefaultServerName(rawURL string) string {
 func CheckTransport(server string, insecureAllowed bool) error {
 	parsed, err := url.Parse(strings.TrimSpace(server))
 	if err != nil || parsed.Scheme != "http" || insecureAllowed || IsLoopbackHost(parsed.Hostname()) {
-		return nil
+		return nil //nolint:nilerr // an unparsable URL fails where it is used
 	}
 
 	return clierr.Detailed(clierr.ExitUsage,

@@ -153,7 +153,7 @@ func (s *Store) queryConfigPolicies(ctx context.Context, where string, args ...a
 	if err != nil {
 		return nil, fmt.Errorf("query config policies: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query config policies")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query config policies") }()
 	found := []resource.ConfigPolicy{}
 	for rows.Next() {
 		var item resource.ConfigPolicy
@@ -194,7 +194,7 @@ func (s *Store) queryConfigPolicyRevisions(ctx context.Context, where string, ar
 	if err != nil {
 		return nil, fmt.Errorf("query config policy revisions: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query config policy revisions")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query config policy revisions") }()
 	found := []resource.ConfigPolicyRevision{}
 	for rows.Next() {
 		var item resource.ConfigPolicyRevision

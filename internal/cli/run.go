@@ -28,7 +28,7 @@ import (
 // so a script can read them without scraping text. Passing nil args uses
 // os.Args[1:]. The caller decides how to exit, which keeps the whole path
 // testable.
-func Run(ctx context.Context, options Options, args []string) int {
+func Run(ctx context.Context, options Options, args []string) int { //nolint:contextcheck // fallback for a nil context
 	if ctx == nil {
 		ctx = context.Background()
 	}

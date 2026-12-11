@@ -320,6 +320,7 @@ func (s *Server) admit(agentID string, cancel context.CancelFunc) (release func(
 	}, prev, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Server) commands(stream grpc.ServerStream) error {
 	ctx, cancel := context.WithCancel(stream.Context())
 	defer cancel()

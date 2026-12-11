@@ -145,6 +145,7 @@ func validateHostName(name string) error {
 	return nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func runHostsAdd(command *cobra.Command, f *cli.Factory, args []string, o hostsAddOptions) error {
 	if o.agent {
 		return runHostsAddAgent(command, f, args, o)
@@ -285,6 +286,8 @@ func askLine(p *ui.Prompter, question, def, flag, next string) (string, error) {
 // askHostsAdd fills the plan from flags and questions. A step that returns
 // asked=false had its answer already; "back" returns to the last step that
 // really asked, and before the first one it stops.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func askHostsAdd(command *cobra.Command, f *cli.Factory, plan *hostsAddPlan, o hostsAddOptions, entries []*api.AccessProfileDetail) error {
 	p := f.Prompter()
 	retry := "machinarchy hosts add NAME ADDRESS --access ENTRY --no-input"

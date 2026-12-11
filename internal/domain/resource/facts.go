@@ -108,6 +108,8 @@ type HostFactsRepository interface {
 }
 
 // Validate checks facts received at now.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (f HostFacts) Validate(now time.Time) error {
 	if f.WorkspaceID <= 0 || f.HostID.Validate() != nil {
 		return fmt.Errorf("%w: facts need a workspace and a Host", ErrInvalidResource)

@@ -120,13 +120,13 @@ func (r *HostReconciler) ReconcileHost(ctx context.Context, host *resource.Host)
 	profile, err := r.profiles.GetAccessProfile(ctx, host.Metadata.WorkspaceID, host.Spec.AccessProfileID)
 	if err != nil || profile.DeletedAt != nil {
 		conditions[0].Reason, conditions[1].Reason, conditions[2].Status, conditions[2].Reason = "AccessProfileUnavailable", "AccessProfileUnavailable", resource.ConditionFalse, "AccessProfileUnavailable"
-		return observation(phase, conditions, nil), nil
+		return observation(phase, conditions, nil), nil //nolint:nilerr // the failure is reported as a condition
 	}
 	revision, err := r.profiles.GetAccessProfileRevision(ctx, host.Metadata.WorkspaceID, profile.ID, profile.CurrentRevision)
 	if err != nil || !revision.Spec.Enabled {
 		conditions[0].Reason, conditions[1].Status, conditions[1].Reason = "AccessProfileDisabled", resource.ConditionUnknown, "AccessProfileDisabled"
 		conditions[2].Status, conditions[2].Reason = resource.ConditionFalse, "AccessProfileDisabled"
-		return observation(phase, conditions, nil), nil
+		return observation(phase, conditions, nil), nil //nolint:nilerr // the failure is reported as a condition
 	}
 	if revision.Spec.Connector == resource.ConnectorAgent {
 		return r.reconcileAgentHost(ctx, host, phase, conditions), nil

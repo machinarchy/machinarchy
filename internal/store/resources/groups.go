@@ -32,7 +32,7 @@ func (s *Store) queryHostGroups(ctx context.Context, q rowsQueryer, where string
 	if err != nil {
 		return nil, fmt.Errorf("query Host Groups: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query Host Groups")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query Host Groups") }()
 	groups := []resource.HostGroup{}
 	for rows.Next() {
 		var g resource.HostGroup

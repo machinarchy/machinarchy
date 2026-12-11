@@ -179,7 +179,7 @@ func (p Policy) CheckEndpoint(endpoint string) error {
 	}
 	number, err := strconv.ParseUint(port, 10, 16)
 	if err != nil {
-		return nil
+		return nil //nolint:nilerr // dialing enforces the port policy
 	}
 	return p.CheckPort(uint16(number))
 }

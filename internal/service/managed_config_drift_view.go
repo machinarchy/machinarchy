@@ -338,7 +338,7 @@ func (s *ManagedResourceService) localConvergence(ctx context.Context, assignmen
 			at := run.CompletedAt
 			view.LastRunAt, view.LastRunStatus, view.CatalogSuspended = &at, run.Status, run.CatalogSuspended
 			for _, item := range run.Items {
-				switch configv1.Status(item.Status) {
+				switch configv1.Status(item.Status) { //nolint:exhaustive // only problem and change items are listed
 				case configv1.StatusChanged:
 					view.ChangedItems = append(view.ChangedItems, item.ID)
 				case configv1.StatusFailed, configv1.StatusUnknown:

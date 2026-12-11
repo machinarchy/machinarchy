@@ -13,6 +13,7 @@ import (
 
 const hostRelationshipColumns = `id,workspace_id,from_host_id,from_service,to_host_id,to_service,created_at,created_by`
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) CreateHostRelationship(ctx context.Context, relationship *resource.HostRelationship) error {
 	if relationship == nil {
 		return fmt.Errorf("%w: host relationship is required", resource.ErrInvalidResource)
@@ -92,7 +93,7 @@ func (s *Store) ListHostRelationships(ctx context.Context, workspaceID int, host
 	if err != nil {
 		return nil, fmt.Errorf("query host relationships: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query host relationships")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query host relationships") }()
 	found := []resource.HostRelationship{}
 	for rows.Next() {
 		item, err := scanHostRelationship(rows.Scan)
@@ -133,7 +134,7 @@ func (s *Store) deleteHostRelationshipsOf(ctx context.Context, tx *sql.Tx, works
 		return fmt.Errorf("delete host relationships of a Host: %w", err)
 	}
 	// Read all before auditing: the transaction has one connection.
-	defer sqldialect.CloseRows(rows, s.logger, "delete host relationships of a Host")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "delete host relationships of a Host") }()
 	var deleted []*resource.HostRelationship
 	for rows.Next() {
 		item, err := scanHostRelationship(rows.Scan)

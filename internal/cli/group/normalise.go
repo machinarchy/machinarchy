@@ -25,6 +25,8 @@ func Normalise(s string) string {
 // normalise scans s once and calls emit with the pieces of the normalised
 // text in order. It never allocates the whole result, so the aggregator can
 // hash it directly.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func normalise(s string, emit func(string)) {
 	start := 0
 	flush := func(end int) {

@@ -45,6 +45,8 @@ func (s *Store) latestAuditCheckpoint(ctx context.Context, q rowQuerier, workspa
 // the newest removed event is older than domain.MinAuditPruneAge, and the
 // caller's archive hash and count match what is about to go. The checkpoint,
 // the deletion and the audit.pruned event commit together or not at all.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) PruneAudit(ctx context.Context, workspaceID int, req domain.AuditPruneRequest, now time.Time) (*domain.AuditCheckpoint, error) {
 	if workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: a workspace is required", domain.ErrInvalidInput)
@@ -89,7 +91,7 @@ func (s *Store) PruneAudit(ctx context.Context, workspaceID int, req domain.Audi
 		for rows.Next() {
 			stored, serr := scanAuditEvent(rows)
 			if serr != nil {
-				_ = rows.Close()
+				_ = rows.Close() //nolint:sqlclosecheck // closed early: the next statement needs the connection
 				return nil, serr
 			}
 			page++

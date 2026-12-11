@@ -38,7 +38,7 @@ func (s *ManagedResourceService) stepGate(ctx context.Context, rollout *resource
 		rollout.Gates = append(rollout.Gates, resource.ConfigRolloutGate{Batch: batch, State: resource.RolloutGateWaiting, CheckAt: now.Add(delay).UTC()})
 		return nil, "", true, nil
 	}
-	switch gate.State {
+	switch gate.State { //nolint:exhaustive // a decided gate needs no work
 	case resource.RolloutGateWaiting:
 		if now.Before(gate.CheckAt) {
 			return nil, "", false, nil

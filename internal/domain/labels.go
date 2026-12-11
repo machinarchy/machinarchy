@@ -30,8 +30,7 @@ var (
 
 // ValidateLabelKey reports whether key is a legal label key.
 func ValidateLabelKey(key string) error {
-	switch {
-	case key == "" || len(key) > MaxLabelKeyLength || !labelKeyPattern.MatchString(key):
+	if key == "" || len(key) > MaxLabelKeyLength || !labelKeyPattern.MatchString(key) {
 		return fmt.Errorf("%w: label key %q must be 1-%d characters of letters, digits, '.', '_', '-', or '/', starting and ending with a letter or digit",
 			ErrInvalidInput, truncateForError(key), MaxLabelKeyLength)
 	}

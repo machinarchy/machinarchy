@@ -252,7 +252,7 @@ func homeWithoutCredential(f *cli.Factory, err error) (*homeDocument, error) {
 	}
 	entry, getErr := f.Credentials().Get(name)
 	if getErr != nil {
-		return doc, nil
+		return doc, nil //nolint:nilerr // no readable credential means not signed in
 	}
 	now := f.Now()
 	for _, saved := range []*cred.Credential{entry.Session, entry.Token} {
@@ -461,11 +461,12 @@ func writeSignedInHome(b *strings.Builder, f *cli.Factory, out io.Writer, style 
 		}
 	}
 
-	if doc.RunsError != "" {
+	switch {
+	case doc.RunsError != "":
 		fmt.Fprintf(b, "%-*s%s\n", label, "Last runs", style.Marker(ui.SymWarn)+" not available: "+doc.RunsError)
-	} else if len(doc.runs) == 0 {
+	case len(doc.runs) == 0:
 		fmt.Fprintf(b, "%-*snone yet\n", label, "Last runs")
-	} else {
+	default:
 		idWidth, resultWidth := 0, 0
 		results := make([]string, len(doc.runs))
 		for i, run := range doc.runs {

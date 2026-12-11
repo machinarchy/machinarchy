@@ -208,6 +208,7 @@ func NewOperation(workspaceID int, actor ActorRef, spec OperationSpec, now time.
 	return op, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (o *Operation) Validate() error {
 	if o == nil || o.ID.Validate() != nil || o.WorkspaceID <= 0 || o.Revision == 0 {
 		return fmt.Errorf("%w: operation identity, workspace, and revision are required", ErrInvalidResource)

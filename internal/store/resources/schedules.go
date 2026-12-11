@@ -92,7 +92,7 @@ func (s *Store) querySchedules(ctx context.Context, where string, args ...any) (
 	if err != nil {
 		return nil, fmt.Errorf("query schedules: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query schedules")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query schedules") }()
 	schedules := []resource.Schedule{}
 	for rows.Next() {
 		var item resource.Schedule

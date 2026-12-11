@@ -29,7 +29,7 @@ func (s *Store) ListHostKeys(ctx context.Context, cursor resource.HostKeyCursor)
 	if err != nil {
 		return nil, fmt.Errorf("list managed Host keys: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query list host keys")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query list host keys") }()
 	keys := make([]resource.HostKey, 0, limit)
 	for rows.Next() {
 		var key resource.HostKey
@@ -44,6 +44,7 @@ func (s *Store) ListHostKeys(ctx context.Context, cursor resource.HostKeyCursor)
 	return keys, nil
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Store) Claim(ctx context.Context, consumer, owner string, now time.Time, lease time.Duration, limit int) ([]eventing.ClaimedEvent, error) {
 	if ctx == nil || consumer == "" || owner == "" || lease <= 0 {
 		return nil, errors.New("outbox claim requires context, consumer, owner, and positive lease")
@@ -71,7 +72,7 @@ func (s *Store) Claim(ctx context.Context, consumer, owner string, now time.Time
 	if err != nil {
 		return nil, fmt.Errorf("select pending outbox deliveries: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "query pending outbox deliveries")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "query pending outbox deliveries") }()
 
 	events := make([]eventing.ClaimedEvent, 0)
 	for rows.Next() {

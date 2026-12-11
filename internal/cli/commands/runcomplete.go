@@ -52,6 +52,8 @@ func completeCapabilities(_ *cobra.Command, _ []string, toComplete string) ([]st
 
 // completeTargets completes the last entry of a comma-separated --on or
 // --except: host names, and for --on also all and key=value tags.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func completeTargets(f *cli.Factory, tags bool) cobra.CompletionFunc {
 	return func(command *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 		prefix, part := "", toComplete

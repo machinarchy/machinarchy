@@ -128,6 +128,8 @@ func (rl *RateLimiter) Stop() {
 // an IPv6 /64) has one token bucket. A request without a token is refused
 // with 429 and a Retry-After of when the next token arrives; there is no
 // escalating ban, so a client that slows down is served again at once.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func (rl *RateLimiter) Middleware() echo.MiddlewareFunc {
 	rLimit := rate.Limit(rl.config.RequestsPerSec)
 	burst := rl.config.Burst

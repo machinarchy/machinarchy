@@ -422,7 +422,7 @@ func (d *Dispatcher) Start(ctx context.Context) error {
 	d.stopBase()
 	d.running.Wait()
 	wg.Wait()
-	d.settle()
+	d.settle() //nolint:contextcheck // settles after ctx is cancelled
 	return nil
 }
 

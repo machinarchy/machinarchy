@@ -210,7 +210,7 @@ func (s *authService) Logout(ctx context.Context, token string) error {
 	}
 	claims, err := s.keys.Parse(token, s.tokenTTL, s.now())
 	if err != nil {
-		return nil // nothing usable to revoke
+		return nil //nolint:nilerr // an invalid token has no session to revoke
 	}
 	ctx = withActor(ctx, claims.UserID, claims.Username)
 	err = s.sessions.RevokeSession(ctx, claims.SessionID, claims.UserID, domain.SessionRevokedLogout, s.now())

@@ -237,7 +237,7 @@ func (s *Server) handle(conn net.Conn) {
 			slog.Warn("failed to close network connection", "error", err)
 		}
 	}()
-	switch s.opts.Mode {
+	switch s.opts.Mode { //nolint:exhaustive // normal mode continues below
 	case ModeSilent:
 		if _, err := io.Copy(io.Discard, conn); err != nil {
 			slog.Debug("silent connection ended with error", "error", err)
@@ -285,6 +285,7 @@ func (s *Server) handle(conn net.Conn) {
 	}
 }
 
+//nolint:gocognit // predates the limit; split when next reworked
 func (s *Server) session(ctx context.Context, channel ssh.Channel, requests <-chan *ssh.Request) {
 	defer func() {
 		if err := channel.Close(); err != nil {

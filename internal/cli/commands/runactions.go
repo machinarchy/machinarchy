@@ -68,6 +68,8 @@ func compressNames(names []string) string { return group.CompressHosts(names, 60
 // retryFailed starts a new run of the same command on the hosts of run id that
 // failed with a known outcome. It never changes the old run and never says the
 // old run is fixed.
+//
+//nolint:gocognit // predates the limit; split when next reworked
 func retryFailed(command *cobra.Command, f *cli.Factory, client api.Client, id string, o runOptions) error {
 	ctx := command.Context()
 	op, err := client.GetOperation(ctx, id)

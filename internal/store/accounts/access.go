@@ -69,7 +69,7 @@ func (s *Store) ListAPITokens(ctx context.Context, userID, workspaceID int) ([]d
 	if err != nil {
 		return nil, fmt.Errorf("list API tokens: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list API tokens")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list API tokens") }()
 	tokens := make([]domain.APIToken, 0)
 	for rows.Next() {
 		var token domain.APIToken
@@ -237,7 +237,7 @@ func (s *Store) ListEnvironments(ctx context.Context, workspaceID int) ([]*domai
 	if err != nil {
 		return nil, fmt.Errorf("list environments: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list environments")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list environments") }()
 	environments := make([]*domain.Environment, 0)
 	for rows.Next() {
 		environment, err := scanEnvironment(rows)
@@ -456,7 +456,7 @@ func (s *Store) ListAuditEvents(ctx context.Context, workspaceID int, filter dom
 	if err != nil {
 		return nil, fmt.Errorf("list audit events: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "list audit events")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "list audit events") }()
 	events := make([]domain.AuditEvent, 0, filter.Limit)
 	for rows.Next() {
 		stored, err := scanAuditEvent(rows)
@@ -500,7 +500,7 @@ func (s *Store) verifyPage(ctx context.Context, q rowQuerier, workspaceID int, a
 	if err != nil {
 		return false, fmt.Errorf("read audit events for verification: %w", err)
 	}
-	defer sqldialect.CloseRows(rows, s.logger, "verify audit chain")
+	defer func() { sqldialect.CloseRows(rows, s.logger, "verify audit chain") }()
 	count := 0
 	for rows.Next() {
 		stored, err := scanAuditEvent(rows)
