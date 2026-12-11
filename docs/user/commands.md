@@ -523,6 +523,61 @@ machinarchy trace plan 9a1b2c3d-8a4b-4c2f-9d3e-1b7a2c9e4f10     # from a plan
 
 It needs `inventory:read` and `operations:read`; audit events are listed only for an owner's login session. An apply by enforce mode is recorded under the assignment's last editor. Up to 200 runs are listed. Applied plans can still be traced after their assignment or configuration is deleted. Anything deleted before the upgrade that added this cannot: only the audit trail has it.
 
+## Compliance baselines
+
+A baseline pack is a built-in list of security checks, each made of ordinary configuration items ([ADR-093](../adr/ADR-093-compliance-baselines.md)). The packs are built into the server (`GET /api/v1/managed/compliance-packs`, needs `inventory:read`).
+
+The checks are recommendations, a reminder of what you may want to fix. Not every host has to meet them, for example where password login is still needed: delete those checks from the document, or do not use the pack. Nothing on a host changes until you apply a plan, or set the assignment to `enforce`.
+
+| Pack | Check | Wants | Does not prove |
+|---|---|---|---|
+| `debian-base` | `no-telnet-server` | package `telnetd` absent | that no other telnet server is installed or running |
+| `debian-base` | `audit-logging` | package `auditd` present; `auditd.service` running and enabled | which events are audited |
+| `debian-ssh` | `ssh-no-root-login` | `PermitRootLogin no` in `/etc/ssh/sshd_config.d/00-machinarchy-root-login.conf` | what the running `sshd` does |
+| `debian-ssh` | `ssh-no-password-login` | `PasswordAuthentication no` in `/etc/ssh/sshd_config.d/00-machinarchy-password-login.conf` | what the running `sshd` does, or that no other login method asks for a password |
+
+**`debian-ssh` can lock you out.** Before applying it, confirm a non-root, key-based login on every target; the controller does not check it.
+
+- `ssh-no-root-login` stops every SSH login as root, including Machinarchy's on a host whose access profile connects as root.
+- `ssh-no-password-login` stops every SSH login by password, including Machinarchy's where the access profile uses one.
+- An apply writes the files but does not reload `sshd`, so the change takes effect at the next reload or reboot, possibly long after the apply.
+
+Using a pack is using a [configuration](#configurations-and-assignments). An assignment is in `detect` mode unless you choose otherwise:
+
+```sh
+machinarchy compliance packs                                          # NAME CHECKS TITLE
+machinarchy compliance packs show debian-base > debian-base.yaml      # warnings go to standard error
+machinarchy configs create debian-base --file debian-base.yaml
+machinarchy assignments create base-web --configuration debian-base --on tier=web --max-targets 10
+machinarchy assignments plan base-web                                 # observe the hosts; changes none
+```
+
+The hosts' root executor allow list must permit each item ([package](#package-items), [service](#service-items) and file items).
+
+### Compliance report
+
+```sh
+machinarchy compliance report debian-base                             # every host, with counts per environment
+machinarchy compliance report debian-base --environment production
+machinarchy compliance report debian-ssh --host web-1                 # with the evidence behind each item
+```
+
+The report reads what [drift checks](#configurations-and-assignments) observed (`GET /api/v1/managed/compliance-report?pack=NAME`, with `environment` or `host`; needs `inventory:read` and `operations:read`). It stores nothing, creates no plan or run and contacts no host. It changes nothing and has no "fix": if you want to remediate a failed check, plan and apply the assignment.
+
+A check is `fail` if any of its items was observed to differ, `pass` if every item was observed as declared, and `unknown` otherwise. An item counts only if an assignment that matches the host declares it with exactly the pack's type and spec (item IDs may differ), and its latest drift check was made for the assignment's present version less than 24 hours ago.
+
+| Unknown because | Meaning |
+|---|---|
+| `not_assigned` | no assignment that matches the host declares the item, for example because you removed the check |
+| `not_observed` | no drift check yet, one is still running, its results were cleared by output retention, or the report is incomplete |
+| `stale` | the observation is 24 hours old, or the assignment changed since |
+| `error` | the host or item could not be observed; the evidence shows the error class |
+| `unsupported_platform` | the host's facts do not say Debian or Ubuntu, or it has reported none |
+
+The counts per environment cover every selected host; the API lists hosts 100 at a time (`cursor`). The report is marked incomplete, and no check passes, if there are more than 200 assignments or the targets of an assignment that declares an item cannot be resolved.
+
+A pass means the files, packages and services were observed in that state, not that the host is secure. A host that reaches the same state through different items, such as the same SSH setting in another file, is not recognised.
+
 ## Config policies
 
 A config policy is a named list of numbered revisions of rules about configurations and assignments ([ADR-089](../adr/ADR-089-config-policies.md)). A revision only reports unless it is [set to enforce](#enforcing-a-config-policy). Every new plan, including a drift check, is evaluated against the latest revision of every config policy whose scope covers one of its hosts.
