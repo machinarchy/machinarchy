@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Bounded agent gRPC rate limiters (Phase 62.1)
+
+- **Fixed:** when the agent gRPC service held more than 100,000 rate limiters, it dropped all of them, which reset the limit of every client. It now keeps at most 100,000 and evicts only the least recently used one (`internal/transport/grpc/limiters.go`).
+- **Limitations:** an evicted client starts again with a full burst.
+- **Checks:** (`GOWORK=off`) `make fmt`, `go test -race ./internal/transport/grpc/`, `go build ./...` and `make lint` pass. The full suite, PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Typed workspace ID (Phase 61.6)
 
 - **Changed:** server code passes workspaces as `domain.WorkspaceID` (`internal/domain/workspace.go`) instead of a bare `int`, so the compiler refuses a user ID, limit or other integer in its place. `domain.DefaultWorkspaceID` has the new type. JSON, SQL, hashes and sealed-data formats are unchanged. No intended behaviour, API or schema change.
