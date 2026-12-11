@@ -1,6 +1,6 @@
 # ADR-093: A baseline pack is a built-in Configuration, and a compliance report reads what drift checks observed
 
-**Status:** Proposed (roadmap 83.5). Not implemented.
+**Status:** Accepted 2026-12-11 (owner; roadmap 83.6). Proposed in roadmap 83.5. Not implemented.
 **Date:** 2026-12-11
 **Decides:** `docs/product/product-vision.md` H7 (compliance and baselines)
 **Builds on:** ADR-076 (configurations and assignments), ADR-077 (document format), ADR-078 (detect and enforce modes), ADR-089 and ADR-092 (Config Policies)

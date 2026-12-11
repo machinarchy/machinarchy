@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Accept ADR-093, compliance baselines (Phase 83.6)
+
+- **Changed:** ADR-093 and its index entry are Accepted by the owner.
+- **Not implemented:** documentation only.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`. Code tests not run.
+
 ## 2026-12-11 — Propose compliance baselines and reports (Phase 83.5)
 
 - **Added:** `docs/adr/ADR-093-compliance-baselines.md` (status Proposed) and its index entry: built-in baseline packs made of configuration items, and a compliance report computed from drift-check observations.
