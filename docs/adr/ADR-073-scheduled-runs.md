@@ -73,7 +73,7 @@ The run or capability, which may hold a secret in its arguments, is stored seale
 
 - Audit events, in the same transaction as the change: schedule create, change, enable, disable, delete and suspend; refused, skipped and missed firings with a reason code. A fired Operation has the normal creation event with the schedule's principal as actor and `scheduler` as source. Events hold names, IDs, revisions and checksums, never arguments.
 - `/api/v1/managed/schedules` (CRUD, enable, disable); Operations show `scheduleId` and `scheduledFor`. CLI: `machinarchy schedules`.
-- Migration 000010: the schedules table and the two Operation columns, SQLite and PostgreSQL.
+- Migration 000010: the schedules table and the two Operation columns, SQLite and PostgreSQL (now part of baseline 000017 (ADR-055)).
 
 ## Consequences
 

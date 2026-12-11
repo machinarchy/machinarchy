@@ -88,7 +88,7 @@ The depth and reach bounds are checked when a group is written (for each group t
 ## Consequences
 
 - OR between selectors becomes possible by including several groups.
-- One new table pair (migration 000007), a `/managed/groups` API and an optional rule field. Older clients are unaffected. A client that skips the checks in section 3 can still run too widely against an older server.
+- One new table pair (migration 000007, now part of baseline 000017 (ADR-055)), a `/managed/groups` API and an optional rule field. Older clients are unaffected. A client that skips the checks in section 3 can still run too widely against an older server.
 - Resolution cost grows with the number of distinct selectors, at most 20.
 - An Operation records Host IDs, not the groups that chose them. Together with the audit checksum this does not reconstruct a past group definition.
 - Scheduled runs (B9) are not covered; they must decide whether to follow a group's current definition.

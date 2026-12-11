@@ -7,7 +7,7 @@
 
 Server bootstrap settings currently come from environment variables. SSH credentials and run arguments are encrypted in the selected database using a derived key, but there is no runtime configuration revision store, Secret Store port, key rotation flow, or envelope encryption.
 
-## Proposed decision
+## Decision
 
 Keep immutable process-start settings in `internal/config` and composition in `internal/bootstrap`. Treat runtime configuration as a separate typed, versioned application capability with validation and optimistic updates. Treat secret values as a separate Secret Store capability, referenced by resources rather than embedded in ordinary configuration. The initial secret adapter may use encrypted database storage, with its key-encryption key supplied by an external protected source. Never store that key beside the encrypted data.
 

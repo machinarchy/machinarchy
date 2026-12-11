@@ -9,7 +9,7 @@
 
 ADR 007 proposed NATS JetStream for distributed notifications. The current project has not yet demonstrated a messaging scale or recovery need, and PostgreSQL plus the transactional outbox can support independent processes with polling and optional wake-up notifications.
 
-## Proposed decision
+## Decision
 
 Do not introduce NATS or Kafka in the initial event architecture. Use the SQLite/PostgreSQL transactional outbox, an in-process queue, PostgreSQL LISTEN/NOTIFY only as a wake-up, and polling/resync as correctness paths. Evaluate NATS JetStream when independently deployed components need durable fan-out/replay, Agent delivery, or measured PostgreSQL polling limits. Evaluate Kafka only when measured stream throughput/retention/replay and consumer-group requirements justify its operational cost.
 

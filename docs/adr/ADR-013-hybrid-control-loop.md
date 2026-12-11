@@ -7,7 +7,7 @@
 
 The current Control Manager subscribes to one event and logs it; it does not reconcile. Events can be duplicated, delayed, reordered, or missed. Persistent resource state is authoritative.
 
-## Proposed decision
+## Decision
 
 Both edge notifications and startup/periodic scans enqueue the same stable resource key. Controllers load the latest committed state, compare desired and observed generations, perform an idempotent bounded step, and conditionally write status. Events only trigger work; they do not carry authoritative state.
 

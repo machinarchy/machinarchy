@@ -8,6 +8,8 @@ All ADRs live in this directory; the two earlier directories (`docs/DECISIONS`, 
 - **Deferred:** the decision does not apply yet.
 - **Superseded:** replaced; the note links the replacement.
 
+New ADRs start from [the template](TEMPLATE.md). An ADR that amends another adds an `**Amended by:**` line to that one in the same change.
+
 | Decision | Status | Note |
 |---|---|---|
 | [ADR 0001: Keep a modular monolith and disable production self-registration by default](0001-modular-monolith-and-production-signup.md) | Implemented | `MACHINARCHY_SIGNUP_ENABLED` defaults off in production; role binaries kept (`internal/bootconfig`). |

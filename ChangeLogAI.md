@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — ADR template and leftover ADR wording
+
+- **Added:** `docs/adr/TEMPLATE.md` (status line records acceptance only, `Amends`/`Amended by`, references to pull requests and releases instead of plan steps), linked from `docs/adr/README.md` with the rule that an amending ADR adds `Amended by` to the one it amends.
+- **Changed:** "Proposed decision" headings in ADR-005 to ADR-018 and "Decision (proposed)" in ADR-066 now read "Decision"; ADR-066's answered open questions point to its owner decisions; ADR-006 drops "if the owner approves this ADR". Migrations 000007 to 000010 named in ADR-066, 071, 072 and 073 are marked as now part of baseline 000017 (ADR-055). The product vision's header states that stages A–H are released, stage J is proposed and stage I is backlog. No decision changed.
+- **Not done here:** the `Amended by` back-links, ADR status corrections and the ADR gaps found in the review are stage J work (J1, J2).
+- **Checks:** `GOWORK=off go test ./docs/...` passes (links). Docs only; no code tests run.
+
 ## 2026-12-11 — Stage J draft: ADR review findings and decisions D14–D17
 
 - **Added (proposed, not accepted):** phase J2 "Decisions match the code" in `docs/product/product-vision.md`: ADRs recording agent-local convergence (F4, which ADR-080 §2 requires), drift-check cadence, enforcement limits, windows, suppression and event triggers (F1–F3, F5) and workspace-scoped secrets (migration `000045`), plus amendments of ADR-029, ADR-037/041 and ADR-069 with the code changes they need. Owner decisions D14 (`tofu` in production), D15 (production egress default), D16 (agent client certificates required in production) and D17 (offline catalog window). J1 also adds `Amended by` back-links with a docs test and fixes stale status text inside ADRs. Former J2–J4 are now J3–J5; the stage allows five phases.

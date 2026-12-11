@@ -1,7 +1,7 @@
 # Machinarchy Product Vision and Feature Roadmap
 
-> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Phases are planned work, not shipped behavior.
-> **Baseline:** written against the code on 2026-12-01 (`ai/p19-config-leftovers`; `main` at 0.0.4).
+> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Stages A–H are released (v0.38.2, 2026-12-11); stage J is proposed; stage I is backlog. [`status.md`](status.md) records what shipped.
+> **Baseline:** first written against the code on 2026-12-01 (`ai/p19-config-leftovers`; `main` at 0.0.4); stage J added on 2026-12-11 against v0.38.2.
 > **Replaces:** `tmp/feature-roadmap.md` in the stack folder (a generic draft that did not reflect shipped work).
 > **Relation to other documents:** [`status.md`](status.md) is the record of what has shipped. This document sets direction and the order of future phases. When they disagree about shipped behavior, `status.md` and the code win. Decisions live in ADRs, not here.
 

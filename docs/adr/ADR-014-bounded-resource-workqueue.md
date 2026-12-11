@@ -7,7 +7,7 @@
 
 Unbounded goroutines per event risk memory, connection, and database exhaustion. Duplicate events and repeated updates to one resource should collapse without concurrent same-key reconciliation.
 
-## Proposed decision
+## Decision
 
 Use a bounded coalescing queue keyed by resource kind, workspace, and stable ID. Track dirty and processing keys so duplicate adds coalesce and updates during processing cause one later pass. Use fixed worker pools, per-key exponential backoff with jitter, a global token bucket, bounded delayed requeues, and admission backpressure. Do not drop keys after a finite retry count.
 
