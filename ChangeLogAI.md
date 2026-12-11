@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — J3: upgrade test from the previous release's database (88.5)
+
+- **Added:** `TestUpgradeFromThePreviousRelease` (`internal/store/upgrade_release_test.go`). It builds the real schema of the previous release (the embedded migrations up to `previousReleaseSchema` = 45, v0.38.2's last), writes a user, membership, Host and Operation with SQL valid at that schema, opens the store with this build, and checks the data is served and that new Hosts and users can be created. SQLite always; PostgreSQL with `MACHINARCHY_TEST_POSTGRES_URL` (`make test-postgres`). Raise `previousReleaseSchema` when a release is cut.
+- **Changed (test support only):** the migrator has an unexported `stopAfter` limit that only `export_test.go` (`MigrateUpTo`) sets; `newFixtureOf` in the contract tests can return an unmigrated fixture. No production behavior change.
+- **Checks run:** `go build ./...`, `go vet ./internal/store/`, `gofmt`; `TestUpgradeFromThePreviousRelease` on SQLite and PostgreSQL 16 (`scripts/db/test-postgres.sh`) pass; the rest of `internal/store/...` passes on both engines except `TestRestoreExercise/postgres`, which fails because the local `pg_dump` is 15.1 and the server is 16 (environment, not this change). Not run: full suite, race detector.
+- **Limits:** the data is a small seed, not a dump written by a real v0.38.2 binary; the Operation row is checked by count only (its sealed data is not readable).
+
 ## 2026-12-11 — J3: the release job waits for the HA scenarios (88.4)
 
 - **Changed:** decision D11 (a): `orchestrate-release` in `.github/workflows/ci.yml` now needs `ha` as well as `checks`, `test`, `coverage`, `security` and `images`, so a release is cut only from a commit whose three HA engine jobs passed. A failed or cancelled `ha` job blocks it; on the release commit `ha` is skipped, which still passes. `ha` stays off pull requests and out of `ci-gate`. `.github/WORKFLOWS.md` updated.

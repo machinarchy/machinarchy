@@ -58,6 +58,13 @@ func availableEngines(t *testing.T) []string {
 
 func newFixture(t *testing.T, engine string) *fixture {
 	t.Helper()
+	return newFixtureOf(t, engine, true)
+}
+
+// newFixtureOf is newFixture; with migrated false the database is empty and
+// not opened, for a test that builds an older schema first.
+func newFixtureOf(t *testing.T, engine string, migrated bool) *fixture {
+	t.Helper()
 	f := &fixture{engine: engine}
 	switch engine {
 	case store.EngineSQLite:
@@ -67,7 +74,9 @@ func newFixture(t *testing.T, engine string) *fixture {
 			t.Fatalf("restrict test database directory: %v", err)
 		}
 		f.cfg = store.Config{Engine: engine, SQLitePath: path, EncryptionSecret: testEncryptionSecret}
-		sqlitetest.Seed(t, path)
+		if migrated {
+			sqlitetest.Seed(t, path)
+		}
 	case store.EnginePostgres:
 		base := os.Getenv("MACHINARCHY_TEST_POSTGRES_URL")
 		parsed, err := url.Parse(base)
@@ -101,8 +110,10 @@ func newFixture(t *testing.T, engine string) *fixture {
 	default:
 		t.Fatalf("unknown engine %q", engine)
 	}
-	f.open(t)
-	t.Cleanup(func() { _ = f.stores.Close() })
+	if migrated {
+		f.open(t)
+		t.Cleanup(func() { _ = f.stores.Close() })
+	}
 	return f
 }
 
