@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Fleet growth test (Phase 67.5)
+
+- **Tests:** `TestFleetNoGrowth` in `test/bench` runs 2 and then 10 more Operations over the 100-host fleet and fails if goroutines grow by more than 5, or heap by more than 1.5× plus 16 MiB. It skips under `-short`. Observed: 13 goroutines and about 3.3 MiB both times. The fleet benchmark helpers now take `testing.TB`; its execute case is unchanged in behavior. No production code changed.
+- **Limitations:** SQLite and a fake connector only; it is a short run, not the soak profile (67.7).
+- **Checks:** (`GOWORK=off`) `go vet`, `golangci-lint` and `go test -race -run TestFleetNoGrowth ./test/bench/` pass. The full suite, PostgreSQL, e2e and HA tests not run.
+
 ## 2026-12-11 — Goroutine leak check in package tests (Phase 67.4)
 
 - **Tests:** `internal/dispatch`, `controlmanager`, `agentgateway`, `transport/grpc`, `delivery/brokered`, `delivery/database`, `broker/nats` and `broker/rabbitmq` run `goleak.VerifyTestMain`: a package whose tests leave a goroutine running now fails. `go.uber.org/goleak` v1.3.0 is a new test dependency. `broker` and `delivery` hold no tests of their own. `delivery/database` has no tests yet, so its check covers nothing until it gets some.
