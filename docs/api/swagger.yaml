@@ -555,6 +555,13 @@ definitions:
       targets:
         $ref: '#/definitions/domain.TargetRule'
     type: object
+  managedresource.compliancePackList:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.CompliancePack'
+        type: array
+    type: object
   managedresource.configApplyRequest:
     properties:
       confirmEnvironment:
@@ -1138,6 +1145,55 @@ definitions:
         type: integer
       totalBytes:
         type: integer
+    type: object
+  resource.ComplianceCheck:
+    properties:
+      doesNotProve:
+        type: string
+      id:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/resource.ComplianceItem'
+        type: array
+      title:
+        type: string
+    type: object
+  resource.ComplianceItem:
+    properties:
+      id:
+        type: string
+      requires:
+        items:
+          type: string
+        type: array
+      spec:
+        additionalProperties: {}
+        type: object
+      type:
+        type: string
+    type: object
+  resource.CompliancePack:
+    properties:
+      checks:
+        items:
+          $ref: '#/definitions/resource.ComplianceCheck'
+        type: array
+      document:
+        description: |-
+          Document is the pack as a configuration document in YAML, ready to
+          publish (ADR-093 §2).
+        type: string
+      name:
+        type: string
+      title:
+        type: string
+      warnings:
+        description: Warnings are to be read before the document is used (ADR-093
+          §6).
+        items:
+          type: string
+        type: array
     type: object
   resource.Condition:
     properties:
@@ -4733,6 +4789,30 @@ paths:
       security:
       - BearerAuth: []
       summary: Pin an Access Profile to another version of its secret
+      tags:
+      - Managed
+  /api/v1/managed/compliance-packs:
+    get:
+      description: The built-in packs, each with its checks and its configuration
+        document (ADR-093). Needs inventory:read. Nothing is assigned or applied.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/managedresource.compliancePackList'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List compliance baseline packs
       tags:
       - Managed
   /api/v1/managed/config-assignments:

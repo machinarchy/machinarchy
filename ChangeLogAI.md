@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — Add built-in compliance baseline packs (Phase 83.2)
+
+- **Added:** packs `debian-base` and `debian-ssh` (ADR-093 §1) and `machinarchy compliance packs` / `packs show NAME`, which prints a pack as a configuration document and warns on standard error about SSH lockout (§2, §6). The server serves them from `GET /api/v1/managed/compliance-packs` (`inventory:read`), since the CLI may only use the HTTP API (ADR-035).
+- **Docs:** `docs/user/commands.md`, new "Compliance baselines" section, which says the checks are optional and change nothing until applied; API spec regenerated.
+- **Not implemented:** the compliance report (83.3).
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint build smoke` and `go test ./internal/... ./docs/...` pass; `go test -race` passes on the CLI, domain, service, transport and bootstrap packages. PostgreSQL, `make test-ha` and applying a pack to a real host not run.
+
 ## 2026-12-11 — Accept ADR-093, compliance baselines (Phase 83.6)
 
 - **Changed:** ADR-093 and its index entry are Accepted by the owner.

@@ -47,6 +47,7 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.GET("/configurations/:id/revisions", h.ListConfigurationRevisions)
 	g.POST("/configurations/:id/revisions", h.PublishConfigurationRevision)
 	g.GET("/configurations/:id/revisions/:number", h.GetConfigurationRevision)
+	g.GET("/compliance-packs", h.ListCompliancePacks)
 	g.GET("/config-policies", h.ListConfigPolicies)
 	g.POST("/config-policies", h.CreateConfigPolicy)
 	g.GET("/config-policies/:id", h.GetConfigPolicy)

@@ -1437,6 +1437,43 @@
                 }
             }
         },
+        "/api/v1/managed/compliance-packs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "The built-in packs, each with its checks and its configuration document (ADR-093). Needs inventory:read. Nothing is assigned or applied.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List compliance baseline packs",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.compliancePackList"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-assignments": {
             "get": {
                 "security": [
@@ -9904,6 +9941,17 @@
                 }
             }
         },
+        "managedresource.compliancePackList": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.CompliancePack"
+                    }
+                }
+            }
+        },
         "managedresource.configApplyRequest": {
             "type": "object",
             "properties": {
@@ -10750,6 +10798,75 @@
                 },
                 "totalBytes": {
                     "type": "integer"
+                }
+            }
+        },
+        "resource.ComplianceCheck": {
+            "type": "object",
+            "properties": {
+                "doesNotProve": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ComplianceItem"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.ComplianceItem": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "requires": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "spec": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.CompliancePack": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ComplianceCheck"
+                    }
+                },
+                "document": {
+                    "description": "Document is the pack as a configuration document in YAML, ready to\npublish (ADR-093 §2).",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "warnings": {
+                    "description": "Warnings are to be read before the document is used (ADR-093 §6).",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
