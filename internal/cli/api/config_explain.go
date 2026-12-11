@@ -49,6 +49,8 @@ type ExplainRevision struct {
 	CreatedBy       int       `json:"createdBy" yaml:"createdBy"`
 	// Source is the commit the publisher says the document came from.
 	Source *ConfigSource `json:"source,omitempty" yaml:"source,omitempty"`
+	// Review is who the publisher says reviewed it.
+	Review *ConfigReview `json:"review,omitempty" yaml:"review,omitempty"`
 }
 
 // ExplainPlan is the newest plan that includes the Host.

@@ -74,6 +74,9 @@ type ParsedConfiguration struct {
 	SHA256    string
 	// SecretRefs are the secret versions the items refer to, in item order.
 	SecretRefs []configv1.SecretRef
+	// Review is that of the stored revision the document was read from, for the
+	// Config Policy check that asks for one. A parsed document has none.
+	Review *ConfigReview
 }
 
 // ParseConfigurationDocument reads one YAML or JSON document strictly,

@@ -334,7 +334,7 @@ machinarchy configs create motd --file motd.yaml           # YAML or JSON; --fil
 machinarchy configs publish motd --file motd.yaml          # a new revision; assignments do not move
 machinarchy configs publish motd --file motd.yaml --git    # from the HEAD commit, which is recorded
 machinarchy configs revisions motd
-machinarchy configs show motd --revision 1                 # default the latest
+machinarchy configs show motd --revision 1                 # default the latest; also sha256:DIGEST
 machinarchy configs delete motd                            # refused while an assignment uses it
 machinarchy assignments                                    # NAME CONFIG REVISION MODE TARGETS MAX
 machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10
@@ -356,11 +356,19 @@ machinarchy assignments resume web-motd PAUSE-ID           # end a pause early
 machinarchy hosts drift web-01                             # the same, per host
 ```
 
+**By digest.** Every revision has the SHA-256 of its document, shown by `configs show` and `configs revisions`. Where `configs show` and `assignments create` or `update` take `--revision N`, they also take `--revision sha256:` and all 64 characters ([ADR-094](../adr/ADR-094-review-and-promotion.md)). The same document has the same digest on every installation. It names the newest revision of that configuration with the document; an assignment pins that revision's number, so publishing the document again moves nothing. The API takes the same text as `revision` of a config assignment and in `GET /api/v1/managed/configurations/{id}/revisions/sha256:…`, and refuses with 409 a stored document that no longer has its digest. The server must be at least as new as this feature.
+
 **From Git.** With `--git`, `configs create` and `configs publish` read `--file` as the commit `HEAD` (or `--git-rev REV`) holds it, not from the working tree, and record the commit ID, the file's path and the repository on the revision ([ADR-090](../adr/ADR-090-git-source.md)). The repository is the `origin` remote, or `--git-repository`; user names, passwords, queries and fragments are removed from it. `publish --git` publishes nothing, and succeeds, when the latest revision already holds the same document, so a pipeline can run it on every merge. `configs show`, `configs revisions` and `trace` show what was recorded, also after the configuration is deleted (`trace`). The server never contacts Git and **does not verify** the commit: it is what the publisher reported. `git` must be installed where the CLI runs, the server must be at least as new as this feature, and a document with secret references still needs the owner's login session, so a pipeline with an API token cannot publish it.
 
 ```sh
 # In a pipeline, from the repository's checkout.
 machinarchy configs publish motd --file web/motd.yaml --git
+```
+
+**Review.** With `--git`, `--review-url URL` and `--reviewed-by NAME` (repeat it for each approver) record who reviewed the change on the revision ([ADR-094](../adr/ADR-094-review-and-promotion.md)). Give both: an `https` URL without user name, query or fragment, and 1 to 16 different names. The pipeline passes them; neither the CLI nor the server reads them from the Git host, and the server **does not verify** them: whoever may publish can invent a review, and the audit trail says who published. `publish` with a review adds a revision even if the latest one holds the same document, unless that one already has a review. `configs show`, `configs revisions` and `trace` show it. The command fails if the server is too old to store it, saying that a revision may have been published without it. A [config policy](#config-policies) can require a review.
+
+```sh
+machinarchy configs publish motd --file web/motd.yaml --git --review-url https://git.example.com/ops/config/pull/42 --reviewed-by alice --reviewed-by bob
 ```
 
 **Hosts.** `--on`, `--except` and `--group` work as in `run`. The rule is stored, with the active env as part of it, and `--max-targets` (1 to 200) is required: a larger match is refused, never cut short. `--max-batch-size N` (`detect` only; `0` removes it) [limits how many hosts change at once](../operator/execution.md#batch-limit): a larger apply must be a rollout with batches no bigger than N. `create` and `update` show the hosts and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`); if the hosts change meanwhile, nothing is saved. `--mode detect` (the default) only records drift; `--mode enforce` also lets the server apply drifted items on its own, at most 3 times per item and host, with growing waits ([details](../operator/observability.md#enforce-mode)). Where applying needs approval, or a host is in a protected environment, an `enforce` assignment only records drift until an owner other than its last editor runs `machinarchy assignments approve NAME` (owner login session; the approval ends with any change to the assignment; `show` says whether it acts). `--local-convergence` (enforce only; `--local-interval` 5m to 24h, default 15m; `--local-window` at least twice the interval and at most 24h, default 1h) has the controller sign a short-lived catalog for each host served by an agent, which the agent may re-apply on its own until it expires. The server sends the catalog to the agent and takes it back when the host may no longer hold it: a pause or suppression, an item whose enforcement was suspended, a lost approval, or a changed assignment or host match. A host that is offline keeps running its catalog until it expires, as does a host of a deleted assignment. An agent that has local convergence turned off, or is too old for it, keeps getting the server's own applies. The agent reports its local runs when it is connected again; `assignments drift` shows each host's catalog, its last local run, and whether the agent stopped re-applying it after repeated failure or change. Local runs do not count as the server's enforce attempts. Items that use secrets are never part of a catalog.
@@ -488,9 +496,25 @@ These exit 0 whatever the state: read the state. Pause and abort do not cancel b
 
 The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stage": 2}`; without a body they decide stage 1.
 
-### Rolling back
+### Promoting and rolling back
 
-Move the assignment to an earlier revision (`assignments update NAME --revision N`), then plan and apply. Not every change is undone: [what a rollback restores](../operator/execution.md#rolling-back).
+Give each environment its own assignment of the configuration. `promote` moves one to the revision another pins now; `rollback` moves one to an earlier revision. Both ask first (`--yes`, `--confirm-env`, `--dry-run`), then show the plan of the new revision. Neither applies it: run `assignments apply PLAN-ID`.
+
+```bash
+machinarchy assignments promote prod-motd --from staging-motd
+```
+
+```bash
+machinarchy assignments rollback prod-motd --to 2          # or --to sha256:…
+```
+
+- Permissions, confirmations and approvals are those of `assignments update`. Nothing changes if the two assignments use different configurations, the revision is already pinned, `--to` is a later one, or a plan, apply or rollout of the assignment is unfinished.
+- Each move is audited as `config_assignment.promoted` or `config_assignment.rolled_back`, with both revision numbers, the new digest and, for a promotion, the source assignment and its version. `assignments update --revision` still works and is audited as an update.
+- If the plan cannot be created, the move stands and the command fails saying so; run `assignments plan NAME`.
+- In `enforce` mode the server may apply the new revision on its own, without anyone applying the shown plan.
+- The API is `POST /api/v1/managed/config-assignments/{id}/promote` with `{"expectedResourceVersion": 3, "from": "staging-motd"}`, and `/rollback` with `"to": 2`.
+
+Not every change is undone by a rollback: [what it restores](../operator/execution.md#rolling-back).
 
 ### Item order
 
@@ -596,6 +620,9 @@ rules:
 | `max_targets` | `limit`, 1 to 200 | an assignment with a higher `maxTargets` |
 | `max_batch_size` | `limit`, 1 to 200 | an assignment with no `maxBatchSize`, or a higher one |
 | `no_enforce` | none | an assignment in enforce mode |
+| `reviewed_revision` | `minApprovers`, 1 to 16, optional (default 1) | a configuration revision with no recorded review, or with fewer approvers |
+
+Enforcing `reviewed_revision` blocks every apply of a revision without a review, including a [rollback](#promoting-and-rolling-back) to one published earlier. Publish the document again with a review, or publish a `report` revision of the policy.
 
 A revision has 1 to 20 rules, a list parameter 1 to 32 values, and a workspace at most 20 config policies.
 

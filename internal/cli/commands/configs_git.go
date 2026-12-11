@@ -25,6 +25,8 @@ type documentFlags struct {
 	git        bool
 	rev        string
 	repository string
+	reviewURL  string
+	reviewers  []string
 }
 
 func (d *documentFlags) register(command *cobra.Command) {
@@ -33,6 +35,24 @@ func (d *documentFlags) register(command *cobra.Command) {
 	flags.BoolVar(&d.git, "git", false, "Read --file from a Git commit and record the commit on the revision")
 	flags.StringVar(&d.rev, "git-rev", "HEAD", "Commit to read with --git")
 	flags.StringVar(&d.repository, "git-repository", "", "Repository to record with --git (default the origin remote)")
+	flags.StringVar(&d.reviewURL, "review-url", "", "With --git, record where the change was reviewed, an https URL")
+	flags.StringArrayVar(&d.reviewers, "reviewed-by", nil, "With --git, record who approved it; repeat for each")
+}
+
+// review returns the review the flags report, nil for none (ADR-094). The
+// server checks its form; nothing is read from the Git host.
+func (d *documentFlags) review(command *cobra.Command) (*api.ConfigReview, error) {
+	url, by := command.Flags().Changed("review-url"), command.Flags().Changed("reviewed-by")
+	switch {
+	case !url && !by:
+		return nil, nil
+	case !d.git:
+		return nil, clierr.Usagef("--review-url and --reviewed-by need --git")
+	case !url || !by:
+		return nil, clierr.Usagef("give --review-url and --reviewed-by together")
+	}
+
+	return &api.ConfigReview{URL: d.reviewURL, Approvers: d.reviewers}, nil
 }
 
 // read returns the document and, with --git, where it came from.

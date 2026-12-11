@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -232,7 +233,7 @@ type configurationView struct {
 }
 
 func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
-	var number uint64
+	var wantedRevision string
 	command := &cobra.Command{
 		Use:     "show NAME",
 		Short:   "Show a configuration and the document of one revision",
@@ -243,6 +244,13 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var number uint64
+			var digest string
+			if command.Flags().Changed("revision") {
+				if number, digest, err = parseRevision(wantedRevision); err != nil {
+					return err
+				}
+			}
 			_, client, err := configurationClient(command, f)
 			if err != nil {
 				return err
@@ -251,13 +259,19 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			wanted := number
-			if !command.Flags().Changed("revision") {
-				wanted = configuration.LatestRevision
+			var revision *api.ConfigurationRevision
+			if digest != "" {
+				revision, err = revisionByDigest(command.Context(), client, configuration.ID, digest)
+			} else {
+				if !command.Flags().Changed("revision") {
+					number = configuration.LatestRevision
+				}
+				if revision, err = client.GetConfigurationRevision(command.Context(), configuration.ID, number); err != nil {
+					err = fmt.Errorf("read revision %d: %w", number, err)
+				}
 			}
-			revision, err := client.GetConfigurationRevision(command.Context(), configuration.ID, wanted)
 			if err != nil {
-				return fmt.Errorf("read revision %d: %w", wanted, err)
+				return err
 			}
 			if printer.Format() != output.FormatTable {
 				return printer.Document(configurationView{Configuration: *configuration, Revision: revision})
@@ -279,14 +293,50 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 				row("Path", sanitize.Line(source.Path))
 				row("Repository", sanitize.Line(source.Repository))
 			}
+			if review := revision.Review; review != nil {
+				row("Review", sanitize.Line(review.URL))
+				row("Approvers", sanitize.Line(strings.Join(review.Approvers, ", ")))
+			}
 			writeLine(out, sanitize.Text(string(document)))
 
 			return nil
 		},
 	}
-	command.Flags().Uint64Var(&number, "revision", 0, "Revision number to show (default the latest)")
+	command.Flags().StringVar(&wantedRevision, "revision", "", "Revision to show: a number or sha256:DIGEST (default the latest)")
 
 	return command
+}
+
+// parseRevision reads --revision: a number from 1, or "sha256:" and a full
+// document digest.
+func parseRevision(value string) (number uint64, digest string, err error) {
+	if hex, found := strings.CutPrefix(value, "sha256:"); found {
+		if len(hex) != 64 || strings.Trim(hex, "0123456789abcdef") != "" {
+			return 0, "", clierr.Usagef("--revision sha256: needs all 64 lowercase hexadecimal characters of the digest")
+		}
+
+		return 0, value, nil
+	}
+	number, err = strconv.ParseUint(value, 10, 63)
+	if err != nil || number == 0 {
+		return 0, "", clierr.Usagef("--revision must be 1 or more, or sha256:DIGEST")
+	}
+
+	return number, "", nil
+}
+
+// revisionByDigest reads the newest revision whose document has the digest.
+func revisionByDigest(ctx context.Context, client api.ConfigurationClient, configurationID, digest string) (*api.ConfigurationRevision, error) {
+	revision, err := client.GetConfigurationRevisionByDigest(ctx, configurationID, digest)
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) && apiErr.ExitCode() == clierr.ExitNotFound {
+		return nil, clierr.Newf(clierr.ExitNotFound, "machinarchy configs revisions NAME", "no revision of this configuration has that digest")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read revision by digest: %w", err)
+	}
+
+	return revision, nil
 }
 
 func newConfigsRevisionsCommand(f *cli.Factory) *cobra.Command {
@@ -331,10 +381,14 @@ func newConfigsRevisionsCommand(f *cli.Factory) *cobra.Command {
 				if r.Source != nil {
 					commit = sanitize.Line(fmt.Sprintf("%.12s", r.Source.Commit))
 				}
-				rows[i] = []string{fmt.Sprint(r.Number), sanitize.Line(r.SHA256), scheduleTime(r.CreatedAt), fmt.Sprintf("user %d", r.CreatedBy), commit}
+				reviewed := "-"
+				if r.Review != nil {
+					reviewed = sanitize.Line(strings.Join(r.Review.Approvers, ", "))
+				}
+				rows[i] = []string{fmt.Sprint(r.Number), sanitize.Line(r.SHA256), scheduleTime(r.CreatedAt), fmt.Sprintf("user %d", r.CreatedBy), commit, reviewed}
 			}
 
-			return printer.Table([]string{"REVISION", "SHA-256", "PUBLISHED", "BY", "COMMIT"}, rows)
+			return printer.Table([]string{"REVISION", "SHA-256", "PUBLISHED", "BY", "COMMIT", "REVIEWED BY"}, rows)
 		},
 	}
 }
@@ -365,6 +419,10 @@ func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
 			if !target.GroupRef(args[0]) {
 				return clierr.Usagef("%q cannot be a configuration name: use a-z, 0-9, '_', '.' and '-'", sanitize.Line(args[0]))
 			}
+			review, err := input.review(command)
+			if err != nil {
+				return err
+			}
 			document, source, err := input.read(command)
 			if err != nil {
 				return err
@@ -376,9 +434,19 @@ func newConfigsCreateCommand(f *cli.Factory) *cobra.Command {
 			if _, err := client.ListConfigurations(command.Context(), ""); err != nil {
 				return configurationError("reach configurations", err)
 			}
-			configuration, err := client.CreateConfiguration(command.Context(), args[0], document, source)
+			configuration, err := client.CreateConfiguration(command.Context(), args[0], document, source, review)
 			if err != nil {
 				return configurationError("create configuration", err)
+			}
+			if review != nil {
+				first, err := client.GetConfigurationRevision(command.Context(), configuration.ID, 1)
+				if err != nil {
+					return fmt.Errorf("configuration %s was created, but whether its review was recorded could not be read: %w",
+						sanitize.Line(configuration.Name), err)
+				}
+				if first.Review == nil {
+					return reviewDropped(first.Number)
+				}
 			}
 
 			return printStored(command, f, configuration, fmt.Sprintf("Created configuration %s, revision %d. No host is affected until it is assigned.",
@@ -400,11 +468,17 @@ func newConfigsPublishCommand(f *cli.Factory) *cobra.Command {
 			"--expected-revision refuses the publish when someone else published since you looked.\n" +
 			"--git reads the file from a commit (HEAD, or --git-rev) instead of the working tree and records the commit,\n" +
 			"path and repository on the revision. It publishes nothing when the latest revision already holds the document,\n" +
-			"so a pipeline can run it on every merge. The server does not verify what is recorded.",
+			"so a pipeline can run it on every merge. --review-url and --reviewed-by also record who reviewed the change;\n" +
+			"with them it publishes when the latest revision has no review. The server does not verify what is recorded.",
 		Example: "  machinarchy configs publish motd --file motd.yaml\n  machinarchy configs publish motd --file motd.yaml --expected-revision 3\n" +
-			"  machinarchy configs publish motd --file motd.yaml --git",
+			"  machinarchy configs publish motd --file motd.yaml --git\n" +
+			"  machinarchy configs publish motd --file motd.yaml --git --review-url https://git.example.com/ops/config/pull/42 --reviewed-by alice",
 		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
+			review, err := input.review(command)
+			if err != nil {
+				return err
+			}
 			document, source, err := input.read(command)
 			if err != nil {
 				return err
@@ -421,9 +495,12 @@ func newConfigsPublishCommand(f *cli.Factory) *cobra.Command {
 			if command.Flags().Changed("expected-revision") {
 				latest = expected
 			}
-			revision, err := client.PublishConfigurationRevision(command.Context(), configuration.ID, latest, document, source)
+			revision, err := client.PublishConfigurationRevision(command.Context(), configuration.ID, latest, document, source, review)
 			if err != nil {
 				return configurationError("publish revision", err)
+			}
+			if review != nil && revision.Review == nil {
+				return reviewDropped(revision.Number)
 			}
 
 			message := fmt.Sprintf("Published revision %d of %s. Assignments stay on their revision.",
@@ -440,6 +517,13 @@ func newConfigsPublishCommand(f *cli.Factory) *cobra.Command {
 	command.Flags().Uint64Var(&expected, "expected-revision", 0, "Latest revision you saw (default the latest now)")
 
 	return command
+}
+
+// reviewDropped says that a server from before reviews stored a revision
+// without the one that was sent (ADR-094 §1).
+func reviewDropped(number uint64) error {
+	return clierr.Newf(clierr.ExitFailure, "upgrade the server",
+		"the review was not recorded: revision %d may have been published without it", number)
 }
 
 func newConfigsDeleteCommand(f *cli.Factory) *cobra.Command {

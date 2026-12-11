@@ -1,5 +1,41 @@
 # ChangeLogAI
 
+## 2026-12-11 — Record who reviewed a configuration revision (Phase 84.3)
+
+- **Added:** `configs create` and `configs publish` take `--git --review-url URL --reviewed-by NAME…`; the API takes `review` (ADR-094 §1, §2). It is stored on the revision, kept after the configuration is deleted, added to the audit event, and shown by `configs show`, `configs revisions` and `trace`. With `ifChanged`, a review is recorded even if the document did not change, unless the latest revision already has one.
+- **Policy:** new Config Policy check `reviewed_revision` with optional `minApprovers` (§3).
+- **Schema:** additive migration 000044, both dialects.
+- **Limitations:** the review is the publisher's statement; the server checks its form only. A server from before this change cannot read a policy revision with the new check.
+- **Docs:** `docs/user/commands.md`, ADR-094 status, API spec regenerated.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke vuln` pass. All tests pass against PostgreSQL 15 (`scripts/db/test-postgres.sh ./... -p 1`). `make gosec` and `make shellcheck` fail with findings in files this change does not touch. `make test-ha` and a pipeline against a real Git host not run.
+
+## 2026-12-11 — Promote and roll back a config assignment (Phase 84.7)
+
+- **Added:** `assignments promote NAME --from OTHER` and `assignments rollback NAME --to N|sha256:…`, with `POST …/config-assignments/{id}/promote` and `/rollback` (ADR-094 §5). Each moves the assignment under the rules of an update, then plans it; nothing is applied. Refused while a plan, apply or rollout of the assignment is unfinished. If no plan can be created the move stands and the answer says why. No migration.
+- **Audit:** new events `config_assignment.promoted` and `config_assignment.rolled_back`, written with the move: both revision numbers, the new digest and, for a promotion, the source assignment and its resource version.
+- **Docs:** `docs/user/commands.md`, `docs/operator/execution.md`, ADR-094 status, API spec regenerated.
+- **Not implemented:** review evidence and `reviewed_revision`.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke vuln` pass. All tests pass against PostgreSQL 15 (`scripts/db/test-postgres.sh ./... -p 1`). `make gosec` and `make shellcheck` fail with findings this change did not introduce. `make test-ha` not run.
+
+## 2026-12-11 — Name configuration revisions by digest (Phase 84.2)
+
+- **Added:** `configs show`, `assignments create` and `assignments update` take `--revision sha256:DIGEST`; the API takes it as a config assignment's `revision` and in `GET …/configurations/{id}/revisions/sha256:…` (ADR-094 §4). It names the newest revision of that configuration with the document; the assignment pins its number. A stored document that does not match its digest is refused (409). No migration.
+- **Docs:** `docs/user/commands.md`, ADR-094 status, API spec regenerated.
+- **Not implemented:** review evidence, `reviewed_revision`, promote and rollback.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke vuln` pass. All tests pass against PostgreSQL 15 (`scripts/db/test-postgres.sh ./... -p 1`); with the default PostgreSQL 16 image, `TestRestoreExercise` fails because the local `pg_dump` is 15. `make gosec` and `make shellcheck` fail with findings in files this change does not touch. `make test-ha` not run.
+
+## 2026-12-11 — Accept ADR-094, review and promotion (Phase 84.6)
+
+- **Changed:** ADR-094 and its index entry are Accepted by the owner.
+- **Not implemented:** documentation only.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`. Code tests not run.
+
+## 2026-12-11 — Propose review and promotion (Phase 84.5)
+
+- **Added:** `docs/adr/ADR-094-review-and-promotion.md` (status Proposed) and its index entry: review evidence sent by CI on publish, a Config Policy check that can require it, revisions named by digest, and promote and rollback that each create a plan and an audit event.
+- **Not implemented:** documentation only; the ADR waits for the owner's acceptance.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`. Code tests not run.
+
 ## 2026-12-11 — Add the compliance report (Phase 83.3)
 
 - **Added:** `GET /api/v1/managed/compliance-report` and `machinarchy compliance report PACK [--environment E | --host H]` (ADR-093 §3–§5): `pass`, `fail` or `unknown` with a reason per Host and check, the drift check behind each item, and counts per environment. Needs `inventory:read` and `operations:read`. It is computed when read; no migration.

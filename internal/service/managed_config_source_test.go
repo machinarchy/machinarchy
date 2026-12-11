@@ -20,32 +20,32 @@ func TestConfigurationRevisionSource(t *testing.T) {
 
 		leaky := source("1")
 		leaky.Repository = "https://ci:token@git.example/ops.git"
-		if _, err := s.CreateConfiguration(ctx, f.operator, "motd", configDocument("one"), leaky); !errors.Is(err, domain.ErrInvalidInput) {
+		if _, err := s.CreateConfiguration(ctx, f.operator, "motd", configDocument("one"), leaky, nil); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Fatalf("create with a credential = %v", err)
 		}
-		created, err := s.CreateConfiguration(ctx, f.operator, "motd", configDocument("one"), source("1"))
+		created, err := s.CreateConfiguration(ctx, f.operator, "motd", configDocument("one"), source("1"), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 1, configDocument("two"), leaky, false); !errors.Is(err, domain.ErrInvalidInput) {
+		if _, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 1, configDocument("two"), leaky, nil, false); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Fatalf("publish with a credential = %v", err)
 		}
 
 		// The same document from a later commit publishes nothing.
-		same, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 1, configDocument("one"), source("2"), true)
+		same, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 1, configDocument("one"), source("2"), nil, true)
 		if err != nil || same.Number != 1 || *same.Source != *source("1") {
 			t.Fatalf("unchanged publish = %+v, %v", same, err)
 		}
-		changed, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 1, configDocument("two"), source("3"), true)
+		changed, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 1, configDocument("two"), source("3"), nil, true)
 		if err != nil || changed.Number != 2 {
 			t.Fatalf("changed publish = %+v, %v", changed, err)
 		}
 		// Without ifChanged a repeated document is a revision, as before.
-		plain, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 2, configDocument("two"), nil, false)
+		plain, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 2, configDocument("two"), nil, nil, false)
 		if err != nil || plain.Number != 3 || plain.SHA256 != changed.SHA256 {
 			t.Fatalf("plain publish = %+v, %v", plain, err)
 		}
-		if _, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 2, configDocument("two"), source("4"), true); !errors.Is(err, resource.ErrConflict) {
+		if _, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, 2, configDocument("two"), source("4"), nil, true); !errors.Is(err, resource.ErrConflict) {
 			t.Fatalf("stale unchanged publish = %v", err)
 		}
 

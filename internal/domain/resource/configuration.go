@@ -55,6 +55,9 @@ type ConfigurationRevision struct {
 	// Source is the commit the publisher says the document came from, absent
 	// for a revision published without one (ADR-090).
 	Source *ConfigSource `json:"source,omitempty"`
+	// Review is who the publisher says reviewed the document, absent for a
+	// revision published without a review (ADR-094).
+	Review *ConfigReview `json:"review,omitempty"`
 }
 
 // ConfigAssignmentSpec binds one Configuration revision to a target rule.
@@ -77,6 +80,18 @@ type ConfigAssignmentSpec struct {
 	LocalConvergence     bool `json:"localConvergence,omitempty"`
 	LocalIntervalSeconds int  `json:"localIntervalSeconds,omitempty"`
 	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty"`
+}
+
+// ConfigAssignmentMove says that a change of an assignment's revision is a
+// promotion or a rollback (ADR-094 §5), for its audit event.
+type ConfigAssignmentMove struct {
+	FromRevision uint64
+	// SHA256 is the document digest of the new revision.
+	SHA256 string
+	// SourceID and SourceVersion are the assignment promoted from, at the
+	// resource version read. Both are empty for a rollback.
+	SourceID      ID
+	SourceVersion uint64
 }
 
 // ConfigAssignment is a stored assignment.
@@ -154,6 +169,9 @@ type ConfigurationRepository interface {
 	// ListConfigurations returns Configurations ordered by ID, after the given ID.
 	ListConfigurations(ctx context.Context, workspaceID int, after ID, limit int) ([]Configuration, error)
 	GetConfigurationRevision(ctx context.Context, workspaceID int, configurationID ID, number uint64) (*ConfigurationRevision, error)
+	// FindConfigurationRevision returns the highest-numbered revision of the
+	// Configuration with the document digest, in hexadecimal.
+	FindConfigurationRevision(ctx context.Context, workspaceID int, configurationID ID, digest string) (*ConfigurationRevision, error)
 	// ListConfigurationRevisions returns revisions by number, after the given one.
 	ListConfigurationRevisions(ctx context.Context, workspaceID int, configurationID ID, after uint64, limit int) ([]ConfigurationRevision, error)
 	// DeleteConfiguration removes a Configuration and its revisions, if its
@@ -167,6 +185,12 @@ type ConfigurationRepository interface {
 	// UpdateConfigAssignment replaces the spec, accepted Hosts and last editor
 	// of the assignment at resource version expected.
 	UpdateConfigAssignment(ctx context.Context, assignment *ConfigAssignment, expected uint64) error
+	// MoveConfigAssignment is UpdateConfigAssignment for a promotion or a
+	// rollback, which is audited as one. It refuses with
+	// ErrConfigPlanInProgress, ErrConfigApplyInProgress or
+	// ErrConfigRolloutInProgress while a plan, an apply or a rollout of the
+	// assignment is unfinished.
+	MoveConfigAssignment(ctx context.Context, assignment *ConfigAssignment, expected uint64, move ConfigAssignmentMove) error
 	DeleteConfigAssignment(ctx context.Context, workspaceID int, id ID, expected uint64) error
 
 	// CreateConfigPlan stores a plan with its Operations and, unless nil, what

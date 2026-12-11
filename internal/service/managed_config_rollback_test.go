@@ -29,12 +29,12 @@ func rollbackDocument(content string, extra string) []byte {
 func revisions(t *testing.T, f *managedFixture, pinned uint64, documents ...[]byte) *resource.ConfigAssignment {
 	t.Helper()
 	ctx := context.Background()
-	configuration, err := f.service.CreateConfiguration(ctx, f.operator, "motd", documents[0], nil)
+	configuration, err := f.service.CreateConfiguration(ctx, f.operator, "motd", documents[0], nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i, document := range documents[1:] {
-		if _, err := f.service.PublishConfigurationRevision(ctx, f.operator, configuration.ID, uint64(i+1), document, nil, false); err != nil {
+		if _, err := f.service.PublishConfigurationRevision(ctx, f.operator, configuration.ID, uint64(i+1), document, nil, nil, false); err != nil {
 			t.Fatal(err)
 		}
 	}

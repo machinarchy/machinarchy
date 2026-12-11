@@ -37,7 +37,7 @@ func reportFacts(t *testing.T, f *managedFixture, id resource.ID, osName string)
 func assignDocument(t *testing.T, f *managedFixture, name, document string) *resource.ConfigAssignment {
 	t.Helper()
 	ctx := context.Background()
-	created, err := f.service.CreateConfiguration(ctx, f.operator, name, []byte(document), nil)
+	created, err := f.service.CreateConfiguration(ctx, f.operator, name, []byte(document), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -79,7 +79,6 @@ func runAssignmentPlan(command *cobra.Command, f *cli.Factory, args []string, pl
 		return err
 	}
 	ctx := command.Context()
-	quiet := f.Config().Quiet()
 
 	var plan *api.ConfigPlan
 	var assignment string
@@ -107,6 +106,16 @@ func runAssignmentPlan(command *cobra.Command, f *cli.Factory, args []string, pl
 			return fmt.Errorf("read plan: %w", err)
 		}
 	}
+
+	return followPlan(command, f, printer, client, configurations, plan, assignment, len(args) == 1, waitTimeout)
+}
+
+// followPlan waits for a plan and shows it. requested says that this command
+// asked for it.
+func followPlan(command *cobra.Command, f *cli.Factory, printer *output.Printer, client api.Client, configurations api.ConfigurationClient,
+	plan *api.ConfigPlan, assignment string, requested bool, waitTimeout time.Duration) error {
+	ctx := command.Context()
+	quiet := f.Config().Quiet()
 	if err := checkPlan(plan); err != nil {
 		return err
 	}
@@ -115,7 +124,7 @@ func runAssignmentPlan(command *cobra.Command, f *cli.Factory, args []string, pl
 	switch {
 	case quiet:
 		writeLine(command.OutOrStdout(), id) // a script keeps the ID, however waiting ends
-	case len(args) == 1:
+	case requested:
 		writeLine(f.Streams.ErrOut, "Plan "+id+" requested. No host is changed.")
 	}
 
@@ -133,6 +142,7 @@ func runAssignmentPlan(command *cobra.Command, f *cli.Factory, args []string, pl
 		watch := watched[*api.ConfigPlan]{noun: "plan", check: checkPlan, counts: planCounts,
 			read:    func(ctx context.Context) (*api.ConfigPlan, error) { return configurations.GetConfigPlan(ctx, id) },
 			pending: func(p *api.ConfigPlan) bool { return p.State == planPending }}
+		var err error
 		if plan, err = watchConfig(command, f, watch, plan, waitTimeout, quiet); err != nil {
 			return reportConfigWatchEnd(f, "plan", again, waitTimeout, err)
 		}

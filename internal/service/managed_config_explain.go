@@ -102,6 +102,8 @@ type ExplainRevision struct {
 	CreatedBy       int         `json:"createdBy"`
 	// Source is the publisher's claim of the commit, if one was made.
 	Source *resource.ConfigSource `json:"source,omitempty"`
+	// Review is the publisher's claim of who reviewed it, if one was made.
+	Review *resource.ConfigReview `json:"review,omitempty"`
 }
 
 // ExplainPlan is the newest plan that includes the Host.
@@ -285,7 +287,7 @@ func (s *ManagedResourceService) explainSource(ctx context.Context, assignment *
 	}
 	source := &explainSource{assignment: assignment, items: parsed.Document.Items,
 		revision: ExplainRevision{ConfigurationID: revision.ConfigurationID, Number: revision.Number, SHA256: revision.SHA256,
-			CreatedAt: revision.CreatedAt, CreatedBy: revision.CreatedBy, Source: revision.Source},
+			CreatedAt: revision.CreatedAt, CreatedBy: revision.CreatedBy, Source: revision.Source, Review: revision.Review},
 		matched: map[resource.ID]string{}, views: map[resource.ID]*ConfigPlanView{}}
 	if set, err := s.resolveTargets(ctx, workspace, assignment.Targets); err != nil {
 		if ctx.Err() != nil {

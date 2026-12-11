@@ -48,16 +48,8 @@ func (s *Store) CreateConfigPlan(ctx context.Context, plan *resource.ConfigPlan,
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
-		var running int
-		if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_plans p
-			JOIN config_plan_operations po ON po.plan_id=p.id JOIN operations o ON o.id=po.operation_id
-			WHERE p.workspace_id=? AND p.assignment_id=? AND o.state IN (?,?,?,?)`),
-			plan.WorkspaceID, string(plan.AssignmentID), string(resource.OperationPendingApproval), string(resource.OperationQueued),
-			string(resource.OperationRunning), string(resource.OperationCancelRequested)).Scan(&running); err != nil {
-			return fmt.Errorf("find running config plans: %w", err)
-		}
-		if running > 0 {
-			return resource.ErrConfigPlanInProgress
+		if err := s.refuseUnfinishedPlan(ctx, tx, plan.WorkspaceID, plan.AssignmentID); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_plans(id,workspace_id,assignment_id,body,created_at) VALUES(?,?,?,?,?)`),
 			string(plan.ID), plan.WorkspaceID, string(plan.AssignmentID), body, sqldialect.Time(plan.CreatedAt)); err != nil {
@@ -132,6 +124,23 @@ func (s *Store) CreateConfigApply(ctx context.Context, plan *resource.ConfigPlan
 			"plan_id": string(plan.ID), "revision": strconv.FormatUint(plan.Revision, 10),
 			"hosts": strconv.Itoa(hosts), "operations": strconv.Itoa(len(operations))})
 	})
+}
+
+// refuseUnfinishedPlan refuses while an observation of the assignment is
+// unfinished. The caller holds the assignment's row.
+func (s *Store) refuseUnfinishedPlan(ctx context.Context, tx *sql.Tx, workspaceID int, assignmentID resource.ID) error {
+	var running int
+	if err := tx.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM config_plans p
+		JOIN config_plan_operations po ON po.plan_id=p.id JOIN operations o ON o.id=po.operation_id
+		WHERE p.workspace_id=? AND p.assignment_id=? AND o.state IN (?,?,?,?)`),
+		workspaceID, string(assignmentID), string(resource.OperationPendingApproval), string(resource.OperationQueued),
+		string(resource.OperationRunning), string(resource.OperationCancelRequested)).Scan(&running); err != nil {
+		return fmt.Errorf("find running config plans: %w", err)
+	}
+	if running > 0 {
+		return resource.ErrConfigPlanInProgress
+	}
+	return nil
 }
 
 // refuseUnfinishedApply refuses while a rollout, an apply or a workflow run

@@ -32,7 +32,7 @@ func catalogFixture(t *testing.T, f *managedFixture, hosts int) ed25519.PublicKe
 func localAssignment(t *testing.T, f *managedFixture, mutate func(*resource.ConfigAssignmentSpec)) *resource.ConfigAssignment {
 	t.Helper()
 	ctx := context.Background()
-	created, err := f.service.CreateConfiguration(ctx, f.operator, "local", fileDocument("motd"), nil)
+	created, err := f.service.CreateConfiguration(ctx, f.operator, "local", fileDocument("motd"), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

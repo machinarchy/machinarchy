@@ -513,6 +513,9 @@ definitions:
       name:
         type: string
       revision:
+        description: |-
+          Revision is a revision number, or the string "sha256:<digest>", which
+          pins the highest-numbered revision with that document digest.
         type: integer
       targets:
         $ref: '#/definitions/domain.TargetRule'
@@ -551,6 +554,9 @@ definitions:
       mode:
         type: string
       revision:
+        description: |-
+          Revision is a revision number, or the string "sha256:<digest>", which
+          pins the highest-numbered revision with that document digest.
         type: integer
       targets:
         $ref: '#/definitions/domain.TargetRule'
@@ -577,6 +583,15 @@ definitions:
         allOf:
         - $ref: '#/definitions/resource.ConfigRolloutSettings'
         description: Rollout releases the apply in batches that pause on failures.
+    type: object
+  managedresource.configMoveResponse:
+    properties:
+      assignment:
+        $ref: '#/definitions/resource.ConfigAssignment'
+      plan:
+        $ref: '#/definitions/service.ConfigPlanView'
+      planError:
+        type: string
     type: object
   managedresource.configPauseRequest:
     properties:
@@ -614,6 +629,40 @@ definitions:
       document:
         type: string
     type: object
+  managedresource.configPromoteRequest:
+    properties:
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      expectTargetsHash:
+        description: |-
+          ExpectTargetsHash and ConfirmEnvironment are those of an assignment
+          update.
+        type: string
+      expectedResourceVersion:
+        type: integer
+      from:
+        description: From is the assignment, by ID or name, whose revision is promoted.
+        type: string
+    type: object
+  managedresource.configRollbackRequest:
+    properties:
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      expectTargetsHash:
+        description: |-
+          ExpectTargetsHash and ConfirmEnvironment are those of an assignment
+          update.
+        type: string
+      expectedResourceVersion:
+        type: integer
+      to:
+        description: To is an earlier revision number, or the string "sha256:<digest>".
+        type: integer
+    type: object
   managedresource.configRolloutDecisionRequest:
     properties:
       stage:
@@ -636,6 +685,11 @@ definitions:
         type: string
       name:
         type: string
+      review:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigReview'
+        description: Review is who the caller says reviewed the document; it needs
+          source.
       source:
         allOf:
         - $ref: '#/definitions/resource.ConfigSource'
@@ -653,8 +707,14 @@ definitions:
       ifChanged:
         description: |-
           IfChanged publishes nothing when the latest revision already holds the
-          document, and answers 200 with that revision.
+          document, and answers 200 with that revision. A request with a review
+          publishes when that revision has none.
         type: boolean
+      review:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigReview'
+        description: Review is who the caller says reviewed the document; it needs
+          source.
       source:
         allOf:
         - $ref: '#/definitions/resource.ConfigSource'
@@ -1479,6 +1539,19 @@ definitions:
       workspaceId:
         type: integer
     type: object
+  resource.ConfigReview:
+    properties:
+      approvers:
+        description: Approvers are who approved it, as the Git host names them.
+        items:
+          type: string
+        type: array
+      url:
+        description: |-
+          URL is where the review is, such as a pull request: https, without user
+          information, query or fragment.
+        type: string
+    type: object
   resource.ConfigRolloutBatch:
     properties:
       failed:
@@ -1621,6 +1694,12 @@ definitions:
         type: object
       number:
         type: integer
+      review:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigReview'
+        description: |-
+          Review is who the publisher says reviewed the document, absent for a
+          revision published without a review (ADR-094).
       sha256:
         type: string
       source:
@@ -3650,6 +3729,11 @@ definitions:
         type: integer
       number:
         type: integer
+      review:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigReview'
+        description: Review is the publisher's claim of who reviewed it, if one was
+          made.
       sha256:
         type: string
       source:
@@ -5557,6 +5641,114 @@ paths:
       summary: Plan a config assignment
       tags:
       - Managed
+  /api/v1/managed/config-assignments/{id}/promote:
+    post:
+      consumes:
+      - application/json
+      description: Moves the assignment to the revision the assignment "from" pins
+        now, then plans it; nothing is applied. Permissions, confirmations and approval
+        rules are those of updating the assignment. Refused with 400 when the two
+        use different configurations or already pin the same revision, and with 409
+        while a plan, apply or rollout of the assignment is unfinished. If the plan
+        cannot be created, the move stands and planError says why.
+      parameters:
+      - description: Assignment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configPromoteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/managedresource.configMoveResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Promote a config assignment
+      tags:
+      - Managed
+  /api/v1/managed/config-assignments/{id}/rollback:
+    post:
+      consumes:
+      - application/json
+      description: Moves the assignment to an earlier revision, then plans it; nothing
+        is applied. Permissions, confirmations and approval rules are those of updating
+        the assignment. Refused with 400 when the revision is not earlier than the
+        pinned one, and with 409 while a plan, apply or rollout of the assignment
+        is unfinished. If the plan cannot be created, the move stands and planError
+        says why.
+      parameters:
+      - description: Assignment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configRollbackRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/managedresource.configMoveResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Roll back a config assignment
+      tags:
+      - Managed
   /api/v1/managed/config-plans/{id}:
     get:
       description: Per Host and item statuses and error classes. Changes, messages,
@@ -6382,7 +6574,8 @@ paths:
       description: Stores the document, YAML or JSON text, as revision 1 (ADR-076,
         ADR-077). Nothing happens on any host. A document with secret references needs
         an owner session. An optional source (repository, commit, path) is stored
-        as the caller states it (ADR-090).
+        as the caller states it (ADR-090), as is an optional review (url, approvers),
+        which needs a source (ADR-094).
       parameters:
       - description: Request
         in: body
@@ -6542,8 +6735,10 @@ paths:
       description: Revisions are immutable and no assignment moves to a new one by
         itself. A stale expectedRevision is refused with 409; a document with secret
         references needs an owner session. An optional source (repository, commit,
-        path) is stored as the caller states it (ADR-090). With ifChanged, a document
-        the latest revision already holds answers 200 with that revision.
+        path) is stored as the caller states it (ADR-090). An optional review (url,
+        approvers) needs a source (ADR-094). With ifChanged, a document the latest
+        revision already holds answers 200 with that revision, unless the request
+        has a review and that revision has none.
       parameters:
       - description: Configuration ID
         in: path
@@ -6600,11 +6795,11 @@ paths:
         name: id
         required: true
         type: string
-      - description: Revision number
+      - description: 'Revision number, or sha256: and the full document digest'
         in: path
         name: number
         required: true
-        type: integer
+        type: string
       produces:
       - application/json
       responses:
@@ -6626,6 +6821,10 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: The stored document does not match its digest
           schema:
             $ref: '#/definitions/httperr.Body'
       security:

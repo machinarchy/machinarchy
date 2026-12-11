@@ -2367,6 +2367,158 @@
                 }
             }
         },
+        "/api/v1/managed/config-assignments/{id}/promote": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Moves the assignment to the revision the assignment \"from\" pins now, then plans it; nothing is applied. Permissions, confirmations and approval rules are those of updating the assignment. Refused with 400 when the two use different configurations or already pin the same revision, and with 409 while a plan, apply or rollout of the assignment is unfinished. If the plan cannot be created, the move stands and planError says why.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Promote a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configPromoteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configMoveResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-assignments/{id}/rollback": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Moves the assignment to an earlier revision, then plans it; nothing is applied. Permissions, confirmations and approval rules are those of updating the assignment. Refused with 400 when the revision is not earlier than the pinned one, and with 409 while a plan, apply or rollout of the assignment is unfinished. If the plan cannot be created, the move stands and planError says why.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Roll back a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configRollbackRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configMoveResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-plans/{id}": {
             "get": {
                 "security": [
@@ -3584,7 +3736,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090).",
+                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090), as is an optional review (url, approvers), which needs a source (ADR-094).",
                 "consumes": [
                     "application/json"
                 ],
@@ -3829,7 +3981,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). With ifChanged, a document the latest revision already holds answers 200 with that revision.",
+                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). An optional review (url, approvers) needs a source (ADR-094). With ifChanged, a document the latest revision already holds answers 200 with that revision, unless the request has a review and that revision has none.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3927,8 +4079,8 @@
                         "required": true
                     },
                     {
-                        "type": "integer",
-                        "description": "Revision number",
+                        "type": "string",
+                        "description": "Revision number, or sha256: and the full document digest",
                         "name": "number",
                         "in": "path",
                         "required": true
@@ -3961,6 +4113,12 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "The stored document does not match its digest",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -9969,6 +10127,7 @@
                     "type": "string"
                 },
                 "revision": {
+                    "description": "Revision is a revision number, or the string \"sha256:\u003cdigest\u003e\", which\npins the highest-numbered revision with that document digest.",
                     "type": "integer"
                 },
                 "targets": {
@@ -10016,6 +10175,7 @@
                     "type": "string"
                 },
                 "revision": {
+                    "description": "Revision is a revision number, or the string \"sha256:\u003cdigest\u003e\", which\npins the highest-numbered revision with that document digest.",
                     "type": "integer"
                 },
                 "targets": {
@@ -10054,6 +10214,20 @@
                             "$ref": "#/definitions/resource.ConfigRolloutSettings"
                         }
                     ]
+                }
+            }
+        },
+        "managedresource.configMoveResponse": {
+            "type": "object",
+            "properties": {
+                "assignment": {
+                    "$ref": "#/definitions/resource.ConfigAssignment"
+                },
+                "plan": {
+                    "$ref": "#/definitions/service.ConfigPlanView"
+                },
+                "planError": {
+                    "type": "string"
                 }
             }
         },
@@ -10110,6 +10284,50 @@
                 }
             }
         },
+        "managedresource.configPromoteRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectTargetsHash": {
+                    "description": "ExpectTargetsHash and ConfirmEnvironment are those of an assignment\nupdate.",
+                    "type": "string"
+                },
+                "expectedResourceVersion": {
+                    "type": "integer"
+                },
+                "from": {
+                    "description": "From is the assignment, by ID or name, whose revision is promoted.",
+                    "type": "string"
+                }
+            }
+        },
+        "managedresource.configRollbackRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectTargetsHash": {
+                    "description": "ExpectTargetsHash and ConfirmEnvironment are those of an assignment\nupdate.",
+                    "type": "string"
+                },
+                "expectedResourceVersion": {
+                    "type": "integer"
+                },
+                "to": {
+                    "description": "To is an earlier revision number, or the string \"sha256:\u003cdigest\u003e\".",
+                    "type": "integer"
+                }
+            }
+        },
         "managedresource.configRolloutDecisionRequest": {
             "type": "object",
             "properties": {
@@ -10143,6 +10361,14 @@
                 "name": {
                     "type": "string"
                 },
+                "review": {
+                    "description": "Review is who the caller says reviewed the document; it needs source.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigReview"
+                        }
+                    ]
+                },
                 "source": {
                     "description": "Source is the commit the document was read from, as the caller says it;\nthe server checks its form only.",
                     "allOf": [
@@ -10164,8 +10390,16 @@
                     "type": "integer"
                 },
                 "ifChanged": {
-                    "description": "IfChanged publishes nothing when the latest revision already holds the\ndocument, and answers 200 with that revision.",
+                    "description": "IfChanged publishes nothing when the latest revision already holds the\ndocument, and answers 200 with that revision. A request with a review\npublishes when that revision has none.",
                     "type": "boolean"
+                },
+                "review": {
+                    "description": "Review is who the caller says reviewed the document; it needs source.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigReview"
+                        }
+                    ]
                 },
                 "source": {
                     "description": "Source is the commit the document was read from, as the caller says it.",
@@ -11336,6 +11570,22 @@
                 }
             }
         },
+        "resource.ConfigReview": {
+            "type": "object",
+            "properties": {
+                "approvers": {
+                    "description": "Approvers are who approved it, as the Git host names them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "url": {
+                    "description": "URL is where the review is, such as a pull request: https, without user\ninformation, query or fragment.",
+                    "type": "string"
+                }
+            }
+        },
         "resource.ConfigRolloutBatch": {
             "type": "object",
             "properties": {
@@ -11529,6 +11779,14 @@
                 },
                 "number": {
                     "type": "integer"
+                },
+                "review": {
+                    "description": "Review is who the publisher says reviewed the document, absent for a\nrevision published without a review (ADR-094).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigReview"
+                        }
+                    ]
                 },
                 "sha256": {
                     "type": "string"
@@ -14364,6 +14622,14 @@
                 },
                 "number": {
                     "type": "integer"
+                },
+                "review": {
+                    "description": "Review is the publisher's claim of who reviewed it, if one was made.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigReview"
+                        }
+                    ]
                 },
                 "sha256": {
                     "type": "string"

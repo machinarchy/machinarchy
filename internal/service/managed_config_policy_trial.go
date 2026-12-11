@@ -135,7 +135,7 @@ func (s *ManagedResourceService) testConfigPolicyOn(ctx context.Context, revisio
 		return tested, nil
 	}
 	found := resource.NewConfigPolicyResult()
-	found.Evaluate(&resource.ConfigPolicy{}, revision, configuration.Document.Items, assignment.ConfigAssignmentSpec)
+	found.Evaluate(&resource.ConfigPolicy{}, revision, configuration.Document.Items, configuration.Review, assignment.ConfigAssignmentSpec)
 	if found.TotalViolations == 0 {
 		return tested, nil
 	}

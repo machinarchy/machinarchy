@@ -46,7 +46,7 @@ func (s *ManagedResourceService) evaluateConfigPolicies(ctx context.Context, ass
 		if !revision.Covers(hosts) {
 			continue
 		}
-		result.Evaluate(&policies[i], revision, parsed.Document.Items, assignment.ConfigAssignmentSpec)
+		result.Evaluate(&policies[i], revision, parsed.Document.Items, parsed.Review, assignment.ConfigAssignmentSpec)
 	}
 	return result, nil
 }

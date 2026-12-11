@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -67,6 +68,10 @@ func TestConfigsFromGit(t *testing.T) {
 		Document  string            `json:"document"`
 		Source    map[string]string `json:"source"`
 		IfChanged bool              `json:"ifChanged"`
+		Review    *struct {
+			URL       string   `json:"url"`
+			Approvers []string `json:"approvers"`
+		} `json:"review"`
 	}
 	publish := func(t *testing.T, args ...string) (authResult, []sent) {
 		t.Helper()
@@ -114,18 +119,36 @@ func TestConfigsFromGit(t *testing.T) {
 		}
 	})
 
+	// This server answers without the review, as one from before reviews does.
+	for name, command := range map[string]string{"publish": "publish", "create": "create"} {
+		t.Run("a review the server drops on "+name, func(t *testing.T) {
+			got, bodies := publish(t, command, "motd", "--file", file, "--git",
+				"--review-url", "https://git.example/ops/pull/42", "--reviewed-by", "alice", "--reviewed-by", "Bob, B.")
+			if got.code == 0 || !strings.Contains(got.stderr, "the review was not recorded") {
+				t.Fatalf("result = %+v", got.result)
+			}
+			if len(bodies) != 1 || bodies[0].Review == nil || bodies[0].Review.URL != "https://git.example/ops/pull/42" ||
+				!slices.Equal(bodies[0].Review.Approvers, []string{"alice", "Bob, B."}) {
+				t.Fatalf("sent %+v", bodies)
+			}
+		})
+	}
+
 	for name, c := range map[string]struct {
 		args []string
 		want string
 	}{
-		"standard input":       {[]string{"--file", "-", "--git"}, "--file FILE"},
-		"uncommitted file":     {[]string{"--file", filepath.Join(dir, "web", "new.yaml"), "--git"}, "holds no file web/new.yaml"},
-		"symbolic link":        {[]string{"--file", filepath.Join(dir, "web", "link.yaml"), "--git"}, "holds no file"},
-		"directory":            {[]string{"--file", filepath.Join(dir, "web"), "--git"}, "holds no file"},
-		"unknown commit":       {[]string{"--file", file, "--git", "--git-rev", "nothing"}, "is not a commit"},
-		"an option as a rev":   {[]string{"--file", file, "--git", "--git-rev", "--all"}, "is not a commit"},
-		"outside a checkout":   {[]string{"--file", documentFile(t, "x"), "--git"}, "not in a Git checkout"},
-		"revision without git": {[]string{"--file", file, "--git-rev", "HEAD"}, "need --git"},
+		"review without git":      {[]string{"--file", file, "--review-url", "https://git.example/1", "--reviewed-by", "alice"}, "need --git"},
+		"review without approver": {[]string{"--file", file, "--git", "--review-url", "https://git.example/1"}, "together"},
+		"approver without review": {[]string{"--file", file, "--git", "--reviewed-by", "alice"}, "together"},
+		"standard input":          {[]string{"--file", "-", "--git"}, "--file FILE"},
+		"uncommitted file":        {[]string{"--file", filepath.Join(dir, "web", "new.yaml"), "--git"}, "holds no file web/new.yaml"},
+		"symbolic link":           {[]string{"--file", filepath.Join(dir, "web", "link.yaml"), "--git"}, "holds no file"},
+		"directory":               {[]string{"--file", filepath.Join(dir, "web"), "--git"}, "holds no file"},
+		"unknown commit":          {[]string{"--file", file, "--git", "--git-rev", "nothing"}, "is not a commit"},
+		"an option as a rev":      {[]string{"--file", file, "--git", "--git-rev", "--all"}, "is not a commit"},
+		"outside a checkout":      {[]string{"--file", documentFile(t, "x"), "--git"}, "not in a Git checkout"},
+		"revision without git":    {[]string{"--file", file, "--git-rev", "HEAD"}, "need --git"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, bodies := publish(t, append([]string{"publish", "motd"}, c.args...)...)

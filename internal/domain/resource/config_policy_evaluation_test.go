@@ -12,7 +12,7 @@ import (
 func evaluateRule(rule string, items []configv1.Item, assignment ConfigAssignmentSpec) *ConfigPolicyResult {
 	result := NewConfigPolicyResult()
 	result.Evaluate(&ConfigPolicy{ID: "p", Name: "limits"},
-		&ConfigPolicyRevision{Number: 3, Document: json.RawMessage(`{"rules":[` + rule + `]}`)}, items, assignment)
+		&ConfigPolicyRevision{Number: 3, Document: json.RawMessage(`{"rules":[` + rule + `]}`)}, items, nil, assignment)
 	return result
 }
 
@@ -71,5 +71,27 @@ func TestConfigPolicyEvaluateBoundsAndUnreadable(t *testing.T) {
 	unknown := evaluateRule(`{"id":"r","check":"from_a_newer_version"}`, items, ConfigAssignmentSpec{})
 	if len(unknown.Policies) != 1 || !unknown.Policies[0].NotEvaluated || unknown.TotalViolations != 0 {
 		t.Errorf("unreadable revision = %+v", unknown)
+	}
+}
+
+func TestConfigPolicyReviewedRevision(t *testing.T) {
+	one := &ConfigReview{Approvers: []string{"alice"}}
+	two := &ConfigReview{Approvers: []string{"alice", "bob"}}
+	for name, c := range map[string]struct {
+		parameter string
+		review    *ConfigReview
+		want      int
+	}{
+		"no review":        {"", nil, 1},
+		"one is enough":    {"", one, 0},
+		"too few":          {`,"minApprovers":2`, one, 1},
+		"as many as asked": {`,"minApprovers":2`, two, 0},
+	} {
+		result := NewConfigPolicyResult()
+		result.Evaluate(&ConfigPolicy{}, &ConfigPolicyRevision{
+			Document: json.RawMessage(`{"rules":[{"id":"r","check":"reviewed_revision"` + c.parameter + `}]}`)}, nil, c.review, ConfigAssignmentSpec{})
+		if result.TotalViolations != c.want || result.Policies[0].NotEvaluated {
+			t.Errorf("%s: %+v", name, result)
+		}
 	}
 }

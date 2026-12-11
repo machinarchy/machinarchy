@@ -17,12 +17,14 @@ func TestParseConfigPolicyDocument(t *testing.T) {
   - {id: targets, check: max_targets, limit: 20}
   - {id: batch, check: max_batch_size, limit: 1}
   - {id: enforce, check: no_enforce}
+  - {id: reviewed, check: reviewed_revision}
+  - {id: two, check: reviewed_revision, minApprovers: 16}
 `
 	parsed, err := ParseConfigPolicyDocument([]byte(yaml))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(parsed.Document.Rules) != 6 || len(parsed.SHA256) != 64 {
+	if len(parsed.Document.Rules) != 8 || len(parsed.SHA256) != 64 {
 		t.Fatalf("parsed = %+v", parsed)
 	}
 	// The canonical form reads back as the same revision.
@@ -68,6 +70,10 @@ func TestParseConfigPolicyDocumentRefuses(t *testing.T) {
 		"unclean path":         rule("id: a, check: forbidden_path, paths: [/etc/../root]"),
 		"trailing slash":       rule("id: a, check: forbidden_path, paths: [/etc/]"),
 		"too many paths":       rule("id: a, check: forbidden_path, paths: [" + strings.Join(paths, ",") + "]"),
+		"approvers zero":       rule("id: a, check: reviewed_revision, minApprovers: 0"),
+		"approvers above max":  rule("id: a, check: reviewed_revision, minApprovers: 17"),
+		"approvers elsewhere":  rule("id: a, check: no_enforce, minApprovers: 1"),
+		"review with a limit":  rule("id: a, check: reviewed_revision, limit: 1"),
 		"limit zero":           rule("id: a, check: max_targets, limit: 0"),
 		"limit above targets":  rule(fmt.Sprintf("id: a, check: max_batch_size, limit: %d", MaxOperationTargets+1)),
 		"fraction":             rule("id: a, check: max_targets, limit: 1.5"),

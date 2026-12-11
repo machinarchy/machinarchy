@@ -103,6 +103,8 @@ const (
 	AuditConfigAssignmentCreated          = "config_assignment.created"
 	AuditConfigAssignmentUpdated          = "config_assignment.updated"
 	AuditConfigAssignmentDeleted          = "config_assignment.deleted"
+	AuditConfigAssignmentPromoted         = "config_assignment.promoted"
+	AuditConfigAssignmentRolledBack       = "config_assignment.rolled_back"
 	AuditConfigAssignmentPlanned          = "config_assignment.planned"
 	AuditConfigAssignmentApplied          = "config_assignment.applied"
 	AuditConfigAssignmentRolloutCreated   = "config_assignment.rollout_created"

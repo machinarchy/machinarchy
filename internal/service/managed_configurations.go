@@ -114,13 +114,14 @@ func (s *ManagedResourceService) checkItemSecret(ctx context.Context, principal 
 }
 
 // CreateConfiguration stores a Configuration with its first revision. source,
-// if not nil, is where the publisher says the document came from (ADR-090).
+// if not nil, is where the publisher says the document came from (ADR-090), and
+// review who they say reviewed it, which needs a source (ADR-094).
 func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, principal domain.Principal, name string, document []byte,
-	source *resource.ConfigSource) (*resource.Configuration, error) {
+	source *resource.ConfigSource, review *resource.ConfigReview) (*resource.Configuration, error) {
 	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
 		return nil, err
 	}
-	if err := validateSource(source); err != nil {
+	if err := validateOrigin(source, review); err != nil {
 		return nil, err
 	}
 	parsed, err := s.parseForPublish(ctx, principal, document)
@@ -131,7 +132,7 @@ func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, princi
 	if err != nil {
 		return nil, err
 	}
-	first.Source = source
+	first.Source, first.Review = source, review
 	if err := s.configurations.CreateConfiguration(ctx, configuration, first); err != nil {
 		return nil, err
 	}
@@ -141,13 +142,14 @@ func (s *ManagedResourceService) CreateConfiguration(ctx context.Context, princi
 // PublishConfigurationRevision adds the revision after expected, the latest the
 // caller saw. No Host is affected until an assignment is moved to it. With
 // ifChanged, a document the latest revision already holds publishes nothing and
-// returns that revision, with its own source (ADR-090 §3).
+// returns that revision, with its own source (ADR-090 §3), unless it has no
+// review and this publish does: then the review is recorded (ADR-094 §1).
 func (s *ManagedResourceService) PublishConfigurationRevision(ctx context.Context, principal domain.Principal, id resource.ID,
-	expected uint64, document []byte, source *resource.ConfigSource, ifChanged bool) (*resource.ConfigurationRevision, error) {
+	expected uint64, document []byte, source *resource.ConfigSource, review *resource.ConfigReview, ifChanged bool) (*resource.ConfigurationRevision, error) {
 	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite); err != nil {
 		return nil, err
 	}
-	if err := validateSource(source); err != nil {
+	if err := validateOrigin(source, review); err != nil {
 		return nil, err
 	}
 	configuration, err := s.configurations.GetConfiguration(ctx, principal.WorkspaceID, string(id))
@@ -166,23 +168,32 @@ func (s *ManagedResourceService) PublishConfigurationRevision(ctx context.Contex
 		if err != nil {
 			return nil, err
 		}
-		if latest.SHA256 == parsed.SHA256 {
+		if latest.SHA256 == parsed.SHA256 && (review == nil || latest.Review != nil) {
 			return latest, nil
 		}
 	}
 	revision := resource.NewConfigurationRevision(principal.WorkspaceID, configuration.ID, expected+1, parsed, principal.UserID, time.Now().UTC())
-	revision.Source = source
+	revision.Source, revision.Review = source, review
 	if err := s.configurations.PublishConfigurationRevision(ctx, revision); err != nil {
 		return nil, err
 	}
 	return revision, nil
 }
 
-func validateSource(source *resource.ConfigSource) error {
+func validateOrigin(source *resource.ConfigSource, review *resource.ConfigReview) error {
 	if source == nil {
+		if review != nil {
+			return fmt.Errorf("%w: a review needs a source", domain.ErrInvalidInput)
+		}
 		return nil
 	}
-	return source.Validate()
+	if err := source.Validate(); err != nil {
+		return err
+	}
+	if review == nil {
+		return nil
+	}
+	return review.Validate()
 }
 
 // DeleteConfiguration removes a Configuration that no assignment uses.
@@ -224,6 +235,28 @@ func (s *ManagedResourceService) GetConfigurationRevision(ctx context.Context, p
 		return nil, err
 	}
 	return s.configurations.GetConfigurationRevision(ctx, principal.WorkspaceID, configuration.ID, number)
+}
+
+// GetConfigurationRevisionByDigest returns the highest-numbered revision of the
+// Configuration ref names whose document has the digest ("sha256:..."). The
+// stored document is hashed again and refused if it differs (ADR-094 §4).
+func (s *ManagedResourceService) GetConfigurationRevisionByDigest(ctx context.Context, principal domain.Principal, ref, digest string) (*resource.ConfigurationRevision, error) {
+	parsed, err := resource.ParseRevisionDigest(digest)
+	if err != nil {
+		return nil, err
+	}
+	configuration, err := s.GetConfiguration(ctx, principal, ref)
+	if err != nil {
+		return nil, err
+	}
+	revision, err := s.configurations.FindConfigurationRevision(ctx, principal.WorkspaceID, configuration.ID, parsed)
+	if err != nil {
+		return nil, err
+	}
+	if err := revision.VerifyDigest(); err != nil {
+		return nil, err
+	}
+	return revision, nil
 }
 
 // ListConfigurationRevisions lists revisions without their documents.

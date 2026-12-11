@@ -14,14 +14,17 @@ type ConfigurationClient interface {
 	ListConfigurations(ctx context.Context, cursor string) (Page[Configuration], error)
 	// GetConfiguration finds a Configuration by ID or name.
 	GetConfiguration(ctx context.Context, ref string) (*Configuration, error)
-	CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource) (*Configuration, error)
+	CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource,
+		review *ConfigReview) (*Configuration, error)
 	DeleteConfiguration(ctx context.Context, id string, latest uint64) error
 	ListConfigurationRevisions(ctx context.Context, ref, cursor string) (Page[ConfigurationRevision], error)
 	GetConfigurationRevision(ctx context.Context, ref string, number uint64) (*ConfigurationRevision, error)
+	// GetConfigurationRevisionByDigest takes "sha256:" and the full digest.
+	GetConfigurationRevisionByDigest(ctx context.Context, ref, digest string) (*ConfigurationRevision, error)
 	// PublishConfigurationRevision adds the revision after latest, the highest
 	// the caller saw. With a source, a document that revision latest already
 	// holds publishes nothing and returns it.
-	PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string, source *ConfigSource) (*ConfigurationRevision, error)
+	PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string, source *ConfigSource, review *ConfigReview) (*ConfigurationRevision, error)
 
 	ListConfigAssignments(ctx context.Context, cursor string) (Page[ConfigAssignment], error)
 	// GetConfigAssignment finds an assignment by ID or name.
@@ -31,6 +34,10 @@ type ConfigurationClient interface {
 	CreateConfigAssignment(ctx context.Context, name string, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
 	UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
 	DeleteConfigAssignment(ctx context.Context, id string, version uint64) error
+	// PromoteConfigAssignment moves the assignment to the revision from pins,
+	// RollbackConfigAssignment to an earlier one; both then plan it.
+	PromoteConfigAssignment(ctx context.Context, id string, version uint64, from, expectTargetsHash string) (*ConfigMove, error)
+	RollbackConfigAssignment(ctx context.Context, id string, version, to uint64, expectTargetsHash string) (*ConfigMove, error)
 	// ApproveConfigEnforcement is an owner's standing approval of an enforce
 	// assignment at the version they reviewed (ADR-078 §3).
 	ApproveConfigEnforcement(ctx context.Context, id string, version uint64) (*ConfigAssignment, error)
@@ -88,6 +95,15 @@ type ConfigurationRevision struct {
 	CreatedBy       int       `json:"createdBy" yaml:"createdBy"`
 	// Source is the commit the publisher says the document came from.
 	Source *ConfigSource `json:"source,omitempty" yaml:"source,omitempty"`
+	// Review is who the publisher says reviewed the document.
+	Review *ConfigReview `json:"review,omitempty" yaml:"review,omitempty"`
+}
+
+// ConfigReview is the review a publisher reports (ADR-094). The server does not
+// verify it.
+type ConfigReview struct {
+	URL       string   `json:"url" yaml:"url"`
+	Approvers []string `json:"approvers" yaml:"approvers"`
 }
 
 // ConfigSource is a Git commit a revision was published from (ADR-090). The
@@ -169,12 +185,14 @@ func (c *HTTPClient) GetConfiguration(ctx context.Context, ref string) (*Configu
 	return &configuration, nil
 }
 
-func (c *HTTPClient) CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource) (*Configuration, error) {
+func (c *HTTPClient) CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource,
+	review *ConfigReview) (*Configuration, error) {
 	body := struct {
 		Name     string        `json:"name"`
 		Document string        `json:"document"`
 		Source   *ConfigSource `json:"source,omitempty"`
-	}{name, document, source}
+		Review   *ConfigReview `json:"review,omitempty"`
+	}{name, document, source, review}
 	var configuration Configuration
 	if err := c.request(ctx, http.MethodPost, managedPath("configurations"), body, &configuration); err != nil {
 		return nil, err
@@ -201,14 +219,23 @@ func (c *HTTPClient) GetConfigurationRevision(ctx context.Context, ref string, n
 	return &revision, nil
 }
 
+func (c *HTTPClient) GetConfigurationRevisionByDigest(ctx context.Context, ref, digest string) (*ConfigurationRevision, error) {
+	var revision ConfigurationRevision
+	if err := c.get(ctx, managedPath("configurations", ref, "revisions", digest), &revision); err != nil {
+		return nil, err
+	}
+	return &revision, nil
+}
+
 func (c *HTTPClient) PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string,
-	source *ConfigSource) (*ConfigurationRevision, error) {
+	source *ConfigSource, review *ConfigReview) (*ConfigurationRevision, error) {
 	body := struct {
 		ExpectedRevision uint64        `json:"expectedRevision"`
 		Document         string        `json:"document"`
 		Source           *ConfigSource `json:"source,omitempty"`
+		Review           *ConfigReview `json:"review,omitempty"`
 		IfChanged        bool          `json:"ifChanged,omitempty"`
-	}{latest, document, source, source != nil}
+	}{latest, document, source, review, source != nil}
 	var revision ConfigurationRevision
 	if err := c.request(ctx, http.MethodPost, managedPath("configurations", id, "revisions"), body, &revision); err != nil {
 		return nil, err
@@ -257,6 +284,41 @@ func (c *HTTPClient) CreateConfigAssignment(ctx context.Context, name string, sp
 func (c *HTTPClient) UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error) {
 	return c.writeConfigAssignment(ctx, http.MethodPut, managedPath("config-assignments", id),
 		configAssignmentBody{ExpectedResourceVersion: version, ConfigAssignmentSpec: spec, ExpectTargetsHash: expectTargetsHash})
+}
+
+// ConfigMove is a promoted or rolled back assignment with its plan, or with
+// why no plan was created.
+type ConfigMove struct {
+	Assignment ConfigAssignment `json:"assignment"`
+	Plan       *ConfigPlan      `json:"plan,omitempty"`
+	PlanError  string           `json:"planError,omitempty"`
+}
+
+type configMoveBody struct {
+	ExpectedResourceVersion uint64   `json:"expectedResourceVersion"`
+	From                    string   `json:"from,omitempty"`
+	To                      uint64   `json:"to,omitempty"`
+	ExpectTargetsHash       string   `json:"expectTargetsHash,omitempty"`
+	ConfirmEnvironment      []string `json:"confirmEnvironment,omitempty"`
+}
+
+func (c *HTTPClient) PromoteConfigAssignment(ctx context.Context, id string, version uint64, from, expectTargetsHash string) (*ConfigMove, error) {
+	return c.moveConfigAssignment(ctx, id, "promote",
+		configMoveBody{ExpectedResourceVersion: version, From: from, ExpectTargetsHash: expectTargetsHash})
+}
+
+func (c *HTTPClient) RollbackConfigAssignment(ctx context.Context, id string, version, to uint64, expectTargetsHash string) (*ConfigMove, error) {
+	return c.moveConfigAssignment(ctx, id, "rollback",
+		configMoveBody{ExpectedResourceVersion: version, To: to, ExpectTargetsHash: expectTargetsHash})
+}
+
+func (c *HTTPClient) moveConfigAssignment(ctx context.Context, id, action string, body configMoveBody) (*ConfigMove, error) {
+	body.ConfirmEnvironment = c.confirmedEnvs()
+	var moved ConfigMove
+	if err := c.request(ctx, http.MethodPost, managedPath("config-assignments", id, action), body, &moved); err != nil {
+		return nil, err
+	}
+	return &moved, nil
 }
 
 // ConfigPauseSpec asks for a maintenance window (Kind "window", StartsAt and

@@ -18,7 +18,7 @@ func requestRollout(t *testing.T, f *managedFixture, n int, settings resource.Co
 	t.Helper()
 	f.service.UseScheduleIdentities(f.stores.Access)
 	approvalHosts(t, f, n)
-	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"), nil)
+	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
