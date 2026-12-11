@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — Fix flaky tampered-session denial test
+
+- **Fixed:** `TestCredentialDenialPaths` replaced the last two characters of the session JWT with `xx`. The final base64url character carries unused padding bits, so about 1 in 1000 sessions decoded to the same signature and stayed valid (seen once in CI on postgres, PR 157). The test now changes a character inside the signature (`tamperToken`), which always alters the decoded bytes. Test-only; no production change.
+- **Checks:** `go test -count=3 -run TestCredentialDenialPaths ./internal/bootstrap` passes (sqlite engine locally; postgres leg not run).
+
 ## 2026-12-11 — Split `cli/commands` into one package per command group (Phase 65.4)
 
 - **Changed:** `internal/cli/commands` (one package of 81 files) is now 20 command-group packages (`access`, `account`, `assignments`, `audit`, `compliance`, `configs`, `envs`, `explain`, `home`, `hosts`, `management`, `members`, `policies`, `runs`, `schedules`, `settings`, `tokens`, `trace`, `version`, `workflows`) plus `commands/shared` for the helpers more than one group uses (listing and pagination, run execution and watching, configuration/policy clients, output helpers). The split was generated from a type-checked dependency graph, so shared declarations were exported mechanically (e.g. `printMessage` is `shared.PrintMessage`). `commands` keeps `registry.go` (`DefaultGroups`, `Home`). No behaviour or output change; the CLI goldens, schema and vocabulary tests are unchanged and still run from `commands` as black-box tests of the whole tree.

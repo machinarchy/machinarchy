@@ -33,6 +33,18 @@ func login(c apiClient, user, password string) string {
 	return s.Token
 }
 
+// tamperToken always changes the decoded signature. Editing the last base64url
+// characters is not safe: the final character carries unused padding bits, so
+// some edits decode to the same bytes and the token stays valid.
+func tamperToken(token string) string {
+	i := len(token) - 10
+	repl := byte('A')
+	if token[i] == repl {
+		repl = 'B'
+	}
+	return token[:i] + string(repl) + token[i+1:]
+}
+
 // TestCredentialDenialPaths covers credentials that are present but invalid:
 // each must be refused with 401 on a protected route, never reach a handler.
 func TestCredentialDenialPaths(t *testing.T) {
@@ -53,7 +65,7 @@ func TestCredentialDenialPaths(t *testing.T) {
 		for name, token := range map[string]string{
 			"revoked API token":   created.Token,
 			"garbage token":       "not-a-token",
-			"tampered session":    owner[:len(owner)-2] + "xx",
+			"tampered session":    tamperToken(owner),
 			"truncated session":   owner[:len(owner)/2],
 			"wrong-length secret": "mch_" + "0123456789abcdef",
 		} {
