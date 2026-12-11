@@ -3736,7 +3736,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090).",
+                "description": "Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090), as is an optional review (url, approvers), which needs a source (ADR-094).",
                 "consumes": [
                     "application/json"
                 ],
@@ -3981,7 +3981,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). With ifChanged, a document the latest revision already holds answers 200 with that revision.",
+                "description": "Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). An optional review (url, approvers) needs a source (ADR-094). With ifChanged, a document the latest revision already holds answers 200 with that revision, unless the request has a review and that revision has none.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10361,6 +10361,14 @@
                 "name": {
                     "type": "string"
                 },
+                "review": {
+                    "description": "Review is who the caller says reviewed the document; it needs source.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigReview"
+                        }
+                    ]
+                },
                 "source": {
                     "description": "Source is the commit the document was read from, as the caller says it;\nthe server checks its form only.",
                     "allOf": [
@@ -10382,8 +10390,16 @@
                     "type": "integer"
                 },
                 "ifChanged": {
-                    "description": "IfChanged publishes nothing when the latest revision already holds the\ndocument, and answers 200 with that revision.",
+                    "description": "IfChanged publishes nothing when the latest revision already holds the\ndocument, and answers 200 with that revision. A request with a review\npublishes when that revision has none.",
                     "type": "boolean"
+                },
+                "review": {
+                    "description": "Review is who the caller says reviewed the document; it needs source.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigReview"
+                        }
+                    ]
                 },
                 "source": {
                     "description": "Source is the commit the document was read from, as the caller says it.",
@@ -11554,6 +11570,22 @@
                 }
             }
         },
+        "resource.ConfigReview": {
+            "type": "object",
+            "properties": {
+                "approvers": {
+                    "description": "Approvers are who approved it, as the Git host names them.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "url": {
+                    "description": "URL is where the review is, such as a pull request: https, without user\ninformation, query or fragment.",
+                    "type": "string"
+                }
+            }
+        },
         "resource.ConfigRolloutBatch": {
             "type": "object",
             "properties": {
@@ -11747,6 +11779,14 @@
                 },
                 "number": {
                     "type": "integer"
+                },
+                "review": {
+                    "description": "Review is who the publisher says reviewed the document, absent for a\nrevision published without a review (ADR-094).",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigReview"
+                        }
+                    ]
                 },
                 "sha256": {
                     "type": "string"
@@ -14582,6 +14622,14 @@
                 },
                 "number": {
                     "type": "integer"
+                },
+                "review": {
+                    "description": "Review is the publisher's claim of who reviewed it, if one was made.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.ConfigReview"
+                        }
+                    ]
                 },
                 "sha256": {
                     "type": "string"

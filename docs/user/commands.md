@@ -365,6 +365,12 @@ machinarchy hosts drift web-01                             # the same, per host
 machinarchy configs publish motd --file web/motd.yaml --git
 ```
 
+**Review.** With `--git`, `--review-url URL` and `--reviewed-by NAME` (repeat it for each approver) record who reviewed the change on the revision ([ADR-094](../adr/ADR-094-review-and-promotion.md)). Give both: an `https` URL without user name, query or fragment, and 1 to 16 different names. The pipeline passes them; neither the CLI nor the server reads them from the Git host, and the server **does not verify** them: whoever may publish can invent a review, and the audit trail says who published. `publish` with a review adds a revision even if the latest one holds the same document, unless that one already has a review. `configs show`, `configs revisions` and `trace` show it. The command fails if the server is too old to store it, saying that a revision may have been published without it. A [config policy](#config-policies) can require a review.
+
+```sh
+machinarchy configs publish motd --file web/motd.yaml --git --review-url https://git.example.com/ops/config/pull/42 --reviewed-by alice --reviewed-by bob
+```
+
 **Hosts.** `--on`, `--except` and `--group` work as in `run`. The rule is stored, with the active env as part of it, and `--max-targets` (1 to 200) is required: a larger match is refused, never cut short. `--max-batch-size N` (`detect` only; `0` removes it) [limits how many hosts change at once](../operator/execution.md#batch-limit): a larger apply must be a rollout with batches no bigger than N. `create` and `update` show the hosts and ask, like `run` (`--yes`, `--confirm-env`, `--dry-run`); if the hosts change meanwhile, nothing is saved. `--mode detect` (the default) only records drift; `--mode enforce` also lets the server apply drifted items on its own, at most 3 times per item and host, with growing waits ([details](../operator/observability.md#enforce-mode)). Where applying needs approval, or a host is in a protected environment, an `enforce` assignment only records drift until an owner other than its last editor runs `machinarchy assignments approve NAME` (owner login session; the approval ends with any change to the assignment; `show` says whether it acts). `--local-convergence` (enforce only; `--local-interval` 5m to 24h, default 15m; `--local-window` at least twice the interval and at most 24h, default 1h) has the controller sign a short-lived catalog for each host served by an agent, which the agent may re-apply on its own until it expires. The server sends the catalog to the agent and takes it back when the host may no longer hold it: a pause or suppression, an item whose enforcement was suspended, a lost approval, or a changed assignment or host match. A host that is offline keeps running its catalog until it expires, as does a host of a deleted assignment. An agent that has local convergence turned off, or is too old for it, keeps getting the server's own applies. The agent reports its local runs when it is connected again; `assignments drift` shows each host's catalog, its last local run, and whether the agent stopped re-applying it after repeated failure or change. Local runs do not count as the server's enforce attempts. Items that use secrets are never part of a catalog.
 
 **Secret content.** Create the secret with `machinarchy secret create NAME --value-stdin --purpose configuration-item` and refer to it from the document. Publishing such a document, and writing an assignment that pins or replaces one, sends the owner's login session, never an API token; `assignments` then accepts the exact hosts shown. When a host's connector, endpoint, trust or agent changes, `assignments show` lists it under `Re-accept`.
@@ -614,6 +620,9 @@ rules:
 | `max_targets` | `limit`, 1 to 200 | an assignment with a higher `maxTargets` |
 | `max_batch_size` | `limit`, 1 to 200 | an assignment with no `maxBatchSize`, or a higher one |
 | `no_enforce` | none | an assignment in enforce mode |
+| `reviewed_revision` | `minApprovers`, 1 to 16, optional (default 1) | a configuration revision with no recorded review, or with fewer approvers |
+
+Enforcing `reviewed_revision` blocks every apply of a revision without a review, including a [rollback](#promoting-and-rolling-back) to one published earlier. Publish the document again with a review, or publish a `report` revision of the policy.
 
 A revision has 1 to 20 rules, a list parameter 1 to 32 values, and a workspace at most 20 config policies.
 

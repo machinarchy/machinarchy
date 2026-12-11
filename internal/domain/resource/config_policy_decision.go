@@ -94,7 +94,7 @@ func NewConfigPolicyDecision(path string, plan *ConfigPlan, actor ActorRef, host
 // Enforce applies the latest revision of a Config Policy. A revision that only
 // reports, or whose scope holds none of the Hosts, adds nothing. An enforcing
 // revision that cannot be read blocks every Host (ADR-092 §4).
-func (d *ConfigPolicyDecision) Enforce(policy *ConfigPolicy, revision *ConfigPolicyRevision, items []configv1.Item, assignment ConfigAssignmentSpec) {
+func (d *ConfigPolicyDecision) Enforce(policy *ConfigPolicy, revision *ConfigPolicyRevision, items []configv1.Item, review *ConfigReview, assignment ConfigAssignmentSpec) {
 	if revision.Mode != ConfigPolicyEnforce {
 		return
 	}
@@ -112,7 +112,7 @@ func (d *ConfigPolicyDecision) Enforce(policy *ConfigPolicy, revision *ConfigPol
 		return
 	}
 	before := d.TotalViolations
-	d.Evaluate(policy, revision, items, assignment)
+	d.Evaluate(policy, revision, items, review, assignment)
 	if d.TotalViolations == before && !d.Policies[len(d.Policies)-1].NotEvaluated {
 		return
 	}

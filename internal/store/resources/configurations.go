@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -14,7 +15,7 @@ import (
 
 const (
 	configurationColumns    = `id,workspace_id,name,latest_revision,created_at,created_by`
-	revisionColumns         = `workspace_id,configuration_id,number,document,sha256,created_at,created_by,source`
+	revisionColumns         = `workspace_id,configuration_id,number,document,sha256,created_at,created_by,source,review`
 	configAssignmentColumns = `id,workspace_id,name,configuration_id,revision,mode,targets,max_targets,confirm_environment,accepted_hosts,resource_version,created_at,updated_at,created_by,updated_by,updated_by_token,local_convergence,local_interval_seconds,local_window_seconds,max_batch_size`
 )
 
@@ -96,10 +97,14 @@ func (s *Store) insertRevision(ctx context.Context, tx *sql.Tx, revision *resour
 	if err != nil {
 		return err
 	}
+	review, err := encodeReview(revision.Review)
+	if err != nil {
+		return err
+	}
 	// #nosec G202 -- revisionColumns is a constant.
-	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configuration_revisions(`+revisionColumns+`) VALUES(?,?,?,?,?,?,?,?)`),
+	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO configuration_revisions(`+revisionColumns+`) VALUES(?,?,?,?,?,?,?,?,?)`),
 		revision.WorkspaceID, string(revision.ConfigurationID), revision.Number, string(revision.Document), revision.SHA256,
-		sqldialect.Time(revision.CreatedAt), revision.CreatedBy, source); err != nil {
+		sqldialect.Time(revision.CreatedAt), revision.CreatedBy, source, review); err != nil {
 		return fmt.Errorf("insert configuration revision: %w", err)
 	}
 	return nil
@@ -127,12 +132,38 @@ func decodeSource(stored string) (*resource.ConfigSource, error) {
 	return &source, nil
 }
 
-// auditConfiguration records the name, revision, digest and any source, never
-// the document.
+// encodeReview is the review column: empty for no review.
+func encodeReview(review *resource.ConfigReview) (string, error) {
+	if review == nil {
+		return "", nil
+	}
+	if err := review.Validate(); err != nil {
+		return "", err
+	}
+	return encodeJSON(review)
+}
+
+func decodeReview(stored string) (*resource.ConfigReview, error) {
+	if stored == "" {
+		return nil, nil
+	}
+	var review resource.ConfigReview
+	if err := json.Unmarshal([]byte(stored), &review); err != nil {
+		return nil, fmt.Errorf("read configuration revision review: %w", err)
+	}
+	return &review, nil
+}
+
+// auditConfiguration records the name, revision, digest and any source and
+// review, never the document.
 func (s *Store) auditConfiguration(ctx context.Context, tx *sql.Tx, action, name string, revision *resource.ConfigurationRevision) error {
 	details := map[string]string{"name": name, "revision": strconv.FormatUint(revision.Number, 10), "checksum": revision.SHA256}
 	if source := revision.Source; source != nil {
 		details["source_commit"], details["source_path"], details["source_repository"] = source.Commit, source.Path, source.Repository
+	}
+	if review := revision.Review; review != nil {
+		// The publisher's statement; the trail shortens long values.
+		details["review_url"], details["review_approvers"] = review.URL, strings.Join(review.Approvers, ", ")
 	}
 	return s.audit(ctx, tx, revision.WorkspaceID, action, domain.AuditTargetConfiguration, string(revision.ConfigurationID), details)
 }
@@ -219,12 +250,15 @@ func (s *Store) queryRevisions(ctx context.Context, where string, args ...any) (
 	found := []resource.ConfigurationRevision{}
 	for rows.Next() {
 		var item resource.ConfigurationRevision
-		var document, created, source string
-		if err := rows.Scan(&item.WorkspaceID, &item.ConfigurationID, &item.Number, &document, &item.SHA256, &created, &item.CreatedBy, &source); err != nil {
+		var document, created, source, review string
+		if err := rows.Scan(&item.WorkspaceID, &item.ConfigurationID, &item.Number, &document, &item.SHA256, &created, &item.CreatedBy, &source, &review); err != nil {
 			return nil, fmt.Errorf("read configuration revision: %w", err)
 		}
 		item.Document = []byte(document)
 		if item.Source, err = decodeSource(source); err != nil {
+			return nil, err
+		}
+		if item.Review, err = decodeReview(review); err != nil {
 			return nil, err
 		}
 		if item.CreatedAt, err = sqldialect.ParseTime(created); err != nil {

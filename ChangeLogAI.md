@@ -1,5 +1,14 @@
 # ChangeLogAI
 
+## 2026-12-11 — Record who reviewed a configuration revision (Phase 84.3)
+
+- **Added:** `configs create` and `configs publish` take `--git --review-url URL --reviewed-by NAME…`; the API takes `review` (ADR-094 §1, §2). It is stored on the revision, kept after the configuration is deleted, added to the audit event, and shown by `configs show`, `configs revisions` and `trace`. With `ifChanged`, a review is recorded even if the document did not change, unless the latest revision already has one.
+- **Policy:** new Config Policy check `reviewed_revision` with optional `minApprovers` (§3).
+- **Schema:** additive migration 000044, both dialects.
+- **Limitations:** the review is the publisher's statement; the server checks its form only. A server from before this change cannot read a policy revision with the new check.
+- **Docs:** `docs/user/commands.md`, ADR-094 status, API spec regenerated.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke vuln` pass. All tests pass against PostgreSQL 15 (`scripts/db/test-postgres.sh ./... -p 1`). `make gosec` and `make shellcheck` fail with findings in files this change does not touch. `make test-ha` and a pipeline against a real Git host not run.
+
 ## 2026-12-11 — Promote and roll back a config assignment (Phase 84.7)
 
 - **Added:** `assignments promote NAME --from OTHER` and `assignments rollback NAME --to N|sha256:…`, with `POST …/config-assignments/{id}/promote` and `/rollback` (ADR-094 §5). Each moves the assignment under the rules of an update, then plans it; nothing is applied. Refused while a plan, apply or rollout of the assignment is unfinished. If no plan can be created the move stands and the answer says why. No migration.

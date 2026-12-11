@@ -55,6 +55,9 @@ type ConfigurationRevision struct {
 	// Source is the commit the publisher says the document came from, absent
 	// for a revision published without one (ADR-090).
 	Source *ConfigSource `json:"source,omitempty"`
+	// Review is who the publisher says reviewed the document, absent for a
+	// revision published without a review (ADR-094).
+	Review *ConfigReview `json:"review,omitempty"`
 }
 
 // ConfigAssignmentSpec binds one Configuration revision to a target rule.

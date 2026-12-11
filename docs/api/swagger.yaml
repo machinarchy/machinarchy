@@ -685,6 +685,11 @@ definitions:
         type: string
       name:
         type: string
+      review:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigReview'
+        description: Review is who the caller says reviewed the document; it needs
+          source.
       source:
         allOf:
         - $ref: '#/definitions/resource.ConfigSource'
@@ -702,8 +707,14 @@ definitions:
       ifChanged:
         description: |-
           IfChanged publishes nothing when the latest revision already holds the
-          document, and answers 200 with that revision.
+          document, and answers 200 with that revision. A request with a review
+          publishes when that revision has none.
         type: boolean
+      review:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigReview'
+        description: Review is who the caller says reviewed the document; it needs
+          source.
       source:
         allOf:
         - $ref: '#/definitions/resource.ConfigSource'
@@ -1528,6 +1539,19 @@ definitions:
       workspaceId:
         type: integer
     type: object
+  resource.ConfigReview:
+    properties:
+      approvers:
+        description: Approvers are who approved it, as the Git host names them.
+        items:
+          type: string
+        type: array
+      url:
+        description: |-
+          URL is where the review is, such as a pull request: https, without user
+          information, query or fragment.
+        type: string
+    type: object
   resource.ConfigRolloutBatch:
     properties:
       failed:
@@ -1670,6 +1694,12 @@ definitions:
         type: object
       number:
         type: integer
+      review:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigReview'
+        description: |-
+          Review is who the publisher says reviewed the document, absent for a
+          revision published without a review (ADR-094).
       sha256:
         type: string
       source:
@@ -3699,6 +3729,11 @@ definitions:
         type: integer
       number:
         type: integer
+      review:
+        allOf:
+        - $ref: '#/definitions/resource.ConfigReview'
+        description: Review is the publisher's claim of who reviewed it, if one was
+          made.
       sha256:
         type: string
       source:
@@ -6539,7 +6574,8 @@ paths:
       description: Stores the document, YAML or JSON text, as revision 1 (ADR-076,
         ADR-077). Nothing happens on any host. A document with secret references needs
         an owner session. An optional source (repository, commit, path) is stored
-        as the caller states it (ADR-090).
+        as the caller states it (ADR-090), as is an optional review (url, approvers),
+        which needs a source (ADR-094).
       parameters:
       - description: Request
         in: body
@@ -6699,8 +6735,10 @@ paths:
       description: Revisions are immutable and no assignment moves to a new one by
         itself. A stale expectedRevision is refused with 409; a document with secret
         references needs an owner session. An optional source (repository, commit,
-        path) is stored as the caller states it (ADR-090). With ifChanged, a document
-        the latest revision already holds answers 200 with that revision.
+        path) is stored as the caller states it (ADR-090). An optional review (url,
+        approvers) needs a source (ADR-094). With ifChanged, a document the latest
+        revision already holds answers 200 with that revision, unless the request
+        has a review and that revision has none.
       parameters:
       - description: Configuration ID
         in: path

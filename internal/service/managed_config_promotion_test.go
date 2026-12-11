@@ -15,12 +15,12 @@ func TestConfigPromotionAndRollbackArePlansWithAnAuditTrail(t *testing.T) {
 		ctx := context.Background()
 		s := f.service
 		approvalHosts(t, f, 2)
-		configuration, err := s.CreateConfiguration(ctx, f.operator, "motd", configDocument("one"), nil)
+		configuration, err := s.CreateConfiguration(ctx, f.operator, "motd", configDocument("one"), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		for i, content := range []string{"two", "three"} {
-			if _, err := s.PublishConfigurationRevision(ctx, f.operator, configuration.ID, uint64(i+1), configDocument(content), nil, false); err != nil {
+			if _, err := s.PublishConfigurationRevision(ctx, f.operator, configuration.ID, uint64(i+1), configDocument(content), nil, nil, false); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -38,7 +38,7 @@ func TestConfigPromotionAndRollbackArePlansWithAnAuditTrail(t *testing.T) {
 		}
 		production := assign("motd", "web-a", configuration.ID, 1)
 		staging := assign("staging", "web-b", configuration.ID, 2)
-		other, err := s.CreateConfiguration(ctx, f.operator, "other", configDocument("else"), nil)
+		other, err := s.CreateConfiguration(ctx, f.operator, "other", configDocument("else"), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -90,7 +90,7 @@ func (s *ManagedResourceService) decideConfigPolicies(ctx context.Context, path 
 		return nil, err
 	}
 	for i, revision := range enforcing {
-		decision.Enforce(owners[i], revision, parsed.Document.Items, assignment.ConfigAssignmentSpec)
+		decision.Enforce(owners[i], revision, parsed.Document.Items, parsed.Review, assignment.ConfigAssignmentSpec)
 	}
 	if len(decision.Policies) == 0 {
 		return nil, nil

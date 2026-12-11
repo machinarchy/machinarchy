@@ -20,6 +20,8 @@ type configurationRequest struct {
 	// Source is the commit the document was read from, as the caller says it;
 	// the server checks its form only.
 	Source *resource.ConfigSource `json:"source,omitempty"`
+	// Review is who the caller says reviewed the document; it needs source.
+	Review *resource.ConfigReview `json:"review,omitempty"`
 }
 
 type configurationRevisionRequest struct {
@@ -28,8 +30,11 @@ type configurationRevisionRequest struct {
 	Document         string `json:"document"`
 	// Source is the commit the document was read from, as the caller says it.
 	Source *resource.ConfigSource `json:"source,omitempty"`
+	// Review is who the caller says reviewed the document; it needs source.
+	Review *resource.ConfigReview `json:"review,omitempty"`
 	// IfChanged publishes nothing when the latest revision already holds the
-	// document, and answers 200 with that revision.
+	// document, and answers 200 with that revision. A request with a review
+	// publishes when that revision has none.
 	IfChanged bool `json:"ifChanged,omitempty"`
 }
 
@@ -134,7 +139,7 @@ func (h *Handler) ListConfigurations(c echo.Context) error {
 }
 
 // @Summary Create a configuration
-// @Description Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090).
+// @Description Stores the document, YAML or JSON text, as revision 1 (ADR-076, ADR-077). Nothing happens on any host. A document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090), as is an optional review (url, approvers), which needs a source (ADR-094).
 // @Tags Managed
 // @Produce json
 // @Accept json
@@ -149,7 +154,7 @@ func (h *Handler) ListConfigurations(c echo.Context) error {
 func (h *Handler) CreateConfiguration(c echo.Context) error {
 	var request configurationRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Configuration, error) {
-		return h.service.CreateConfiguration(ctx, p, request.Name, []byte(request.Document), request.Source)
+		return h.service.CreateConfiguration(ctx, p, request.Name, []byte(request.Document), request.Source, request.Review)
 	})
 }
 
@@ -217,7 +222,7 @@ func (h *Handler) ListConfigurationRevisions(c echo.Context) error {
 }
 
 // @Summary Publish a revision
-// @Description Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). With ifChanged, a document the latest revision already holds answers 200 with that revision.
+// @Description Revisions are immutable and no assignment moves to a new one by itself. A stale expectedRevision is refused with 409; a document with secret references needs an owner session. An optional source (repository, commit, path) is stored as the caller states it (ADR-090). An optional review (url, approvers) needs a source (ADR-094). With ifChanged, a document the latest revision already holds answers 200 with that revision, unless the request has a review and that revision has none.
 // @Tags Managed
 // @Produce json
 // @Accept json
@@ -237,7 +242,7 @@ func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 	var request configurationRevisionRequest
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (any, error) {
 		revision, err := h.service.PublishConfigurationRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document),
-			request.Source, request.IfChanged)
+			request.Source, request.Review, request.IfChanged)
 		if err == nil && revision.Number == request.ExpectedRevision {
 			return withStatus{status: http.StatusOK, body: revision}, nil
 		}

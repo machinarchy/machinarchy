@@ -14,7 +14,8 @@ type ConfigurationClient interface {
 	ListConfigurations(ctx context.Context, cursor string) (Page[Configuration], error)
 	// GetConfiguration finds a Configuration by ID or name.
 	GetConfiguration(ctx context.Context, ref string) (*Configuration, error)
-	CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource) (*Configuration, error)
+	CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource,
+		review *ConfigReview) (*Configuration, error)
 	DeleteConfiguration(ctx context.Context, id string, latest uint64) error
 	ListConfigurationRevisions(ctx context.Context, ref, cursor string) (Page[ConfigurationRevision], error)
 	GetConfigurationRevision(ctx context.Context, ref string, number uint64) (*ConfigurationRevision, error)
@@ -23,7 +24,7 @@ type ConfigurationClient interface {
 	// PublishConfigurationRevision adds the revision after latest, the highest
 	// the caller saw. With a source, a document that revision latest already
 	// holds publishes nothing and returns it.
-	PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string, source *ConfigSource) (*ConfigurationRevision, error)
+	PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string, source *ConfigSource, review *ConfigReview) (*ConfigurationRevision, error)
 
 	ListConfigAssignments(ctx context.Context, cursor string) (Page[ConfigAssignment], error)
 	// GetConfigAssignment finds an assignment by ID or name.
@@ -94,6 +95,15 @@ type ConfigurationRevision struct {
 	CreatedBy       int       `json:"createdBy" yaml:"createdBy"`
 	// Source is the commit the publisher says the document came from.
 	Source *ConfigSource `json:"source,omitempty" yaml:"source,omitempty"`
+	// Review is who the publisher says reviewed the document.
+	Review *ConfigReview `json:"review,omitempty" yaml:"review,omitempty"`
+}
+
+// ConfigReview is the review a publisher reports (ADR-094). The server does not
+// verify it.
+type ConfigReview struct {
+	URL       string   `json:"url" yaml:"url"`
+	Approvers []string `json:"approvers" yaml:"approvers"`
 }
 
 // ConfigSource is a Git commit a revision was published from (ADR-090). The
@@ -175,12 +185,14 @@ func (c *HTTPClient) GetConfiguration(ctx context.Context, ref string) (*Configu
 	return &configuration, nil
 }
 
-func (c *HTTPClient) CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource) (*Configuration, error) {
+func (c *HTTPClient) CreateConfiguration(ctx context.Context, name, document string, source *ConfigSource,
+	review *ConfigReview) (*Configuration, error) {
 	body := struct {
 		Name     string        `json:"name"`
 		Document string        `json:"document"`
 		Source   *ConfigSource `json:"source,omitempty"`
-	}{name, document, source}
+		Review   *ConfigReview `json:"review,omitempty"`
+	}{name, document, source, review}
 	var configuration Configuration
 	if err := c.request(ctx, http.MethodPost, managedPath("configurations"), body, &configuration); err != nil {
 		return nil, err
@@ -216,13 +228,14 @@ func (c *HTTPClient) GetConfigurationRevisionByDigest(ctx context.Context, ref, 
 }
 
 func (c *HTTPClient) PublishConfigurationRevision(ctx context.Context, id string, latest uint64, document string,
-	source *ConfigSource) (*ConfigurationRevision, error) {
+	source *ConfigSource, review *ConfigReview) (*ConfigurationRevision, error) {
 	body := struct {
 		ExpectedRevision uint64        `json:"expectedRevision"`
 		Document         string        `json:"document"`
 		Source           *ConfigSource `json:"source,omitempty"`
+		Review           *ConfigReview `json:"review,omitempty"`
 		IfChanged        bool          `json:"ifChanged,omitempty"`
-	}{latest, document, source, source != nil}
+	}{latest, document, source, review, source != nil}
 	var revision ConfigurationRevision
 	if err := c.request(ctx, http.MethodPost, managedPath("configurations", id, "revisions"), body, &revision); err != nil {
 		return nil, err

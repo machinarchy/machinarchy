@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -118,6 +119,10 @@ func writeTrace(out io.Writer, p *api.Provenance) {
 	if source := r.Source; source != nil {
 		writeLine(out, "  reported source "+sanitize.Line(source.Commit))
 		writeLine(out, "    "+sanitize.Line(source.Path)+" in "+sanitize.Line(source.Repository))
+	}
+	if review := r.Review; review != nil {
+		writeLine(out, "  reported review "+sanitize.Line(review.URL))
+		writeLine(out, "    approved by "+sanitize.Line(strings.Join(review.Approvers, ", ")))
 	}
 	writeLine(out, fmt.Sprintf("Plan %s for assignment %s", sanitize.Line(p.Plan.ID), sanitize.Line(p.AssignmentID)))
 	writeLine(out, fmt.Sprintf("  requested %s by %s", scheduleTime(p.Plan.CreatedAt), explainActor(p.Plan.CreatedBy)))

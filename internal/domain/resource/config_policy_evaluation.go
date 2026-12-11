@@ -54,10 +54,10 @@ func NewConfigPolicyResult() *ConfigPolicyResult {
 	return &ConfigPolicyResult{Policies: []ConfigPolicyEvaluation{}, Violations: []ConfigPolicyViolation{}}
 }
 
-// Evaluate checks a stored revision of policy against the planned items and the
-// assignment as planned, and adds what it finds. It reads only what is
+// Evaluate checks a stored revision of policy against the planned items, the
+// review of their configuration revision and the assignment as planned, and adds what it finds. It reads only what is
 // declared: no Host, symbolic link or secret value.
-func (r *ConfigPolicyResult) Evaluate(policy *ConfigPolicy, revision *ConfigPolicyRevision, items []configv1.Item, assignment ConfigAssignmentSpec) {
+func (r *ConfigPolicyResult) Evaluate(policy *ConfigPolicy, revision *ConfigPolicyRevision, items []configv1.Item, review *ConfigReview, assignment ConfigAssignmentSpec) {
 	evaluation := ConfigPolicyEvaluation{PolicyID: policy.ID, Name: policy.Name, Revision: revision.Number}
 	parsed, err := ParseConfigPolicyDocument(revision.Document)
 	if err != nil {
@@ -88,6 +88,10 @@ func (r *ConfigPolicyResult) Evaluate(policy *ConfigPolicy, revision *ConfigPoli
 			if assignment.Mode == ModeEnforce {
 				add(rule, "")
 			}
+		case CheckReviewedRevision:
+			if review == nil || len(review.Approvers) < rule.minApprovers() {
+				add(rule, "")
+			}
 		default:
 			for _, item := range items {
 				if rule.breaks(item) {
@@ -96,6 +100,14 @@ func (r *ConfigPolicyResult) Evaluate(policy *ConfigPolicy, revision *ConfigPoli
 			}
 		}
 	}
+}
+
+// minApprovers is the number a reviewed_revision rule asks for.
+func (r ConfigPolicyRule) minApprovers() int {
+	if r.MinApprovers == nil {
+		return 1
+	}
+	return *r.MinApprovers
 }
 
 // breaks says whether an item breaks a rule about items.

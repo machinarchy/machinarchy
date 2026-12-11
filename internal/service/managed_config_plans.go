@@ -191,6 +191,7 @@ func (s *ManagedResourceService) parsedRevision(ctx context.Context, workspaceID
 	if err != nil {
 		return nil, errors.New("read stored configuration revision")
 	}
+	parsed.Review = revision.Review
 	return parsed, nil
 }
 

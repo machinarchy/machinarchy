@@ -14,13 +14,13 @@ func TestConfigurationRevisionByDigest(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		created, err := s.CreateConfiguration(ctx, f.operator, "motd", configDocument("one"), nil)
+		created, err := s.CreateConfiguration(ctx, f.operator, "motd", configDocument("one"), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		// One, two, one again: two revisions share a digest.
 		for i, content := range []string{"two", "one"} {
-			if _, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, uint64(i+1), configDocument(content), nil, false); err != nil {
+			if _, err := s.PublishConfigurationRevision(ctx, f.operator, created.ID, uint64(i+1), configDocument(content), nil, nil, false); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -41,7 +41,7 @@ func TestConfigurationRevisionByDigest(t *testing.T) {
 		}
 
 		// A digest is looked up in the one Configuration only.
-		other, err := s.CreateConfiguration(ctx, f.operator, "other", configDocument("three"), nil)
+		other, err := s.CreateConfiguration(ctx, f.operator, "other", configDocument("three"), nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

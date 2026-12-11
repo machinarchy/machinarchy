@@ -28,6 +28,9 @@ const (
 	CheckMaxTargets        = "max_targets"
 	CheckMaxBatchSize      = "max_batch_size"
 	CheckNoEnforce         = "no_enforce"
+	// CheckReviewedRevision asks that the configuration revision records a
+	// review (ADR-094 §3).
+	CheckReviewedRevision = "reviewed_revision"
 )
 
 // Modes of a Config Policy revision (ADR-092 §1). A document without one is in
@@ -100,6 +103,8 @@ type ConfigPolicyRule struct {
 	Types []string `json:"types,omitempty"`
 	Paths []string `json:"paths,omitempty"`
 	Limit *int     `json:"limit,omitempty"`
+	// MinApprovers is the optional parameter of reviewed_revision; absent, 1.
+	MinApprovers *int `json:"minApprovers,omitempty"`
 }
 
 // ParsedConfigPolicy is an accepted document.
@@ -245,10 +250,18 @@ func (r ConfigPolicyRule) validate() error {
 		wants = "paths"
 	case CheckMaxTargets, CheckMaxBatchSize:
 		wants = "limit"
-	case CheckNoWorldWritable, CheckNoEnforce:
+	case CheckNoWorldWritable, CheckNoEnforce, CheckReviewedRevision:
 	default:
 		return fmt.Errorf("check is one of %s", strings.Join([]string{CheckForbiddenItemType, CheckForbiddenPath,
-			CheckNoWorldWritable, CheckMaxTargets, CheckMaxBatchSize, CheckNoEnforce}, ", "))
+			CheckNoWorldWritable, CheckMaxTargets, CheckMaxBatchSize, CheckNoEnforce, CheckReviewedRevision}, ", "))
+	}
+	if r.MinApprovers != nil {
+		if r.Check != CheckReviewedRevision {
+			return fmt.Errorf("%s takes no minApprovers", r.Check)
+		}
+		if *r.MinApprovers < 1 || *r.MinApprovers > MaxConfigReviewers {
+			return fmt.Errorf("minApprovers is from 1 to %d", MaxConfigReviewers)
+		}
 	}
 	for name, given := range map[string]bool{"types": r.Types != nil, "paths": r.Paths != nil, "limit": r.Limit != nil} {
 		if given != (name == wants) {
