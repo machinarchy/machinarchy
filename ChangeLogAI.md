@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J2: ADR-096 drift checks and enforcement limits (87.2)
+
+- **Added:** `docs/adr/ADR-096-drift-checks-and-enforcement-limits.md` records the shipped cadence, enforcement limits, windows, suppression and event triggers (F1–F3, F5) from `docs/operator/observability.md`, which it reuses as source; index row "Implemented".
+- **Known limitation:** numbers were taken from the operator documentation and spot-checked in code (minimum interval, 3 attempts, 20 pauses, 5 minute event cooldown); 8 calm intervals, 20 checks per step and the 7/30 day pause limits were not re-read.
+- **Checks:** `GOWORK=off go test ./docs/...` (see commit); docs only.
+
 ## 2026-12-11 — J2: ADR-095 agent-local convergence (87.1)
 
 - **Added:** `docs/adr/ADR-095-agent-local-convergence.md` checks the shipped catalogs (v0.22.0) against each ADR-080 §2 rule, citing the controller code and agent ADR-0015; index row "Partially implemented".
