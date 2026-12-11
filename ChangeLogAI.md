@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J1: ADR "Amended by" back-links (86.5)
+
+- **Changed:** 26 ADRs that later ADRs amend (23 of them new, ADR-059, 062 and 065 already had one) gain an `**Amended by:**` line naming each amending ADR; generated from the `**Amends:**` lines, plus ADR-084 amending ADR-076 §5. The plan said 28; the lines name 26 distinct ADRs.
+- **Added:** `docs/adr_amends_test.go`: every ADR named on an `**Amends:**` line has an `**Amended by:**` line linking the amender.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (docs only).
+
 ## 2026-12-11 — J1: phase, pull request and release table (86.4)
 
 - **Added:** `docs/history/phases.md` maps phases and stages to pull requests and first releases, from `git log` and `CHANGELOG.md`; linked from `docs/history/README.md`. Phases 2–18 are left to this changelog.

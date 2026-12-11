@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-11-11
+- **Amended by:** [ADR-074](ADR-074-one-reconcile-engine-and-dispatchers.md) (2026-12-03): see its **Amends** line
 
 ## Context
 

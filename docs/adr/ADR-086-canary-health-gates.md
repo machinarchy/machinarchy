@@ -2,6 +2,7 @@
 
 **Status:** Accepted 2026-12-10 (owner; roadmap 74.2). Proposed in roadmap 74.1. The canary (§2) and health gates (§3–§6) are implemented.
 **Date:** 2026-12-10
+**Amended by:** [ADR-087](ADR-087-canary-stage-approval.md) (2026-12-10): see its **Amends** line
 **Decides:** `docs/product/product-vision.md` G2 (canary and health gates)
 **Amends:** ADR-085 §2 (the first batch may have its own size), §3 (a failed canary aborts), §5 (approval also covers both new settings)
 **Builds on:** ADR-085 (rollouts), ADR-078 (`config.observe`, plans and applies), ADR-074 (one engine)

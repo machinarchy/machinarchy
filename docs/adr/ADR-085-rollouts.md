@@ -2,6 +2,9 @@
 
 **Status:** Accepted 2026-12-10 (owner; roadmap 73.2). Proposed in roadmap 73.1. Implemented in roadmap 73.3–73.5.
 **Date:** 2026-12-10
+**Amended by:** [ADR-086](ADR-086-canary-health-gates.md) (2026-12-10): the first batch may have its own size
+**Amended by:** [ADR-087](ADR-087-canary-stage-approval.md) (2026-12-10): a rollout may wait for approval after it has started
+**Amended by:** [ADR-088](ADR-088-workflows.md) (2026-12-10): an assignment named by an apply step of an unfinished workflow run takes no other apply or rollout
 **Decides:** `docs/product/product-vision.md` G1 (batches and stop conditions)
 **Amends:** ADR-066 (one approval may cover Operations created later), ADR-078 §2 (a rollout leaves out a Host that changed instead of refusing the whole apply)
 **Builds on:** ADR-073 (acting for a stored actor), ADR-074 (one engine), ADR-078 (plans and applies)

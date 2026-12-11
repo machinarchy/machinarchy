@@ -1,6 +1,7 @@
 # ADR-057: Agent capabilities run as Operations
 
 **Status:** Accepted (owner decisions, 2026-11-24; AUDIT/10 Phase 17)
+**Amended by:** [ADR-081](ADR-081-operations-carry-tasks.md) (2026-12-04): §1–§2: `Capability` kind and spec union
 
 ## Context
 

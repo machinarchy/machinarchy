@@ -2,6 +2,7 @@
 
 **Status:** Accepted as the working design baseline when Phase 10 was authorized
 **Date:** 2026-11-11
+**Amended by:** [ADR-083](ADR-083-one-audit-trail.md) (2026-12-05): what the chain covers
 
 ## Context
 

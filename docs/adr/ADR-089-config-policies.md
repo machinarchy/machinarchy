@@ -2,6 +2,8 @@
 
 **Status:** Accepted 2026-12-10 (owner; roadmap 79.2). Proposed in roadmap 79.1. Implemented: the resource, its API and CLI (roadmap 79.3), and evaluation in plans (roadmap 79.4).
 **Date:** 2026-12-10
+**Amended by:** [ADR-092](ADR-092-config-policy-enforcement.md) (2026-12-11): §1: a revision may have a mode and a scope; §4: an enforcing revision blocks
+**Amended by:** [ADR-094](ADR-094-review-and-promotion.md) (2026-12-11): §2: one more check
 **Decides:** `docs/product/product-vision.md` H3 (policy checks)
 **Amends:** ADR-076 (the word "policy" also names this resource, always as "Config Policy")
 **Builds on:** ADR-076 (configurations and assignments), ADR-077 (strict documents), ADR-078 (plans), ADR-079 (secret references), ADR-083 (one audit trail)
