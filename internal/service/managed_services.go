@@ -3,6 +3,7 @@ package service
 import (
 	"crypto"
 	"sync"
+	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -45,7 +46,11 @@ type ManagedResourceService struct {
 type runRules struct {
 	approval domain.RunApprovalPolicy
 	policy   func() domain.ExecutionPolicy
+	clock    func() time.Time // decides approval expiry and schedule firings
 }
+
+// now is the time of a decision, in UTC.
+func (s *runRules) now() time.Time { return s.clock().UTC() }
 
 // targetResolver turns a target rule into Hosts.
 type targetResolver struct {
@@ -317,7 +322,7 @@ type WorkflowStepService struct {
 // compose builds every service from deps and connects them.
 func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s := &ManagedResourceService{
-		runRules:                 &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy},
+		runRules:                 &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy, clock: time.Now},
 		targetResolver:           &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
 		inventoryScope:           &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
 		operationBuilder:         &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},

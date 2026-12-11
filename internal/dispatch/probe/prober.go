@@ -71,6 +71,7 @@ type Prober struct {
 	deps  Dependencies
 	sink  resource.ProbeSink
 	owner string
+	now   func() time.Time // dates the Host lease
 
 	mu sync.Mutex
 	// urgent and routine are the waiting Hosts in arrival order; a key that
@@ -109,7 +110,7 @@ func New(deps Dependencies) (*Prober, error) {
 	if err != nil {
 		return nil, fmt.Errorf("generate prober identity: %w", err)
 	}
-	return &Prober{deps: deps, owner: string(id), waiting: map[resource.HostKey]queued{},
+	return &Prober{deps: deps, owner: string(id), now: time.Now, waiting: map[resource.HostKey]queued{},
 		running: map[resource.HostKey]again{}, signal: make(chan struct{}, 1)}, nil
 }
 
@@ -276,7 +277,7 @@ func (p *Prober) store(ctx context.Context, host *resource.Host, observation res
 	}
 	for {
 		lease, acquired, err := p.deps.Leases.AcquireResourceLease(ctx, resource.Lease{Kind: "host",
-			WorkspaceID: host.Metadata.WorkspaceID, ID: string(host.Metadata.ID), Owner: p.owner}, time.Now(), leaseTTL)
+			WorkspaceID: host.Metadata.WorkspaceID, ID: string(host.Metadata.ID), Owner: p.owner}, p.now(), leaseTTL)
 		if err != nil {
 			return err
 		}

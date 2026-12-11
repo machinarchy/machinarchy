@@ -1,5 +1,36 @@
 # ChangeLogAI
 
+## 2026-12-11 — `hosts tag` retries when the host changed
+
+- **Fixed:** `machinarchy hosts tag` failed with "the host changed while you were working on it" when the server recorded a check of the host between the command's read and write, which made `make smoke` fail in CI. It now reads the host again and applies the named tag changes, up to five attempts. A host that moved to another environment needs that environment confirmed.
+- **Limitations:** other host commands that send a revision still report the conflict.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint`, `go test ./internal/cli/...` and `make smoke` (10 runs) pass. The full suite, race detector, PostgreSQL and HA tests not run.
+
+## 2026-12-11 — Unit tests for the dispatch adapters (Phase 62.4)
+
+- **Tests:** `internal/dispatch/ssh` gains tests for fact collection (masking, withholding, failure classes), the outcomes of privileged tasks and the error classes; `internal/dispatch/agent` for secret delivery and refusal, results from the wrong agent, local runs, catalog answers and results that cannot be stored. Own-package coverage goes from 3.5% to 18.0% (SSH) and 4.4% to 31.9% (agent). No production code changed.
+- **Not covered here:** the attached, detached, poller and prepare paths and the command sweep are still tested only through `internal/dispatch`.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint smoke vuln`, `make test-race` and `make test-postgres` (`POSTGRES_IMAGE=postgres:15-alpine`) pass. `test/e2e` passes with `-race` against a clean export of `machinarchy-agent` HEAD; against the sibling checkout it failed to build the agent (missing `go.sum` entry). `make gosec` reports 17 issues, including in `.claude/worktrees`; its gosec rules in `make lint` pass. `test/systemd` and HA tests not run.
+
+## 2026-12-11 — Injected clocks for expiry and schedule decisions (Phase 62.3)
+
+- **Changed:** these now read an injectable clock instead of `time.Now` directly, so tests can set the time: approval expiry (runs, config plans and applies, rollouts, workflow runs) and schedule times in `internal/service`; lease and outbox times in the Control Manager engine; the Host leases of the prober and detached poller; agent lease and command expiry in the agent gateway. No intended behaviour change.
+- **Not changed:** the resource store's lease fence check, target lease renewal (driven by its ticker) and other timestamps still use the wall clock.
+- **Tests:** approval expiry and the next schedule firing (`internal/service/managed_clock_test.go`) and agent lease expiry (`internal/agentgateway/clock_test.go`) at set times. The engine, prober and poller clocks have no new test.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make lint`, `go test` on `service`, `controlmanager`, `agentgateway`, `dispatch/...` and `bootstrap`, and the new tests with `-race` (`service`, `agentgateway`) pass. The full suite, PostgreSQL and HA tests not run.
+
+## 2026-12-11 — Deadlines for background contexts (Phase 62.2)
+
+- **Changed:** loading the task signing key during startup now times out after 30 seconds instead of waiting without limit on the database or key provider (`internal/bootstrap/runtime.go`).
+- **Documented:** every other `context.Background()` in non-test files under `internal/` (outside `cli`) either already had a deadline or now says in a comment why it has none.
+- **Checks:** (`GOWORK=off`) `make fmt`, `go build ./...`, `make lint` and `go test` on the touched packages pass. No test covers the new timeout. The full suite, race detector, PostgreSQL and HA tests not run.
+
+## 2026-12-11 — Bounded agent gRPC rate limiters (Phase 62.1)
+
+- **Fixed:** when the agent gRPC service held more than 100,000 rate limiters, it dropped all of them, which reset the limit of every client. It now keeps at most 100,000 and evicts only the least recently used one (`internal/transport/grpc/limiters.go`).
+- **Limitations:** an evicted client starts again with a full burst.
+- **Checks:** (`GOWORK=off`) `make fmt`, `go test -race ./internal/transport/grpc/`, `go build ./...` and `make lint` pass. The full suite, PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Typed workspace ID (Phase 61.6)
 
 - **Changed:** server code passes workspaces as `domain.WorkspaceID` (`internal/domain/workspace.go`) instead of a bare `int`, so the compiler refuses a user ID, limit or other integer in its place. `domain.DefaultWorkspaceID` has the new type. JSON, SQL, hashes and sealed-data formats are unchanged. No intended behaviour, API or schema change.

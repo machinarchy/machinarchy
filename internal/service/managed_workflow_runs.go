@@ -84,7 +84,7 @@ func (s *WorkflowRunService) StartWorkflowRun(ctx context.Context, principal dom
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := s.rules.now()
 	run, err := resource.NewWorkflowRun(version, targets, settings,
 		resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}, domain.ConfirmedEnvironments(ctx), now)
 	if err != nil {
@@ -300,7 +300,7 @@ func (s *WorkflowRunService) changeWorkflowRun(ctx context.Context, principal do
 		if run, err = s.workflowRuns.GetWorkflowRun(ctx, principal.WorkspaceID, id); err != nil {
 			return nil, err
 		}
-		now := time.Now().UTC()
+		now := s.rules.now()
 		if err = change(run, now); err != nil {
 			return nil, err
 		}

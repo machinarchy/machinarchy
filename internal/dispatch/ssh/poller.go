@@ -73,13 +73,14 @@ type hostKey struct {
 type poller struct {
 	a        *Adapter
 	cfg      PollConfig
+	now      func() time.Time // dates the detached Host lease
 	mu       sync.Mutex
 	nextPoll map[targetKey]time.Time
 	inFlight map[hostKey]bool
 }
 
 func (a *Adapter) runPoller(ctx context.Context) {
-	p := &poller{a: a, cfg: a.deps.Poll.withDefaults(),
+	p := &poller{a: a, cfg: a.deps.Poll.withDefaults(), now: time.Now,
 		nextPoll: map[targetKey]time.Time{}, inFlight: map[hostKey]bool{}}
 	slots := make(chan struct{}, p.cfg.HostConcurrency)
 	var wg sync.WaitGroup
@@ -197,7 +198,7 @@ func (p *poller) pollHost(ctx context.Context, host hostKey, targets []resource.
 	defer func() { p.a.sink.Metrics.PollDuration.Observe(time.Since(started).Seconds()) }()
 	if p.a.deps.Leases != nil {
 		lease, acquired, err := p.a.deps.Leases.AcquireResourceLease(ctx, resource.Lease{Kind: "detached-host",
-			WorkspaceID: host.workspace, ID: string(host.host), Owner: p.a.sink.Owner}, time.Now(), 2*time.Minute)
+			WorkspaceID: host.workspace, ID: string(host.host), Owner: p.a.sink.Owner}, p.now(), 2*time.Minute)
 		if err != nil || !acquired {
 			return // another worker polls this host
 		}

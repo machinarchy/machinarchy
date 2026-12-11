@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -74,7 +73,7 @@ func (s *ScheduleService) checkSchedule(ctx context.Context, principal domain.Pr
 	}
 	// An Operation built and dropped applies the task bounds.
 	_, err = resource.NewOperation(principal.WorkspaceID, actorOf(principal),
-		resource.OperationSpec{Targets: targets, Task: spec.Task, Concurrency: spec.Concurrency, Retry: spec.Retry}, time.Now().UTC())
+		resource.OperationSpec{Targets: targets, Task: spec.Task, Concurrency: spec.Concurrency, Retry: spec.Retry}, s.rules.now())
 	return err
 }
 
@@ -100,7 +99,7 @@ func (s *ScheduleService) CreateSchedule(ctx context.Context, principal domain.P
 	if err := prepareSchedule(&spec); err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := s.rules.now()
 	schedule, err := resource.NewSchedule(principal.WorkspaceID, name, spec, actorOf(principal), now)
 	if err != nil {
 		return nil, err
@@ -145,7 +144,7 @@ func (s *ScheduleService) UpdateSchedule(ctx context.Context, principal domain.P
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := s.rules.now()
 	next, err := spec.Timetable.Next(now)
 	if err != nil {
 		return nil, err
@@ -185,7 +184,7 @@ func (s *ScheduleService) EnableSchedule(ctx context.Context, principal domain.P
 	if err := spec.Normalize(); err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := s.rules.now()
 	next, err := spec.Timetable.Next(now)
 	if err != nil {
 		return nil, err
@@ -214,7 +213,7 @@ func (s *ScheduleService) DisableSchedule(ctx context.Context, principal domain.
 		return nil, err
 	}
 	schedule.Enabled, schedule.Status.NextFireAt = false, nil
-	schedule.Revision, schedule.UpdatedAt = expected+1, time.Now().UTC()
+	schedule.Revision, schedule.UpdatedAt = expected+1, s.rules.now()
 	if err := s.schedules.UpdateSchedule(ctx, schedule, expected, resource.ScheduleDisabled); err != nil {
 		return nil, err
 	}

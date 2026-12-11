@@ -174,6 +174,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	// The executor enforces the timeout; the context is the backstop.
 	commandCtx, commandCancel := context.WithTimeout(ctx, timeout+replyGrace)
 	defer commandCancel()
+	// No deadline: watches cancellation until this attempt returns, even after ctx ends.
 	watchCtx, stopWatching := context.WithCancel(context.Background())
 	defer stopWatching()
 	go a.sink.WatchCancellation(watchCtx, key, commandCancel) //nolint:contextcheck // cancellation is watched while the process shuts down

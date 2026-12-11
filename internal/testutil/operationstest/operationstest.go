@@ -62,6 +62,7 @@ func Start(deps dispatch.Dependencies, workers int) (*Stack, error) {
 	if err := engine.Register(controller, controller.Settings()); err != nil {
 		return nil, err
 	}
+	// No deadline: the engine and worker run until the caller stops them.
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	wg.Add(2)

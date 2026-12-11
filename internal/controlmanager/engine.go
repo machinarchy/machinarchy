@@ -88,6 +88,7 @@ type Engine struct {
 	cfg          Config
 	controllers  map[ResourceKind]*registration
 	ownerID      string
+	now          func() time.Time // decides lease and outbox expiry
 	mu           sync.Mutex
 	resyncLeases map[ResourceKind]resource.Lease // scan leases held now
 	started      bool
@@ -155,7 +156,7 @@ func NewEngine(deps Dependencies, cfg Config) (*Engine, error) {
 	if err != nil {
 		return nil, fmt.Errorf("generate Control Manager instance ID: %w", err)
 	}
-	engine := &Engine{deps: deps, cfg: cfg, controllers: make(map[ResourceKind]*registration), resyncLeases: make(map[ResourceKind]resource.Lease), ownerID: string(id)}
+	engine := &Engine{deps: deps, cfg: cfg, controllers: make(map[ResourceKind]*registration), resyncLeases: make(map[ResourceKind]resource.Lease), ownerID: string(id), now: time.Now}
 	engine.metrics = newEngineMetrics(deps.Registerer, engine.queueDepths)
 	return engine, nil
 }
@@ -256,6 +257,7 @@ func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // wor
 	e.mu.Unlock()
 
 	admissionCtx, stopAdmission := context.WithCancel(ctx)
+	// Not derived from ctx, so running work can drain after admission stops; cancelWork ends it.
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	var background sync.WaitGroup
 	var workers sync.WaitGroup
@@ -378,16 +380,16 @@ func (e *Engine) enqueue(key ResourceKey) Admission {
 func (e *Engine) dispatchLoop(ctx context.Context) {
 	ticker := time.NewTicker(e.cfg.OutboxPollInterval)
 	defer ticker.Stop()
-	nextPrune := time.Now().Add(24 * time.Hour)
+	nextPrune := e.now().Add(24 * time.Hour)
 	for {
 		if err := e.dispatchBatch(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			e.deps.Logger.Warn("outbox dispatch failed", "error_class", errorClass(err), "error", err)
 		}
-		if time.Now().After(nextPrune) {
-			if _, err := e.deps.Outbox.Prune(ctx, time.Now()); err != nil {
+		if e.now().After(nextPrune) {
+			if _, err := e.deps.Outbox.Prune(ctx, e.now()); err != nil {
 				e.deps.Logger.Warn("outbox retention pass failed", "error_class", errorClass(err), "error", err)
 			}
-			nextPrune = time.Now().Add(24 * time.Hour)
+			nextPrune = e.now().Add(24 * time.Hour)
 		}
 		select {
 		case <-ctx.Done():
@@ -404,7 +406,7 @@ var stopReleaseTimeout = 2 * time.Second
 
 //nolint:gocognit // predates the limit; split when next reworked
 func (e *Engine) dispatchBatch(ctx context.Context) error {
-	claimed, err := e.deps.Outbox.Claim(ctx, eventing.ConsumerControlManager, e.ownerID, time.Now().UTC(), e.cfg.OutboxLeaseDuration, 32)
+	claimed, err := e.deps.Outbox.Claim(ctx, eventing.ConsumerControlManager, e.ownerID, e.now().UTC(), e.cfg.OutboxLeaseDuration, 32)
 	if err != nil {
 		return err
 	}
@@ -418,7 +420,7 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 	release := func(id resource.ID) error {
 		// The bound starts at the first release, not when the batch began.
 		releaseDeadline.Do(func() { time.AfterFunc(stopReleaseTimeout, cancelRelease) })
-		return e.deps.Outbox.Retry(releaseCtx, eventing.ConsumerControlManager, e.ownerID, id, time.Now().Add(time.Second), "dispatcher_stopping")
+		return e.deps.Outbox.Retry(releaseCtx, eventing.ConsumerControlManager, e.ownerID, id, e.now().Add(time.Second), "dispatcher_stopping")
 	}
 	for _, delivery := range claimed {
 		if err := ctx.Err(); err != nil {
@@ -429,7 +431,7 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 		}
 		envelope := delivery.Envelope
 		if err := envelope.Validate(); err != nil {
-			if quarantineErr := e.deps.Outbox.Quarantine(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now(), "unsupported_or_invalid_event"); quarantineErr != nil {
+			if quarantineErr := e.deps.Outbox.Quarantine(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now(), "unsupported_or_invalid_event"); quarantineErr != nil {
 				return quarantineErr
 			}
 			e.metrics.deliveries.WithLabelValues("quarantined").Inc()
@@ -437,7 +439,7 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 		}
 		if envelope.Type == eventing.AccessProfileChanged {
 			if e.deps.Profiles == nil {
-				if retryErr := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now().Add(outboxRetryDelay(delivery.Attempt)), "profile_repository_unavailable"); retryErr != nil {
+				if retryErr := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now().Add(outboxRetryDelay(delivery.Attempt)), "profile_repository_unavailable"); retryErr != nil {
 					return retryErr
 				}
 				continue
@@ -445,7 +447,7 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 			profileID := envelope.Subject.ID
 			hosts, listErr := e.deps.Profiles.ListHostsByAccessProfile(ctx, envelope.WorkspaceID, profileID)
 			if listErr != nil {
-				if retryErr := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now().Add(outboxRetryDelay(delivery.Attempt)), "profile_host_lookup_failed"); retryErr != nil {
+				if retryErr := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now().Add(outboxRetryDelay(delivery.Attempt)), "profile_host_lookup_failed"); retryErr != nil {
 					return retryErr
 				}
 				continue
@@ -459,12 +461,12 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 				}
 			}
 			if backpressured {
-				if retryErr := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now().Add(outboxRetryDelay(delivery.Attempt)), "profile_fanout_backpressured"); retryErr != nil {
+				if retryErr := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now().Add(outboxRetryDelay(delivery.Attempt)), "profile_fanout_backpressured"); retryErr != nil {
 					return retryErr
 				}
 				continue
 			}
-			if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now()); err != nil {
+			if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now()); err != nil {
 				return err
 			}
 			continue
@@ -479,14 +481,14 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 			}
 			key.Kind, key.ID = ResourceKind(finished.OwnerKind), finished.OwnerID
 			if _, ok := e.controllers[key.Kind]; !ok {
-				if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now()); err != nil {
+				if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now()); err != nil {
 					return err
 				}
 				continue
 			}
 		}
 		if _, ok := e.controllers[key.Kind]; !ok {
-			if quarantineErr := e.deps.Outbox.Quarantine(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now(), "no_registered_controller"); quarantineErr != nil {
+			if quarantineErr := e.deps.Outbox.Quarantine(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now(), "no_registered_controller"); quarantineErr != nil {
 				return quarantineErr
 			}
 			continue
@@ -494,11 +496,11 @@ func (e *Engine) dispatchBatch(ctx context.Context) error {
 		admission := e.enqueue(key)
 		switch admission {
 		case QueueAccepted, QueueCoalesced:
-			if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now()); err != nil {
+			if err := e.deps.Outbox.Acknowledge(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now()); err != nil {
 				return err
 			}
 		case QueueBackpressured:
-			if err := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, time.Now().Add(outboxRetryDelay(delivery.Attempt)), "queue_backpressured"); err != nil {
+			if err := e.deps.Outbox.Retry(ctx, eventing.ConsumerControlManager, e.ownerID, envelope.ID, e.now().Add(outboxRetryDelay(delivery.Attempt)), "queue_backpressured"); err != nil {
 				return err
 			}
 		case QueueShuttingDown:
@@ -555,7 +557,7 @@ func (e *Engine) resync(ctx context.Context, r *registration) error {
 		// one.
 		scanLease, acquired, err = e.deps.Leases.AcquireResourceLease(ctx, resource.Lease{
 			Kind: "resync", WorkspaceID: domain.DefaultWorkspaceID, ID: string(kind), Owner: e.ownerID,
-		}, time.Now(), resyncLeaseTTL(e.resyncInterval(r)))
+		}, e.now(), resyncLeaseTTL(e.resyncInterval(r)))
 		if err != nil {
 			return err
 		}
@@ -567,7 +569,7 @@ func (e *Engine) resync(ctx context.Context, r *registration) error {
 	cursor := ResourceKey{Kind: kind}
 	for {
 		if e.deps.Leases != nil {
-			renewed, ok, err := e.deps.Leases.RenewResourceLease(ctx, scanLease, time.Now(), resyncLeaseTTL(e.resyncInterval(r)))
+			renewed, ok, err := e.deps.Leases.RenewResourceLease(ctx, scanLease, e.now(), resyncLeaseTTL(e.resyncInterval(r)))
 			if err != nil {
 				return err
 			}
@@ -703,7 +705,7 @@ func (e *Engine) reconcile(parent context.Context, r *registration, key Resource
 		var acquired bool
 		lease, acquired, retErr = e.deps.Leases.AcquireResourceLease(ctx, resource.Lease{
 			Kind: string(key.Kind), WorkspaceID: key.WorkspaceID, ID: key.ID, Owner: e.ownerID,
-		}, time.Now(), e.cfg.ResourceLeaseTTL)
+		}, e.now(), e.cfg.ResourceLeaseTTL)
 		if retErr != nil {
 			return result, retErr
 		}
@@ -726,7 +728,7 @@ func (e *Engine) reconcile(parent context.Context, r *registration, key Resource
 				case <-leaseCtx.Done():
 					return
 				case <-ticker.C:
-					_, ok, err := e.deps.Leases.RenewResourceLease(leaseCtx, lease, time.Now(), e.cfg.ResourceLeaseTTL)
+					_, ok, err := e.deps.Leases.RenewResourceLease(leaseCtx, lease, e.now(), e.cfg.ResourceLeaseTTL)
 					if err != nil || !ok {
 						close(lost)
 						stopLease()

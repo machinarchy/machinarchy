@@ -38,6 +38,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 		h := newHarness(t)
 		if h.Next == nil { // consume through the adapter's own Broker.Next
 			h.Next = func(agentID string, wait time.Duration) (Delivery, bool) {
+				// Next is bounded by wait.
 				d, ok, err := h.Broker.Next(context.Background(), agentID, wait)
 				if err != nil {
 					t.Fatalf("Broker.Next(%s): %v", agentID, err)
@@ -45,6 +46,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 				return Delivery{Payload: d.Payload, Ack: d.Ack, Nack: d.Nack}, ok
 			}
 		}
+		// No deadline: Serve runs until the test cleanup cancels it.
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func() { done <- h.Broker.Serve(ctx) }()
@@ -63,6 +65,7 @@ func Run(t *testing.T, newHarness func(t *testing.T) *Harness) {
 		}
 		return h
 	}
+	// Contract test; go test -timeout bounds it.
 	ctx := context.Background()
 	publish := func(t *testing.T, h *Harness, agent, id, body string) {
 		t.Helper()

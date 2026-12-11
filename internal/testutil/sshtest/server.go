@@ -108,6 +108,7 @@ func Start(t testing.TB, opts Options) *Server {
 		t.Skipf("cannot listen on loopback: %v", err)
 	}
 
+	// No deadline: lives until the test server is closed.
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &Server{
 		Host:        "127.0.0.1",

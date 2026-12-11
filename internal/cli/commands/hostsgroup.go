@@ -547,31 +547,65 @@ func newHostsTagCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			labels := maps.Clone(host.Metadata.Labels)
-			if labels == nil {
-				labels = map[string]string{}
-			}
-			maps.Copy(labels, set)
-			for _, key := range remove {
-				delete(labels, key)
-			}
-			if len(labels) > maxLabels {
-				return clierr.Usagef("a host may have at most %d tags", maxLabels)
-			}
-			env, protected, err := hostEnvName(command.Context(), f, client, host)
+			labels, err := setHostTags(command.Context(), f, client, host, set, remove)
 			if err != nil {
 				return err
-			}
-			if err := confirmProtectedEnv(f, env, protected); err != nil {
-				return err
-			}
-			if _, err := client.SetHostLabels(command.Context(), host.Metadata.ID, host.Metadata.Revision, labels); err != nil {
-				return staleHost(fmt.Errorf("tag host: %w", err))
 			}
 			tags := valueOrDash(sanitize.Line(formatTags(labels)))
 
 			return printMessage(command, f, msg.Get("host.tagged").With(msg.Vars{"host": sanitize.Line(host.Metadata.Name), "tags": tags}))
 		},
+	}
+}
+
+// tagAttempts bounds how often a tag change is applied to a newer host.
+const tagAttempts = 5
+
+// setHostTags applies the change to the host's tags and returns the result.
+// The revision also moves when the server records a check of the host, which a
+// new host gets at once, so after a conflict the change is applied again to the
+// host as it is now. It touches only the named tags, so it undoes nothing else.
+func setHostTags(ctx context.Context, f *cli.Factory, client api.Client, host api.Host,
+	set map[string]string, remove []string) (map[string]string, error) {
+	confirmed := false
+	for attempt := 1; ; attempt++ {
+		labels := maps.Clone(host.Metadata.Labels)
+		if labels == nil {
+			labels = map[string]string{}
+		}
+		maps.Copy(labels, set)
+		for _, key := range remove {
+			delete(labels, key)
+		}
+		if len(labels) > maxLabels {
+			return nil, clierr.Usagef("a host may have at most %d tags", maxLabels)
+		}
+		if !confirmed {
+			env, protected, err := hostEnvName(ctx, f, client, host)
+			if err != nil {
+				return nil, err
+			}
+			if err := confirmProtectedEnv(f, env, protected); err != nil {
+				return nil, err
+			}
+		}
+		_, err := client.SetHostLabels(ctx, host.Metadata.ID, host.Metadata.Revision, labels)
+		if err == nil {
+			return labels, nil
+		}
+		failed := staleHost(fmt.Errorf("tag host: %w", err))
+		var apiErr *api.Error
+		if attempt == tagAttempts || !errors.As(err, &apiErr) || apiErr.ExitCode() != clierr.ExitConflict {
+			return nil, failed
+		}
+		current, getErr := client.GetHost(ctx, host.Metadata.ID)
+		// An unchanged revision means the conflict is about something else.
+		if getErr != nil || current.Metadata.Revision == host.Metadata.Revision {
+			return nil, failed
+		}
+		// A host that moved to another env needs that env confirmed.
+		confirmed = current.Metadata.EnvironmentID == host.Metadata.EnvironmentID
+		host = *current
 	}
 }
 

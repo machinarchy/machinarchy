@@ -36,7 +36,7 @@ func (g *Gateway) Renew(ctx context.Context, data []byte, cert ClientCert) ([]by
 // unexpired lease.
 func (g *Gateway) liveAgent(ctx context.Context, agentID string) (*resource.Agent, error) {
 	agent, err := g.store.GetAgent(ctx, agentID)
-	if err != nil || agent.RevokedAt != nil || !time.Now().Before(agent.LeaseExpiresAt) {
+	if err != nil || agent.RevokedAt != nil || !g.now().Before(agent.LeaseExpiresAt) {
 		return nil, ErrNotAuthorized
 	}
 	return agent, nil

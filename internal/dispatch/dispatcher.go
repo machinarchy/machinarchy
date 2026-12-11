@@ -140,6 +140,7 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 		slots.Run:  {limit: runSlots, busy: map[resource.ID]int{}, waiting: map[resource.ID]time.Time{}},
 		slots.Plan: {limit: deps.PlanSlots, busy: map[resource.ID]int{}, waiting: map[resource.ID]time.Time{}},
 	}}
+	// No deadline: lives as long as the dispatcher, which cancels it with stopBase.
 	base, stop := context.WithCancel(context.Background())
 	d.stopBase = stop
 	d.sink = &core.Sink{Operations: deps.Operations, Progress: deps.Operations, Owner: string(id), LeaseTTL: deps.LeaseTTL,

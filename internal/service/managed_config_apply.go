@@ -258,7 +258,7 @@ func (s *ConfigApplyService) newApplyOperations(ctx context.Context, principal d
 		groups[signature.String()] = append(groups[signature.String()], target)
 	}
 
-	now := time.Now().UTC()
+	now := s.rules.now()
 	actor := resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}
 	operations := make([]*resource.Operation, 0, len(order))
 	for _, signature := range order {

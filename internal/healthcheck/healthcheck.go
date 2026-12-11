@@ -36,6 +36,7 @@ func Run(args []string, stderr io.Writer) int {
 		return 1
 	}
 	address = strings.TrimSpace(address)
+	// A one-shot command with no parent context; Probe applies the timeout.
 	if err := Probe(context.Background(), address, 3*time.Second); err != nil {
 		_, _ = fmt.Fprintln(stderr, "unhealthy:", err)
 		return 1

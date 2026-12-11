@@ -85,9 +85,10 @@ type Server struct {
 	logger *slog.Logger
 	grpc   *grpc.Server
 
+	limiters *limiterCache
+
 	mu        sync.Mutex
 	streams   map[string]*streamRef // agent ID -> its current stream
-	limiters  map[string]*rate.Limiter
 	openCount int
 }
 
@@ -122,7 +123,8 @@ func New(cfg Config) (*Server, error) {
 		cfg.Logger = slog.Default()
 	}
 	s := &Server{cfg: cfg, logger: cfg.Logger.With("component", "agent-grpc"),
-		streams: map[string]*streamRef{}, limiters: map[string]*rate.Limiter{}}
+		streams:  map[string]*streamRef{},
+		limiters: newLimiterCache(maxLimiters, rate.Limit(cfg.CallsPerSecond), cfg.CallBurst)}
 	options := []grpc.ServerOption{
 		grpc.ForceServerCodecV2(codec{}),
 		grpc.MaxRecvMsgSize(agentv1.MaxResultMessageBytes),
@@ -162,20 +164,6 @@ func (s *Server) Stop() { s.grpc.Stop() }
 // GracefulStop stops accepting calls and waits for open ones.
 func (s *Server) GracefulStop() { s.grpc.GracefulStop() }
 
-func (s *Server) limiter(key string) *rate.Limiter {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	l, ok := s.limiters[key]
-	if !ok {
-		if len(s.limiters) > 100000 { // bound memory; dropping limiters only forgives
-			s.limiters = map[string]*rate.Limiter{}
-		}
-		l = rate.NewLimiter(rate.Limit(s.cfg.CallsPerSecond), s.cfg.CallBurst)
-		s.limiters[key] = l
-	}
-	return l
-}
-
 func clientKey(ctx context.Context) string {
 	if p, ok := peer.FromContext(ctx); ok && p.Addr != nil {
 		if host, _, err := net.SplitHostPort(p.Addr.String()); err == nil {
@@ -187,7 +175,7 @@ func clientKey(ctx context.Context) string {
 }
 
 func (s *Server) allowCall(ctx context.Context) error {
-	if !s.limiter(clientKey(ctx)).Allow() {
+	if !s.limiters.get(clientKey(ctx)).Allow() {
 		return status.Error(codes.ResourceExhausted, "too many requests")
 	}
 	return nil
@@ -249,7 +237,7 @@ func (s *Server) sendResult(ctx context.Context, in *frame) (*frame, error) {
 	if err := s.allowCall(ctx); err != nil {
 		return nil, err
 	}
-	err := s.cfg.Gateway.ReceiveResult(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiter("agent:" + agentID).Allow() })
+	err := s.cfg.Gateway.ReceiveResult(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiters.get("agent:" + agentID).Allow() })
 	switch {
 	case err == nil:
 		return &frame{}, nil
@@ -266,7 +254,7 @@ func (s *Server) secrets(ctx context.Context, in *frame) (*frame, error) {
 	if err := s.allowCall(ctx); err != nil {
 		return nil, err
 	}
-	out, err := s.cfg.Gateway.Secrets(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiter("secrets:" + agentID).Allow() })
+	out, err := s.cfg.Gateway.Secrets(ctx, in.data, s.clientCert(ctx), func(agentID string) bool { return s.limiters.get("secrets:" + agentID).Allow() })
 	switch {
 	case err == nil:
 		return reply(out)
