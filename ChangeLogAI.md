@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — `hosts tag` retries when the host changed
+
+- **Fixed:** `machinarchy hosts tag` failed with "the host changed while you were working on it" when the server recorded a check of the host between the command's read and write, which made `make smoke` fail in CI. It now reads the host again and applies the named tag changes, up to five attempts. A host that moved to another environment needs that environment confirmed.
+- **Limitations:** other host commands that send a revision still report the conflict.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint`, `go test ./internal/cli/...` and `make smoke` (10 runs) pass. The full suite, race detector, PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Unit tests for the dispatch adapters (Phase 62.4)
 
 - **Tests:** `internal/dispatch/ssh` gains tests for fact collection (masking, withholding, failure classes), the outcomes of privileged tasks and the error classes; `internal/dispatch/agent` for secret delivery and refusal, results from the wrong agent, local runs, catalog answers and results that cannot be stored. Own-package coverage goes from 3.5% to 18.0% (SSH) and 4.4% to 31.9% (agent). No production code changed.
