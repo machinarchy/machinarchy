@@ -334,7 +334,7 @@ machinarchy configs create motd --file motd.yaml           # YAML or JSON; --fil
 machinarchy configs publish motd --file motd.yaml          # a new revision; assignments do not move
 machinarchy configs publish motd --file motd.yaml --git    # from the HEAD commit, which is recorded
 machinarchy configs revisions motd
-machinarchy configs show motd --revision 1                 # default the latest
+machinarchy configs show motd --revision 1                 # default the latest; also sha256:DIGEST
 machinarchy configs delete motd                            # refused while an assignment uses it
 machinarchy assignments                                    # NAME CONFIG REVISION MODE TARGETS MAX
 machinarchy assignments create web-motd --configuration motd --on tier=web --max-targets 10
@@ -355,6 +355,8 @@ machinarchy assignments pause web-motd --until 2027-01-15T06:00:00Z --reason "ke
 machinarchy assignments resume web-motd PAUSE-ID           # end a pause early
 machinarchy hosts drift web-01                             # the same, per host
 ```
+
+**By digest.** Every revision has the SHA-256 of its document, shown by `configs show` and `configs revisions`. Where `configs show` and `assignments create` or `update` take `--revision N`, they also take `--revision sha256:` and all 64 characters ([ADR-094](../adr/ADR-094-review-and-promotion.md)). The same document has the same digest on every installation. It names the newest revision of that configuration with the document; an assignment pins that revision's number, so publishing the document again moves nothing. The API takes the same text as `revision` of a config assignment and in `GET /api/v1/managed/configurations/{id}/revisions/sha256:…`, and refuses with 409 a stored document that no longer has its digest. The server must be at least as new as this feature.
 
 **From Git.** With `--git`, `configs create` and `configs publish` read `--file` as the commit `HEAD` (or `--git-rev REV`) holds it, not from the working tree, and record the commit ID, the file's path and the repository on the revision ([ADR-090](../adr/ADR-090-git-source.md)). The repository is the `origin` remote, or `--git-repository`; user names, passwords, queries and fragments are removed from it. `publish --git` publishes nothing, and succeeds, when the latest revision already holds the same document, so a pipeline can run it on every merge. `configs show`, `configs revisions` and `trace` show what was recorded, also after the configuration is deleted (`trace`). The server never contacts Git and **does not verify** the commit: it is what the publisher reported. `git` must be installed where the CLI runs, the server must be at least as new as this feature, and a document with secret references still needs the owner's login session, so a pipeline with an API token cannot publish it.
 

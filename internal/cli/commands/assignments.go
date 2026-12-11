@@ -28,16 +28,19 @@ import (
 type assignmentFlags struct {
 	configuration, on, except, mode string
 	groups                          []string
-	revision                        uint64
-	maxTargets, maxBatchSize        int
-	localConvergence                bool
-	localInterval, localWindow      time.Duration
+	revision                        string
+	// revisionNumber and revisionDigest are revision, parsed by check.
+	revisionNumber             uint64
+	revisionDigest             string
+	maxTargets, maxBatchSize   int
+	localConvergence           bool
+	localInterval, localWindow time.Duration
 }
 
 func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags := command.Flags()
 	flags.StringVar(&o.configuration, "configuration", "", "Configuration name or ID")
-	flags.Uint64Var(&o.revision, "revision", 0, "Revision to pin (default the latest of a newly chosen configuration)")
+	flags.StringVar(&o.revision, "revision", "", "Revision to pin: a number or sha256:DIGEST (default the latest of a newly chosen configuration)")
 	flags.StringVar(&o.on, "on", "", "Which hosts: host names, a pattern like web-*, tags like tier=web, or all")
 	flags.StringVar(&o.except, "except", "", "Leave these hosts out (names or patterns)")
 	flags.StringArrayVar(&o.groups, "group", nil, "Which hosts: those of this group (repeatable)")
@@ -70,6 +73,12 @@ func (o *assignmentFlags) applyLocal(command *cobra.Command, spec *api.ConfigAss
 // check refuses flag values before anything is sent.
 func (o *assignmentFlags) check(command *cobra.Command) error {
 	flags := command.Flags()
+	if flags.Changed("revision") {
+		var err error
+		if o.revisionNumber, o.revisionDigest, err = parseRevision(o.revision); err != nil {
+			return err
+		}
+	}
 	switch {
 	// An empty --on next to --group (an unset variable) would silently widen
 	// the assignment to the whole groups.
@@ -79,8 +88,6 @@ func (o *assignmentFlags) check(command *cobra.Command) error {
 		return clierr.Usagef("--except needs --on or --group")
 	case flags.Changed("mode") && o.mode != "detect" && o.mode != "enforce":
 		return clierr.Usagef("--mode is detect or enforce")
-	case flags.Changed("revision") && o.revision == 0:
-		return clierr.Usagef("--revision must be 1 or more")
 	case flags.Changed("max-targets") && (o.maxTargets < 1 || o.maxTargets > maxRunTargets):
 		return clierr.Usagef("--max-targets must be 1 to %d", maxRunTargets)
 	case flags.Changed("max-batch-size") && (o.maxBatchSize < 0 || o.maxBatchSize > maxRunTargets):
@@ -92,6 +99,19 @@ func (o *assignmentFlags) check(command *cobra.Command) error {
 	}
 
 	return nil
+}
+
+// pinned is the number --revision names, looking a digest up in the configuration.
+func (o *assignmentFlags) pinned(ctx context.Context, client api.ConfigurationClient, configurationID string) (uint64, error) {
+	if o.revisionDigest == "" {
+		return o.revisionNumber, nil
+	}
+	revision, err := revisionByDigest(ctx, client, configurationID, o.revisionDigest)
+	if err != nil {
+		return 0, err
+	}
+
+	return revision.Number, nil
 }
 
 // findAssignment reads one assignment by name or ID.
@@ -418,7 +438,10 @@ func newAssignmentCreateCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			spec := api.ConfigAssignmentSpec{ConfigurationID: configuration.ID, Revision: o.revision, Mode: cmp.Or(o.mode, "detect"), MaxTargets: o.maxTargets, MaxBatchSize: o.maxBatchSize}
+			spec := api.ConfigAssignmentSpec{ConfigurationID: configuration.ID, Mode: cmp.Or(o.mode, "detect"), MaxTargets: o.maxTargets, MaxBatchSize: o.maxBatchSize}
+			if spec.Revision, err = o.pinned(ctx, configurations, configuration.ID); err != nil {
+				return err
+			}
 			o.applyLocal(command, &spec)
 			if spec.Revision == 0 {
 				spec.Revision = configuration.LatestRevision
@@ -492,7 +515,9 @@ func newAssignmentUpdateCommand(f *cli.Factory) *cobra.Command {
 				spec.ConfigurationID, spec.Revision = configuration.ID, configuration.LatestRevision
 			}
 			if flags.Changed("revision") {
-				spec.Revision = o.revision
+				if spec.Revision, err = o.pinned(ctx, configurations, spec.ConfigurationID); err != nil {
+					return err
+				}
 			}
 			if flags.Changed("max-targets") {
 				spec.MaxTargets = o.maxTargets

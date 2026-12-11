@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — Name configuration revisions by digest (Phase 84.2)
+
+- **Added:** `configs show`, `assignments create` and `assignments update` take `--revision sha256:DIGEST`; the API takes it as a config assignment's `revision` and in `GET …/configurations/{id}/revisions/sha256:…` (ADR-094 §4). It names the newest revision of that configuration with the document; the assignment pins its number. A stored document that does not match its digest is refused (409). No migration.
+- **Docs:** `docs/user/commands.md`, ADR-094 status, API spec regenerated.
+- **Not implemented:** review evidence, `reviewed_revision`, promote and rollback.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke vuln` pass. All tests pass against PostgreSQL 15 (`scripts/db/test-postgres.sh ./... -p 1`); with the default PostgreSQL 16 image, `TestRestoreExercise` fails because the local `pg_dump` is 15. `make gosec` and `make shellcheck` fail with findings in files this change does not touch. `make test-ha` not run.
+
 ## 2026-12-11 — Accept ADR-094, review and promotion (Phase 84.6)
 
 - **Changed:** ADR-094 and its index entry are Accepted by the owner.

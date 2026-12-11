@@ -226,6 +226,28 @@ func (s *ManagedResourceService) GetConfigurationRevision(ctx context.Context, p
 	return s.configurations.GetConfigurationRevision(ctx, principal.WorkspaceID, configuration.ID, number)
 }
 
+// GetConfigurationRevisionByDigest returns the highest-numbered revision of the
+// Configuration ref names whose document has the digest ("sha256:..."). The
+// stored document is hashed again and refused if it differs (ADR-094 §4).
+func (s *ManagedResourceService) GetConfigurationRevisionByDigest(ctx context.Context, principal domain.Principal, ref, digest string) (*resource.ConfigurationRevision, error) {
+	parsed, err := resource.ParseRevisionDigest(digest)
+	if err != nil {
+		return nil, err
+	}
+	configuration, err := s.GetConfiguration(ctx, principal, ref)
+	if err != nil {
+		return nil, err
+	}
+	revision, err := s.configurations.FindConfigurationRevision(ctx, principal.WorkspaceID, configuration.ID, parsed)
+	if err != nil {
+		return nil, err
+	}
+	if err := revision.VerifyDigest(); err != nil {
+		return nil, err
+	}
+	return revision, nil
+}
+
 // ListConfigurationRevisions lists revisions without their documents.
 func (s *ManagedResourceService) ListConfigurationRevisions(ctx context.Context, principal domain.Principal, ref string,
 	after uint64, limit int) (*resource.Page[resource.ConfigurationRevision], error) {

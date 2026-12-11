@@ -43,6 +43,14 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	}
 	f.expect(f.do(reader, http.MethodGet, one+"/revisions/3", nil), http.StatusNotFound, "unknown revision")
 	f.expect(f.do(reader, http.MethodGet, one+"/revisions/x", nil), http.StatusBadRequest, "bad revision number")
+	digest := "sha256:" + f.expect(f.do(reader, http.MethodGet, one+"/revisions/1", nil), http.StatusOK, "revision 1").body["sha256"].(string)
+	if got := f.expect(f.do(reader, http.MethodGet, one+"/revisions/"+digest, nil), http.StatusOK, "revision by digest"); got.body["number"] != float64(2) {
+		t.Fatalf("by digest = %s", got.raw)
+	}
+	unknownDigest := "sha256:" + strings.Repeat("0", 64)
+	f.expect(f.do(reader, http.MethodGet, one+"/revisions/"+unknownDigest, nil), http.StatusNotFound, "unknown digest")
+	f.expect(f.do(reader, http.MethodGet, one+"/revisions/"+digest[:20], nil), http.StatusBadRequest, "shortened digest")
+	f.expect(f.do("", http.MethodGet, one+"/revisions/"+digest, nil), http.StatusUnauthorized, "anonymous by digest")
 	source := map[string]any{"repository": "https://git.example/ops.git", "commit": strings.Repeat("a", 40), "path": "motd.yaml"}
 	unchanged := map[string]any{"expectedRevision": 2, "document": document, "source": source, "ifChanged": true}
 	if got := f.expect(f.do(operator, http.MethodPost, one+"/revisions", unchanged), http.StatusOK, "unchanged publish"); got.body["number"] != float64(2) {
@@ -64,9 +72,14 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	delete(assignment, "mode")
 	assignment["revision"] = uint64(1) << 63
 	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "revision out of range")
-	assignment["revision"] = 2
-	assigned := f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusCreated, "assign")
-	if assigned.body["mode"] != "detect" {
+	assignment["revision"] = digest[:20]
+	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusBadRequest, "assign a shortened digest")
+	assignment["revision"] = unknownDigest
+	f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusNotFound, "assign an unknown digest")
+	assignment["revision"] = digest
+	f.expect(f.do(reader, http.MethodPost, assignments, assignment), http.StatusForbidden, "reader assigns by digest")
+	assigned := f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusCreated, "assign by digest")
+	if assigned.body["mode"] != "detect" || assigned.body["revision"] != float64(2) {
 		t.Fatalf("assignment = %s", assigned.raw)
 	}
 	two := assignments + "/" + assigned.body["id"].(string)

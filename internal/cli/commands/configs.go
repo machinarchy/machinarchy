@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -232,7 +233,7 @@ type configurationView struct {
 }
 
 func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
-	var number uint64
+	var wantedRevision string
 	command := &cobra.Command{
 		Use:     "show NAME",
 		Short:   "Show a configuration and the document of one revision",
@@ -243,6 +244,13 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var number uint64
+			var digest string
+			if command.Flags().Changed("revision") {
+				if number, digest, err = parseRevision(wantedRevision); err != nil {
+					return err
+				}
+			}
 			_, client, err := configurationClient(command, f)
 			if err != nil {
 				return err
@@ -251,13 +259,19 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			wanted := number
-			if !command.Flags().Changed("revision") {
-				wanted = configuration.LatestRevision
+			var revision *api.ConfigurationRevision
+			if digest != "" {
+				revision, err = revisionByDigest(command.Context(), client, configuration.ID, digest)
+			} else {
+				if !command.Flags().Changed("revision") {
+					number = configuration.LatestRevision
+				}
+				if revision, err = client.GetConfigurationRevision(command.Context(), configuration.ID, number); err != nil {
+					err = fmt.Errorf("read revision %d: %w", number, err)
+				}
 			}
-			revision, err := client.GetConfigurationRevision(command.Context(), configuration.ID, wanted)
 			if err != nil {
-				return fmt.Errorf("read revision %d: %w", wanted, err)
+				return err
 			}
 			if printer.Format() != output.FormatTable {
 				return printer.Document(configurationView{Configuration: *configuration, Revision: revision})
@@ -284,9 +298,41 @@ func newConfigsShowCommand(f *cli.Factory) *cobra.Command {
 			return nil
 		},
 	}
-	command.Flags().Uint64Var(&number, "revision", 0, "Revision number to show (default the latest)")
+	command.Flags().StringVar(&wantedRevision, "revision", "", "Revision to show: a number or sha256:DIGEST (default the latest)")
 
 	return command
+}
+
+// parseRevision reads --revision: a number from 1, or "sha256:" and a full
+// document digest.
+func parseRevision(value string) (number uint64, digest string, err error) {
+	if hex, found := strings.CutPrefix(value, "sha256:"); found {
+		if len(hex) != 64 || strings.Trim(hex, "0123456789abcdef") != "" {
+			return 0, "", clierr.Usagef("--revision sha256: needs all 64 lowercase hexadecimal characters of the digest")
+		}
+
+		return 0, value, nil
+	}
+	number, err = strconv.ParseUint(value, 10, 63)
+	if err != nil || number == 0 {
+		return 0, "", clierr.Usagef("--revision must be 1 or more, or sha256:DIGEST")
+	}
+
+	return number, "", nil
+}
+
+// revisionByDigest reads the newest revision whose document has the digest.
+func revisionByDigest(ctx context.Context, client api.ConfigurationClient, configurationID, digest string) (*api.ConfigurationRevision, error) {
+	revision, err := client.GetConfigurationRevisionByDigest(ctx, configurationID, digest)
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) && apiErr.ExitCode() == clierr.ExitNotFound {
+		return nil, clierr.Newf(clierr.ExitNotFound, "machinarchy configs revisions NAME", "no revision of this configuration has that digest")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read revision by digest: %w", err)
+	}
+
+	return revision, nil
 }
 
 func newConfigsRevisionsCommand(f *cli.Factory) *cobra.Command {

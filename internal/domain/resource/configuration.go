@@ -154,6 +154,9 @@ type ConfigurationRepository interface {
 	// ListConfigurations returns Configurations ordered by ID, after the given ID.
 	ListConfigurations(ctx context.Context, workspaceID int, after ID, limit int) ([]Configuration, error)
 	GetConfigurationRevision(ctx context.Context, workspaceID int, configurationID ID, number uint64) (*ConfigurationRevision, error)
+	// FindConfigurationRevision returns the highest-numbered revision of the
+	// Configuration with the document digest, in hexadecimal.
+	FindConfigurationRevision(ctx context.Context, workspaceID int, configurationID ID, digest string) (*ConfigurationRevision, error)
 	// ListConfigurationRevisions returns revisions by number, after the given one.
 	ListConfigurationRevisions(ctx context.Context, workspaceID int, configurationID ID, after uint64, limit int) ([]ConfigurationRevision, error)
 	// DeleteConfiguration removes a Configuration and its revisions, if its

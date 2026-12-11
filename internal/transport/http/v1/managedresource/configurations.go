@@ -2,8 +2,10 @@ package managedresource
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -34,11 +36,13 @@ type configurationRevisionRequest struct {
 // assignmentDefinition is a Config Assignment as a caller writes it. Its
 // confirmEnvironment is stored as the standing confirmation.
 type assignmentDefinition struct {
-	ConfigurationID resource.ID       `json:"configurationId"`
-	Revision        uint64            `json:"revision"`
-	Mode            string            `json:"mode,omitempty"`
-	Targets         domain.TargetRule `json:"targets"`
-	MaxTargets      int               `json:"maxTargets"`
+	ConfigurationID resource.ID `json:"configurationId"`
+	// Revision is a revision number, or the string "sha256:<digest>", which
+	// pins the highest-numbered revision with that document digest.
+	Revision   revisionRef       `json:"revision" swaggertype:"integer"`
+	Mode       string            `json:"mode,omitempty"`
+	Targets    domain.TargetRule `json:"targets"`
+	MaxTargets int               `json:"maxTargets"`
 	// MaxBatchSize, if set, is the most Hosts one apply or rollout batch may
 	// change. Detect mode only.
 	MaxBatchSize int `json:"maxBatchSize,omitempty"`
@@ -53,8 +57,40 @@ type assignmentDefinition struct {
 	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty"`
 }
 
+// revisionRef is how a request names a revision: by number, or by document
+// digest (ADR-094 §4).
+type revisionRef struct {
+	number uint64
+	digest string
+}
+
+func (r *revisionRef) UnmarshalJSON(data []byte) error {
+	if len(data) > 0 && data[0] == '"' {
+		if err := json.Unmarshal(data, &r.digest); err != nil {
+			return err
+		}
+		_, err := resource.ParseRevisionDigest(r.digest)
+		return err
+	}
+	return json.Unmarshal(data, &r.number)
+}
+
+// assignmentSpec is the spec of d, with a revision named by digest resolved to
+// its number.
+func (h *Handler) assignmentSpec(ctx context.Context, p domain.Principal, d assignmentDefinition) (resource.ConfigAssignmentSpec, error) {
+	spec := d.spec()
+	if d.Revision.digest != "" {
+		revision, err := h.service.GetConfigurationRevisionByDigest(ctx, p, string(d.ConfigurationID), d.Revision.digest)
+		if err != nil {
+			return spec, err
+		}
+		spec.Revision = revision.Number
+	}
+	return spec, nil
+}
+
 func (d assignmentDefinition) spec() resource.ConfigAssignmentSpec {
-	return resource.ConfigAssignmentSpec{ConfigurationID: d.ConfigurationID, Revision: d.Revision, Mode: d.Mode,
+	return resource.ConfigAssignmentSpec{ConfigurationID: d.ConfigurationID, Revision: d.Revision.number, Mode: d.Mode,
 		Targets: d.Targets, MaxTargets: d.MaxTargets, MaxBatchSize: d.MaxBatchSize, ConfirmEnvironment: d.ConfirmEnvironment,
 		LocalConvergence: d.LocalConvergence, LocalIntervalSeconds: d.LocalIntervalSeconds, LocalWindowSeconds: d.LocalWindowSeconds}
 }
@@ -214,19 +250,27 @@ func (h *Handler) PublishConfigurationRevision(c echo.Context) error {
 // @Produce json
 // @Security BearerAuth
 // @Param id path string true "Configuration ID or name"
-// @Param number path int true "Revision number"
+// @Param number path string true "Revision number, or sha256: and the full document digest"
 // @Success 200 {object} resource.ConfigurationRevision
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
 // @Failure 404 {object} httperr.Body
+// @Failure 409 {object} httperr.Body "The stored document does not match its digest"
 // @Router /api/v1/managed/configurations/{id}/revisions/{number} [get]
 func (h *Handler) GetConfigurationRevision(c echo.Context) error {
 	var number uint64
+	raw := c.Param("number")
+	byDigest := strings.HasPrefix(raw, resource.RevisionDigestPrefix)
 	return call(c, http.StatusOK, func() (err error) {
-		number, err = strconv.ParseUint(c.Param("number"), 10, 63)
+		if !byDigest {
+			number, err = strconv.ParseUint(raw, 10, 63)
+		}
 		return err
 	}, func(ctx context.Context, p domain.Principal) (*resource.ConfigurationRevision, error) {
+		if byDigest {
+			return h.service.GetConfigurationRevisionByDigest(ctx, p, c.Param("id"), raw)
+		}
 		return h.service.GetConfigurationRevision(ctx, p, c.Param("id"), number)
 	})
 }
@@ -266,7 +310,11 @@ func (h *Handler) ListConfigAssignments(c echo.Context) error {
 func (h *Handler) CreateConfigAssignment(c echo.Context) error {
 	var request assignmentRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
-		return h.service.CreateConfigAssignment(ctx, p, request.Name, request.spec(), request.ExpectTargetsHash)
+		spec, err := h.assignmentSpec(ctx, p, request.assignmentDefinition)
+		if err != nil {
+			return nil, err
+		}
+		return h.service.CreateConfigAssignment(ctx, p, request.Name, spec, request.ExpectTargetsHash)
 	})
 }
 
@@ -306,7 +354,11 @@ func (h *Handler) UpdateConfigAssignment(c echo.Context) error {
 	var id resource.ID
 	var request assignmentUpdateRequest
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.ConfigAssignment, error) {
-		return h.service.UpdateConfigAssignment(ctx, p, id, request.ExpectedResourceVersion, request.spec(), request.ExpectTargetsHash)
+		spec, err := h.assignmentSpec(ctx, p, request.assignmentDefinition)
+		if err != nil {
+			return nil, err
+		}
+		return h.service.UpdateConfigAssignment(ctx, p, id, request.ExpectedResourceVersion, spec, request.ExpectTargetsHash)
 	})
 }
 

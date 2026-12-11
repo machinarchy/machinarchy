@@ -513,6 +513,9 @@ definitions:
       name:
         type: string
       revision:
+        description: |-
+          Revision is a revision number, or the string "sha256:<digest>", which
+          pins the highest-numbered revision with that document digest.
         type: integer
       targets:
         $ref: '#/definitions/domain.TargetRule'
@@ -551,6 +554,9 @@ definitions:
       mode:
         type: string
       revision:
+        description: |-
+          Revision is a revision number, or the string "sha256:<digest>", which
+          pins the highest-numbered revision with that document digest.
         type: integer
       targets:
         $ref: '#/definitions/domain.TargetRule'
@@ -6600,11 +6606,11 @@ paths:
         name: id
         required: true
         type: string
-      - description: Revision number
+      - description: 'Revision number, or sha256: and the full document digest'
         in: path
         name: number
         required: true
-        type: integer
+        type: string
       produces:
       - application/json
       responses:
@@ -6626,6 +6632,10 @@ paths:
             $ref: '#/definitions/httperr.Body'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: The stored document does not match its digest
           schema:
             $ref: '#/definitions/httperr.Body'
       security:

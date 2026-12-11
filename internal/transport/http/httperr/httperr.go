@@ -165,6 +165,7 @@ var common = []Mapping{
 	{resource.ErrConfigPolicyRevisionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrConfigPolicyLimit, http.StatusConflict, CodeConflict, resource.ErrConfigPolicyLimit.Error()},
 	{resource.ErrConfigurationRevisionNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
+	{resource.ErrConfigurationRevisionDigest, http.StatusConflict, CodeConflict, resource.ErrConfigurationRevisionDigest.Error()},
 	{resource.ErrConfigAssignmentNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},
 	{resource.ErrConfigItemNotFound, http.StatusNotFound, CodeNotFound, resource.ErrConfigItemNotFound.Error()},
 	{resource.ErrConfigEnforcementPauseNotFound, http.StatusNotFound, CodeNotFound, "resource not found"},

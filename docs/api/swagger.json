@@ -3927,8 +3927,8 @@
                         "required": true
                     },
                     {
-                        "type": "integer",
-                        "description": "Revision number",
+                        "type": "string",
+                        "description": "Revision number, or sha256: and the full document digest",
                         "name": "number",
                         "in": "path",
                         "required": true
@@ -3961,6 +3961,12 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "The stored document does not match its digest",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -9969,6 +9975,7 @@
                     "type": "string"
                 },
                 "revision": {
+                    "description": "Revision is a revision number, or the string \"sha256:\u003cdigest\u003e\", which\npins the highest-numbered revision with that document digest.",
                     "type": "integer"
                 },
                 "targets": {
@@ -10016,6 +10023,7 @@
                     "type": "string"
                 },
                 "revision": {
+                    "description": "Revision is a revision number, or the string \"sha256:\u003cdigest\u003e\", which\npins the highest-numbered revision with that document digest.",
                     "type": "integer"
                 },
                 "targets": {

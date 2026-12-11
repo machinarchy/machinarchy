@@ -192,6 +192,18 @@ func (s *Store) GetConfigurationRevision(ctx context.Context, workspaceID int, c
 	return &found[0], nil
 }
 
+func (s *Store) FindConfigurationRevision(ctx context.Context, workspaceID int, configurationID resource.ID, digest string) (*resource.ConfigurationRevision, error) {
+	found, err := s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND sha256=? ORDER BY number DESC LIMIT 1`,
+		workspaceID, string(configurationID), digest)
+	if err != nil {
+		return nil, err
+	}
+	if len(found) == 0 {
+		return nil, resource.ErrConfigurationRevisionNotFound
+	}
+	return &found[0], nil
+}
+
 func (s *Store) ListConfigurationRevisions(ctx context.Context, workspaceID int, configurationID resource.ID, after uint64, limit int) ([]resource.ConfigurationRevision, error) {
 	return s.queryRevisions(ctx, `workspace_id=? AND configuration_id=? AND number>? ORDER BY number LIMIT ?`,
 		workspaceID, string(configurationID), after, resource.PageLimit(limit))

@@ -61,6 +61,16 @@ func testConfigurations(t *testing.T, f *fixture) {
 	if _, err := repository.GetConfigurationRevision(ctx, other, web.ID, 1); !errors.Is(err, resource.ErrConfigurationRevisionNotFound) {
 		t.Fatalf("cross-workspace revision = %v", err)
 	}
+	stored, err := repository.GetConfigurationRevision(ctx, 1, web.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found, err := repository.FindConfigurationRevision(ctx, 1, web.ID, stored.SHA256); err != nil || found.Number != 1 || found.VerifyDigest() != nil {
+		t.Fatalf("find by digest = %+v, %v", found, err)
+	}
+	if _, err := repository.FindConfigurationRevision(ctx, other, web.ID, stored.SHA256); !errors.Is(err, resource.ErrConfigurationRevisionNotFound) {
+		t.Fatalf("cross-workspace find = %v", err)
+	}
 	foreign := resource.NewConfigurationRevision(other, web.ID, 2, parsedFile(t, "/etc/b"), 1, time.Now())
 	if err := repository.PublishConfigurationRevision(ctx, foreign); !errors.Is(err, resource.ErrConfigurationNotFound) {
 		t.Fatalf("cross-workspace publish = %v", err)

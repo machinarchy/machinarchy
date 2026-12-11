@@ -14,6 +14,9 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/cred"
 )
 
+// plainDigest names revision 2.
+var plainDigest = "sha256:" + strings.Repeat("b", 64)
+
 const (
 	motdID   = "11111111-1111-4111-8111-111111111111"
 	motdJSON = `{"id":"` + motdID + `","workspaceId":1,"name":"motd","latestRevision":2,"createdAt":"2026-12-01T10:00:00Z","createdBy":7}`
@@ -72,7 +75,7 @@ func configsServer(t *testing.T) *apiServer {
 			write(201, plainRevisionJSON)
 		case "GET " + configs + "/" + motdID + "/revisions/1":
 			write(200, secretRevisionJSON)
-		case "GET " + configs + "/" + motdID + "/revisions/2":
+		case "GET " + configs + "/" + motdID + "/revisions/2", "GET " + configs + "/" + motdID + "/revisions/" + plainDigest:
 			write(200, plainRevisionJSON)
 		case "DELETE " + configs + "/" + motdID:
 			write(409, `{"error":"a config assignment uses this configuration","code":"conflict"}`)
@@ -149,6 +152,10 @@ func TestConfigsCommands(t *testing.T) {
 		{name: "revisions", args: []string{"configs", "revisions", "motd"}, want: "aa"},
 		{name: "show", args: []string{"configs", "show", "motd"}, want: "2 of 2"},
 		{name: "an earlier revision", args: []string{"configs", "show", "motd", "--revision", "1"}, want: "contentFrom"},
+		{name: "a revision by digest", args: []string{"configs", "show", "motd", "--revision", plainDigest}, want: "2 of 2"},
+		{name: "an unknown digest", args: []string{"configs", "show", "motd", "--revision", "sha256:" + strings.Repeat("c", 64)}, code: 6, want: "no revision of this configuration has that digest"},
+		{name: "a shortened digest", args: []string{"configs", "show", "motd", "--revision", "sha256:bbbb"}, code: 2, want: "all 64"},
+		{name: "revision zero", args: []string{"configs", "show", "motd", "--revision", "0"}, code: 2, want: "1 or more"},
 		{name: "unknown name", args: []string{"configs", "show", "nothing"}, code: 6, want: "no configuration"},
 		{name: "create uses the API token", args: []string{"configs", "create", "motd", "--file", documentFile(t, plain)},
 			want: "revision 2", writes: []string{"Bearer pat POST configurations {"}},
@@ -249,6 +256,9 @@ func TestAssignmentsCommands(t *testing.T) {
 			want: "Updated", writes: []string{`Bearer sess PUT config-assignments/a2 {"expectedResourceVersion":1,`}},
 		{name: "replacing secret content uses the owner session", args: []string{"assignments", "update", "keys", "--revision", "2", "--yes"},
 			want: "you accept these exact hosts", writes: []string{`Bearer sess PUT config-assignments/a2 {"expectedResourceVersion":1,`}},
+		{name: "update by digest sends the number", args: []string{"assignments", "update", "keys", "--revision", plainDigest, "--yes"},
+			want: "Updated", writes: []string{`Bearer sess PUT config-assignments/a2 {"expectedResourceVersion":1,"configurationId":"` + motdID + `","revision":2,`}},
+		{name: "create by an unknown digest", args: with("--max-targets", "5", "--revision", "sha256:"+strings.Repeat("c", 64)), code: 6, want: "has that digest"},
 		{name: "update needs a change", args: []string{"assignments", "update", "keys"}, code: 2, want: "say what to change"},
 		{name: "approving enforcement uses the owner session", args: []string{"assignments", "approve", "web-motd", "--yes"},
 			want: "Enforcement of web-motd: active, approved by user 4", writes: []string{`Bearer sess POST config-assignments/a1/approval {"expectedResourceVersion":3}`}},

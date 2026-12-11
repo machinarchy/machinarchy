@@ -18,6 +18,8 @@ type ConfigurationClient interface {
 	DeleteConfiguration(ctx context.Context, id string, latest uint64) error
 	ListConfigurationRevisions(ctx context.Context, ref, cursor string) (Page[ConfigurationRevision], error)
 	GetConfigurationRevision(ctx context.Context, ref string, number uint64) (*ConfigurationRevision, error)
+	// GetConfigurationRevisionByDigest takes "sha256:" and the full digest.
+	GetConfigurationRevisionByDigest(ctx context.Context, ref, digest string) (*ConfigurationRevision, error)
 	// PublishConfigurationRevision adds the revision after latest, the highest
 	// the caller saw. With a source, a document that revision latest already
 	// holds publishes nothing and returns it.
@@ -196,6 +198,14 @@ func (c *HTTPClient) ListConfigurationRevisions(ctx context.Context, ref, cursor
 func (c *HTTPClient) GetConfigurationRevision(ctx context.Context, ref string, number uint64) (*ConfigurationRevision, error) {
 	var revision ConfigurationRevision
 	if err := c.get(ctx, managedPath("configurations", ref, "revisions", strconv.FormatUint(number, 10)), &revision); err != nil {
+		return nil, err
+	}
+	return &revision, nil
+}
+
+func (c *HTTPClient) GetConfigurationRevisionByDigest(ctx context.Context, ref, digest string) (*ConfigurationRevision, error) {
+	var revision ConfigurationRevision
+	if err := c.get(ctx, managedPath("configurations", ref, "revisions", digest), &revision); err != nil {
 		return nil, err
 	}
 	return &revision, nil
