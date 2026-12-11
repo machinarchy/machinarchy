@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Propose compliance baselines and reports (Phase 83.5)
+
+- **Added:** `docs/adr/ADR-093-compliance-baselines.md` (status Proposed) and its index entry: built-in baseline packs made of configuration items, and a compliance report computed from drift-check observations.
+- **Not implemented:** documentation only; the ADR waits for the owner's acceptance.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`. Code tests, race detector, PostgreSQL and `make test-ha` not run.
+
 ## 2026-12-11 — Combine Phase 82 with the Go 1.27.5 upgrade
 
 - **Changed:** merged `ai/p82-policy-enforcement` into `ai/go-1.27.5`, so one pull request carries both.
