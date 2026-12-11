@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J1: phase, pull request and release table (86.4)
+
+- **Added:** `docs/history/phases.md` maps phases and stages to pull requests and first releases, from `git log` and `CHANGELOG.md`; linked from `docs/history/README.md`. Phases 2–18 are left to this changelog.
+- **Known limitation:** PRs #88 and #89 are not on `main` as separate commits and have no row; stage D rows are labelled 47–51 as a group.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (docs only; history is not link-checked).
+
 ## 2026-12-11 — J1: ADR index statuses match releases (86.3)
 
 - **Changed:** `docs/adr/README.md`: 19 ADRs whose rows said "Accepted" or "Partially implemented" with "not implemented yet" notes now read "Implemented" with the release or roadmap step (ADR-057, 058, 062, 070–074, 076–080, 084–088, 091–093). Notes of ADR-094 and others already correct are untouched.
