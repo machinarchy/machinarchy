@@ -57,7 +57,7 @@ const (
 	// AuditTokenRejected records a credential refused with 401 that belongs to
 	// a workspace (24.1): an ended session or a stored API token. Deduplicated
 	// per API token, or per user for sessions; see RejectedToken.
-	AuditTokenRejected = "auth.token_rejected" //nolint:gosec // an action name, not a credential
+	AuditTokenRejected = "auth.token_rejected" // #nosec G101 -- an action name, not a credential
 	// AuditResourceHostKeyChanged records a host that started presenting
 	// an untrusted key (Ready reason HostKeyChanged), once per transition.
 	AuditResourceHostKeyChanged = "resource_host.host_key_changed"
@@ -119,7 +119,7 @@ const (
 	AuditConfigAssignmentRolloutApprovalRequested = "config_assignment.rollout_approval_requested"
 	// A health gate between batches (ADR-086 §5).
 	AuditConfigAssignmentRolloutGateStarted  = "config_assignment.rollout_gate_started"
-	AuditConfigAssignmentRolloutGatePassed   = "config_assignment.rollout_gate_passed" //nolint:gosec // G101: an audit action name, not a credential
+	AuditConfigAssignmentRolloutGatePassed   = "config_assignment.rollout_gate_passed" // #nosec G101 -- an audit action name, not a credential
 	AuditConfigAssignmentRolloutGateFailed   = "config_assignment.rollout_gate_failed"
 	AuditConfigAssignmentEnforcementApproved = "config_assignment.enforcement_approved"
 	// A maintenance window or suppression was set or ended early (vision F3).
@@ -159,10 +159,10 @@ const (
 	AuditRuntimeConfigPublished = "runtime_config.published"
 	// AuditSecretResolved records a configuration secret sent to a Host
 	// (ADR-079 §3); never its value.
-	AuditSecretResolved     = "secret.resolved"      //nolint:gosec // an action name, not a credential
-	AuditSecretCreated      = "secret.created"       //nolint:gosec // an action name, not a credential
-	AuditSecretRotated      = "secret.rotated"       //nolint:gosec // an action name, not a credential
-	AuditSecretRetired      = "secret.retired"       //nolint:gosec // an action name, not a credential
+	AuditSecretResolved     = "secret.resolved"      // #nosec G101 -- an action name, not a credential
+	AuditSecretCreated      = "secret.created"       // #nosec G101 -- an action name, not a credential
+	AuditSecretRotated      = "secret.rotated"       // #nosec G101 -- an action name, not a credential
+	AuditSecretRetired      = "secret.retired"       // #nosec G101 -- an action name, not a credential
 	AuditSecretDEKRewrapped = "secret.dek_rewrapped" // #nosec G101 -- an action name, not a credential
 	// AuditSecretVersionRetired records one secret version retired (ADR-064).
 	AuditSecretVersionRetired = "secret.version_retired"

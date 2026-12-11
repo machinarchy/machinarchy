@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — J3: `make gosec` passes (88.2)
+
+- **Fixed:** standalone `gosec` ignores `//nolint:gosec`, so it reported 6 findings the lint run already excluded (G304 on user-chosen file paths in `audit.go`, `audit_prune.go`, `runexport.go`; G101 on audit action names in `internal/domain/audit.go`). Each is now a reviewed `// #nosec <rule> -- <reason>` exclusion, which both gosec and golangci-lint honor. No behavior change.
+- **Checks:** `make gosec` 0 issues (with `.claude/` excluded: local gitignored worktrees there are scanned by default and hold copies of old code); `make lint` 0 issues; `go test ./internal/domain/ ./internal/cli/...` pass. Full suite, HA, PostgreSQL not run.
+
 ## 2026-12-11 — J3: shellcheck gates CI (88.1)
 
 - **Fixed:** `scripts/dev/setup-local.sh` began with a blank line before the shebang (SC1128); removed it.
