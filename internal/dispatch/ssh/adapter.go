@@ -47,12 +47,11 @@ type Adapter struct {
 	rechecked map[resource.ID]time.Time
 	// factsSlots bounds concurrent SSH fact collections.
 	factsSlots chan struct{}
-	// detached persists detached-execution progress; nil disables it.
+	// detached persists detached-execution progress.
 	detached resource.DetachedTargetRepository
-	// facts stores what hosts report about themselves; nil when Operations
-	// does not implement it.
+	// facts stores what hosts report about themselves.
 	facts resource.HostFactsRepository
-	// attempts records the attempts of retried runs; nil disables retry.
+	// attempts records the attempts of retried runs.
 	attempts resource.TargetAttemptRepository
 }
 
@@ -62,9 +61,8 @@ func New(deps Dependencies) (*Adapter, error) {
 		return nil, errors.New("SSH dispatcher requires a sink, persistence, a connector and a policy")
 	}
 	a := &Adapter{deps: deps, sink: deps.Sink, factsSlots: make(chan struct{}, sshFactsConcurrency)}
-	a.detached, _ = deps.Sink.Operations.(resource.DetachedTargetRepository)
-	a.facts, _ = deps.Sink.Operations.(resource.HostFactsRepository)
-	a.attempts, _ = deps.Sink.Operations.(resource.TargetAttemptRepository)
+	store := deps.Sink.Operations
+	a.detached, a.facts, a.attempts = store, store, store
 	return a, nil
 }
 

@@ -35,6 +35,8 @@ type outputMasker interface {
 
 // masker returns the masker for output read from host. Wipe it after use.
 func (a *Adapter) masker(ctx context.Context, host *resource.Host, revision *resource.AccessProfileRevision, operationID resource.ID) (*resource.OutputMasker, error) {
+	// Optional: a connector without it holds no credential to mask, so only the
+	// built-in patterns apply.
 	if connector, ok := a.deps.Connector.(outputMasker); ok {
 		return connector.OutputMasker(ctx, host, revision, string(operationID))
 	}

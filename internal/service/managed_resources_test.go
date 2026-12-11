@@ -10,10 +10,10 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
-// memHosts is an in-memory resource.HostRepository for service tests. Methods
+// memHosts is an in-memory resource.HostStore for service tests. Methods
 // the service does not call are left to the embedded nil interface.
 type memHosts struct {
-	resource.HostRepository
+	resource.HostStore
 	hosts map[resource.ID]*resource.Host
 }
 
@@ -48,7 +48,7 @@ type memProfiles struct {
 	resource.AccessProfileRepository
 }
 type memOperations struct {
-	resource.OperationRepository
+	resource.ApplicationOperationStore
 	operations map[resource.ID]*resource.Operation
 }
 

@@ -65,17 +65,13 @@ func (s *ManagedResourceService) SubmitIdempotent(ctx context.Context, principal
 	if !resource.ValidIdempotencyKey(key) {
 		return nil, fmt.Errorf("%w: Idempotency-Key must be 1 to 128 characters of A-Z a-z 0-9 . _ : -", domain.ErrInvalidInput)
 	}
-	repository, ok := s.operations.(resource.IdempotencyRepository)
-	if !ok {
-		return nil, fmt.Errorf("%w: this server cannot honor an Idempotency-Key", domain.ErrInvalidInput)
-	}
 	fingerprint, err := request.fingerprint()
 	if err != nil {
 		return nil, err
 	}
 	// replay returns the Operation the key created, or ErrOperationNotFound.
 	replay := func() (*resource.Operation, error) {
-		id, stored, err := repository.FindOperationByKey(ctx, principal.WorkspaceID, principal.UserID, key)
+		id, stored, err := s.operations.FindOperationByKey(ctx, principal.WorkspaceID, principal.UserID, key)
 		if err != nil {
 			return nil, err
 		}

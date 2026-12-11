@@ -38,7 +38,7 @@ type (
 
 type Dependencies struct {
 	// Operations must also implement resource.DispatchRepository.
-	Operations      resource.OperationStore
+	Operations      resource.DispatchStore
 	Hosts           resource.HostRepository
 	Profiles        ssh.ProfileReader
 	Connector       hostaccess.HostConnector
@@ -76,8 +76,6 @@ type Dependencies struct {
 	// so Ready follows at once instead of at the next periodic scan.
 	HostRechecker HostRechecker
 	// Poll tunes the detached-target poller (zero values take defaults).
-	// Detached runs need Operations to implement
-	// resource.DetachedTargetRepository.
 	Poll PollConfig
 	// Executor runs SSH tasks (ADR-075); without one they fail.
 	Executor ssh.Executor
@@ -126,10 +124,6 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 	if err := errors.Join(slots.Check(slots.Run, runSlots), slots.Check(slots.Plan, deps.PlanSlots)); err != nil {
 		return nil, fmt.Errorf("operation dispatcher: %w", err)
 	}
-	progress, ok := deps.Operations.(resource.DispatchRepository)
-	if !ok {
-		return nil, errors.New("operation dispatcher requires dispatch persistence")
-	}
 	if deps.Logger == nil {
 		deps.Logger = slog.Default()
 	}
@@ -149,7 +143,7 @@ func New(deps Dependencies, runSlots int) (*Dispatcher, error) {
 	}}
 	base, stop := context.WithCancel(context.Background())
 	d.stopBase = stop
-	d.sink = &core.Sink{Operations: deps.Operations, Progress: progress, Owner: string(id), LeaseTTL: deps.LeaseTTL,
+	d.sink = &core.Sink{Operations: deps.Operations, Progress: deps.Operations, Owner: string(id), LeaseTTL: deps.LeaseTTL,
 		Logger: deps.Logger, Metrics: core.NewMetrics(deps.Registerer), Wake: deps.Wake, Context: base}
 	d.ssh, err = ssh.New(ssh.Dependencies{Sink: d.sink, Hosts: deps.Hosts, Profiles: deps.Profiles, Connector: deps.Connector,
 		ExecutionPolicy: deps.ExecutionPolicy, Leases: deps.Leases, HostRechecker: deps.HostRechecker, Poll: deps.Poll, Executor: deps.Executor, ItemSecrets: deps.ItemSecrets})

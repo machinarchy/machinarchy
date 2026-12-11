@@ -65,13 +65,11 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 	if err != nil || input.Profile != revision.ProfileID || host.Spec.AccessProfileID == revision.ProfileID {
 		return failed("invalid_input")
 	}
+	// Optional: only the real installer can set up sudo; Executor is just what
+	// running tasks needs.
 	service, ok := a.deps.Executor.(preparer)
 	if !ok {
 		return failed("executor_unavailable")
-	}
-	auditor, ok := a.sink.Operations.(resource.ExecutorPrepareAuditor)
-	if !ok {
-		return failed("audit_failed")
 	}
 	own, err := a.deps.Profiles.GetAccessProfile(ctx, key.WorkspaceID, host.Spec.AccessProfileID)
 	if err != nil {
@@ -90,7 +88,7 @@ func (a *Adapter) prepareTarget(ctx context.Context, key resource.OperationKey, 
 	written, err := service.Prepare(callCtx, &elevated, revision, string(op.ID), executor.PrepareRequest{
 		LoginUser: login, Allow: input.Allow, Remove: input.Remove,
 		Before: func(about executor.PrepareResult) error {
-			err := auditor.AuditExecutorPrepare(context.WithoutCancel(ctx), key.WorkspaceID, host.Metadata.ID, map[string]string{
+			err := a.sink.Operations.AuditExecutorPrepare(context.WithoutCancel(ctx), key.WorkspaceID, host.Metadata.ID, map[string]string{
 				"operation_id": string(op.ID), "executor_version": about.Version, "key_fingerprint": about.KeyFingerprint,
 				"allow": strings.Join(input.Allow, ","), "login_user": login, "remove": strconv.FormatBool(input.Remove),
 				"requested_by": strconv.Itoa(op.CreatedBy.UserID), "approved_by": strconv.Itoa(op.Status.Approval.DecidedByUserID)})

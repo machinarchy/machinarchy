@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Check store capabilities at compile time (Phase 60.2)
+
+- **Changed:** the service, dispatcher and bootstrap take composite store ports (`resource.HostStore`, `resource.ApplicationOperationStore`, `resource.DispatchStore`, `store.OperationBackend`, `store.ProfileBackend`) with `var _` checks, replacing their runtime type assertions. A store lacking a capability no longer compiles. The three assertions left (output masker, sudo preparer, atomic owner creation) say why they are optional. No API, CLI or schema change.
+- **Limitations:** the service's `nil` checks on those capabilities can no longer trigger and were not removed.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke` pass. PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Build ManagedResourceService from one factory (Phase 60.1)
 
 - **Changed:** `NewManagedResourceService` takes a `ManagedResourceDeps` struct and refuses a missing repository or execution policy; its eight setters are gone. The API and every controller build it through one bootstrap factory, so the scheduler now has the secret reader and agent bindings the others already had. No API, CLI or schema change.

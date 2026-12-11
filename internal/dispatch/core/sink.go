@@ -15,7 +15,7 @@ import (
 // Sink is what an adapter reports to and holds leases with. All fields are
 // required except Wake.
 type Sink struct {
-	Operations resource.OperationStore
+	Operations resource.DispatchStore
 	Progress   resource.DispatchRepository
 	// Owner is what the process writes as the owner of target and poll leases.
 	Owner    string

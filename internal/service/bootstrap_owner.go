@@ -44,6 +44,8 @@ func BootstrapOwner(ctx context.Context, users domain.UserStore, username, email
 	}
 	// Created as owner in one step when the store can, so a replica starting
 	// at the same time never sees the account before it is the owner.
+	// Optional: domain.UserStore does not promise it, and creating then
+	// promoting gives the same end state.
 	create, atomicOwner := users.CreateUser, false
 	if owners, ok := users.(ownerCreator); ok {
 		create, atomicOwner = owners.CreateOwner, true
