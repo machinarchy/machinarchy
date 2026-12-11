@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
+
 	"github.com/labstack/echo/v4"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -46,7 +48,7 @@ func newRouter(t *testing.T, principal domain.Principal) (*echo.Echo, *secrets.S
 	e := echo.New()
 	group := e.Group("/api/v1", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			c.Set("principal", principal)
+			middleware.SetPrincipal(c, principal)
 			return next(c)
 		}
 	})
@@ -189,7 +191,7 @@ func TestRewrapCoversOperationData(t *testing.T) {
 	e := echo.New()
 	group := e.Group("/api/v1", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			c.Set("principal", domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner})
+			middleware.SetPrincipal(c, domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner})
 			return next(c)
 		}
 	})

@@ -227,13 +227,13 @@ func (h *Handler) Login(c echo.Context) error {
 // @Failure 500 {object} httperr.Body
 // @Router /api/v1/me [get]
 func (h *Handler) GetMe(c echo.Context) error {
-	username, ok := c.Get("username").(string)
-	if !ok || username == "" {
+	principal, ok := middleware.Principal(c)
+	if !ok || principal.Username == "" {
 		return httperr.Status(c, http.StatusUnauthorized, "Unauthorized session configuration")
 	}
 
 	ctx := c.Request().Context()
-	userResp, err := h.authService.VerifySession(ctx, username)
+	userResp, err := h.authService.VerifySession(ctx, principal.Username)
 	if err != nil {
 		if errors.Is(err, domain.ErrUserNotFound) {
 			return httperr.Status(c, http.StatusUnauthorized, "Session user is no longer active")
@@ -242,7 +242,7 @@ func (h *Handler) GetMe(c echo.Context) error {
 	}
 
 	me := MeResponse{UserResponse: *userResp}
-	if principal, ok := middleware.Principal(c); ok && domain.ValidRole(principal.Role) {
+	if domain.ValidRole(principal.Role) {
 		me.Role = principal.Role
 		me.AuthMethod = "session"
 		if principal.APITokenID > 0 {

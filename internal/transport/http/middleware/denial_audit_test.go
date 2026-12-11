@@ -36,7 +36,7 @@ func denialServer(t *testing.T, store domain.AuthzDenialStore, principal *domain
 	g := e.Group("", func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if principal != nil {
-				c.Set("principal", *principal)
+				middleware.SetPrincipal(c, *principal)
 			}
 			return next(c)
 		}

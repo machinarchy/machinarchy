@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — Typed principal accessor in the HTTP middleware (Phase 60.5)
+
+- **Changed:** authentication stores the principal with `middleware.SetPrincipal` under an unexported key, and handlers read it with `middleware.Principal`. The `principal`, `user_id`, `username` and `user` context strings are gone; `GET /api/v1/me` takes the username from the principal. No API behaviour change.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make lint`, `go build ./...`, `go test ./internal/transport/... ./internal/bootstrap/ ./internal/` pass. Race detector, PostgreSQL, e2e and HA tests not run.
+
 ## 2026-12-11 — Type the target error classes (Phase 60.4)
 
 - **Changed:** every error class the controller writes on a target is a `resource.ErrorClass` constant (`internal/domain/resource/error_class.go`), replacing the string literals in `internal/dispatch` and the Operation controller. The OpenAPI document gains a `resource.ErrorClass` enum, and a test fails when it and the constants differ. Stored and returned values are unchanged.

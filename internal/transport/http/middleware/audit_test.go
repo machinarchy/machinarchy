@@ -20,7 +20,7 @@ func TestAuditActorMiddlewareAttributesRequests(t *testing.T) {
 	}, func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			c.Response().Header().Set(echo.HeaderXRequestID, "req-9")
-			c.Set("principal", domain.Principal{UserID: 4, Username: "alice", APITokenID: 12, WorkspaceID: 1, Role: domain.RoleOperator})
+			middleware.SetPrincipal(c, domain.Principal{UserID: 4, Username: "alice", APITokenID: 12, WorkspaceID: 1, Role: domain.RoleOperator})
 			return next(c)
 		}
 	}, middleware.AuditActor())

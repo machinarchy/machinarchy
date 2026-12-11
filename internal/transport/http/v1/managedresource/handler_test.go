@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
+
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -93,7 +95,7 @@ func newAPIWithChecker(t *testing.T, checker service.HostChecker) *apiFixture {
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if role := c.Request().Header.Get("X-Role"); role != "" {
-				c.Set("principal", domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.Role(role)})
+				middleware.SetPrincipal(c, domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.Role(role)})
 			}
 			return next(c)
 		}

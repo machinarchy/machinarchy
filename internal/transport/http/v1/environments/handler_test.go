@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
+
 	"github.com/labstack/echo/v4"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -52,7 +54,7 @@ func call(store *fakeEnvironments, principal *domain.Principal, method, path, bo
 	inject := func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			if principal != nil {
-				c.Set("principal", *principal)
+				middleware.SetPrincipal(c, *principal)
 			}
 			return next(c)
 		}

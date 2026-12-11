@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
+
 	"github.com/labstack/echo/v4"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -59,7 +61,7 @@ func router(store *fakeStore) *echo.Echo {
 	e := echo.New()
 	inject := func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			c.Set("principal", domain.Principal{UserID: 42, WorkspaceID: 1, Role: domain.RoleOwner})
+			middleware.SetPrincipal(c, domain.Principal{UserID: 42, WorkspaceID: 1, Role: domain.RoleOwner})
 			return next(c)
 		}
 	}
@@ -221,7 +223,7 @@ func TestControllerKeyListsTheNextKeyDuringARotation(t *testing.T) {
 		e := echo.New()
 		RegisterRoutes(e.Group("/api/v1", func(next echo.HandlerFunc) echo.HandlerFunc {
 			return func(c echo.Context) error {
-				c.Set("principal", domain.Principal{UserID: 42, WorkspaceID: 1, Role: domain.RoleOwner})
+				middleware.SetPrincipal(c, domain.Principal{UserID: 42, WorkspaceID: 1, Role: domain.RoleOwner})
 				return next(c)
 			}
 		}), NewHandler(&fakeStore{}, nil, tc.keys))
@@ -239,7 +241,7 @@ func TestSigningKeyEndpoints(t *testing.T) {
 	e := echo.New()
 	inject := func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			c.Set("principal", domain.Principal{UserID: 42, WorkspaceID: 1, Role: domain.RoleOwner})
+			middleware.SetPrincipal(c, domain.Principal{UserID: 42, WorkspaceID: 1, Role: domain.RoleOwner})
 			return next(c)
 		}
 	}
