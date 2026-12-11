@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.0](https://github.com/machinarchy/machinarchy/compare/v0.36.0...v0.37.0) (2026-12-11)
+
+
+### Features
+
+* add review evidence, promotion and rollback for configurations ([#148](https://github.com/machinarchy/machinarchy/issues/148)) ([4974913](https://github.com/machinarchy/machinarchy/commit/4974913986b8f018e38c2da13206cfaaaa067c6e))
+
 ## [0.36.0](https://github.com/machinarchy/machinarchy/compare/v0.35.0...v0.36.0) (2026-12-11)
 
 
