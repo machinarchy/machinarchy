@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J2: ADR-095 agent-local convergence (87.1)
+
+- **Added:** `docs/adr/ADR-095-agent-local-convergence.md` checks the shipped catalogs (v0.22.0) against each ADR-080 §2 rule, citing the controller code and agent ADR-0015; index row "Partially implemented".
+- **Known limitation:** D17 is not answered by the owner. The ADR records the recommended lower controller ceiling (e.g. 4 h) as a recommendation; the code still allows windows up to 24 h. The agent-side rules were read from agent ADR-0015, not re-tested here.
+- **Checks:** `GOWORK=off go test ./docs/...` (see commit); docs only.
+
 ## 2026-12-11 — J1: upgrade notes for breaking changes (86.7)
 
 - **Added:** `docs/operator/upgrade-notes.md`: per-release table of breaking and behaviour changes (0.3.0–0.8.0 recreated databases, 0.24.1 hardening, 0.38.0 sealing), checked against `CHANGELOG.md`; linked from `docs/README.md`, `docs/operator/README.md` and `maintenance.md`.
