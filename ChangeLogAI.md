@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Goroutine leak check in package tests (Phase 67.4)
+
+- **Tests:** `internal/dispatch`, `controlmanager`, `agentgateway`, `transport/grpc`, `delivery/brokered`, `delivery/database`, `broker/nats` and `broker/rabbitmq` run `goleak.VerifyTestMain`: a package whose tests leave a goroutine running now fails. `go.uber.org/goleak` v1.3.0 is a new test dependency. `broker` and `delivery` hold no tests of their own. `delivery/database` has no tests yet, so its check covers nothing until it gets some.
+- **Fixed:** the RabbitMQ test helper left idle management HTTP connections open (the first leak the check found); it now uses its own client and closes them. No production code changed; no leak was found in it.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go vet` and `golangci-lint` on the broker and delivery packages, and `go test -race -count=1` on the packages above plus `internal/bootstrap`, pass, with RabbitMQ tests run against `rabbitmq:4.1-management-alpine`. The full suite, PostgreSQL, e2e and HA tests not run.
+
 ## 2026-12-11 — One cancellation poller per Operation (Phase 67.3)
 
 - **Fixed:** every running SSH target read its Operation's state from the database every 250 ms. Targets of one Operation now share one poller, so these reads grow with Operations, not targets. The poller stops when its last target stops watching, and each read is limited to 5 seconds so a hung one cannot hide a cancellation from all targets.
