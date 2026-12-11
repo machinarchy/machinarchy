@@ -54,8 +54,8 @@ type Broker struct {
 	pubMu    sync.Mutex // serialises publishes on the confirm channel
 	pub      *amqp.Channel
 	confirms chan amqp.Confirmation
-	seen     map[string]time.Time // in-process dedupe: NOT shared between controllers
-	ensured  sync.Map             // agentID -> struct{}, queues declared on this connection
+	seen     *dedupe  // in-process dedupe: NOT shared between controllers
+	ensured  sync.Map // agentID -> struct{}, queues declared on this connection
 }
 
 var _ broker.Broker = (*Broker)(nil)
@@ -85,7 +85,7 @@ func New(cfg Config) (*Broker, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &Broker{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway"), seen: map[string]time.Time{}}, nil
+	return &Broker{cfg: cfg, logger: cfg.Logger.With("component", "agent-gateway"), seen: newDedupe(cfg.DedupeWindow)}, nil
 }
 
 // Ready reports whether the connection is up and the topology declared.
@@ -215,15 +215,8 @@ func (b *Broker) Publish(ctx context.Context, agentID, msgID string, payload []b
 	}
 	now := time.Now()
 	key := agentID + "\x00" + msgID
-	for k, at := range b.seen {
-		if now.Sub(at) > b.cfg.DedupeWindow {
-			delete(b.seen, k)
-		}
-	}
-	if msgID != "" {
-		if _, dup := b.seen[key]; dup {
-			return nil
-		}
+	if msgID != "" && b.seen.has(key, now) {
+		return nil
 	}
 	if err := b.pub.PublishWithContext(ctx, "", name, false, false, amqp.Publishing{
 		DeliveryMode: amqp.Persistent, MessageId: msgID, Body: payload, Timestamp: now,
@@ -239,7 +232,7 @@ func (b *Broker) Publish(ctx context.Context, agentID, msgID string, payload []b
 		return ctx.Err()
 	}
 	if msgID != "" {
-		b.seen[key] = now
+		b.seen.add(key, now)
 	}
 	return nil
 }

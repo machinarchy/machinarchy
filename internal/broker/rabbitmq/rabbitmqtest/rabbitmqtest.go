@@ -55,6 +55,10 @@ func URL(t testing.TB) string {
 		user = parsed.User.Username()
 	}
 	password, _ := parsed.User.Password()
+	// A client of its own, so no idle connection outlives the test.
+	transport := &http.Transport{}
+	client := &http.Client{Timeout: 10 * time.Second, Transport: transport}
+	t.Cleanup(transport.CloseIdleConnections)
 	call := func(method, path, body string) {
 		// #nosec G704 -- the management URL is test configuration.
 		request, err := http.NewRequest(method, management+path, bytes.NewBufferString(body))
@@ -64,7 +68,7 @@ func URL(t testing.TB) string {
 		request.SetBasicAuth(user, password)
 		request.Header.Set("Content-Type", "application/json")
 		// #nosec G704 -- the management URL is test configuration.
-		response, err := (&http.Client{Timeout: 10 * time.Second}).Do(request)
+		response, err := client.Do(request)
 		if err != nil {
 			t.Fatalf("RabbitMQ management %s %s: %v", method, path, err)
 		}

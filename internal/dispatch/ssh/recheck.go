@@ -34,9 +34,25 @@ func (a *Adapter) recheckAfterHostKeyFailure(ctx context.Context, workspaceID do
 	if a.rechecked == nil {
 		a.rechecked = map[resource.ID]time.Time{}
 	}
+	a.pruneRechecked(now)
 	a.rechecked[hostID] = now
 	a.mu.Unlock()
 	if recheckErr := a.deps.HostRechecker.RequestHostRecheck(context.WithoutCancel(ctx), workspaceID, hostID, "host-key-rejected"); recheckErr != nil {
 		a.sink.Logger.Warn("queue Host recheck after a host-key failure failed", "host_id", hostID, "error", recheckErr)
+	}
+}
+
+// pruneRechecked drops entries that no longer throttle anything, so the map
+// holds only recently failing Hosts. It sweeps at most once per interval.
+// The caller holds a.mu.
+func (a *Adapter) pruneRechecked(now time.Time) {
+	if now.Sub(a.recheckPruned) < recheckInterval {
+		return
+	}
+	a.recheckPruned = now
+	for id, last := range a.rechecked {
+		if now.Sub(last) >= recheckInterval {
+			delete(a.rechecked, id)
+		}
 	}
 }

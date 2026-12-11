@@ -121,6 +121,7 @@ func parseCommandLine(args []string) (LoadOptions, error) {
 
 		"--metrics-listen-addr": "MACHINARCHY_METRICS_LISTEN_ADDR",
 		"--api-docs-enabled":    "MACHINARCHY_API_DOCS_ENABLED",
+		"--pprof-enabled":       "MACHINARCHY_PPROF_ENABLED",
 
 		"--database-engine":            "MACHINARCHY_DATABASE_ENGINE",
 		"--database-path":              "MACHINARCHY_DATABASE_PATH",

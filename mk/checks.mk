@@ -3,7 +3,7 @@
 # ============================================================================
 
 .PHONY: fmt fmt-check tidy-check vet lint shellcheck
-.PHONY: test test-short test-race test-postgres test-ha coverage coverage-html bench smoke fuzz
+.PHONY: test test-short test-race test-postgres test-ha test-soak coverage coverage-html bench smoke fuzz
 .PHONY: gosec vuln security
 .PHONY: verify verify-full ci
 
@@ -59,6 +59,13 @@ test-ha: ## Run the multi-replica HA scenarios on HA_ENGINES (needs Docker and .
 		*) echo "Unknown HA engine '$$engine' (database, nats or rabbitmq)" >&2; exit 1 ;; \
 		esac; \
 	done
+
+# Owner-run before releases that touch leases, dispatch, the gateway or brokers.
+# SOAK is the duration (at least 10m); not part of CI.
+SOAK ?= 2h
+
+test-soak: ## Run the leak soak on the HA topology for SOAK (default 2h; needs Docker and ../machinarchy-agent)
+	MACHINARCHY_HA=1 MACHINARCHY_HA_SOAK=$(SOAK) $(GO) test -v -count=1 -timeout 3h -run '^TestSoak$$' ./test/ha/
 
 # CI narrows TEST_PKGS to run one shard of the packages per job.
 TEST_PKGS ?= ./...

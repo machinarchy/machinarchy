@@ -39,6 +39,7 @@ type Config struct {
 	ListenAddr        string
 	MetricsListenAddr string // when set, /metrics is served only here, not on ListenAddr
 	APIDocsEnabled    bool   // serve /openapi.json and /scalar
+	PprofEnabled      bool   // serve /debug/pprof/ on MetricsListenAddr only (MACHINARCHY_PPROF_ENABLED)
 	Environment       Environment
 	SignupEnabled     bool
 	OperatorToken     string
@@ -181,6 +182,14 @@ func loadWithGetter(get func(string, ...string) string) (Config, error) {
 			return Config{}, err
 		}
 	}
+	pprofEnabled, err := strconv.ParseBool(get("MACHINARCHY_PPROF_ENABLED", "false"))
+	if err != nil {
+		return Config{}, errors.New("MACHINARCHY_PPROF_ENABLED must be true or false")
+	}
+	if pprofEnabled && cfg.MetricsListenAddr == "" {
+		return Config{}, errors.New("MACHINARCHY_PPROF_ENABLED requires MACHINARCHY_METRICS_LISTEN_ADDR: profiling is never served on the API listener")
+	}
+	cfg.PprofEnabled = pprofEnabled
 
 	httpConfig, err := loadHTTP(get)
 	if err != nil {

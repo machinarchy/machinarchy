@@ -1,5 +1,48 @@
 # ChangeLogAI
 
+## 2026-12-11 — Soak profile on the HA harness (Phase 67.7)
+
+- **Added:** `TestSoak` (`test/ha/soak_test.go`) and `make test-soak` (`SOAK` duration, default 2 h, at least 10 m): steady Operations (capability, attached, detached), an agent reconnect every 10 minutes, `go_goroutines` and `process_resident_memory_bytes` sampled every 30 s from both API replicas and both Control Managers; it reports start and end values and fails when the last quarter's average exceeds the first quarter's (after a 10% warm-up) by 25% plus 20 goroutines or 50% plus 32 MiB. Opt-in (`MACHINARCHY_HA=1`, `MACHINARCHY_HA_SOAK`), not in CI. `TestSoakJudgement` runs without Docker. Alert examples and the soak are documented in `docs/operator/observability.md`.
+- **Limitations:** a deliberately leaking build is shown by synthetic leaking series in `TestSoakJudgement`, not by a leaking binary (no production test hook was added). Agents have no `/metrics`, so they are not sampled; no host checks are in the load mix. Margins are untuned. The 2 h run was not executed.
+- **Checks:** (`GOWORK=off`) `go vet`, `golangci-lint` on `./test/ha/` and `go test -run TestSoakJudgement` pass; `make -n test-soak` prints the expected command. The soak itself (Docker), HA, PostgreSQL and full-suite tests not run.
+
+## 2026-12-11 — Opt-in pprof on the metrics listener (Phase 67.6)
+
+- **Added:** `MACHINARCHY_PPROF_ENABLED` (default `false`, flag `--pprof-enabled`) serves `/debug/pprof/` on the metrics listener beside `/metrics`. It is refused at startup without `MACHINARCHY_METRICS_LISTEN_ADDR`; the API listener never serves it. With pprof on, the metrics listener's write timeout is 5 minutes so a 30 s CPU profile completes. Documented in `docs/operator/observability.md` (including that heap profiles can hold secret bytes and the listener must stay internal) and `.env.example`.
+- **Changed:** the metrics listener now routes with a method-aware mux; a non-GET request to `/metrics` returns 405 instead of 404.
+- **Limitations:** the metrics listener has no authentication; the Control Manager's operations server has no pprof.
+- **Checks:** (`GOWORK=off`) `go vet`, `golangci-lint` and `go test -race -count=1` on `internal/transport/http/...` and `internal/bootconfig/...` pass. The full suite, PostgreSQL, e2e and HA tests not run.
+
+## 2026-12-11 — Fleet growth test (Phase 67.5)
+
+- **Tests:** `TestFleetNoGrowth` in `test/bench` runs 2 and then 10 more Operations over the 100-host fleet and fails if goroutines grow by more than 5, or heap by more than 1.5× plus 16 MiB. It skips under `-short`. Observed: 13 goroutines and about 3.3 MiB both times. The fleet benchmark helpers now take `testing.TB`; its execute case is unchanged in behavior. No production code changed.
+- **Limitations:** SQLite and a fake connector only; it is a short run, not the soak profile (67.7).
+- **Checks:** (`GOWORK=off`) `go vet`, `golangci-lint` and `go test -race -run TestFleetNoGrowth ./test/bench/` pass. The full suite, PostgreSQL, e2e and HA tests not run.
+
+## 2026-12-11 — Goroutine leak check in package tests (Phase 67.4)
+
+- **Tests:** `internal/dispatch`, `controlmanager`, `agentgateway`, `transport/grpc`, `delivery/brokered`, `delivery/database`, `broker/nats` and `broker/rabbitmq` run `goleak.VerifyTestMain`: a package whose tests leave a goroutine running now fails. `go.uber.org/goleak` v1.3.0 is a new test dependency. `broker` and `delivery` hold no tests of their own. `delivery/database` has no tests yet, so its check covers nothing until it gets some.
+- **Fixed:** the RabbitMQ test helper left idle management HTTP connections open (the first leak the check found); it now uses its own client and closes them. No production code changed; no leak was found in it.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go vet` and `golangci-lint` on the broker and delivery packages, and `go test -race -count=1` on the packages above plus `internal/bootstrap`, pass, with RabbitMQ tests run against `rabbitmq:4.1-management-alpine`. The full suite, PostgreSQL, e2e and HA tests not run.
+
+## 2026-12-11 — One cancellation poller per Operation (Phase 67.3)
+
+- **Fixed:** every running SSH target read its Operation's state from the database every 250 ms. Targets of one Operation now share one poller, so these reads grow with Operations, not targets. The poller stops when its last target stops watching, and each read is limited to 5 seconds so a hung one cannot hide a cancellation from all targets.
+- **Limitations:** sharing is per controller process; cancellation is still polled, and the detached poller is unchanged.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go test -race ./internal/dispatch/...` and `golangci-lint` on `internal/dispatch/...` pass. The full suite, PostgreSQL, e2e and HA tests not run.
+
+## 2026-12-11 — RabbitMQ publish dedupe no longer scans every ID (Phase 67.2)
+
+- **Fixed:** each RabbitMQ publish walked the whole 15-minute map of message IDs under the publish lock to find expired ones. IDs are now also queued in publish order, so a publish touches only the expired ones. What is deduplicated, and for how long, is unchanged.
+- **Limitations:** the dedupe is still held in one process and not shared between controllers.
+- **Checks:** (`GOWORK=off`) `go build ./...` and `golangci-lint` on `internal/broker/rabbitmq` pass. `go test -race` on `internal/broker/...`, `internal/agentgateway`, `internal/bootstrap` and `test/e2e` (clean export of `machinarchy-agent` HEAD) passes against `rabbitmq:4.1-management-alpine`. `BenchmarkDedupe`: 224 ns at 100 IDs, 620 ns at 1,000,000. The full suite, PostgreSQL and HA tests not run.
+
+## 2026-12-11 — Bounded Host recheck throttle (Phase 67.1)
+
+- **Fixed:** the SSH dispatcher kept an entry for every Host that ever failed host-key verification. Entries older than the one-minute recheck interval are now dropped, in a sweep at most once per interval when a new recheck is recorded.
+- **Limitations:** after failures stop, the entries of the last interval stay until the next recheck.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go test -race ./internal/dispatch/...` and `golangci-lint` on `internal/dispatch/ssh` pass. The full suite, PostgreSQL, e2e and HA tests not run.
+
 ## 2026-12-11 — `hosts tag` retries when the host changed
 
 - **Fixed:** `machinarchy hosts tag` failed with "the host changed while you were working on it" when the server recorded a check of the host between the command's read and write, which made `make smoke` fail in CI. It now reads the host again and applies the named tag changes, up to five attempts. A host that moved to another environment needs that environment confirmed.

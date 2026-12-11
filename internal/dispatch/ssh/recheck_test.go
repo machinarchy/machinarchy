@@ -42,3 +42,28 @@ func TestHostRecheckIsThrottledPerHost(t *testing.T) {
 		t.Fatalf("after the interval: %v, want a third recheck", rechecker.calls)
 	}
 }
+
+// Entries older than the interval are dropped, so the map does not keep every
+// Host that ever failed.
+func TestHostRecheckForgetsExpiredHosts(t *testing.T) {
+	rechecker := &countingRechecker{}
+	w := &Adapter{deps: Dependencies{HostRechecker: rechecker}, sink: &core.Sink{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}}
+	expired, _ := resource.NewResourceID()
+	recent, _ := resource.NewResourceID()
+	next, _ := resource.NewResourceID()
+	w.rechecked = map[resource.ID]time.Time{
+		expired: time.Now().Add(-2 * recheckInterval),
+		recent:  time.Now(),
+	}
+	w.recheckAfterHostKeyFailure(context.Background(), 1, next, hostaccess.ErrHostKey)
+	if _, ok := w.rechecked[expired]; ok {
+		t.Fatal("the expired entry was kept")
+	}
+	if len(w.rechecked) != 2 {
+		t.Fatalf("entries = %d, want the recent and the new Host", len(w.rechecked))
+	}
+	w.recheckAfterHostKeyFailure(context.Background(), 1, recent, hostaccess.ErrHostKey)
+	if len(rechecker.calls) != 1 || rechecker.calls[0] != next {
+		t.Fatalf("rechecks = %v, want only the new Host: the recent one is still throttled", rechecker.calls)
+	}
+}

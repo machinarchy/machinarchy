@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/pprof"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -136,7 +137,7 @@ func NewServer(
 	s.alive.Store(true)
 	s.registerOperationalRoutes(e, cfg.APIDocsEnabled, cfg.MetricsListenAddr == "")
 	if cfg.MetricsListenAddr != "" {
-		s.useMetricsListener(cfg.MetricsListenAddr)
+		s.useMetricsListener(cfg.MetricsListenAddr, cfg.PprofEnabled)
 	}
 
 	api := e.Group("/api", limiter.Middleware(), requestDeadline(httpCfg.RequestTimeout))
@@ -180,25 +181,39 @@ func (s *Server) registerOperationalRoutes(e *echo.Echo, apiDocs, metrics bool) 
 	}
 }
 
-// useMetricsListener serves /metrics, and nothing else, on address. It is
-// bound and drained together with the API listener.
-func (s *Server) useMetricsListener(address string) {
+// useMetricsListener serves /metrics, and with pprof also /debug/pprof/, on
+// address and nothing else. It is bound and drained together with the API
+// listener. Profiling is never registered on the API listener.
+func (s *Server) useMetricsListener(address string, pprofEnabled bool) {
 	s.metricsAddr = address
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /metrics", s.metricsHandler.ServeHTTP)
+	if pprofEnabled {
+		// pprof.Index serves the named profiles (heap, goroutine, ...).
+		mux.HandleFunc("GET /debug/pprof/", pprof.Index)
+		mux.HandleFunc("GET /debug/pprof/cmdline", pprof.Cmdline)
+		mux.HandleFunc("GET /debug/pprof/profile", pprof.Profile)
+		mux.HandleFunc("GET /debug/pprof/symbol", pprof.Symbol)
+		mux.HandleFunc("GET /debug/pprof/trace", pprof.Trace)
+	}
 	s.metricsServer = &http.Server{
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/metrics" || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
-				http.NotFound(w, r)
-				return
-			}
-			s.metricsHandler.ServeHTTP(w, r)
-		}),
+		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      pprofWriteTimeout(pprofEnabled),
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelError),
 	}
+}
+
+// pprofWriteTimeout leaves room for a default 30 s CPU profile; /metrics alone
+// keeps the short limit.
+func pprofWriteTimeout(pprofEnabled bool) time.Duration {
+	if pprofEnabled {
+		return 5 * time.Minute
+	}
+	return 30 * time.Second
 }
 
 // NewOperationsServer creates health and metrics endpoints for a background

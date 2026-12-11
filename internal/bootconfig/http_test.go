@@ -12,6 +12,7 @@ func TestLoadOperationalEndpoints(t *testing.T) {
 		env         map[string]string
 		wantDocs    bool
 		wantMetrics string
+		wantPprof   bool
 		wantErr     string
 	}{
 		{name: "development serves docs", env: map[string]string{}, wantDocs: true},
@@ -20,6 +21,10 @@ func TestLoadOperationalEndpoints(t *testing.T) {
 		{name: "development opt-out", env: map[string]string{"MACHINARCHY_API_DOCS_ENABLED": "false"}},
 		{name: "bad docs flag", env: map[string]string{"MACHINARCHY_API_DOCS_ENABLED": "maybe"}, wantErr: "MACHINARCHY_API_DOCS_ENABLED"},
 		{name: "separate metrics listener", env: map[string]string{"MACHINARCHY_METRICS_LISTEN_ADDR": "127.0.0.1:9090"}, wantDocs: true, wantMetrics: "127.0.0.1:9090"},
+		{name: "pprof off by default", env: map[string]string{"MACHINARCHY_METRICS_LISTEN_ADDR": "127.0.0.1:9090"}, wantDocs: true, wantMetrics: "127.0.0.1:9090"},
+		{name: "pprof on the metrics listener", env: map[string]string{"MACHINARCHY_METRICS_LISTEN_ADDR": "127.0.0.1:9090", "MACHINARCHY_PPROF_ENABLED": "true"}, wantDocs: true, wantMetrics: "127.0.0.1:9090", wantPprof: true},
+		{name: "pprof without a metrics listener", env: map[string]string{"MACHINARCHY_PPROF_ENABLED": "true"}, wantErr: "requires MACHINARCHY_METRICS_LISTEN_ADDR"},
+		{name: "bad pprof flag", env: map[string]string{"MACHINARCHY_PPROF_ENABLED": "maybe"}, wantErr: "MACHINARCHY_PPROF_ENABLED"},
 		{name: "metrics on the API port", env: map[string]string{"MACHINARCHY_METRICS_LISTEN_ADDR": ":8080"}, wantErr: "different port"},
 		{name: "metrics address without port", env: map[string]string{"MACHINARCHY_METRICS_LISTEN_ADDR": "localhost"}, wantErr: "MACHINARCHY_METRICS_LISTEN_ADDR"},
 	} {
@@ -38,8 +43,8 @@ func TestLoadOperationalEndpoints(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cfg.APIDocsEnabled != tc.wantDocs || cfg.MetricsListenAddr != tc.wantMetrics {
-				t.Fatalf("docs=%v metrics=%q, want %v %q", cfg.APIDocsEnabled, cfg.MetricsListenAddr, tc.wantDocs, tc.wantMetrics)
+			if cfg.APIDocsEnabled != tc.wantDocs || cfg.MetricsListenAddr != tc.wantMetrics || cfg.PprofEnabled != tc.wantPprof {
+				t.Fatalf("docs=%v metrics=%q pprof=%v, want %v %q %v", cfg.APIDocsEnabled, cfg.MetricsListenAddr, cfg.PprofEnabled, tc.wantDocs, tc.wantMetrics, tc.wantPprof)
 			}
 		})
 	}

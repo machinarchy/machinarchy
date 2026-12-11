@@ -18,8 +18,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
-	"io"
-	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -30,14 +28,12 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/machinarchy/machinarchy/internal/dispatch"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
-	"github.com/machinarchy/machinarchy/internal/testutil/operationstest"
 )
 
 const fleetSize = 100
@@ -69,7 +65,7 @@ func (fakeConnector) Execute(context.Context, *resource.Host, *resource.AccessPr
 
 // postgresConfig creates a throwaway schema on the server at base and returns
 // a store config bound to it.
-func postgresConfig(b *testing.B, base, secret string) store.Config {
+func postgresConfig(b testing.TB, base, secret string) store.Config {
 	b.Helper()
 	parsed, err := url.Parse(base)
 	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") {
@@ -106,7 +102,7 @@ type fleet struct {
 	profile *resource.AccessProfile
 }
 
-func newFleet(b *testing.B) *fleet {
+func newFleet(b testing.TB) *fleet {
 	b.Helper()
 	ctx := context.Background()
 	dir := b.TempDir()
@@ -166,7 +162,7 @@ func (f *fleet) hosts(prefix string, n int) []service.HostCreate {
 	return out
 }
 
-func (f *fleet) register(b *testing.B, prefix string) {
+func (f *fleet) register(b testing.TB, prefix string) {
 	b.Helper()
 	res, err := f.app.CreateHostsBatch(context.Background(), f.owner, f.hosts(prefix, fleetSize), false)
 	if err != nil || res.Created != fleetSize {
@@ -279,40 +275,12 @@ func BenchmarkFleet100(b *testing.B) {
 	b.Run("execute", func(b *testing.B) {
 		f := newFleet(b)
 		f.register(b, "web")
-		policy := domain.ExecutionPolicy{Enabled: true, AllowAny: true}
-		stack, err := operationstest.Start(dispatch.Dependencies{Operations: f.stores.Operations,
-			Hosts: f.stores.ResourceHosts, Profiles: f.stores.ResourceProfiles, Connector: fakeConnector{}, Executor: executortest.Scripted{Program: fakeConnector{}},
-			ExecutionPolicy: func() domain.ExecutionPolicy { return policy }, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}, 4)
-		if err != nil {
-			b.Fatal(err)
-		}
-		b.Cleanup(stack.Stop)
+		startFleetWorker(b, f)
 
-		rule := domain.TargetRule{Selector: "tier=web"}
 		var runs []time.Duration
 		for b.Loop() {
 			began := time.Now()
-			op, err := f.app.SubmitOperationForRule(ctx, f.owner, rule, "", service.TaskRequest{Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 10})
-			if err != nil {
-				b.Fatal(err)
-			}
-			deadline := time.Now().Add(60 * time.Second)
-			for {
-				cur, err := f.stores.Operations.GetOperation(ctx, f.owner.WorkspaceID, op.ID)
-				if err != nil {
-					b.Fatal(err)
-				}
-				if cur.IsTerminal() {
-					if cur.Status.State != resource.OperationSucceeded || len(cur.Status.Targets) != fleetSize {
-						b.Fatalf("operation ended %s with %d targets", cur.Status.State, len(cur.Status.Targets))
-					}
-					break
-				}
-				if time.Now().After(deadline) {
-					b.Fatal("operation did not finish in 60s")
-				}
-				time.Sleep(5 * time.Millisecond)
-			}
+			executeFleet(b, f)
 			runs = append(runs, time.Since(began))
 		}
 		percentiles(b, "run", runs)

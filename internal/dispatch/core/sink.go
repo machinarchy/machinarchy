@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"runtime/debug"
+	"sync"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -27,6 +28,25 @@ type Sink struct {
 	// Context ends when the process stops dispatching; remote work derives
 	// from it.
 	Context context.Context
+
+	watchMu sync.Mutex
+	// watches holds the running cancellation poller of each watched Operation.
+	watches map[resource.OperationKey]*cancelWatch
+}
+
+const (
+	cancelPollEvery = 250 * time.Millisecond
+	// cancelReadTimeout keeps one hung read from blinding every target that
+	// shares the poller.
+	cancelReadTimeout = 5 * time.Second
+)
+
+// cancelWatch is one Operation's poller, shared by everyone watching it.
+type cancelWatch struct {
+	// requested is closed once the Operation is seen as cancel_requested.
+	requested   chan struct{}
+	stop        context.CancelFunc
+	subscribers int
 }
 
 // Base ends when the dispatcher stops.
@@ -102,17 +122,64 @@ func (s *Sink) ReleaseLease(ctx context.Context, key resource.OperationKey, host
 	}
 }
 
+// WatchCancellation calls cancel once cancellation of the Operation is
+// requested, and returns then or when ctx ends. All callers watching one
+// Operation share a poller, so state reads do not grow with its targets.
 func (s *Sink) WatchCancellation(ctx context.Context, key resource.OperationKey, cancel context.CancelFunc) {
-	ticker := time.NewTicker(250 * time.Millisecond)
+	watch := s.joinCancelWatch(ctx, key)
+	defer s.leaveCancelWatch(key, watch)
+	select {
+	case <-ctx.Done():
+	case <-watch.requested:
+		cancel()
+	}
+}
+
+func (s *Sink) joinCancelWatch(ctx context.Context, key resource.OperationKey) *cancelWatch {
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	watch := s.watches[key]
+	if watch == nil {
+		// The poller outlives the caller that started it; the last one to
+		// leave stops it.
+		pollCtx, stop := context.WithCancel(context.WithoutCancel(ctx))
+		watch = &cancelWatch{requested: make(chan struct{}), stop: stop}
+		if s.watches == nil {
+			s.watches = map[resource.OperationKey]*cancelWatch{}
+		}
+		s.watches[key] = watch
+		go s.pollCancellation(pollCtx, key, watch)
+	}
+	watch.subscribers++
+	return watch
+}
+
+func (s *Sink) leaveCancelWatch(key resource.OperationKey, watch *cancelWatch) {
+	s.watchMu.Lock()
+	defer s.watchMu.Unlock()
+	watch.subscribers--
+	if watch.subscribers > 0 {
+		return
+	}
+	watch.stop()
+	if s.watches[key] == watch {
+		delete(s.watches, key)
+	}
+}
+
+func (s *Sink) pollCancellation(ctx context.Context, key resource.OperationKey, watch *cancelWatch) {
+	ticker := time.NewTicker(cancelPollEvery)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			state, err := s.Operations.GetOperationState(ctx, key.WorkspaceID, key.ID)
+			readCtx, done := context.WithTimeout(ctx, cancelReadTimeout)
+			state, err := s.Operations.GetOperationState(readCtx, key.WorkspaceID, key.ID)
+			done()
 			if err == nil && state == resource.OperationCancelRequested {
-				cancel()
+				close(watch.requested)
 				return
 			}
 		}
