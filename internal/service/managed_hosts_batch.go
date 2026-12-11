@@ -58,7 +58,7 @@ type BatchHostsResult struct {
 // conflict, never overwritten. With validateOnly nothing is written. Each item
 // gets the checks of a single create, so a profile-bound host still needs the
 // owner. It never runs commands, probes the host or trusts host keys.
-func (s *ManagedResourceService) CreateHostsBatch(ctx context.Context, principal domain.Principal, hosts []HostCreate, validateOnly bool) (*BatchHostsResult, error) {
+func (s *HostService) CreateHostsBatch(ctx context.Context, principal domain.Principal, hosts []HostCreate, validateOnly bool) (*BatchHostsResult, error) {
 	if err := authorizeManagedHost(principal); err != nil {
 		return nil, err
 	}
@@ -98,14 +98,14 @@ func (s *ManagedResourceService) CreateHostsBatch(ctx context.Context, principal
 	return result, nil
 }
 
-func (s *ManagedResourceService) batchOne(ctx context.Context, principal domain.Principal, item HostCreate, validateOnly bool, seen map[string]bool, out *BatchHostOutcome) {
+func (s *HostService) batchOne(ctx context.Context, principal domain.Principal, item HostCreate, validateOnly bool, seen map[string]bool, out *BatchHostOutcome) {
 	if item.Spec.AccessProfileID != "" {
 		if err := authorizeProfileOwner(principal); err != nil {
 			out.Status, out.Error = BatchForbidden, "workspace owner permission is required to bind an Access Profile"
 			return
 		}
 	}
-	environmentID, err := s.resolveEnvironment(ctx, principal.WorkspaceID, item.EnvironmentID)
+	environmentID, err := s.scope.resolveEnvironment(ctx, principal.WorkspaceID, item.EnvironmentID)
 	if err != nil {
 		out.Status, out.Error = BatchInvalid, "unknown environment"
 		return
@@ -149,7 +149,7 @@ func (s *ManagedResourceService) batchOne(ctx context.Context, principal domain.
 	}
 }
 
-func (s *ManagedResourceService) hostNameExists(ctx context.Context, workspaceID, environmentID int, name string) (bool, error) {
+func (s *HostService) hostNameExists(ctx context.Context, workspaceID, environmentID int, name string) (bool, error) {
 	filter := resource.HostListFilter{WorkspaceID: workspaceID, EnvironmentID: environmentID, Lookup: []string{name}, Limit: 100}
 	for {
 		page, err := s.hosts.ListHosts(ctx, filter)

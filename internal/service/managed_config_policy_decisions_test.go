@@ -19,7 +19,7 @@ func forbidding(mode, path string) []byte {
 
 func policyDecisions(t *testing.T, f *managedFixture, assignment resource.ID) []resource.ConfigPolicyDecision {
 	t.Helper()
-	found, err := f.service.configPolicies.ListConfigPolicyDecisions(context.Background(), f.owner.WorkspaceID, assignment, 0)
+	found, err := f.service.policyGate.configPolicies.ListConfigPolicyDecisions(context.Background(), f.owner.WorkspaceID, assignment, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,10 +85,10 @@ func TestConfigPolicyBlocksApply(t *testing.T) {
 		}
 
 		// A database error fails closed.
-		repository, broken := s.configPolicies, errors.New("database is gone")
-		s.configPolicies = unreadablePolicies{repository, broken}
+		repository, broken := s.policyGate.configPolicies, errors.New("database is gone")
+		setDependency(t, s, "configPolicies", unreadablePolicies{repository, broken})
 		refused("database error", broken)
-		s.configPolicies = repository
+		setDependency(t, s, "configPolicies", repository)
 
 		// An enforcing revision that cannot be read blocks every Host, also
 		// those outside the scope it had.
@@ -193,15 +193,15 @@ func TestConfigPolicyBlocksApproval(t *testing.T) {
 				t.Fatal(err)
 			}
 			next.AssignmentVersion, next.DecidedAt = uint64(i+100), next.DecidedAt.Add(time.Second)
-			if err := s.configPolicies.RecordConfigPolicyDecision(ctx, &next); err != nil {
+			if err := s.policyGate.configPolicies.RecordConfigPolicyDecision(ctx, &next); err != nil {
 				t.Fatal(err)
 			}
 		}
-		kept, err := s.configPolicies.ListConfigPolicyDecisions(ctx, f.owner.WorkspaceID, assignment.ID, resource.MaxPageSize)
+		kept, err := s.policyGate.configPolicies.ListConfigPolicyDecisions(ctx, f.owner.WorkspaceID, assignment.ID, resource.MaxPageSize)
 		if err != nil || len(kept) != resource.MaxConfigPolicyDecisions || kept[len(kept)-1].AssignmentVersion != 100 {
 			t.Fatalf("kept %d, %v", len(kept), err)
 		}
-		if other, err := s.configPolicies.ListConfigPolicyDecisions(ctx, f.owner.WorkspaceID+1, assignment.ID, 0); err != nil || len(other) != 0 {
+		if other, err := s.policyGate.configPolicies.ListConfigPolicyDecisions(ctx, f.owner.WorkspaceID+1, assignment.ID, 0); err != nil || len(other) != 0 {
 			t.Fatalf("another workspace = %+v, %v", other, err)
 		}
 	})

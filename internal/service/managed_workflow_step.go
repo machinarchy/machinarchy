@@ -36,7 +36,7 @@ type WorkflowRunSource interface {
 }
 
 // WorkflowRunSource finds the runs this service can advance.
-func (s *ManagedResourceService) WorkflowRunSource() (WorkflowRunSource, error) {
+func (s *WorkflowStepService) WorkflowRunSource() (WorkflowRunSource, error) {
 	if s.workflowRuns == nil || s.workflows == nil || s.identities == nil || s.configurations == nil || s.pauses == nil {
 		return nil, errors.New("this service cannot advance workflow runs")
 	}
@@ -46,7 +46,7 @@ func (s *ManagedResourceService) WorkflowRunSource() (WorkflowRunSource, error) 
 // StepWorkflowRun advances one run as far as it can go now and returns it as
 // stored, with changed true if this call wrote it. It returns nil for a run that
 // is gone or that someone else wrote first.
-func (s *ManagedResourceService) StepWorkflowRun(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.WorkflowRun, bool, error) {
+func (s *WorkflowStepService) StepWorkflowRun(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.WorkflowRun, bool, error) {
 	if _, err := s.WorkflowRunSource(); err != nil {
 		return nil, false, err
 	}
@@ -100,7 +100,7 @@ func (s *ManagedResourceService) StepWorkflowRun(ctx context.Context, workspaceI
 // Operation it is in is cancelled.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) recordWorkflowResults(ctx context.Context, run *resource.WorkflowRun, now time.Time) (bool, error) {
+func (s *WorkflowStepService) recordWorkflowResults(ctx context.Context, run *resource.WorkflowRun, now time.Time) (bool, error) {
 	changed := false
 	operations := map[resource.ID]*resource.Operation{}
 	overdue := map[resource.ID]*resource.Operation{}
@@ -180,9 +180,9 @@ func (s *ManagedResourceService) recordWorkflowResults(ctx context.Context, run 
 // it changed the run.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *resource.WorkflowRun,
+func (s *WorkflowStepService) advanceWorkflowRun(ctx context.Context, run *resource.WorkflowRun,
 	now time.Time) ([]*resource.Operation, []*resource.ConfigPolicyDecision, bool, error) {
-	version, document, err := s.workflowDocument(ctx, run.WorkspaceID, run.WorkflowID, run.Version)
+	version, document, err := s.workflowService.workflowDocument(ctx, run.WorkspaceID, run.WorkflowID, run.Version)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -227,7 +227,7 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 		return nil, nil, changed, nil
 	}
 
-	principal, reason, err := s.storedPrincipal(ctx, run.Actor.UserID, run.Actor.APITokenID, run.WorkspaceID, now)
+	principal, reason, err := s.actors.storedPrincipal(ctx, run.Actor.UserID, run.Actor.APITokenID, run.WorkspaceID, now)
 	if err != nil {
 		return nil, nil, false, err
 	}
@@ -274,7 +274,7 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 			approval := run.StepApproval(step.ID)
 			if approval == nil {
 				run.StepApprovals = append(run.StepApprovals, resource.WorkflowStepApproval{StepID: step.ID,
-					Approval: resource.OperationApproval{ExpiresAt: now.Add(s.approvalTTL()).UTC()}})
+					Approval: resource.OperationApproval{ExpiresAt: now.Add(s.rules.approvalTTL()).UTC()}})
 				run.State, run.Reason = resource.WorkflowRunPendingApproval, "step "+step.ID+" waits for approval"
 				return nil, nil, true, nil
 			}
@@ -317,7 +317,7 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 
 // workflowApprovalReason says why the run's approvals, or the lack of one, no
 // longer allow a step.
-func (s *ManagedResourceService) workflowApprovalReason(ctx context.Context, run *resource.WorkflowRun,
+func (s *WorkflowStepService) workflowApprovalReason(ctx context.Context, run *resource.WorkflowRun,
 	document resource.WorkflowDocument) (string, error) {
 	var approvals []resource.OperationApproval
 	if run.Approval != nil {
@@ -325,7 +325,7 @@ func (s *ManagedResourceService) workflowApprovalReason(ctx context.Context, run
 			return "the run is not approved", nil
 		}
 		approvals = append(approvals, *run.Approval)
-	} else if s.workflowNeedsApproval(document, len(run.Hosts)) {
+	} else if s.runService.workflowNeedsApproval(document, len(run.Hosts)) {
 		return "the policy now requires approval and the run has none", nil
 	}
 	for _, step := range run.StepApprovals {
@@ -348,7 +348,7 @@ func (s *ManagedResourceService) workflowApprovalReason(ctx context.Context, run
 // startWorkflowBatch moves to the next batch after checking its Hosts against
 // the run's rule, enforcement and every plan. A Host that fails a check is sent
 // nothing and counts as failed (ADR-088 §4).
-func (s *ManagedResourceService) startWorkflowBatch(ctx context.Context, run *resource.WorkflowRun, now time.Time) (*workflowHalt, error) {
+func (s *WorkflowStepService) startWorkflowBatch(ctx context.Context, run *resource.WorkflowRun, now time.Time) (*workflowHalt, error) {
 	batch := run.Batch + 1
 	var positions []int
 	var ids []resource.ID
@@ -359,7 +359,7 @@ func (s *ManagedResourceService) startWorkflowBatch(ctx context.Context, run *re
 	}
 	var matched map[resource.ID]bool
 	if run.Targets != nil {
-		set, err := s.resolveTargets(ctx, run.WorkspaceID, *run.Targets)
+		set, err := s.targets.resolveTargets(ctx, run.WorkspaceID, *run.Targets)
 		if errors.Is(err, resource.ErrHostGroupNotFound) {
 			return haltPaused("a group of the run's target rule is gone"), nil
 		}
@@ -390,7 +390,7 @@ func (s *ManagedResourceService) startWorkflowBatch(ctx context.Context, run *re
 	confirmed := domain.WithConfirmedEnvironments(ctx, run.ConfirmedEnvironments)
 	for _, i := range positions {
 		id := run.Hosts[i].Target.HostID
-		_, class, reason, err := s.rolloutTarget(confirmed, run.WorkspaceID, run.Hosts[i].Target)
+		_, class, reason, err := s.builder.rolloutTarget(confirmed, run.WorkspaceID, run.Hosts[i].Target)
 		switch {
 		case err != nil:
 			return nil, err
@@ -415,7 +415,7 @@ func (s *ManagedResourceService) startWorkflowBatch(ctx context.Context, run *re
 
 // enforcedHosts are the Hosts that an enforce assignment could change now: it
 // matches them and no active window or suppression covers them.
-func (s *ManagedResourceService) enforcedHosts(ctx context.Context, workspaceID int, now time.Time) (map[resource.ID]bool, error) {
+func (s *WorkflowStepService) enforcedHosts(ctx context.Context, workspaceID int, now time.Time) (map[resource.ID]bool, error) {
 	enforced := map[resource.ID]bool{}
 	var after resource.ID
 	for {
@@ -427,7 +427,7 @@ func (s *ManagedResourceService) enforcedHosts(ctx context.Context, workspaceID 
 			if assignment.Mode != resource.ModeEnforce {
 				continue
 			}
-			set, err := s.resolveTargets(ctx, workspaceID, assignment.Targets)
+			set, err := s.targets.resolveTargets(ctx, workspaceID, assignment.Targets)
 			if errors.Is(err, resource.ErrHostGroupNotFound) {
 				continue // such an assignment matches nothing and enforces nothing
 			}

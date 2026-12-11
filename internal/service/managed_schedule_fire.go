@@ -29,14 +29,14 @@ var (
 
 // schedulePrincipal rebuilds who the schedule runs as. A non-empty reason
 // says why that principal may no longer run anything.
-func (s *ManagedResourceService) schedulePrincipal(ctx context.Context, schedule *resource.Schedule, now time.Time) (domain.Principal, string, error) {
-	return s.storedPrincipal(ctx, schedule.RunsAs.UserID, schedule.RunsAs.APITokenID, schedule.WorkspaceID, now)
+func (s *ScheduleService) schedulePrincipal(ctx context.Context, schedule *resource.Schedule, now time.Time) (domain.Principal, string, error) {
+	return s.actors.storedPrincipal(ctx, schedule.RunsAs.UserID, schedule.RunsAs.APITokenID, schedule.WorkspaceID, now)
 }
 
 // storedPrincipal rebuilds a member, or an API token of a member, from storage
 // as a stored actor (a schedule, an enforce assignment) acts. A non-empty
 // reason says why that principal may no longer run anything.
-func (s *ManagedResourceService) storedPrincipal(ctx context.Context, userID, apiTokenID, workspaceID int, now time.Time) (domain.Principal, string, error) {
+func (s *actorDirectory) storedPrincipal(ctx context.Context, userID, apiTokenID, workspaceID int, now time.Time) (domain.Principal, string, error) {
 	principal := domain.Principal{UserID: userID, APITokenID: apiTokenID, WorkspaceID: workspaceID}
 	role, err := s.identities.GetWorkspaceRole(ctx, principal.UserID, principal.WorkspaceID)
 	if errors.Is(err, domain.ErrMembershipNotFound) {
@@ -75,10 +75,10 @@ func (s *ManagedResourceService) storedPrincipal(ctx context.Context, userID, ap
 
 // scheduleOperation builds the Operation of a firing as a submission would,
 // with only the schedule's stored confirmation of protected environments.
-func (s *ManagedResourceService) scheduleOperation(ctx context.Context, principal domain.Principal, spec resource.ScheduleSpec) (*resource.Operation, error) {
+func (s *ScheduleService) scheduleOperation(ctx context.Context, principal domain.Principal, spec resource.ScheduleSpec) (*resource.Operation, error) {
 	ids := spec.HostIDs
 	if spec.Targets != nil {
-		set, err := s.resolveTargets(ctx, principal.WorkspaceID, *spec.Targets)
+		set, err := s.targets.resolveTargets(ctx, principal.WorkspaceID, *spec.Targets)
 		if err != nil {
 			return nil, err
 		}
@@ -94,7 +94,7 @@ func (s *ManagedResourceService) scheduleOperation(ctx context.Context, principa
 		}
 	}
 	ctx = domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment)
-	return s.newOperation(ctx, principal, ids, TaskRequest{Task: spec.Task, Concurrency: spec.Concurrency, Retry: spec.Retry})
+	return s.builder.newOperation(ctx, principal, ids, TaskRequest{Task: spec.Task, Concurrency: spec.Concurrency, Retry: spec.Retry})
 }
 
 // firingRefusal names the check that refused a firing. It is empty for any
@@ -127,7 +127,7 @@ func firingRefusal(err error) string {
 // there was nothing to do, including when someone else wrote the schedule
 // first. On an error nothing is written, so a later call tries again while the
 // starting deadline allows.
-func (s *ManagedResourceService) FireSchedule(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ScheduleFiring, error) {
+func (s *ScheduleService) FireSchedule(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ScheduleFiring, error) {
 	if s.schedules == nil || s.identities == nil {
 		return nil, errors.New("this service cannot fire schedules")
 	}
@@ -163,7 +163,7 @@ func (s *ManagedResourceService) FireSchedule(ctx context.Context, workspaceID i
 }
 
 // decideFiring fills in the outcome of the due time commit.Firing names.
-func (s *ManagedResourceService) decideFiring(ctx context.Context,
+func (s *ScheduleService) decideFiring(ctx context.Context,
 	schedule *resource.Schedule, commit *resource.FiringCommit, now time.Time) error {
 	principal, reason, err := s.schedulePrincipal(ctx, schedule, now)
 	if err != nil {

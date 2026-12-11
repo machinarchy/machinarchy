@@ -16,7 +16,7 @@ import (
 func TestEnforceWaitsDuringMaintenanceWindow(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.identities = f.stores.Access
+		setDependency(t, f.service, "identities", f.stores.Access)
 		approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		start := time.Now().UTC().Truncate(time.Second)
@@ -56,7 +56,7 @@ func TestEnforceWaitsDuringMaintenanceWindow(t *testing.T) {
 func TestEnforceSuppression(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.identities = f.stores.Access
+		setDependency(t, f.service, "identities", f.stores.Access)
 		hosts := approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		now := time.Now().UTC().Truncate(time.Second)
@@ -103,7 +103,7 @@ func TestEnforceSuppression(t *testing.T) {
 func TestPauseConfigEnforcementValidation(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.identities = f.stores.Access
+		setDependency(t, f.service, "identities", f.stores.Access)
 		approvalHosts(t, f, 1)
 		enforcing(t, f, "motd")
 		now := time.Now().UTC()

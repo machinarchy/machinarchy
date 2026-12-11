@@ -67,8 +67,8 @@ type ConfigApplyItemView struct {
 
 // GetConfigApply reads the latest apply of a plan. Without runs:execute the
 // changes and messages are left out.
-func (s *ManagedResourceService) GetConfigApply(ctx context.Context, principal domain.Principal, planID resource.ID) (*ConfigApplyView, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigApplyService) GetConfigApply(ctx context.Context, principal domain.Principal, planID resource.ID) (*ConfigApplyView, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	plan, err := s.configurations.GetConfigPlan(ctx, principal.WorkspaceID, planID)

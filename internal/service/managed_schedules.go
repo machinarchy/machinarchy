@@ -18,7 +18,7 @@ var errNoSchedules = fmt.Errorf("%w: this server stores no schedules", domain.Er
 
 // scheduleWriter authorizes a write before anything else, so a caller without
 // permission learns nothing about schedules.
-func (s *ManagedResourceService) scheduleWriter(principal domain.Principal) error {
+func (s *ScheduleService) scheduleWriter(principal domain.Principal) error {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return domain.ErrPermissionDenied
 	}
@@ -36,7 +36,7 @@ func actorOf(principal domain.Principal) resource.ActorRef {
 // execution policy, the targets as they resolve now, their Access Profiles and
 // the confirmation of protected environments. spec must be normalized. Each
 // firing checks all of this again.
-func (s *ManagedResourceService) checkSchedule(ctx context.Context, principal domain.Principal, spec resource.ScheduleSpec, expectTargetsHash string) error {
+func (s *ScheduleService) checkSchedule(ctx context.Context, principal domain.Principal, spec resource.ScheduleSpec, expectTargetsHash string) error {
 	if spec.Targets == nil && expectTargetsHash != "" {
 		return fmt.Errorf("%w: expectTargetsHash requires targets", domain.ErrInvalidInput)
 	}
@@ -55,12 +55,12 @@ func (s *ManagedResourceService) checkSchedule(ctx context.Context, principal do
 			return err
 		}
 	}
-	if err := spec.Task.CheckPolicy(s.policy()); err != nil {
+	if err := spec.Task.CheckPolicy(s.rules.policy()); err != nil {
 		return err
 	}
 	ids := spec.HostIDs
 	if spec.Targets != nil {
-		if ids, err = s.ruleHosts(ctx, principal, *spec.Targets, expectTargetsHash); err != nil {
+		if ids, err = s.targets.ruleHosts(ctx, principal, *spec.Targets, expectTargetsHash); err != nil {
 			return err
 		}
 		if len(ids) > spec.MaxTargets {
@@ -68,7 +68,7 @@ func (s *ManagedResourceService) checkSchedule(ctx context.Context, principal do
 		}
 	}
 	// Only the schedule's stored confirmation counts, as at a firing.
-	targets, err := s.operationTargets(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal.WorkspaceID, ids, definition.Connectors...)
+	targets, err := s.builder.operationTargets(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal.WorkspaceID, ids, definition.Connectors...)
 	if err != nil {
 		return err
 	}
@@ -92,7 +92,7 @@ func prepareSchedule(spec *resource.ScheduleSpec) error {
 
 // CreateSchedule stores an enabled schedule. expectTargetsHash, from a
 // preview, binds a rule to the Hosts that were reviewed.
-func (s *ManagedResourceService) CreateSchedule(ctx context.Context, principal domain.Principal, name string, spec resource.ScheduleSpec,
+func (s *ScheduleService) CreateSchedule(ctx context.Context, principal domain.Principal, name string, spec resource.ScheduleSpec,
 	expectTargetsHash string) (*resource.Schedule, error) {
 	if err := s.scheduleWriter(principal); err != nil {
 		return nil, err
@@ -120,7 +120,7 @@ func (s *ManagedResourceService) CreateSchedule(ctx context.Context, principal d
 }
 
 // scheduleAt reads a schedule that must be at revision expected.
-func (s *ManagedResourceService) scheduleAt(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) (*resource.Schedule, error) {
+func (s *ScheduleService) scheduleAt(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) (*resource.Schedule, error) {
 	schedule, err := s.schedules.GetSchedule(ctx, principal.WorkspaceID, string(id))
 	if err != nil {
 		return nil, err
@@ -133,7 +133,7 @@ func (s *ManagedResourceService) scheduleAt(ctx context.Context, principal domai
 
 // UpdateSchedule replaces the definition and makes the caller the principal.
 // A disabled or suspended schedule stays so.
-func (s *ManagedResourceService) UpdateSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64,
+func (s *ScheduleService) UpdateSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64,
 	spec resource.ScheduleSpec, expectTargetsHash string) (*resource.Schedule, error) {
 	if err := s.scheduleWriter(principal); err != nil {
 		return nil, err
@@ -171,7 +171,7 @@ func (s *ManagedResourceService) UpdateSchedule(ctx context.Context, principal d
 // EnableSchedule makes the caller the principal, so it checks the definition
 // as a create does; confirmEnvironment replaces the stored confirmation. The
 // next firing is the first after now.
-func (s *ManagedResourceService) EnableSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64,
+func (s *ScheduleService) EnableSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64,
 	confirmEnvironment []string) (*resource.Schedule, error) {
 	if err := s.scheduleWriter(principal); err != nil {
 		return nil, err
@@ -205,7 +205,7 @@ func (s *ManagedResourceService) EnableSchedule(ctx context.Context, principal d
 // DisableSchedule stops a schedule. It checks nothing but permission, so it
 // works on a schedule that could no longer be created, and keeps the
 // principal.
-func (s *ManagedResourceService) DisableSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) (*resource.Schedule, error) {
+func (s *ScheduleService) DisableSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) (*resource.Schedule, error) {
 	if err := s.scheduleWriter(principal); err != nil {
 		return nil, err
 	}
@@ -221,7 +221,7 @@ func (s *ManagedResourceService) DisableSchedule(ctx context.Context, principal 
 	return schedule, nil
 }
 
-func (s *ManagedResourceService) DeleteSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {
+func (s *ScheduleService) DeleteSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {
 	if err := s.scheduleWriter(principal); err != nil {
 		return err
 	}
@@ -229,7 +229,7 @@ func (s *ManagedResourceService) DeleteSchedule(ctx context.Context, principal d
 }
 
 // GetSchedule finds a schedule by ID or name.
-func (s *ManagedResourceService) GetSchedule(ctx context.Context, principal domain.Principal, ref string) (*resource.Schedule, error) {
+func (s *ScheduleService) GetSchedule(ctx context.Context, principal domain.Principal, ref string) (*resource.Schedule, error) {
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
@@ -244,7 +244,7 @@ func (s *ManagedResourceService) GetSchedule(ctx context.Context, principal doma
 	return schedule, nil
 }
 
-func (s *ManagedResourceService) ListSchedules(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Schedule], error) {
+func (s *ScheduleService) ListSchedules(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.Schedule], error) {
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}

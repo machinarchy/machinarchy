@@ -32,7 +32,7 @@ type ConfigMove struct {
 
 // PromoteConfigAssignment moves the assignment to the revision the assignment
 // from, by ID or name, pins now.
-func (s *ManagedResourceService) PromoteConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID,
+func (s *ConfigAssignmentService) PromoteConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID,
 	from string, request ConfigMoveRequest) (*ConfigMove, error) {
 	assignment, err := s.movableAssignment(ctx, principal, id, request.ExpectedResourceVersion)
 	if err != nil {
@@ -54,14 +54,14 @@ func (s *ManagedResourceService) PromoteConfigAssignment(ctx context.Context, pr
 
 // RollbackConfigAssignment moves the assignment to an earlier revision, named
 // by number or, when digest is set, by document digest.
-func (s *ManagedResourceService) RollbackConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID,
+func (s *ConfigAssignmentService) RollbackConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID,
 	number uint64, digest string, request ConfigMoveRequest) (*ConfigMove, error) {
 	assignment, err := s.movableAssignment(ctx, principal, id, request.ExpectedResourceVersion)
 	if err != nil {
 		return nil, err
 	}
 	if digest != "" {
-		revision, err := s.GetConfigurationRevisionByDigest(ctx, principal, string(assignment.ConfigurationID), digest)
+		revision, err := s.configurationService.GetConfigurationRevisionByDigest(ctx, principal, string(assignment.ConfigurationID), digest)
 		if err != nil {
 			return nil, err
 		}
@@ -76,9 +76,9 @@ func (s *ManagedResourceService) RollbackConfigAssignment(ctx context.Context, p
 	return s.moveAssignment(ctx, principal, assignment, number, request, resource.ConfigAssignmentMove{})
 }
 
-func (s *ManagedResourceService) movableAssignment(ctx context.Context, principal domain.Principal, id resource.ID,
+func (s *ConfigAssignmentService) movableAssignment(ctx context.Context, principal domain.Principal, id resource.ID,
 	expected uint64) (*resource.ConfigAssignment, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
 		return nil, err
 	}
 	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, string(id))
@@ -91,7 +91,7 @@ func (s *ManagedResourceService) movableAssignment(ctx context.Context, principa
 	return assignment, nil
 }
 
-func (s *ManagedResourceService) moveAssignment(ctx context.Context, principal domain.Principal, assignment *resource.ConfigAssignment,
+func (s *ConfigAssignmentService) moveAssignment(ctx context.Context, principal domain.Principal, assignment *resource.ConfigAssignment,
 	number uint64, request ConfigMoveRequest, move resource.ConfigAssignmentMove) (*ConfigMove, error) {
 	if number == assignment.Revision {
 		return nil, fmt.Errorf("%w: the assignment already pins revision %d", domain.ErrInvalidInput, number)
@@ -101,7 +101,7 @@ func (s *ManagedResourceService) moveAssignment(ctx context.Context, principal d
 	if err := s.checkEnforceMode(spec); err != nil {
 		return nil, err
 	}
-	replacesSecrets, err := s.hasSecrets(ctx, principal.WorkspaceID, assignment.ConfigurationID, assignment.Revision)
+	replacesSecrets, err := s.reader.hasSecrets(ctx, principal.WorkspaceID, assignment.ConfigurationID, assignment.Revision)
 	if err != nil {
 		return nil, err
 	}
@@ -120,9 +120,9 @@ func (s *ManagedResourceService) moveAssignment(ctx context.Context, principal d
 		return nil, err
 	}
 	moved := &ConfigMove{Assignment: assignment}
-	plan, err := s.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID})
+	plan, err := s.planService.planAssignment(ctx, assignment, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID})
 	if err == nil {
-		moved.Plan, err = s.shownConfigPlan(ctx, plan, true)
+		moved.Plan, err = s.planService.shownConfigPlan(ctx, plan, true)
 	}
 	moved.PlanError = err
 	return moved, nil

@@ -95,7 +95,7 @@ type WorkflowResultView struct {
 }
 
 // GetWorkflowRunStatus reads a run with its stages, steps and Hosts.
-func (s *ManagedResourceService) GetWorkflowRunStatus(ctx context.Context, principal domain.Principal, id resource.ID) (*WorkflowRunView, error) {
+func (s *WorkflowRunService) GetWorkflowRunStatus(ctx context.Context, principal domain.Principal, id resource.ID) (*WorkflowRunView, error) {
 	run, err := s.GetWorkflowRun(ctx, principal, id)
 	if err != nil {
 		return nil, err
@@ -104,7 +104,7 @@ func (s *ManagedResourceService) GetWorkflowRunStatus(ctx context.Context, princ
 	if err != nil {
 		return nil, err
 	}
-	_, document, err := s.workflowDocument(ctx, run.WorkspaceID, run.WorkflowID, run.Version)
+	_, document, err := s.workflowService.workflowDocument(ctx, run.WorkspaceID, run.WorkflowID, run.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -198,7 +198,7 @@ func workflowRunView(run *resource.WorkflowRun, document resource.WorkflowDocume
 }
 
 // ListWorkflowRuns lists the runs of the workflow ref names, newest first.
-func (s *ManagedResourceService) ListWorkflowRuns(ctx context.Context, principal domain.Principal, ref string,
+func (s *WorkflowRunService) ListWorkflowRuns(ctx context.Context, principal domain.Principal, ref string,
 	after resource.ID, limit int) (*resource.Page[resource.WorkflowRunSummary], error) {
 	if err := s.authorizeWorkflowRuns(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err

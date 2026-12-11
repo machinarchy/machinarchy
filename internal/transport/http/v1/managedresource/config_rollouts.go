@@ -35,7 +35,7 @@ type configRolloutDecisionRequest struct {
 // @Failure 404 {object} httperr.Body
 // @Router /api/v1/managed/config-rollouts/{id} [get]
 func (h *Handler) GetConfigRollout(c echo.Context) error {
-	return h.rollout(c, h.service.GetConfigRollout)
+	return h.rollout(c, h.rollouts.GetConfigRollout)
 }
 
 // @Summary Pause a config rollout
@@ -52,7 +52,7 @@ func (h *Handler) GetConfigRollout(c echo.Context) error {
 // @Failure 409 {object} httperr.Body
 // @Router /api/v1/managed/config-rollouts/{id}/pause [post]
 func (h *Handler) PauseConfigRollout(c echo.Context) error {
-	return h.rollout(c, h.service.PauseConfigRollout)
+	return h.rollout(c, h.rollouts.PauseConfigRollout)
 }
 
 // @Summary Resume a paused config rollout
@@ -74,7 +74,7 @@ func (h *Handler) ResumeConfigRollout(c echo.Context) error {
 	var id resource.ID
 	var request configRolloutResumeRequest
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*service.ConfigRolloutView, error) {
-		return h.service.ResumeConfigRollout(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, id)
+		return h.rollouts.ResumeConfigRollout(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, id)
 	})
 }
 
@@ -92,7 +92,7 @@ func (h *Handler) ResumeConfigRollout(c echo.Context) error {
 // @Failure 409 {object} httperr.Body
 // @Router /api/v1/managed/config-rollouts/{id}/abort [post]
 func (h *Handler) AbortConfigRollout(c echo.Context) error {
-	return h.rollout(c, h.service.AbortConfigRollout)
+	return h.rollout(c, h.rollouts.AbortConfigRollout)
 }
 
 // @Summary Approve a config rollout
@@ -111,7 +111,7 @@ func (h *Handler) AbortConfigRollout(c echo.Context) error {
 // @Failure 409 {object} httperr.Body
 // @Router /api/v1/managed/config-rollouts/{id}/approve [post]
 func (h *Handler) ApproveConfigRollout(c echo.Context) error {
-	return h.decideRollout(c, h.service.ApproveConfigRollout)
+	return h.decideRollout(c, h.rollouts.ApproveConfigRollout)
 }
 
 // @Summary Reject a config rollout
@@ -130,7 +130,7 @@ func (h *Handler) ApproveConfigRollout(c echo.Context) error {
 // @Failure 409 {object} httperr.Body
 // @Router /api/v1/managed/config-rollouts/{id}/reject [post]
 func (h *Handler) RejectConfigRollout(c echo.Context) error {
-	return h.decideRollout(c, h.service.RejectConfigRollout)
+	return h.decideRollout(c, h.rollouts.RejectConfigRollout)
 }
 
 // decideRollout serves approve and reject.

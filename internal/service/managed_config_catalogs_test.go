@@ -22,8 +22,8 @@ func catalogFixture(t *testing.T, f *managedFixture, hosts int) ed25519.PublicKe
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.service.identities = f.stores.Access
-	f.service.agentBindings = &boundAgent{agent: &resource.Agent{ID: "agent-1"}}
+	setDependency(t, f.service, "identities", f.stores.Access)
+	setDependency(t, f.service, "agentBindings", &boundAgent{agent: &resource.Agent{ID: "agent-1"}})
 	f.service.catalogSigner = private
 	approvalHosts(t, f, hosts)
 	return public
@@ -69,7 +69,7 @@ func TestSyncConfigCatalogsIssuesAndResigns(t *testing.T) {
 		if err := f.service.SyncConfigCatalogs(ctx, f.owner.WorkspaceID, now); err != nil {
 			t.Fatal(err)
 		}
-		list, err := f.service.catalogs.ListConfigCatalogs(ctx, f.owner.WorkspaceID, assignment.ID)
+		list, err := f.service.ConfigCatalogService.catalogs.ListConfigCatalogs(ctx, f.owner.WorkspaceID, assignment.ID)
 		if err != nil || len(list) != 2 {
 			t.Fatalf("catalogs = %d, %v", len(list), err)
 		}
@@ -90,7 +90,7 @@ func TestSyncConfigCatalogsIssuesAndResigns(t *testing.T) {
 		if err := f.service.SyncConfigCatalogs(ctx, f.owner.WorkspaceID, now.Add(20*time.Minute)); err != nil {
 			t.Fatal(err)
 		}
-		if again, _ := f.service.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, list[0].HostID); again.Revision != 1 {
+		if again, _ := f.service.ConfigCatalogService.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, list[0].HostID); again.Revision != 1 {
 			t.Fatalf("revision before half the validity = %d", again.Revision)
 		}
 		// Later a new revision with a new window replaces it.
@@ -98,7 +98,7 @@ func TestSyncConfigCatalogsIssuesAndResigns(t *testing.T) {
 		if err := f.service.SyncConfigCatalogs(ctx, f.owner.WorkspaceID, later); err != nil {
 			t.Fatal(err)
 		}
-		again, _ := f.service.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, list[0].HostID)
+		again, _ := f.service.ConfigCatalogService.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, list[0].HostID)
 		if again.Revision != 2 || !again.ExpiresAt.Equal(later.Add(time.Hour)) || openCatalog(t, key, again).Revision != 2 {
 			t.Fatalf("re-signed = %+v", again)
 		}
@@ -113,7 +113,7 @@ func TestSyncConfigCatalogsIssuesAndResigns(t *testing.T) {
 		if err := f.service.SyncConfigCatalogs(ctx, f.owner.WorkspaceID, later.Add(time.Minute)); err != nil {
 			t.Fatal(err)
 		}
-		again, _ = f.service.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, list[0].HostID)
+		again, _ = f.service.ConfigCatalogService.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, list[0].HostID)
 		if again.Revision != 3 || again.AssignmentVersion != updated.ResourceVersion {
 			t.Fatalf("after the update = %+v", again)
 		}
@@ -127,7 +127,7 @@ func TestSyncConfigCatalogsHoldsWhereEnforcementWould(t *testing.T) {
 		assignment := localAssignment(t, f, nil)
 		now := time.Now().UTC().Truncate(time.Second)
 		count := func() int {
-			list, err := f.service.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
+			list, err := f.service.ConfigCatalogService.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,12 +154,12 @@ func TestSyncConfigCatalogsHoldsWhereEnforcementWould(t *testing.T) {
 func TestSyncConfigCatalogsSkipsHostsWithoutAnAgent(t *testing.T) {
 	f := newManagedFixture(t)
 	catalogFixture(t, f, 1)
-	f.service.agentBindings = &boundAgent{}
+	setDependency(t, f.service, "agentBindings", &boundAgent{})
 	assignment := localAssignment(t, f, nil)
 	if err := f.service.SyncConfigCatalogs(context.Background(), assignment.WorkspaceID, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := f.service.catalogs.ListConfigCatalogs(context.Background(), assignment.WorkspaceID, assignment.ID); len(list) != 0 {
+	if list, _ := f.service.ConfigCatalogService.catalogs.ListConfigCatalogs(context.Background(), assignment.WorkspaceID, assignment.ID); len(list) != 0 {
 		t.Fatalf("catalogs = %d", len(list))
 	}
 }
@@ -175,7 +175,7 @@ func TestSyncConfigCatalogsNeedsStandingApprovalWhereRequired(t *testing.T) {
 	if err := f.service.SyncConfigCatalogs(ctx, assignment.WorkspaceID, now); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := f.service.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID); len(list) != 0 {
+	if list, _ := f.service.ConfigCatalogService.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID); len(list) != 0 {
 		t.Fatalf("catalogs before an approval = %d", len(list))
 	}
 	if _, err := f.service.ApproveConfigEnforcement(ctx, f.owner, "local", assignment.ResourceVersion); err != nil {
@@ -184,7 +184,7 @@ func TestSyncConfigCatalogsNeedsStandingApprovalWhereRequired(t *testing.T) {
 	if err := f.service.SyncConfigCatalogs(ctx, assignment.WorkspaceID, now); err != nil {
 		t.Fatal(err)
 	}
-	if list, _ := f.service.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID); len(list) != 2 {
+	if list, _ := f.service.ConfigCatalogService.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID); len(list) != 2 {
 		t.Fatalf("catalogs after the approval = %d", len(list))
 	}
 }

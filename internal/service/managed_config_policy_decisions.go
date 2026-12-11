@@ -16,7 +16,7 @@ import (
 
 // ListConfigPolicyDecisions returns the kept decisions about an assignment,
 // given by ID or name, newest first. It needs inventory:read (ADR-092 §5).
-func (s *ManagedResourceService) ListConfigPolicyDecisions(ctx context.Context, principal domain.Principal, ref string) ([]resource.ConfigPolicyDecision, error) {
+func (s *ConfigPolicyService) ListConfigPolicyDecisions(ctx context.Context, principal domain.Principal, ref string) ([]resource.ConfigPolicyDecision, error) {
 	if err := s.authorizeConfigPolicyRead(principal); err != nil {
 		return nil, err
 	}
@@ -35,7 +35,7 @@ func (s *ManagedResourceService) ListConfigPolicyDecisions(ctx context.Context, 
 // ErrConfigPolicyBlocked. Otherwise it returns the decision for the caller to
 // store in the transaction of the change, nil when no enforcing revision covers
 // any of the Hosts.
-func (s *ManagedResourceService) enforceConfigPolicies(ctx context.Context, path string, principal domain.Principal, plan *resource.ConfigPlan,
+func (s *policyGate) enforceConfigPolicies(ctx context.Context, path string, principal domain.Principal, plan *resource.ConfigPlan,
 	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, hostIDs []resource.ID) (*resource.ConfigPolicyDecision, error) {
 	decision, err := s.decideConfigPolicies(ctx, path, principal, plan, assignment, parsed, hostIDs)
 	if err != nil || decision == nil || decision.Outcome == resource.ConfigPolicyAllowed {
@@ -49,7 +49,7 @@ func (s *ManagedResourceService) enforceConfigPolicies(ctx context.Context, path
 
 // decideConfigPolicies is what the enforcing revisions say about the Hosts, nil
 // when none covers any of them. It records nothing.
-func (s *ManagedResourceService) decideConfigPolicies(ctx context.Context, path string, principal domain.Principal, plan *resource.ConfigPlan,
+func (s *policyGate) decideConfigPolicies(ctx context.Context, path string, principal domain.Principal, plan *resource.ConfigPlan,
 	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, hostIDs []resource.ID) (*resource.ConfigPolicyDecision, error) {
 	if s.configPolicies == nil {
 		return nil, nil
@@ -102,7 +102,7 @@ func (s *ManagedResourceService) decideConfigPolicies(ctx context.Context, path 
 // Hosts itself, so that only the blocked ones are left out (ADR-092 §3). A
 // decision that blocks is recorded here; one that allows is returned for the
 // caller to store with the change. A Host that is gone is left to the change.
-func (s *ManagedResourceService) skipBlockedHosts(ctx context.Context, path string, principal domain.Principal, plan *resource.ConfigPlan,
+func (s *policyGate) skipBlockedHosts(ctx context.Context, path string, principal domain.Principal, plan *resource.ConfigPlan,
 	assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration, hostIDs []resource.ID) (blocked []resource.ID,
 	allowed *resource.ConfigPolicyDecision, reason string, err error) {
 	if s.configPolicies == nil {
@@ -128,7 +128,7 @@ func (s *ManagedResourceService) skipBlockedHosts(ctx context.Context, path stri
 }
 
 // presentHosts leaves out the Hosts that are gone.
-func (s *ManagedResourceService) presentHosts(ctx context.Context, workspaceID int, hostIDs []resource.ID) ([]resource.ID, error) {
+func (s *policyGate) presentHosts(ctx context.Context, workspaceID int, hostIDs []resource.ID) ([]resource.ID, error) {
 	present := make([]resource.ID, 0, len(hostIDs))
 	for _, id := range hostIDs {
 		_, err := s.hosts.GetHost(ctx, workspaceID, id)
@@ -147,17 +147,17 @@ func (s *ManagedResourceService) presentHosts(ctx context.Context, workspaceID i
 // Config Policy blocks a Host it has yet to release. A Host that is gone is
 // left to the release. Nothing is sent here, so an allowed decision is not
 // stored.
-func (s *ManagedResourceService) enforceRolloutPolicies(ctx context.Context, path string, principal domain.Principal,
+func (s *policyGate) enforceRolloutPolicies(ctx context.Context, path string, principal domain.Principal,
 	rollout *resource.ConfigRollout) error {
 	plan, err := s.configurations.GetConfigPlan(ctx, rollout.WorkspaceID, rollout.PlanID)
 	if err != nil {
 		return err
 	}
-	assignment, err := s.plannedAssignment(ctx, plan)
+	assignment, err := s.reader.plannedAssignment(ctx, plan)
 	if err != nil {
 		return err
 	}
-	parsed, err := s.parsedRevision(ctx, rollout.WorkspaceID, assignment)
+	parsed, err := s.reader.parsedRevision(ctx, rollout.WorkspaceID, assignment)
 	if err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func (s *ManagedResourceService) enforceRolloutPolicies(ctx context.Context, pat
 // enforceWorkflowStart refuses a new run if an enforcing Config Policy blocks a
 // Host one of its apply steps would change, whatever the step's condition. An
 // allowed decision is stored when the step starts.
-func (s *ManagedResourceService) enforceWorkflowStart(ctx context.Context, principal domain.Principal, run *resource.WorkflowRun) error {
+func (s *policyGate) enforceWorkflowStart(ctx context.Context, principal domain.Principal, run *resource.WorkflowRun) error {
 	for _, planned := range run.Plans {
 		var ids []resource.ID
 		for _, host := range run.Hosts {
@@ -192,11 +192,11 @@ func (s *ManagedResourceService) enforceWorkflowStart(ctx context.Context, princ
 		if err != nil {
 			return err
 		}
-		assignment, err := s.plannedAssignment(ctx, plan)
+		assignment, err := s.reader.plannedAssignment(ctx, plan)
 		if err != nil {
 			return err
 		}
-		parsed, err := s.parsedRevision(ctx, run.WorkspaceID, assignment)
+		parsed, err := s.reader.parsedRevision(ctx, run.WorkspaceID, assignment)
 		if err != nil {
 			return err
 		}

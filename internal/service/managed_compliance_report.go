@@ -132,8 +132,8 @@ type ComplianceEvidence struct {
 // Host.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) GetComplianceReport(ctx context.Context, principal domain.Principal, query ComplianceQuery) (*ComplianceReport, error) {
-	if err := s.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+func (s *ConfigReportService) GetComplianceReport(ctx context.Context, principal domain.Principal, query ComplianceQuery) (*ComplianceReport, error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
 	if s.reconciliations == nil {
@@ -152,7 +152,7 @@ func (s *ManagedResourceService) GetComplianceReport(ctx context.Context, princi
 	if limit <= 0 || limit > maxComplianceHosts {
 		limit = maxComplianceHosts
 	}
-	environments, err := s.environmentNames(ctx, principal.WorkspaceID)
+	environments, err := s.targets.environmentNames(ctx, principal.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -175,12 +175,12 @@ func (s *ManagedResourceService) GetComplianceReport(ctx context.Context, princi
 	summaries := map[int]*ComplianceEnvironment{}
 	add := func(hosts []resource.Host) error {
 		facts := map[resource.ID]*resource.HostFacts{}
-		if s.facts != nil && len(hosts) > 0 {
+		if s.hostFacts != nil && len(hosts) > 0 {
 			ids := make([]resource.ID, len(hosts))
 			for i := range hosts {
 				ids[i] = hosts[i].Metadata.ID
 			}
-			if facts, err = s.facts.ListHostFacts(ctx, principal.WorkspaceID, ids); err != nil {
+			if facts, err = s.hostFacts.ListHostFacts(ctx, principal.WorkspaceID, ids); err != nil {
 				return err
 			}
 		}
@@ -262,7 +262,7 @@ type complianceSource struct {
 
 // complianceSources reads the assignments that hold an item of the pack. It
 // marks the report incomplete when some could not be taken into account.
-func (s *ManagedResourceService) complianceSources(ctx context.Context, workspaceID int, pack resource.CompliancePack,
+func (s *ConfigReportService) complianceSources(ctx context.Context, workspaceID int, pack resource.CompliancePack,
 	report *ComplianceReport) ([]*complianceSource, error) {
 	var assignments []resource.ConfigAssignment
 	var after resource.ID
@@ -295,7 +295,7 @@ func (s *ManagedResourceService) complianceSources(ctx context.Context, workspac
 		key := fmt.Sprintf("%s/%d", assignment.ConfigurationID, assignment.Revision)
 		items, ok := revisions[key]
 		if !ok {
-			parsed, err := s.parsedRevision(ctx, workspaceID, assignment)
+			parsed, err := s.reader.parsedRevision(ctx, workspaceID, assignment)
 			if err != nil {
 				return nil, err
 			}
@@ -311,7 +311,7 @@ func (s *ManagedResourceService) complianceSources(ctx context.Context, workspac
 		if err := s.readComplianceCheck(ctx, source, report.GeneratedAt); err != nil {
 			return nil, err
 		}
-		set, err := s.resolveTargets(ctx, workspaceID, assignment.Targets)
+		set, err := s.targets.resolveTargets(ctx, workspaceID, assignment.Targets)
 		switch {
 		case err == nil:
 			for i := range set.Matched {
@@ -335,7 +335,7 @@ func (s *ManagedResourceService) complianceSources(ctx context.Context, workspac
 
 // readComplianceCheck reads the latest drift check of the source's assignment.
 // Only one made for its present version, less than a day ago, counts.
-func (s *ManagedResourceService) readComplianceCheck(ctx context.Context, source *complianceSource, now time.Time) error {
+func (s *ConfigReportService) readComplianceCheck(ctx context.Context, source *complianceSource, now time.Time) error {
 	assignment := &source.assignment
 	checks, err := s.reconciliations.ListConfigReconciliations(ctx, assignment.WorkspaceID, assignment.ID, 1)
 	if err != nil {
@@ -361,7 +361,7 @@ func (s *ManagedResourceService) readComplianceCheck(ctx context.Context, source
 	if err != nil {
 		return err
 	}
-	view, err := s.configPlanView(ctx, plan, false)
+	view, err := s.reader.configPlanView(ctx, plan, false)
 	if err != nil {
 		return err
 	}

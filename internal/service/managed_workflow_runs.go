@@ -18,8 +18,8 @@ import (
 
 var errNoWorkflowRuns = fmt.Errorf("%w: this server runs no workflows", domain.ErrInvalidInput)
 
-func (s *ManagedResourceService) authorizeWorkflowRuns(principal domain.Principal, permission domain.Permission) error {
-	if err := s.authorizeWorkflows(principal, permission); err != nil {
+func (s *WorkflowRunService) authorizeWorkflowRuns(principal domain.Principal, permission domain.Permission) error {
+	if err := s.workflowService.authorizeWorkflows(principal, permission); err != nil {
 		return err
 	}
 	if s.workflowRuns == nil || s.identities == nil {
@@ -35,7 +35,7 @@ func workflowRunRefused(format string, args ...any) error {
 // StartWorkflowRun stores a run of one version of a workflow on fixed Hosts. It
 // checks what submitting each step would check, for every Host, and sends
 // nothing: the Control Manager starts the steps.
-func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal domain.Principal, ref string,
+func (s *WorkflowRunService) StartWorkflowRun(ctx context.Context, principal domain.Principal, ref string,
 	settings resource.WorkflowRunSettings) (*resource.WorkflowRun, error) {
 	if err := s.authorizeWorkflowRuns(principal, domain.PermissionRunsExecute); err != nil {
 		return nil, err
@@ -48,7 +48,7 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 	if number == 0 {
 		number = workflow.LatestVersion
 	}
-	version, document, err := s.workflowDocument(ctx, principal.WorkspaceID, workflow.ID, number)
+	version, document, err := s.workflowService.workflowDocument(ctx, principal.WorkspaceID, workflow.ID, number)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 	}
 	// A condition that cannot be evaluated is refused now, not at its step.
 	for _, step := range document.Steps() {
-		if _, err := s.workflowCondition(ctx, principal.WorkspaceID, step); err != nil {
+		if _, err := s.stepService.workflowCondition(ctx, principal.WorkspaceID, step); err != nil {
 			return nil, fmt.Errorf("the condition of step %s: %w", step.ID, err)
 		}
 	}
@@ -68,7 +68,7 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 	// Every Host must be able to take every step: the connectors of all tasks.
 	connectors := []resource.ConnectorKind{resource.ConnectorSSH, resource.ConnectorAgent}
 	for _, task := range document.Tasks() {
-		if err := task.CheckPolicy(s.policy()); err != nil {
+		if err := task.CheckPolicy(s.rules.policy()); err != nil {
 			return nil, err
 		}
 		definition, err := task.Definition()
@@ -80,7 +80,7 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 	if len(connectors) == 0 {
 		return nil, fmt.Errorf("%w: no connector can run every step of this workflow", domain.ErrInvalidInput)
 	}
-	targets, err := s.operationTargets(ctx, principal.WorkspaceID, ids, connectors...)
+	targets, err := s.builder.operationTargets(ctx, principal.WorkspaceID, ids, connectors...)
 	if err != nil {
 		return nil, err
 	}
@@ -90,14 +90,14 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 	if err != nil {
 		return nil, err
 	}
-	if run.Plans, err = s.workflowRunPlans(ctx, principal, document, settings, targets); err != nil {
+	if run.Plans, err = s.stepService.workflowRunPlans(ctx, principal, document, settings, targets); err != nil {
 		return nil, err
 	}
-	if err := s.enforceWorkflowStart(ctx, principal, run); err != nil {
+	if err := s.gate.enforceWorkflowStart(ctx, principal, run); err != nil {
 		return nil, err
 	}
 	if s.workflowNeedsApproval(document, len(run.Hosts)) {
-		if err := run.RequireApproval(now.Add(s.approvalTTL())); err != nil {
+		if err := run.RequireApproval(now.Add(s.rules.approvalTTL())); err != nil {
 			return nil, err
 		}
 	}
@@ -111,17 +111,17 @@ func (s *ManagedResourceService) StartWorkflowRun(ctx context.Context, principal
 // for a second person before its first step: the policy holds for one of its
 // tasks, or for an apply. It counts the Hosts of the whole run, so batches never
 // avoid approval.
-func (s *ManagedResourceService) workflowNeedsApproval(document resource.WorkflowDocument, hosts int) bool {
+func (s *WorkflowRunService) workflowNeedsApproval(document resource.WorkflowDocument, hosts int) bool {
 	tasks := document.Tasks()
 	if slices.ContainsFunc(document.Steps(), func(step resource.WorkflowStep) bool { return step.Kind == resource.StepApply }) {
 		tasks = append(tasks, resource.TaskSpec{Name: agentv1.TaskConfigApply})
 	}
-	return slices.ContainsFunc(tasks, func(t resource.TaskSpec) bool { return t.NeedsApproval(s.approval, hosts) })
+	return slices.ContainsFunc(tasks, func(t resource.TaskSpec) bool { return t.NeedsApproval(s.rules.approval, hosts) })
 }
 
 // workflowRunHosts returns the Hosts the settings name, in the order the
 // batches take them.
-func (s *ManagedResourceService) workflowRunHosts(ctx context.Context, workspaceID int, settings resource.WorkflowRunSettings) ([]resource.ID, error) {
+func (s *WorkflowRunService) workflowRunHosts(ctx context.Context, workspaceID int, settings resource.WorkflowRunSettings) ([]resource.ID, error) {
 	if (len(settings.HostIDs) > 0) == (settings.Targets != nil) {
 		return nil, fmt.Errorf("%w: name the Hosts or give a target rule", domain.ErrInvalidInput)
 	}
@@ -138,7 +138,7 @@ func (s *ManagedResourceService) workflowRunHosts(ctx context.Context, workspace
 	if err := settings.Targets.Validate(); err != nil {
 		return nil, err
 	}
-	set, err := s.resolveTargets(ctx, workspaceID, *settings.Targets)
+	set, err := s.targets.resolveTargets(ctx, workspaceID, *settings.Targets)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +153,7 @@ func (s *ManagedResourceService) workflowRunHosts(ctx context.Context, workspace
 }
 
 // workflowDocument reads one version and what it declares.
-func (s *ManagedResourceService) workflowDocument(ctx context.Context, workspaceID int, workflowID resource.ID,
+func (s *WorkflowService) workflowDocument(ctx context.Context, workspaceID int, workflowID resource.ID,
 	number uint64) (*resource.WorkflowVersion, resource.WorkflowDocument, error) {
 	version, err := s.workflows.GetWorkflowVersion(ctx, workspaceID, workflowID, number)
 	if err != nil {
@@ -168,7 +168,7 @@ func (s *ManagedResourceService) workflowDocument(ctx context.Context, workspace
 }
 
 // GetWorkflowRun reads a run. It holds no arguments.
-func (s *ManagedResourceService) GetWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
+func (s *WorkflowRunService) GetWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
 	if err := s.authorizeWorkflowRuns(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
@@ -177,7 +177,7 @@ func (s *ManagedResourceService) GetWorkflowRun(ctx context.Context, principal d
 
 // PauseWorkflowRun stops a running run from starting further steps. Operations
 // already created go on.
-func (s *ManagedResourceService) PauseWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
+func (s *WorkflowRunService) PauseWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
 	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, _ time.Time) error {
 		if r.State != resource.WorkflowRunRunning {
 			return workflowRunRefused("it is %s, not running", r.State)
@@ -189,7 +189,7 @@ func (s *ManagedResourceService) PauseWorkflowRun(ctx context.Context, principal
 
 // AbortWorkflowRun ends a run, also one that waits for approval. Operations
 // already created are not cancelled.
-func (s *ManagedResourceService) AbortWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
+func (s *WorkflowRunService) AbortWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
 	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, _ time.Time) error {
 		if r.State.Final() {
 			return workflowRunRefused("it is already %s", r.State)
@@ -202,7 +202,7 @@ func (s *ManagedResourceService) AbortWorkflowRun(ctx context.Context, principal
 // ResumeWorkflowRun lets a paused run go on from where it stopped, with a new
 // failure count, acting for the caller from now on. The caller confirms the
 // protected environments of the Hosts with steps, or compensation, left.
-func (s *ManagedResourceService) ResumeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
+func (s *WorkflowRunService) ResumeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
 	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsExecute, func(r *resource.WorkflowRun, now time.Time) error {
 		if r.State != resource.WorkflowRunPaused {
 			return workflowRunRefused("it is %s, not paused", r.State)
@@ -210,7 +210,7 @@ func (s *ManagedResourceService) ResumeWorkflowRun(ctx context.Context, principa
 		if !now.Before(r.ExpiresAt) {
 			return workflowRunRefused("it is older than its lifetime; start a new one")
 		}
-		_, document, err := s.workflowDocument(ctx, r.WorkspaceID, r.WorkflowID, r.Version)
+		_, document, err := s.workflowService.workflowDocument(ctx, r.WorkspaceID, r.WorkflowID, r.Version)
 		if err != nil {
 			return err
 		}
@@ -230,7 +230,7 @@ func (s *ManagedResourceService) ResumeWorkflowRun(ctx context.Context, principa
 			}
 			environments = append(environments, current.Metadata.EnvironmentID)
 		}
-		if err := s.guardEnvironments(ctx, r.WorkspaceID, environments...); err != nil {
+		if err := s.scope.guardEnvironments(ctx, r.WorkspaceID, environments...); err != nil {
 			return err
 		}
 		r.State, r.Reason, r.Failures = resource.WorkflowRunRunning, "", 0
@@ -243,7 +243,7 @@ func (s *ManagedResourceService) ResumeWorkflowRun(ctx context.Context, principa
 // ApproveWorkflowRun accepts what a run waits for. The caller names it: stepID
 // is "" for the approval before the first step, so that a decision about one
 // never covers another.
-func (s *ManagedResourceService) ApproveWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
+func (s *WorkflowRunService) ApproveWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
 	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.WorkflowRun, now time.Time) error {
 		if err := decideWorkflowRun(r, stepID, principal.UserID, now, resource.ApprovalApproved); err != nil {
 			return err
@@ -257,7 +257,7 @@ func (s *ManagedResourceService) ApproveWorkflowRun(ctx context.Context, princip
 }
 
 // RejectWorkflowRun ends a run that waits for approval.
-func (s *ManagedResourceService) RejectWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
+func (s *WorkflowRunService) RejectWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, stepID string) (*resource.WorkflowRun, error) {
 	return s.changeWorkflowRun(ctx, principal, id, domain.PermissionRunsApprove, func(r *resource.WorkflowRun, now time.Time) error {
 		if err := decideWorkflowRun(r, stepID, principal.UserID, now, resource.ApprovalRejected); err != nil {
 			return err
@@ -289,7 +289,7 @@ func decideWorkflowRun(r *resource.WorkflowRun, stepID string, by int, now time.
 
 // changeWorkflowRun authorizes, then writes what change did against the
 // revision it read, trying again when the controller wrote in between.
-func (s *ManagedResourceService) changeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, permission domain.Permission,
+func (s *WorkflowRunService) changeWorkflowRun(ctx context.Context, principal domain.Principal, id resource.ID, permission domain.Permission,
 	change func(*resource.WorkflowRun, time.Time) error) (*resource.WorkflowRun, error) {
 	if err := s.authorizeWorkflowRuns(principal, permission); err != nil {
 		return nil, err

@@ -30,7 +30,7 @@ type HostQuery struct {
 }
 
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain.Principal, query HostQuery) (*resource.Page[resource.Host], error) {
+func (s *HostService) ListHosts(ctx context.Context, principal domain.Principal, query HostQuery) (*resource.Page[resource.Host], error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
@@ -56,18 +56,18 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 		if selector, err = domain.ParseSelector(query.Selector); err != nil {
 			return nil, err
 		}
-		if err := s.checkHostSelector(selector); err != nil {
+		if err := s.targets.checkHostSelector(selector); err != nil {
 			return nil, err
 		}
 	}
 	var members []*domain.Selector
 	if group != "" {
-		if members, err = s.groupSelectors(ctx, principal.WorkspaceID, []string{group}); err != nil {
+		if members, err = s.targets.groupSelectors(ctx, principal.WorkspaceID, []string{group}); err != nil {
 			return nil, err
 		}
 	}
 	selectors := append([]*domain.Selector{selector}, members...)
-	environments, err := s.environmentNames(ctx, principal.WorkspaceID)
+	environments, err := s.targets.environmentNames(ctx, principal.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -86,11 +86,11 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 		if err != nil {
 			return nil, err
 		}
-		facts, err := s.selectorFacts(ctx, principal.WorkspaceID, batch, selectors...)
+		facts, err := s.targets.selectorFacts(ctx, principal.WorkspaceID, batch, selectors...)
 		if err != nil {
 			return nil, err
 		}
-		packages, err := s.selectorPackages(ctx, principal.WorkspaceID, batch, selectors...)
+		packages, err := s.targets.selectorPackages(ctx, principal.WorkspaceID, batch, selectors...)
 		if err != nil {
 			return nil, err
 		}
@@ -113,11 +113,11 @@ func (s *ManagedResourceService) ListHosts(ctx context.Context, principal domain
 	}
 }
 
-func (s *ManagedResourceService) DeleteHost(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64) error {
+func (s *HostService) DeleteHost(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64) error {
 	if err := authorizeManagedHost(principal); err != nil {
 		return err
 	}
-	if err := s.guardHost(ctx, principal.WorkspaceID, id); err != nil {
+	if err := s.scope.guardHost(ctx, principal.WorkspaceID, id); err != nil {
 		return err
 	}
 	return s.hosts.DeleteHost(ctx, principal.WorkspaceID, id, revision)
@@ -125,7 +125,7 @@ func (s *ManagedResourceService) DeleteHost(ctx context.Context, principal domai
 
 // SetHostLabels replaces a Host's labels. Labels never change where a
 // credential is presented, so inventory:write is sufficient.
-func (s *ManagedResourceService) SetHostLabels(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64, labels map[string]string) (*resource.Host, error) {
+func (s *HostService) SetHostLabels(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64, labels map[string]string) (*resource.Host, error) {
 	if err := authorizeManagedHost(principal); err != nil {
 		return nil, err
 	}
@@ -150,7 +150,7 @@ type AccessProfileView struct {
 	Spec resource.AccessProfileSpec `json:"spec"`
 }
 
-func (s *ManagedResourceService) GetAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID) (*AccessProfileView, error) {
+func (s *AccessProfileService) GetAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID) (*AccessProfileView, error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func (s *ManagedResourceService) GetAccessProfile(ctx context.Context, principal
 	return &AccessProfileView{AccessProfile: *profile, Spec: revision.Spec}, nil
 }
 
-func (s *ManagedResourceService) ListAccessProfiles(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.AccessProfile], error) {
+func (s *AccessProfileService) ListAccessProfiles(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.AccessProfile], error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
@@ -186,14 +186,14 @@ func (s *ManagedResourceService) ListAccessProfiles(ctx context.Context, princip
 
 // DeleteAccessProfile tombstones an unused profile. It fails with ErrConflict
 // while any Host is bound to it.
-func (s *ManagedResourceService) DeleteAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID) error {
+func (s *AccessProfileService) DeleteAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID) error {
 	if err := authorizeProfileOwner(principal); err != nil {
 		return err
 	}
 	return s.profiles.DeleteAccessProfile(ctx, principal.WorkspaceID, id, principal.UserID, time.Now().UTC())
 }
 
-func (s *ManagedResourceService) ListOperations(ctx context.Context, principal domain.Principal, filter resource.OperationListFilter) (*resource.Page[resource.OperationSummary], error) {
+func (s *OperationService) ListOperations(ctx context.Context, principal domain.Principal, filter resource.OperationListFilter) (*resource.Page[resource.OperationSummary], error) {
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
@@ -212,15 +212,15 @@ func (s *ManagedResourceService) ListOperations(ctx context.Context, principal d
 
 // PreviewTargets resolves rule against the workspace's managed Hosts without
 // doing anything to them.
-func (s *ManagedResourceService) PreviewTargets(ctx context.Context, principal domain.Principal, rule domain.TargetRule) (*resource.HostTargetSet, error) {
+func (s *HostService) PreviewTargets(ctx context.Context, principal domain.Principal, rule domain.TargetRule) (*resource.HostTargetSet, error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
-	return s.resolveTargets(ctx, principal.WorkspaceID, rule)
+	return s.targets.resolveTargets(ctx, principal.WorkspaceID, rule)
 }
 
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID int, rule domain.TargetRule) (*resource.HostTargetSet, error) {
+func (s *targetResolver) resolveTargets(ctx context.Context, workspaceID int, rule domain.TargetRule) (*resource.HostTargetSet, error) {
 	if err := rule.Validate(); err != nil {
 		return nil, err
 	}
@@ -345,7 +345,7 @@ func (s *ManagedResourceService) resolveTargets(ctx context.Context, workspaceID
 
 // groupSelectors expands refs against the workspace's group definitions, read
 // in one statement, and refuses a selector this server cannot evaluate.
-func (s *ManagedResourceService) groupSelectors(ctx context.Context, workspaceID int, refs []string) ([]*domain.Selector, error) {
+func (s *targetResolver) groupSelectors(ctx context.Context, workspaceID int, refs []string) ([]*domain.Selector, error) {
 	if s.groups == nil {
 		return nil, errNoHostGroups
 	}
@@ -372,7 +372,7 @@ func (s *ManagedResourceService) groupSelectors(ctx context.Context, workspaceID
 
 // checkHostSelector refuses a selector this server cannot evaluate: without a
 // facts store every Host would look as if it had reported nothing.
-func (s *ManagedResourceService) checkHostSelector(selector *domain.Selector) error {
+func (s *targetResolver) checkHostSelector(selector *domain.Selector) error {
 	if err := resource.ValidateHostSelector(selector); err != nil {
 		return err
 	}
@@ -386,7 +386,7 @@ func (s *ManagedResourceService) checkHostSelector(selector *domain.Selector) er
 }
 
 // selectorFacts reads the facts of a page of Hosts when a selector tests any.
-func (s *ManagedResourceService) selectorFacts(ctx context.Context, workspaceID int, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.HostFacts, error) {
+func (s *targetResolver) selectorFacts(ctx context.Context, workspaceID int, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.HostFacts, error) {
 	if !resource.SelectorUsesFacts(selectors...) {
 		return nil, nil
 	}
@@ -399,7 +399,7 @@ func (s *ManagedResourceService) selectorFacts(ctx context.Context, workspaceID 
 
 // selectorPackages reads, for a page of Hosts, only the packages the selectors
 // name.
-func (s *ManagedResourceService) selectorPackages(ctx context.Context, workspaceID int, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.PackageSelection, error) {
+func (s *targetResolver) selectorPackages(ctx context.Context, workspaceID int, hosts []resource.Host, selectors ...*domain.Selector) (map[resource.ID]*resource.PackageSelection, error) {
 	names := resource.SelectorPackageNames(selectors...)
 	if len(names) == 0 {
 		return nil, nil
@@ -411,7 +411,7 @@ func (s *ManagedResourceService) selectorPackages(ctx context.Context, workspace
 	return s.packages.ListPackageSelections(ctx, workspaceID, ids, names)
 }
 
-func (s *ManagedResourceService) environmentNames(ctx context.Context, workspaceID int) (map[int]string, error) {
+func (s *targetResolver) environmentNames(ctx context.Context, workspaceID int) (map[int]string, error) {
 	names := map[int]string{}
 	if s.environments == nil {
 		return names, nil

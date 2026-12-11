@@ -37,7 +37,7 @@ type configPolicyRevisionRequest struct {
 func (h *Handler) ListConfigPolicies(c echo.Context) error {
 	var limit int
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.ConfigPolicy], error) {
-		return h.service.ListConfigPolicies(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+		return h.policies.ListConfigPolicies(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
 	})
 }
 
@@ -57,7 +57,7 @@ func (h *Handler) ListConfigPolicies(c echo.Context) error {
 func (h *Handler) CreateConfigPolicy(c echo.Context) error {
 	var request configPolicyRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigPolicy, error) {
-		return h.service.CreateConfigPolicy(ctx, p, request.Name, []byte(request.Document))
+		return h.policies.CreateConfigPolicy(ctx, p, request.Name, []byte(request.Document))
 	})
 }
 
@@ -73,7 +73,7 @@ func (h *Handler) CreateConfigPolicy(c echo.Context) error {
 // @Router /api/v1/managed/config-policies/{id} [get]
 func (h *Handler) GetConfigPolicy(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.ConfigPolicy, error) {
-		return h.service.GetConfigPolicy(ctx, p, c.Param("id"))
+		return h.policies.GetConfigPolicy(ctx, p, c.Param("id"))
 	})
 }
 
@@ -97,7 +97,7 @@ func (h *Handler) DeleteConfigPolicy(c echo.Context) error {
 		revision, err = strconv.ParseUint(c.QueryParam("revision"), 10, 64)
 		return err
 	}), func(ctx context.Context, p domain.Principal) (struct{}, error) {
-		return struct{}{}, h.service.DeleteConfigPolicy(ctx, p, id, revision)
+		return struct{}{}, h.policies.DeleteConfigPolicy(ctx, p, id, revision)
 	})
 }
 
@@ -120,7 +120,7 @@ func (h *Handler) ListConfigPolicyRevisions(c echo.Context) error {
 	var after uint64
 	return call(c, http.StatusOK, all(queryInt(c, "limit", &limit), queryUint(c, "cursor", &after)),
 		func(ctx context.Context, p domain.Principal) (*resource.Page[resource.ConfigPolicyRevision], error) {
-			return h.service.ListConfigPolicyRevisions(ctx, p, c.Param("id"), after, limit)
+			return h.policies.ListConfigPolicyRevisions(ctx, p, c.Param("id"), after, limit)
 		})
 }
 
@@ -143,7 +143,7 @@ func (h *Handler) PublishConfigPolicyRevision(c echo.Context) error {
 	var id resource.ID
 	var request configPolicyRevisionRequest
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.ConfigPolicyRevision, error) {
-		return h.service.PublishConfigPolicyRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document))
+		return h.policies.PublishConfigPolicyRevision(ctx, p, id, request.ExpectedRevision, []byte(request.Document))
 	})
 }
 
@@ -165,7 +165,7 @@ func (h *Handler) GetConfigPolicyRevision(c echo.Context) error {
 		number, err = strconv.ParseUint(c.Param("number"), 10, 63)
 		return err
 	}, func(ctx context.Context, p domain.Principal) (*resource.ConfigPolicyRevision, error) {
-		return h.service.GetConfigPolicyRevision(ctx, p, c.Param("id"), number)
+		return h.policies.GetConfigPolicyRevision(ctx, p, c.Param("id"), number)
 	})
 }
 
@@ -188,7 +188,7 @@ type configPolicyTestRequest struct {
 func (h *Handler) TestConfigPolicy(c echo.Context) error {
 	var request configPolicyTestRequest
 	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (*service.ConfigPolicyTestResult, error) {
-		return h.service.TestConfigPolicy(ctx, p, []byte(request.Document))
+		return h.policies.TestConfigPolicy(ctx, p, []byte(request.Document))
 	})
 }
 
@@ -205,6 +205,6 @@ func (h *Handler) TestConfigPolicy(c echo.Context) error {
 // @Router /api/v1/managed/config-assignments/{id}/decisions [get]
 func (h *Handler) ListConfigPolicyDecisions(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) ([]resource.ConfigPolicyDecision, error) {
-		return h.service.ListConfigPolicyDecisions(ctx, p, c.Param("id"))
+		return h.policies.ListConfigPolicyDecisions(ctx, p, c.Param("id"))
 	})
 }

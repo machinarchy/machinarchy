@@ -46,7 +46,7 @@ type ConfigPlanImpactEnd struct {
 // configPlanImpact returns nil when the store keeps no Host Relationships. A
 // read that fails fails the plan view, so that a missing section is never taken
 // for an empty one.
-func (s *ManagedResourceService) configPlanImpact(ctx context.Context, plan *resource.ConfigPlan,
+func (s *ConfigPlanService) configPlanImpact(ctx context.Context, plan *resource.ConfigPlan,
 	hosts []ConfigPlanHostView) (*ConfigPlanImpactView, error) {
 	if s.relationships == nil {
 		return nil, nil

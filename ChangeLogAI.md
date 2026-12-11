@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — Split ManagedResourceService by aggregate (Phase 61.3)
+
+- **Changed:** the use cases of the one `ManagedResourceService` type now live on per-aggregate services (Hosts, Access Profiles, Host Groups, Operations, schedules, the config services, workflows) and a few shared parts, each listing only its own dependencies (`internal/service/managed_services.go`). `ManagedResourceService` remains as their composition, so its constructor and callers are unchanged. The HTTP handlers depend on one narrow interface per service. A test keeps every service at 25 methods or fewer. No intended behaviour, API or schema change.
+- **Tests:** service tests reach replaced dependencies through `setDependency` or the owning service; assertions are unchanged.
+- **Limitations:** controllers still take the whole composition. Some services refer to each other (for example enforcement and assignments).
+- **Checks:** (`GOWORK=off`) `make fmt lint smoke`, `go vet ./...`, tests of `internal`, `pkg`, `cmd` and `test`, and `-race` on `internal/service`, `internal/transport/...`, `internal/bootstrap` and `internal/controlmanager`, pass. `test/e2e` ran against a clean export of `machinarchy-agent` HEAD because the sibling checkout does not build. PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Refuse unsealed Operation data (Phase 61.2)
 
 - **Security:** Operation data is read only in the sealed form with a key ID and row-bound AAD. The fallback that decrypted values without AAD, which a database writer could move between rows, is removed, with `pkg/crypto.Encrypt`/`Decrypt` and `store.Config.PreviousSecrets`.

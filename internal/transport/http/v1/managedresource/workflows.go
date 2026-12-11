@@ -57,7 +57,7 @@ type workflowRunDecisionRequest struct {
 func (h *Handler) ListWorkflows(c echo.Context) error {
 	var limit int
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.Workflow], error) {
-		return h.service.ListWorkflows(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+		return h.workflows.ListWorkflows(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
 	})
 }
 
@@ -77,7 +77,7 @@ func (h *Handler) ListWorkflows(c echo.Context) error {
 func (h *Handler) CreateWorkflow(c echo.Context) error {
 	var request workflowRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Workflow, error) {
-		return h.service.CreateWorkflow(ctx, p, request.Name, []byte(request.Document))
+		return h.workflows.CreateWorkflow(ctx, p, request.Name, []byte(request.Document))
 	})
 }
 
@@ -94,7 +94,7 @@ func (h *Handler) CreateWorkflow(c echo.Context) error {
 // @Router /api/v1/managed/workflows/{id} [get]
 func (h *Handler) GetWorkflow(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.Workflow, error) {
-		return h.service.GetWorkflow(ctx, p, c.Param("id"))
+		return h.workflows.GetWorkflow(ctx, p, c.Param("id"))
 	})
 }
 
@@ -117,7 +117,7 @@ func (h *Handler) ListWorkflowVersions(c echo.Context) error {
 	var after uint64
 	return call(c, http.StatusOK, all(queryInt(c, "limit", &limit), queryUint(c, "cursor", &after)),
 		func(ctx context.Context, p domain.Principal) (*resource.Page[resource.WorkflowVersion], error) {
-			return h.service.ListWorkflowVersions(ctx, p, c.Param("id"), after, limit)
+			return h.workflows.ListWorkflowVersions(ctx, p, c.Param("id"), after, limit)
 		})
 }
 
@@ -140,7 +140,7 @@ func (h *Handler) PublishWorkflowVersion(c echo.Context) error {
 	var id resource.ID
 	var request workflowVersionRequest
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.WorkflowVersion, error) {
-		return h.service.PublishWorkflowVersion(ctx, p, id, request.ExpectedVersion, []byte(request.Document))
+		return h.workflows.PublishWorkflowVersion(ctx, p, id, request.ExpectedVersion, []byte(request.Document))
 	})
 }
 
@@ -163,7 +163,7 @@ func (h *Handler) GetWorkflowVersion(c echo.Context) error {
 		number, err = strconv.ParseUint(c.Param("number"), 10, 63)
 		return err
 	}, func(ctx context.Context, p domain.Principal) (*resource.WorkflowVersion, error) {
-		return h.service.GetWorkflowVersion(ctx, p, c.Param("id"), number)
+		return h.workflows.GetWorkflowVersion(ctx, p, c.Param("id"), number)
 	})
 }
 
@@ -184,7 +184,7 @@ func (h *Handler) GetWorkflowVersion(c echo.Context) error {
 func (h *Handler) ListWorkflowRuns(c echo.Context) error {
 	var limit int
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.WorkflowRunSummary], error) {
-		return h.service.ListWorkflowRuns(ctx, p, c.Param("id"), resource.ID(c.QueryParam("cursor")), limit)
+		return h.runs.ListWorkflowRuns(ctx, p, c.Param("id"), resource.ID(c.QueryParam("cursor")), limit)
 	})
 }
 
@@ -206,11 +206,11 @@ func (h *Handler) ListWorkflowRuns(c echo.Context) error {
 func (h *Handler) StartWorkflowRun(c echo.Context) error {
 	var request workflowRunRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*service.WorkflowRunView, error) {
-		run, err := h.service.StartWorkflowRun(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, c.Param("id"), request.WorkflowRunSettings)
+		run, err := h.runs.StartWorkflowRun(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, c.Param("id"), request.WorkflowRunSettings)
 		if err != nil {
 			return nil, err
 		}
-		return h.service.GetWorkflowRunStatus(ctx, p, run.ID)
+		return h.runs.GetWorkflowRunStatus(ctx, p, run.ID)
 	})
 }
 
@@ -229,7 +229,7 @@ func (h *Handler) StartWorkflowRun(c echo.Context) error {
 func (h *Handler) GetWorkflowRun(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.WorkflowRunView, error) {
-		return h.service.GetWorkflowRunStatus(ctx, p, id)
+		return h.runs.GetWorkflowRunStatus(ctx, p, id)
 	})
 }
 
@@ -248,7 +248,7 @@ func (h *Handler) GetWorkflowRun(c echo.Context) error {
 // @Router /api/v1/managed/workflow-runs/{id}/pause [post]
 func (h *Handler) PauseWorkflowRun(c echo.Context) error {
 	var id resource.ID
-	return h.changeWorkflowRun(c, &id, pathID(c, &id), h.service.PauseWorkflowRun)
+	return h.changeWorkflowRun(c, &id, pathID(c, &id), h.runs.PauseWorkflowRun)
 }
 
 // @Summary Resume a paused workflow run
@@ -271,7 +271,7 @@ func (h *Handler) ResumeWorkflowRun(c echo.Context) error {
 	var request workflowRunResumeRequest
 	return h.changeWorkflowRun(c, &id, all(pathID(c, &id), bind(c, &request)),
 		func(ctx context.Context, p domain.Principal, id resource.ID) (*resource.WorkflowRun, error) {
-			return h.service.ResumeWorkflowRun(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, id)
+			return h.runs.ResumeWorkflowRun(domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment), p, id)
 		})
 }
 
@@ -290,7 +290,7 @@ func (h *Handler) ResumeWorkflowRun(c echo.Context) error {
 // @Router /api/v1/managed/workflow-runs/{id}/abort [post]
 func (h *Handler) AbortWorkflowRun(c echo.Context) error {
 	var id resource.ID
-	return h.changeWorkflowRun(c, &id, pathID(c, &id), h.service.AbortWorkflowRun)
+	return h.changeWorkflowRun(c, &id, pathID(c, &id), h.runs.AbortWorkflowRun)
 }
 
 // @Summary Approve a workflow run
@@ -309,7 +309,7 @@ func (h *Handler) AbortWorkflowRun(c echo.Context) error {
 // @Failure 409 {object} httperr.Body
 // @Router /api/v1/managed/workflow-runs/{id}/approve [post]
 func (h *Handler) ApproveWorkflowRun(c echo.Context) error {
-	return h.decideWorkflowRun(c, h.service.ApproveWorkflowRun)
+	return h.decideWorkflowRun(c, h.runs.ApproveWorkflowRun)
 }
 
 // @Summary Reject a workflow run
@@ -328,7 +328,7 @@ func (h *Handler) ApproveWorkflowRun(c echo.Context) error {
 // @Failure 409 {object} httperr.Body
 // @Router /api/v1/managed/workflow-runs/{id}/reject [post]
 func (h *Handler) RejectWorkflowRun(c echo.Context) error {
-	return h.decideWorkflowRun(c, h.service.RejectWorkflowRun)
+	return h.decideWorkflowRun(c, h.runs.RejectWorkflowRun)
 }
 
 // decideWorkflowRun serves approve and reject.
@@ -350,6 +350,6 @@ func (h *Handler) changeWorkflowRun(c echo.Context, id *resource.ID, parse func(
 		if _, err := change(ctx, p, *id); err != nil {
 			return nil, err
 		}
-		return h.service.GetWorkflowRunStatus(ctx, p, *id)
+		return h.runs.GetWorkflowRunStatus(ctx, p, *id)
 	})
 }

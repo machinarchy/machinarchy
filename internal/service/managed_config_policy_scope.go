@@ -13,21 +13,21 @@ import (
 
 // parseConfigPolicy reads a submitted document and turns the names in its scope
 // into IDs of the workspace (ADR-092 §1).
-func (s *ManagedResourceService) parseConfigPolicy(ctx context.Context, workspaceID int, document []byte) (*resource.ParsedConfigPolicy, error) {
+func (s *ConfigPolicyService) parseConfigPolicy(ctx context.Context, workspaceID int, document []byte) (*resource.ParsedConfigPolicy, error) {
 	parsed, err := resource.ParseConfigPolicyDocument(document)
 	if err != nil || parsed.Document.Scope == nil {
 		return parsed, err
 	}
 	var scope resource.ConfigPolicyScope
 	for _, ref := range parsed.Document.Scope.Environments {
-		id, err := s.environmentByRef(ctx, workspaceID, ref)
+		id, err := s.scope.environmentByRef(ctx, workspaceID, ref)
 		if err != nil {
 			return nil, err
 		}
 		scope.Environments = append(scope.Environments, id)
 	}
 	for _, ref := range parsed.Document.Scope.Hosts {
-		id, err := s.hostByRef(ctx, workspaceID, ref)
+		id, err := s.scope.hostByRef(ctx, workspaceID, ref)
 		if errors.Is(err, resource.ErrHostNotFound) {
 			return nil, invalidScope("names a Host that does not exist")
 		}
@@ -42,7 +42,7 @@ func (s *ManagedResourceService) parseConfigPolicy(ctx context.Context, workspac
 
 // environmentByRef finds one environment of the workspace by ID or name
 // (ignoring case) and returns its ID. An ID wins over a name.
-func (s *ManagedResourceService) environmentByRef(ctx context.Context, workspaceID int, ref string) (string, error) {
+func (s *inventoryScope) environmentByRef(ctx context.Context, workspaceID int, ref string) (string, error) {
 	if s.environments == nil {
 		return "", invalidScope("names environments, which this server does not have")
 	}

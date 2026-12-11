@@ -47,7 +47,7 @@ func lastDecision(t *testing.T, f *managedFixture, assignment resource.ID, path,
 func TestConfigPolicyBlocksRolloutStart(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.identities = f.stores.Access
+		setDependency(t, f.service, "identities", f.stores.Access)
 		approvalHosts(t, f, 2)
 		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
 		plan := observedPlan(t, f, "motd", func(resource.ID) []configv1.ItemResult { return []configv1.ItemResult{drifted("motd")} })
@@ -78,12 +78,12 @@ func TestConfigPolicyPausesRolloutBatchAndRefusesResume(t *testing.T) {
 		publish := enforceNoEtc(t, f)
 
 		// A database error releases nothing and leaves the rollout as it was.
-		repository, broken := f.service.configPolicies, errors.New("database is gone")
-		f.service.configPolicies = unreadablePolicies{repository, broken}
+		repository, broken := f.service.policyGate.configPolicies, errors.New("database is gone")
+		setDependency(t, f.service, "configPolicies", unreadablePolicies{repository, broken})
 		if _, _, err := f.service.StepConfigRollout(ctx, f.owner.WorkspaceID, id, now); !errors.Is(err, broken) || len(queuedIDs(t, f)) != 0 {
 			t.Fatalf("step with a broken database = %v", err)
 		}
-		f.service.configPolicies = repository
+		setDependency(t, f.service, "configPolicies", repository)
 
 		rollout, _ := stepRollout(t, f, id, now)
 		if rollout.State != resource.RolloutPaused || rollout.ReleasedBatch != 0 || len(queuedIDs(t, f)) != 0 ||
@@ -208,7 +208,7 @@ stages:
 
 func TestConfigPolicyLeavesBlockedHostsOutOfEnforceMode(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
-		f.service.identities = f.stores.Access
+		setDependency(t, f.service, "identities", f.stores.Access)
 		hosts := approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		ctx := context.Background()
@@ -243,7 +243,7 @@ func TestConfigPolicyLeavesBlockedHostsOutOfEnforceMode(t *testing.T) {
 		if err != nil || entry == nil {
 			t.Fatalf("check = %+v, %v", entry, err)
 		}
-		plan, err := f.service.configurations.GetConfigPlan(ctx, assignment.WorkspaceID, entry.PlanID)
+		plan, err := f.service.configReader.configurations.GetConfigPlan(ctx, assignment.WorkspaceID, entry.PlanID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -254,12 +254,12 @@ func TestConfigPolicyLeavesBlockedHostsOutOfEnforceMode(t *testing.T) {
 				finishObserve(t, f, host.OperationID, answerWith(drifted("motd")))
 			}
 		}
-		repository, broken := f.service.configPolicies, errors.New("database is gone")
-		f.service.configPolicies = unreadablePolicies{repository, broken}
+		repository, broken := f.service.policyGate.configPolicies, errors.New("database is gone")
+		setDependency(t, f.service, "configPolicies", unreadablePolicies{repository, broken})
 		if _, err := f.service.EnforceConfigCheck(ctx, *entry, enforceInterval, now.Add(enforceInterval)); !errors.Is(err, broken) {
 			t.Fatalf("database error = %v", err)
 		}
-		f.service.configPolicies = repository
+		setDependency(t, f.service, "configPolicies", repository)
 		if events := auditActions(t, f, domain.AuditConfigAssignmentApplied); len(events) != 0 {
 			t.Fatalf("an apply was requested: %+v", events)
 		}
@@ -301,7 +301,7 @@ func TestConfigPolicyWithholdsAndWithdrawsCatalogs(t *testing.T) {
 			if err := f.service.SyncConfigCatalogs(ctx, assignment.WorkspaceID, at); err != nil {
 				t.Fatal(err)
 			}
-			list, err := f.service.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
+			list, err := f.service.ConfigCatalogService.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -327,13 +327,13 @@ func TestConfigPolicyWithholdsAndWithdrawsCatalogs(t *testing.T) {
 		lastDecision(t, f, assignment.ID, resource.ConfigPolicyPathCatalog, resource.ConfigPolicyAllowed)
 
 		// A database error changes nothing.
-		repository, broken := f.service.configPolicies, errors.New("database is gone")
-		f.service.configPolicies = unreadablePolicies{repository, broken}
+		repository, broken := f.service.policyGate.configPolicies, errors.New("database is gone")
+		setDependency(t, f.service, "configPolicies", unreadablePolicies{repository, broken})
 		if err := f.service.SyncConfigCatalogs(ctx, assignment.WorkspaceID, now.Add(40*time.Minute)); !errors.Is(err, broken) {
 			t.Fatalf("database error = %v", err)
 		}
-		f.service.configPolicies = repository
-		held, err := f.service.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
+		setDependency(t, f.service, "configPolicies", repository)
+		held, err := f.service.ConfigCatalogService.catalogs.ListConfigCatalogs(ctx, assignment.WorkspaceID, assignment.ID)
 		if err != nil || len(held) != 2 || held[0].Revision != 1 || held[0].Delivery != resource.CatalogInstalling {
 			t.Fatalf("after a database error = %+v, %v", held, err)
 		}

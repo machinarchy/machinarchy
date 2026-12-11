@@ -16,7 +16,7 @@ import (
 // operator, and returns the apply answer.
 func requestRollout(t *testing.T, f *managedFixture, n int, settings resource.ConfigRolloutSettings) *ConfigApplyView {
 	t.Helper()
-	f.service.identities = f.stores.Access
+	setDependency(t, f.service, "identities", f.stores.Access)
 	approvalHosts(t, f, n)
 	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"), nil, nil)
 	if err != nil {

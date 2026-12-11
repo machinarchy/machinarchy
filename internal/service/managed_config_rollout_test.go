@@ -24,11 +24,11 @@ func startRollout(t *testing.T, f *managedFixture, n, batch, threshold int, adju
 func startRolloutWith(t *testing.T, f *managedFixture, n int, settings resource.ConfigRolloutSettings, adjust func(*resource.ConfigRollout)) *resource.ConfigRollout {
 	t.Helper()
 	ctx := context.Background()
-	f.service.identities = f.stores.Access
+	setDependency(t, f.service, "identities", f.stores.Access)
 	approvalHosts(t, f, n)
 	assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
 	view := observedPlan(t, f, "motd", func(resource.ID) []configv1.ItemResult { return []configv1.ItemResult{drifted("motd")} })
-	plan, err := f.service.configurations.GetConfigPlan(ctx, f.owner.WorkspaceID, view.ID)
+	plan, err := f.service.configReader.configurations.GetConfigPlan(ctx, f.owner.WorkspaceID, view.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func startRolloutWith(t *testing.T, f *managedFixture, n int, settings resource.
 	if adjust != nil {
 		adjust(rollout)
 	}
-	if err := f.service.rollouts.CreateConfigRollout(ctx, plan, rollout); err != nil {
+	if err := f.service.ConfigRolloutService.rollouts.CreateConfigRollout(ctx, plan, rollout); err != nil {
 		t.Fatal(err)
 	}
 	return rollout
@@ -63,7 +63,7 @@ func stepRollout(t *testing.T, f *managedFixture, id resource.ID, now time.Time)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rollout, err := f.service.rollouts.GetConfigRollout(context.Background(), f.owner.WorkspaceID, id)
+	rollout, err := f.service.ConfigRolloutService.rollouts.GetConfigRollout(context.Background(), f.owner.WorkspaceID, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func finishBatch(t *testing.T, f *managedFixture, rollout *resource.ConfigRollou
 
 func activeRollouts(t *testing.T, f *managedFixture) int {
 	t.Helper()
-	keys, err := f.service.rollouts.ListActiveConfigRolloutKeys(context.Background(), resource.ConfigRolloutKey{}, 10)
+	keys, err := f.service.ConfigRolloutService.rollouts.ListActiveConfigRolloutKeys(context.Background(), resource.ConfigRolloutKey{}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestConfigRolloutReleasesABatchOnce(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		id := startRollout(t, f, 3, 1, 1, nil).ID
-		stale, err := f.service.rollouts.GetConfigRollout(ctx, f.owner.WorkspaceID, id)
+		stale, err := f.service.ConfigRolloutService.rollouts.GetConfigRollout(ctx, f.owner.WorkspaceID, id)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -205,7 +205,7 @@ func TestConfigRolloutReleasesABatchOnce(t *testing.T) {
 		}
 		// A writer that read before the release writes nothing.
 		stale.State, stale.Reason = resource.RolloutPaused, "late"
-		if err := f.service.rollouts.CommitConfigRollout(ctx, stale, 1, nil); !errors.Is(err, resource.ErrConflict) {
+		if err := f.service.ConfigRolloutService.rollouts.CommitConfigRollout(ctx, stale, 1, nil); !errors.Is(err, resource.ErrConflict) {
 			t.Fatalf("stale write = %v", err)
 		}
 	})

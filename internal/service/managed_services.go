@@ -1,0 +1,427 @@
+package service
+
+import (
+	"crypto"
+	"sync"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/pkg/netpolicy"
+)
+
+// ManagedResourceService composes the authenticated application use cases for
+// canonical managed resources: one service per aggregate, built together so they
+// share their stores and policies. It declares no methods of its own; callers
+// that need only a part depend on a narrow interface or on that service.
+type ManagedResourceService struct {
+	*runRules
+	*targetResolver
+	*inventoryScope
+	*operationBuilder
+	*actorDirectory
+	*configReader
+	*policyGate
+	*HostService
+	*AccessProfileService
+	*HostGroupService
+	*OperationService
+	*ScheduleService
+	*ConfigurationService
+	*ConfigAssignmentService
+	*ConfigPlanService
+	*ConfigApplyService
+	*ConfigRolloutService
+	*ConfigDriftService
+	*ConfigEnforcementService
+	*ConfigCatalogService
+	*ConfigPolicyService
+	*ConfigReportService
+	*WorkflowService
+	*WorkflowRunService
+	*WorkflowStepService
+}
+
+// runRules is the policy every way of starting a run obeys.
+type runRules struct {
+	approval domain.RunApprovalPolicy
+	policy   func() domain.ExecutionPolicy
+}
+
+// targetResolver turns a target rule into Hosts.
+type targetResolver struct {
+	environments EnvironmentNames
+	facts        factsStore
+	groups       resource.HostGroupRepository
+	hosts        resource.HostStore
+	packages     resource.HostPackagesRepository
+}
+
+// inventoryScope resolves Host and environment references and guards protected environments.
+type inventoryScope struct {
+	environments EnvironmentNames
+	hosts        resource.HostStore
+}
+
+// operationBuilder builds the targets and Operations every run is made of.
+type operationBuilder struct {
+	rules    *runRules
+	scope    *inventoryScope
+	hosts    resource.HostStore
+	profiles resource.AccessProfileRepository
+}
+
+// actorDirectory rebuilds who a stored actor is now.
+type actorDirectory struct {
+	identities ScheduleIdentities // set where schedules fire
+}
+
+// configReader is the read side of Configurations that the config services share.
+type configReader struct {
+	agentBindings  AgentBindings
+	configurations resource.ConfigurationRepository
+	operations     resource.ApplicationOperationStore
+	profiles       resource.AccessProfileRepository
+}
+
+// policyGate applies Config Policies to what is about to run.
+type policyGate struct {
+	reader         *configReader
+	configPolicies resource.ConfigPolicyRepository
+	configurations resource.ConfigurationRepository
+	hosts          resource.HostStore
+}
+
+// HostService holds the use cases of Hosts and their relationships.
+type HostService struct {
+	targets       *targetResolver
+	scope         *inventoryScope
+	checker       HostChecker
+	checking      sync.Map // resource.ID of Hosts with a check in flight
+	factHistory   factsStore
+	hosts         resource.HostStore
+	inventory     resource.HostPackagesRepository
+	profiles      resource.AccessProfileRepository
+	relationships resource.HostRelationshipRepository
+	targetPolicy  func() netpolicy.Policy
+}
+
+// AccessProfileService holds the use cases of Access Profiles.
+type AccessProfileService struct {
+	profiles     resource.AccessProfileRepository
+	secretReader SecretReferenceReader
+}
+
+// HostGroupService holds the use cases of Host Groups.
+type HostGroupService struct {
+	targets *targetResolver
+	store   resource.HostGroupRepository
+}
+
+// OperationService submits, reads and decides Operations.
+type OperationService struct {
+	targets      *targetResolver
+	builder      *operationBuilder
+	applyService *ConfigApplyService
+	operations   resource.ApplicationOperationStore
+}
+
+// ScheduleService manages schedules and fires them.
+type ScheduleService struct {
+	rules      *runRules
+	targets    *targetResolver
+	builder    *operationBuilder
+	actors     *actorDirectory
+	identities ScheduleIdentities // set where schedules fire
+	schedules  scheduleStore
+}
+
+// ConfigurationService holds the use cases of Configurations and their revisions.
+type ConfigurationService struct {
+	reader         *configReader
+	configurations resource.ConfigurationRepository
+	secretReader   SecretReferenceReader
+}
+
+// ConfigAssignmentService manages assignments, their promotion and rollback.
+type ConfigAssignmentService struct {
+	targets              *targetResolver
+	scope                *inventoryScope
+	reader               *configReader
+	configurationService *ConfigurationService
+	planService          *ConfigPlanService
+	enforcementService   *ConfigEnforcementService
+	catalogs             resource.ConfigCatalogRepository
+	configurations       resource.ConfigurationRepository
+	enforcements         resource.ConfigEnforcementRepository
+	hosts                resource.HostStore
+	reconciliations      resource.ConfigReconciliationRepository
+	standing             resource.ConfigStandingApprovalRepository
+}
+
+// ConfigPlanService makes and shows config plans.
+type ConfigPlanService struct {
+	rules          *runRules
+	targets        *targetResolver
+	builder        *operationBuilder
+	reader         *configReader
+	configPolicies resource.ConfigPolicyRepository
+	configurations resource.ConfigurationRepository
+	hosts          resource.HostStore
+	relationships  resource.HostRelationshipRepository
+}
+
+// ConfigApplyService applies reviewed plans.
+type ConfigApplyService struct {
+	rules          *runRules
+	targets        *targetResolver
+	builder        *operationBuilder
+	reader         *configReader
+	gate           *policyGate
+	planService    *ConfigPlanService
+	configurations resource.ConfigurationRepository
+	operations     resource.ApplicationOperationStore
+	rollouts       resource.ConfigRolloutRepository
+	workflowRuns   resource.WorkflowRunRepository
+}
+
+// ConfigRolloutService starts, controls and steps batched rollouts (ADR-085).
+type ConfigRolloutService struct {
+	rules          *runRules
+	targets        *targetResolver
+	scope          *inventoryScope
+	builder        *operationBuilder
+	actors         *actorDirectory
+	reader         *configReader
+	gate           *policyGate
+	planService    *ConfigPlanService
+	applyService   *ConfigApplyService
+	configurations resource.ConfigurationRepository
+	hosts          resource.HostStore
+	identities     ScheduleIdentities // set where schedules fire
+	operations     resource.ApplicationOperationStore
+	rollouts       resource.ConfigRolloutRepository
+}
+
+// ConfigDriftService checks assignments for drift and shows it.
+type ConfigDriftService struct {
+	targets            *targetResolver
+	reader             *configReader
+	planService        *ConfigPlanService
+	enforcementService *ConfigEnforcementService
+	catalogs           resource.ConfigCatalogRepository
+	configurations     resource.ConfigurationRepository
+	enforcements       resource.ConfigEnforcementRepository
+	hosts              resource.HostStore
+	reconciliations    resource.ConfigReconciliationRepository
+}
+
+// ConfigEnforcementService decides, approves and pauses enforce mode.
+type ConfigEnforcementService struct {
+	rules             *runRules
+	targets           *targetResolver
+	actors            *actorDirectory
+	reader            *configReader
+	gate              *policyGate
+	assignmentService *ConfigAssignmentService
+	applyService      *ConfigApplyService
+	configurations    resource.ConfigurationRepository
+	enforcements      resource.ConfigEnforcementRepository
+	environments      EnvironmentNames
+	hosts             resource.HostStore
+	identities        ScheduleIdentities // set where schedules fire
+	pauses            resource.ConfigEnforcementPauseRepository
+	reconciliations   resource.ConfigReconciliationRepository
+	standing          resource.ConfigStandingApprovalRepository
+}
+
+// ConfigCatalogService issues agent-local convergence catalogs.
+type ConfigCatalogService struct {
+	targets            *targetResolver
+	actors             *actorDirectory
+	reader             *configReader
+	gate               *policyGate
+	planService        *ConfigPlanService
+	enforcementService *ConfigEnforcementService
+	agentBindings      AgentBindings
+	catalogSigner      crypto.Signer
+	catalogs           resource.ConfigCatalogRepository
+	configurations     resource.ConfigurationRepository
+	enforcements       resource.ConfigEnforcementRepository
+	identities         ScheduleIdentities // set where schedules fire
+	standing           resource.ConfigStandingApprovalRepository
+}
+
+// ConfigPolicyService holds the use cases of Config Policies.
+type ConfigPolicyService struct {
+	targets        *targetResolver
+	scope          *inventoryScope
+	reader         *configReader
+	configPolicies resource.ConfigPolicyRepository
+	configurations resource.ConfigurationRepository
+}
+
+// ConfigReportService explains configuration state: compliance, explanations and provenance.
+type ConfigReportService struct {
+	targets         *targetResolver
+	reader          *configReader
+	driftService    *ConfigDriftService
+	auditTrail      domain.AuditStore // nil where explain shows no audit events
+	configurations  resource.ConfigurationRepository
+	hostFacts       factsStore
+	hosts           resource.HostStore
+	operations      resource.ApplicationOperationStore
+	reconciliations resource.ConfigReconciliationRepository
+}
+
+// WorkflowService holds the use cases of Workflows and their versions.
+type WorkflowService struct {
+	rules     *runRules
+	workflows resource.WorkflowRepository
+}
+
+// WorkflowRunService starts, controls and shows workflow runs.
+type WorkflowRunService struct {
+	rules           *runRules
+	targets         *targetResolver
+	scope           *inventoryScope
+	builder         *operationBuilder
+	gate            *policyGate
+	workflowService *WorkflowService
+	stepService     *WorkflowStepService
+	hosts           resource.HostStore
+	identities      ScheduleIdentities // set where schedules fire
+	workflowRuns    resource.WorkflowRunRepository
+	workflows       resource.WorkflowRepository
+}
+
+// WorkflowStepService advances workflow runs (ADR-088).
+type WorkflowStepService struct {
+	rules           *runRules
+	targets         *targetResolver
+	builder         *operationBuilder
+	actors          *actorDirectory
+	reader          *configReader
+	gate            *policyGate
+	planService     *ConfigPlanService
+	applyService    *ConfigApplyService
+	workflowService *WorkflowService
+	runService      *WorkflowRunService
+	configurations  resource.ConfigurationRepository
+	identities      ScheduleIdentities // set where schedules fire
+	operations      resource.ApplicationOperationStore
+	pauses          resource.ConfigEnforcementPauseRepository
+	workflowRuns    resource.WorkflowRunRepository
+	workflows       resource.WorkflowRepository
+}
+
+// compose builds every service from deps and connects them.
+func compose(deps ManagedResourceDeps) *ManagedResourceService {
+	s := &ManagedResourceService{
+		runRules:                 &runRules{approval: withApprovalTTL(deps.RunApproval), policy: deps.ExecutionPolicy},
+		targetResolver:           &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
+		inventoryScope:           &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
+		operationBuilder:         &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},
+		actorDirectory:           &actorDirectory{identities: deps.Identities},
+		configReader:             &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles},
+		policyGate:               &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
+		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},
+		AccessProfileService:     &AccessProfileService{profiles: deps.Profiles, secretReader: deps.Secrets},
+		HostGroupService:         &HostGroupService{store: deps.Hosts},
+		OperationService:         &OperationService{operations: deps.Operations},
+		ScheduleService:          &ScheduleService{identities: deps.Identities, schedules: deps.Operations},
+		ConfigurationService:     &ConfigurationService{configurations: deps.Hosts, secretReader: deps.Secrets},
+		ConfigAssignmentService:  &ConfigAssignmentService{catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, hosts: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
+		ConfigPlanService:        &ConfigPlanService{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts, relationships: deps.Hosts},
+		ConfigApplyService:       &ConfigApplyService{configurations: deps.Hosts, operations: deps.Operations, rollouts: deps.Hosts, workflowRuns: deps.Operations},
+		ConfigRolloutService:     &ConfigRolloutService{configurations: deps.Hosts, hosts: deps.Hosts, identities: deps.Identities, operations: deps.Operations, rollouts: deps.Hosts},
+		ConfigDriftService:       &ConfigDriftService{catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, hosts: deps.Hosts, reconciliations: deps.Hosts},
+		ConfigEnforcementService: &ConfigEnforcementService{configurations: deps.Hosts, enforcements: deps.Hosts, environments: deps.Environments, hosts: deps.Hosts, identities: deps.Identities, pauses: deps.Hosts, reconciliations: deps.Hosts, standing: deps.Hosts},
+		ConfigCatalogService:     &ConfigCatalogService{agentBindings: deps.AgentBindings, catalogSigner: deps.CatalogSigner, catalogs: deps.Hosts, configurations: deps.Hosts, enforcements: deps.Hosts, identities: deps.Identities, standing: deps.Hosts},
+		ConfigPolicyService:      &ConfigPolicyService{configPolicies: deps.Hosts, configurations: deps.Hosts},
+		ConfigReportService:      &ConfigReportService{auditTrail: deps.AuditTrail, configurations: deps.Hosts, hostFacts: deps.Hosts, hosts: deps.Hosts, operations: deps.Operations, reconciliations: deps.Hosts},
+		WorkflowService:          &WorkflowService{workflows: deps.Operations},
+		WorkflowRunService:       &WorkflowRunService{hosts: deps.Hosts, identities: deps.Identities, workflowRuns: deps.Operations, workflows: deps.Operations},
+		WorkflowStepService:      &WorkflowStepService{configurations: deps.Hosts, identities: deps.Identities, operations: deps.Operations, pauses: deps.Hosts, workflowRuns: deps.Operations, workflows: deps.Operations},
+	}
+	s.operationBuilder.rules = s.runRules
+	s.operationBuilder.scope = s.inventoryScope
+	s.policyGate.reader = s.configReader
+	s.HostService.targets = s.targetResolver
+	s.HostService.scope = s.inventoryScope
+	s.HostGroupService.targets = s.targetResolver
+	s.OperationService.targets = s.targetResolver
+	s.OperationService.builder = s.operationBuilder
+	s.OperationService.applyService = s.ConfigApplyService
+	s.ScheduleService.rules = s.runRules
+	s.ScheduleService.targets = s.targetResolver
+	s.ScheduleService.builder = s.operationBuilder
+	s.ScheduleService.actors = s.actorDirectory
+	s.ConfigurationService.reader = s.configReader
+	s.ConfigAssignmentService.targets = s.targetResolver
+	s.ConfigAssignmentService.scope = s.inventoryScope
+	s.ConfigAssignmentService.reader = s.configReader
+	s.configurationService = s.ConfigurationService
+	s.ConfigAssignmentService.planService = s.ConfigPlanService
+	s.ConfigAssignmentService.enforcementService = s.ConfigEnforcementService
+	s.ConfigPlanService.rules = s.runRules
+	s.ConfigPlanService.targets = s.targetResolver
+	s.ConfigPlanService.builder = s.operationBuilder
+	s.ConfigPlanService.reader = s.configReader
+	s.ConfigApplyService.rules = s.runRules
+	s.ConfigApplyService.targets = s.targetResolver
+	s.ConfigApplyService.builder = s.operationBuilder
+	s.ConfigApplyService.reader = s.configReader
+	s.ConfigApplyService.gate = s.policyGate
+	s.ConfigApplyService.planService = s.ConfigPlanService
+	s.ConfigRolloutService.rules = s.runRules
+	s.ConfigRolloutService.targets = s.targetResolver
+	s.ConfigRolloutService.scope = s.inventoryScope
+	s.ConfigRolloutService.builder = s.operationBuilder
+	s.ConfigRolloutService.actors = s.actorDirectory
+	s.ConfigRolloutService.reader = s.configReader
+	s.ConfigRolloutService.gate = s.policyGate
+	s.ConfigRolloutService.planService = s.ConfigPlanService
+	s.ConfigRolloutService.applyService = s.ConfigApplyService
+	s.ConfigDriftService.targets = s.targetResolver
+	s.ConfigDriftService.reader = s.configReader
+	s.ConfigDriftService.planService = s.ConfigPlanService
+	s.ConfigDriftService.enforcementService = s.ConfigEnforcementService
+	s.ConfigEnforcementService.rules = s.runRules
+	s.ConfigEnforcementService.targets = s.targetResolver
+	s.ConfigEnforcementService.actors = s.actorDirectory
+	s.ConfigEnforcementService.reader = s.configReader
+	s.ConfigEnforcementService.gate = s.policyGate
+	s.assignmentService = s.ConfigAssignmentService
+	s.ConfigEnforcementService.applyService = s.ConfigApplyService
+	s.ConfigCatalogService.targets = s.targetResolver
+	s.ConfigCatalogService.actors = s.actorDirectory
+	s.ConfigCatalogService.reader = s.configReader
+	s.ConfigCatalogService.gate = s.policyGate
+	s.ConfigCatalogService.planService = s.ConfigPlanService
+	s.ConfigCatalogService.enforcementService = s.ConfigEnforcementService
+	s.ConfigPolicyService.targets = s.targetResolver
+	s.ConfigPolicyService.scope = s.inventoryScope
+	s.ConfigPolicyService.reader = s.configReader
+	s.ConfigReportService.targets = s.targetResolver
+	s.ConfigReportService.reader = s.configReader
+	s.driftService = s.ConfigDriftService
+	s.WorkflowService.rules = s.runRules
+	s.WorkflowRunService.rules = s.runRules
+	s.WorkflowRunService.targets = s.targetResolver
+	s.WorkflowRunService.scope = s.inventoryScope
+	s.WorkflowRunService.builder = s.operationBuilder
+	s.WorkflowRunService.gate = s.policyGate
+	s.WorkflowRunService.workflowService = s.WorkflowService
+	s.stepService = s.WorkflowStepService
+	s.WorkflowStepService.rules = s.runRules
+	s.WorkflowStepService.targets = s.targetResolver
+	s.WorkflowStepService.builder = s.operationBuilder
+	s.WorkflowStepService.actors = s.actorDirectory
+	s.WorkflowStepService.reader = s.configReader
+	s.WorkflowStepService.gate = s.policyGate
+	s.WorkflowStepService.planService = s.ConfigPlanService
+	s.WorkflowStepService.applyService = s.ConfigApplyService
+	s.WorkflowStepService.workflowService = s.WorkflowService
+	s.runService = s.WorkflowRunService
+	return s
+}

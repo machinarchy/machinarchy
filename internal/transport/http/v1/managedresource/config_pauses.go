@@ -39,7 +39,7 @@ type configPauseRequest struct {
 func (h *Handler) PauseConfigEnforcement(c echo.Context) error {
 	var request configPauseRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.ConfigEnforcementPause, error) {
-		return h.service.PauseConfigEnforcement(ctx, p, c.Param("id"), request.Kind, request.HostID, request.StartsAt, request.EndsAt, request.Reason)
+		return h.enforcement.PauseConfigEnforcement(ctx, p, c.Param("id"), request.Kind, request.HostID, request.StartsAt, request.EndsAt, request.Reason)
 	})
 }
 
@@ -56,7 +56,7 @@ func (h *Handler) PauseConfigEnforcement(c echo.Context) error {
 // @Router /api/v1/managed/config-assignments/{id}/pauses [get]
 func (h *Handler) ListConfigEnforcementPauses(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) ([]resource.ConfigEnforcementPause, error) {
-		return h.service.ListConfigEnforcementPauses(ctx, p, c.Param("id"))
+		return h.enforcement.ListConfigEnforcementPauses(ctx, p, c.Param("id"))
 	})
 }
 
@@ -75,6 +75,6 @@ func (h *Handler) ListConfigEnforcementPauses(c echo.Context) error {
 func (h *Handler) ResumeConfigEnforcement(c echo.Context) error {
 	// The ID is checked by the service after the caller is authorized.
 	return call(c, http.StatusNoContent, nil, func(ctx context.Context, p domain.Principal) (struct{}, error) {
-		return struct{}{}, h.service.ResumeConfigEnforcement(ctx, p, c.Param("id"), c.Param("pauseId"))
+		return struct{}{}, h.enforcement.ResumeConfigEnforcement(ctx, p, c.Param("id"), c.Param("pauseId"))
 	})
 }

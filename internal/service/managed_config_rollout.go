@@ -36,7 +36,7 @@ type RolloutSource interface {
 }
 
 // RolloutSource finds the rollouts this service can advance.
-func (s *ManagedResourceService) RolloutSource() (RolloutSource, error) {
+func (s *ConfigRolloutService) RolloutSource() (RolloutSource, error) {
 	if s.rollouts == nil || s.configurations == nil || s.identities == nil {
 		return nil, errors.New("this service cannot advance config rollouts")
 	}
@@ -48,7 +48,7 @@ func (s *ManagedResourceService) RolloutSource() (RolloutSource, error) {
 // rollout that is gone or that someone else wrote first.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ConfigRollout, bool, error) {
+func (s *ConfigRolloutService) StepConfigRollout(ctx context.Context, workspaceID int, id resource.ID, now time.Time) (*resource.ConfigRollout, bool, error) {
 	if _, err := s.RolloutSource(); err != nil {
 		return nil, false, err
 	}
@@ -110,7 +110,7 @@ func (s *ManagedResourceService) StepConfigRollout(ctx context.Context, workspac
 				to(resource.RolloutPaused, reason)
 			}
 		case finished && rollout.NeedsSecondApproval():
-			if err := rollout.RequireSecondApproval(now.Add(s.approvalTTL())); err != nil {
+			if err := rollout.RequireSecondApproval(now.Add(s.rules.approvalTTL())); err != nil {
 				return nil, false, err
 			}
 			changed = true
@@ -159,7 +159,7 @@ func thresholdReason(rollout *resource.ConfigRollout) string {
 // recordRolloutResults takes over the final target states of the released
 // Operations. finished is true when every one of them has ended and every
 // released Host has its result.
-func (s *ManagedResourceService) recordRolloutResults(ctx context.Context, rollout *resource.ConfigRollout) (changed, finished bool, err error) {
+func (s *ConfigRolloutService) recordRolloutResults(ctx context.Context, rollout *resource.ConfigRollout) (changed, finished bool, err error) {
 	finished = true
 	operations := map[resource.ID]*resource.Operation{}
 	for i := range rollout.Hosts {
@@ -218,9 +218,9 @@ type rolloutRun struct {
 
 // checkRolloutRun makes the checks that come before a release and before a
 // health gate. A reason says why the rollout must pause.
-func (s *ManagedResourceService) checkRolloutRun(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
+func (s *ConfigRolloutService) checkRolloutRun(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
 	plan *resource.ConfigPlan, now time.Time) (*rolloutRun, string, error) {
-	principal, reason, err := s.storedPrincipal(ctx, rollout.Actor.UserID, rollout.Actor.APITokenID, rollout.WorkspaceID, now)
+	principal, reason, err := s.actors.storedPrincipal(ctx, rollout.Actor.UserID, rollout.Actor.APITokenID, rollout.WorkspaceID, now)
 	if err != nil {
 		return nil, "", err
 	}
@@ -230,14 +230,14 @@ func (s *ManagedResourceService) checkRolloutRun(ctx context.Context, rollout *r
 	if reason, err := s.rolloutApprovalReason(ctx, rollout); err != nil || reason != "" {
 		return nil, reason, err
 	}
-	parsed, err := s.parsedRevision(ctx, rollout.WorkspaceID, assignment)
+	parsed, err := s.reader.parsedRevision(ctx, rollout.WorkspaceID, assignment)
 	if err != nil {
 		return nil, "", err
 	}
 	if parsed.SHA256 != plan.DocumentSHA256 {
 		return nil, "the revision is not the planned one", nil
 	}
-	set, err := s.resolveTargets(ctx, rollout.WorkspaceID, assignment.Targets)
+	set, err := s.targets.resolveTargets(ctx, rollout.WorkspaceID, assignment.Targets)
 	if errors.Is(err, resource.ErrHostGroupNotFound) {
 		return nil, "a group of the assignment's target rule is gone", nil
 	}
@@ -253,7 +253,7 @@ func (s *ManagedResourceService) checkRolloutRun(ctx context.Context, rollout *r
 // rolloutTarget reads a planned Host as it is now. A class says the Host is no
 // longer as planned and may be sent nothing; a reason, that the rollout must
 // pause. ctx carries the confirmed environments.
-func (s *ManagedResourceService) rolloutTarget(ctx context.Context, workspaceID int,
+func (s *operationBuilder) rolloutTarget(ctx context.Context, workspaceID int,
 	then resource.OperationTargetSpec) (now resource.OperationTargetSpec, class, reason string, err error) {
 	current, err := s.operationTargets(ctx, workspaceID, []resource.ID{then.HostID}, resource.ConnectorAgent, resource.ConnectorSSH)
 	var protected *domain.ProtectedEnvironmentError
@@ -281,7 +281,7 @@ func (s *ManagedResourceService) rolloutTarget(ctx context.Context, workspaceID 
 // otherwise the decision to store with the release is returned, if any.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
+func (s *ConfigRolloutService) releaseBatch(ctx context.Context, rollout *resource.ConfigRollout, assignment *resource.ConfigAssignment,
 	plan *resource.ConfigPlan, now time.Time) ([]*resource.Operation, *resource.ConfigPolicyDecision, string, error) {
 	run, reason, err := s.checkRolloutRun(ctx, rollout, assignment, plan, now)
 	if err != nil || reason != "" {
@@ -298,7 +298,7 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 	if assignment.ExceedsBatchLimit(len(ids)) {
 		return nil, nil, fmt.Sprintf("batch %d has %d hosts, more than the assignment's maxBatchSize %d", batch, len(ids), assignment.MaxBatchSize), nil
 	}
-	conflicts, err := s.planConflicts(ctx, assignment, parsed, ids)
+	conflicts, err := s.planService.planConflicts(ctx, assignment, parsed, ids)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -321,7 +321,7 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 			refused[i] = rolloutConflict
 			continue
 		}
-		current, class, reason, err := s.rolloutTarget(ctx, rollout.WorkspaceID, host.Target)
+		current, class, reason, err := s.builder.rolloutTarget(ctx, rollout.WorkspaceID, host.Target)
 		switch {
 		case err != nil || reason != "":
 			return nil, nil, reason, err
@@ -347,7 +347,7 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 		for i, target := range targets {
 			ids[i] = target.HostID
 		}
-		decision, err = s.enforceConfigPolicies(domain.WithAuditActor(ctx, domain.AuditActor{Source: rolloutSource}),
+		decision, err = s.gate.enforceConfigPolicies(domain.WithAuditActor(ctx, domain.AuditActor{Source: rolloutSource}),
 			resource.ConfigPolicyPathRolloutBatch, principal, plan, assignment, parsed, ids)
 		if errors.Is(err, resource.ErrConfigPolicyBlocked) {
 			return nil, nil, err.Error(), nil
@@ -356,7 +356,7 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 			return nil, nil, "", err
 		}
 		// The rollout's approval, or the policy asking for none, covers each batch.
-		if operations, err = s.newApplyOperations(ctx, principal, plan, parsed, targets, changes, true); err != nil {
+		if operations, err = s.applyService.newApplyOperations(ctx, principal, plan, parsed, targets, changes, true); err != nil {
 			return nil, nil, "", err
 		}
 	}
@@ -378,10 +378,10 @@ func (s *ManagedResourceService) releaseBatch(ctx context.Context, rollout *reso
 
 // rolloutApprovalReason says why the rollout's approval, or the lack of one, no
 // longer allows a release (ADR-085 §5, ADR-087 §3).
-func (s *ManagedResourceService) rolloutApprovalReason(ctx context.Context, rollout *resource.ConfigRollout) (string, error) {
+func (s *ConfigRolloutService) rolloutApprovalReason(ctx context.Context, rollout *resource.ConfigRollout) (string, error) {
 	approval := rollout.CoveringApproval()
 	if approval == nil && !rollout.TwoStages {
-		if (resource.TaskSpec{Name: agentv1.TaskConfigApply}).NeedsApproval(s.approval, len(rollout.Hosts)) {
+		if (resource.TaskSpec{Name: agentv1.TaskConfigApply}).NeedsApproval(s.rules.approval, len(rollout.Hosts)) {
 			return "the policy now requires approval and the rollout has none", nil
 		}
 		return "", nil

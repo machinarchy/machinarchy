@@ -99,7 +99,7 @@ func TestWorkflowVersions(t *testing.T) {
 			t.Fatal(err)
 		}
 		stale := resource.NewWorkflowVersion(f.owner.WorkspaceID, created.ID, 2, parsed, f.owner.UserID, first.CreatedAt)
-		if err := s.workflows.PublishWorkflowVersion(ctx, stale); !errors.Is(err, resource.ErrConflict) {
+		if err := s.WorkflowService.workflows.PublishWorkflowVersion(ctx, stale); !errors.Is(err, resource.ErrConflict) {
 			t.Errorf("stale store publish = %v", err)
 		}
 

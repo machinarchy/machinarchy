@@ -100,7 +100,7 @@ func TestEnforceNeedsStandingApproval(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		s.identities = f.stores.Access
+		setDependency(t, s, "identities", f.stores.Access)
 		approvalHosts(t, f, 2)
 		setRunApproval(s, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 		assignment := enforcing(t, f, "motd")
@@ -227,7 +227,7 @@ func TestEnforceNeedsStandingApproval(t *testing.T) {
 func TestEnforceNeedsNoApprovalWhereNothingHoldsTheApply(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.identities = f.stores.Access
+		setDependency(t, f.service, "identities", f.stores.Access)
 		approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		if status := enforceStatus(t, f, assignment); status.State != resource.EnforcementActive {
@@ -255,7 +255,7 @@ func TestEnforceProtectedEnvironmentBoundToHosts(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		s.identities = f.stores.Access
+		setDependency(t, s, "identities", f.stores.Access)
 		hosts := approvalHosts(t, f, 3)
 		prod := &domain.Environment{WorkspaceID: f.owner.WorkspaceID, Name: "prod", Protected: true}
 		if err := f.stores.Environments.CreateEnvironment(ctx, prod); err != nil {
@@ -327,7 +327,7 @@ func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		s.identities = f.stores.Access
+		setDependency(t, s, "identities", f.stores.Access)
 		hosts := approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		start := time.Now().UTC().Truncate(time.Second)
@@ -431,7 +431,7 @@ func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
 func TestEnforceFailsClosed(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.identities = f.stores.Access
+		setDependency(t, f.service, "identities", f.stores.Access)
 		approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		now := time.Now().UTC().Truncate(time.Second)

@@ -24,7 +24,7 @@ type ConfigPlanPoliciesView struct {
 // evaluateConfigPolicies checks the latest revision of every Config Policy of
 // the workspace whose scope covers a planned Host (ADR-092 §1) against what is
 // planned. It returns nil when the store keeps no Config Policies.
-func (s *ManagedResourceService) evaluateConfigPolicies(ctx context.Context, assignment *resource.ConfigAssignment,
+func (s *ConfigPlanService) evaluateConfigPolicies(ctx context.Context, assignment *resource.ConfigAssignment,
 	parsed *resource.ParsedConfiguration, hosts []resource.Host) (*resource.ConfigPolicyResult, error) {
 	if s.configPolicies == nil {
 		return nil, nil
@@ -53,8 +53,8 @@ func (s *ManagedResourceService) evaluateConfigPolicies(ctx context.Context, ass
 
 // shownConfigPlan is the view of a plan a caller reads: configPlanView with the
 // Config Policy and impact sections.
-func (s *ManagedResourceService) shownConfigPlan(ctx context.Context, plan *resource.ConfigPlan, detailed bool) (*ConfigPlanView, error) {
-	view, err := s.configPlanView(ctx, plan, detailed)
+func (s *ConfigPlanService) shownConfigPlan(ctx context.Context, plan *resource.ConfigPlan, detailed bool) (*ConfigPlanView, error) {
+	view, err := s.reader.configPlanView(ctx, plan, detailed)
 	if err != nil {
 		return nil, err
 	}

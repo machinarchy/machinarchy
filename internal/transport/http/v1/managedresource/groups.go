@@ -35,7 +35,7 @@ type groupUpdateRequest struct {
 func (h *Handler) ListGroups(c echo.Context) error {
 	var limit int
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.HostGroup], error) {
-		return h.service.ListHostGroups(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+		return h.groups.ListHostGroups(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
 	})
 }
 
@@ -55,7 +55,7 @@ func (h *Handler) ListGroups(c echo.Context) error {
 func (h *Handler) CreateGroup(c echo.Context) error {
 	var request groupRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.HostGroup, error) {
-		return h.service.CreateHostGroup(ctx, p, request.Name, request.HostGroupSpec)
+		return h.groups.CreateHostGroup(ctx, p, request.Name, request.HostGroupSpec)
 	})
 }
 
@@ -72,7 +72,7 @@ func (h *Handler) CreateGroup(c echo.Context) error {
 // @Router /api/v1/managed/groups/{id} [get]
 func (h *Handler) GetGroup(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.HostGroup, error) {
-		return h.service.GetHostGroup(ctx, p, c.Param("id"))
+		return h.groups.GetHostGroup(ctx, p, c.Param("id"))
 	})
 }
 
@@ -96,7 +96,7 @@ func (h *Handler) UpdateGroup(c echo.Context) error {
 	var request groupUpdateRequest
 	// The body is bound first: binding would otherwise see the path parameter.
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.HostGroup, error) {
-		return h.service.UpdateHostGroup(ctx, p, id, request.ExpectedRevision, request.HostGroupSpec)
+		return h.groups.UpdateHostGroup(ctx, p, id, request.ExpectedRevision, request.HostGroupSpec)
 	})
 }
 
@@ -122,6 +122,6 @@ func (h *Handler) DeleteGroup(c echo.Context) error {
 		return err
 	}
 	return call(c, http.StatusNoContent, all(pathID(c, &id), parseRevision), func(ctx context.Context, p domain.Principal) (any, error) {
-		return nil, h.service.DeleteHostGroup(ctx, p, id, revision)
+		return nil, h.groups.DeleteHostGroup(ctx, p, id, revision)
 	})
 }

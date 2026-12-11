@@ -471,22 +471,22 @@ func (b itemBindings) GetOperation(ctx context.Context, w int, id resource.ID) (
 	return b.f.stores.Operations.GetOperation(ctx, w, id)
 }
 func (b itemBindings) HostAgent(ctx context.Context, w int, hostID string) (*resource.Agent, error) {
-	if b.f.service.agentBindings == nil {
+	if b.f.service.configReader.agentBindings == nil {
 		return nil, resource.ErrHostNotBound
 	}
-	return b.f.service.agentBindings.HostAgent(ctx, w, hostID)
+	return b.f.service.configReader.agentBindings.HostAgent(ctx, w, hostID)
 }
 func (b itemBindings) GetConfigPlanByOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
-	return b.f.service.configurations.GetConfigPlanByOperation(ctx, w, id)
+	return b.f.service.configReader.configurations.GetConfigPlanByOperation(ctx, w, id)
 }
 func (b itemBindings) GetConfigPlanByGateOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
-	return b.f.service.configurations.GetConfigPlanByGateOperation(ctx, w, id)
+	return b.f.service.configReader.configurations.GetConfigPlanByGateOperation(ctx, w, id)
 }
 func (b itemBindings) GetConfigPlanByApplyOperation(ctx context.Context, w int, id resource.ID) (*resource.ConfigPlan, error) {
-	return b.f.service.configurations.GetConfigPlanByApplyOperation(ctx, w, id)
+	return b.f.service.configReader.configurations.GetConfigPlanByApplyOperation(ctx, w, id)
 }
 func (b itemBindings) GetConfigAssignment(ctx context.Context, w int, ref string) (*resource.ConfigAssignment, error) {
-	return b.f.service.configurations.GetConfigAssignment(ctx, w, ref)
+	return b.f.service.configReader.configurations.GetConfigAssignment(ctx, w, ref)
 }
 
 func TestConfigPlanRefusals(t *testing.T) {

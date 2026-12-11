@@ -66,7 +66,7 @@ type scheduleDisableRequest struct {
 func (h *Handler) ListSchedules(c echo.Context) error {
 	var limit int
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.Schedule], error) {
-		return h.service.ListSchedules(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+		return h.schedules.ListSchedules(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
 	})
 }
 
@@ -87,7 +87,7 @@ func (h *Handler) ListSchedules(c echo.Context) error {
 func (h *Handler) CreateSchedule(c echo.Context) error {
 	var request scheduleRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
-		return h.service.CreateSchedule(ctx, p, request.Name, request.spec(), request.ExpectTargetsHash)
+		return h.schedules.CreateSchedule(ctx, p, request.Name, request.spec(), request.ExpectTargetsHash)
 	})
 }
 
@@ -104,7 +104,7 @@ func (h *Handler) CreateSchedule(c echo.Context) error {
 // @Router /api/v1/managed/schedules/{id} [get]
 func (h *Handler) GetSchedule(c echo.Context) error {
 	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
-		return h.service.GetSchedule(ctx, p, c.Param("id"))
+		return h.schedules.GetSchedule(ctx, p, c.Param("id"))
 	})
 }
 
@@ -127,7 +127,7 @@ func (h *Handler) UpdateSchedule(c echo.Context) error {
 	var id resource.ID
 	var request scheduleUpdateRequest
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
-		return h.service.UpdateSchedule(ctx, p, id, request.ExpectedRevision, request.spec(), request.ExpectTargetsHash)
+		return h.schedules.UpdateSchedule(ctx, p, id, request.ExpectedRevision, request.spec(), request.ExpectTargetsHash)
 	})
 }
 
@@ -150,7 +150,7 @@ func (h *Handler) EnableSchedule(c echo.Context) error {
 	var id resource.ID
 	var request scheduleEnableRequest
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
-		return h.service.EnableSchedule(ctx, p, id, request.ExpectedRevision, request.ConfirmEnvironment)
+		return h.schedules.EnableSchedule(ctx, p, id, request.ExpectedRevision, request.ConfirmEnvironment)
 	})
 }
 
@@ -172,7 +172,7 @@ func (h *Handler) DisableSchedule(c echo.Context) error {
 	var id resource.ID
 	var request scheduleDisableRequest
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.Schedule, error) {
-		return h.service.DisableSchedule(ctx, p, id, request.ExpectedRevision)
+		return h.schedules.DisableSchedule(ctx, p, id, request.ExpectedRevision)
 	})
 }
 
@@ -195,6 +195,6 @@ func (h *Handler) DeleteSchedule(c echo.Context) error {
 		revision, err = strconv.ParseUint(c.QueryParam("revision"), 10, 64)
 		return err
 	}), func(ctx context.Context, p domain.Principal) (struct{}, error) {
-		return struct{}{}, h.service.DeleteSchedule(ctx, p, id, revision)
+		return struct{}{}, h.schedules.DeleteSchedule(ctx, p, id, revision)
 	})
 }

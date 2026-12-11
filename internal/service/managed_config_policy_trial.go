@@ -65,7 +65,7 @@ type ConfigPolicyTestHost struct {
 // TestConfigPolicy evaluates a revision document, as it would be published,
 // against every assignment: its configuration revision and the Hosts its
 // target rule matches now. It needs inventory:read.
-func (s *ManagedResourceService) TestConfigPolicy(ctx context.Context, principal domain.Principal, document []byte) (*ConfigPolicyTestResult, error) {
+func (s *ConfigPolicyService) TestConfigPolicy(ctx context.Context, principal domain.Principal, document []byte) (*ConfigPolicyTestResult, error) {
 	if err := s.authorizeConfigPolicyRead(principal); err != nil {
 		return nil, err
 	}
@@ -118,13 +118,13 @@ func (s *ManagedResourceService) TestConfigPolicy(ctx context.Context, principal
 	return result, nil
 }
 
-func (s *ManagedResourceService) testConfigPolicyOn(ctx context.Context, revision *resource.ConfigPolicyRevision,
+func (s *ConfigPolicyService) testConfigPolicyOn(ctx context.Context, revision *resource.ConfigPolicyRevision,
 	assignment *resource.ConfigAssignment) (*ConfigPolicyTestAssignment, error) {
-	configuration, err := s.parsedRevision(ctx, assignment.WorkspaceID, assignment)
+	configuration, err := s.reader.parsedRevision(ctx, assignment.WorkspaceID, assignment)
 	if err != nil {
 		return nil, err
 	}
-	set, err := s.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
+	set, err := s.targets.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
 	if err != nil {
 		return nil, err
 	}

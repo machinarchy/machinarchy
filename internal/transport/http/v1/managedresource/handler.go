@@ -19,11 +19,43 @@ import (
 )
 
 type Handler struct {
-	service *service.ManagedResourceService
+	hosts          hostService
+	profiles       accessProfileService
+	groups         hostGroupService
+	operations     operationService
+	schedules      scheduleService
+	configurations configurationService
+	assignments    configAssignmentService
+	plans          configPlanService
+	applies        configApplyService
+	rollouts       configRolloutService
+	drift          configDriftService
+	enforcement    configEnforcementService
+	policies       configPolicyService
+	reports        configReportService
+	workflows      workflowService
+	runs           workflowRunService
 }
 
 func NewHandler(application *service.ManagedResourceService) *Handler {
-	return &Handler{service: application}
+	return &Handler{
+		hosts:          application.HostService,
+		profiles:       application.AccessProfileService,
+		groups:         application.HostGroupService,
+		operations:     application.OperationService,
+		schedules:      application.ScheduleService,
+		configurations: application.ConfigurationService,
+		assignments:    application.ConfigAssignmentService,
+		plans:          application.ConfigPlanService,
+		applies:        application.ConfigApplyService,
+		rollouts:       application.ConfigRolloutService,
+		drift:          application.ConfigDriftService,
+		enforcement:    application.ConfigEnforcementService,
+		policies:       application.ConfigPolicyService,
+		reports:        application.ConfigReportService,
+		workflows:      application.WorkflowService,
+		runs:           application.WorkflowRunService,
+	}
 }
 
 type hostRequest struct {
@@ -206,7 +238,7 @@ func (h *Handler) ListHosts(c echo.Context) error {
 		After: resource.ID(c.QueryParam("cursor"))}
 	return call(c, http.StatusOK, all(queryInt(c, "environment", &query.EnvironmentID), queryInt(c, "limit", &query.Limit)),
 		func(ctx context.Context, p domain.Principal) (*resource.Page[resource.Host], error) {
-			return h.service.ListHosts(ctx, p, query)
+			return h.hosts.ListHosts(ctx, p, query)
 		})
 }
 
@@ -227,7 +259,7 @@ func (h *Handler) ListHosts(c echo.Context) error {
 func (h *Handler) CreateHost(c echo.Context) error {
 	var request hostRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Host, error) {
-		return h.service.CreateHostInEnvironment(ctx, p, request.EnvironmentID, request.Name, request.Labels, request.Spec)
+		return h.hosts.CreateHostInEnvironment(ctx, p, request.EnvironmentID, request.Name, request.Labels, request.Spec)
 	})
 }
 
@@ -250,7 +282,7 @@ func (h *Handler) CreateHostsBatch(c echo.Context) error {
 		for i, host := range request.Hosts {
 			hosts[i] = service.HostCreate{Name: host.Name, EnvironmentID: host.EnvironmentID, Labels: host.Labels, Spec: host.Spec}
 		}
-		return h.service.CreateHostsBatch(ctx, p, hosts, request.ValidateOnly)
+		return h.hosts.CreateHostsBatch(ctx, p, hosts, request.ValidateOnly)
 	})
 }
 
@@ -269,7 +301,7 @@ func (h *Handler) CreateHostsBatch(c echo.Context) error {
 func (h *Handler) GetHost(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.HostDetail, error) {
-		return h.service.GetHostDetail(ctx, p, id)
+		return h.hosts.GetHostDetail(ctx, p, id)
 	})
 }
 
@@ -288,7 +320,7 @@ func (h *Handler) GetHost(c echo.Context) error {
 func (h *Handler) GetHostFactsHistory(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.HostFactsHistory, error) {
-		return h.service.GetHostFactsHistory(ctx, p, id)
+		return h.hosts.GetHostFactsHistory(ctx, p, id)
 	})
 }
 
@@ -307,7 +339,7 @@ func (h *Handler) GetHostFactsHistory(c echo.Context) error {
 func (h *Handler) GetHostPackages(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.HostPackages, error) {
-		return h.service.GetHostPackages(ctx, p, id)
+		return h.hosts.GetHostPackages(ctx, p, id)
 	})
 }
 
@@ -332,7 +364,7 @@ func (h *Handler) UpdateHost(c echo.Context) error {
 	var request hostUpdateRequest
 	return call(c, http.StatusNoContent, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (any, error) {
 		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
-		return nil, h.service.UpdateHostInEnvironment(ctx, p, id, request.Revision, request.Generation, request.EnvironmentID, request.Spec)
+		return nil, h.hosts.UpdateHostInEnvironment(ctx, p, id, request.Revision, request.Generation, request.EnvironmentID, request.Spec)
 	})
 }
 
@@ -358,7 +390,7 @@ func (h *Handler) DeleteHost(c echo.Context) error {
 			return nil, domain.ErrInvalidInput
 		}
 		ctx = domain.WithConfirmedEnvironments(ctx, c.QueryParams()["confirmEnvironment"])
-		return nil, h.service.DeleteHost(ctx, p, id, uint64(revision))
+		return nil, h.hosts.DeleteHost(ctx, p, id, uint64(revision))
 	})
 }
 
@@ -380,7 +412,7 @@ func (h *Handler) SetHostLabels(c echo.Context) error {
 	var id resource.ID
 	var request labelsRequest
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.Host, error) {
-		return h.service.SetHostLabels(ctx, p, id, request.Revision, request.Labels)
+		return h.hosts.SetHostLabels(ctx, p, id, request.Revision, request.Labels)
 	})
 }
 
@@ -406,7 +438,7 @@ func (h *Handler) TrustHostKeys(c echo.Context) error {
 	var request trustRequest
 	return call(c, http.StatusOK, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.Host, error) {
 		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
-		return h.service.TrustHostKeys(ctx, p, id, request.Generation, request.Fingerprints, request.Replace)
+		return h.hosts.TrustHostKeys(ctx, p, id, request.Generation, request.Fingerprints, request.Replace)
 	})
 }
 
@@ -429,7 +461,7 @@ func (h *Handler) TrustHostKeys(c echo.Context) error {
 func (h *Handler) CheckHost(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.HostCheck, error) {
-		return h.service.CheckHost(ctx, p, id)
+		return h.hosts.CheckHost(ctx, p, id)
 	})
 }
 
@@ -447,7 +479,7 @@ func (h *Handler) CheckHost(c echo.Context) error {
 func (h *Handler) ListProfiles(c echo.Context) error {
 	var limit int
 	return call(c, http.StatusOK, queryInt(c, "limit", &limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.AccessProfile], error) {
-		return h.service.ListAccessProfiles(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
+		return h.profiles.ListAccessProfiles(ctx, p, resource.ID(c.QueryParam("cursor")), limit)
 	})
 }
 
@@ -467,7 +499,7 @@ func (h *Handler) ListProfiles(c echo.Context) error {
 func (h *Handler) CreateProfile(c echo.Context) error {
 	var request profileRequest
 	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.AccessProfile, error) {
-		return h.service.CreateAccessProfile(ctx, p, request.Name, request.Description, request.Spec)
+		return h.profiles.CreateAccessProfile(ctx, p, request.Name, request.Description, request.Spec)
 	})
 }
 
@@ -485,7 +517,7 @@ func (h *Handler) CreateProfile(c echo.Context) error {
 func (h *Handler) GetProfile(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*service.AccessProfileView, error) {
-		return h.service.GetAccessProfile(ctx, p, id)
+		return h.profiles.GetAccessProfile(ctx, p, id)
 	})
 }
 
@@ -508,7 +540,7 @@ func (h *Handler) UpdateProfile(c echo.Context) error {
 	var id resource.ID
 	var request profileUpdateRequest
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.AccessProfileRevision, error) {
-		return h.service.UpdateAccessProfile(ctx, p, id, request.ExpectedRevision, request.Spec)
+		return h.profiles.UpdateAccessProfile(ctx, p, id, request.ExpectedRevision, request.Spec)
 	})
 }
 
@@ -531,7 +563,7 @@ func (h *Handler) RotateProfileCredential(c echo.Context) error {
 	var id resource.ID
 	var request profileRotateRequest
 	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.AccessProfileRevision, error) {
-		return h.service.RotateAccessProfileCredential(ctx, p, id, request.ExpectedRevision, request.SecretVersion)
+		return h.profiles.RotateAccessProfileCredential(ctx, p, id, request.ExpectedRevision, request.SecretVersion)
 	})
 }
 
@@ -551,7 +583,7 @@ func (h *Handler) RotateProfileCredential(c echo.Context) error {
 func (h *Handler) DeleteProfile(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusNoContent, pathID(c, &id), func(ctx context.Context, p domain.Principal) (any, error) {
-		return nil, h.service.DeleteAccessProfile(ctx, p, id)
+		return nil, h.profiles.DeleteAccessProfile(ctx, p, id)
 	})
 }
 
@@ -577,7 +609,7 @@ func (h *Handler) ListOperations(c echo.Context) error {
 	parse := all(queryInt(c, "limit", &filter.Limit), queryTime(c, "createdAfter", &filter.CreatedAfter),
 		queryTime(c, "createdBefore", &filter.CreatedBefore))
 	return call(c, http.StatusOK, parse, func(ctx context.Context, p domain.Principal) (*resource.Page[resource.OperationSummary], error) {
-		return h.service.ListOperations(ctx, p, filter)
+		return h.operations.ListOperations(ctx, p, filter)
 	})
 }
 
@@ -610,9 +642,9 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry}
 		submit := func(ctx context.Context) (*resource.Operation, error) {
 			if request.Targets != nil {
-				return h.service.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, task)
+				return h.operations.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, task)
 			}
-			return h.service.SubmitOperation(ctx, p, request.HostIDs, task)
+			return h.operations.SubmitOperation(ctx, p, request.HostIDs, task)
 		}
 		switch {
 		case request.Task.Name == "":
@@ -624,7 +656,7 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 		case len(keys) > 1:
 			return nil, domainInput("send one Idempotency-Key")
 		case len(keys) == 1:
-			return h.service.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets, TaskRequest: task}, submit)
+			return h.operations.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets, TaskRequest: task}, submit)
 		default:
 			return submit(ctx)
 		}
@@ -646,7 +678,7 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 func (h *Handler) PreviewOperation(c echo.Context) error {
 	var request previewRequest
 	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.HostTargetSet, error) {
-		return h.service.PreviewTargets(ctx, p, request.Targets)
+		return h.hosts.PreviewTargets(ctx, p, request.Targets)
 	})
 }
 
@@ -665,7 +697,7 @@ func (h *Handler) PreviewOperation(c echo.Context) error {
 func (h *Handler) GetOperation(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
-		return h.service.GetOperation(ctx, p, id)
+		return h.operations.GetOperation(ctx, p, id)
 	})
 }
 
@@ -685,7 +717,7 @@ func (h *Handler) GetOperation(c echo.Context) error {
 func (h *Handler) ExportOperation(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.OperationExport, error) {
-		return h.service.ExportOperation(ctx, p, id)
+		return h.operations.ExportOperation(ctx, p, id)
 	})
 }
 
@@ -721,7 +753,7 @@ func (h *Handler) TargetOutput(c echo.Context) error {
 		return err
 	})
 	return call(c, http.StatusOK, parse, func(ctx context.Context, p domain.Principal) (*resource.TargetOutput, error) {
-		return h.service.TargetOutput(ctx, p, id, hostID, stream, from)
+		return h.operations.TargetOutput(ctx, p, id, hostID, stream, from)
 	})
 }
 
@@ -741,7 +773,7 @@ func (h *Handler) TargetOutput(c echo.Context) error {
 func (h *Handler) ApproveOperation(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
-		return h.service.ApproveOperation(ctx, p, id)
+		return h.operations.ApproveOperation(ctx, p, id)
 	})
 }
 
@@ -761,7 +793,7 @@ func (h *Handler) ApproveOperation(c echo.Context) error {
 func (h *Handler) RejectOperation(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusOK, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
-		return h.service.RejectOperation(ctx, p, id)
+		return h.operations.RejectOperation(ctx, p, id)
 	})
 }
 
@@ -780,7 +812,7 @@ func (h *Handler) RejectOperation(c echo.Context) error {
 func (h *Handler) CancelOperation(c echo.Context) error {
 	var id resource.ID
 	return call(c, http.StatusAccepted, pathID(c, &id), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
-		return h.service.CancelOperation(ctx, p, id)
+		return h.operations.CancelOperation(ctx, p, id)
 	})
 }
 

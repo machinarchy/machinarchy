@@ -18,7 +18,7 @@ type firingFixture struct {
 func newFiringFixture(t *testing.T, hosts int) *firingFixture {
 	t.Helper()
 	f := newManagedFixture(t)
-	f.service.identities = f.stores.Access
+	setDependency(t, f.service, "identities", f.stores.Access)
 	return &firingFixture{managedFixture: f, hosts: approvalHosts(t, f, hosts)}
 }
 
@@ -295,7 +295,7 @@ func TestFireScheduleRetriesAndYields(t *testing.T) {
 	ctx := context.Background()
 	f := newFiringFixture(t, 1)
 	identities := &failingIdentities{ScheduleIdentities: f.stores.Access, err: errors.New("storage is down")}
-	f.service.identities = identities
+	setDependency(t, f.service, "identities", identities)
 	schedule := f.create(t, f.operator, "nightly", scheduleSpec([]string{"uptime"}, f.hosts...))
 	now := *schedule.Status.NextFireAt
 	if _, err := f.service.FireSchedule(ctx, f.owner.WorkspaceID, schedule.ID, now); err == nil {

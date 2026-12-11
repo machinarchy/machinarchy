@@ -27,9 +27,9 @@ type enforceNeed struct {
 	protected []resource.ID
 }
 
-func (s *ManagedResourceService) enforceNeed(ctx context.Context, assignment *resource.ConfigAssignment) (enforceNeed, error) {
+func (s *ConfigEnforcementService) enforceNeed(ctx context.Context, assignment *resource.ConfigAssignment) (enforceNeed, error) {
 	var need enforceNeed
-	set, err := s.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
+	set, err := s.targets.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
 	if err != nil {
 		return need, err
 	}
@@ -58,7 +58,7 @@ func (s *ManagedResourceService) enforceNeed(ctx context.Context, assignment *re
 // standingApproval returns the approval that holds for the assignment as it is,
 // or the reason enforcement waits. A reason of "" with a nil approval means no
 // approval is needed.
-func (s *ManagedResourceService) standingApproval(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
+func (s *ConfigEnforcementService) standingApproval(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
 	need enforceNeed) (*resource.ConfigStandingApproval, string, string, error) {
 	if !need.approval {
 		return nil, "", "", nil
@@ -87,7 +87,7 @@ func (s *ManagedResourceService) standingApproval(ctx context.Context, assignmen
 // the Control Manager applies drift without holding each apply. It needs
 // runs:approve (owners only) and refuses the person who last changed the
 // assignment. expected is the assignment's resourceVersion the owner reviewed.
-func (s *ManagedResourceService) ApproveConfigEnforcement(ctx context.Context, principal domain.Principal, ref string, expected uint64) (*resource.ConfigAssignment, error) {
+func (s *ConfigEnforcementService) ApproveConfigEnforcement(ctx context.Context, principal domain.Principal, ref string, expected uint64) (*resource.ConfigAssignment, error) {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || principal.APITokenID != 0 || !principal.Role.Allows(domain.PermissionRunsApprove) {
 		return nil, domain.ErrPermissionDenied
 	}
@@ -107,7 +107,7 @@ func (s *ManagedResourceService) ApproveConfigEnforcement(ctx context.Context, p
 	if assignment.UpdatedBy == principal.UserID {
 		return nil, resource.ErrEnforceSelfApproval
 	}
-	parsed, err := s.parsedRevision(ctx, principal.WorkspaceID, assignment)
+	parsed, err := s.reader.parsedRevision(ctx, principal.WorkspaceID, assignment)
 	if err != nil {
 		return nil, err
 	}
@@ -126,15 +126,15 @@ func (s *ManagedResourceService) ApproveConfigEnforcement(ctx context.Context, p
 	if err := s.standing.SaveConfigStandingApproval(ctx, approval); err != nil {
 		return nil, err
 	}
-	return s.GetConfigAssignment(ctx, principal, string(assignment.ID))
+	return s.assignmentService.GetConfigAssignment(ctx, principal, string(assignment.ID))
 }
 
 // enforcementStatus says whether an enforce assignment acts now.
-func (s *ManagedResourceService) enforcementStatus(ctx context.Context, assignment *resource.ConfigAssignment) (*resource.EnforcementStatus, error) {
+func (s *ConfigEnforcementService) enforcementStatus(ctx context.Context, assignment *resource.ConfigAssignment) (*resource.EnforcementStatus, error) {
 	if assignment.Mode != resource.ModeEnforce || s.standing == nil || s.identities == nil {
 		return nil, nil
 	}
-	parsed, err := s.parsedRevision(ctx, assignment.WorkspaceID, assignment)
+	parsed, err := s.reader.parsedRevision(ctx, assignment.WorkspaceID, assignment)
 	if err != nil {
 		return nil, err
 	}

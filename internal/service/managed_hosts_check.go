@@ -41,7 +41,7 @@ type HostCheck struct {
 // keys, and authentication. It sends no command, trusts nothing and writes
 // nothing. Callers need inventory write, because a check opens an outbound
 // SSH connection.
-func (s *ManagedResourceService) CheckHost(ctx context.Context, principal domain.Principal, id resource.ID) (*HostCheck, error) {
+func (s *HostService) CheckHost(ctx context.Context, principal domain.Principal, id resource.ID) (*HostCheck, error) {
 	if err := authorizeManagedHost(principal); err != nil {
 		return nil, err
 	}
