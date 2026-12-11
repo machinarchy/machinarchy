@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.2](https://github.com/machinarchy/machinarchy/compare/v0.38.1...v0.38.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **leaks:** bound dispatch and broker state, add leak checks, pprof and soak (Phase 67) ([#155](https://github.com/machinarchy/machinarchy/issues/155)) ([f2d9105](https://github.com/machinarchy/machinarchy/commit/f2d9105c67adf2d1ca6e85010c849ba45553d80d))
+
 ## [0.38.1](https://github.com/machinarchy/machinarchy/compare/v0.38.0...v0.38.1) (2026-12-11)
 
 
