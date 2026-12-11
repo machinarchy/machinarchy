@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J3: the release job waits for the HA scenarios (88.4)
+
+- **Changed:** decision D11 (a): `orchestrate-release` in `.github/workflows/ci.yml` now needs `ha` as well as `checks`, `test`, `coverage`, `security` and `images`, so a release is cut only from a commit whose three HA engine jobs passed. A failed or cancelled `ha` job blocks it; on the release commit `ha` is skipped, which still passes. `ha` stays off pull requests and out of `ci-gate`. `.github/WORKFLOWS.md` updated.
+- **Cost:** releases start about 25 minutes later.
+- **Checks:** workflow reviewed by reading only; the YAML parses; not run on GitHub.
+
 ## 2026-12-11 — J3: deflake `TestDetachedPollHostKeyFailureQueuesAHostRecheck` (88.3)
 
 - **Fixed:** the test waited 30 s for the poller's recheck although it takes 5–13 s alone, so a loaded full suite could exhaust it; the deadline is now 90 s, as in the sibling detached tests. `hostKeyRechecks` also kept `root-executor-changed` calls (only `" executor-changed"` was dropped); it now keeps only `host-key-rejected` calls. Test-only change.

@@ -567,12 +567,14 @@ jobs:
     # The checks are skipped on a release merge, and a skipped need would skip
     # this job too without the status functions.
     # A check that was cancelled on its own (not a failure()) must still block.
+    # ha is a need (D11): a release waits for the HA scenarios of the same
+    # commit. On the release commit itself ha is skipped, which passes.
     if: >-
       !cancelled() && !failure() &&
       !contains(needs.*.result, 'cancelled') &&
       github.event_name == 'push' &&
       contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref)
-    needs: [checks, test, coverage, security, images]
+    needs: [checks, test, coverage, security, images, ha]
     uses: ./.github/workflows/release.yml
     permissions:
       contents: read

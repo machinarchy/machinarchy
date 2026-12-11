@@ -60,7 +60,9 @@ beside `machinarchy/`.
     Go.
   - `ha`: `make test-ha`, one job per delivery engine (`HA_ENGINES=database`,
     `nats`, `rabbitmq`), on pushes only, not on pull requests or the release
-    commit. It does not gate releases, so check it after merging.
+    commit. It gates releases: the release job needs it, so a push whose HA
+    scenarios fail or are cancelled creates no release (about 25 minutes
+    later than without it). On a release commit `ha` is skipped, which passes.
   - Release Please pull requests run the checks; merging one (a push whose
     commit is `chore(<branch>): release …`) skips them and only releases.
     This relies on required, up-to-date status checks. Tags trigger nothing.
@@ -78,7 +80,7 @@ beside `machinarchy/`.
     `docs/README.md` does not lead to). Otherwise `test` runs it.
   - `images`: runs beside `test`; builds the api, controlmanager, monolith,
     CLI and agent images; the monolith must turn healthy and exit 0 on `docker stop`.
-  - On `main`, `beta` and `alpha`, after those checks (or at once on a release merge): Release Please for that
+  - On `main`, `beta` and `alpha`, after those checks and `ha` (or at once on a release merge): Release Please for that
     branch's channel (see "Release channels"), then one published, scanned and
     signed image per server process.
 - Go caches: `checks`, `test` and `security` each keep the module and build
