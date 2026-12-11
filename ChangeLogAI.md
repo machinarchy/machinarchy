@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — J1: ADR index statuses match releases (86.3)
+
+- **Changed:** `docs/adr/README.md`: 19 ADRs whose rows said "Accepted" or "Partially implemented" with "not implemented yet" notes now read "Implemented" with the release or roadmap step (ADR-057, 058, 062, 070–074, 076–080, 084–088, 091–093). Notes of ADR-094 and others already correct are untouched.
+- **Added:** `docs/adr_index_test.go`: each ADR file has exactly one index row, each row points at an existing file, and each status is an allowed word.
+- **Not done:** status lines inside the ADR files (86.6) and `Amended by` links (86.5). Release numbers for ADR-076 to 079 are given as the stage D range, not per step.
+- **Checks:** `GOWORK=off go test ./docs/...` passes. No other tests run (docs and a docs test only).
+
 ## 2026-12-11 — J1: status.md lists shipped capabilities per stage (86.2)
 
 - **Changed:** `docs/product/status.md` gains "Shipped capabilities by stage" (stages A–H and the extra phases, each with releases, capabilities and known limits, from `CHANGELOG.md` and the plan). The workflow bullet no longer says "not yet released" (v0.29.0), and Phase 7 status points to the table.
