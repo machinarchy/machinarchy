@@ -1,6 +1,6 @@
 # ADR-078: Each Config Assignment is in `detect` or `enforce` mode; `detect` is the default
 
-**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Implemented; see the index row for releases.
 **Date:** 2026-12-03
 **Amended by:** [ADR-085](ADR-085-rollouts.md) (2026-12-10): a rollout leaves out a Host that changed instead of refusing the whole apply
 **Decides:** `docs/product/product-vision.md` D5 (enforcement modes)

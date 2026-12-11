@@ -1,6 +1,6 @@
 # ADR-076: Desired state is a Configuration of typed items, bound to Hosts by a Config Assignment
 
-**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Nothing here is implemented.
+**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.1. Implemented; see the index row for releases.
 **Date:** 2026-12-03
 **Amended by:** [ADR-084](ADR-084-item-dependencies.md) (2026-12-09): see its **Amends** line
 **Amended by:** [ADR-089](ADR-089-config-policies.md) (2026-12-10): the word "policy" also names this resource, always as "Config Policy"

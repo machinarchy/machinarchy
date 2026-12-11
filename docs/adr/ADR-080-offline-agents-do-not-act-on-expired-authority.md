@@ -1,6 +1,6 @@
 # ADR-080: An offline agent starts nothing without unexpired authority
 
-**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.2. Nothing here is implemented as a configuration feature; command expiry, the replay ledger and result redelivery exist today.
+**Status:** Accepted 2026-12-03 (owner; roadmap 37.4). Proposed in roadmap 37.2. Implemented: agent-local convergence follows its limits (roadmap 71.2); see the index.
 **Date:** 2026-12-03
 **Decides:** `docs/product/product-vision.md` D10 (offline agent behavior)
 **Builds on:** ADR-050 (leases), ADR-069 (binding epochs), ADR-074 §1 (controller decides), ADR-078 (modes), ADR-079 (secrets)

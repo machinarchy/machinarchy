@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — J1: stale "nothing implemented" ADR status text (86.6)
+
+- **Changed:** the `**Status:**` line of ADR-074, 076, 077, 078, 079, 080 and 084 no longer says "Nothing here is implemented"; each now says it is implemented and points to the index row. ADR-093 already read correctly. ADR-075's dated implementation notes ("not implemented, as of 44.3/46.2") are history, left as is.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (docs only).
+
 ## 2026-12-11 — J1: ADR "Amended by" back-links (86.5)
 
 - **Changed:** 26 ADRs that later ADRs amend (23 of them new, ADR-059, 062 and 065 already had one) gain an `**Amended by:**` line naming each amending ADR; generated from the `**Amends:**` lines, plus ADR-084 amending ADR-076 §5. The plan said 28; the lines name 26 distinct ADRs.
