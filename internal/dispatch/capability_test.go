@@ -213,13 +213,18 @@ func (e *capabilityEnv) submit(timeoutSeconds int, hosts ...*resource.Host) reso
 
 func (e *capabilityEnv) submitOn(profile resource.ID, revision uint64, timeoutSeconds int, hosts ...*resource.Host) resource.ID {
 	e.t.Helper()
+	return e.submitTask(resource.TaskSpec{Name: "service.status", Input: json.RawMessage(`{"service":"nginx.service"}`), TimeoutSeconds: timeoutSeconds},
+		profile, revision, hosts...)
+}
+
+func (e *capabilityEnv) submitTask(task resource.TaskSpec, profile resource.ID, revision uint64, hosts ...*resource.Host) resource.ID {
+	e.t.Helper()
 	var targets []resource.OperationTargetSpec
 	for _, host := range hosts {
 		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation,
 			DisplayName: host.Metadata.Name, AccessProfileID: profile, AccessProfileRevision: revision})
 	}
-	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets,
-		Task: resource.TaskSpec{Name: "service.status", Input: json.RawMessage(`{"service":"nginx.service"}`), TimeoutSeconds: timeoutSeconds}}, time.Now())
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets, Task: task}, time.Now())
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -531,12 +536,16 @@ func TestCapabilityTargetsThatCannotBeDispatchedFail(t *testing.T) {
 	}
 	unboundOp := e.submit(30, unbound)
 	sshOp := e.submitOn(sshProfile.ID, sshRevision.Revision, 30, sshHost)
+	unknownOp := e.submitTask(resource.TaskSpec{Name: "no.such_task", TimeoutSeconds: 30}, sshProfile.ID, sshRevision.Revision, sshHost)
 	e.start()
 	if got := target(e.waitTerminal(unboundOp), unbound); got.State != resource.TargetFailed || errorClass(got) != "agent_not_bound" {
 		t.Fatalf("unbound host target %+v", got)
 	}
 	if got := target(e.waitTerminal(sshOp), sshHost); got.State != resource.TargetFailed || errorClass(got) != "not_an_agent_host" {
 		t.Fatalf("SSH host target %+v", got)
+	}
+	if got := target(e.waitTerminal(unknownOp), sshHost); got.State != resource.TargetFailed || errorClass(got) != "not_an_agent_host" {
+		t.Fatalf("unknown task on SSH host target %+v", got)
 	}
 	if got := len(e.agents.published(agentv1.CommandOperationRequest)); got != 0 {
 		t.Fatalf("published %d requests for undispatchable targets", got)

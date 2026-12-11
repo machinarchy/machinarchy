@@ -260,8 +260,28 @@ func (d *Dispatcher) run(key resource.OperationKey, dispatch resource.Dispatch) 
 	}
 }
 
-// runTask runs one committed target of a task other than a program: an agent
-// command, or a fact collection or privileged task over SSH.
+// taskID names a task on one kind of connector.
+type taskID struct {
+	connector resource.ConnectorKind
+	task      string
+}
+
+// taskRunner runs one committed target of a task in this process.
+type taskRunner func(*ssh.Adapter, resource.OperationKey, resource.Dispatch, *resource.Host, *resource.AccessProfileRevision)
+
+// taskRunners lists the tasks, other than programs, that run over a held
+// connection. Agent tasks are not listed: Enqueue sends them to the agent,
+// which decides what exists.
+var taskRunners = map[taskID]taskRunner{
+	{resource.ConnectorSSH, resource.TaskExecutorPrepare}:  (*ssh.Adapter).PrepareExecutor,
+	{resource.ConnectorSSH, agentv1.CapabilitySystemFacts}: (*ssh.Adapter).CollectFacts,
+	{resource.ConnectorSSH, agentv1.TaskExecutorProbe}:     (*ssh.Adapter).RunPrivileged,
+	{resource.ConnectorSSH, agentv1.TaskConfigObserve}:     (*ssh.Adapter).RunPrivileged,
+	{resource.ConnectorSSH, agentv1.TaskConfigApply}:       (*ssh.Adapter).RunPrivileged,
+}
+
+// runTask runs one committed target of a task other than a program: one in
+// taskRunners, or an agent command that Enqueue did not take.
 func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispatch) {
 	// Nothing here is cut off by a stop: the target is already committed.
 	ctx := context.WithoutCancel(d.sink.Base())
@@ -288,18 +308,12 @@ func (d *Dispatcher) runTask(key resource.OperationKey, dispatch resource.Dispat
 		fail(resource.ErrorClassAccessProfileUnavailable)
 		return
 	}
-	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == resource.TaskExecutorPrepare {
-		d.ssh.PrepareExecutor(key, dispatch, host, revision)
+	if run, ok := taskRunners[taskID{revision.Spec.Connector, op.Spec.Task.Name}]; ok {
+		run(d.ssh, key, dispatch, host, revision)
 		return
 	}
-	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Name == agentv1.CapabilitySystemFacts {
-		d.ssh.CollectFacts(key, dispatch, host, revision)
-		return
-	}
-	if revision.Spec.Connector == resource.ConnectorSSH && op.Spec.Task.Privileged() {
-		d.ssh.RunPrivileged(key, dispatch, host, revision)
-		return
-	}
+	// Every other task is an agent capability (ADR-081), unknown names
+	// included: only an agent can serve it.
 	if revision.Spec.Connector != resource.ConnectorAgent {
 		fail(resource.ErrorClassNotAnAgentHost)
 		return

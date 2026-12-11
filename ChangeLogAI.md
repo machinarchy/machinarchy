@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Dispatcher task registry (Phase 61.4)
+
+- **Changed:** the dispatcher picks how to run a non-program task over SSH from a registry keyed by connector and task name (`internal/dispatch/dispatcher.go`), replacing a chain of conditions. A task not in it still goes to the agent path, so an unknown task on an SSH Host fails with `not_an_agent_host`. No intended behaviour change.
+- **Tests:** the registry is checked against the task definitions, and an unknown task on an SSH Host is covered.
+- **Checks:** (`GOWORK=off`) `make fmt-check lint vet build smoke`, `go test -race ./internal/dispatch/...` and `go test ./...` pass, except that `test/e2e` could not build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); it passes against a clean export of its HEAD. PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Split ManagedResourceService by aggregate (Phase 61.3)
 
 - **Changed:** the use cases of the one `ManagedResourceService` type now live on per-aggregate services (Hosts, Access Profiles, Host Groups, Operations, schedules, the config services, workflows) and a few shared parts, each listing only its own dependencies (`internal/service/managed_services.go`). `ManagedResourceService` remains as their composition, so its constructor and callers are unchanged. The HTTP handlers depend on one narrow interface per service. A test keeps every service at 25 methods or fewer. No intended behaviour, API or schema change.
