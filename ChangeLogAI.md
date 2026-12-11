@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — RabbitMQ publish dedupe no longer scans every ID (Phase 67.2)
+
+- **Fixed:** each RabbitMQ publish walked the whole 15-minute map of message IDs under the publish lock to find expired ones. IDs are now also queued in publish order, so a publish touches only the expired ones. What is deduplicated, and for how long, is unchanged.
+- **Limitations:** the dedupe is still held in one process and not shared between controllers.
+- **Checks:** (`GOWORK=off`) `go build ./...` and `golangci-lint` on `internal/broker/rabbitmq` pass. `go test -race` on `internal/broker/...`, `internal/agentgateway`, `internal/bootstrap` and `test/e2e` (clean export of `machinarchy-agent` HEAD) passes against `rabbitmq:4.1-management-alpine`. `BenchmarkDedupe`: 224 ns at 100 IDs, 620 ns at 1,000,000. The full suite, PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Bounded Host recheck throttle (Phase 67.1)
 
 - **Fixed:** the SSH dispatcher kept an entry for every Host that ever failed host-key verification. Entries older than the one-minute recheck interval are now dropped, in a sweep at most once per interval when a new recheck is recorded.
