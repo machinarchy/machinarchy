@@ -21,8 +21,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 const sendTimeout = 30 * time.Second

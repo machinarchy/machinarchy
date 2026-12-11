@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // access is who may call a route. Everyone outside it must get 401 (no

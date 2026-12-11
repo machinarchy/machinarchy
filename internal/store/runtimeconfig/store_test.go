@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	rc "github.com/machinarchy/machinarchy/internal/runtimeconfig"
+	rc "github.com/machinarchy/machinarchy/internal/platform/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/store/accounts"
 	"github.com/machinarchy/machinarchy/internal/store/runtimeconfig"

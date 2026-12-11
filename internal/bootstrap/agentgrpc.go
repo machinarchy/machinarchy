@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/transport/grpc"
 )
 

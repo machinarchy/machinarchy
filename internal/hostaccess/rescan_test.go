@@ -51,7 +51,7 @@ const (
 
 // reconcileAndStore runs one reconcile and stores the observation the way
 // the Host controller does.
-func reconcileAndStore(t *testing.T, r *HostReconciler, host *resource.Host) resource.HostObservation {
+func reconcileAndStore(t *testing.T, r *AccessChecker, host *resource.Host) resource.HostObservation {
 	t.Helper()
 	observed, err := r.ReconcileHost(context.Background(), host)
 	if err != nil {
@@ -73,7 +73,7 @@ func TestPendingHostReusesARecentScan(t *testing.T) {
 	revision.Spec.Authentication = resource.AuthenticationPrivateKey
 	scanner := &countingScanner{keys: []string{fpA}}
 	clock := time.Now()
-	r, err := NewHostReconciler(oneProfile{revision}, scanner, WithHostKeyRescanInterval(time.Minute))
+	r, err := NewAccessChecker(oneProfile{revision}, scanner, WithHostKeyRescanInterval(time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestPendingHostReusesARecentScan(t *testing.T) {
 func TestChangedKeyRescansOnceThenReuses(t *testing.T) {
 	host, revision := testHostAndRevision(t, "192.0.2.10:22", fpA)
 	scanner := &countingScanner{keys: []string{fpA}}
-	r, err := NewHostReconciler(oneProfile{revision}, scanner)
+	r, err := NewAccessChecker(oneProfile{revision}, scanner)
 	if err != nil {
 		t.Fatal(err)
 	}

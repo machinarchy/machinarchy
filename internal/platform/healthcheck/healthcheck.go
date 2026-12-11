@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // Requested reports whether args ask for the health check.

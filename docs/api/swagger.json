@@ -12481,7 +12481,7 @@
                     "type": "string"
                 },
                 "lastSeenAt": {
-                    "description": "LastSeenAt is when a scan last saw the key. The reconciler reuses a\nrecent scan instead of connecting again (see HostReconciler).",
+                    "description": "LastSeenAt is when a scan last saw the key. The reconciler reuses a\nrecent scan instead of connecting again (see AccessChecker).",
                     "type": "string"
                 }
             }

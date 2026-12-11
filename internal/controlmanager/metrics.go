@@ -3,7 +3,7 @@ package controlmanager
 import (
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/machinarchy/machinarchy/internal/telemetry"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 // Every controller label is a registered controller's name, a handful of

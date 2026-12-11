@@ -17,9 +17,9 @@ type ProfileReader interface {
 	GetAccessProfileRevision(context.Context, domain.WorkspaceID, resource.ID, uint64) (*resource.AccessProfileRevision, error)
 }
 
-// HostReconciler resolves the latest profile revision and verifies that the
+// AccessChecker resolves the latest profile revision and verifies that the
 // managed Host can authenticate to its endpoint. It performs no remote mutation.
-type HostReconciler struct {
+type AccessChecker struct {
 	profiles       ProfileReader
 	connector      HostConnector
 	defaultPolicy  resource.HostKeyPolicy
@@ -41,7 +41,7 @@ type ExecutorRecords interface {
 
 // WithExecutorRecords adds the Executor condition to verified SSH Hosts.
 func WithExecutorRecords(records ExecutorRecords) Option {
-	return func(r *HostReconciler) { r.executors = records }
+	return func(r *AccessChecker) { r.executors = records }
 }
 
 // RootExecutorRecords reads the recorded root executor of a Host (ADR-075 §4).
@@ -52,7 +52,7 @@ type RootExecutorRecords interface {
 // WithRootExecutorRecords adds the RootExecutor condition to Ready Hosts that
 // a privileged task has run on.
 func WithRootExecutorRecords(records RootExecutorRecords) Option {
-	return func(r *HostReconciler) { r.rootExecutors = records }
+	return func(r *AccessChecker) { r.rootExecutors = records }
 }
 
 // AgentBindings finds the agent bound to a managed host (ADR-057).
@@ -63,7 +63,7 @@ type AgentBindings interface {
 // WithAgentBindings lets agent-connector Hosts report whether their agent
 // is enrolled and connected.
 func WithAgentBindings(bindings AgentBindings) Option {
-	return func(r *HostReconciler) { r.agents = bindings }
+	return func(r *AccessChecker) { r.agents = bindings }
 }
 
 // DefaultHostKeyRescanInterval is how long a host-key scan is reused. Every
@@ -72,25 +72,25 @@ func WithAgentBindings(bindings AgentBindings) Option {
 // a Host waiting for approval must not be rescanned on every retry.
 const DefaultHostKeyRescanInterval = 10 * time.Minute
 
-// Option configures a HostReconciler.
-type Option func(*HostReconciler)
+// Option configures a AccessChecker.
+type Option func(*AccessChecker)
 
 // WithDefaultHostKeyPolicy sets the policy for profiles that do not choose
 // one (MACHINARCHY_SSH_HOST_KEY_POLICY). Without it, keys need approval.
 func WithDefaultHostKeyPolicy(policy resource.HostKeyPolicy) Option {
-	return func(r *HostReconciler) { r.defaultPolicy = policy }
+	return func(r *AccessChecker) { r.defaultPolicy = policy }
 }
 
 // WithHostKeyRescanInterval overrides DefaultHostKeyRescanInterval.
 func WithHostKeyRescanInterval(interval time.Duration) Option {
-	return func(r *HostReconciler) { r.rescanInterval = interval }
+	return func(r *AccessChecker) { r.rescanInterval = interval }
 }
 
-func NewHostReconciler(profiles ProfileReader, connector HostConnector, options ...Option) (*HostReconciler, error) {
+func NewAccessChecker(profiles ProfileReader, connector HostConnector, options ...Option) (*AccessChecker, error) {
 	if profiles == nil || connector == nil {
 		return nil, errors.New("managed Host reconciler requires profile storage and a connector")
 	}
-	r := &HostReconciler{profiles: profiles, connector: connector, defaultPolicy: resource.HostKeyPolicyApprove,
+	r := &AccessChecker{profiles: profiles, connector: connector, defaultPolicy: resource.HostKeyPolicyApprove,
 		rescanInterval: DefaultHostKeyRescanInterval, now: time.Now}
 	for _, option := range options {
 		option(r)
@@ -105,7 +105,7 @@ func NewHostReconciler(profiles ProfileReader, connector HostConnector, options 
 //     change and never scans;
 //   - trusted keys that the host no longer presents: HostKeyChanged, with no
 //     authentication attempt and no automatic replacement.
-func (r *HostReconciler) ReconcileHost(ctx context.Context, host *resource.Host) (resource.HostObservation, error) {
+func (r *AccessChecker) ReconcileHost(ctx context.Context, host *resource.Host) (resource.HostObservation, error) {
 	phase := resource.HostActive
 	conditions := []resource.Condition{
 		{Type: "Ready", Status: resource.ConditionFalse, Reason: "AccessNotVerified"},
@@ -192,7 +192,7 @@ func (r *HostReconciler) ReconcileHost(ctx context.Context, host *resource.Host)
 // rootExecutorCondition says what the last privileged task found on the Host.
 // A Host none has run on, or whose spec changed since, has none. It reads the
 // store only: probes send nothing privileged.
-func (r *HostReconciler) rootExecutorCondition(ctx context.Context, host *resource.Host) (resource.Condition, bool) {
+func (r *AccessChecker) rootExecutorCondition(ctx context.Context, host *resource.Host) (resource.Condition, bool) {
 	condition := resource.Condition{Type: "RootExecutor", Status: resource.ConditionFalse}
 	if r.rootExecutors == nil {
 		return condition, false
@@ -220,7 +220,7 @@ func (r *HostReconciler) rootExecutorCondition(ctx context.Context, host *resour
 // executorCondition says whether the Host holds the executor, or why it
 // cannot (ADR-075 §6). A Host no task has run on, or whose spec changed
 // since, has none. It reads the store only.
-func (r *HostReconciler) executorCondition(ctx context.Context, host *resource.Host) (resource.Condition, bool) {
+func (r *AccessChecker) executorCondition(ctx context.Context, host *resource.Host) (resource.Condition, bool) {
 	condition := resource.Condition{Type: "Executor", Status: resource.ConditionFalse}
 	if r.executors == nil {
 		return condition, false
@@ -254,7 +254,7 @@ func (r *HostReconciler) executorCondition(ctx context.Context, host *resource.H
 
 // reconcileAgentHost: a Host reached through its agent is Ready while the
 // agent bound to it holds a live lease. Nothing is sent to the host.
-func (r *HostReconciler) reconcileAgentHost(ctx context.Context, host *resource.Host, phase resource.HostPhase, conditions []resource.Condition) resource.HostObservation {
+func (r *AccessChecker) reconcileAgentHost(ctx context.Context, host *resource.Host, phase resource.HostPhase, conditions []resource.Condition) resource.HostObservation {
 	if r.agents == nil {
 		conditions[0].Reason, conditions[0].Message = "AgentGatewayDisabled", "this controller does not run the agent gateway"
 		conditions[1].Status, conditions[1].Reason = resource.ConditionUnknown, "AgentGatewayDisabled"
@@ -286,7 +286,7 @@ func (r *HostReconciler) reconcileAgentHost(ctx context.Context, host *resource.
 // shows none of the trusted keys (a scan that still shows them predates a
 // key change). scanned is non-nil only for a new scan, so a reused result
 // does not refresh LastSeenAt and the reuse window cannot extend itself.
-func (r *HostReconciler) scan(ctx context.Context, scanner HostKeyScanner, host *resource.Host) (keys, scanned []resource.ObservedHostKey, err error) {
+func (r *AccessChecker) scan(ctx context.Context, scanner HostKeyScanner, host *resource.Host) (keys, scanned []resource.ObservedHostKey, err error) {
 	if cached := host.Status.ObservedHostKeys; len(cached) > 0 && r.rescanInterval > 0 &&
 		host.Status.ObservedGeneration == host.Metadata.Generation {
 		fresh := true

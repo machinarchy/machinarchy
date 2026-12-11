@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )

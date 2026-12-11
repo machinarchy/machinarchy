@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/broker"
 	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq/rabbitmqtest"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // tlsProxy listens with TLS (a certificate for 127.0.0.1 signed by a fresh CA)

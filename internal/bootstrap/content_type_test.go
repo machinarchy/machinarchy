@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/machinarchy/machinarchy/docs"
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // TestEveryRouteWithABodyAcceptsOnlyJSON sends each documented route that

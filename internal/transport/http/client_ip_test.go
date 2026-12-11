@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // S-10: X-Forwarded-For is believed only from the configured proxies, and

@@ -101,7 +101,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	converger, err := hostaccess.NewHostReconciler(stores.ResourceProfiles, connector)
+	converger, err := hostaccess.NewAccessChecker(stores.ResourceProfiles, connector)
 	if err != nil {
 		t.Fatal(err)
 	}

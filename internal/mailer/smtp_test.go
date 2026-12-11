@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // fakeSMTP is a minimal plaintext server on loopback. It records the envelope

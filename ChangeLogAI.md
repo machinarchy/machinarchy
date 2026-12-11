@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Group top-level folders into `jobs/` and `platform/` (Phase 65.2)
+
+- **Changed:** moved `factshistory`, `outputretention` and `auditanchor/job` under `internal/jobs/` (`jobs/auditanchor` keeps package name `job`, imported with an alias), and `telemetry`, `buildinfo`, `sessionkey`, `healthcheck`, `runtimeconfig`, `bootconfig` under `internal/platform/`. Imports, ldflags (`mk/config.mk` via `BUILDINFO_PKG`, `Dockerfile`, `release.yml`), CLI import guard, `internal/README.md` code map and docs paths follow. No behaviour change. Archived `docs/history` paths are left as written.
+- **Renamed:** `hostaccess.HostReconciler` is a read-only access probe (resolves the profile revision, checks authentication, no remote mutation), not a controller, so it is now `AccessChecker` (`NewAccessChecker`, file `access_checker.go`) and stays in `hostaccess`; avoids confusion with `controlmanager`. Swagger text for `see AccessChecker` updated by hand.
+- **Checks:** `make build`, `make fmt`, `make smoke`, `machinarchy version` (ldflags injection), `make lint` and `go test -count=1 ./...` pass (`make test-postgres`, HA and `make vuln` not run). Also lowercased one error string in `store/secrets` that lint flagged.
+
 ## 2026-12-11 — Split `store/management` into `store/runtimeconfig` and `store/secrets` (Phase 65.1)
 
 - **Changed:** the combined `internal/store/management` package is now `internal/store/runtimeconfig` (revisions, process status) and `internal/store/secrets` (Secret Store). `store.Stores.Management` is replaced by `Stores.RuntimeConfig` and `Stores.Secrets`; each has its own `New` and audit appender. No behaviour, schema or API change. Contract test `management_audit_contract_test.go` is renamed `config_secret_audit_contract_test.go` and covers both stores. Docs: `docs/developer/architecture.md`. `.gitignore` gains `!internal/store/secrets/`, because the existing `secrets/` rule would otherwise leave the new package untracked.

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/runtimeconfig"
 )
 
 // recorder logs every call it receives, in order, across participants.

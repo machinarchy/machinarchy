@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 type hostPage struct {

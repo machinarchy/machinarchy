@@ -30,7 +30,7 @@ type Store struct {
 func New(db *sql.DB, d sqldialect.Dialect, logger *slog.Logger,
 	appendAudit func(context.Context, *sql.Tx, domain.AuditEvent) error) (*Store, error) {
 	if db == nil || !d.Valid() || appendAudit == nil {
-		return nil, errors.New("Secret Store store requires SQL database, supported dialect and audit appender")
+		return nil, errors.New("secret store requires SQL database, supported dialect and audit appender")
 	}
 	if logger == nil {
 		logger = slog.Default()

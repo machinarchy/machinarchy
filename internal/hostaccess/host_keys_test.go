@@ -81,7 +81,7 @@ func newTrustEnv(t *testing.T, deploymentDefault resource.HostKeyPolicy, servers
 	if err != nil {
 		t.Fatal(err)
 	}
-	reconciler, err := hostaccess.NewHostReconciler(stores.ResourceProfiles, connector, hostaccess.WithDefaultHostKeyPolicy(deploymentDefault))
+	reconciler, err := hostaccess.NewAccessChecker(stores.ResourceProfiles, connector, hostaccess.WithDefaultHostKeyPolicy(deploymentDefault))
 	if err != nil {
 		t.Fatal(err)
 	}

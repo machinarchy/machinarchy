@@ -10,7 +10,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/telemetry"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 const (

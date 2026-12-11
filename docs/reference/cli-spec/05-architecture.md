@@ -1,6 +1,6 @@
 # 05 - Architecture
 
-> Target state. It extends the existing structure (`Factory`, `CommandGroup`, `cli.Run`, `api.Client`, `output.Printer`); it does not replace it. The CLI stays a thin client of the public HTTP API (ADR-035): no business rules, no direct imports of controller packages (today it imports only `internal/buildinfo`, verified with `go list -deps`). No new frameworks.
+> Target state. It extends the existing structure (`Factory`, `CommandGroup`, `cli.Run`, `api.Client`, `output.Printer`); it does not replace it. The CLI stays a thin client of the public HTTP API (ADR-035): no business rules, no direct imports of controller packages (today it imports only `internal/platform/buildinfo`, verified with `go list -deps`). No new frameworks.
 
 ## 1. Principles
 

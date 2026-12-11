@@ -12,7 +12,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/sessionkey"
+	"github.com/machinarchy/machinarchy/internal/platform/sessionkey"
 )
 
 // SessionCookieName is the name of the login-session cookie. A Secure cookie

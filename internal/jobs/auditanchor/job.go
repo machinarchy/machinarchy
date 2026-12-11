@@ -15,7 +15,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/auditanchor"
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/telemetry"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 const (

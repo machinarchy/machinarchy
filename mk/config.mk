@@ -41,9 +41,9 @@ ifndef BUILD_TIME
 BUILD_TIME := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 endif
 
-# Version information is read by internal/buildinfo (the `machinarchy version`
+# Version information is read by internal/platform/buildinfo (the `machinarchy version`
 # command and the CLI User-Agent).
-BUILDINFO_PKG     := $(MODULE_PATH)/internal/buildinfo
+BUILDINFO_PKG     := $(MODULE_PATH)/internal/platform/buildinfo
 BUILDINFO_LDFLAGS := -X '$(BUILDINFO_PKG).Version=$(VERSION)' \
                      -X '$(BUILDINFO_PKG).Commit=$(COMMIT)' \
                      -X '$(BUILDINFO_PKG).BuildTime=$(BUILD_TIME)'

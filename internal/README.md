@@ -29,27 +29,29 @@ Where things live under `internal/`. For how the processes fit together, see [th
 | [`store/`](store/) | SQLite and PostgreSQL: connection, migrations, one repository set per area | change a query or add a migration |
 | [`transport/`](transport/) | HTTP API (`http`) and the gRPC front of the agent gateway (`grpc`) | add or change an endpoint |
 | [`secrets/`](secrets/) | Write-only secrets, resolved only for a stated purpose | change how a secret is stored, encrypted or used |
-| [`sessionkey/`](sessionkey/) | Signs and verifies login-session tokens with a rotating keyring | change login-session signing |
+| [`platform/sessionkey/`](platform/sessionkey/) | Signs and verifies login-session tokens with a rotating keyring | change login-session signing |
 | [`mailer/`](mailer/) | Sends the invitation email over SMTP | change the invitation email |
 
 ## Periodic jobs
 
 | Folder | What it is | Go here to… |
 |---|---|---|
-| [`auditanchor/`](auditanchor/) | Copies audit chain head hashes outside the database | change audit anchoring |
-| [`factshistory/`](factshistory/) | Prunes old Host fact history | change how long facts are kept |
-| [`outputretention/`](outputretention/) | Clears stored output of old finished runs | change how long run output is kept |
+| [`jobs/`](jobs/) | The periodic jobs (`auditanchor`, `factshistory`, `outputretention`); each runs on a timer | add or change a periodic job |
+| [`auditanchor/`](auditanchor/) | Audit anchor records, sinks and store port (the periodic job is `jobs/auditanchor/`) | change audit anchoring |
+| [`jobs/factshistory/`](jobs/factshistory/) | Prunes old Host fact history | change how long facts are kept |
+| [`jobs/outputretention/`](jobs/outputretention/) | Clears stored output of old finished runs | change how long run output is kept |
 
 ## Process wiring and operations
 
 | Folder | What it is | Go here to… |
 |---|---|---|
+| [`platform/`](platform/) | Helpers every binary shares: `bootconfig`, `runtimeconfig`, `telemetry`, `healthcheck`, `buildinfo`, `sessionkey` | change one of those helpers |
 | [`bootstrap/`](bootstrap/) | Assembles adapters and components for the server binaries | wire in a new component or change startup and shutdown |
-| [`bootconfig/`](bootconfig/) | Parses and validates startup settings (environment variables) | add or change a startup setting |
-| [`runtimeconfig/`](runtimeconfig/) | Settings stored in the database and changed while running | change a setting that applies without a restart |
-| [`telemetry/`](telemetry/) | OpenTelemetry setup | change how traces and metrics are exported |
-| [`healthcheck/`](healthcheck/) | The `healthcheck` subcommand used by container images | change the container health check |
-| [`buildinfo/`](buildinfo/) | Version information built into the binaries | change what a binary reports about itself |
+| [`platform/bootconfig/`](platform/bootconfig/) | Parses and validates startup settings (environment variables) | add or change a startup setting |
+| [`platform/runtimeconfig/`](platform/runtimeconfig/) | Settings stored in the database and changed while running | change a setting that applies without a restart |
+| [`platform/telemetry/`](platform/telemetry/) | OpenTelemetry setup | change how traces and metrics are exported |
+| [`platform/healthcheck/`](platform/healthcheck/) | The `healthcheck` subcommand used by container images | change the container health check |
+| [`platform/buildinfo/`](platform/buildinfo/) | Version information built into the binaries | change what a binary reports about itself |
 
 ## CLI and tests
 
