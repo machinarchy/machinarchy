@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Unit tests for the dispatch adapters (Phase 62.4)
+
+- **Tests:** `internal/dispatch/ssh` gains tests for fact collection (masking, withholding, failure classes), the outcomes of privileged tasks and the error classes; `internal/dispatch/agent` for secret delivery and refusal, results from the wrong agent, local runs, catalog answers and results that cannot be stored. Own-package coverage goes from 3.5% to 18.0% (SSH) and 4.4% to 31.9% (agent). No production code changed.
+- **Not covered here:** the attached, detached, poller and prepare paths and the command sweep are still tested only through `internal/dispatch`.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint smoke vuln`, `make test-race` and `make test-postgres` (`POSTGRES_IMAGE=postgres:15-alpine`) pass. `test/e2e` passes with `-race` against a clean export of `machinarchy-agent` HEAD; against the sibling checkout it failed to build the agent (missing `go.sum` entry). `make gosec` reports 17 issues, including in `.claude/worktrees`; its gosec rules in `make lint` pass. `test/systemd` and HA tests not run.
+
 ## 2026-12-11 — Injected clocks for expiry and schedule decisions (Phase 62.3)
 
 - **Changed:** these now read an injectable clock instead of `time.Now` directly, so tests can set the time: approval expiry (runs, config plans and applies, rollouts, workflow runs) and schedule times in `internal/service`; lease and outbox times in the Control Manager engine; the Host leases of the prober and detached poller; agent lease and command expiry in the agent gateway. No intended behaviour change.
