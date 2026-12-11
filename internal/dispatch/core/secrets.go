@@ -100,8 +100,13 @@ func BindTaskSecrets(ctx context.Context, d SecretDispatch, task resource.TaskSp
 			continue
 		}
 		total += len(value)
-		if err := d.Auditor.AuditSecretResolution(ctx, request.WorkspaceID, ref.ID, ref.Version,
-			resource.ID(request.HostID), resource.ID(request.OperationID)); err != nil {
+		if err := d.Auditor.AuditSecretResolution(ctx, resource.AuditSecretResolutionCommand{
+			WorkspaceID: request.WorkspaceID,
+			SecretID:    ref.ID,
+			Version:     ref.Version,
+			HostID:      resource.ID(request.HostID),
+			OperationID: resource.ID(request.OperationID),
+		}); err != nil {
 			log.Warn("audit of a secret resolution failed", "error", err)
 			return fail(resource.ErrorClassAuditUnavailable)
 		}

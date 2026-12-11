@@ -103,7 +103,8 @@ func (s *Store) dispatchTx(ctx context.Context, what string, workspaceID int, op
 }
 
 // StartTargetDispatch implements resource.DispatchRepository.
-func (s *Store) StartTargetDispatch(ctx context.Context, workspaceID int, operationID, hostID resource.ID, owner string, leaseUntil time.Time) error {
+func (s *Store) StartTargetDispatch(ctx context.Context, cmd resource.StartTargetDispatchCommand) error {
+	workspaceID, operationID, hostID, owner, leaseUntil := cmd.WorkspaceID, cmd.OperationID, cmd.HostID, cmd.Owner, cmd.LeaseUntil
 	if workspaceID <= 0 || operationID.Validate() != nil || hostID.Validate() != nil || owner == "" || leaseUntil.IsZero() {
 		return fmt.Errorf("%w: workspace, Operation, host, owner and lease are required", resource.ErrInvalidResource)
 	}
@@ -117,13 +118,13 @@ func (s *Store) StartTargetDispatch(ctx context.Context, workspaceID int, operat
 }
 
 // RenewTargetLease implements resource.DispatchRepository.
-func (s *Store) RenewTargetLease(ctx context.Context, workspaceID int, operationID, hostID resource.ID, owner string, attempt int, leaseUntil time.Time) error {
-	return s.setTargetLease(ctx, workspaceID, operationID, hostID, owner, attempt, leaseUntil.UTC().UnixNano())
+func (s *Store) RenewTargetLease(ctx context.Context, cmd resource.RenewTargetLeaseCommand) error {
+	return s.setTargetLease(ctx, cmd.WorkspaceID, cmd.OperationID, cmd.HostID, cmd.Owner, cmd.Attempt, cmd.LeaseUntil.UTC().UnixNano())
 }
 
 // ReleaseTargetLease implements resource.DispatchRepository.
-func (s *Store) ReleaseTargetLease(ctx context.Context, workspaceID int, operationID, hostID resource.ID, owner string, attempt int) error {
-	return s.setTargetLease(ctx, workspaceID, operationID, hostID, owner, attempt, 0)
+func (s *Store) ReleaseTargetLease(ctx context.Context, cmd resource.ReleaseTargetLeaseCommand) error {
+	return s.setTargetLease(ctx, cmd.WorkspaceID, cmd.OperationID, cmd.HostID, cmd.Owner, cmd.Attempt, 0)
 }
 
 func (s *Store) setTargetLease(ctx context.Context, workspaceID int, operationID, hostID resource.ID, owner string, attempt int, lease int64) error {
@@ -137,7 +138,8 @@ func (s *Store) setTargetLease(ctx context.Context, workspaceID int, operationID
 }
 
 // ExpireTargetDispatch implements resource.DispatchRepository.
-func (s *Store) ExpireTargetDispatch(ctx context.Context, workspaceID int, operationID, hostID resource.ID, attempt int, now time.Time) error {
+func (s *Store) ExpireTargetDispatch(ctx context.Context, cmd resource.ExpireTargetDispatchCommand) error {
+	workspaceID, operationID, hostID, attempt, now := cmd.WorkspaceID, cmd.OperationID, cmd.HostID, cmd.Attempt, cmd.Now
 	return s.dispatchTx(ctx, "target dispatch expiry", workspaceID, operationID, func(tx *sql.Tx) (sql.Result, error) {
 		return tx.ExecContext(ctx, s.bind(`UPDATE operation_targets AS t SET state = ?, error_class = ?
 			WHERE t.operation_id = ? AND t.host_id = ? AND t.state = ? AND t.dispatch_attempt = ? AND t.dispatch_lease_ns <= ?
@@ -150,8 +152,8 @@ func (s *Store) ExpireTargetDispatch(ctx context.Context, workspaceID int, opera
 }
 
 // CompleteTargetAttempt implements resource.DispatchRepository.
-func (s *Store) CompleteTargetAttempt(ctx context.Context, workspaceID int, operationID, hostID resource.ID, attempt int,
-	state resource.TargetState, result *resource.TargetResult) error {
+func (s *Store) CompleteTargetAttempt(ctx context.Context, cmd resource.CompleteTargetAttemptCommand) error {
+	workspaceID, operationID, hostID, attempt, state, result := cmd.WorkspaceID, cmd.OperationID, cmd.HostID, cmd.Attempt, cmd.State, cmd.Result
 	if attempt < 1 {
 		return fmt.Errorf("%w: an attempt number is required", resource.ErrInvalidResource)
 	}

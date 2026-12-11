@@ -136,8 +136,15 @@ func (s *HostService) SetHostLabels(ctx context.Context, principal domain.Princi
 	if host.Metadata.Revision != revision {
 		return nil, resource.ErrConflict
 	}
-	if err = s.hosts.UpdateHostMetadata(ctx, principal.WorkspaceID, id, revision, host.Metadata.Name,
-		host.Metadata.EnvironmentID, labels, time.Now().UTC()); err != nil {
+	if err = s.hosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
+		WorkspaceID:      principal.WorkspaceID,
+		ID:               id,
+		ExpectedRevision: revision,
+		Name:             host.Metadata.Name,
+		EnvironmentID:    host.Metadata.EnvironmentID,
+		Labels:           labels,
+		Now:              time.Now().UTC(),
+	}); err != nil {
 		return nil, err
 	}
 	return s.hosts.GetHost(ctx, principal.WorkspaceID, id)

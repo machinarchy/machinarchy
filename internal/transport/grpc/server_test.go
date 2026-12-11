@@ -93,17 +93,17 @@ func (s *store) GetAgent(_ context.Context, id string) (*resource.Agent, error) 
 	return &copied, nil
 }
 
-func (s *store) RenewAgentLease(_ context.Context, id, leaseID string, expiresAt, now time.Time, clientCert bool) error {
+func (s *store) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLeaseCommand) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	agent, ok := s.agents[id]
+	agent, ok := s.agents[cmd.AgentID]
 	switch {
 	case !ok:
 		return resource.ErrAgentNotFound
 	case agent.RevokedAt != nil:
 		return resource.ErrAgentRevoked
 	}
-	agent.LeaseID, agent.LeaseExpiresAt, agent.LastSeenAt, agent.ClientCert = leaseID, expiresAt, now, clientCert
+	agent.LeaseID, agent.LeaseExpiresAt, agent.LastSeenAt, agent.ClientCert = cmd.LeaseID, cmd.ExpiresAt, cmd.Now, cmd.ClientCert
 	return nil
 }
 

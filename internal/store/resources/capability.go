@@ -247,8 +247,8 @@ func (s *Store) lockBinding(ctx context.Context, tx *sql.Tx, c resource.AgentCom
 // StoreAgentResult implements resource.CapabilityRepository.
 //
 //nolint:gocognit // predates the limit; split when next reworked
-func (s *Store) StoreAgentResult(ctx context.Context, c resource.AgentCommand, state resource.TargetState,
-	result *resource.TargetResult, facts *resource.HostFacts, packages *resource.HostPackages) (bool, error) {
+func (s *Store) StoreAgentResult(ctx context.Context, cmd resource.StoreAgentResultCommand) (bool, error) {
+	c, state, result, facts, packages := cmd.Command, cmd.State, cmd.Result, cmd.Facts, cmd.Packages
 	if err := validateTargetUpdate(c.WorkspaceID, c.OperationID, c.HostID, state); err != nil {
 		return false, err
 	}

@@ -211,7 +211,13 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if !ok {
 		t.Fatal("operation store does not support dispatch")
 	}
-	if err = progress.StartTargetDispatch(ctx, workspace, interrupted.ID, host.Metadata.ID, "crashed", time.Now().Add(-time.Second)); err != nil {
+	if err = progress.StartTargetDispatch(ctx, resource.StartTargetDispatchCommand{
+		WorkspaceID: workspace,
+		OperationID: interrupted.ID,
+		HostID:      host.Metadata.ID,
+		Owner:       "crashed",
+		LeaseUntil:  time.Now().Add(-time.Second),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	execs := server.Execs()
@@ -232,8 +238,15 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = stores.ResourceHosts.UpdateHostSpec(ctx, workspace, host.Metadata.ID, latestHost.Metadata.Revision, latestHost.Metadata.Generation, resource.HostSpec{Presence: resource.PresenceAbsent,
-		AccessProfileID: profile.ID, AccessTarget: host.Spec.AccessTarget}, time.Now()); err != nil {
+	if err = stores.ResourceHosts.UpdateHostSpec(ctx, resource.UpdateHostSpecCommand{
+		WorkspaceID:        workspace,
+		ID:                 host.Metadata.ID,
+		ExpectedRevision:   latestHost.Metadata.Revision,
+		ExpectedGeneration: latestHost.Metadata.Generation,
+		Spec: resource.HostSpec{Presence: resource.PresenceAbsent,
+			AccessProfileID: profile.ID, AccessTarget: host.Spec.AccessTarget},
+		Now: time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool {

@@ -62,7 +62,14 @@ func (s *Sink) Lease(key resource.OperationKey, hostID resource.ID, attempt func
 			case <-ctx.Done():
 				return
 			case now := <-ticker.C:
-				err := s.Progress.RenewTargetLease(ctx, key.WorkspaceID, key.ID, hostID, s.Owner, attempt(), now.Add(s.LeaseTTL))
+				err := s.Progress.RenewTargetLease(ctx, resource.RenewTargetLeaseCommand{
+					WorkspaceID: key.WorkspaceID,
+					OperationID: key.ID,
+					HostID:      hostID,
+					Owner:       s.Owner,
+					Attempt:     attempt(),
+					LeaseUntil:  now.Add(s.LeaseTTL),
+				})
 				if err != nil {
 					if ctx.Err() == nil && !errors.Is(err, resource.ErrOperationFinished) {
 						s.Logger.Warn("renew Operation target lease failed", "operation_id", key.ID, "host_id", hostID, "error", err)
@@ -83,7 +90,13 @@ func (s *Sink) Lease(key resource.OperationKey, hostID resource.ID, attempt func
 // ReleaseLease marks a target whose outcome no longer depends on this
 // process.
 func (s *Sink) ReleaseLease(ctx context.Context, key resource.OperationKey, hostID resource.ID, attempt int) {
-	err := s.Progress.ReleaseTargetLease(ctx, key.WorkspaceID, key.ID, hostID, s.Owner, attempt)
+	err := s.Progress.ReleaseTargetLease(ctx, resource.ReleaseTargetLeaseCommand{
+		WorkspaceID: key.WorkspaceID,
+		OperationID: key.ID,
+		HostID:      hostID,
+		Owner:       s.Owner,
+		Attempt:     attempt,
+	})
 	if err != nil && !errors.Is(err, resource.ErrOperationFinished) {
 		s.Logger.Warn("release Operation target lease failed", "operation_id", key.ID, "host_id", hostID, "error", err)
 	}
@@ -122,9 +135,22 @@ func (s *Sink) Report(ctx context.Context, key resource.OperationKey, hostID res
 	for try := 1; ; try++ {
 		var err error
 		if attempt == 0 {
-			err = s.Operations.UpdateOperationTarget(ctx, key.WorkspaceID, key.ID, hostID, state, result)
+			err = s.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+				WorkspaceID: key.WorkspaceID,
+				OperationID: key.ID,
+				HostID:      hostID,
+				State:       state,
+				Result:      result,
+			})
 		} else {
-			err = s.Progress.CompleteTargetAttempt(ctx, key.WorkspaceID, key.ID, hostID, attempt, state, result)
+			err = s.Progress.CompleteTargetAttempt(ctx, resource.CompleteTargetAttemptCommand{
+				WorkspaceID: key.WorkspaceID,
+				OperationID: key.ID,
+				HostID:      hostID,
+				Attempt:     attempt,
+				State:       state,
+				Result:      result,
+			})
 		}
 		if err == nil {
 			s.Metrics.Targets.WithLabelValues(string(state)).Inc()

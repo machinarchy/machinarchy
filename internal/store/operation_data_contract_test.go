@@ -72,11 +72,21 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	// One finished target with output, one running detached target with progress.
 	first, hosts := newOperation("first", 2, true)
 	exit := 0
-	if err := f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, first.ID, hosts[0], resource.TargetRunning, nil); err != nil {
+	if err := f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID,
+		OperationID: first.ID,
+		HostID:      hosts[0],
+		State:       resource.TargetRunning,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, first.ID, hosts[0], resource.TargetSucceeded,
-		&resource.TargetResult{ExitCode: &exit, Stdout: "secret-output"}); err != nil {
+	if err := f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID,
+		OperationID: first.ID,
+		HostID:      hosts[0],
+		State:       resource.TargetSucceeded,
+		Result:      &resource.TargetResult{ExitCode: &exit, Stdout: "secret-output"},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	detached := f.stores.Operations.(resource.DetachedTargetRepository)

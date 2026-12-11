@@ -52,10 +52,24 @@ func testAccessProfile(t *testing.T, f *fixture) {
 	if err != nil || got.CurrentRevision != 1 {
 		t.Fatalf("profile=%+v err=%v", got, err)
 	}
-	if _, err = f.stores.ResourceProfiles.UpdateAccessProfile(ctx, workspace, profile.ID, 1, first.Spec, 1, time.Now()); err != nil {
+	if _, err = f.stores.ResourceProfiles.UpdateAccessProfile(ctx, resource.UpdateAccessProfileCommand{
+		WorkspaceID:      workspace,
+		ID:               profile.ID,
+		ExpectedRevision: 1,
+		Spec:             first.Spec,
+		ActorID:          1,
+		Now:              time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = f.stores.ResourceProfiles.UpdateAccessProfile(ctx, workspace, profile.ID, 1, first.Spec, 1, time.Now()); !errors.Is(err, resource.ErrConflict) {
+	if _, err = f.stores.ResourceProfiles.UpdateAccessProfile(ctx, resource.UpdateAccessProfileCommand{
+		WorkspaceID:      workspace,
+		ID:               profile.ID,
+		ExpectedRevision: 1,
+		Spec:             first.Spec,
+		ActorID:          1,
+		Now:              time.Now(),
+	}); !errors.Is(err, resource.ErrConflict) {
 		t.Fatalf("stale profile update=%v", err)
 	}
 	rev1, err := f.stores.ResourceProfiles.GetAccessProfileRevision(ctx, workspace, profile.ID, 1)
@@ -118,10 +132,25 @@ func testResourceHost(t *testing.T, f *fixture) {
 	if err != nil || got.Metadata.Revision != 1 || got.Spec.Presence != resource.PresenceManaged {
 		t.Fatalf("GetHost = %+v, %v", got, err)
 	}
-	if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, host.Metadata.WorkspaceID, host.Metadata.ID, 1, "managed-edge-renamed", 0, got.Metadata.Labels, time.Now()); err != nil {
+	if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
+		WorkspaceID:      host.Metadata.WorkspaceID,
+		ID:               host.Metadata.ID,
+		ExpectedRevision: 1,
+		Name:             "managed-edge-renamed",
+		EnvironmentID:    0,
+		Labels:           got.Metadata.Labels,
+		Now:              time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.ResourceHosts.UpdateHostSpec(ctx, host.Metadata.WorkspaceID, host.Metadata.ID, 2, 1, resource.HostSpec{Presence: resource.PresenceAbsent}, time.Now()); err != nil {
+	if err := f.stores.ResourceHosts.UpdateHostSpec(ctx, resource.UpdateHostSpecCommand{
+		WorkspaceID:        host.Metadata.WorkspaceID,
+		ID:                 host.Metadata.ID,
+		ExpectedRevision:   2,
+		ExpectedGeneration: 1,
+		Spec:               resource.HostSpec{Presence: resource.PresenceAbsent},
+		Now:                time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	got, err = f.stores.ResourceHosts.GetHost(ctx, host.Metadata.WorkspaceID, host.Metadata.ID)
@@ -140,14 +169,27 @@ func testResourceHost(t *testing.T, f *fixture) {
 		}
 		observeCtx = resource.WithLeaseFence(ctx, resource.LeaseFence{Kind: lease.Kind, WorkspaceID: lease.WorkspaceID, ID: lease.ID, Token: lease.Token})
 	}
-	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, host.Metadata.WorkspaceID, host.Metadata.ID, 2, resource.HostDeleting, nil, nil, time.Now()); err != nil {
+	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, resource.ObserveHostCommand{
+		WorkspaceID:        host.Metadata.WorkspaceID,
+		ID:                 host.Metadata.ID,
+		ExpectedGeneration: 2,
+		Phase:              resource.HostDeleting,
+		Now:                time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	got, err = f.stores.ResourceHosts.GetHost(ctx, host.Metadata.WorkspaceID, host.Metadata.ID)
 	if err != nil || got.Status.ObservedGeneration != 2 || got.Status.Phase != resource.HostDeleting || got.Metadata.Revision != 4 {
 		t.Fatalf("observed Host = %+v, %v", got, err)
 	}
-	if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, host.Metadata.WorkspaceID, host.Metadata.ID, 3, "stale", 0, nil, time.Now()); !errors.Is(err, resource.ErrConflict) {
+	if err := f.stores.ResourceHosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
+		WorkspaceID:      host.Metadata.WorkspaceID,
+		ID:               host.Metadata.ID,
+		ExpectedRevision: 3,
+		Name:             "stale",
+		EnvironmentID:    0,
+		Now:              time.Now(),
+	}); !errors.Is(err, resource.ErrConflict) {
 		t.Fatalf("stale update error = %v", err)
 	}
 	listed, err := f.stores.ResourceHosts.ListHosts(ctx, resource.HostListFilter{WorkspaceID: host.Metadata.WorkspaceID, Limit: 10})
@@ -160,7 +202,15 @@ func testResourceHost(t *testing.T, f *fixture) {
 		wg.Add(1)
 		go func(nextName string) {
 			defer wg.Done()
-			results <- f.stores.ResourceHosts.UpdateHostMetadata(ctx, host.Metadata.WorkspaceID, host.Metadata.ID, 4, nextName, 0, got.Metadata.Labels, time.Now())
+			results <- f.stores.ResourceHosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
+				WorkspaceID:      host.Metadata.WorkspaceID,
+				ID:               host.Metadata.ID,
+				ExpectedRevision: 4,
+				Name:             nextName,
+				EnvironmentID:    0,
+				Labels:           got.Metadata.Labels,
+				Now:              time.Now(),
+			})
 		}(name)
 	}
 	wg.Wait()
@@ -339,14 +389,26 @@ func testOutboxRecovery(t *testing.T, f *fixture) {
 	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.ResourceHosts.UpdateHostSpec(ctx, workspaceID, host.Metadata.ID, 1, 1,
-		resource.HostSpec{Presence: resource.PresenceAbsent}, now.Add(time.Second)); err != nil {
+	if err := f.stores.ResourceHosts.UpdateHostSpec(ctx, resource.UpdateHostSpecCommand{
+		WorkspaceID:        workspaceID,
+		ID:                 host.Metadata.ID,
+		ExpectedRevision:   1,
+		ExpectedGeneration: 1,
+		Spec:               resource.HostSpec{Presence: resource.PresenceAbsent},
+		Now:                now.Add(time.Second),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// The next change intentionally restores desired presence. The queue consumer
 	// must treat the older deletion notice as only a key wake-up.
-	if err := f.stores.ResourceHosts.UpdateHostSpec(ctx, workspaceID, host.Metadata.ID, 2, 2,
-		resource.HostSpec{Presence: resource.PresenceManaged}, now.Add(2*time.Second)); err != nil {
+	if err := f.stores.ResourceHosts.UpdateHostSpec(ctx, resource.UpdateHostSpecCommand{
+		WorkspaceID:        workspaceID,
+		ID:                 host.Metadata.ID,
+		ExpectedRevision:   2,
+		ExpectedGeneration: 2,
+		Spec:               resource.HostSpec{Presence: resource.PresenceManaged},
+		Now:                now.Add(2 * time.Second),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	keyPage, err := resource.HostKeyLister(f.stores.ResourceHosts).ListHostKeys(ctx, resource.HostKeyCursor{Limit: 20})
@@ -506,7 +568,12 @@ func testOperationTargetWrites(t *testing.T, f *fixture) {
 		t.Fatal(err)
 	}
 	// A target cannot be written before the Operation runs.
-	if err = f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, hostIDs[0], resource.TargetRunning, nil); !errors.Is(err, resource.ErrOperationFinished) {
+	if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID,
+		OperationID: op.ID,
+		HostID:      hostIDs[0],
+		State:       resource.TargetRunning,
+	}); !errors.Is(err, resource.ErrOperationFinished) {
 		t.Fatalf("target write on a queued Operation: %v, want ErrOperationFinished", err)
 	}
 	started, err := f.stores.Operations.GetOperation(ctx, workspaceID, op.ID)
@@ -531,22 +598,47 @@ func testOperationTargetWrites(t *testing.T, f *fixture) {
 	revision := stale.Revision
 
 	exit := 0
-	if err = f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, hostIDs[0], resource.TargetRunning, nil); err != nil {
+	if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID,
+		OperationID: op.ID,
+		HostID:      hostIDs[0],
+		State:       resource.TargetRunning,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, hostIDs[0], resource.TargetSucceeded,
-		&resource.TargetResult{ExitCode: &exit, Stdout: "up 3 days"}); err != nil {
+	if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID,
+		OperationID: op.ID,
+		HostID:      hostIDs[0],
+		State:       resource.TargetSucceeded,
+		Result:      &resource.TargetResult{ExitCode: &exit, Stdout: "up 3 days"},
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err = f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, hostIDs[1], resource.TargetFailed,
-		&resource.TargetResult{ErrorClass: "remote_execution_failed"}); err != nil {
+	if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID,
+		OperationID: op.ID,
+		HostID:      hostIDs[1],
+		State:       resource.TargetFailed,
+		Result:      &resource.TargetResult{ErrorClass: "remote_execution_failed"},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	// Terminal targets are final.
-	if err = f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, hostIDs[0], resource.TargetFailed, nil); !errors.Is(err, resource.ErrOperationFinished) {
+	if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID,
+		OperationID: op.ID,
+		HostID:      hostIDs[0],
+		State:       resource.TargetFailed,
+	}); !errors.Is(err, resource.ErrOperationFinished) {
 		t.Fatalf("overwrite of a terminal target: %v, want ErrOperationFinished", err)
 	}
-	if err = f.stores.Operations.UpdateOperationTarget(ctx, workspaceID+1000, op.ID, hostIDs[2], resource.TargetFailed, nil); !errors.Is(err, resource.ErrOperationNotFound) {
+	if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID + 1000,
+		OperationID: op.ID,
+		HostID:      hostIDs[2],
+		State:       resource.TargetFailed,
+	}); !errors.Is(err, resource.ErrOperationNotFound) {
 		t.Fatalf("cross-workspace target write: %v, want ErrOperationNotFound", err)
 	}
 
@@ -592,8 +684,13 @@ func testOperationTargetWrites(t *testing.T, f *fixture) {
 		t.Fatalf("after cancellation: state=%s targets=%+v", final.Status.State, final.Status.Targets)
 	}
 	// Targets can still be completed while cancellation is pending.
-	if err = f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, hostIDs[2], resource.TargetCancelled,
-		&resource.TargetResult{ErrorClass: "cancelled"}); err != nil {
+	if err = f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID,
+		OperationID: op.ID,
+		HostID:      hostIDs[2],
+		State:       resource.TargetCancelled,
+		Result:      &resource.TargetResult{ErrorClass: "cancelled"},
+	}); err != nil {
 		t.Fatalf("completing a target during cancellation: %v", err)
 	}
 }
@@ -725,7 +822,14 @@ func testHostKeyTrust(t *testing.T, f *fixture) {
 		{Algorithm: "ssh-ed25519", Fingerprint: fpA, FirstSeenAt: seen, LastSeenAt: seen},
 		{Algorithm: "ecdsa-sha2-nistp256", Fingerprint: fpB, FirstSeenAt: seen, LastSeenAt: seen},
 	}
-	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, ws, id, 1, resource.HostActive, nil, keys, time.Now()); err != nil {
+	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, resource.ObserveHostCommand{
+		WorkspaceID:        ws,
+		ID:                 id,
+		ExpectedGeneration: 1,
+		Phase:              resource.HostActive,
+		Keys:               keys,
+		Now:                time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := f.stores.ResourceHosts.GetHost(ctx, ws, id)
@@ -734,27 +838,65 @@ func testHostKeyTrust(t *testing.T, f *fixture) {
 		t.Fatalf("observed keys = %+v, %v", got.Status.ObservedHostKeys, err)
 	}
 	// nil keeps the stored observation.
-	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, ws, id, 1, resource.HostActive, nil, nil, time.Now()); err != nil {
+	if err := f.stores.ResourceHosts.ObserveHost(observeCtx, resource.ObserveHostCommand{
+		WorkspaceID:        ws,
+		ID:                 id,
+		ExpectedGeneration: 1,
+		Phase:              resource.HostActive,
+		Now:                time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ = f.stores.ResourceHosts.GetHost(ctx, ws, id); len(got.Status.ObservedHostKeys) != 2 {
 		t.Fatalf("an observation without keys dropped them: %+v", got.Status.ObservedHostKeys)
 	}
 
-	if err := f.stores.ResourceHosts.TrustHostKeys(ctx, ws, id, got.Metadata.Revision-1, []string{fpA}, false, "owner", time.Now()); !errors.Is(err, resource.ErrConflict) {
+	if err := f.stores.ResourceHosts.TrustHostKeys(ctx, resource.TrustHostKeysCommand{
+		WorkspaceID:      ws,
+		ID:               id,
+		ExpectedRevision: got.Metadata.Revision - 1,
+		Fingerprints:     []string{fpA},
+		Replace:          false,
+		Source:           "owner",
+		Now:              time.Now(),
+	}); !errors.Is(err, resource.ErrConflict) {
 		t.Fatalf("stale revision = %v", err)
 	}
-	if err := f.stores.ResourceHosts.TrustHostKeys(ctx, ws, id, got.Metadata.Revision, []string{fpA, fpB}, false, "owner", time.Now()); err != nil {
+	if err := f.stores.ResourceHosts.TrustHostKeys(ctx, resource.TrustHostKeysCommand{
+		WorkspaceID:      ws,
+		ID:               id,
+		ExpectedRevision: got.Metadata.Revision,
+		Fingerprints:     []string{fpA, fpB},
+		Replace:          false,
+		Source:           "owner",
+		Now:              time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	trusted, err := f.stores.ResourceHosts.GetHost(ctx, ws, id)
 	if err != nil || strings.Join(trusted.Spec.AccessTarget.Trust, ",") != fpA+","+fpB || trusted.Metadata.Generation != got.Metadata.Generation+1 {
 		t.Fatalf("trusted host = %+v, %v", trusted, err)
 	}
-	if err := f.stores.ResourceHosts.TrustHostKeys(ctx, ws, id, trusted.Metadata.Revision, []string{fpB}, false, "owner", time.Now()); !errors.Is(err, resource.ErrConflict) {
+	if err := f.stores.ResourceHosts.TrustHostKeys(ctx, resource.TrustHostKeysCommand{
+		WorkspaceID:      ws,
+		ID:               id,
+		ExpectedRevision: trusted.Metadata.Revision,
+		Fingerprints:     []string{fpB},
+		Replace:          false,
+		Source:           "owner",
+		Now:              time.Now(),
+	}); !errors.Is(err, resource.ErrConflict) {
 		t.Fatalf("changing trust without replace = %v", err)
 	}
-	if err := f.stores.ResourceHosts.TrustHostKeys(ctx, ws, id, trusted.Metadata.Revision, []string{fpB}, true, "owner", time.Now()); err != nil {
+	if err := f.stores.ResourceHosts.TrustHostKeys(ctx, resource.TrustHostKeysCommand{
+		WorkspaceID:      ws,
+		ID:               id,
+		ExpectedRevision: trusted.Metadata.Revision,
+		Fingerprints:     []string{fpB},
+		Replace:          true,
+		Source:           "owner",
+		Now:              time.Now(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -866,8 +1008,13 @@ func testDetachedTargets(t *testing.T, f *fixture) {
 	// A terminal state stores the result and keeps the handle and the capture
 	// (the output endpoint reads it by offset).
 	code := 0
-	if err := f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, first, resource.TargetLost,
-		&resource.TargetResult{ExitCode: &code, Stdout: "partial\n", StdoutBytes: 9000, Truncated: true, ErrorClass: "supervisor_lost"}); err != nil {
+	if err := f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: workspaceID,
+		OperationID: op.ID,
+		HostID:      first,
+		State:       resource.TargetLost,
+		Result:      &resource.TargetResult{ExitCode: &code, Stdout: "partial\n", StdoutBytes: 9000, Truncated: true, ErrorClass: "supervisor_lost"},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	got, err = f.stores.Operations.GetOperation(ctx, workspaceID, op.ID)
@@ -954,7 +1101,12 @@ func testOperationReadConsistency(t *testing.T, f *fixture) {
 			t.Fatal(err)
 		}
 		for _, target := range targets {
-			if err := f.stores.Operations.UpdateOperationTarget(ctx, workspaceID, op.ID, target.HostID, resource.TargetRunning, nil); err != nil {
+			if err := f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+				WorkspaceID: workspaceID,
+				OperationID: op.ID,
+				HostID:      target.HostID,
+				State:       resource.TargetRunning,
+			}); err != nil {
 				t.Fatal(err)
 			}
 		}

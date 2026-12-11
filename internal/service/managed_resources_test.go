@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -31,15 +30,15 @@ func (m *memHosts) GetHost(_ context.Context, workspace int, id resource.ID) (*r
 	return &copied, nil
 }
 
-func (m *memHosts) UpdateHostSpec(_ context.Context, workspace int, id resource.ID, revision, _ uint64, spec resource.HostSpec, _ time.Time) error {
-	host, ok := m.hosts[id]
-	if !ok || host.Metadata.WorkspaceID != workspace {
+func (m *memHosts) UpdateHostSpec(_ context.Context, cmd resource.UpdateHostSpecCommand) error {
+	host, ok := m.hosts[cmd.ID]
+	if !ok || host.Metadata.WorkspaceID != cmd.WorkspaceID {
 		return resource.ErrHostNotFound
 	}
-	if host.Metadata.Revision != revision {
+	if host.Metadata.Revision != cmd.ExpectedRevision {
 		return resource.ErrConflict
 	}
-	host.Spec = spec
+	host.Spec = cmd.Spec
 	host.Metadata.Revision++
 	return nil
 }

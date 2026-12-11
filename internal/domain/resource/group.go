@@ -67,7 +67,7 @@ type HostGroupRepository interface {
 	// ListHostGroups returns groups ordered by ID, after the given ID.
 	ListHostGroups(ctx context.Context, workspaceID int, after ID, limit int) ([]HostGroup, error)
 	// UpdateHostGroup replaces the definition of the group at revision expected.
-	UpdateHostGroup(ctx context.Context, workspaceID int, id ID, expected uint64, spec HostGroupSpec, now time.Time) (*HostGroup, error)
+	UpdateHostGroup(ctx context.Context, cmd UpdateHostGroupCommand) (*HostGroup, error)
 	DeleteHostGroup(ctx context.Context, workspaceID int, id ID, expected uint64) error
 }
 

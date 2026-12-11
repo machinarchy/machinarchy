@@ -221,7 +221,14 @@ func (c *HostController) Reconcile(ctx context.Context, key ResourceKey) (Reconc
 		if host.Status.ObservedGeneration == host.Metadata.Generation && sameConditions(host.Status.Conditions, conditions) {
 			return ReconcileResult{RequeueAfter: c.connectorRetry}, nil
 		}
-		if err := c.hosts.ObserveHost(ctx, key.WorkspaceID, id, host.Metadata.Generation, host.Status.Phase, conditions, nil, time.Now()); err != nil {
+		if err := c.hosts.ObserveHost(ctx, resource.ObserveHostCommand{
+			WorkspaceID:        key.WorkspaceID,
+			ID:                 id,
+			ExpectedGeneration: host.Metadata.Generation,
+			Phase:              host.Status.Phase,
+			Conditions:         conditions,
+			Now:                time.Now(),
+		}); err != nil {
 			return ReconcileResult{}, err
 		}
 		return ReconcileResult{RequeueAfter: c.connectorRetry}, nil
@@ -262,7 +269,13 @@ func (c *HostController) probe(ctx context.Context, key ResourceKey, host *resou
 	}
 	overdue := ready.Reason == resource.ReasonProbeOverdue
 	if marker, can := c.hosts.(resource.HostProbeRepository); can && !overdue && !since.IsZero() && now.Sub(since) >= c.staleness {
-		if err := marker.MarkHostProbe(ctx, key.WorkspaceID, host.Metadata.ID, generation, resource.ReasonProbeOverdue, now); err != nil &&
+		if err := marker.MarkHostProbe(ctx, resource.MarkHostProbeCommand{
+			WorkspaceID:        key.WorkspaceID,
+			ID:                 host.Metadata.ID,
+			ExpectedGeneration: generation,
+			Reason:             resource.ReasonProbeOverdue,
+			Now:                now,
+		}); err != nil &&
 			!errors.Is(err, resource.ErrConflict) {
 			return ReconcileResult{}, err
 		}
@@ -300,7 +313,15 @@ func (c *HostController) ProbeFinished(ctx context.Context, host *resource.Host,
 		// TOFU: pin first. Trust is part of the spec, so the generation
 		// changes and the spec-changed event probes the Host again, this time
 		// verifying against the pinned keys.
-		err := c.hosts.TrustHostKeys(ctx, workspace, id, host.Metadata.Revision, observation.TrustHostKeys, false, "tofu", c.now())
+		err := c.hosts.TrustHostKeys(ctx, resource.TrustHostKeysCommand{
+			WorkspaceID:      workspace,
+			ID:               id,
+			ExpectedRevision: host.Metadata.Revision,
+			Fingerprints:     observation.TrustHostKeys,
+			Replace:          false,
+			Source:           "tofu",
+			Now:              c.now(),
+		})
 		switch {
 		case err == nil:
 			c.countHostKeyEvent(host.Status.Conditions, "HostKeyTrusting")
@@ -313,7 +334,15 @@ func (c *HostController) ProbeFinished(ctx context.Context, host *resource.Host,
 	for range probeWriteTries {
 		// A conflict is another write of the Host, or a new generation, whose
 		// result this is not: that one stays refused and is dropped.
-		err = c.hosts.ObserveHost(ctx, workspace, id, generation, observation.Phase, observation.Conditions, observation.ObservedHostKeys, c.now())
+		err = c.hosts.ObserveHost(ctx, resource.ObserveHostCommand{
+			WorkspaceID:        workspace,
+			ID:                 id,
+			ExpectedGeneration: generation,
+			Phase:              observation.Phase,
+			Conditions:         observation.Conditions,
+			Keys:               observation.ObservedHostKeys,
+			Now:                c.now(),
+		})
 		if !errors.Is(err, resource.ErrConflict) {
 			break
 		}

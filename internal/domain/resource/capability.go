@@ -133,7 +133,7 @@ type CapabilityRepository interface {
 	// facts or inventory are stored, the target becomes Interrupted with
 	// ErrorClassStaleAssignment and stale is true. ErrOperationFinished
 	// means the target was already final.
-	StoreAgentResult(ctx context.Context, command AgentCommand, state TargetState, result *TargetResult, facts *HostFacts, packages *HostPackages) (stale bool, err error)
+	StoreAgentResult(ctx context.Context, cmd StoreAgentResultCommand) (stale bool, err error)
 }
 
 // AgentDeliveryRepository is what the gateway and the delivery engines need

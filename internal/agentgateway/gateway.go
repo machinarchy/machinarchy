@@ -229,7 +229,13 @@ func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCe
 				ClientCert: cert.Presented}, request.RequestID, enrollment)
 			if err == nil && agent.ID != id {
 				// A known key re-enrolled: record the lease it is about to get.
-				err = g.store.RenewAgentLease(storeCtx, agent.ID, lease.LeaseID, lease.ExpiresAt, now, cert.Presented)
+				err = g.store.RenewAgentLease(storeCtx, resource.RenewAgentLeaseCommand{
+					AgentID:    agent.ID,
+					LeaseID:    lease.LeaseID,
+					ExpiresAt:  lease.ExpiresAt,
+					Now:        now,
+					ClientCert: cert.Presented,
+				})
 			}
 			if err == nil {
 				err = g.provision(ctx, agent.ID)
@@ -314,7 +320,13 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert)
 	if err == nil {
 		storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)
 		defer cancel()
-		err = g.store.RenewAgentLease(storeCtx, request.AgentID, lease.LeaseID, lease.ExpiresAt, now, cert.Presented)
+		err = g.store.RenewAgentLease(storeCtx, resource.RenewAgentLeaseCommand{
+			AgentID:    request.AgentID,
+			LeaseID:    lease.LeaseID,
+			ExpiresAt:  lease.ExpiresAt,
+			Now:        now,
+			ClientCert: cert.Presented,
+		})
 	}
 	switch {
 	case err == nil:

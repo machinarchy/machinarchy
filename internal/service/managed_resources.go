@@ -202,7 +202,14 @@ func (s *HostService) UpdateHostInEnvironment(ctx context.Context, principal dom
 		return err
 	}
 	if spec.AccessProfileID == "" && target == 0 {
-		return s.hosts.UpdateHostSpec(ctx, principal.WorkspaceID, id, revision, generation, spec, time.Now().UTC())
+		return s.hosts.UpdateHostSpec(ctx, resource.UpdateHostSpecCommand{
+			WorkspaceID:        principal.WorkspaceID,
+			ID:                 id,
+			ExpectedRevision:   revision,
+			ExpectedGeneration: generation,
+			Spec:               spec,
+			Now:                time.Now().UTC(),
+		})
 	}
 	current, err := s.hosts.GetHost(ctx, principal.WorkspaceID, id)
 	if err != nil {
@@ -226,13 +233,27 @@ func (s *HostService) UpdateHostInEnvironment(ctx context.Context, principal dom
 		}
 	}
 	if target != 0 && current.Metadata.EnvironmentID != target {
-		if err = s.hosts.UpdateHostMetadata(ctx, principal.WorkspaceID, id, revision, current.Metadata.Name,
-			target, current.Metadata.Labels, time.Now().UTC()); err != nil {
+		if err = s.hosts.UpdateHostMetadata(ctx, resource.UpdateHostMetadataCommand{
+			WorkspaceID:      principal.WorkspaceID,
+			ID:               id,
+			ExpectedRevision: revision,
+			Name:             current.Metadata.Name,
+			EnvironmentID:    target,
+			Labels:           current.Metadata.Labels,
+			Now:              time.Now().UTC(),
+		}); err != nil {
 			return err
 		}
 		revision++
 	}
-	return s.hosts.UpdateHostSpec(ctx, principal.WorkspaceID, id, revision, generation, spec, time.Now().UTC())
+	return s.hosts.UpdateHostSpec(ctx, resource.UpdateHostSpecCommand{
+		WorkspaceID:        principal.WorkspaceID,
+		ID:                 id,
+		ExpectedRevision:   revision,
+		ExpectedGeneration: generation,
+		Spec:               spec,
+		Now:                time.Now().UTC(),
+	})
 }
 
 // credentialBindingChanged reports whether next changes where the bound
@@ -283,7 +304,14 @@ func (s *AccessProfileService) UpdateAccessProfile(ctx context.Context, principa
 	if _, err := resource.ParseHostCertificateAuthorities(spec.HostCertificateAuthorities); err != nil {
 		return nil, err
 	}
-	return s.profiles.UpdateAccessProfile(ctx, principal.WorkspaceID, id, expected, spec, principal.UserID, time.Now().UTC())
+	return s.profiles.UpdateAccessProfile(ctx, resource.UpdateAccessProfileCommand{
+		WorkspaceID:      principal.WorkspaceID,
+		ID:               id,
+		ExpectedRevision: expected,
+		Spec:             spec,
+		ActorID:          principal.UserID,
+		Now:              time.Now().UTC(),
+	})
 }
 
 // ErrCredentialRotationUnsupported is returned when a profile holds no
@@ -809,7 +837,15 @@ func (s *HostService) TrustHostKeys(ctx context.Context, principal domain.Princi
 		if host.Metadata.Generation != expectedGeneration {
 			return nil, resource.ErrConflict
 		}
-		err = s.hosts.TrustHostKeys(ctx, principal.WorkspaceID, id, host.Metadata.Revision, fingerprints, replace, "owner", time.Now().UTC())
+		err = s.hosts.TrustHostKeys(ctx, resource.TrustHostKeysCommand{
+			WorkspaceID:      principal.WorkspaceID,
+			ID:               id,
+			ExpectedRevision: host.Metadata.Revision,
+			Fingerprints:     fingerprints,
+			Replace:          replace,
+			Source:           "owner",
+			Now:              time.Now().UTC(),
+		})
 		if errors.Is(err, resource.ErrConflict) {
 			continue // a status write landed in between; the generation check above decides
 		}

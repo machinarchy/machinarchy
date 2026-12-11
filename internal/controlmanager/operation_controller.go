@@ -206,12 +206,23 @@ func (c *OperationController) progress(ctx context.Context, key resource.Operati
 		var err error
 		switch {
 		case cancelled && target.State == resource.TargetPending:
-			err = c.deps.Operations.UpdateOperationTarget(ctx, key.WorkspaceID, key.ID, target.HostID, resource.TargetCancelled,
-				&resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
+			err = c.deps.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+				WorkspaceID: key.WorkspaceID,
+				OperationID: key.ID,
+				HostID:      target.HostID,
+				State:       resource.TargetCancelled,
+				Result:      &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled},
+			})
 		case target.State == resource.TargetRunning && !target.External && !target.LeaseExpiresAt.After(now) && target.Attempt > 0:
 			// Its dispatcher stopped reporting: what it did is unknown, so it
 			// is never run again.
-			err = c.deps.Operations.ExpireTargetDispatch(ctx, key.WorkspaceID, key.ID, target.HostID, target.Attempt, now)
+			err = c.deps.Operations.ExpireTargetDispatch(ctx, resource.ExpireTargetDispatchCommand{
+				WorkspaceID: key.WorkspaceID,
+				OperationID: key.ID,
+				HostID:      target.HostID,
+				Attempt:     target.Attempt,
+				Now:         now,
+			})
 			if err == nil {
 				c.deps.Logger.Warn("Operation target lost its dispatcher", "operation_id", key.ID, "host_id", target.HostID)
 			}
@@ -269,8 +280,13 @@ func (c *OperationController) failPending(ctx context.Context, op *resource.Oper
 		if target.State != resource.TargetPending {
 			continue
 		}
-		err := c.deps.Operations.UpdateOperationTarget(ctx, op.WorkspaceID, op.ID, target.Spec.HostID, state,
-			&resource.TargetResult{ErrorClass: class})
+		err := c.deps.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+			WorkspaceID: op.WorkspaceID,
+			OperationID: op.ID,
+			HostID:      target.Spec.HostID,
+			State:       state,
+			Result:      &resource.TargetResult{ErrorClass: class},
+		})
 		if err != nil && !errors.Is(err, resource.ErrOperationFinished) {
 			return err
 		}
@@ -303,8 +319,13 @@ func (c *OperationController) dispatch(ctx context.Context, op *resource.Operati
 		}
 		queued, err := c.deps.Dispatcher.Enqueue(ctx, op, target)
 		if err == nil && !queued {
-			err = c.deps.Operations.StartTargetDispatch(ctx, op.WorkspaceID, op.ID, target.HostID,
-				c.deps.Dispatcher.DispatcherID(), c.now().Add(c.deps.LeaseTTL))
+			err = c.deps.Operations.StartTargetDispatch(ctx, resource.StartTargetDispatchCommand{
+				WorkspaceID: op.WorkspaceID,
+				OperationID: op.ID,
+				HostID:      target.HostID,
+				Owner:       c.deps.Dispatcher.DispatcherID(),
+				LeaseUntil:  c.now().Add(c.deps.LeaseTTL),
+			})
 		}
 		if err != nil {
 			// Not committed, or not known to be: nothing is handed over. A

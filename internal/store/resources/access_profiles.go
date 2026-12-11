@@ -131,7 +131,8 @@ func (s *Store) GetAccessProfileRevision(ctx context.Context, workspaceID int, i
 	return &r, nil
 }
 
-func (s *Store) UpdateAccessProfile(ctx context.Context, workspaceID int, id resource.ID, expected uint64, spec resource.AccessProfileSpec, actor int, now time.Time) (*resource.AccessProfileRevision, error) {
+func (s *Store) UpdateAccessProfile(ctx context.Context, cmd resource.UpdateAccessProfileCommand) (*resource.AccessProfileRevision, error) {
+	workspaceID, id, expected, spec, actor, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Spec, cmd.ActorID, cmd.Now
 	p, err := s.GetAccessProfile(ctx, workspaceID, id)
 	if err != nil {
 		return nil, err
@@ -198,7 +199,8 @@ func (s *Store) UpdateAccessProfile(ctx context.Context, workspaceID int, id res
 	return &r, nil
 }
 
-func (s *Store) DisableAccessProfile(ctx context.Context, workspaceID int, id resource.ID, expected uint64, actor int, now time.Time) (*resource.AccessProfileRevision, error) {
+func (s *Store) DisableAccessProfile(ctx context.Context, cmd resource.DisableAccessProfileCommand) (*resource.AccessProfileRevision, error) {
+	workspaceID, id, expected, actor, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.ActorID, cmd.Now
 	r, err := s.GetAccessProfileRevision(ctx, workspaceID, id, expected)
 	if err != nil {
 		return nil, err
@@ -207,7 +209,14 @@ func (s *Store) DisableAccessProfile(ctx context.Context, workspaceID int, id re
 		return r, nil
 	}
 	r.Spec.Enabled = false
-	return s.UpdateAccessProfile(ctx, workspaceID, id, expected, r.Spec, actor, now)
+	return s.UpdateAccessProfile(ctx, resource.UpdateAccessProfileCommand{
+		WorkspaceID:      workspaceID,
+		ID:               id,
+		ExpectedRevision: expected,
+		Spec:             r.Spec,
+		ActorID:          actor,
+		Now:              now,
+	})
 }
 
 func (s *Store) ListHostsByAccessProfile(ctx context.Context, workspaceID int, id resource.ID) ([]resource.HostKey, error) {

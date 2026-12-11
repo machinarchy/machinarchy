@@ -27,10 +27,10 @@ func (p *panickingStore) GetOperationState(context.Context, int, resource.ID) (r
 	panic("store bug")
 }
 
-func (p *panickingStore) UpdateOperationTarget(_ context.Context, _ int, _, _ resource.ID, state resource.TargetState, result *resource.TargetResult) error {
+func (p *panickingStore) UpdateOperationTarget(_ context.Context, cmd resource.UpdateOperationTargetCommand) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.state, p.result = state, result
+	p.state, p.result = cmd.State, cmd.Result
 	return nil
 }
 

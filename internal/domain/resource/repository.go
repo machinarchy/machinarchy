@@ -14,14 +14,13 @@ type HostRepository interface {
 	// ListHosts returns one page of Hosts ordered by ID (see HostListFilter).
 	ListHosts(context.Context, HostListFilter) ([]Host, error)
 	ListHostKeys(context.Context, HostKeyCursor) ([]HostKey, error)
-	UpdateHostSpec(context.Context, int, ID, uint64, uint64, HostSpec, time.Time) error
-	UpdateHostMetadata(context.Context, int, ID, uint64, string, int, map[string]string, time.Time) error
-	// ObserveHost records a reconcile result; nil keys keep the stored
-	// observed host keys.
-	ObserveHost(context.Context, int, ID, uint64, HostPhase, []Condition, []ObservedHostKey, time.Time) error
+	UpdateHostSpec(ctx context.Context, cmd UpdateHostSpecCommand) error
+	UpdateHostMetadata(ctx context.Context, cmd UpdateHostMetadataCommand) error
+	// ObserveHost records a reconcile result.
+	ObserveHost(ctx context.Context, cmd ObserveHostCommand) error
 	// TrustHostKeys pins host key fingerprints (see Host.TrustHostKeys) and
 	// audits who trusted them: an owner, or the TOFU policy.
-	TrustHostKeys(ctx context.Context, workspaceID int, id ID, expectedRevision uint64, fingerprints []string, replace bool, source string, now time.Time) error
+	TrustHostKeys(ctx context.Context, cmd TrustHostKeysCommand) error
 	DeleteHost(context.Context, int, ID, uint64) error
 }
 
@@ -46,7 +45,7 @@ type OperationRepository interface {
 // the target or the Operation is already terminal, and ErrOperationNotFound
 // when the Operation does not exist in the workspace.
 type OperationTargetRepository interface {
-	UpdateOperationTarget(ctx context.Context, workspaceID int, operationID, hostID ID, state TargetState, result *TargetResult) error
+	UpdateOperationTarget(ctx context.Context, cmd UpdateOperationTargetCommand) error
 	GetOperationState(ctx context.Context, workspaceID int, operationID ID) (OperationState, error)
 }
 
@@ -151,8 +150,8 @@ type AccessProfileRepository interface {
 	// starting after the given ID.
 	ListAccessProfiles(ctx context.Context, workspaceID int, after ID, limit int) ([]AccessProfile, error)
 	GetAccessProfileRevision(context.Context, int, ID, uint64) (*AccessProfileRevision, error)
-	UpdateAccessProfile(context.Context, int, ID, uint64, AccessProfileSpec, int, time.Time) (*AccessProfileRevision, error)
+	UpdateAccessProfile(ctx context.Context, cmd UpdateAccessProfileCommand) (*AccessProfileRevision, error)
 	ListHostsByAccessProfile(context.Context, int, ID) ([]HostKey, error)
-	DisableAccessProfile(context.Context, int, ID, uint64, int, time.Time) (*AccessProfileRevision, error)
+	DisableAccessProfile(ctx context.Context, cmd DisableAccessProfileCommand) (*AccessProfileRevision, error)
 	DeleteAccessProfile(context.Context, int, ID, int, time.Time) error
 }

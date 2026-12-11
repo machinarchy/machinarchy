@@ -143,7 +143,8 @@ func (s *Store) CreateHostGroup(ctx context.Context, group *resource.HostGroup, 
 	})
 }
 
-func (s *Store) UpdateHostGroup(ctx context.Context, workspaceID int, id resource.ID, expected uint64, spec resource.HostGroupSpec, now time.Time) (*resource.HostGroup, error) {
+func (s *Store) UpdateHostGroup(ctx context.Context, cmd resource.UpdateHostGroupCommand) (*resource.HostGroup, error) {
+	workspaceID, id, expected, spec, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Spec, cmd.Now
 	var updated resource.HostGroup
 	err := s.writeHostGroups(ctx, workspaceID, func(tx *sql.Tx, groups map[resource.ID]resource.HostGroup) error {
 		group, ok := groups[id]

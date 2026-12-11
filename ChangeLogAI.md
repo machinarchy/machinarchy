@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Command structs for repository writes (Phase 61.5)
+
+- **Changed:** the 17 repository writes in `internal/domain/resource` that took five or more arguments besides the context (Host, Host Group, Access Profile, Operation target and dispatch, agent lease and result, secret audit) now take a named command struct (`internal/domain/resource/commands.go`), so values of the same type cannot be swapped by position. Service and CLI method signatures are unchanged. No intended behaviour, API or schema change.
+- **Tests:** callers and test fakes pass the new structs; assertions are unchanged.
+- **Checks:** (`GOWORK=off`) `make fmt-check lint smoke`, `go vet ./...`, `make test` (see below), `-race` on the touched packages, and `make test-postgres` (PostgreSQL 15) pass. `test/e2e` could not build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); it passes against a clean export of its HEAD. HA tests not run.
+
 ## 2026-12-11 — Dispatcher task registry (Phase 61.4)
 
 - **Changed:** the dispatcher picks how to run a non-program task over SSH from a registry keyed by connector and task name (`internal/dispatch/dispatcher.go`), replacing a chain of conditions. A task not in it still goes to the agent path, so an unknown task on an SSH Host fails with `not_an_agent_host`. No intended behaviour change.

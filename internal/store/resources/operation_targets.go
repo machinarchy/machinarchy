@@ -14,8 +14,8 @@ import (
 // (AUDIT Q-02, Q-03). It does not bump the Operation revision, so it never
 // conflicts with cancellation or with other targets, and it only touches the
 // one target's row and output.
-func (s *Store) UpdateOperationTarget(ctx context.Context, workspaceID int, operationID, hostID resource.ID,
-	state resource.TargetState, result *resource.TargetResult) error {
+func (s *Store) UpdateOperationTarget(ctx context.Context, cmd resource.UpdateOperationTargetCommand) error {
+	workspaceID, operationID, hostID, state, result := cmd.WorkspaceID, cmd.OperationID, cmd.HostID, cmd.State, cmd.Result
 	if err := validateTargetUpdate(workspaceID, operationID, hostID, state); err != nil {
 		return err
 	}

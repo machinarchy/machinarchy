@@ -145,8 +145,11 @@ func TestSecretsAreGivenOnlyForAHeldCommand(t *testing.T) {
 			}
 
 			// A target that is no longer running gets nothing.
-			if _, err := r.stores.Operations.(resource.CapabilityRepository).StoreAgentResult(ctx, row, resource.TargetFailed,
-				&resource.TargetResult{ErrorClass: "failed"}, nil, nil); err != nil {
+			if _, err := r.stores.Operations.(resource.CapabilityRepository).StoreAgentResult(ctx, resource.StoreAgentResultCommand{
+				Command: row,
+				State:   resource.TargetFailed,
+				Result:  &resource.TargetResult{ErrorClass: "failed"},
+			}); err != nil {
 				t.Fatal(err)
 			}
 			if out, err := ask(r.gateway, func(*secretsCall) {}); out != nil || !errors.Is(err, agentgateway.ErrNotAuthorized) {

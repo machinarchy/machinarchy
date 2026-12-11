@@ -84,7 +84,13 @@ func (s *HostGroupService) UpdateHostGroup(ctx context.Context, principal domain
 	if err := s.checkGroupSelector(spec); err != nil {
 		return nil, err
 	}
-	return s.store.UpdateHostGroup(ctx, principal.WorkspaceID, id, expected, spec, time.Now().UTC())
+	return s.store.UpdateHostGroup(ctx, resource.UpdateHostGroupCommand{
+		WorkspaceID:      principal.WorkspaceID,
+		ID:               id,
+		ExpectedRevision: expected,
+		Spec:             spec,
+		Now:              time.Now().UTC(),
+	})
 }
 
 func (s *HostGroupService) DeleteHostGroup(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {

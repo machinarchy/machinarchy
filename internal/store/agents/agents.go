@@ -159,7 +159,8 @@ func (s *Store) GetAgent(ctx context.Context, id string) (*resource.Agent, error
 }
 
 // RenewAgentLease extends a live agent's lease.
-func (s *Store) RenewAgentLease(ctx context.Context, id, leaseID string, expiresAt, now time.Time, clientCert bool) error {
+func (s *Store) RenewAgentLease(ctx context.Context, cmd resource.RenewAgentLeaseCommand) error {
+	id, leaseID, expiresAt, now, clientCert := cmd.AgentID, cmd.LeaseID, cmd.ExpiresAt, cmd.Now, cmd.ClientCert
 	// A renewal after the lease ran out is a reconnect: the config assignments
 	// of the bound Host are checked early (vision F5). It is recorded before the
 	// renewal, so a failure leaves the lease expired and the retry records it.

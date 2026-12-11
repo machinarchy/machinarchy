@@ -192,8 +192,14 @@ func (e *dispatchEnv) load(op *resource.Operation) *resource.Operation {
 }
 
 func (e *dispatchEnv) complete(d resource.Dispatch, attempt int) error {
-	return e.repository().CompleteTargetAttempt(context.Background(), d.Operation.WorkspaceID, d.Operation.ID, d.Target.HostID,
-		attempt, resource.TargetSucceeded, &resource.TargetResult{})
+	return e.repository().CompleteTargetAttempt(context.Background(), resource.CompleteTargetAttemptCommand{
+		WorkspaceID: d.Operation.WorkspaceID,
+		OperationID: d.Operation.ID,
+		HostID:      d.Target.HostID,
+		Attempt:     attempt,
+		State:       resource.TargetSucceeded,
+		Result:      &resource.TargetResult{},
+	})
 }
 
 func reason(op *resource.Operation) string {

@@ -155,8 +155,13 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 	testAgentQueue(t, capabilities, command)
 
 	// The target's result, once stored, ends it: no longer overdue.
-	if err := f.stores.Operations.UpdateOperationTarget(ctx, ws, op.ID, hosts[0].Metadata.ID, resource.TargetSucceeded,
-		&resource.TargetResult{Output: `{"active_state":"active"}`}); err != nil {
+	if err := f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{
+		WorkspaceID: ws,
+		OperationID: op.ID,
+		HostID:      hosts[0].Metadata.ID,
+		State:       resource.TargetSucceeded,
+		Result:      &resource.TargetResult{Output: `{"active_state":"active"}`},
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if overdue, _ := capabilities.ListOverdueCapabilityTargets(ctx, now.Add(11*time.Minute), 10); len(overdue) != 0 {
@@ -515,7 +520,11 @@ func testBindingEpoch(t *testing.T, f *fixture, capabilities resource.Capability
 		}
 		done := make(chan struct{})
 		go func() { defer close(done); enrol(host, 4, fmt.Sprintf("req-race-%d", i)) }()
-		stale, err := capabilities.StoreAgentResult(ctx, c, resource.TargetSucceeded, &resource.TargetResult{Output: "out"}, nil, nil)
+		stale, err := capabilities.StoreAgentResult(ctx, resource.StoreAgentResultCommand{
+			Command: c,
+			State:   resource.TargetSucceeded,
+			Result:  &resource.TargetResult{Output: "out"},
+		})
 		<-done
 		if err != nil {
 			t.Fatal(err)
@@ -533,7 +542,10 @@ func testBindingEpoch(t *testing.T, f *fixture, capabilities resource.Capability
 			t.Fatalf("current target = %+v", target)
 		}
 		current(c, false) // the re-enrolment is committed now
-		if _, err := capabilities.StoreAgentResult(ctx, c, resource.TargetFailed, nil, nil, nil); !errors.Is(err, resource.ErrOperationFinished) {
+		if _, err := capabilities.StoreAgentResult(ctx, resource.StoreAgentResultCommand{
+			Command: c,
+			State:   resource.TargetFailed,
+		}); !errors.Is(err, resource.ErrOperationFinished) {
 			t.Fatalf("second result = %v", err)
 		}
 	}

@@ -40,11 +40,11 @@ func (s *hungStore) GetAgent(ctx context.Context, id string) (*resource.Agent, e
 	return s.memStore.GetAgent(ctx, id)
 }
 
-func (s *hungStore) RenewAgentLease(ctx context.Context, id, leaseID string, expiresAt, now time.Time, cert bool) error {
+func (s *hungStore) RenewAgentLease(ctx context.Context, cmd resource.RenewAgentLeaseCommand) error {
 	if s.renew {
 		return hang(ctx)
 	}
-	return s.memStore.RenewAgentLease(ctx, id, leaseID, expiresAt, now, cert)
+	return s.memStore.RenewAgentLease(ctx, cmd)
 }
 
 func TestAHungStoreFailsWithinTheConnectTimeout(t *testing.T) {

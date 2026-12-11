@@ -14,7 +14,8 @@ var _ resource.SecretResolutionAuditor = (*Store)(nil)
 
 // AuditSecretResolution records a configuration secret about to be sent to a
 // Host.
-func (s *Store) AuditSecretResolution(ctx context.Context, workspaceID int, secretID string, version int64, hostID, operationID resource.ID) error {
+func (s *Store) AuditSecretResolution(ctx context.Context, cmd resource.AuditSecretResolutionCommand) error {
+	workspaceID, secretID, version, hostID, operationID := cmd.WorkspaceID, cmd.SecretID, cmd.Version, cmd.HostID, cmd.OperationID
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin secret resolution audit: %w", err)

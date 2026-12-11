@@ -265,8 +265,8 @@ func (s *Store) ListHosts(ctx context.Context, filter resource.HostListFilter) (
 	return hosts, nil
 }
 
-func (s *Store) UpdateHostSpec(ctx context.Context, workspaceID int, id resource.ID,
-	expectedRevision, expectedGeneration uint64, spec resource.HostSpec, now time.Time) error {
+func (s *Store) UpdateHostSpec(ctx context.Context, cmd resource.UpdateHostSpecCommand) error {
+	workspaceID, id, expectedRevision, expectedGeneration, spec, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.ExpectedGeneration, cmd.Spec, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err
@@ -296,8 +296,8 @@ func (s *Store) UpdateHostSpec(ctx context.Context, workspaceID int, id resource
 // Trust is part of the spec: the generation changes and a spec-changed event
 // makes the Host controller verify the Host again. source names who trusted
 // the keys ("owner" or "tofu") in the audit event.
-func (s *Store) TrustHostKeys(ctx context.Context, workspaceID int, id resource.ID, expectedRevision uint64,
-	fingerprints []string, replace bool, source string, now time.Time) error {
+func (s *Store) TrustHostKeys(ctx context.Context, cmd resource.TrustHostKeysCommand) error {
+	workspaceID, id, expectedRevision, fingerprints, replace, source, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Fingerprints, cmd.Replace, cmd.Source, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err
@@ -317,8 +317,8 @@ func (s *Store) TrustHostKeys(ctx context.Context, workspaceID int, id resource.
 	return s.writeHost(ctx, host, expectedRevision, false, domain.AuditResourceHostKeyTrusted, details, eventing.HostSpecChanged, "host-keys-trusted", fence)
 }
 
-func (s *Store) UpdateHostMetadata(ctx context.Context, workspaceID int, id resource.ID,
-	expectedRevision uint64, name string, environmentID int, labels map[string]string, now time.Time) error {
+func (s *Store) UpdateHostMetadata(ctx context.Context, cmd resource.UpdateHostMetadataCommand) error {
+	workspaceID, id, expectedRevision, name, environmentID, labels, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedRevision, cmd.Name, cmd.EnvironmentID, cmd.Labels, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err
@@ -332,8 +332,8 @@ func (s *Store) UpdateHostMetadata(ctx context.Context, workspaceID int, id reso
 	return s.writeHost(ctx, host, expectedRevision, true, domain.AuditResourceHostUpdated, nil, "", "", nil)
 }
 
-func (s *Store) ObserveHost(ctx context.Context, workspaceID int, id resource.ID,
-	expectedGeneration uint64, phase resource.HostPhase, conditions []resource.Condition, keys []resource.ObservedHostKey, now time.Time) error {
+func (s *Store) ObserveHost(ctx context.Context, cmd resource.ObserveHostCommand) error {
+	workspaceID, id, expectedGeneration, phase, conditions, keys, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedGeneration, cmd.Phase, cmd.Conditions, cmd.Keys, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err
@@ -365,7 +365,8 @@ func (s *Store) ObserveHost(ctx context.Context, workspaceID int, id resource.ID
 
 // MarkHostProbe records that no result stands for the Host's checks
 // (ADR-074 §4). Like a reconcile's status, it is not audited.
-func (s *Store) MarkHostProbe(ctx context.Context, workspaceID int, id resource.ID, expectedGeneration uint64, reason string, now time.Time) error {
+func (s *Store) MarkHostProbe(ctx context.Context, cmd resource.MarkHostProbeCommand) error {
+	workspaceID, id, expectedGeneration, reason, now := cmd.WorkspaceID, cmd.ID, cmd.ExpectedGeneration, cmd.Reason, cmd.Now
 	host, err := s.getHost(ctx, s.db, workspaceID, id)
 	if err != nil {
 		return err

@@ -43,7 +43,7 @@ type HostProbeRepository interface {
 	// MarkHostProbe sets Ready and Reachable to Unknown with the reason,
 	// without counting an observation. It returns ErrConflict when the
 	// generation changed, and honours the lease fence in the context.
-	MarkHostProbe(ctx context.Context, workspaceID int, id ID, expectedGeneration uint64, reason string, now time.Time) error
+	MarkHostProbe(ctx context.Context, cmd MarkHostProbeCommand) error
 }
 
 // ReadyCondition returns the Host's Ready condition, if it has one.

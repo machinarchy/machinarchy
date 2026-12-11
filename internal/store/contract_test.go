@@ -957,19 +957,37 @@ func testAgents(t *testing.T, f *fixture) {
 		t.Fatalf("GetAgent = %+v, %v", got, err)
 	}
 	later := now.Add(30 * time.Second)
-	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-2", later.Add(time.Minute), later, true); err != nil {
+	if err := f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{
+		AgentID:    "agent-1",
+		LeaseID:    "lease-2",
+		ExpiresAt:  later.Add(time.Minute),
+		Now:        later,
+		ClientCert: true,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if renewed, err := f.stores.Agents.GetAgent(ctx, "agent-1"); err != nil || got.ClientCert || !renewed.ClientCert {
 		t.Fatalf("client certificate use = %v then %+v, %v", got.ClientCert, renewed, err)
 	}
-	if err := f.stores.Agents.RenewAgentLease(ctx, "ghost", "lease-x", later, later, false); !errors.Is(err, resource.ErrAgentNotFound) {
+	if err := f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{
+		AgentID:    "ghost",
+		LeaseID:    "lease-x",
+		ExpiresAt:  later,
+		Now:        later,
+		ClientCert: false,
+	}); !errors.Is(err, resource.ErrAgentNotFound) {
 		t.Fatalf("renew unknown agent = %v", err)
 	}
 	if err := f.stores.Agents.RevokeAgent(ctx, "agent-1", later); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Agents.RenewAgentLease(ctx, "agent-1", "lease-3", later, later, false); !errors.Is(err, resource.ErrAgentRevoked) {
+	if err := f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{
+		AgentID:    "agent-1",
+		LeaseID:    "lease-3",
+		ExpiresAt:  later,
+		Now:        later,
+		ClientCert: false,
+	}); !errors.Is(err, resource.ErrAgentRevoked) {
 		t.Fatalf("renew revoked agent = %v", err)
 	}
 	fresh, _ := issue("", time.Hour)

@@ -50,7 +50,7 @@ var (
 type AgentStore interface {
 	RegisterAgent(ctx context.Context, agent Agent, requestID string, enrollment Enrollment) (Agent, error)
 	GetAgent(ctx context.Context, id string) (*Agent, error)
-	RenewAgentLease(ctx context.Context, id, leaseID string, expiresAt, now time.Time, clientCert bool) error
+	RenewAgentLease(ctx context.Context, cmd RenewAgentLeaseCommand) error
 	ListAgents(ctx context.Context) ([]Agent, error)
 	RevokeAgent(ctx context.Context, id string, now time.Time) error
 	// HostAgent returns the live (not revoked) agent bound to a managed host;
