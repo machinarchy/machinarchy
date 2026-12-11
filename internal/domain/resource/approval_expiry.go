@@ -43,7 +43,7 @@ func ExpireApprovalOf(ctx context.Context, operations OperationRepository, appro
 	if op.Status.Approval == nil || now.Before(op.Status.Approval.ExpiresAt) || op.ExpireApproval(now) != nil {
 		return false, nil
 	}
-	if err := approvals.DecideOperationApproval(ctx, op, expected); err != nil {
+	if err := approvals.DecideOperationApproval(ctx, op, expected, nil); err != nil {
 		if errors.Is(err, ErrConflict) {
 			return false, nil
 		}

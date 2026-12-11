@@ -24,14 +24,15 @@ func NewPoliciesCommand(f *cli.Factory) *cobra.Command {
 		Use:   "policies",
 		Short: "Write rules about configurations and assignments",
 		Long: "A config policy is a named list of numbered revisions that never change, each holding rules such as\n" +
-			"\"nothing manages /etc/ssh\". A rule only reports: it never stops a change. Plans do not show violations yet.\n" +
+			"\"nothing manages /etc/ssh\". A rule only reports: it never stops a change. Plans show the violations.\n" +
+			"A revision may have a scope of environments and hosts; without one it covers every host.\n" +
 			"Changing a config policy needs the owner's login.",
-		Example: "  machinarchy policies\n  machinarchy policies create limits --file limits.yaml\n  machinarchy policies show limits",
+		Example: "  machinarchy policies\n  machinarchy policies test --file limits.yaml\n  machinarchy policies create limits --file limits.yaml\n  machinarchy policies show limits",
 		Args:    cobra.NoArgs,
 		RunE:    func(command *cobra.Command, _ []string) error { return listPolicies(command, f) },
 	}
 	command.AddCommand(newPoliciesShowCommand(f), newPoliciesRevisionsCommand(f), newPoliciesCreateCommand(f),
-		newPoliciesPublishCommand(f), newPoliciesDeleteCommand(f))
+		newPoliciesPublishCommand(f), newPoliciesDeleteCommand(f), newPoliciesTestCommand(f))
 
 	return command
 }
@@ -321,4 +322,77 @@ func newPoliciesDeleteCommand(f *cli.Factory) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func newPoliciesTestCommand(f *cli.Factory) *cobra.Command {
+	var file string
+	command := &cobra.Command{
+		Use:   "test --file FILE",
+		Short: "Show what a config policy document would block, without publishing it",
+		Long: "Checks a document, as it would be published, against every assignment as it is now and lists the\n" +
+			"violations and the hosts that would be blocked if it were enforced. Nothing is stored or changed.",
+		Example: "  machinarchy policies test --file limits.yaml\n  cat limits.yaml | machinarchy policies test -f - -o json",
+		Args:    cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error {
+			printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
+			if err != nil {
+				return err
+			}
+			document, err := readDocument(command, file)
+			if err != nil {
+				return err
+			}
+			client, err := policyClient(command, f)
+			if err != nil {
+				return err
+			}
+			result, err := client.TestConfigPolicy(command.Context(), document)
+			if err != nil {
+				return policyError("test config policy", err)
+			}
+			if printer.Format() != output.FormatTable {
+				return printer.Document(result)
+			}
+
+			return printPolicyTest(command, printer, result)
+		},
+	}
+	command.Flags().StringVarP(&file, "file", "f", "", "YAML or JSON document, or - for standard input")
+
+	return command
+}
+
+// printPolicyTest writes one row per violation and says what the answer left
+// out.
+func printPolicyTest(command *cobra.Command, printer *output.Printer, result *api.ConfigPolicyTestResult) error {
+	out := command.OutOrStdout()
+	writeLine(out, fmt.Sprintf("%d of %d assignments would have hosts blocked.", result.BlockedAssignments, result.TotalAssignments))
+	var rows [][]string
+	for _, a := range result.Assignments {
+		for _, v := range a.Violations {
+			names := make([]string, len(a.BlockedHosts))
+			for i, host := range a.BlockedHosts {
+				names[i] = sanitize.Line(host.Name)
+			}
+			hosts := strings.Join(names, ", ")
+			if more := a.TotalBlockedHosts - len(names); more > 0 {
+				hosts += fmt.Sprintf(" and %d more", more)
+			}
+			rows = append(rows, []string{sanitize.Line(a.Name), sanitize.Line(v.RuleID), sanitize.Line(v.Check),
+				sanitize.Line(v.ItemID), hosts})
+		}
+		if more := a.TotalViolations - len(a.Violations); more > 0 {
+			rows = append(rows, []string{sanitize.Line(a.Name), fmt.Sprintf("and %d more violations", more), "", "", ""})
+		}
+	}
+	if len(rows) > 0 {
+		if err := printer.Table([]string{"ASSIGNMENT", "RULE", "CHECK", "ITEM", "BLOCKED HOSTS"}, rows); err != nil {
+			return err
+		}
+	}
+	if result.MoreAssignments > 0 {
+		writeLine(out, fmt.Sprintf("%d assignments are not listed.", result.MoreAssignments))
+	}
+
+	return nil
 }

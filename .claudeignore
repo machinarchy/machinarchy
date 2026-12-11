@@ -1,0 +1,18 @@
+# Paths an AI assistant should not scan unless asked.
+
+# Build artifacts and local state
+bin/
+data/
+dist/
+coverage.out
+coverage.html
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Dependency checksums
+go.sum
+
+# Archived design documents
+docs/history/archive/

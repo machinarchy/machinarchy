@@ -11,8 +11,8 @@
 # Base images are pinned by digest (multi-arch index). Update them together
 # with the tag in the comment; Dependabot (docker ecosystem) proposes bumps.
 
-# golang:1.27.4-alpine
-FROM --platform=$BUILDPLATFORM golang@sha256:5f1b98fa02fe396ebce2a0227a0e08309e11792915b9dd2e1f71053d7e7e6666 AS build
+# golang:1.27.5-alpine
+FROM --platform=$BUILDPLATFORM golang@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS build
 # No defaults: a default overrides the value BuildKit sets for each platform.
 ARG TARGETOS
 ARG TARGETARCH

@@ -185,8 +185,9 @@ type ConfigurationRepository interface {
 	// transaction. It refuses with ErrConflict when the assignment is no longer
 	// at the planned resource version, with ErrConfigApplyInProgress while an
 	// apply of the assignment is unfinished, and with
-	// ErrConfigRolloutInProgress while a rollout of it is.
-	CreateConfigApply(ctx context.Context, plan *ConfigPlan, operations []*Operation) error
+	// ErrConfigRolloutInProgress while a rollout of it is. Unless nil, the
+	// Config Policy decision that allowed the apply is stored with it.
+	CreateConfigApply(ctx context.Context, plan *ConfigPlan, operations []*Operation, decision *ConfigPolicyDecision) error
 	// ListConfigApplyOperations returns the Operations of the latest apply of a
 	// plan, none when it was never applied.
 	ListConfigApplyOperations(ctx context.Context, workspaceID int, planID ID) ([]ID, error)

@@ -189,7 +189,8 @@ func (s *Store) ListActiveConfigRolloutKeys(ctx context.Context, after resource.
 	return keys, rows.Err()
 }
 
-func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.ConfigRollout, assignmentVersion uint64, operations []*resource.Operation) error {
+func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.ConfigRollout, assignmentVersion uint64, operations []*resource.Operation,
+	decisions ...*resource.ConfigPolicyDecision) error {
 	if err := rollout.Validate(); err != nil {
 		return err
 	}
@@ -307,6 +308,11 @@ func (s *Store) CommitConfigRollout(ctx context.Context, rollout *resource.Confi
 			if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_apply_operations(operation_id,plan_id) VALUES(?,?)`),
 				string(operation.ID), string(rollout.PlanID)); err != nil {
 				return fmt.Errorf("insert config apply Operation: %w", err)
+			}
+		}
+		for _, decision := range decisions {
+			if err := s.insertConfigPolicyDecision(ctx, tx, decision); err != nil {
+				return err
 			}
 		}
 		audit := func(action string, details map[string]string) error {

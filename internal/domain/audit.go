@@ -79,6 +79,9 @@ const (
 	AuditConfigPolicyCreated   = "config_policy.created"
 	AuditConfigPolicyPublished = "config_policy.published"
 	AuditConfigPolicyDeleted   = "config_policy.deleted"
+	// An enforcing Config Policy stopped a change (ADR-092 §5). The target is
+	// the assignment.
+	AuditConfigPolicyBlocked = "config_policy.blocked"
 	// Host Relationship writes (ADR-091 §2).
 	AuditHostRelationshipCreated = "host_relationship.created"
 	AuditHostRelationshipDeleted = "host_relationship.deleted"

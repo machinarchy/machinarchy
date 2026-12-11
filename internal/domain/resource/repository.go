@@ -86,7 +86,9 @@ type OperationApprovalRepository interface {
 	// ExpireApproval (compare-and-swap on expectedRevision) with its approval
 	// record and one audit event, in one transaction. The actor of the event
 	// is the context's; expiry has none.
-	DecideOperationApproval(ctx context.Context, op *Operation, expectedRevision uint64) error
+	// Unless nil, the Config Policy decision that allowed an approval is
+	// stored with it.
+	DecideOperationApproval(ctx context.Context, op *Operation, expectedRevision uint64, decision *ConfigPolicyDecision) error
 	// ListExpiredApprovals returns up to limit pending runs whose window closed before now.
 	ListExpiredApprovals(ctx context.Context, now time.Time, limit int) ([]OperationKey, error)
 }

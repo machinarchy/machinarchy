@@ -37,7 +37,7 @@ func testConfigCatalogs(t *testing.T, f *fixture) {
 	if _, err := catalogs.GetConfigCatalog(ctx, 1, assignment.ID, host); !errors.Is(err, resource.ErrConfigCatalogNotFound) {
 		t.Fatalf("catalog before it was issued = %v", err)
 	}
-	if err := catalogs.SaveConfigCatalog(ctx, catalog); err != nil {
+	if err := catalogs.SaveConfigCatalog(ctx, catalog, nil); err != nil {
 		t.Fatal(err)
 	}
 	got, err := catalogs.GetConfigCatalog(ctx, 1, assignment.ID, host)
@@ -47,12 +47,12 @@ func testConfigCatalogs(t *testing.T, f *fixture) {
 	}
 
 	// Only a higher revision replaces it.
-	if err := catalogs.SaveConfigCatalog(ctx, catalog); !errors.Is(err, resource.ErrConflict) {
+	if err := catalogs.SaveConfigCatalog(ctx, catalog, nil); !errors.Is(err, resource.ErrConflict) {
 		t.Fatalf("the same revision again = %v", err)
 	}
 	next := *catalog
 	next.Revision, next.ExcludedItems = 2, nil
-	if err := catalogs.SaveConfigCatalog(ctx, &next); err != nil {
+	if err := catalogs.SaveConfigCatalog(ctx, &next, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := catalogs.GetConfigCatalog(ctx, 1, assignment.ID, host); got.Revision != 2 || len(got.ExcludedItems) != 0 {
@@ -62,7 +62,7 @@ func testConfigCatalogs(t *testing.T, f *fixture) {
 	// A catalog made from an older version of the assignment is refused.
 	old := next
 	old.Revision, old.AssignmentVersion = 3, assignment.ResourceVersion+1
-	if err := catalogs.SaveConfigCatalog(ctx, &old); !errors.Is(err, resource.ErrConfigAssignmentNotFound) {
+	if err := catalogs.SaveConfigCatalog(ctx, &old, nil); !errors.Is(err, resource.ErrConfigAssignmentNotFound) {
 		t.Fatalf("catalog of another assignment version = %v", err)
 	}
 	if listed, err := catalogs.ListConfigCatalogs(ctx, 1, assignment.ID); err != nil || len(listed) != 1 {

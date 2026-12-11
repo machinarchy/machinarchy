@@ -32,10 +32,12 @@ type startingStep struct {
 
 // startWorkflowSteps builds the Operations of the steps at run.Step for the
 // Hosts of the batch that still take steps, and records the steps as started or
-// skipped. A halt says why the run must stop instead. moved is true if the run
-// changed.
+// skipped. A halt says why the run must stop instead, also when an enforcing
+// Config Policy blocks an apply step; otherwise the decisions to store with the
+// Operations are returned. moved is true if the run changed.
 func (s *ManagedResourceService) startWorkflowSteps(ctx context.Context, run *resource.WorkflowRun, principal domain.Principal,
-	steps []resource.WorkflowStep, now time.Time) (operations []*resource.Operation, stopped *workflowHalt, moved bool, err error) {
+	steps []resource.WorkflowStep, now time.Time) (operations []*resource.Operation,
+	decisions []*resource.ConfigPolicyDecision, stopped *workflowHalt, moved bool, err error) {
 	ctx = domain.WithConfirmedEnvironments(ctx, run.ConfirmedEnvironments)
 	refused := map[resource.ID]string{}
 	var starting []startingStep
@@ -45,10 +47,36 @@ func (s *ManagedResourceService) startWorkflowSteps(ctx context.Context, run *re
 		}
 		next, stopped, err := s.checkWorkflowStep(ctx, run, step, refused)
 		if err != nil || stopped != nil {
-			return nil, stopped, false, err
+			return nil, nil, stopped, false, err
 		}
 		next.position = run.Step + offset
 		starting = append(starting, next)
+	}
+	// Before the run changes: a blocked apply step lets nothing of its stage start.
+	for _, next := range starting {
+		if next.planned == nil || !next.planned.Apply {
+			continue
+		}
+		var ids []resource.ID
+		for _, target := range next.targets {
+			if refused[target.HostID] == "" && len(next.planned.Changes[target.HostID]) > 0 {
+				ids = append(ids, target.HostID)
+			}
+		}
+		if len(ids) == 0 {
+			continue
+		}
+		decision, err := s.enforceConfigPolicies(domain.WithAuditActor(ctx, domain.AuditActor{Source: workflowRunSource}),
+			resource.ConfigPolicyPathWorkflowStep, principal, next.opened.plan, next.opened.assignment, next.opened.parsed, ids)
+		if errors.Is(err, resource.ErrConfigPolicyBlocked) {
+			return nil, nil, haltPaused("step %s: %v", next.step.ID, err), false, nil
+		}
+		if err != nil {
+			return nil, nil, nil, false, err
+		}
+		if decision != nil {
+			decisions = append(decisions, decision)
+		}
 	}
 	for _, i := range run.Pending() {
 		if class := refused[run.Hosts[i].Target.HostID]; class != "" {
@@ -86,7 +114,7 @@ func (s *ManagedResourceService) startWorkflowSteps(ctx context.Context, run *re
 		}
 		built, waves, err := s.workflowStepOperations(ctx, run, principal, next, targets, now)
 		if err != nil {
-			return nil, nil, false, err
+			return nil, nil, nil, false, err
 		}
 		for _, operation := range built {
 			operation.OwnerKind, operation.OwnerID = resource.WorkflowRunOwnerKind, run.ID
@@ -104,7 +132,7 @@ func (s *ManagedResourceService) startWorkflowSteps(ctx context.Context, run *re
 		}
 	}
 	run.CheckAt = nil
-	return operations, nil, moved, nil
+	return operations, decisions, nil, moved, nil
 }
 
 // checkWorkflowStep applies the step's condition to the Hosts of the batch that

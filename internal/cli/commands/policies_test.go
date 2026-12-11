@@ -32,6 +32,9 @@ func TestPolicies(t *testing.T) {
 			writes: []string{"POST " + policies + "/p1/revisions"}, want: []string{"Published revision 3"}},
 		{name: "delete asks first", args: []string{"policies", "delete", "limits"}, code: 2, want: []string{"--yes"}},
 		{name: "delete", args: []string{"policies", "delete", "limits", "--yes"}, writes: []string{"DELETE " + policies + "/p1"}},
+		{name: "test", args: []string{"policies", "test", "-f", file},
+			writes: []string{"POST /api/v1/managed/config-policy-tests"},
+			want:   []string{"1 of 3 assignments", "motd", "web-a and 1 more", "2 assignments are not listed"}},
 		{name: "create without a file", args: []string{"policies", "create", "limits"}, code: 2},
 	}
 	for _, tc := range cases {
@@ -41,6 +44,10 @@ func TestPolicies(t *testing.T) {
 				switch r.Method + " " + r.URL.Path {
 				case "GET " + policies:
 					jsonReply(http.StatusOK, `{"items":[`+policy+`]}`)(w, r)
+				case "POST /api/v1/managed/config-policy-tests":
+					jsonReply(http.StatusOK, `{"totalAssignments":3,"blockedAssignments":1,"moreAssignments":2,"assignments":[`+
+						`{"name":"base","totalViolations":1,"violations":[{"ruleId":"a","check":"forbidden_path","itemId":"motd"}],`+
+						`"totalBlockedHosts":2,"blockedHosts":[{"hostId":"h1","name":"web-a"}]}]}`)(w, r)
 				case "POST " + policies:
 					jsonReply(http.StatusCreated, policy)(w, r)
 				case "GET " + policies + "/limits":

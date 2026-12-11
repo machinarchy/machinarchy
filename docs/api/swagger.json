@@ -1824,6 +1824,61 @@
                 }
             }
         },
+        "/api/v1/managed/config-assignments/{id}/decisions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "What the enforcing config policy revisions said when hosts of this assignment were about to be changed, allowed or blocked, newest first (ADR-092 §5). The latest 100 are kept, and an identical decision is stored once.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List the config policy decisions of a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID or name",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/resource.ConfigPolicyDecision"
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-assignments/{id}/drift": {
             "get": {
                 "security": [
@@ -2873,6 +2928,63 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-policy-tests": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Evaluates the document, as it would be published, against every assignment as it is now and lists the violations and the hosts that would be blocked if it were enforced (ADR-092 §6). Read-only: it stores nothing and contacts no host. At most 100 assignments are listed, violating ones first.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Test a config policy document before publishing it",
+                "parameters": [
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configPolicyTestRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ConfigPolicyTestResult"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -9860,6 +9972,14 @@
                 }
             }
         },
+        "managedresource.configPolicyTestRequest": {
+            "type": "object",
+            "properties": {
+                "document": {
+                    "type": "string"
+                }
+            }
+        },
         "managedresource.configRolloutDecisionRequest": {
             "type": "object",
             "properties": {
@@ -10841,6 +10961,78 @@
                 }
             }
         },
+        "resource.ConfigPolicyDecision": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "assignmentId": {
+                    "type": "string"
+                },
+                "assignmentVersion": {
+                    "type": "integer"
+                },
+                "decidedAt": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPolicyDecisionHost"
+                    }
+                },
+                "id": {
+                    "type": "string"
+                },
+                "outcome": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "planId": {
+                    "description": "PlanID is empty for a catalog, which is made without a plan.",
+                    "type": "string"
+                },
+                "policies": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPolicyEvaluation"
+                    }
+                },
+                "totalViolations": {
+                    "type": "integer"
+                },
+                "violations": {
+                    "description": "Violations holds at most MaxConfigPolicyViolations; TotalViolations\ncounts them all.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPolicyViolation"
+                    }
+                },
+                "workspaceId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "resource.ConfigPolicyDecisionHost": {
+            "type": "object",
+            "properties": {
+                "blocked": {
+                    "type": "boolean"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.ConfigPolicyEvaluation": {
             "type": "object",
             "properties": {
@@ -10871,6 +11063,10 @@
                 "document": {
                     "description": "Document is the canonical form and SHA256 its digest in hexadecimal.",
                     "type": "object"
+                },
+                "mode": {
+                    "description": "Mode is ConfigPolicyReport or ConfigPolicyEnforce. It is stored beside the\ndocument, so that it is known even if the document cannot be read.",
+                    "type": "string"
                 },
                 "number": {
                     "type": "integer"
@@ -13266,6 +13462,92 @@
                     "type": "integer"
                 },
                 "state": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigPolicyTestAssignment": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "type": "string"
+                },
+                "blockedHosts": {
+                    "description": "BlockedHosts are the matched Hosts in scope of a violating document.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigPolicyTestHost"
+                    }
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "totalBlockedHosts": {
+                    "type": "integer"
+                },
+                "totalViolations": {
+                    "type": "integer"
+                },
+                "violations": {
+                    "description": "Violations is empty when the document's scope holds none of the Hosts\nthe assignment matches.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigPolicyTestViolation"
+                    }
+                }
+            }
+        },
+        "service.ConfigPolicyTestHost": {
+            "type": "object",
+            "properties": {
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ConfigPolicyTestResult": {
+            "type": "object",
+            "properties": {
+                "assignments": {
+                    "description": "Assignments lists those with a violation first, each part by name.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ConfigPolicyTestAssignment"
+                    }
+                },
+                "blockedAssignments": {
+                    "description": "BlockedAssignments counts every assignment with a blocked Host, listed\nor not.",
+                    "type": "integer"
+                },
+                "moreAssignments": {
+                    "type": "integer"
+                },
+                "totalAssignments": {
+                    "description": "TotalAssignments counts every assignment evaluated and MoreAssignments\nthose not listed.",
+                    "type": "integer"
+                }
+            }
+        },
+        "service.ConfigPolicyTestViolation": {
+            "type": "object",
+            "properties": {
+                "check": {
+                    "type": "string"
+                },
+                "itemId": {
+                    "description": "ItemID is empty for a rule about the assignment.",
+                    "type": "string"
+                },
+                "ruleId": {
                     "type": "string"
                 }
             }

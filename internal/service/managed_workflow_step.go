@@ -62,6 +62,7 @@ func (s *ManagedResourceService) StepWorkflowRun(ctx context.Context, workspaceI
 		return nil, false, err
 	}
 	var operations []*resource.Operation
+	var decisions []*resource.ConfigPolicyDecision
 	to := func(state resource.WorkflowRunState, reason string) {
 		run.State, run.Reason, changed = state, reason, true
 	}
@@ -75,7 +76,7 @@ func (s *ManagedResourceService) StepWorkflowRun(ctx context.Context, workspaceI
 		}
 	case run.State == resource.WorkflowRunRunning:
 		var moved bool
-		if operations, moved, err = s.advanceWorkflowRun(ctx, run, now); err != nil {
+		if operations, decisions, moved, err = s.advanceWorkflowRun(ctx, run, now); err != nil {
 			return nil, false, err
 		}
 		changed = changed || moved
@@ -84,7 +85,7 @@ func (s *ManagedResourceService) StepWorkflowRun(ctx context.Context, workspaceI
 		return run, false, nil
 	}
 	run.UpdatedAt = now.UTC()
-	err = s.workflowRuns.CommitWorkflowRun(domain.WithAuditActor(ctx, domain.AuditActor{Source: workflowRunSource}), run, operations)
+	err = s.workflowRuns.CommitWorkflowRun(domain.WithAuditActor(ctx, domain.AuditActor{Source: workflowRunSource}), run, operations, decisions...)
 	if errors.Is(err, resource.ErrConflict) {
 		return nil, false, nil
 	}
@@ -173,16 +174,17 @@ func (s *ManagedResourceService) recordWorkflowResults(ctx context.Context, run 
 }
 
 // advanceWorkflowRun moves a running run on. It returns the Operations of a
-// step that starts, and whether it changed the run.
+// step that starts, the Config Policy decisions that allowed them, and whether
+// it changed the run.
 func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *resource.WorkflowRun,
-	now time.Time) ([]*resource.Operation, bool, error) {
+	now time.Time) ([]*resource.Operation, []*resource.ConfigPolicyDecision, bool, error) {
 	version, document, err := s.workflowDocument(ctx, run.WorkspaceID, run.WorkflowID, run.Version)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
-	pause := func(reason string) ([]*resource.Operation, bool, error) {
+	pause := func(reason string) ([]*resource.Operation, []*resource.ConfigPolicyDecision, bool, error) {
 		run.State, run.Reason = resource.WorkflowRunPaused, reason
-		return nil, true, nil
+		return nil, nil, true, nil
 	}
 	if version.SHA256 != run.DocumentSHA256 {
 		return pause("the workflow version is not the one the run was created with")
@@ -210,7 +212,7 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 		done = len(run.Pending()) == 0 && len(compensating) == 0
 		if done && run.Batch == run.LastBatch() {
 			run.State, run.Reason = resource.WorkflowRunCompleted, ""
-			return nil, true, nil
+			return nil, nil, true, nil
 		}
 	}
 	// The threshold pauses the run only once its failed Hosts have compensated.
@@ -218,44 +220,44 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 		return pause(fmt.Sprintf("%d Host(s) failed, reaching the failure threshold of %d", run.Failures, run.FailureThreshold))
 	}
 	if running {
-		return nil, changed, nil
+		return nil, nil, changed, nil
 	}
 
 	principal, reason, err := s.storedPrincipal(ctx, run.Actor.UserID, run.Actor.APITokenID, run.WorkspaceID, now)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	if reason != "" {
 		return pause("whoever created or last resumed the run can no longer run it: " + reason)
 	}
 	if reason, err := s.workflowApprovalReason(ctx, run, document); err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	} else if reason != "" {
 		return pause(reason)
 	}
-	halt := func(h *workflowHalt) ([]*resource.Operation, bool, error) {
+	halt := func(h *workflowHalt) ([]*resource.Operation, []*resource.ConfigPolicyDecision, bool, error) {
 		run.State, run.Reason = h.state, h.reason
-		return nil, true, nil
+		return nil, nil, true, nil
 	}
 	if len(compensating) > 0 {
 		operations, stopped, err := s.startWorkflowCompensations(ctx, run, principal, compensating, now)
 		if err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 		if stopped != nil {
 			return halt(stopped)
 		}
-		return operations, true, nil
+		return operations, nil, true, nil
 	}
 	if done {
 		stopped, err := s.startWorkflowBatch(ctx, run, now)
 		if err != nil {
-			return nil, false, err
+			return nil, nil, false, err
 		}
 		if stopped != nil {
 			return halt(stopped)
 		}
-		return nil, true, nil
+		return nil, nil, true, nil
 	}
 
 	// Every approval of a parallel stage comes before any of its steps.
@@ -270,7 +272,7 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 				run.StepApprovals = append(run.StepApprovals, resource.WorkflowStepApproval{StepID: step.ID,
 					Approval: resource.OperationApproval{ExpiresAt: now.Add(s.approvalTTL()).UTC()}})
 				run.State, run.Reason = resource.WorkflowRunPendingApproval, "step "+step.ID+" waits for approval"
-				return nil, true, nil
+				return nil, nil, true, nil
 			}
 			if approval.Decision != resource.ApprovalApproved {
 				return pause("step " + step.ID + " is not approved")
@@ -285,7 +287,7 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 	}
 	if approvals == len(together) {
 		run.Step += len(together) // approved once for every batch
-		return nil, true, nil
+		return nil, nil, true, nil
 	}
 	// The steps of a stage start together, after the longest delay of its health
 	// checks.
@@ -293,20 +295,20 @@ func (s *ManagedResourceService) advanceWorkflowRun(ctx context.Context, run *re
 		if run.CheckAt == nil {
 			at := now.Add(time.Duration(delay) * time.Second).UTC()
 			run.CheckAt = &at
-			return nil, true, nil
+			return nil, nil, true, nil
 		}
 		if now.Before(*run.CheckAt) {
-			return nil, changed, nil
+			return nil, nil, changed, nil
 		}
 	}
-	operations, stopped, moved, err := s.startWorkflowSteps(ctx, run, principal, together, now)
+	operations, decisions, stopped, moved, err := s.startWorkflowSteps(ctx, run, principal, together, now)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	if stopped != nil {
 		return halt(stopped)
 	}
-	return operations, changed || moved, nil
+	return operations, decisions, changed || moved, nil
 }
 
 // workflowApprovalReason says why the run's approvals, or the lack of one, no
