@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-11 — Add the compliance report (Phase 83.3)
+
+- **Added:** `GET /api/v1/managed/compliance-report` and `machinarchy compliance report PACK [--environment E | --host H]` (ADR-093 §3–§5): `pass`, `fail` or `unknown` with a reason per Host and check, the drift check behind each item, and counts per environment. Needs `inventory:read` and `operations:read`. It is computed when read; no migration.
+- **Incomplete reports:** no check passes if there are more than 200 assignments or if the targets of an assignment that declares a pack item cannot be resolved.
+- **Docs:** `docs/user/commands.md`, ADR-093 status, API spec regenerated.
+- **Limitations:** a pass shows what a drift check observed, not that a Host is secure; Hosts that have reported no facts are `unsupported_platform`. The counts evaluate every selected Host on each request.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke vuln` pass. `make gosec` and `make shellcheck` fail with findings in files this change does not touch. PostgreSQL tests (no local server, Docker not running), `make test-ha` and a report from real Hosts not run.
+
 ## 2026-12-11 — Add built-in compliance baseline packs (Phase 83.2)
 
 - **Added:** packs `debian-base` and `debian-ssh` (ADR-093 §1) and `machinarchy compliance packs` / `packs show NAME`, which prints a pack as a configuration document and warns on standard error about SSH lockout (§2, §6). The server serves them from `GET /api/v1/managed/compliance-packs` (`inventory:read`), since the CLI may only use the HTTP API (ADR-035).

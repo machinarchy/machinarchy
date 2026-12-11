@@ -1474,6 +1474,88 @@
                 }
             }
         },
+        "/api/v1/managed/compliance-report": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Pass, fail or unknown per Host and check, with the drift check behind each item, and counts per environment over every selected Host (ADR-093). Computed when read: it stores nothing and contacts no Host. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Report compliance with a baseline pack",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Pack name",
+                        "name": "pack",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Environment ID; not together with host",
+                        "name": "environment",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Host ID; not together with environment",
+                        "name": "host",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Hosts per page, at most 100",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/service.ComplianceReport"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-assignments": {
             "get": {
                 "security": [
@@ -13128,6 +13210,189 @@
                 },
                 "validateOnly": {
                     "type": "boolean"
+                }
+            }
+        },
+        "service.ComplianceCheckResult": {
+            "type": "object",
+            "properties": {
+                "checkId": {
+                    "type": "string"
+                },
+                "doesNotProve": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ComplianceEvidence"
+                    }
+                },
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "not_assigned",
+                        "not_observed",
+                        "stale",
+                        "error",
+                        "unsupported_platform"
+                    ]
+                },
+                "result": {
+                    "type": "string",
+                    "enum": [
+                        "pass",
+                        "fail",
+                        "unknown"
+                    ]
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ComplianceCount": {
+            "type": "object",
+            "properties": {
+                "checkId": {
+                    "type": "string"
+                },
+                "fail": {
+                    "type": "integer"
+                },
+                "pass": {
+                    "type": "integer"
+                },
+                "unknown": {
+                    "type": "integer"
+                }
+            }
+        },
+        "service.ComplianceEnvironment": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ComplianceCount"
+                    }
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ComplianceEvidence": {
+            "type": "object",
+            "properties": {
+                "assignmentId": {
+                    "description": "AssignmentItemID is the item's ID in the assigned configuration.",
+                    "type": "string"
+                },
+                "assignmentItemId": {
+                    "type": "string"
+                },
+                "assignmentName": {
+                    "type": "string"
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "errorClass": {
+                    "type": "string"
+                },
+                "itemId": {
+                    "type": "string"
+                },
+                "observedAt": {
+                    "description": "ObservedAt is when the drift check started.",
+                    "type": "string"
+                },
+                "operationId": {
+                    "type": "string"
+                },
+                "planId": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "revision": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "compliant",
+                        "drifted",
+                        "unknown"
+                    ]
+                }
+            }
+        },
+        "service.ComplianceHost": {
+            "type": "object",
+            "properties": {
+                "checks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ComplianceCheckResult"
+                    }
+                },
+                "environment": {
+                    "type": "string"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "hostId": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "service.ComplianceReport": {
+            "type": "object",
+            "properties": {
+                "environments": {
+                    "description": "Environments counts every selected Host, not only those of this page.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ComplianceEnvironment"
+                    }
+                },
+                "generatedAt": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/service.ComplianceHost"
+                    }
+                },
+                "incomplete": {
+                    "description": "Incomplete: not every assignment could be taken into account, so no\ncheck passes. Reasons says why.",
+                    "type": "boolean"
+                },
+                "incompleteReasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                },
+                "pack": {
+                    "type": "string"
                 }
             }
         },

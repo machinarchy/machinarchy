@@ -552,7 +552,31 @@ machinarchy assignments create base-web --configuration debian-base --on tier=we
 machinarchy assignments plan base-web                                 # observe the hosts; changes none
 ```
 
-The hosts' root executor allow list must permit each item ([package](#package-items), [service](#service-items) and file items). There is no compliance report yet.
+The hosts' root executor allow list must permit each item ([package](#package-items), [service](#service-items) and file items).
+
+### Compliance report
+
+```sh
+machinarchy compliance report debian-base                             # every host, with counts per environment
+machinarchy compliance report debian-base --environment production
+machinarchy compliance report debian-ssh --host web-1                 # with the evidence behind each item
+```
+
+The report reads what [drift checks](#configurations-and-assignments) observed (`GET /api/v1/managed/compliance-report?pack=NAME`, with `environment` or `host`; needs `inventory:read` and `operations:read`). It stores nothing, creates no plan or run and contacts no host. It changes nothing and has no "fix": if you want to remediate a failed check, plan and apply the assignment.
+
+A check is `fail` if any of its items was observed to differ, `pass` if every item was observed as declared, and `unknown` otherwise. An item counts only if an assignment that matches the host declares it with exactly the pack's type and spec (item IDs may differ), and its latest drift check was made for the assignment's present version less than 24 hours ago.
+
+| Unknown because | Meaning |
+|---|---|
+| `not_assigned` | no assignment that matches the host declares the item, for example because you removed the check |
+| `not_observed` | no drift check yet, one is still running, its results were cleared by output retention, or the report is incomplete |
+| `stale` | the observation is 24 hours old, or the assignment changed since |
+| `error` | the host or item could not be observed; the evidence shows the error class |
+| `unsupported_platform` | the host's facts do not say Debian or Ubuntu, or it has reported none |
+
+The counts per environment cover every selected host; the API lists hosts 100 at a time (`cursor`). The report is marked incomplete, and no check passes, if there are more than 200 assignments or the targets of an assignment that declares an item cannot be resolved.
+
+A pass means the files, packages and services were observed in that state, not that the host is secure. A host that reaches the same state through different items, such as the same SSH setting in another file, is not recognised.
 
 ## Config policies
 

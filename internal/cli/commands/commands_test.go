@@ -374,7 +374,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"explain":        {"host", "item"},
 		"trace":          {"plan", "run"},
 		"configs":        {"create", "delete", "publish", "revisions", "show"},
-		"compliance":     {"packs"},
+		"compliance":     {"packs", "report"},
 		"policies":       {"create", "delete", "publish", "revisions", "show", "test"},
 		"workflows":      {"abort", "approve", "create", "pause", "publish", "reject", "resume", "runs", "show", "start", "status", "versions"},
 		"assignments":    {"apply", "approve", "create", "decisions", "delete", "drift", "pause", "plan", "resume", "rollout", "show", "update"},

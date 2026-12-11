@@ -6,6 +6,49 @@ import (
 	"testing"
 )
 
+func TestComplianceReport(t *testing.T) {
+	page := func(host, result, reason, next string) string {
+		return `{"pack":"debian-base","incomplete":false,"environments":[{"environmentId":0,"hosts":2,"checks":[{"checkId":"no-telnet-server","pass":1,"fail":0,"unknown":1}]}],` +
+			`"hosts":[{"hostId":"` + host + `","name":"` + host + `","checks":[{"checkId":"no-telnet-server","doesNotProve":"that no other telnet server runs","result":"` + result +
+			`","reason":"` + reason + `","items":[{"itemId":"no-telnetd","status":"unknown","reason":"` + reason + `","errorClass":"unreachable","assignmentName":"base"}]}]}],"nextCursor":"` + next + `"}`
+	}
+	server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path != "/api/v1/managed/compliance-report" || r.URL.Query().Get("pack") != "debian-base":
+			jsonReply(http.StatusNotFound, `{"message":"there is no such baseline pack"}`)(w, r)
+		case r.URL.Query().Get("cursor") == "":
+			jsonReply(http.StatusOK, page("web-a", "pass", "", "web-a"))(w, r)
+		default:
+			// A result this CLI does not know is never shown as a pass.
+			jsonReply(http.StatusOK, page("web-b", "excellent", "error", ""))(w, r)
+		}
+	})
+	config := writeConfig(t, server.URL, "tok")
+
+	got := execute(t, nil, "", "--config", config, "compliance", "report", "debian-base")
+	if got.code != 0 {
+		t.Fatalf("exit = %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+	for _, want := range []string{"PASS", "UNKNOWN", "web-a", "web-b", "unknown", "error", "does not prove that no other telnet server runs", "optional"} {
+		if !strings.Contains(got.stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, got.stdout)
+		}
+	}
+	if strings.Contains(got.stdout, "excellent") {
+		t.Errorf("stdout shows an unknown result:\n%s", got.stdout)
+	}
+	got = execute(t, nil, "", "--config", config, "compliance", "report", "debian-base", "-o", "json")
+	if got.code != 0 || !strings.Contains(got.stdout, `"web-b"`) || !strings.Contains(got.stdout, `"errorClass"`) {
+		t.Errorf("json = %d\n%s%s", got.code, got.stdout, got.stderr)
+	}
+	if got = execute(t, nil, "", "--config", config, "compliance", "report", "nope"); got.code != 6 {
+		t.Errorf("unknown pack exit = %d\n%s", got.code, got.stderr)
+	}
+	if got = execute(t, nil, "", "--config", config, "compliance", "report", "debian-base", "--host", "a", "--environment", "b"); got.code != 2 {
+		t.Errorf("both filters exit = %d\n%s", got.code, got.stderr)
+	}
+}
+
 func TestCompliancePacks(t *testing.T) {
 	const packs = `{"items":[` +
 		`{"name":"debian-base","title":"Base","checks":[{"id":"a"}],"document":"apiVersion: machinarchy.io/config/v1\nitems:\n  - id: a\n"},` +

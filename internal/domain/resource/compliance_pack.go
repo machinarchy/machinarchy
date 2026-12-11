@@ -2,11 +2,15 @@ package resource
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 )
+
+// ErrCompliancePackNotFound: no built-in pack has the name.
+var ErrCompliancePackNotFound = errors.New("there is no such baseline pack")
 
 // CompliancePack is a built-in baseline: checks made of ordinary
 // configuration items (ADR-093 §1). It is not a Config Policy.
@@ -98,6 +102,37 @@ func CompliancePacks() []CompliancePack {
 		packs[i].Document = packs[i].document()
 	}
 	return packs
+}
+
+// MatchItems returns, for each item of the pack that the document holds with
+// the same type and the same canonical spec, the document's ID for it (ADR-093
+// §3). IDs of the pack and of the document need not agree.
+func (p CompliancePack) MatchItems(document configv1.Document) (map[string]string, error) {
+	held := make(map[[2]string]string, len(document.Items))
+	for _, item := range document.Items {
+		spec, err := canonicalJSON(item.Spec)
+		if err != nil {
+			return nil, fmt.Errorf("read item %s: %w", item.ID, err)
+		}
+		held[[2]string{item.Type, string(spec)}] = item.ID
+	}
+	matched := map[string]string{}
+	for _, check := range p.Checks {
+		for _, item := range check.Items {
+			encoded, err := json.Marshal(item.Spec)
+			if err != nil {
+				return nil, fmt.Errorf("read pack item %s: %w", item.ID, err)
+			}
+			spec, err := canonicalJSON(encoded)
+			if err != nil {
+				return nil, fmt.Errorf("read pack item %s: %w", item.ID, err)
+			}
+			if id, ok := held[[2]string{item.Type, string(spec)}]; ok {
+				matched[item.ID] = id
+			}
+		}
+	}
+	return matched, nil
 }
 
 func sshdSettingItem(id, file, line string) ComplianceItem {

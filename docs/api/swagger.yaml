@@ -2829,6 +2829,133 @@ definitions:
       validateOnly:
         type: boolean
     type: object
+  service.ComplianceCheckResult:
+    properties:
+      checkId:
+        type: string
+      doesNotProve:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/service.ComplianceEvidence'
+        type: array
+      reason:
+        enum:
+        - not_assigned
+        - not_observed
+        - stale
+        - error
+        - unsupported_platform
+        type: string
+      result:
+        enum:
+        - pass
+        - fail
+        - unknown
+        type: string
+      title:
+        type: string
+    type: object
+  service.ComplianceCount:
+    properties:
+      checkId:
+        type: string
+      fail:
+        type: integer
+      pass:
+        type: integer
+      unknown:
+        type: integer
+    type: object
+  service.ComplianceEnvironment:
+    properties:
+      checks:
+        items:
+          $ref: '#/definitions/service.ComplianceCount'
+        type: array
+      environmentId:
+        type: integer
+      hosts:
+        type: integer
+      name:
+        type: string
+    type: object
+  service.ComplianceEvidence:
+    properties:
+      assignmentId:
+        description: AssignmentItemID is the item's ID in the assigned configuration.
+        type: string
+      assignmentItemId:
+        type: string
+      assignmentName:
+        type: string
+      configurationId:
+        type: string
+      errorClass:
+        type: string
+      itemId:
+        type: string
+      observedAt:
+        description: ObservedAt is when the drift check started.
+        type: string
+      operationId:
+        type: string
+      planId:
+        type: string
+      reason:
+        type: string
+      revision:
+        type: integer
+      status:
+        enum:
+        - compliant
+        - drifted
+        - unknown
+        type: string
+    type: object
+  service.ComplianceHost:
+    properties:
+      checks:
+        items:
+          $ref: '#/definitions/service.ComplianceCheckResult'
+        type: array
+      environment:
+        type: string
+      environmentId:
+        type: integer
+      hostId:
+        type: string
+      name:
+        type: string
+    type: object
+  service.ComplianceReport:
+    properties:
+      environments:
+        description: Environments counts every selected Host, not only those of this
+          page.
+        items:
+          $ref: '#/definitions/service.ComplianceEnvironment'
+        type: array
+      generatedAt:
+        type: string
+      hosts:
+        items:
+          $ref: '#/definitions/service.ComplianceHost'
+        type: array
+      incomplete:
+        description: |-
+          Incomplete: not every assignment could be taken into account, so no
+          check passes. Reasons says why.
+        type: boolean
+      incompleteReasons:
+        items:
+          type: string
+        type: array
+      nextCursor:
+        type: string
+      pack:
+        type: string
+    type: object
   service.ConfigApplyHostView:
     properties:
       errorClass:
@@ -4813,6 +4940,62 @@ paths:
       security:
       - BearerAuth: []
       summary: List compliance baseline packs
+      tags:
+      - Managed
+  /api/v1/managed/compliance-report:
+    get:
+      description: 'Pass, fail or unknown per Host and check, with the drift check
+        behind each item, and counts per environment over every selected Host (ADR-093).
+        Computed when read: it stores nothing and contacts no Host. Needs inventory:read
+        and operations:read.'
+      parameters:
+      - description: Pack name
+        in: query
+        name: pack
+        required: true
+        type: string
+      - description: Environment ID; not together with host
+        in: query
+        name: environment
+        type: integer
+      - description: Host ID; not together with environment
+        in: query
+        name: host
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Hosts per page, at most 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/service.ComplianceReport'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Report compliance with a baseline pack
       tags:
       - Managed
   /api/v1/managed/config-assignments:

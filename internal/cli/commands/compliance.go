@@ -15,14 +15,15 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
 )
 
-// NewComplianceCommand shows the built-in baseline packs (ADR-093).
+// NewComplianceCommand shows the built-in baseline packs and reports on them
+// (ADR-093).
 func NewComplianceCommand(f *cli.Factory) *cobra.Command {
 	command := &cobra.Command{
 		Use:     "compliance",
 		Short:   "Use built-in security baselines",
-		Example: "  machinarchy compliance packs\n  machinarchy compliance packs show debian-base",
+		Example: "  machinarchy compliance packs\n  machinarchy compliance packs show debian-base\n  machinarchy compliance report debian-base",
 	}
-	command.AddCommand(newCompliancePacksCommand(f))
+	command.AddCommand(newCompliancePacksCommand(f), newComplianceReportCommand(f))
 
 	return command
 }
