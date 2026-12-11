@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.35.0](https://github.com/machinarchy/machinarchy/compare/v0.34.0...v0.35.0) (2026-12-11)
+
+
+### Features
+
+* enforce Config Policies and upgrade Go to 1.27.5 ([#144](https://github.com/machinarchy/machinarchy/issues/144)) ([8a65dd5](https://github.com/machinarchy/machinarchy/commit/8a65dd56b0194aaf70df284447b0f11433ae243a))
+
 ## [0.34.0](https://github.com/machinarchy/machinarchy/compare/v0.33.0...v0.34.0) (2026-12-10)
 
 
