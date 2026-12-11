@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-12 — J4: configuration path on real systemd Hosts over SSH (89.2)
+
+- **Added:** `test/e2e/config_path_test.go`, run inside `TestPrivilegedTaskThroughTheRootExecutorService` (so by the `real-hosts` job): on two SSH systemd containers (pinned executor carries the tasks, root executor service changes the Hosts) it plans an assignment (nothing written), applies it as a rollout with a canary (`batchSize` 1, `canarySize` 1; one Host per batch, both succeed), changes a file by hand and waits for the periodic drift check to report `drift` while detect mode leaves it alone, then switches the assignment to `enforce` and waits for the controller to restore the file and the next check to report `compliant`.
+- **Changed:** the e2e server runs with `MACHINARCHY_DRIFT_CHECK_INTERVAL=1m` (the minimum) and a second SSH Host container; the test takes about 5 minutes (was about 1.5). `.github/WORKFLOWS.md` now says `real-hosts` gates `ci-gate` and releases (stale since 89.1); `deployments/testing/README.md` lists the fourth container.
+- **Limits:** a canary that fails and aborts the rollout, and the health gate, are not covered here. Only the SQLite engine ran locally; the PostgreSQL run and the agent transport are 89.3. Containers share the runner's kernel and use a stock `sshd`.
+- **Checks:** `MACHINARCHY_E2E_ROOT_EXECUTOR=1 go test ./test/e2e -run RootExecutorService` passes locally (306 s, SQLite, Docker on macOS). See the commit for the others.
+
 ## 2026-12-12 — J4: `real-hosts` gates CI and releases (89.1)
 
 - **Changed:** `real-hosts` is now a need of `ci-gate` and of the release job (`.github/workflows/ci.yml`). It passed on GitHub for commit 736b635 (pull request run 48883599892), including the root-executor e2e. A skipped run (docs-only, release commit) still passes the gate.

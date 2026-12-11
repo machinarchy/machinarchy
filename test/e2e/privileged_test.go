@@ -118,6 +118,8 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	const image = "machinarchy-root-executor-test:local"
 	docker(t, "build", "-q", "-t", image, "-f", filepath.Join(root, "deployments", "testing", "root-executor.Dockerfile"), contextDir)
 	overSSH, overAgent := startRootExecutorHost(t, image), startRootExecutorHost(t, image)
+	// A second SSH host, so a rollout has a canary and a second batch.
+	overSSH2 := startRootExecutorHost(t, image)
 	// A third host is prepared by the server itself (ADR-075 §4.4).
 	prepared := startRootExecutorHost(t, image)
 	preparedAddr := strings.Split(docker(t, "port", prepared.id, "22/tcp"), "\n")[0]
@@ -131,8 +133,15 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ssh2Addr := strings.Split(docker(t, "port", overSSH2.id, "22/tcp"), "\n")[0]
+	_, ssh2Port, err := net.SplitHostPort(ssh2Addr)
+	if err != nil {
+		t.Fatal(err)
+	}
 	password := randomText(t, 16)
 	overSSH.sh(t, "useradd -m deploy && echo 'deploy:"+password+"' | chpasswd")
+	overSSH2.sh(t, "useradd -m deploy && echo 'deploy:"+password+"' | chpasswd")
+	fingerprints2 := strings.Fields(overSSH2.sh(t, "for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $key; done | cut -d' ' -f2"))
 	// The client may negotiate any of the host's key types.
 	fingerprints := strings.Fields(overSSH.sh(t, "for key in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -lf $key; done | cut -d' ' -f2"))
 
@@ -156,7 +165,9 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-admin-password",
 		"MACHINARCHY_EXECUTOR_DIR=" + executors,
 		"MACHINARCHY_SSH_ALLOW_LOOPBACK=true",
-		"MACHINARCHY_SSH_ALLOWED_PORTS=" + sshPort + "," + preparedPort,
+		"MACHINARCHY_SSH_ALLOWED_PORTS=" + sshPort + "," + preparedPort + "," + ssh2Port,
+		// The shortest interval, for the drift and enforce checks.
+		"MACHINARCHY_DRIFT_CHECK_INTERVAL=1m",
 	}, databaseEnv(t, work)...)
 	// The same checks through NATS (ADR-082).
 	if os.Getenv("MACHINARCHY_E2E_BROKER_ENGINE") == "nats" {
@@ -214,6 +225,11 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 		t.Fatalf("create SSH host: %d", status)
 	}
 	sshID := created.Metadata.ID
+	if status := client.do(t, http.MethodPost, "/api/v1/managed/hosts", map[string]any{"name": "over-ssh-2", "spec": map[string]any{
+		"accessProfileId": profile.ID, "accessTarget": map[string]any{"endpoint": ssh2Addr, "trust": fingerprints2}}}, &created); status != http.StatusCreated {
+		t.Fatalf("create second SSH host: %d", status)
+	}
+	ssh2ID := created.Metadata.ID
 	agentID := agentHost(t, client, agentProfile(t, client), "over-agent")
 
 	// expect runs a task on both hosts and requires the same outcome of each.
@@ -267,7 +283,10 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	}
 	expect("executor.probe", "Succeeded", "")
 	both := runCapability(t, client, "executor.probe", sshID, agentID)
+	overSSH2.install(t, ssh2ID, key.PublicKey)
+	overSSH2.sh(t, "usermod -aG machinarchy-exec deploy; echo executor.probe >>/etc/machinarchy/executor/allow")
 	testConfigTasks(t, client, env, both.ID, sshID, agentID, overSSH, overAgent)
+	testConfigurationPath(t, client, sshID, ssh2ID, overSSH, overSSH2)
 	for _, h := range []rootExecutorHost{overSSH, overAgent} {
 		if got := h.sh(t, "stat -c '%U %a' /var/lib/machinarchy-executor/probe"); !strings.HasPrefix(got, "root ") {
 			t.Fatalf("probe file: %s", got)
