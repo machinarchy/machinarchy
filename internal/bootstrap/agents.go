@@ -10,7 +10,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/agentgateway"
 	"github.com/machinarchy/machinarchy/internal/agentkeys"
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/transport/http/v1/agents"
 )

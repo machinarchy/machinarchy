@@ -13,7 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
-	"github.com/machinarchy/machinarchy/internal/store/management"
+	secretstore "github.com/machinarchy/machinarchy/internal/store/secrets"
 	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 	"github.com/machinarchy/machinarchy/pkg/crypto"
 )
@@ -31,7 +31,7 @@ var (
 	keyB   = bytes.Repeat([]byte{2}, 32)
 )
 
-func repository(t *testing.T) *management.Store {
+func repository(t *testing.T) *secretstore.Store {
 	t.Helper()
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0o700); err != nil {
@@ -44,7 +44,7 @@ func repository(t *testing.T) *management.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stores.Close() })
-	return stores.Management
+	return stores.Secrets
 }
 
 func service(t *testing.T, repo secrets.Repository, keys secrets.KeyProvider, authorizer secrets.ResolutionAuthorizer) *secrets.Service {

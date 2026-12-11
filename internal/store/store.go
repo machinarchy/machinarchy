@@ -1,6 +1,6 @@
 // Package store opens the configured database (SQLite or PostgreSQL), applies
 // the embedded schema, and assembles the dialect-neutral repositories:
-// accounts, managed resources and management (configuration, secrets).
+// accounts, managed resources, runtime configuration and secrets.
 package store
 
 import (
@@ -19,9 +19,10 @@ import (
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store/accounts"
 	"github.com/machinarchy/machinarchy/internal/store/agents"
-	"github.com/machinarchy/machinarchy/internal/store/management"
 	"github.com/machinarchy/machinarchy/internal/store/postgres"
 	"github.com/machinarchy/machinarchy/internal/store/resources"
+	"github.com/machinarchy/machinarchy/internal/store/runtimeconfig"
+	secretstore "github.com/machinarchy/machinarchy/internal/store/secrets"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 	"github.com/machinarchy/machinarchy/internal/store/sqlite"
 )
@@ -88,7 +89,8 @@ type Stores struct {
 	Operations       OperationBackend
 	Outbox           eventing.OutboxStore
 	ResourceLeases   resource.LeaseStore
-	Management       *management.Store
+	RuntimeConfig    *runtimeconfig.Store
+	Secrets          *secretstore.Store
 	Agents           *agents.Store
 }
 
@@ -210,11 +212,12 @@ func Open(parent context.Context, cfg Config) (*Stores, error) {
 	if stores.Agents, err = agents.New(db, dialect, accountStore.AppendAudit, cfg.logger("store-agents")); err != nil {
 		return fail(err)
 	}
-	managementStore, err := management.New(db, dialect, cfg.logger("store-management"), accountStore.AppendAudit)
-	if err != nil {
-		return fail(fmt.Errorf("initialize configuration and Secret Store repositories: %w", err))
+	if stores.RuntimeConfig, err = runtimeconfig.New(db, dialect, cfg.logger("store-runtimeconfig"), accountStore.AppendAudit); err != nil {
+		return fail(fmt.Errorf("initialize runtime configuration repository: %w", err))
 	}
-	stores.Management = managementStore
+	if stores.Secrets, err = secretstore.New(db, dialect, cfg.logger("store-secrets"), accountStore.AppendAudit); err != nil {
+		return fail(fmt.Errorf("initialize Secret Store repository: %w", err))
+	}
 
 	return stores, nil
 }

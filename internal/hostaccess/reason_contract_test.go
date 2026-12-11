@@ -31,7 +31,7 @@ var publishedReasons = []string{
 // the reconciler (a rename), when the reconciler emits a reason that is not
 // pinned yet, or when the runbook stops documenting one.
 func TestHostReasonNamesAreStable(t *testing.T) {
-	source, err := os.ReadFile("reconciler.go")
+	source, err := os.ReadFile("access_checker.go")
 	if err != nil {
 		t.Fatal(err)
 	}

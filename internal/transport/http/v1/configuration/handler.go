@@ -13,7 +13,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 )
 

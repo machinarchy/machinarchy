@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/broker"
 	natsbroker "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 func TestNewBrokerSelectsTheEngine(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/telemetry"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 	"github.com/prometheus/client_golang/prometheus"
 )
 

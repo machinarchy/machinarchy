@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/testutil/sqlitetest"
 )
 

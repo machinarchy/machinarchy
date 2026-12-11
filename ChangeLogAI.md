@@ -19,6 +19,34 @@
 - **Why:** stages A–H are released, so the roadmap had no phases left. Many phase exits record HA, root-executor or real-Host checks as not run; the CI evidence for each starting point is in `.github/workflows/ci.yml`, `test/systemd`, `test/e2e/privileged_test.go` and `test/bench`.
 - **Changed:** decision D6 is shown as decided (2026-12-09, about 500 hosts, 15-minute drift checks) in the vision and in `docs/operator/maintenance.md`, matching the drift-check entry below. It has not yet been measured at that size.
 - **Checks:** `GOWORK=off go test ./docs/...` passes (links). Docs only; no code tests run.
+## 2026-12-11 — Fix flaky tampered-session denial test
+
+- **Fixed:** `TestCredentialDenialPaths` replaced the last two characters of the session JWT with `xx`. The final base64url character carries unused padding bits, so about 1 in 1000 sessions decoded to the same signature and stayed valid (seen once in CI on postgres, PR 157). The test now changes a character inside the signature (`tamperToken`), which always alters the decoded bytes. Test-only; no production change.
+- **Checks:** `go test -count=3 -run TestCredentialDenialPaths ./internal/bootstrap` passes (sqlite engine locally; postgres leg not run).
+
+## 2026-12-11 — Split `cli/commands` into one package per command group (Phase 65.4)
+
+- **Changed:** `internal/cli/commands` (one package of 81 files) is now 20 command-group packages (`access`, `account`, `assignments`, `audit`, `compliance`, `configs`, `envs`, `explain`, `home`, `hosts`, `management`, `members`, `policies`, `runs`, `schedules`, `settings`, `tokens`, `trace`, `version`, `workflows`) plus `commands/shared` for the helpers more than one group uses (listing and pagination, run execution and watching, configuration/policy clients, output helpers). The split was generated from a type-checked dependency graph, so shared declarations were exported mechanically (e.g. `printMessage` is `shared.PrintMessage`). `commands` keeps `registry.go` (`DefaultGroups`, `Home`). No behaviour or output change; the CLI goldens, schema and vocabulary tests are unchanged and still run from `commands` as black-box tests of the whole tree.
+- **Added:** `TestCommandPackagesDoNotImportEachOther` (`internal/architecture_test.go`): groups may import only `shared`. The `oversizedFiles` allow list follows the moved files (`accessentries.go` dropped under the limit and left the list). Test hooks `hosts.SetAddPoll` and `home.SetBudget`; `shared.PollInterval` is exported for the run-poll hook. `hostsimport_parse_test.go` and `sendnote_test.go` moved to `commands/hosts`. Doc links in `docs/developer/flows` updated.
+- **Limitations:** `shared` is large (about 2.4k lines) because the run helpers, `get`, `configs` client and schedule helpers are used by many groups; shrinking it (e.g. moving run helpers into a `runs` API) is not done. Tests still live in `commands` rather than beside each group, except the two moved. Archived spec notes (`docs/reference/cli-spec/M*-notes.md`) still name the old file paths.
+- **Checks:** `make build`, `make lint`, `make smoke`, `go test ./internal/... ./docs` and `make test` pass (`make test-postgres` and HA not run).
+
+## 2026-12-11 — Size guard for Go files (Phase 65.3)
+
+- **Added:** `TestNoFileExceedsSizeLimit` (`internal/architecture_test.go`) fails on a non-test Go file over 600 lines. The 14 current offenders sit on an `oversizedFiles` allow list capped at their current length; the test also fails when a listed file grows, drops under the limit (remove the entry) or no longer exists. No production code changed.
+- **Checks:** (`GOWORK=off`) `go test -count=1 ./internal/`, `make fmt` and `make lint` pass.
+
+## 2026-12-11 — Group top-level folders into `jobs/` and `platform/` (Phase 65.2)
+
+- **Changed:** moved `factshistory`, `outputretention` and `auditanchor/job` under `internal/jobs/` (`jobs/auditanchor` keeps package name `job`, imported with an alias), and `telemetry`, `buildinfo`, `sessionkey`, `healthcheck`, `runtimeconfig`, `bootconfig` under `internal/platform/`. Imports, ldflags (`mk/config.mk` via `BUILDINFO_PKG`, `Dockerfile`, `release.yml`), CLI import guard, `internal/README.md` code map and docs paths follow. No behaviour change. Archived `docs/history` paths are left as written.
+- **Renamed:** `hostaccess.HostReconciler` is a read-only access probe (resolves the profile revision, checks authentication, no remote mutation), not a controller, so it is now `AccessChecker` (`NewAccessChecker`, file `access_checker.go`) and stays in `hostaccess`; avoids confusion with `controlmanager`. Swagger text for `see AccessChecker` updated by hand.
+- **Checks:** `make build`, `make fmt`, `make smoke`, `machinarchy version` (ldflags injection), `make lint` and `go test -count=1 ./...` pass (`make test-postgres`, HA and `make vuln` not run). Also lowercased one error string in `store/secrets` that lint flagged.
+
+## 2026-12-11 — Split `store/management` into `store/runtimeconfig` and `store/secrets` (Phase 65.1)
+
+- **Changed:** the combined `internal/store/management` package is now `internal/store/runtimeconfig` (revisions, process status) and `internal/store/secrets` (Secret Store). `store.Stores.Management` is replaced by `Stores.RuntimeConfig` and `Stores.Secrets`; each has its own `New` and audit appender. No behaviour, schema or API change. Contract test `management_audit_contract_test.go` is renamed `config_secret_audit_contract_test.go` and covers both stores. Docs: `docs/developer/architecture.md`. `.gitignore` gains `!internal/store/secrets/`, because the existing `secrets/` rule would otherwise leave the new package untracked.
+- **Limitations:** logger names are now `store-runtimeconfig` and `store-secrets` (was `store-management`). Each package carries its own small copies of the `New`, `bind`, `ts` and `audit` helpers.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go vet ./...`, `make fmt`, `go test` on all packages except `test/e2e`, and `scripts/db/test-postgres.sh` (`postgres:15-alpine`) pass. `test/e2e` fails to build the sibling `machinarchy-agent` (missing `go.sum` entry for `golang.org/x/net`), unrelated to this change. HA, lint and gosec not run.
 
 ## 2026-12-11 — Soak profile on the HA harness (Phase 67.7)
 

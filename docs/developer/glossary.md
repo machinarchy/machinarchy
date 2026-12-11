@@ -93,7 +93,7 @@ An expression over Host fields and labels, such as `environment=production,role 
 ### Configuration
 A named list of numbered revisions, never edited once written, that describe the wanted state of items on a Host ([code](../../internal/domain/resource/configuration.go)).
 
-**Not to be confused with:** the server's [startup settings](../../internal/bootconfig/) or its [runtime configuration](../../internal/runtimeconfig/).
+**Not to be confused with:** the server's [startup settings](../../internal/platform/bootconfig/) or its [runtime configuration](../../internal/platform/runtimeconfig/).
 
 ### Assignment
 A stored link between one Configuration revision and the rule that picks its target Hosts ([code](../../internal/domain/resource/configuration.go)).

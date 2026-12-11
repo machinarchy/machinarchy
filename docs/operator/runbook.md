@@ -172,7 +172,7 @@ Both steps are owner-only and audited (`access.credential_rotated`, and `secret.
 ### Host condition reasons
 
 The `Ready` reason on a Host (`status.conditions`) comes from a fixed set in
-`internal/hostaccess/reconciler.go`. Reasons never carry credentials or
+`internal/hostaccess/access_checker.go`. Reasons never carry credentials or
 fingerprints in the message.
 
 | Reason | Meaning | Operator action |

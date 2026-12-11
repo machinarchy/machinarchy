@@ -24,7 +24,7 @@ func testSecretStoreKeyProviders(t *testing.T, f *fixture) {
 	owner := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
 	longest := strings.Repeat("k", 128-len(secrets.LocalKeyIDPrefix))
 	keyA, keyB := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
-	before, err := secrets.New(f.stores.Management, &secrets.LocalProvider{KeyID: longest, Key: keyA}, allowResolution{})
+	before, err := secrets.New(f.stores.Secrets, &secrets.LocalProvider{KeyID: longest, Key: keyA}, allowResolution{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func testSecretStoreKeyProviders(t *testing.T, f *fixture) {
 	if value, err := resolve(before); err != nil || value != "pw-1" {
 		t.Fatalf("resolve = %q, %v", value, err)
 	}
-	after, err := secrets.New(f.stores.Management, &secrets.LocalProvider{KeyID: "next", Key: keyB, Previous: map[string][]byte{longest: keyA}}, allowResolution{})
+	after, err := secrets.New(f.stores.Secrets, &secrets.LocalProvider{KeyID: "next", Key: keyB, Previous: map[string][]byte{longest: keyA}}, allowResolution{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func testSecretStoreKeyProviders(t *testing.T, f *fixture) {
 	if err != nil || result.Rewrapped != 1 || result.Remaining != 0 || result.KeyID != "local:next" {
 		t.Fatalf("rewrap = %+v, %v", result, err)
 	}
-	onlyNext, err := secrets.New(f.stores.Management, &secrets.LocalProvider{KeyID: "next", Key: keyB}, allowResolution{})
+	onlyNext, err := secrets.New(f.stores.Secrets, &secrets.LocalProvider{KeyID: "next", Key: keyB}, allowResolution{})
 	if err != nil {
 		t.Fatal(err)
 	}

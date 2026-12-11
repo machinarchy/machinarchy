@@ -6,9 +6,9 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/machinarchy/machinarchy/internal/auditanchor"
-	"github.com/machinarchy/machinarchy/internal/auditanchor/job"
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	job "github.com/machinarchy/machinarchy/internal/jobs/auditanchor"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // newAuditAnchor builds the anchor job and, when anchoring is required, the

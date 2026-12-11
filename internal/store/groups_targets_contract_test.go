@@ -18,7 +18,7 @@ import (
 // engine (ADR-071 §2, §3, §7).
 func testHostGroupTargets(t *testing.T, f *fixture) {
 	ctx := context.Background()
-	secretService, err := secrets.New(f.stores.Management, &secrets.LocalProvider{KeyID: "k", Key: []byte("0123456789abcdef0123456789abcdef")},
+	secretService, err := secrets.New(f.stores.Secrets, &secrets.LocalProvider{KeyID: "k", Key: []byte("0123456789abcdef0123456789abcdef")},
 		secrets.DenyAllResolutionAuthorizer{})
 	if err != nil {
 		t.Fatal(err)

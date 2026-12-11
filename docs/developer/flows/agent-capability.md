@@ -12,7 +12,7 @@ controller ─▶ dispatcher ─▶ command row ─▶ delivery engine ─▶ ga
 ## Enrolment
 
 ### 1. Ask for a token
-`issueAgentEnrolment` in [`cli/commands/hostsagent.go`](../../../internal/cli/commands/hostsagent.go)
+`issueAgentEnrolment` in [`cli/commands/hosts/hostsagent.go`](../../../internal/cli/commands/hosts/hostsagent.go)
 
 `machinarchy hosts enroll` asks for a short-lived token for one Host and builds the text to install on it.
 

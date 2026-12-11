@@ -15,7 +15,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/sessionkey"
+	"github.com/machinarchy/machinarchy/internal/platform/sessionkey"
 )
 
 var _ domain.AuthService = (*authService)(nil)

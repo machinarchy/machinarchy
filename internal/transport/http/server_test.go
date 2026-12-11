@@ -15,8 +15,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
-	"github.com/machinarchy/machinarchy/internal/buildinfo"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/buildinfo"
 )
 
 func TestRequestDeadlineBoundsHandlers(t *testing.T) {

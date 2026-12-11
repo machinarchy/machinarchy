@@ -61,7 +61,7 @@ func newTrustEnv(t *testing.T, deploymentDefault resource.HostKeyPolicy, servers
 	if err != nil {
 		t.Fatal(err)
 	}
-	secretService, err := secrets.New(stores.Management, &secrets.LocalProvider{KeyID: "k", Key: []byte("0123456789abcdef0123456789abcdef")}, authorizer)
+	secretService, err := secrets.New(stores.Secrets, &secrets.LocalProvider{KeyID: "k", Key: []byte("0123456789abcdef0123456789abcdef")}, authorizer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func newTrustEnv(t *testing.T, deploymentDefault resource.HostKeyPolicy, servers
 	if err != nil {
 		t.Fatal(err)
 	}
-	reconciler, err := hostaccess.NewHostReconciler(stores.ResourceProfiles, connector, hostaccess.WithDefaultHostKeyPolicy(deploymentDefault))
+	reconciler, err := hostaccess.NewAccessChecker(stores.ResourceProfiles, connector, hostaccess.WithDefaultHostKeyPolicy(deploymentDefault))
 	if err != nil {
 		t.Fatal(err)
 	}

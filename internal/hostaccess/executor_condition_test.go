@@ -34,7 +34,7 @@ func TestExecutorCondition(t *testing.T) {
 		"noexec":         {record(resource.ExecutorNoExec, 1), resource.ConditionFalse, "ExecutorStateDirectoryNoExec"},
 		"platform":       {record(resource.ExecutorPlatformUnsupported, 1), resource.ConditionFalse, "ExecutorPlatformUnsupported"},
 	} {
-		reconciler := &HostReconciler{executors: executorRecords{tc.record}}
+		reconciler := &AccessChecker{executors: executorRecords{tc.record}}
 		condition, ok := reconciler.executorCondition(context.Background(), host)
 		if ok != (tc.reason != "") || (ok && (condition.Status != tc.status || condition.Reason != tc.reason || condition.Message == "")) {
 			t.Errorf("%s: %+v %v", name, condition, ok)
@@ -67,7 +67,7 @@ func TestRootExecutorCondition(t *testing.T) {
 		"missing":        {record(resource.RootExecutorMissing, 1), resource.ConditionFalse, "RootExecutorMissing"},
 		"denied":         {record(resource.RootExecutorDenied, 1), resource.ConditionFalse, "RootExecutorDenied"},
 	} {
-		reconciler := &HostReconciler{rootExecutors: rootExecutorRecords{tc.record}}
+		reconciler := &AccessChecker{rootExecutors: rootExecutorRecords{tc.record}}
 		condition, ok := reconciler.rootExecutorCondition(context.Background(), host)
 		if ok != (tc.reason != "") || (ok && (condition.Status != tc.status || condition.Reason != tc.reason || condition.Message == "")) {
 			t.Errorf("%s: %+v %v", name, condition, ok)

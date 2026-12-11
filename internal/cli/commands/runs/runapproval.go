@@ -1,0 +1,101 @@
+package runs
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/machinarchy/machinarchy/internal/cli"
+	"github.com/machinarchy/machinarchy/internal/cli/api"
+	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/output"
+	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
+)
+
+// decideRun is `run ID --approve|--reject` (owner). It shows what would run
+// and where, and asks for confirmation as `run` does; the server refuses the
+// person who started the run.
+func decideRun(command *cobra.Command, f *cli.Factory, client api.Client, id string, o shared.RunOptions) error {
+	ctx := command.Context()
+	op, err := client.GetOperation(ctx, id)
+	if err != nil {
+		return fmt.Errorf("get run: %w", err)
+	}
+	if err := shared.CheckOperation(op, "GET /api/v1/managed/operations/"+id); err != nil {
+		return err
+	}
+	short := shared.ShortRunID(op.ID)
+	if op.Status.State != "PendingApproval" {
+		return clierr.Newf(clierr.ExitConflict, "machinarchy run "+short, "run %s is not waiting for approval (it is %s)", short, strings.ToLower(sanitize.Line(op.Status.State)))
+	}
+	verb, prompt := "Approved", "Approve it? The run starts as shown."
+	if o.Reject {
+		verb, prompt = "Rejected", "Reject it? Nothing runs."
+	}
+	if !f.Config().Quiet() {
+		showPending(f, op)
+	}
+	if f.DryRun() {
+		return nil
+	}
+	if err := f.RequireConfirmation(prompt); err != nil {
+		return err
+	}
+
+	var decided *api.Operation
+	if o.Reject {
+		decided, err = client.RejectOperation(ctx, id)
+	} else {
+		decided, err = client.ApproveOperation(ctx, id)
+	}
+	if err != nil {
+		return fmt.Errorf("%s run %s: %w", strings.ToLower(strings.TrimSuffix(verb, "ed")), short, err)
+	}
+	if f.Config().Quiet() {
+		shared.WriteLine(command.OutOrStdout(), decided.ID)
+
+		return nil
+	}
+	if printer, perr := f.Printer(command.OutOrStdout(), output.FormatTable); perr == nil && printer.Format() != output.FormatTable {
+		return printer.Document(decided)
+	}
+	next := ""
+	if !o.Reject {
+		next = "  Watch it:  machinarchy run " + short + " --follow"
+	}
+	shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("%s run %s.%s", verb, short, next))
+
+	return nil
+}
+
+// showPending prints the command and hosts of a run waiting for a decision.
+func showPending(f *cli.Factory, op *api.Operation) {
+	out := f.Streams.ErrOut
+	short := shared.ShortRunID(op.ID)
+	run, capability := op.Spec.Program(), op.Spec.Capability()
+	switch {
+	case run != nil && len(run.Argv) > 0:
+		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: %s", short, sanitize.Line(strings.Join(run.Argv, " "))))
+	case capability != nil:
+		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval: capability %s", short, sanitize.Line(capability.Name)))
+		// The input says what the capability does (which service, which action).
+		if input := string(capability.Input); input != "" && input != "{}" {
+			shared.WriteLine(out, "Input: "+sanitize.Line(input))
+		}
+	default:
+		shared.WriteLine(out, fmt.Sprintf("Run %s waits for approval.", short))
+	}
+	if op.Spec.Retry != nil {
+		shared.WriteLine(out, fmt.Sprintf("Retry: a failed host is tried up to %d times in all.", op.Spec.Retry.MaxAttempts))
+	}
+	names := make([]string, len(op.Status.Targets))
+	for i, target := range op.Status.Targets {
+		names[i] = target.Spec.DisplayName
+	}
+	shared.WriteLine(out, fmt.Sprintf("Hosts (%d): %s", len(names), compressNames(names)))
+	if op.Status.Approval != nil {
+		shared.WriteLine(out, "Cancelled automatically at "+op.Status.Approval.ExpiresAt.UTC().Format("2006-01-02 15:04 UTC")+" if nobody decides.")
+	}
+}

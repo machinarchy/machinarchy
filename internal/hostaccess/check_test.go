@@ -22,7 +22,7 @@ func (e *trustEnv) useChecker() {
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	reconciler, err := hostaccess.NewHostReconciler(e.stores.ResourceProfiles, connector, hostaccess.WithDefaultHostKeyPolicy(resource.HostKeyPolicyApprove))
+	reconciler, err := hostaccess.NewAccessChecker(e.stores.ResourceProfiles, connector, hostaccess.WithDefaultHostKeyPolicy(resource.HostKeyPolicyApprove))
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestCheckHostHonoursTheAddressPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	reconciler, err := hostaccess.NewHostReconciler(e.stores.ResourceProfiles, connector)
+	reconciler, err := hostaccess.NewAccessChecker(e.stores.ResourceProfiles, connector)
 	if err != nil {
 		t.Fatal(err)
 	}

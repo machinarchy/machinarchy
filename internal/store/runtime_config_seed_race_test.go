@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/testutil/pgtest"
 )
@@ -44,7 +44,7 @@ func TestConcurrentRuntimeConfigSeed(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				revision, err := stores.Management.Seed(ctx, runtimeconfig.Defaults())
+				revision, err := stores.RuntimeConfig.Seed(ctx, runtimeconfig.Defaults())
 				if err != nil || revision.Revision != 1 || revision.Checksum == "" {
 					t.Errorf("round %d: seed = %d, %v", round, revision.Revision, err)
 				}

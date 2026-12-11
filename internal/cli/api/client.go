@@ -19,9 +19,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/machinarchy/machinarchy/internal/buildinfo"
 	"github.com/machinarchy/machinarchy/internal/cli/clierr"
 	"github.com/machinarchy/machinarchy/internal/cli/profile"
+	"github.com/machinarchy/machinarchy/internal/platform/buildinfo"
 )
 
 const (

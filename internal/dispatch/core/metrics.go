@@ -5,7 +5,7 @@ package core
 import (
 	"github.com/prometheus/client_golang/prometheus"
 
-	"github.com/machinarchy/machinarchy/internal/telemetry"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 // Metrics are the execution metrics. Their names predate the dispatchers and

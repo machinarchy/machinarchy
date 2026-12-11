@@ -14,7 +14,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
-	"github.com/machinarchy/machinarchy/internal/sessionkey"
+	"github.com/machinarchy/machinarchy/internal/platform/sessionkey"
 )
 
 // memUsers implements the parts of domain.UserStore the auth service uses;

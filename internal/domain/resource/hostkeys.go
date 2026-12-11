@@ -85,7 +85,7 @@ type ObservedHostKey struct {
 	Fingerprint string    `json:"fingerprint"`
 	FirstSeenAt time.Time `json:"firstSeenAt"`
 	// LastSeenAt is when a scan last saw the key. The reconciler reuses a
-	// recent scan instead of connecting again (see HostReconciler).
+	// recent scan instead of connecting again (see AccessChecker).
 	LastSeenAt time.Time `json:"lastSeenAt,omitempty"`
 }
 

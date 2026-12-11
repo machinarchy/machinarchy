@@ -31,7 +31,7 @@ ARG VERSION=dev
 ARG COMMIT=unknown
 ARG BUILD_TIME=unknown
 ENV CGO_ENABLED=0 GOFLAGS="-trimpath -buildvcs=false"
-ENV BUILDINFO=github.com/machinarchy/machinarchy/internal/buildinfo
+ENV BUILDINFO=github.com/machinarchy/machinarchy/internal/platform/buildinfo
 
 # The pinned executor builds uploaded to SSH hosts (ADR-075 §2): exactly the
 # files of the agent release named in checksums.txt, refused on any mismatch.

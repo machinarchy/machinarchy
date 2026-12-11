@@ -166,7 +166,7 @@ jobs:
           # Binaries go to the workspace root, where the later steps expect them.
           mkdir -p ../dist-binaries
           BUILD_TIME="$(git show -s --format=%cI "$RELEASE_SHA")"
-          BUILDINFO=github.com/machinarchy/machinarchy/internal/buildinfo
+          BUILDINFO=github.com/machinarchy/machinarchy/internal/platform/buildinfo
           LDFLAGS="-s -w -X ${BUILDINFO}.Version=${RELEASE_TAG} -X ${BUILDINFO}.Commit=${RELEASE_SHA} -X ${BUILDINFO}.BuildTime=${BUILD_TIME}"
 
           build_binary() {

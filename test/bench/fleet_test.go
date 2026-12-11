@@ -127,7 +127,7 @@ func newFleet(b testing.TB) *fleet {
 		b.Fatal(err)
 	}
 	owner := domain.Principal{UserID: user.ID, WorkspaceID: user.WorkspaceID, Role: domain.RoleOwner}
-	secretService, err := secrets.New(stores.Management, &secrets.LocalProvider{KeyID: "k1", Key: bytes.Repeat([]byte{3}, 32)}, allowResolution{})
+	secretService, err := secrets.New(stores.Secrets, &secrets.LocalProvider{KeyID: "k1", Key: bytes.Repeat([]byte{3}, 32)}, allowResolution{})
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -177,7 +177,7 @@ should be reviewed against the actual workflow run before enforcement.
   the first release PR; nothing needs to exist beforehand.
 - Release builds are pure Go (`CGO_ENABLED=0`; the SQLite driver is
   `modernc.org/sqlite`) and set the version through
-  `internal/buildinfo` (`Version`, `Commit`, `BuildTime`).
+  `internal/platform/buildinfo` (`Version`, `Commit`, `BuildTime`).
 - Every action is pinned by commit SHA (the tag is in a comment); Dependabot
   (`github-actions`) proposes bumps.
 
