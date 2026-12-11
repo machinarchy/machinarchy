@@ -64,6 +64,7 @@ type Gateway struct {
 	metrics *gatewayMetrics
 
 	replica string
+	now     func() time.Time // issues agent leases and decides their expiry
 
 	results atomic.Pointer[ResultHandler]
 }
@@ -134,7 +135,7 @@ func New(store resource.AgentStore, cfg Config) (*Gateway, error) {
 	if err != nil {
 		return nil, err
 	}
-	g := &Gateway{cfg: cfg, store: store, replica: replica, logger: cfg.Logger.With("component", "agent-gateway"),
+	g := &Gateway{cfg: cfg, store: store, replica: replica, now: time.Now, logger: cfg.Logger.With("component", "agent-gateway"),
 		metrics: newMetrics(cfg.Registerer, cfg.Delivery.Name())}
 	return g, nil
 }
@@ -214,7 +215,7 @@ func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCe
 	if g.cfg.EnrollmentToken != "" && subtle.ConstantTimeCompare([]byte(request.EnrollmentToken), []byte(g.cfg.EnrollmentToken)) == 1 {
 		enrollment = resource.Enrollment{Shared: true, Hostname: request.Hostname}
 	}
-	now := time.Now().UTC()
+	now := g.now().UTC()
 	lease, err := g.newLease(now)
 	if err == nil {
 		var id string
@@ -315,7 +316,7 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert)
 		return nil, err
 	}
 	response := &agentv1.RenewResponse{ProtocolVersion: agentv1.ProtocolVersion, RequestID: request.RequestID, AgentID: request.AgentID}
-	now := time.Now().UTC()
+	now := g.now().UTC()
 	lease, err := g.newLease(now)
 	if err == nil {
 		storeCtx, cancel := context.WithTimeout(ctx, g.cfg.ConnectTimeout)

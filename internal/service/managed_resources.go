@@ -422,7 +422,7 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 		}
 	}
 	operation, err := resource.NewOperation(principal.WorkspaceID, resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID},
-		resource.OperationSpec{Targets: targets, Task: task, Concurrency: request.Concurrency, Retry: request.Retry}, time.Now().UTC())
+		resource.OperationSpec{Targets: targets, Task: task, Concurrency: request.Concurrency, Retry: request.Retry}, s.rules.now())
 	if err != nil {
 		return nil, err
 	}
@@ -431,7 +431,7 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 		if ttl <= 0 {
 			ttl = time.Hour
 		}
-		if err = operation.RequireApproval(time.Now().UTC().Add(ttl)); err != nil {
+		if err = operation.RequireApproval(s.rules.now().Add(ttl)); err != nil {
 			return nil, err
 		}
 	}
@@ -734,7 +734,7 @@ func (s *OperationService) CancelOperation(ctx context.Context, principal domain
 			return withoutPlanKey(op), nil
 		}
 		expected := op.Revision
-		if err = op.RequestCancel(time.Now().UTC()); err != nil {
+		if err = op.RequestCancel(s.builder.rules.now()); err != nil {
 			return nil, err
 		}
 		if err = s.operations.UpdateOperation(ctx, op, expected); err == nil {
@@ -782,7 +782,7 @@ func (s *OperationService) decideApproval(ctx context.Context, principal domain.
 	if op.CreatedBy.UserID == principal.UserID {
 		return nil, resource.ErrSelfApproval
 	}
-	now := time.Now().UTC()
+	now := s.builder.rules.now()
 	expected := op.Revision
 	if now.After(op.Status.Approval.ExpiresAt) {
 		// The window is closed: cancel instead of approving, so a late approval never starts a run.

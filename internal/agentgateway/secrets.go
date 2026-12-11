@@ -104,7 +104,7 @@ func (g *Gateway) heldCommand(ctx context.Context, agentID, commandID string) (*
 		return nil, "", ErrSecretsUnavailable
 	}
 	live := row.State == resource.AgentCommandPending || row.State == resource.AgentCommandPublished || row.State == resource.AgentCommandDelivered
-	if row.AgentID != agentID || row.Type != resource.AgentCommandRequest || !live || !time.Now().Before(row.ExpiresAt) {
+	if row.AgentID != agentID || row.Type != resource.AgentCommandRequest || !live || !g.now().Before(row.ExpiresAt) {
 		return nil, "", ErrNotAuthorized
 	}
 	current, err := g.cfg.Commands.BindingCurrent(ctx, row)

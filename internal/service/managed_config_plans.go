@@ -299,7 +299,7 @@ func (s *ConfigPlanService) newConfigPlan(actor resource.ActorRef, assignment *r
 	if _, err := rand.Read(key); err != nil {
 		return nil, nil, fmt.Errorf("make the plan's fingerprint key: %w", err)
 	}
-	now := time.Now().UTC()
+	now := s.rules.now()
 	plan := &resource.ConfigPlan{ID: id, WorkspaceID: assignment.WorkspaceID, AssignmentID: assignment.ID, AssignmentVersion: assignment.ResourceVersion,
 		ConfigurationID: assignment.ConfigurationID, Revision: assignment.Revision, DocumentSHA256: parsed.SHA256, CreatedAt: now, CreatedBy: actor}
 	for _, item := range parsed.Document.Items {

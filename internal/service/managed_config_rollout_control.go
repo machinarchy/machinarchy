@@ -98,7 +98,7 @@ func (s *ConfigRolloutService) StartConfigRollout(ctx context.Context, principal
 			changes[id] = append(changes[id], resource.ConfigRolloutItem{ID: change.itemID, Fingerprint: change.fingerprint})
 		}
 	}
-	now := time.Now().UTC()
+	now := s.rules.now()
 	actor := resource.ActorRef{UserID: principal.UserID, APITokenID: principal.APITokenID}
 	rollout, err := resource.NewConfigRollout(reviewed.assignment, reviewed.plan, changes, settings, actor, domain.ConfirmedEnvironments(ctx), now)
 	if err != nil {
@@ -311,7 +311,7 @@ func (s *ConfigRolloutService) changeRollout(ctx context.Context, principal doma
 		if rollout, err = s.rollouts.GetConfigRollout(ctx, principal.WorkspaceID, id); err != nil {
 			return nil, err
 		}
-		now := time.Now().UTC()
+		now := s.rules.now()
 		if err = change(rollout, now); err != nil {
 			return nil, err
 		}

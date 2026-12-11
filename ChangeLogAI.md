@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — Injected clocks for expiry and schedule decisions (Phase 62.3)
+
+- **Changed:** these now read an injectable clock instead of `time.Now` directly, so tests can set the time: approval expiry (runs, config plans and applies, rollouts, workflow runs) and schedule times in `internal/service`; lease and outbox times in the Control Manager engine; the Host leases of the prober and detached poller; agent lease and command expiry in the agent gateway. No intended behaviour change.
+- **Not changed:** the resource store's lease fence check, target lease renewal (driven by its ticker) and other timestamps still use the wall clock.
+- **Tests:** approval expiry and the next schedule firing (`internal/service/managed_clock_test.go`) and agent lease expiry (`internal/agentgateway/clock_test.go`) at set times. The engine, prober and poller clocks have no new test.
+- **Checks:** (`GOWORK=off`) `make fmt`, `make lint`, `go test` on `service`, `controlmanager`, `agentgateway`, `dispatch/...` and `bootstrap`, and the new tests with `-race` (`service`, `agentgateway`) pass. The full suite, PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Deadlines for background contexts (Phase 62.2)
 
 - **Changed:** loading the task signing key during startup now times out after 30 seconds instead of waiting without limit on the database or key provider (`internal/bootstrap/runtime.go`).
