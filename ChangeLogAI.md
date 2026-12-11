@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J1: status.md lists shipped capabilities per stage (86.2)
+
+- **Changed:** `docs/product/status.md` gains "Shipped capabilities by stage" (stages A–H and the extra phases, each with releases, capabilities and known limits, from `CHANGELOG.md` and the plan). The workflow bullet no longer says "not yet released" (v0.29.0), and Phase 7 status points to the table.
+- **Not done:** the rest of the document (older phase text) is not rewritten; the ADR index, `Amended by` links and upgrade notes are 86.3–86.7. Stage A–C rows summarise the vision's phases, not each pull request.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (links). Docs only; no code tests run.
+
 ## 2026-12-11 — ADR template and leftover ADR wording
 
 - **Added:** `docs/adr/TEMPLATE.md` (status line records acceptance only, `Amends`/`Amended by`, references to pull requests and releases instead of plan steps), linked from `docs/adr/README.md` with the rule that an amending ADR adds `Amended by` to the one it amends.
