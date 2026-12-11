@@ -108,7 +108,7 @@ Alert on backup age and on the age of the last restore exercise; the application
 
 `MACHINARCHY_RESTORE_HOSTS=500 go test -count=1 -timeout 90m -run TestRestoreExercise -v ./internal/store/` runs the restore exercise on a large dataset and logs the timings; set the PostgreSQL variables above for that half.
 
-The size is an assumption: 500 hosts is the proposed, unconfirmed scale profile (`docs/product/product-vision.md`, decision D6). The dataset is 7,300 Operations (20 a day for a year) of 50 targets with 4 KiB of random output each, 200,502 audit events and 375,000 package rows (750 per host). Not included: fact history, groups, schedules and approvals.
+The 500 hosts follow the scale profile decided on 2026-12-09 (`docs/product/product-vision.md`, decision D6); the history below is an assumption. The dataset is 7,300 Operations (20 a day for a year) of 50 targets with 4 KiB of random output each, 200,502 audit events and 375,000 package rows (750 per host). Not included: fact history, groups, schedules and approvals.
 
 Measured 2026-12-03, one run per engine, on an Intel i7-9750H laptop (12 threads, 16 GiB), macOS 26.7.3, Go 1.27.4. SQLite was on the local disk. PostgreSQL 16.16 ran in a Docker 29.9.3 container (3 CPUs, 6 GB, default settings), with `pg_dump` and `pg_restore` run inside it. All post-restore checks of the exercise passed.
 

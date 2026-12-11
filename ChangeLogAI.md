@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — Draft stage J (production readiness) in the product vision
+
+- **Added (proposed, not accepted):** stage J in `docs/product/product-vision.md` §5. It runs before the stage I backlog and has four phases: J1 makes the docs match what shipped (`status.md`, ADR index statuses and a docs test for them, a phase → pull request → release table, upgrade notes still owed); J2 makes checks hold releases (shellcheck in CI, gosec, the flaky detached-poll test, HA before release, an upgrade test from the previous release); J3 runs the configuration path against real systemd Hosts in CI over SSH and the agent; J4 measures the D6 profile (about 500 Hosts, 15-minute drift checks, a recorded 2 h soak, §8 targets). Gated on the owner accepting the stage and the new decisions D11 (what holds a release), D12 (where real Hosts come from in CI) and D13 (what the exit means for versioning).
+- **Why:** stages A–H are released, so the roadmap had no phases left. Many phase exits record HA, root-executor or real-Host checks as not run; the CI evidence for each starting point is in `.github/workflows/ci.yml`, `test/systemd`, `test/e2e/privileged_test.go` and `test/bench`.
+- **Changed:** decision D6 is shown as decided (2026-12-09, about 500 hosts, 15-minute drift checks) in the vision and in `docs/operator/maintenance.md`, matching the drift-check entry below. It has not yet been measured at that size.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (links). Docs only; no code tests run.
+
 ## 2026-12-11 — Soak profile on the HA harness (Phase 67.7)
 
 - **Added:** `TestSoak` (`test/ha/soak_test.go`) and `make test-soak` (`SOAK` duration, default 2 h, at least 10 m): steady Operations (capability, attached, detached), an agent reconnect every 10 minutes, `go_goroutines` and `process_resident_memory_bytes` sampled every 30 s from both API replicas and both Control Managers; it reports start and end values and fails when the last quarter's average exceeds the first quarter's (after a 10% warm-up) by 25% plus 20 goroutines or 50% plus 32 MiB. Opt-in (`MACHINARCHY_HA=1`, `MACHINARCHY_HA_SOAK`), not in CI. `TestSoakJudgement` runs without Docker. Alert examples and the soak are documented in `docs/operator/observability.md`.
