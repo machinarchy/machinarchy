@@ -76,12 +76,17 @@ func newManagedFixtureOn(t *testing.T, engine string) *managedFixture {
 		t.Fatal(err)
 	}
 	f.execution.Store(&domain.ExecutionPolicy{})
-	if f.service, err = NewManagedResourceService(stores.ResourceHosts, stores.ResourceProfiles, stores.Operations,
-		func() domain.ExecutionPolicy { return *f.execution.Load() }, f.secrets); err != nil {
+	if f.service, err = NewManagedResourceService(ManagedResourceDeps{Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
+		Operations: stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return *f.execution.Load() },
+		Secrets: f.secrets, Environments: stores.Environments}); err != nil {
 		t.Fatal(err)
 	}
-	f.service.UseEnvironments(stores.Environments)
 	return f
+}
+
+// setRunApproval changes the fixture's policy as construction would set it.
+func setRunApproval(s *ManagedResourceService, policy domain.RunApprovalPolicy) {
+	s.approval = withApprovalTTL(policy)
 }
 
 func TestManagedResourceFlow(t *testing.T) {

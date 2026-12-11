@@ -538,7 +538,7 @@ func TestConfigPlanRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An approval list naming the task holds the observation too.
-	s.SetRunApprovalPolicy(domain.RunApprovalPolicy{Programs: []string{agentv1.TaskConfigObserve}})
+	setRunApproval(s, domain.RunApprovalPolicy{Programs: []string{agentv1.TaskConfigObserve}})
 	plan, err := s.PlanConfigAssignment(ctx, f.operator, "motd")
 	if err != nil {
 		t.Fatal(err)

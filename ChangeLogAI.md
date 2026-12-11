@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — Build ManagedResourceService from one factory (Phase 60.1)
+
+- **Changed:** `NewManagedResourceService` takes a `ManagedResourceDeps` struct and refuses a missing repository or execution policy; its eight setters are gone. The API and every controller build it through one bootstrap factory, so the scheduler now has the secret reader and agent bindings the others already had. No API, CLI or schema change.
+- **Checks:** (`GOWORK=off`) `go test ./...`, `make fmt-check tidy-check vet lint build smoke` pass; `go test -race` passes for `internal/service`, `internal/bootstrap`, `internal/hostaccess` and the managed resource handlers. PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Record who reviewed a configuration revision (Phase 84.3)
 
 - **Added:** `configs create` and `configs publish` take `--git --review-url URL --reviewed-by NAME…`; the API takes `review` (ADR-094 §1, §2). It is stored on the revision, kept after the configuration is deleted, added to the audit event, and shown by `configs show`, `configs revisions` and `trace`. With `ifChanged`, a review is recorded even if the document did not change, unless the latest revision already has one.

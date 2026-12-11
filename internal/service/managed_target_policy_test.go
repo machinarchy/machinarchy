@@ -14,7 +14,7 @@ func TestDeniedTargetRejected(t *testing.T) {
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service
-	s.UseTargetPolicy(func() netpolicy.Policy { return netpolicy.Policy{AllowedPorts: []uint16{22}} })
+	s.targetPolicy = func() netpolicy.Policy { return netpolicy.Policy{AllowedPorts: []uint16{22}} }
 
 	at := func(endpoint string) resource.HostSpec {
 		return resource.HostSpec{Presence: resource.PresenceManaged, AccessTarget: resource.HostAccessTarget{Endpoint: endpoint}}

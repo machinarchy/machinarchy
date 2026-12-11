@@ -38,6 +38,12 @@ type apiFixture struct {
 // the caller's role; without it the request is unauthenticated.
 func newAPI(t *testing.T) *apiFixture {
 	t.Helper()
+	return newAPIWithChecker(t, nil)
+}
+
+// newAPIWithChecker is newAPI on a server that can check Hosts.
+func newAPIWithChecker(t *testing.T, checker service.HostChecker) *apiFixture {
+	t.Helper()
 	ctx := context.Background()
 	dir := t.TempDir()
 	if err := os.Chmod(dir, 0o700); err != nil {
@@ -55,13 +61,12 @@ func newAPI(t *testing.T) *apiFixture {
 		t.Fatal(err)
 	}
 	policy := domain.ExecutionPolicy{Enabled: true, AllowAny: true}
-	application, err := service.NewManagedResourceService(stores.ResourceHosts, stores.ResourceProfiles, stores.Operations,
-		func() domain.ExecutionPolicy { return policy }, secretService)
+	application, err := service.NewManagedResourceService(service.ManagedResourceDeps{Hosts: stores.ResourceHosts,
+		Profiles: stores.ResourceProfiles, Operations: stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return policy },
+		Secrets: secretService, Environments: stores.Environments, Identities: stores.Access, HostChecker: checker})
 	if err != nil {
 		t.Fatal(err)
 	}
-	application.UseEnvironments(stores.Environments)
-	application.UseScheduleIdentities(stores.Access)
 
 	owner := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
 	secret, err := secretService.Create(ctx, owner, secrets.Input{Name: "ssh", Purpose: secrets.PurposeSSHCredential, Value: "top-secret-value"})

@@ -598,6 +598,33 @@ func (r *Runtime) dispatchSlots() *slots.Metrics {
 	return r.slotMetrics
 }
 
+// managedResourceDeps is what every role's ManagedResourceService shares, so
+// the API and the controllers apply the same policies.
+func (r *Runtime) managedResourceDeps() service.ManagedResourceDeps {
+	return service.ManagedResourceDeps{
+		Hosts: r.stores.ResourceHosts, Profiles: r.stores.ResourceProfiles, Operations: r.stores.Operations,
+		ExecutionPolicy: r.executionPolicyProvider(domain.ExecutionPolicy{}),
+		Secrets:         r.secrets,
+		Environments:    r.stores.Environments,
+		TargetPolicy:    r.targetPolicyProvider(netpolicy.Default()),
+		RunApproval:     r.runApproval,
+		// Schedules, rollouts, workflow runs and enforce applies act for an actor
+		// rebuilt from storage.
+		Identities:    r.stores.Access,
+		AgentBindings: r.stores.Agents,
+	}
+}
+
+// newManagedResourceService is the only place this package builds the service.
+// A role adds what only it has through role.
+func (r *Runtime) newManagedResourceService(role ...func(*service.ManagedResourceDeps)) (*service.ManagedResourceService, error) {
+	deps := r.managedResourceDeps()
+	for _, add := range role {
+		add(&deps)
+	}
+	return service.NewManagedResourceService(deps)
+}
+
 // newScheduler fires schedules through the same service, with the same
 // policies, as a submission to the API (ADR-073).
 func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
@@ -608,15 +635,10 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 	if !ok {
 		return nil, errors.New("operation store does not support schedules")
 	}
-	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}))
+	managed, err := r.newManagedResourceService()
 	if err != nil {
 		return nil, err
 	}
-	managed.UseEnvironments(r.stores.Environments)
-	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managed.SetRunApprovalPolicy(r.runApproval)
-	managed.UseScheduleIdentities(r.stores.Access)
 	slog.Info("scheduled runs use this approval policy", "min_targets", r.runApproval.MinTargets,
 		"programs", r.runApproval.Programs, "ttl", r.runApproval.TTL)
 	return controlmanager.NewScheduler(controlmanager.SchedulerDependencies{Schedules: schedules, Firer: managed,
@@ -626,17 +648,10 @@ func (r *Runtime) newScheduler() (*controlmanager.Scheduler, error) {
 // newRolloutController releases rollout batches through the same service, with
 // the same policies, as an apply requested through the API (ADR-085).
 func (r *Runtime) newRolloutController() (*controlmanager.RolloutController, error) {
-	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
+	managed, err := r.newManagedResourceService()
 	if err != nil {
 		return nil, err
 	}
-	managed.UseEnvironments(r.stores.Environments)
-	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managed.SetRunApprovalPolicy(r.runApproval)
-	managed.UseAgentBindings(r.stores.Agents)
-	// A batch runs as whoever started or last resumed the rollout, rebuilt from storage.
-	managed.UseScheduleIdentities(r.stores.Access)
 	rollouts, err := managed.RolloutSource()
 	if err != nil {
 		return nil, err
@@ -648,17 +663,10 @@ func (r *Runtime) newRolloutController() (*controlmanager.RolloutController, err
 // newWorkflowController starts workflow steps through the same service, with
 // the same policies, as a run submitted to the API (ADR-088).
 func (r *Runtime) newWorkflowController() (*controlmanager.WorkflowController, error) {
-	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
+	managed, err := r.newManagedResourceService()
 	if err != nil {
 		return nil, err
 	}
-	managed.UseEnvironments(r.stores.Environments)
-	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managed.SetRunApprovalPolicy(r.runApproval)
-	managed.UseAgentBindings(r.stores.Agents)
-	// A step runs as whoever created or last resumed the run, rebuilt from storage.
-	managed.UseScheduleIdentities(r.stores.Access)
 	runs, err := managed.WorkflowRunSource()
 	if err != nil {
 		return nil, err
@@ -670,17 +678,16 @@ func (r *Runtime) newWorkflowController() (*controlmanager.WorkflowController, e
 // newDriftChecker plans assignments through the same service, with the same
 // policies, as a plan requested through the API (vision F1).
 func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
-	managed, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
+	// Catalogs of agent-local convergence are signed with the controller's
+	// signing key, as agent commands are.
+	signer, err := r.taskSigner(context.Background())
+	if err != nil {
+		return nil, fmt.Errorf("catalog signing key: %w", err)
+	}
+	managed, err := r.newManagedResourceService(func(deps *service.ManagedResourceDeps) { deps.CatalogSigner = signer })
 	if err != nil {
 		return nil, err
 	}
-	managed.UseEnvironments(r.stores.Environments)
-	managed.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managed.SetRunApprovalPolicy(r.runApproval)
-	managed.UseAgentBindings(r.stores.Agents)
-	// An enforce apply runs as the assignment's last editor, rebuilt from storage.
-	managed.UseScheduleIdentities(r.stores.Access)
 	due, err := managed.DriftCheckSource()
 	if err != nil {
 		return nil, err
@@ -689,13 +696,6 @@ func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Catalogs of agent-local convergence are signed with the controller's
-	// signing key, as agent commands are.
-	signer, err := r.taskSigner(context.Background())
-	if err != nil {
-		return nil, fmt.Errorf("catalog signing key: %w", err)
-	}
-	managed.UseCatalogSigner(signer)
 	if _, err := managed.CatalogSource(); err != nil {
 		return nil, err
 	}
@@ -840,23 +840,16 @@ func (r *Runtime) NewAPIServer(
 		return nil, err
 	}
 
-	managedResources, err := service.NewManagedResourceService(r.stores.ResourceHosts, r.stores.ResourceProfiles, r.stores.Operations,
-		r.executionPolicyProvider(domain.ExecutionPolicy{}), r.secrets)
-	if err != nil {
-		return nil, fmt.Errorf("construct managed resource application service: %w", err)
-	}
-	managedResources.UseEnvironments(r.stores.Environments)
-	managedResources.UseTargetPolicy(r.targetPolicyProvider(netpolicy.Default()))
-	managedResources.SetRunApprovalPolicy(cfg.RunApproval)
 	hostChecker, err := r.newHostReconciler()
 	if err != nil {
 		return nil, err
 	}
-	managedResources.UseHostChecker(hostChecker)
-	// A workflow run acts for a stored actor, so the API accepts one only with these.
-	managedResources.UseScheduleIdentities(r.stores.Access)
-	managedResources.UseAgentBindings(r.stores.Agents)
-	managedResources.UseAuditTrail(r.stores.Audit)
+	managedResources, err := r.newManagedResourceService(func(deps *service.ManagedResourceDeps) {
+		deps.HostChecker, deps.AuditTrail = hostChecker, r.stores.Audit
+	})
+	if err != nil {
+		return nil, fmt.Errorf("construct managed resource application service: %w", err)
+	}
 	invitations, err := newInvitationService(r.stores, cfg)
 	if err != nil {
 		return nil, err

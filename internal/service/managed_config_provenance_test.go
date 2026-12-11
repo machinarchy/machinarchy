@@ -16,7 +16,7 @@ func TestConfigProvenance(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		s.UseAuditTrail(f.stores.Audit)
+		s.auditTrail = f.stores.Audit
 		approvalHosts(t, f, 1)
 		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
 		plan := observedPlan(t, f, "motd", func(resource.ID) []configv1.ItemResult { return []configv1.ItemResult{drifted("motd")} })
@@ -123,7 +123,7 @@ func TestConfigProvenanceSurvivesDeletion(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
-		s.UseAuditTrail(f.stores.Audit)
+		s.auditTrail = f.stores.Audit
 		approvalHosts(t, f, 1)
 		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
 		observe := func(resource.ID) []configv1.ItemResult { return []configv1.ItemResult{drifted("motd")} }

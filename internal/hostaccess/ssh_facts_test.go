@@ -88,7 +88,8 @@ func TestSSHSystemFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	disabled := func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} }
-	application, err := service.NewManagedResourceService(stores.ResourceHosts, stores.ResourceProfiles, stores.Operations, disabled, apiSecrets)
+	application, err := service.NewManagedResourceService(service.ManagedResourceDeps{Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
+		Operations: stores.Operations, ExecutionPolicy: disabled, Secrets: apiSecrets})
 	if err != nil {
 		t.Fatal(err)
 	}

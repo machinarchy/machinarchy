@@ -81,8 +81,8 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	policy := domain.ExecutionPolicy{Enabled: true, AllowAny: true}
-	application, err := service.NewManagedResourceService(stores.ResourceHosts, stores.ResourceProfiles, stores.Operations,
-		func() domain.ExecutionPolicy { return policy }, cmSecrets)
+	application, err := service.NewManagedResourceService(service.ManagedResourceDeps{Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
+		Operations: stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return policy }, Secrets: cmSecrets})
 	if err != nil {
 		t.Fatal(err)
 	}

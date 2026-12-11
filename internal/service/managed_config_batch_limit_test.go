@@ -16,7 +16,7 @@ import (
 // at most limit of them at once.
 func limitedPlan(t *testing.T, f *managedFixture, limit int) (*resource.ConfigAssignment, *ConfigPlanView) {
 	t.Helper()
-	f.service.UseScheduleIdentities(f.stores.Access)
+	f.service.identities = f.stores.Access
 	approvalHosts(t, f, 3)
 	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"), nil, nil)
 	if err != nil {

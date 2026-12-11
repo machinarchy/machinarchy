@@ -339,7 +339,7 @@ func TestHostBinding(t *testing.T) {
 		t.Fatalf("agent host without bindings = %v", err)
 	}
 	agents := &boundAgent{}
-	f.service.UseAgentBindings(agents)
+	f.service.agentBindings = agents
 	seen := map[string]string{}
 	record := func(change string) {
 		binding, err := f.service.hostBinding(ctx, &host)

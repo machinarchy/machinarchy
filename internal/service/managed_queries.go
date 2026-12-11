@@ -17,11 +17,6 @@ type EnvironmentNames interface {
 	ListEnvironments(ctx context.Context, workspaceID int) ([]*domain.Environment, error)
 }
 
-// UseEnvironments enables the "environment" selector field.
-func (s *ManagedResourceService) UseEnvironments(environments EnvironmentNames) {
-	s.environments = environments
-}
-
 // HostQuery filters a Host listing. Selector uses the shared selector syntax
 // (see domain.Selector and resource.Host.SelectorField).
 type HostQuery struct {

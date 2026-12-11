@@ -47,7 +47,7 @@ func lastDecision(t *testing.T, f *managedFixture, assignment resource.ID, path,
 func TestConfigPolicyBlocksRolloutStart(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.UseScheduleIdentities(f.stores.Access)
+		f.service.identities = f.stores.Access
 		approvalHosts(t, f, 2)
 		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
 		plan := observedPlan(t, f, "motd", func(resource.ID) []configv1.ItemResult { return []configv1.ItemResult{drifted("motd")} })
@@ -122,7 +122,7 @@ func TestConfigPolicyPausesRolloutBatchAndRefusesResume(t *testing.T) {
 func TestConfigPolicyBlocksRolloutApproval(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
-		f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+		setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 		apply := requestRollout(t, f, 2, resource.ConfigRolloutSettings{BatchSize: 1, FailureThreshold: 1})
 		publish := enforceNoEtc(t, f)
 
@@ -208,7 +208,7 @@ stages:
 
 func TestConfigPolicyLeavesBlockedHostsOutOfEnforceMode(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
-		f.service.UseScheduleIdentities(f.stores.Access)
+		f.service.identities = f.stores.Access
 		hosts := approvalHosts(t, f, 2)
 		assignment := enforcing(t, f, "motd")
 		ctx := context.Background()

@@ -30,7 +30,9 @@ func TestCheckHostAPI(t *testing.T) {
 	f.expect(f.do(domain.RoleReader, http.MethodPost, path, nil), http.StatusForbidden, "reader")
 	f.expect(f.do(domain.RoleOperator, http.MethodPost, path, nil), http.StatusServiceUnavailable, "no checker in this process")
 
-	f.app.UseHostChecker(answerChecker{reason: "HostKeyChanged"})
+	f = newAPIWithChecker(t, answerChecker{reason: "HostKeyChanged"})
+	id = string(f.hosts[0].Metadata.ID)
+	path = "/managed/hosts/" + id + "/check"
 	f.expect(f.do(domain.RoleOperator, http.MethodPost, "/managed/hosts/not-an-id/check", nil), http.StatusBadRequest, "bad id")
 	unknown, err := resource.NewResourceID()
 	if err != nil {
@@ -42,7 +44,9 @@ func TestCheckHostAPI(t *testing.T) {
 	if got.body["ready"] != false || got.body["reason"] != "HostKeyChanged" || got.body["hostId"] != id || got.body["checkedAt"] == nil {
 		t.Fatalf("answer = %s", got.raw)
 	}
-	f.app.UseHostChecker(answerChecker{reason: "SSHVerified"})
+	f = newAPIWithChecker(t, answerChecker{reason: "SSHVerified"})
+	id = string(f.hosts[0].Metadata.ID)
+	path = "/managed/hosts/" + id + "/check"
 	got = f.expect(f.do(domain.RoleOwner, http.MethodPost, path, nil), http.StatusOK, "owner check")
 	if got.body["ready"] != true || got.body["reason"] != "SSHVerified" {
 		t.Fatalf("answer = %s", got.raw)

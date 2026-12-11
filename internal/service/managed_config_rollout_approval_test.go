@@ -14,7 +14,7 @@ import (
 // canary of one, approves the canary and lets it succeed.
 func canaryDone(t *testing.T, f *managedFixture, settings resource.ConfigRolloutSettings, now time.Time) *resource.ConfigRollout {
 	t.Helper()
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1})
 	settings.CanarySize, settings.BatchSize = 1, 2
 	id := requestRollout(t, f, 3, settings).RolloutID
 	view, err := f.service.ApproveConfigRollout(context.Background(), f.owner, id, resource.RolloutStageFirst)
@@ -197,7 +197,7 @@ func TestConfigRolloutSecondApprovalRefused(t *testing.T) {
 // Without a canary one approval still covers the rollout.
 func TestConfigRolloutWithoutACanaryHasOneStage(t *testing.T) {
 	f := newManagedFixture(t)
-	f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1})
+	setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1})
 	id := requestRollout(t, f, 2, resource.ConfigRolloutSettings{BatchSize: 1}).RolloutID
 	view, err := f.service.ApproveConfigRollout(context.Background(), f.owner, id, resource.RolloutStageFirst)
 	if err != nil || view.TwoStages {

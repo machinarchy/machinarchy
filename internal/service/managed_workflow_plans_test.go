@@ -26,7 +26,7 @@ stages:
 // item and every other Host none.
 func plannedWorkflow(t *testing.T, f *managedFixture, n, batch int) (resource.WorkflowRunSettings, *resource.ConfigAssignment) {
 	t.Helper()
-	f.service.UseScheduleIdentities(f.stores.Access)
+	f.service.identities = f.stores.Access
 	ids := approvalHosts(t, f, n)
 	assignment := assign(t, f, "web", domain.TargetRule{All: true}, "motd", "other")
 	if _, err := f.service.CreateWorkflow(context.Background(), f.operator, "maintain", []byte(applyThenCheck)); err != nil {
@@ -154,7 +154,7 @@ func TestWorkflowRunPlanRules(t *testing.T) {
 		}
 
 		// The approval policy for an apply holds the run.
-		f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{Programs: []string{agentv1.TaskConfigApply}})
+		setRunApproval(f.service, domain.RunApprovalPolicy{Programs: []string{agentv1.TaskConfigApply}})
 		held, err := f.service.StartWorkflowRun(ctx, f.operator, "maintain", settings)
 		if err != nil || held.State != resource.WorkflowRunPendingApproval || len(held.Plans) != 2 {
 			t.Fatalf("held = %+v, %v", held, err)

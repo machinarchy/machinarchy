@@ -134,8 +134,8 @@ func newDetachedEnvWith(t *testing.T, engine, password string) *detachedEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := service.NewManagedResourceService(stores.ResourceHosts, stores.ResourceProfiles, stores.Operations,
-		func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} }, secretService)
+	app, err := service.NewManagedResourceService(service.ManagedResourceDeps{Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
+		Operations: stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{Enabled: true, AllowAny: true} }, Secrets: secretService})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -65,12 +65,54 @@ type SecretReferenceReader interface {
 	Versions(context.Context, domain.Principal, string) ([]secrets.Version, error)
 }
 
-func NewManagedResourceService(hosts resource.HostRepository, profiles resource.AccessProfileRepository, operations resource.OperationRepository,
-	policy func() domain.ExecutionPolicy, secretReaders ...SecretReferenceReader) (*ManagedResourceService, error) {
-	if hosts == nil || profiles == nil || operations == nil || policy == nil {
+// ManagedResourceDeps is what a ManagedResourceService is built from. Nothing
+// can be added or replaced after construction.
+type ManagedResourceDeps struct {
+	// Required. The stores' further capabilities (facts, schedules,
+	// configurations and so on) are taken from these too.
+	Hosts           resource.HostRepository
+	Profiles        resource.AccessProfileRepository
+	Operations      resource.OperationRepository
+	ExecutionPolicy func() domain.ExecutionPolicy
+
+	// Every server process sets these; without one the calls that need it are
+	// refused, except as noted.
+	Secrets SecretReferenceReader
+	// Environments enables the "environment" selector field.
+	Environments EnvironmentNames
+	// TargetPolicy makes host registration and update refuse an endpoint the
+	// SSH target policy denies. Without it only dialing enforces the policy.
+	TargetPolicy func() netpolicy.Policy
+	// RunApproval is which runs wait for a second owner's approval (ADR-066).
+	// The zero policy requires none.
+	RunApproval domain.RunApprovalPolicy
+	// Identities rebuilds who a schedule, rollout, workflow run or enforce
+	// apply acts for.
+	Identities ScheduleIdentities
+	// AgentBindings lets acceptance cover which agent serves a Host.
+	AgentBindings AgentBindings
+
+	// Optional by role.
+
+	// HostChecker enables CheckHost (API).
+	HostChecker HostChecker
+	// AuditTrail lets explanations list audit events, to callers who may read
+	// the audit trail (API).
+	AuditTrail domain.AuditStore
+	// CatalogSigner lets the service issue agent-local convergence catalogs,
+	// signed with the controller's signing key (drift checker).
+	CatalogSigner crypto.Signer
+}
+
+func NewManagedResourceService(deps ManagedResourceDeps) (*ManagedResourceService, error) {
+	hosts, operations := deps.Hosts, deps.Operations
+	if hosts == nil || deps.Profiles == nil || operations == nil || deps.ExecutionPolicy == nil {
 		return nil, errors.New("managed resource service requires repositories and execution policy")
 	}
-	service := &ManagedResourceService{hosts: hosts, profiles: profiles, operations: operations, policy: policy}
+	service := &ManagedResourceService{hosts: hosts, profiles: deps.Profiles, operations: operations, policy: deps.ExecutionPolicy,
+		secretReader: deps.Secrets, environments: deps.Environments, targetPolicy: deps.TargetPolicy,
+		approval: withApprovalTTL(deps.RunApproval), identities: deps.Identities, agentBindings: deps.AgentBindings,
+		checker: deps.HostChecker, auditTrail: deps.AuditTrail, catalogSigner: deps.CatalogSigner}
 	service.facts, _ = hosts.(resource.HostFactsRepository)
 	service.packages, _ = hosts.(resource.HostPackagesRepository)
 	service.groups, _ = hosts.(resource.HostGroupRepository)
@@ -87,20 +129,20 @@ func NewManagedResourceService(hosts resource.HostRepository, profiles resource.
 	service.standing, _ = hosts.(resource.ConfigStandingApprovalRepository)
 	service.pauses, _ = hosts.(resource.ConfigEnforcementPauseRepository)
 	service.catalogs, _ = hosts.(resource.ConfigCatalogRepository)
-	if len(secretReaders) > 0 {
-		service.secretReader = secretReaders[0]
-	}
 	return service, nil
+}
+
+// withApprovalTTL gives a held run an hour to be approved unless the policy
+// says otherwise.
+func withApprovalTTL(policy domain.RunApprovalPolicy) domain.RunApprovalPolicy {
+	if policy.TTL <= 0 {
+		policy.TTL = time.Hour
+	}
+	return policy
 }
 
 // errTargetDenied is fixed so a refusal does not describe the policy's rules.
 var errTargetDenied = fmt.Errorf("%w: %w (check the address and port)", domain.ErrInvalidInput, domain.ErrTargetNotAllowed)
-
-// UseTargetPolicy makes host registration and update refuse an endpoint the
-// SSH target policy denies. Without it only dialing enforces the policy.
-func (s *ManagedResourceService) UseTargetPolicy(policy func() netpolicy.Policy) {
-	s.targetPolicy = policy
-}
 
 // checkTarget refuses a denied endpoint before it is stored. Hostnames are not
 // resolved here. Agent hosts are never dialed, so their endpoint is not checked.
@@ -346,15 +388,6 @@ func (s *ManagedResourceService) RotateAccessProfileCredential(ctx context.Conte
 	}
 	spec.Credential.Version = secretVersion
 	return s.UpdateAccessProfile(ctx, principal, id, expected, spec)
-}
-
-// SetRunApprovalPolicy sets which runs wait for a second owner's approval
-// (ADR-066). Call it before serving requests; the zero policy requires none.
-func (s *ManagedResourceService) SetRunApprovalPolicy(policy domain.RunApprovalPolicy) {
-	if policy.TTL <= 0 {
-		policy.TTL = time.Hour
-	}
-	s.approval = policy
 }
 
 // TaskRequest is what a submission asks to run, and how.

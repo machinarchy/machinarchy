@@ -42,7 +42,7 @@ func TestCheckHostAuthorizationAndAvailability(t *testing.T) {
 	if _, err := f.service.CheckHost(ctx, f.owner, id); !errors.Is(err, ErrHostCheckUnavailable) {
 		t.Fatalf("no checker: %v", err)
 	}
-	f.service.UseHostChecker(&fakeChecker{})
+	f.service.checker = &fakeChecker{}
 	for name, principal := range map[string]domain.Principal{"reader": f.reader, "anonymous": {}} {
 		if _, err := f.service.CheckHost(ctx, principal, id); !errors.Is(err, domain.ErrPermissionDenied) {
 			t.Errorf("%s: %v, want permission denied", name, err)
@@ -62,13 +62,13 @@ func TestCheckHostAuthorizationAndAvailability(t *testing.T) {
 func TestCheckHostReportsAndWritesNothing(t *testing.T) {
 	ctx := context.Background()
 	f, id := checkHostFixture(t)
-	f.service.UseHostChecker(&fakeChecker{observation: resource.HostObservation{
+	f.service.checker = &fakeChecker{observation: resource.HostObservation{
 		Conditions: []resource.Condition{
 			{Type: "Ready", Status: resource.ConditionFalse, Reason: "HostKeyChanged", Message: "the host presents SHA256:new"},
 			{Type: "Reachable", Status: resource.ConditionTrue, Reason: "Reachable"},
 		},
 		TrustHostKeys: []string{"SHA256:new"},
-	}})
+	}}
 	before, err := f.service.GetHost(ctx, f.owner, id)
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestCheckHostRefusesAConcurrentCheckOfTheSameHost(t *testing.T) {
 	ctx := context.Background()
 	f, id := checkHostFixture(t)
 	checker := &fakeChecker{started: make(chan struct{}), release: make(chan struct{})}
-	f.service.UseHostChecker(checker)
+	f.service.checker = checker
 	done := make(chan error, 1)
 	go func() {
 		_, err := f.service.CheckHost(ctx, f.owner, id)

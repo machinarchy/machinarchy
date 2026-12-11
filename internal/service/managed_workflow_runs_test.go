@@ -31,7 +31,7 @@ stages:
 func newRun(t *testing.T, f *managedFixture, document string, n, batch, threshold int) *resource.WorkflowRun {
 	t.Helper()
 	ctx := context.Background()
-	f.service.UseScheduleIdentities(f.stores.Access)
+	f.service.identities = f.stores.Access
 	ids := approvalHosts(t, f, n)
 	if _, err := f.service.CreateWorkflow(ctx, f.operator, "maintain", []byte(document)); err != nil {
 		t.Fatal(err)
@@ -224,7 +224,7 @@ func TestWorkflowRunApprovalBeforeTheFirstStep(t *testing.T) {
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
-		f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1})
+		setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1})
 		// Batches of one do not avoid a policy that counts the whole run.
 		run := newRun(t, f, twoSteps, 2, 1, 1)
 		if run.State != resource.WorkflowRunPendingApproval {

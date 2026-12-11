@@ -140,8 +140,8 @@ func seededStores(b *testing.B, engine string, size int) (*service.ManagedResour
 		b.Fatal(err)
 	}
 	b.Logf("seeded %d hosts on %s in %s", size, engine, time.Since(began).Round(time.Millisecond))
-	app, err := service.NewManagedResourceService(stores.ResourceHosts, stores.ResourceProfiles, stores.Operations,
-		func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} })
+	app, err := service.NewManagedResourceService(service.ManagedResourceDeps{Hosts: stores.ResourceHosts, Profiles: stores.ResourceProfiles,
+		Operations: stores.Operations, ExecutionPolicy: func() domain.ExecutionPolicy { return domain.ExecutionPolicy{} }})
 	if err != nil {
 		b.Fatal(err)
 	}

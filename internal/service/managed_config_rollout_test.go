@@ -24,7 +24,7 @@ func startRollout(t *testing.T, f *managedFixture, n, batch, threshold int, adju
 func startRolloutWith(t *testing.T, f *managedFixture, n int, settings resource.ConfigRolloutSettings, adjust func(*resource.ConfigRollout)) *resource.ConfigRollout {
 	t.Helper()
 	ctx := context.Background()
-	f.service.UseScheduleIdentities(f.stores.Access)
+	f.service.identities = f.stores.Access
 	approvalHosts(t, f, n)
 	assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
 	view := observedPlan(t, f, "motd", func(resource.ID) []configv1.ItemResult { return []configv1.ItemResult{drifted("motd")} })
@@ -225,7 +225,7 @@ func TestConfigRolloutFailsClosed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	requireApproval := func(f *managedFixture) { f.service.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1}) }
+	requireApproval := func(f *managedFixture) { setRunApproval(f.service, domain.RunApprovalPolicy{MinTargets: 1}) }
 	for _, test := range []struct {
 		name   string
 		adjust func(f *managedFixture) func(*resource.ConfigRollout)

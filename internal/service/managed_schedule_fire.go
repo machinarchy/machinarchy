@@ -19,11 +19,6 @@ type ScheduleIdentities interface {
 	ListAPITokens(ctx context.Context, userID, workspaceID int) ([]domain.APIToken, error)
 }
 
-// UseScheduleIdentities lets this service fire schedules.
-func (s *ManagedResourceService) UseScheduleIdentities(identities ScheduleIdentities) {
-	s.identities = identities
-}
-
 // schedulerSource is the audit source of everything the scheduler writes.
 const schedulerSource = "scheduler"
 

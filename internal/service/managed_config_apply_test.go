@@ -308,7 +308,7 @@ func TestConfigApplyApproval(t *testing.T) {
 		s := f.service
 		hosts := approvalHosts(t, f, 2)
 		assignment := assign(t, f, "motd", domain.TargetRule{All: true}, "motd")
-		s.SetRunApprovalPolicy(domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
+		setRunApproval(s, domain.RunApprovalPolicy{MinTargets: 1, TTL: time.Hour})
 		// The Hosts differ, so each gets its own Operation of one target.
 		plan := observedPlan(t, f, "motd", func(id resource.ID) []configv1.ItemResult {
 			item := drifted("motd")
