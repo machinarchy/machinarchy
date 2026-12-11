@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — Fix size guard failure in `internal/bootstrap/runtime.go`
+
+- **Fixed:** `TestNoFileExceedsSizeLimit` failed in CI: `runtime.go` had grown to 1022 lines (cap 1019) through the D14–D16 steps. The read-only secret and profile binding types moved to `internal/bootstrap/bindings.go` (no behavior change); the allow-list cap for `runtime.go` is now 967.
+- **Checks:** `go test ./internal/` and `./internal/bootstrap/`, `go vet`, `make lint` pass. Full race suite not run locally.
+
 ## 2026-12-11 — J3: shellcheck SC2015 in two scripts (fix for 88.1)
 
 - **Fixed:** CI's `make shellcheck` (newer shellcheck than the local one) reported SC2015 (`A && B || C`) in `scripts/dev/bench-real-hosts.sh` and `scripts/smoke.sh` cleanup functions. They are now `if` blocks with the same behavior: errors from `down`, `kill` and `wait` are still ignored.
