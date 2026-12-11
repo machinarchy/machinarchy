@@ -50,3 +50,23 @@ func TestLoadSSHTargetPolicy(t *testing.T) {
 		}
 	})
 }
+
+func TestHostKeyPolicyWarning(t *testing.T) {
+	cases := []struct {
+		env    Environment
+		policy string
+		warn   bool
+	}{
+		{Production, "tofu", true},
+		{Production, "approve", false},
+		{Production, "pinned", false},
+		{Development, "tofu", false},
+		{Development, "approve", false},
+	}
+	for _, tc := range cases {
+		got := Config{Environment: tc.env, SSHHostKeyPolicy: tc.policy}.HostKeyPolicyWarning()
+		if (got != "") != tc.warn {
+			t.Errorf("%s/%s: warning = %q, want warning %v", tc.env, tc.policy, got, tc.warn)
+		}
+	}
+}

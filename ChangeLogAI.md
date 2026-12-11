@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J2: ADR-098 `tofu` host keys in production (87.4)
+
+- **Added:** decision D14 as the owner chose it: `tofu` stays allowed in production when set explicitly, instead of being refused. The server logs a warning at every start in that case (`Config.HostKeyPolicyWarning`, `internal/platform/bootconfig/sshpolicy.go`, logged from `internal/bootstrap/runtime.go`). `docs/adr/ADR-098-tofu-host-keys-in-production.md` amends ADR-029; operator docs updated.
+- **Unchanged:** defaults (`approve` in production, `tofu` in development) and the `source=tofu` audit event. Agent promotion for password or `tofu` Hosts is backlog, not built. The warning is log-only.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go test` for `bootconfig`, `bootstrap` and `docs`, and `golangci-lint` on the touched packages pass. HA and PostgreSQL tests not run.
+
 ## 2026-12-11 — J2: ADR-097 workspace-scoped secrets (87.3)
 
 - **Added:** `docs/adr/ADR-097-workspace-scoped-secrets.md` records workspace-scoped secrets (migration `000045`, AAD v3, v1/v2 re-sealed on rewrap, installation-wide names, audit chain and keys) against ADR-026, 027 and 083; index row "Implemented". ADR-083 §2 is amended (`Amended by` back-link and index note).

@@ -54,6 +54,12 @@ follows the egress policy. The Access Profile's `hostKeyPolicy` then decides:
 A profile without a policy uses `MACHINARCHY_SSH_HOST_KEY_POLICY`: `tofu` in
 development and `approve` in production by default, or `pinned`.
 
+Setting `tofu` in production is allowed, because some owners cannot approve keys
+one by one. The server then logs a warning at every start: the first key a Host
+presents is pinned, so someone on the path at first contact can be pinned.
+Prefer `approve` or `pinned`, or move the Host to an agent. Pins made this way
+are audited with `source=tofu`, so they can be reviewed later (ADR-098).
+
 **Safety rules:**
 - **A changed key is never accepted automatically.** If a host presents a key
   that is not trusted, the Host becomes `HostKeyChanged`, and the condition
