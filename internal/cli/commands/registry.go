@@ -1,11 +1,30 @@
-// Package commands implements the Machinarchy CLI commands and registers them
-// with the root command. Commands reach the API only through cli.Factory.
 package commands
 
 import (
 	"github.com/spf13/cobra"
 
 	"github.com/machinarchy/machinarchy/internal/cli"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/access"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/account"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/assignments"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/audit"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/compliance"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/configs"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/envs"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/explain"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/home"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/hosts"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/management"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/members"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/policies"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/runs"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/schedules"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/settings"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/tokens"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/trace"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/version"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/workflows"
 )
 
 // DefaultGroups registers the built-in command packages. Applications may
@@ -16,47 +35,47 @@ func DefaultGroups() []cli.CommandGroup {
 			ID:    "start",
 			Title: "Get started",
 			Commands: []cli.CommandBuilder{
-				NewLoginCommand,
-				owner(NewHostsCommand, "add", "move", "trust", "enroll", "agent-tokens", "revoke-agent"),
-				NewRunCommand,
+				account.NewLoginCommand,
+				owner(hosts.NewHostsCommand, "add", "move", "trust", "enroll", "agent-tokens", "revoke-agent"),
+				runs.NewRunCommand,
 			},
 		},
 		{
 			ID:    "everyday",
 			Title: "Everyday",
 			Commands: []cli.CommandBuilder{
-				owner(NewAccessCommand, "add", "remove"),
-				NewSchedulesCommand,
-				NewConfigsCommand,
-				NewAssignmentsCommand,
-				owner(NewPoliciesCommand, "create", "publish", "delete"),
-				NewComplianceCommand,
-				NewExplainCommand,
-				NewTraceCommand,
-				NewWorkflowsCommand,
-				NewEnvsCommand,
-				NewTokensCommand,
-				NewMembersCommand,
-				NewAuditCommand,
+				owner(access.NewAccessCommand, "add", "remove"),
+				schedules.NewSchedulesCommand,
+				configs.NewConfigsCommand,
+				assignments.NewAssignmentsCommand,
+				owner(policies.NewPoliciesCommand, "create", "publish", "delete"),
+				compliance.NewComplianceCommand,
+				explain.NewExplainCommand,
+				trace.NewTraceCommand,
+				workflows.NewWorkflowsCommand,
+				envs.NewEnvsCommand,
+				tokens.NewTokensCommand,
+				members.NewMembersCommand,
+				audit.NewAuditCommand,
 			},
 		},
 		{
 			ID:    "account",
 			Title: "Account",
 			Commands: []cli.CommandBuilder{
-				NewWhoamiCommand,
-				NewSwitchCommand,
-				NewLogoutCommand,
+				account.NewWhoamiCommand,
+				account.NewSwitchCommand,
+				account.NewLogoutCommand,
 			},
 		},
 		{
 			ID:    "advanced",
 			Title: "Advanced",
 			Commands: []cli.CommandBuilder{
-				NewConfigCommand,
-				owner(NewRuntimeConfigCommand),
-				owner(NewSecretCommand),
-				NewVersionCommand,
+				settings.NewConfigCommand,
+				owner(management.NewRuntimeConfigCommand),
+				owner(management.NewSecretCommand),
+				version.NewVersionCommand,
 			},
 		},
 	}
@@ -72,7 +91,7 @@ func owner(build cli.CommandBuilder, subcommands ...string) cli.CommandBuilder {
 			return nil
 		}
 		if len(subcommands) == 0 {
-			markOwner(command)
+			shared.MarkOwner(command)
 
 			return command
 		}
@@ -80,7 +99,7 @@ func owner(build cli.CommandBuilder, subcommands ...string) cli.CommandBuilder {
 		for _, name := range subcommands {
 			for _, child := range command.Commands() {
 				if child.Name() == name {
-					markOwner(child)
+					shared.MarkOwner(child)
 				}
 			}
 		}
@@ -89,13 +108,7 @@ func owner(build cli.CommandBuilder, subcommands ...string) cli.CommandBuilder {
 	}
 }
 
-// markOwner marks a command and everything below it as acting as the owner.
-func markOwner(command *cobra.Command) {
-	if command.Annotations == nil {
-		command.Annotations = make(map[string]string)
-	}
-	command.Annotations[cli.AnnotationOwner] = "true"
-	for _, child := range command.Commands() {
-		markOwner(child)
-	}
+// Home shows the home screen of a bare `machinarchy`.
+func Home(f *cli.Factory, command *cobra.Command) error {
+	return home.Home(f, command)
 }

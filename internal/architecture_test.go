@@ -266,12 +266,11 @@ const maxFileLines = 600
 // delete its entry. Never add a file or raise a cap.
 var oversizedFiles = map[string]int{
 	"bootstrap/runtime.go":                                1019,
-	"cli/commands/accessentries.go":                       689,
-	"cli/commands/assignments.go":                         654,
-	"cli/commands/hostsadd.go":                            794,
-	"cli/commands/hostsgroup.go":                          752,
-	"cli/commands/login.go":                               775,
-	"cli/commands/schedules.go":                           898,
+	"cli/commands/account/login.go":                       762,
+	"cli/commands/assignments/assignments.go":             619,
+	"cli/commands/hosts/hostsadd.go":                      792,
+	"cli/commands/hosts/hostsgroup.go":                    671,
+	"cli/commands/schedules/schedules.go":                 843,
 	"cli/profile/config.go":                               607,
 	"controlmanager/engine.go":                            806,
 	"secrets/secrets.go":                                  607,
@@ -319,6 +318,38 @@ func TestNoFileExceedsSizeLimit(t *testing.T) {
 	for rel := range oversizedFiles {
 		if !seen[rel] {
 			t.Errorf("oversizedFiles lists internal/%s, which does not exist", rel)
+		}
+	}
+}
+
+// TestCommandPackagesDoNotImportEachOther keeps each CLI command group
+// independent: groups share code only through cli/commands/shared, and only
+// the registry in cli/commands imports the groups.
+func TestCommandPackagesDoNotImportEachOther(t *testing.T) {
+	const base = modulePrefix + "cli/commands/"
+	dirs, err := filepath.Glob("cli/commands/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, dir := range dirs {
+		if info, err := os.Stat(dir); err != nil || !info.IsDir() || filepath.Base(dir) == "testdata" {
+			continue
+		}
+		name := filepath.Base(dir)
+		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		for _, file := range files {
+			parsed, err := parser.ParseFile(fset, file, nil, parser.ImportsOnly)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, spec := range parsed.Imports {
+				imported, _ := strconv.Unquote(spec.Path.Value)
+				other, ok := strings.CutPrefix(imported, base)
+				if ok && other != "shared" && other != name {
+					t.Errorf("%s imports command package %s: move the shared code to cli/commands/shared", file, other)
+				}
+			}
 		}
 	}
 }
