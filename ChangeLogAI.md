@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — One cancellation poller per Operation (Phase 67.3)
+
+- **Fixed:** every running SSH target read its Operation's state from the database every 250 ms. Targets of one Operation now share one poller, so these reads grow with Operations, not targets. The poller stops when its last target stops watching, and each read is limited to 5 seconds so a hung one cannot hide a cancellation from all targets.
+- **Limitations:** sharing is per controller process; cancellation is still polled, and the detached poller is unchanged.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go test -race ./internal/dispatch/...` and `golangci-lint` on `internal/dispatch/...` pass. The full suite, PostgreSQL, e2e and HA tests not run.
+
 ## 2026-12-11 — RabbitMQ publish dedupe no longer scans every ID (Phase 67.2)
 
 - **Fixed:** each RabbitMQ publish walked the whole 15-minute map of message IDs under the publish lock to find expired ones. IDs are now also queued in publish order, so a publish touches only the expired ones. What is deduplicated, and for how long, is unchanged.
