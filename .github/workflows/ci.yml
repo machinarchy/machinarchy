@@ -151,6 +151,9 @@ jobs:
       - name: Vet
         run: make vet
 
+      - name: Shell scripts (shellcheck)
+        run: make shellcheck
+
       - name: Build
         run: make build
 

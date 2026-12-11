@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J3: shellcheck gates CI (88.1)
+
+- **Fixed:** `scripts/dev/setup-local.sh` began with a blank line before the shebang (SC1128); removed it.
+- **Added:** CI step `make shellcheck` after Vet in the checks job (`.github/workflows/ci.yml`; shellcheck is preinstalled on GitHub's ubuntu runners, not verified here).
+- **Checks:** `make shellcheck` passes locally; CI workflow not run.
+
 ## 2026-12-11 — J2: ADR-100 production requires agent client certificates (87.6)
 
 - **Added:** decision D16 (a) as the owner confirmed it: an unset `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` resolves to `required` in production when the agent gRPC listener is served, otherwise `optional` (`AgentGatewayConfig.WithClientCertDefault`, called from `bootconfig.Load`). Explicit values are kept. `docs/adr/ADR-100-production-requires-agent-client-certificates.md` amends ADR-069, ADR-050 and ADR-079 (back-links, index rows; the "no released agent presents a certificate" text corrected, agents present one from 0.2.0). Agents docs, upgrade note, threat model and `.env.example` updated.
