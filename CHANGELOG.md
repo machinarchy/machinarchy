@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.38.0](https://github.com/machinarchy/machinarchy/compare/v0.37.0...v0.38.0) (2026-12-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* Operation data sealed without AAD is no longer readable. No release wrote that form. A development-build database that still holds it needs `secret rewrap` on 0.37 before upgrading; otherwise the server starts, logs how many values are unsealed, and reading them or rewrapping the key fails.
+
+### Features
+
+* scope secrets to a workspace and refuse unbound operation data ([#151](https://github.com/machinarchy/machinarchy/issues/151)) ([a829710](https://github.com/machinarchy/machinarchy/commit/a8297101bbeacc850d896cc2e21fd4e7aa361df8))
+
 ## [0.37.0](https://github.com/machinarchy/machinarchy/compare/v0.36.0...v0.37.0) (2026-12-11)
 
 
