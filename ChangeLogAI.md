@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J1: upgrade notes for breaking changes (86.7)
+
+- **Added:** `docs/operator/upgrade-notes.md`: per-release table of breaking and behaviour changes (0.3.0–0.8.0 recreated databases, 0.24.1 hardening, 0.38.0 sealing), checked against `CHANGELOG.md`; linked from `docs/README.md`, `docs/operator/README.md` and `maintenance.md`.
+- **Known limitation:** controller/agent version compatibility is not tabulated; "Release notes owed" in the plan was matched to changelog entries, not re-run on a live upgrade.
+- **Checks:** `GOWORK=off go test ./docs/...` (see commit); docs only.
+
 ## 2026-12-11 — J1: stale "nothing implemented" ADR status text (86.6)
 
 - **Changed:** the `**Status:**` line of ADR-074, 076, 077, 078, 079, 080 and 084 no longer says "Nothing here is implemented"; each now says it is implemented and points to the index row. ADR-093 already read correctly. ADR-075's dated implementation notes ("not implemented, as of 44.3/46.2") are history, left as is.

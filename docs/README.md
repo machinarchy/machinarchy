@@ -33,6 +33,7 @@ Start with the [operator guide](operator/README.md): configure, deploy, observe 
 | [Execution and host keys](operator/execution.md) | run approval, SSH host keys, detached and privileged tasks, schedules, output retention |
 | [Observability](operator/observability.md) | metrics, queues, audit anchors, host facts and packages |
 | [Backup, upgrades and objectives](operator/maintenance.md) | keys, backup and restore, upgrades, recovery and service objectives |
+| [Upgrade notes](operator/upgrade-notes.md) | breaking changes and behaviour changes by release |
 | [Runbook](operator/runbook.md) | a symptom, how to confirm it and what to do |
 | [Security assessment](operator/threat-model.md) | assets, trust boundaries and known risks |
 
