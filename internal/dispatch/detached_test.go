@@ -817,7 +817,7 @@ func TestDetachedPollHostKeyFailureQueuesAHostRecheck(t *testing.T) {
 	e.start(nil)
 	host := e.hosts(1)[0]
 	e.submit([]*resource.Host{host}, 600, 1, "true")
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(90 * time.Second)
 	for {
 		calls := hostKeyRechecks(recorder)
 		if len(calls) == 1 && calls[0] == string(host.Metadata.ID)+" host-key-rejected" {
@@ -830,13 +830,14 @@ func TestDetachedPollHostKeyFailureQueuesAHostRecheck(t *testing.T) {
 	}
 }
 
-// hostKeyRechecks leaves out the rechecks the first executor install queues.
+// hostKeyRechecks keeps only the host-key rechecks, leaving out the ones the
+// executor installs queue (executor-changed, root-executor-changed).
 func hostKeyRechecks(recorder *recheckRecorder) []string {
 	recorder.mu.Lock()
 	defer recorder.mu.Unlock()
 	var calls []string
 	for _, call := range recorder.calls {
-		if !strings.HasSuffix(call, " executor-changed") {
+		if strings.HasSuffix(call, " host-key-rejected") {
 			calls = append(calls, call)
 		}
 	}

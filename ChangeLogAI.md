@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J3: deflake `TestDetachedPollHostKeyFailureQueuesAHostRecheck` (88.3)
+
+- **Fixed:** the test waited 30 s for the poller's recheck although it takes 5–13 s alone, so a loaded full suite could exhaust it; the deadline is now 90 s, as in the sibling detached tests. `hostKeyRechecks` also kept `root-executor-changed` calls (only `" executor-changed"` was dropped); it now keeps only `host-key-rejected` calls. Test-only change.
+- **Cause not reproduced:** 9 runs under `-race` and `make`-less load passed before the change; the fix follows from timing and the filter, not from an observed failure.
+- **Checks:** `go vet ./internal/dispatch` and the two host-key recheck tests ×5 with `-race` pass; full suite, HA, PostgreSQL not run.
+
 ## 2026-12-11 — J3: `make gosec` passes (88.2)
 
 - **Fixed:** standalone `gosec` ignores `//nolint:gosec`, so it reported 6 findings the lint run already excluded (G304 on user-chosen file paths in `audit.go`, `audit_prune.go`, `runexport.go`; G101 on audit action names in `internal/domain/audit.go`). Each is now a reviewed `// #nosec <rule> -- <reason>` exclusion, which both gosec and golangci-lint honor. No behavior change.
