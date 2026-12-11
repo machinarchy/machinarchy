@@ -84,7 +84,7 @@ func testConfigRollouts(t *testing.T, f *fixture) {
 
 	// An unfinished apply refuses a rollout.
 	running := apply()
-	if err := repository.CreateConfigApply(ctx, plan, []*resource.Operation{running}); err != nil {
+	if err := repository.CreateConfigApply(ctx, plan, []*resource.Operation{running}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := rollouts.CreateConfigRollout(ctx, plan, build()); !errors.Is(err, resource.ErrConfigApplyInProgress) ||
@@ -129,7 +129,7 @@ func testConfigRollouts(t *testing.T, f *fixture) {
 	if err := rollouts.CreateConfigRollout(ctx, plan, build()); !errors.Is(err, resource.ErrConfigRolloutInProgress) {
 		t.Fatalf("second rollout = %v", err)
 	}
-	if err := repository.CreateConfigApply(ctx, plan, []*resource.Operation{apply()}); !errors.Is(err, resource.ErrConfigRolloutInProgress) {
+	if err := repository.CreateConfigApply(ctx, plan, []*resource.Operation{apply()}, nil); !errors.Is(err, resource.ErrConfigRolloutInProgress) {
 		t.Fatalf("apply beside a rollout = %v", err)
 	}
 

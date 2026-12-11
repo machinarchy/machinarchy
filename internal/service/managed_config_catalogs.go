@@ -13,6 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -26,7 +27,8 @@ import (
 // A catalog is issued only where an enforce apply would be: the standing
 // approval holds, the last editor can still run the assignment, no maintenance
 // window of the whole assignment or suppression of the Host holds, and a Host
-// in a protected environment is one the approval names. Items that refer to a
+// in a protected environment is one the approval names, and no enforcing Config
+// Policy blocks the Host (ADR-092 §3). Items that refer to a
 // secret are never in a catalog, nor are items that require one, nor items a
 // second assignment also manages (ADR-079 §4: no secret values at rest on a
 // Host); they are listed on the stored catalog.
@@ -34,7 +36,8 @@ import (
 // A new catalog is queued for the agent as catalog.install, and sent again if
 // that command expired undelivered. The controller's state wins: as soon as a
 // Host may no longer hold its catalog (a pause or suppression, a suspended
-// item, a lost approval, a changed assignment or targets) it queues
+// item, a lost approval, a changed assignment or targets, a blocking Config
+// Policy) it queues
 // catalog.remove, again until the agent answers or the catalog expires. A Host
 // that is offline runs its catalog until then. A deleted assignment takes its
 // catalog records with it, so those catalogs only expire.
@@ -44,6 +47,9 @@ const maxCatalogTimeout = 15 * time.Minute
 
 // catalogCommandLifetime is how long an agent accepts a catalog command.
 const catalogCommandLifetime = 5 * time.Minute
+
+// catalogAuditSource is the audit source of what issuing catalogs records.
+const catalogAuditSource = "agent-catalog"
 
 // ErrNoCatalogs: this server cannot issue catalogs.
 var ErrNoCatalogs = errors.New("this server cannot issue config catalogs")
@@ -100,8 +106,9 @@ func (s *ManagedResourceService) syncAssignmentCatalogs(ctx context.Context, ass
 	var parsed *resource.ParsedConfiguration
 	var hostIDs []resource.ID
 	var conflicts map[resource.ID][]resource.ConfigPlanConflict
+	var decision *resource.ConfigPolicyDecision
 	if assignment.LocalConvergence && assignment.Mode == resource.ModeEnforce {
-		if parsed, hostIDs, err = s.catalogHosts(ctx, assignment, now); err != nil {
+		if parsed, hostIDs, decision, err = s.catalogHosts(ctx, assignment, now); err != nil {
 			return err
 		}
 		if len(hostIDs) > 0 {
@@ -113,7 +120,7 @@ func (s *ManagedResourceService) syncAssignmentCatalogs(ctx context.Context, ass
 	var failed error
 	held := map[resource.ID]bool{}
 	for _, id := range hostIDs {
-		ok, err := s.issueCatalog(ctx, assignment, parsed, id, conflicts[id], now)
+		ok, err := s.issueCatalog(ctx, assignment, parsed, id, conflicts[id], decision, now)
 		if err != nil {
 			failed = errors.Join(failed, fmt.Errorf("host %s: %w", id, err))
 		}
@@ -130,40 +137,43 @@ func (s *ManagedResourceService) syncAssignmentCatalogs(ctx context.Context, ass
 	return failed
 }
 
-// catalogHosts returns the Hosts that may hold a catalog of the assignment now.
-func (s *ManagedResourceService) catalogHosts(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ParsedConfiguration, []resource.ID, error) {
+// catalogHosts returns the Hosts that may hold a catalog of the assignment now,
+// and the Config Policy decision to store with a catalog signed for one, if any.
+func (s *ManagedResourceService) catalogHosts(ctx context.Context, assignment *resource.ConfigAssignment, now time.Time) (*resource.ParsedConfiguration,
+	[]resource.ID, *resource.ConfigPolicyDecision, error) {
 	parsed, err := s.parsedRevision(ctx, assignment.WorkspaceID, assignment)
 	if errors.Is(err, resource.ErrConfigurationRevisionNotFound) || errors.Is(err, resource.ErrConfigurationNotFound) {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	need, err := s.enforceNeed(ctx, assignment)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	approval, _, reason, err := s.standingApproval(ctx, assignment, parsed, need)
 	if err != nil || reason != "" {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	if _, reason, err = s.storedPrincipal(ctx, assignment.UpdatedBy, assignment.UpdatedByTokenID, assignment.WorkspaceID, now); err != nil || reason != "" {
-		return nil, nil, err
+	principal, reason, err := s.storedPrincipal(ctx, assignment.UpdatedBy, assignment.UpdatedByTokenID, assignment.WorkspaceID, now)
+	if err != nil || reason != "" {
+		return nil, nil, nil, err
 	}
 	whole, suppressed, err := s.activePauses(ctx, assignment, now)
 	if err != nil || whole != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	set, err := s.resolveTargets(ctx, assignment.WorkspaceID, assignment.Targets)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if len(set.Matched) > assignment.MaxTargets {
-		return nil, nil, nil
+		return nil, nil, nil, nil
 	}
 	attempts, err := s.enforcements.ListConfigEnforcementAttempts(ctx, assignment.WorkspaceID, assignment.ID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// One suspended item stops the Host's whole catalog.
 	for _, a := range attempts {
@@ -179,7 +189,24 @@ func (s *ManagedResourceService) catalogHosts(ctx context.Context, assignment *r
 		}
 		hostIDs = append(hostIDs, id)
 	}
-	return parsed, hostIDs, nil
+	// A Host without an agent gets no catalog, so no policy decides about it.
+	var served []resource.ID
+	for _, id := range hostIDs {
+		_, err := s.agentBindings.HostAgent(ctx, assignment.WorkspaceID, string(id))
+		if errors.Is(err, resource.ErrHostNotBound) {
+			continue
+		}
+		// Any other error is reported for the Host when its catalog is issued.
+		served = append(served, id)
+	}
+	plan := &resource.ConfigPlan{WorkspaceID: assignment.WorkspaceID, AssignmentID: assignment.ID, AssignmentVersion: assignment.ResourceVersion}
+	blocked, decision, _, err := s.skipBlockedHosts(domain.WithAuditActor(ctx, domain.AuditActor{Source: catalogAuditSource}),
+		resource.ConfigPolicyPathCatalog, principal, plan, assignment, parsed, served)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	hostIDs = slices.DeleteFunc(served, func(id resource.ID) bool { return slices.Contains(blocked, id) })
+	return parsed, hostIDs, decision, nil
 }
 
 // withdrawCatalog tells the agent to forget a catalog it may still run.
@@ -260,7 +287,7 @@ func (s *ManagedResourceService) keepCatalog(ctx context.Context, catalog *resou
 // still has at least half its validity and was made from this version of the
 // assignment. false means the Host has nothing it may hold.
 func (s *ManagedResourceService) issueCatalog(ctx context.Context, assignment *resource.ConfigAssignment, parsed *resource.ParsedConfiguration,
-	hostID resource.ID, conflicts []resource.ConfigPlanConflict, now time.Time) (bool, error) {
+	hostID resource.ID, conflicts []resource.ConfigPlanConflict, decision *resource.ConfigPolicyDecision, now time.Time) (bool, error) {
 	agent, err := s.agentBindings.HostAgent(ctx, assignment.WorkspaceID, string(hostID))
 	if errors.Is(err, resource.ErrHostNotBound) {
 		return false, nil // not served by an agent
@@ -334,7 +361,7 @@ func (s *ManagedResourceService) issueCatalog(ctx context.Context, assignment *r
 		}
 		commands = append(commands, remove)
 	}
-	err = s.catalogs.SaveConfigCatalog(ctx, record, commands...)
+	err = s.catalogs.SaveConfigCatalog(ctx, record, decision, commands...)
 	// Another replica signed first, or the assignment changed: the next step decides again.
 	if errors.Is(err, resource.ErrConflict) || errors.Is(err, resource.ErrConfigAssignmentNotFound) {
 		return true, nil

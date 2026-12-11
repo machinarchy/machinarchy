@@ -45,7 +45,8 @@ func (s *Store) readApproval(ctx context.Context, q queryer, id resource.ID) (*r
 // op was moved by Approve, Reject or ExpireApproval from the stored revision
 // expectedRevision; the swap fails with ErrConflict when someone else decided
 // or cancelled first, so a run is decided once.
-func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operation, expectedRevision uint64) error {
+func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operation, expectedRevision uint64,
+	decision *resource.ConfigPolicyDecision) error {
 	if op == nil || op.Status.Approval == nil || op.Status.Approval.Decision == "" || op.Status.Approval.DecidedAt == nil || op.Revision != expectedRevision+1 {
 		return fmt.Errorf("%w: a decided Operation with its approval record is required", resource.ErrInvalidResource)
 	}
@@ -96,6 +97,9 @@ func (s *Store) DecideOperationApproval(ctx context.Context, op *resource.Operat
 		if err := s.appendOperationFinished(ctx, tx, op, ownerKind, resource.ID(ownerID)); err != nil {
 			return err
 		}
+	}
+	if err := s.insertConfigPolicyDecision(ctx, tx, decision); err != nil {
+		return err
 	}
 	if err := s.audit(ctx, tx, op.WorkspaceID, action, domain.AuditTargetOperation, string(op.ID),
 		map[string]string{"targets": fmt.Sprint(len(op.Status.Targets))}); err != nil {

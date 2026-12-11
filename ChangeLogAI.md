@@ -6,6 +6,81 @@
 - **Changed:** `go.mod` (also `golang.org/x/crypto` v0.60.0, required by the new `x/net`), `go.sum`, the Dockerfile build image digest and the Go version in `README.md`.
 - **Checks:** (`GOWORK=off`) `make vuln tidy-check verify` and `docker build --target build .` pass. Race detector, PostgreSQL, `make test-ha` and the full runtime image not run.
 
+## 2026-12-11 — List Config Policy decisions (Phase 82.10)
+
+- **Added:** `GET /api/v1/managed/config-assignments/{id}/decisions` and `machinarchy assignments decisions NAME` list what enforcing Config Policy revisions allowed or blocked, newest first, at most 100 (ADR-092 §5). Needs `inventory:read`.
+- **Docs:** `docs/user/commands.md` (new "Enforcing a config policy" section: test, publish, read decisions), API spec, ADR-092 status.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint smoke` pass; `make test-race` (full suite, SQLite) failed only on the pinned CLI command list, and `./internal/cli/...` passes with `-race` after adding `decisions` to it; `make test-postgres` passes on PostgreSQL 15. Fail, in code or versions this step did not change: `make vuln` (advisories fixed in Go 1.27.5 and `golang.org/x/net` v0.64.0), standalone `make gosec`, `make shellcheck` (`scripts/dev/setup-local.sh` SC1128). `make test-ha`, PostgreSQL 16 and a real agent not run.
+
+## 2026-12-11 — An enforcing Config Policy stops enforce mode and agent catalogs (Phase 82.9)
+
+- **Added:** enforce mode leaves out the Hosts an enforcing Config Policy blocks, using no attempt, and applies the others. If all are blocked the check is held with the policy, revision and rule (ADR-092 §3).
+- **Added:** no catalog is signed for a blocked Host and one it holds is withdrawn. Hosts without an agent are not part of the catalog decision.
+- **Added:** decisions on the paths `enforce_mode` and `agent_catalog`. A catalog decision has no plan. A decision that allows is stored in the same transaction as the Operations or catalog.
+- **Note:** an agent that does not receive the withdrawal runs its catalog until it expires.
+- **Not implemented:** decisions are not listed by API or CLI (82.10).
+- **Docs:** `docs/user/commands.md`, ADR-092 status.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/store/... ./internal/service/ ./internal/dispatch/... ./internal/controlmanager/... ./internal/agentgateway/... ./internal/cli/... ./internal/transport/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite), `make fmt-check vet lint`, and on PostgreSQL 15 `./internal/store/` and `./internal/service/ -run 'ConfigPolic|Catalog|Enforce'` pass. PostgreSQL 16, the full suite, `make test-ha` and a real agent not run.
+
+## 2026-12-11 — An enforcing Config Policy stops rollouts and workflow runs (Phase 82.8)
+
+- **Added:** starting, approving and resuming a rollout, and starting a workflow run with an apply step, are refused with HTTP 409 when an enforcing Config Policy blocks a Host to be changed (ADR-092 §3).
+- **Added:** a rollout pauses instead of releasing a blocked batch, and a workflow run pauses before a blocked apply step, including the other steps of its parallel stage. The reason names the policy, revision and rule.
+- **Added:** the decision that allows a batch or apply step is stored in the same transaction as its Operations. A start, approval or resume sends nothing, so only its refusals are stored.
+- **Note:** starting a workflow run checks every Host its apply steps would change, whatever the step's condition.
+- **Not implemented:** enforce mode and agent catalogs (82.9) are not stopped; decisions are not listed by API or CLI (82.10).
+- **Docs:** `docs/user/commands.md`, ADR-092 status.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/store/... ./internal/service/ ./internal/dispatch/... ./internal/controlmanager/... ./internal/cli/... ./internal/transport/http/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite), `make fmt-check vet lint`, and on PostgreSQL 15 `./internal/store/` and `./internal/service/ -run 'ConfigPolic|ConfigRollout|WorkflowRun|ConfigApply|Approv'` pass. PostgreSQL 16, the full suite and `make test-ha` not run.
+
+## 2026-12-11 — Add `.claudeignore`
+
+- **Added:** `.claudeignore` lists build output, local data, `go.sum` and `docs/history/archive/` as paths an AI assistant should not scan. It is a convention only, not an access control.
+- **Checks:** none applicable; no tests run.
+
+## 2026-12-11 — An enforcing Config Policy stops a manual apply and an approval (Phase 82.7)
+
+- **Added:** a manual apply, and the approval of a held `config.apply`, are refused with HTTP 409 when the latest revision of an enforcing Config Policy has a violation for a Host to be changed (ADR-092 §2–§4). The whole apply is refused and the message names the policy, revision and rule. An enforcing revision that cannot be read blocks every Host; a database error sends nothing.
+- **Added:** every such decision, allowed or blocked, is stored (table `config_policy_decisions`, added to the unreleased migration 000043, both dialects). An allowed one is written in the transaction of the apply or approval; a blocked one is also the `config_policy.blocked` audit event. Identical decisions are stored once and the latest 100 per assignment are kept.
+- **Changed:** the plan output of the CLI says "the plan blocks nothing" instead of "they block nothing".
+- **Not implemented:** rollouts, workflow runs (82.8), enforce mode and agent catalogs (82.9) are not stopped; decisions are not listed by API or CLI (82.10).
+- **Upgrade note:** a development database that already ran migration 000043 does not get the new table.
+- **Docs:** `docs/user/commands.md`, ADR-092 status.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/store/... ./internal/service/ ./internal/dispatch/... ./internal/controlmanager/... ./internal/cli/... ./internal/transport/http/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite; the baseline upgrade test did not drop the new table, was fixed and `./internal/store/` rerun), `make fmt-check vet lint`, on PostgreSQL 15 `./internal/store/`, and on PostgreSQL 16 `./internal/store/...` subpackages and `./internal/service/ -run 'ConfigPolic|ConfigApply|Approv'` pass. On PostgreSQL 16 the restore exercise in `./internal/store/` failed because the local `pg_dump` is version 15. The full suite and `make test-ha` not run.
+
+## 2026-12-11 — A Config Policy revision has a mode (Phase 82.5)
+
+- **Added:** `mode: report` (default) or `mode: enforce` in a Config Policy revision (ADR-092 §1), stored beside the document and returned by the API. Migration 000043 (both dialects) makes every existing revision `report`.
+- **Not implemented:** `enforce` blocks nothing yet; enforcement and the decision record are roadmap 82.7–82.10.
+- **Docs:** `docs/user/commands.md`, `docs/api/swagger.{json,yaml}`.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/store/... ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite; one test that used `mode` as an unknown field was updated and `./internal/domain/...` rerun), `make fmt-check vet lint`, and on PostgreSQL 15 `./internal/store/...` and `./internal/service/ -run ConfigPolic` pass. PostgreSQL 16, the full suite and `make test-ha` not run.
+
+## 2026-12-11 — A Config Policy document can be tested before publishing (Phase 82.4)
+
+- **Added:** `POST /api/v1/managed/config-policy-tests` and `machinarchy policies test -f FILE` (ADR-092 §6). For every assignment as it is now it returns the violations and the Hosts that would be blocked if the document were enforced. Read-only; needs `inventory:read`. At most 100 assignments are listed, violating ones first, with at most 500 blocked Hosts each; totals are always given.
+- **Not implemented:** `mode: enforce` and blocking (82.5).
+- **Docs:** `docs/user/commands.md`, `docs/api/swagger.{json,yaml}`.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./internal/bootstrap/ ./internal/ ./docs/...` (SQLite), `make fmt-check vet lint` pass. PostgreSQL, the full suite and `make test-ha` not run.
+
+## 2026-12-11 — Config Policy revisions can be scoped (Phase 82.3)
+
+- **Added:** an optional `scope` of `environments` and `hosts` in a Config Policy revision (ADR-092 §1). Names or IDs are accepted on write and stored as IDs. A plan is evaluated only against revisions covering one of its Hosts; a revision without a scope covers every Host, as before. No migration.
+- **Fixed:** `machinarchy policies --help` no longer says plans do not show violations.
+- **Not implemented:** nothing blocks a change; testing (82.4) and enforcement (82.5) are next.
+- **Docs:** `docs/user/commands.md`.
+- **Checks:** (`GOWORK=off`) `go test -race -count=1 ./internal/domain/... ./internal/service/ ./internal/cli/... ./internal/transport/http/... ./internal/ ./docs/...` (SQLite), `make fmt-check vet lint` pass. PostgreSQL, the full suite and `make test-ha` not run.
+
+## 2026-12-11 — ADR-092 accepted (Phase 82.2)
+
+- **Docs:** the owner accepted ADR-092 (Config Policy enforcement); its status and the ADR index say so.
+- **Not implemented:** scope, testing and enforcement are roadmap 82.3–82.5.
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
+## 2026-12-11 — ADR-092 proposed: Config Policy enforcement (Phase 82.1)
+
+- **Docs:** `docs/adr/ADR-092-config-policy-enforcement.md` proposes an `enforce` mode and a Host/environment scope on Config Policy revisions, which paths a violation stops, a record of every decision, and a read-only test before publishing. ADR index updated.
+- **Not implemented:** nothing in the code changes; the ADR waits for the owner (82.2).
+- **Checks:** (`GOWORK=off`) `go test ./docs/...`.
+
 ## 2026-12-11 — Plans show their declared impact (Phase 81.8)
 
 - **Added:** a plan view has an `impact` section: the declared Host Relationships that lead to a Host the plan may change, direct and transitive, at most 5 steps and 100 entries (`truncated` when more). `machinarchy assignments plan` prints it.

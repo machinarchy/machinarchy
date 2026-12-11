@@ -8,6 +8,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/service"
 )
 
 // configPolicyRequest carries the rules as YAML or JSON text (ADR-089 §2).
@@ -165,5 +166,45 @@ func (h *Handler) GetConfigPolicyRevision(c echo.Context) error {
 		return err
 	}, func(ctx context.Context, p domain.Principal) (*resource.ConfigPolicyRevision, error) {
 		return h.service.GetConfigPolicyRevision(ctx, p, c.Param("id"), number)
+	})
+}
+
+type configPolicyTestRequest struct {
+	Document string `json:"document"`
+}
+
+// @Summary Test a config policy document before publishing it
+// @Description Evaluates the document, as it would be published, against every assignment as it is now and lists the violations and the hosts that would be blocked if it were enforced (ADR-092 §6). Read-only: it stores nothing and contacts no host. At most 100 assignments are listed, violating ones first.
+// @Tags Managed
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param request body configPolicyTestRequest true "Request"
+// @Success 200 {object} service.ConfigPolicyTestResult
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Router /api/v1/managed/config-policy-tests [post]
+func (h *Handler) TestConfigPolicy(c echo.Context) error {
+	var request configPolicyTestRequest
+	return call(c, http.StatusOK, bind(c, &request), func(ctx context.Context, p domain.Principal) (*service.ConfigPolicyTestResult, error) {
+		return h.service.TestConfigPolicy(ctx, p, []byte(request.Document))
+	})
+}
+
+// @Summary List the config policy decisions of a config assignment
+// @Description What the enforcing config policy revisions said when hosts of this assignment were about to be changed, allowed or blocked, newest first (ADR-092 §5). The latest 100 are kept, and an identical decision is stored once.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param id path string true "Assignment ID or name"
+// @Success 200 {array} resource.ConfigPolicyDecision
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/managed/config-assignments/{id}/decisions [get]
+func (h *Handler) ListConfigPolicyDecisions(c echo.Context) error {
+	return call(c, http.StatusOK, nil, func(ctx context.Context, p domain.Principal) ([]resource.ConfigPolicyDecision, error) {
+		return h.service.ListConfigPolicyDecisions(ctx, p, c.Param("id"))
 	})
 }

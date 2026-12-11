@@ -507,6 +507,7 @@ type WorkflowRunRepository interface {
 	// advances that. The Operations of a step that starts are stored in the
 	// same transaction, which requires the stored run to be running and the
 	// assignment of an apply or health_check step to be as planned. It returns
-	// ErrConflict, writing nothing, otherwise.
-	CommitWorkflowRun(ctx context.Context, run *WorkflowRun, operations []*Operation) error
+	// ErrConflict, writing nothing, otherwise. The Config Policy decisions
+	// that allowed an apply step are stored with it.
+	CommitWorkflowRun(ctx context.Context, run *WorkflowRun, operations []*Operation, decisions ...*ConfigPolicyDecision) error
 }

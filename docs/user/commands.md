@@ -525,7 +525,7 @@ It needs `inventory:read` and `operations:read`; audit events are listed only fo
 
 ## Config policies
 
-A config policy is a named list of numbered revisions of rules about configurations and assignments ([ADR-089](../adr/ADR-089-config-policies.md)). Rules only report and never stop a change. Every new plan, including a drift check, is evaluated against the latest revision of every config policy.
+A config policy is a named list of numbered revisions of rules about configurations and assignments ([ADR-089](../adr/ADR-089-config-policies.md)). A revision only reports unless it is [set to enforce](#enforcing-a-config-policy). Every new plan, including a drift check, is evaluated against the latest revision of every config policy whose scope covers one of its hosts.
 
 ```yaml
 rules:
@@ -544,15 +544,55 @@ rules:
 
 A revision has 1 to 20 rules, a list parameter 1 to 32 values, and a workspace at most 20 config policies.
 
-`assignments plan` prints the violations, and the plan API returns them as `configPolicies`, to everyone who can read the plan. A violation changes neither the plan hash, the exit code, nor whether the plan can be applied. The result is stored with the plan, so publishing a revision later does not change it. A plan made before this feature says it was not evaluated. At most 100 violations are listed per plan, with the total.
+A revision applies to every host unless it has a `scope` ([ADR-092](../adr/ADR-092-config-policy-enforcement.md)). A host is in scope if it is in one of the environments **or** is one of the hosts listed:
+
+```yaml
+scope:
+  environments: [production]
+  hosts: [db-1]
+rules:
+  - {id: no-ssh-files, check: forbidden_path, paths: [/etc/ssh]}
+```
+
+Write names or IDs (quote a numeric environment ID); the revision stores IDs, so renaming a host or environment keeps it in scope. Each list holds up to 32 entries, and at least one list needs an entry. A name that does not exist is refused. Moving a host to another environment can move it out of scope.
+
+`assignments plan` prints the violations, and the plan API returns them as `configPolicies`, to everyone who can read the plan. A violation changes neither the plan hash nor the exit code; whether the plan can be applied depends on the [enforcing revisions](#enforcing-a-config-policy) at the time of the apply. The result is stored with the plan, so publishing a revision later does not change it. A plan made before this feature says it was not evaluated. At most 100 violations are listed per plan, with the total.
+
+`policies test --file FILE` (`-f`) tries a document before it is published ([ADR-092 §6](../adr/ADR-092-config-policy-enforcement.md)). It checks it against every assignment as it is now, its configuration revision and the hosts its target rule matches, and lists the violations and the hosts that would be blocked if the document were enforced. Nothing is stored, planned or sent to a host. The answer lists up to 100 assignments, violating ones first, and up to 100 violations and 500 blocked hosts for each, with the totals. An assignment whose targets cannot be resolved fails the whole test.
+
+### Enforcing a config policy
+
+A revision may set `mode: enforce`; without it the mode is `report`, which stops nothing ([ADR-092](../adr/ADR-092-config-policy-enforcement.md)). The latest revision decides at the time of a change, so one published after a plan was made still counts, and publishing a `report` revision releases it. An enforcing revision that the server cannot read blocks every host. There is no per-apply override.
+
+Test, publish, then read what it decided:
+
+```sh
+machinarchy policies test --file no-ssh-files.yaml           # what it would block; changes nothing
+machinarchy policies publish limits --file no-ssh-files.yaml # with mode: enforce, it blocks from now on
+machinarchy assignments decisions web-motd                   # what was allowed or blocked, and by which rule
+```
+
+| When a host to be changed is blocked | What happens |
+|---|---|
+| `assignments apply`, or approving a held apply | The whole apply is refused; the message names the policy, revision and rule. Nothing is sent. |
+| Starting, approving or resuming a rollout; starting a workflow run with an apply step | Refused the same way. |
+| A rollout or workflow run in progress | Pauses before the next batch or apply step, with the reason, and sends nothing of it. Resume it once no revision blocks it. |
+| An assignment in `enforce` mode | Blocked hosts are left out, using no attempt; the others are applied. |
+| Agent-local convergence | A blocked host gets no catalog and the one it holds is withdrawn. An agent that cannot be reached runs it until it expires. |
+
+Planning and drift checks are never stopped, nor is an Operation that was already queued, nor a change made with `run`.
+
+A decision is stored when an enforcing revision covers hosts that are sent a change, and for every refusal, which is also audited (`config_policy.blocked`). `assignments decisions NAME` lists them newest first, with the path (`manual_apply`, `approval`, `rollout_start`, `rollout_approval`, `rollout_resume`, `rollout_batch`, `workflow_start`, `workflow_step`, `enforce_mode`, `agent_catalog`), the outcome, the blocked hosts and the rules; `-o json` adds the plan, the actor, every host with its environment ID, and each violating item. A decision that repeats unchanged is stored once, with the time it was first made. The latest 100 per assignment are kept.
 
 | Command | Does | Needs |
 |---|---|---|
+| `assignments decisions NAME` | Lists what enforcing revisions allowed or blocked | `inventory:read` |
+| `policies test --file FILE` | Shows what a document would block, without publishing it | `inventory:read` |
 | `policies`, `policies show NAME`, `policies revisions NAME` | Lists config policies, a revision's rules (`--revision`), or the revisions | `inventory:read` |
 | `policies create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`) | owner's login, not an API token |
 | `policies delete NAME` | Deletes it with all revisions (asks first; `--yes`) | owner's login, not an API token |
 
-The API is `/api/v1/managed/config-policies` (list, create), `.../{id}` (read, `DELETE ?revision=` with the latest), `.../{id}/revisions` (list, publish) and `.../{id}/revisions/{number}`.
+The API is `/api/v1/managed/config-policies` (list, create), `.../{id}` (read, `DELETE ?revision=` with the latest), `.../{id}/revisions` (list, publish) and `.../{id}/revisions/{number}`. `POST /api/v1/managed/config-policy-tests` with `{"document": "..."}` tests a document, and `GET /api/v1/managed/config-assignments/{id}/decisions` lists an assignment's decisions.
 
 ## Workflows
 

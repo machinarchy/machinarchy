@@ -48,7 +48,7 @@ func (s *ManagedResourceService) CreateConfigPolicy(ctx context.Context, princip
 	if err := s.authorizeConfigPolicyWrite(principal); err != nil {
 		return nil, err
 	}
-	parsed, err := resource.ParseConfigPolicyDocument(document)
+	parsed, err := s.parseConfigPolicy(ctx, principal.WorkspaceID, document)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func (s *ManagedResourceService) PublishConfigPolicyRevision(ctx context.Context
 	if expected != policy.LatestRevision {
 		return nil, resource.ErrConflict
 	}
-	parsed, err := resource.ParseConfigPolicyDocument(document)
+	parsed, err := s.parseConfigPolicy(ctx, principal.WorkspaceID, document)
 	if err != nil {
 		return nil, err
 	}

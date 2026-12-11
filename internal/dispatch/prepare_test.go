@@ -104,7 +104,7 @@ func TestExecutorPrepareDispatch(t *testing.T) {
 			if err := op.Approve(2, time.Now()); err != nil {
 				t.Fatal(err)
 			}
-			if err := e.stores.Operations.(resource.OperationApprovalRepository).DecideOperationApproval(e.ctx, op, expected); err != nil {
+			if err := e.stores.Operations.(resource.OperationApprovalRepository).DecideOperationApproval(e.ctx, op, expected, nil); err != nil {
 				t.Fatal(err)
 			}
 			e.start()

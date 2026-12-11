@@ -89,7 +89,7 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	if err = stale.Approve(9, now); err != nil {
 		t.Fatal(err)
 	}
-	if err = approvals.DecideOperationApproval(ctx, stale, expected); !errors.Is(err, resource.ErrConflict) {
+	if err = approvals.DecideOperationApproval(ctx, stale, expected, nil); !errors.Is(err, resource.ErrConflict) {
 		t.Fatalf("approval of a cancelled run = %v, want ErrConflict", err)
 	}
 	if queued()[op.ID] {
@@ -104,13 +104,13 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	if err = first.Approve(9, now); err != nil {
 		t.Fatal(err)
 	}
-	if err = approvals.DecideOperationApproval(ctx, first, expected); err != nil {
+	if err = approvals.DecideOperationApproval(ctx, first, expected, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err = again.Reject(10, now); err != nil {
 		t.Fatal(err)
 	}
-	if err = approvals.DecideOperationApproval(ctx, again, expected); !errors.Is(err, resource.ErrConflict) {
+	if err = approvals.DecideOperationApproval(ctx, again, expected, nil); !errors.Is(err, resource.ErrConflict) {
 		t.Fatalf("second decision = %v, want ErrConflict", err)
 	}
 	got, err := f.stores.Operations.GetOperation(ctx, workspaceID, second.ID)
@@ -128,7 +128,7 @@ func testOperationApproval(t *testing.T, f *fixture) {
 	if err = rejected.Reject(9, now); err != nil {
 		t.Fatal(err)
 	}
-	if err = approvals.DecideOperationApproval(ctx, rejected, expected); err != nil {
+	if err = approvals.DecideOperationApproval(ctx, rejected, expected, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ = f.stores.Operations.GetOperation(ctx, workspaceID, third.ID); got.Status.State != resource.OperationCancelled || got.Status.Targets[0].State != resource.TargetCancelled {

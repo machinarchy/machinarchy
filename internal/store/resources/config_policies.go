@@ -14,7 +14,7 @@ import (
 
 const (
 	configPolicyColumns         = `id,workspace_id,name,latest_revision,created_at,created_by`
-	configPolicyRevisionColumns = `workspace_id,policy_id,number,document,sha256,created_at,created_by`
+	configPolicyRevisionColumns = `workspace_id,policy_id,number,mode,document,sha256,created_at,created_by`
 )
 
 func (s *Store) CreateConfigPolicy(ctx context.Context, policy *resource.ConfigPolicy, first *resource.ConfigPolicyRevision) error {
@@ -114,8 +114,8 @@ func (s *Store) DeleteConfigPolicy(ctx context.Context, workspaceID int, id reso
 
 func (s *Store) insertConfigPolicyRevision(ctx context.Context, tx *sql.Tx, revision *resource.ConfigPolicyRevision) error {
 	// #nosec G202 -- configPolicyRevisionColumns is a constant.
-	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_policy_revisions(`+configPolicyRevisionColumns+`) VALUES(?,?,?,?,?,?,?)`),
-		revision.WorkspaceID, string(revision.PolicyID), revision.Number, string(revision.Document), revision.SHA256,
+	if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO config_policy_revisions(`+configPolicyRevisionColumns+`) VALUES(?,?,?,?,?,?,?,?)`),
+		revision.WorkspaceID, string(revision.PolicyID), revision.Number, revision.Mode, string(revision.Document), revision.SHA256,
 		sqldialect.Time(revision.CreatedAt), revision.CreatedBy); err != nil {
 		return fmt.Errorf("insert config policy revision: %w", err)
 	}
@@ -199,7 +199,7 @@ func (s *Store) queryConfigPolicyRevisions(ctx context.Context, where string, ar
 	for rows.Next() {
 		var item resource.ConfigPolicyRevision
 		var document, created string
-		if err := rows.Scan(&item.WorkspaceID, &item.PolicyID, &item.Number, &document, &item.SHA256, &created, &item.CreatedBy); err != nil {
+		if err := rows.Scan(&item.WorkspaceID, &item.PolicyID, &item.Number, &item.Mode, &document, &item.SHA256, &created, &item.CreatedBy); err != nil {
 			return nil, fmt.Errorf("read config policy revision: %w", err)
 		}
 		item.Document = []byte(document)

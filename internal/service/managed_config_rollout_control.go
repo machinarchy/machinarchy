@@ -104,6 +104,15 @@ func (s *ManagedResourceService) StartConfigRollout(ctx context.Context, princip
 	if err != nil {
 		return nil, err
 	}
+	ids := make([]resource.ID, len(rollout.Hosts))
+	for i, host := range rollout.Hosts {
+		ids[i] = host.Target.HostID
+	}
+	// Refuses only: an allowed decision is stored with the batch it releases.
+	if _, err := s.enforceConfigPolicies(ctx, resource.ConfigPolicyPathRolloutStart, principal, reviewed.plan,
+		reviewed.assignment, reviewed.parsed, ids); err != nil {
+		return nil, err
+	}
 	// The policy counts the Hosts of the whole rollout, so batches never avoid
 	// approval.
 	if (resource.TaskSpec{Name: agentv1.TaskConfigApply}).NeedsApproval(s.approval, len(rollout.Hosts)) {
@@ -186,6 +195,9 @@ func (s *ManagedResourceService) ResumeConfigRollout(ctx context.Context, princi
 		if err := s.guardPendingHosts(ctx, r); err != nil {
 			return err
 		}
+		if err := s.enforceRolloutPolicies(ctx, resource.ConfigPolicyPathRolloutResume, principal, r); err != nil {
+			return err
+		}
 		r.State, r.Reason, r.Failures = resource.RolloutRunning, "", 0
 		// Whatever the gate had found, it checks again (ADR-086 §4).
 		r.DropGate(r.ReleasedBatch)
@@ -205,6 +217,9 @@ func (s *ManagedResourceService) ApproveConfigRollout(ctx context.Context, princ
 			return err
 		}
 		if err := s.rolloutStillCurrent(ctx, r, now); err != nil {
+			return err
+		}
+		if err := s.enforceRolloutPolicies(ctx, resource.ConfigPolicyPathRolloutApproval, principal, r); err != nil {
 			return err
 		}
 		r.State, r.Reason = resource.RolloutRunning, ""
