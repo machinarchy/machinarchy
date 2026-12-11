@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — J2: ADR-097 workspace-scoped secrets (87.3)
+
+- **Added:** `docs/adr/ADR-097-workspace-scoped-secrets.md` records workspace-scoped secrets (migration `000045`, AAD v3, v1/v2 re-sealed on rewrap, installation-wide names, audit chain and keys) against ADR-026, 027 and 083; index row "Implemented". ADR-083 §2 is amended (`Amended by` back-link and index note).
+- **Known limitation:** read from the code in `internal/secrets/secrets.go`, migration `000045` and the 61.1 changelog entry; store-level queries and tests were not re-read.
+- **Checks:** `GOWORK=off go test ./docs/...` (see commit); docs only.
+
 ## 2026-12-11 — J2: ADR-096 drift checks and enforcement limits (87.2)
 
 - **Added:** `docs/adr/ADR-096-drift-checks-and-enforcement-limits.md` records the shipped cadence, enforcement limits, windows, suppression and event triggers (F1–F3, F5) from `docs/operator/observability.md`, which it reuses as source; index row "Implemented".
