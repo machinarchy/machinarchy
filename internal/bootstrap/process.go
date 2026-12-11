@@ -11,8 +11,8 @@ import (
 
 	httpserver "github.com/machinarchy/machinarchy/internal/transport/http"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
-	"github.com/machinarchy/machinarchy/internal/telemetry"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 const (

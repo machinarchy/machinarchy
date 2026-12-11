@@ -80,7 +80,7 @@ R4 tests: a new Host reaches `Ready` within a stated bound while another work cl
 - The schedule sweep (`internal/controlmanager/scheduler.go`, ADR-073) becomes a Schedule controller: its lister returns enabled schedules, a step fires at most the due time (the existing one-firing-per-time rule and suspension checks stay), and it requeues itself for `nextFireAt`. It replaces the 30-second sweep loop.
 - The facts refresh (`internal/controlmanager/facts_refresh.go`) becomes a controller keyed per workspace that submits the same batched `system.facts` Operations and requeues for the refresh interval. Off when the interval is unset, as today.
 - Both create Operations and never dispatch. Their existing tests (one firing across replicas, revoked user stops firing, nothing runs when unset) must pass unchanged.
-- The fact-history prune (`internal/factshistory`) stays a sweeper: it touches only the database.
+- The fact-history prune (`internal/jobs/factshistory`) stays a sweeper: it touches only the database.
 - Detached-run polling (`internal/operationworker/poller.go`) moves into the SSH dispatcher; its results reach the Operation controller through the result sink.
 
 ### 6. What does not change

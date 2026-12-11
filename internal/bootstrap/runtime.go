@@ -21,8 +21,6 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/machinarchy/machinarchy/internal/auditanchor/job"
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/controlmanager"
 	"github.com/machinarchy/machinarchy/internal/dispatch"
 	dispatchagent "github.com/machinarchy/machinarchy/internal/dispatch/agent"
@@ -31,14 +29,16 @@ import (
 	dispatchssh "github.com/machinarchy/machinarchy/internal/dispatch/ssh"
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/factshistory"
 	"github.com/machinarchy/machinarchy/internal/hostaccess"
 	"github.com/machinarchy/machinarchy/internal/hostaccess/executor"
-	"github.com/machinarchy/machinarchy/internal/outputretention"
-	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
+	job "github.com/machinarchy/machinarchy/internal/jobs/auditanchor"
+	"github.com/machinarchy/machinarchy/internal/jobs/factshistory"
+	"github.com/machinarchy/machinarchy/internal/jobs/outputretention"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/runtimeconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/sessionkey"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/service"
-	"github.com/machinarchy/machinarchy/internal/sessionkey"
 	"github.com/machinarchy/machinarchy/internal/store"
 	"github.com/machinarchy/machinarchy/internal/store/postgres"
 	"github.com/machinarchy/machinarchy/internal/store/resources"
@@ -158,19 +158,19 @@ func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, er
 
 //nolint:gocognit // predates the limit; split when next reworked
 func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg bootconfig.Config, role string) (*Runtime, error) {
-	if stores == nil || stores.Management == nil {
+	if stores == nil || stores.RuntimeConfig == nil || stores.Secrets == nil {
 		return nil, errors.New("configuration repositories are unavailable")
 	}
 	processID, err := resource.NewResourceID()
 	if err != nil {
 		return nil, err
 	}
-	snapshots, err := runtimeconfig.NewSnapshotManager(stores.Management, string(processID), role,
+	snapshots, err := runtimeconfig.NewSnapshotManager(stores.RuntimeConfig, string(processID), role,
 		logLevelApplier{level: processLogLevel, pinned: cfg.LogLevelPinned})
 	if err != nil {
 		return nil, err
 	}
-	configuration, err := runtimeconfig.NewService(stores.Management, snapshots)
+	configuration, err := runtimeconfig.NewService(stores.RuntimeConfig, snapshots)
 	if err != nil {
 		return nil, err
 	}
@@ -213,12 +213,12 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 		return nil, fmt.Errorf("initialize dispatcher Secret Store authorization: %w", err)
 	}
 	keyProvider := stores.Keys // shared with the Operation data store
-	secretService, err := secrets.New(stores.Management, keyProvider, cmAuthorizer)
+	secretService, err := secrets.New(stores.Secrets, keyProvider, cmAuthorizer)
 	if err != nil {
 		return nil, err
 	}
 	secretService.SetPinChecker(stores.ResourceProfiles)
-	operationSecretService, err := secrets.New(stores.Management, keyProvider, operationAuthorizer)
+	operationSecretService, err := secrets.New(stores.Secrets, keyProvider, operationAuthorizer)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +227,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err != nil {
 		return nil, fmt.Errorf("initialize configuration secret authorization: %w", err)
 	}
-	itemSecretService, err := secrets.New(stores.Management, keyProvider, itemAuthorizer)
+	itemSecretService, err := secrets.New(stores.Secrets, keyProvider, itemAuthorizer)
 	if err != nil {
 		return nil, err
 	}
@@ -419,9 +419,9 @@ func (r *Runtime) Close() error {
 	return errors.Join(closeErrors...)
 }
 
-// newHostReconciler builds the SSH Host verifier used by the control manager
+// newAccessChecker builds the SSH Host verifier used by the control manager
 // and by the on-demand host check, each with its own connector and limit.
-func (r *Runtime) newHostReconciler() (*hostaccess.HostReconciler, error) {
+func (r *Runtime) newAccessChecker() (*hostaccess.AccessChecker, error) {
 	sshLimit := defaultSSHConcurrency
 	// One SSH call of a reconcile gets the whole reconcile budget
 	// (reconciliation.timeoutSeconds); a fixed 30 s used to cap it.
@@ -441,7 +441,7 @@ func (r *Runtime) newHostReconciler() (*hostaccess.HostReconciler, error) {
 	if r.agentGateway != nil {
 		reconcilerOptions = append(reconcilerOptions, hostaccess.WithAgentBindings(r.stores.Agents))
 	}
-	converger, err := hostaccess.NewHostReconciler(r.stores.ResourceProfiles, connector, reconcilerOptions...)
+	converger, err := hostaccess.NewAccessChecker(r.stores.ResourceProfiles, connector, reconcilerOptions...)
 	if err != nil {
 		return nil, fmt.Errorf("construct managed Host reconciler: %w", err)
 	}
@@ -493,7 +493,7 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 		hostResync = time.Duration(snap.Revision.Config.Reconciliation.ManagedHostResyncSeconds) * time.Second
 		sshCheck = snap.Revision.Config.Reconciliation.SSHHostCheckInterval()
 	}
-	converger, err := r.newHostReconciler()
+	converger, err := r.newAccessChecker()
 	if err != nil {
 		return nil, err
 	}
@@ -784,7 +784,7 @@ func (r *Runtime) NewAPIServer(
 		return nil, err
 	}
 
-	hostChecker, err := r.newHostReconciler()
+	hostChecker, err := r.newAccessChecker()
 	if err != nil {
 		return nil, err
 	}

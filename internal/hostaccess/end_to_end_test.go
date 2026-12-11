@@ -67,11 +67,11 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmSecrets, err := secrets.New(stores.Management, &secrets.LocalProvider{KeyID: "test-key", Key: key}, cmAuth)
+	cmSecrets, err := secrets.New(stores.Secrets, &secrets.LocalProvider{KeyID: "test-key", Key: key}, cmAuth)
 	if err != nil {
 		t.Fatal(err)
 	}
-	opSecrets, err := secrets.New(stores.Management, &secrets.LocalProvider{KeyID: "test-key", Key: key}, opAuth)
+	opSecrets, err := secrets.New(stores.Secrets, &secrets.LocalProvider{KeyID: "test-key", Key: key}, opAuth)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestManagedHostAndOperationEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	converger, err := hostaccess.NewHostReconciler(stores.ResourceProfiles, connector)
+	converger, err := hostaccess.NewAccessChecker(stores.ResourceProfiles, connector)
 	if err != nil {
 		t.Fatal(err)
 	}

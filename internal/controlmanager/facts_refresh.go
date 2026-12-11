@@ -13,7 +13,7 @@ import (
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
-	"github.com/machinarchy/machinarchy/internal/telemetry"
+	"github.com/machinarchy/machinarchy/internal/platform/telemetry"
 )
 
 // Fact refresh: the Control Manager asks agent Hosts, and with the SSH opt-in

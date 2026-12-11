@@ -156,7 +156,7 @@ func restoreExercise(t *testing.T, f *fixture) {
 
 func newCanaryService(t *testing.T, stores *store.Stores) *secrets.Service {
 	t.Helper()
-	service, err := secrets.New(stores.Management, stores.Keys, allowResolution{})
+	service, err := secrets.New(stores.Secrets, stores.Keys, allowResolution{})
 	if err != nil {
 		t.Fatal(err)
 	}

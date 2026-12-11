@@ -14,14 +14,14 @@ CLI ─HTTP─▶ handler ─▶ service ─▶ store (Operation + audit + outbo
 ## In the CLI and the API
 
 ### 1. Choose and preview the hosts
-`executeRun` in [`cli/commands/run.go`](../../../internal/cli/commands/run.go)
+`executeRun` in [`cli/commands/runs/run.go`](../../../internal/cli/commands/runs/run.go)
 
 The CLI turns the flags into a target rule, asks the server which hosts it matches, then shows them and asks for confirmation (in `runPrepared`).
 
 **Can fail:** the rule cannot be resolved, the person says no, or `--dry-run` stops here.
 
 ### 2. Send the run
-`submitRun` in [`cli/commands/runexec.go`](../../../internal/cli/commands/runexec.go)
+`submitRun` in [`cli/commands/shared/runexec.go`](../../../internal/cli/commands/shared/runexec.go)
 
 The CLI posts the rule, the task and the hash of the previewed host set to `/api/v1/managed/operations`.
 
@@ -115,7 +115,7 @@ When every target is final the Operation takes its final state, which `Store.Upd
 
 **Can fail:** another writer got there first; the controller reads again and retries.
 
-The CLI meanwhile follows the Operation and prints the result (`finish` in [`cli/commands/runexec.go`](../../../internal/cli/commands/runexec.go)). Target progress is not audited; the request and the outcome are.
+The CLI meanwhile follows the Operation and prints the result (`Finish` in [`cli/commands/shared/runexec.go`](../../../internal/cli/commands/shared/runexec.go)). Target progress is not audited; the request and the outcome are.
 
 ## Other paths
 

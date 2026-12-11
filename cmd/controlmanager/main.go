@@ -9,9 +9,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/bootstrap"
-	"github.com/machinarchy/machinarchy/internal/healthcheck"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
+	"github.com/machinarchy/machinarchy/internal/platform/healthcheck"
 )
 
 func main() {

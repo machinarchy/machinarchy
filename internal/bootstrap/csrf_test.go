@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // TestCookieWritesMustBeSameOrigin drives the wired server with the owner's

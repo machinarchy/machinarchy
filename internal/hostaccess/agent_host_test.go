@@ -70,7 +70,7 @@ func TestAgentHostReadyFollowsItsAgent(t *testing.T) {
 			if c.bindings != nil {
 				options = append(options, hostaccess.WithAgentBindings(*c.bindings))
 			}
-			reconciler, err := hostaccess.NewHostReconciler(agentProfiles{profile, revision}, sshForbidden{t}, options...)
+			reconciler, err := hostaccess.NewAccessChecker(agentProfiles{profile, revision}, sshForbidden{t}, options...)
 			if err != nil {
 				t.Fatal(err)
 			}

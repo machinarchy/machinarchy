@@ -33,6 +33,7 @@
 *.cert
 secrets/
 !internal/secrets/
+!internal/store/secrets/
 
 # 4. Logs & Metrics dumps
 *.log

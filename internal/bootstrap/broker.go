@@ -10,7 +10,6 @@ import (
 
 	"github.com/nats-io/nats.go"
 
-	"github.com/machinarchy/machinarchy/internal/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/broker"
 	natsbroker "github.com/machinarchy/machinarchy/internal/broker/nats"
 	"github.com/machinarchy/machinarchy/internal/broker/rabbitmq"
@@ -18,6 +17,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/delivery/brokered"
 	"github.com/machinarchy/machinarchy/internal/delivery/database"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
+	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 )
 
 // newDelivery builds the delivery engine: from the database, or through the

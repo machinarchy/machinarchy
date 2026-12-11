@@ -18,7 +18,7 @@ import (
 // them with the workspace in their AAD.
 func testSecretWorkspaceIsolation(t *testing.T, f *fixture) {
 	ctx := context.Background()
-	repo := f.stores.Management
+	repo := f.stores.Secrets
 	other := f.newWorkspace(t, "secret-other-workspace")
 	owner := domain.Principal{UserID: 1, WorkspaceID: domain.DefaultWorkspaceID, Role: domain.RoleOwner}
 	outsider := domain.Principal{UserID: 1, WorkspaceID: other, Role: domain.RoleOwner}
