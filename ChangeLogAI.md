@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Stage J draft: ADR review findings and decisions D14–D17
+
+- **Added (proposed, not accepted):** phase J2 "Decisions match the code" in `docs/product/product-vision.md`: ADRs recording agent-local convergence (F4, which ADR-080 §2 requires), drift-check cadence, enforcement limits, windows, suppression and event triggers (F1–F3, F5) and workspace-scoped secrets (migration `000045`), plus amendments of ADR-029, ADR-037/041 and ADR-069 with the code changes they need. Owner decisions D14 (`tofu` in production), D15 (production egress default), D16 (agent client certificates required in production) and D17 (offline catalog window). J1 also adds `Amended by` back-links with a docs test and fixes stale status text inside ADRs. Former J2–J4 are now J3–J5; the stage allows five phases.
+- **Why:** a review of all ADRs found that F4 shipped without its required ADR, that ADR-029 (TOFU rejected), ADR-037 (no permitted destinations), ADR-041 (approval for widening egress) and ADR-069 (no agent presents a client certificate; agent v0.13.1 does) differ from the code, and that 28 amended ADRs do not name what amended them.
+- **Checks:** `GOWORK=off go test ./docs/...` passes (links). Docs only; no code tests run. The agent claim was checked against the agent repository source at its latest tag, not against the version the controller pins.
+
 ## 2026-12-11 — Draft stage J (production readiness) in the product vision
 
 - **Added (proposed, not accepted):** stage J in `docs/product/product-vision.md` §5. It runs before the stage I backlog and has four phases: J1 makes the docs match what shipped (`status.md`, ADR index statuses and a docs test for them, a phase → pull request → release table, upgrade notes still owed); J2 makes checks hold releases (shellcheck in CI, gosec, the flaky detached-poll test, HA before release, an upgrade test from the previous release); J3 runs the configuration path against real systemd Hosts in CI over SSH and the agent; J4 measures the D6 profile (about 500 Hosts, 15-minute drift checks, a recorded 2 h soak, §8 targets). Gated on the owner accepting the stage and the new decisions D11 (what holds a release), D12 (where real Hosts come from in CI) and D13 (what the exit means for versioning).
