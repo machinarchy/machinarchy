@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — Size guard for Go files (Phase 65.3)
+
+- **Added:** `TestNoFileExceedsSizeLimit` (`internal/architecture_test.go`) fails on a non-test Go file over 600 lines. The 14 current offenders sit on an `oversizedFiles` allow list capped at their current length; the test also fails when a listed file grows, drops under the limit (remove the entry) or no longer exists. No production code changed.
+- **Checks:** (`GOWORK=off`) `go test -count=1 ./internal/`, `make fmt` and `make lint` pass.
+
 ## 2026-12-11 — Group top-level folders into `jobs/` and `platform/` (Phase 65.2)
 
 - **Changed:** moved `factshistory`, `outputretention` and `auditanchor/job` under `internal/jobs/` (`jobs/auditanchor` keeps package name `job`, imported with an alias), and `telemetry`, `buildinfo`, `sessionkey`, `healthcheck`, `runtimeconfig`, `bootconfig` under `internal/platform/`. Imports, ldflags (`mk/config.mk` via `BUILDINFO_PKG`, `Dockerfile`, `release.yml`), CLI import guard, `internal/README.md` code map and docs paths follow. No behaviour change. Archived `docs/history` paths are left as written.
