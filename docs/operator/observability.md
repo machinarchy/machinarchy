@@ -115,6 +115,23 @@ Traces: HTTP spans through OpenTelemetry when `OTEL_EXPORTER_OTLP_ENDPOINT`
 is set. Logs: JSON (`log/slog`) on stdout; every error log carries the cause
 under `"error"`.
 
+### Leak alerts and the soak
+
+Every process exports `go_goroutines` and `process_resident_memory_bytes`. A leak shows as a line that only rises. Example Prometheus rules:
+
+```yaml
+- alert: MachinarchyGoroutinesRising
+  expr: deriv(go_goroutines{job="machinarchy"}[30m]) > 0 and min_over_time(go_goroutines{job="machinarchy"}[30m]) > 1.2 * min_over_time(go_goroutines{job="machinarchy"}[30m] offset 30m)
+  for: 30m
+- alert: MachinarchyMemoryRising
+  expr: deriv(process_resident_memory_bytes{job="machinarchy"}[1h]) > 0 and min_over_time(process_resident_memory_bytes{job="machinarchy"}[1h]) > 1.2 * min_over_time(process_resident_memory_bytes{job="machinarchy"}[1h] offset 1h)
+  for: 1h
+```
+
+Tune the 1.2 factor to your normal daily swing. Take a goroutine dump and a heap profile (below) when either fires.
+
+Before a release that touches leases, dispatch, the agent gateway or brokers, the owner runs `make test-soak` (default 2 h, `SOAK=30m` for a shorter run; needs Docker). It drives steady Operations and reconnects an agent every 10 minutes, samples both API replicas and both Control Managers every 30 s, and fails when the last quarter's average goroutines or memory is above the first quarter's by more than 25% plus 20 goroutines, or 50% plus 32 MiB (the first tenth is ignored as warm-up). The margins are loose and will be tightened with data. Agents do not serve `/metrics`, so their reconnects are judged through the gateway.
+
 ## Profiling
 
 `MACHINARCHY_PPROF_ENABLED=true` (default `false`) serves Go's `/debug/pprof/`

@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Soak profile on the HA harness (Phase 67.7)
+
+- **Added:** `TestSoak` (`test/ha/soak_test.go`) and `make test-soak` (`SOAK` duration, default 2 h, at least 10 m): steady Operations (capability, attached, detached), an agent reconnect every 10 minutes, `go_goroutines` and `process_resident_memory_bytes` sampled every 30 s from both API replicas and both Control Managers; it reports start and end values and fails when the last quarter's average exceeds the first quarter's (after a 10% warm-up) by 25% plus 20 goroutines or 50% plus 32 MiB. Opt-in (`MACHINARCHY_HA=1`, `MACHINARCHY_HA_SOAK`), not in CI. `TestSoakJudgement` runs without Docker. Alert examples and the soak are documented in `docs/operator/observability.md`.
+- **Limitations:** a deliberately leaking build is shown by synthetic leaking series in `TestSoakJudgement`, not by a leaking binary (no production test hook was added). Agents have no `/metrics`, so they are not sampled; no host checks are in the load mix. Margins are untuned. The 2 h run was not executed.
+- **Checks:** (`GOWORK=off`) `go vet`, `golangci-lint` on `./test/ha/` and `go test -run TestSoakJudgement` pass; `make -n test-soak` prints the expected command. The soak itself (Docker), HA, PostgreSQL and full-suite tests not run.
+
 ## 2026-12-11 — Opt-in pprof on the metrics listener (Phase 67.6)
 
 - **Added:** `MACHINARCHY_PPROF_ENABLED` (default `false`, flag `--pprof-enabled`) serves `/debug/pprof/` on the metrics listener beside `/metrics`. It is refused at startup without `MACHINARCHY_METRICS_LISTEN_ADDR`; the API listener never serves it. With pprof on, the metrics listener's write timeout is 5 minutes so a 30 s CPU profile completes. Documented in `docs/operator/observability.md` (including that heap profiles can hold secret bytes and the listener must stay internal) and `.env.example`.
