@@ -1,6 +1,6 @@
 # ADR-094: CI records who reviewed a revision, and promotion moves an assignment to that revision through a plan
 
-**Status:** Accepted 2026-12-11 (owner; roadmap 84.6). Proposed in roadmap 84.5. §4 (digests) implemented in roadmap 84.2; the rest is not implemented.
+**Status:** Accepted 2026-12-11 (owner; roadmap 84.6). Proposed in roadmap 84.5. §4 (digests) implemented in roadmap 84.2, §5 (promotion and rollback) in 84.7; the rest is not implemented.
 **Date:** 2026-12-11
 **Decides:** `docs/product/product-vision.md` H8 (review and promotion)
 **Amends:** ADR-089 (§2: one more check), ADR-090 (§2: a revision may record a review; §3: when `ifChanged` publishes)

@@ -584,6 +584,15 @@ definitions:
         - $ref: '#/definitions/resource.ConfigRolloutSettings'
         description: Rollout releases the apply in batches that pause on failures.
     type: object
+  managedresource.configMoveResponse:
+    properties:
+      assignment:
+        $ref: '#/definitions/resource.ConfigAssignment'
+      plan:
+        $ref: '#/definitions/service.ConfigPlanView'
+      planError:
+        type: string
+    type: object
   managedresource.configPauseRequest:
     properties:
       endsAt:
@@ -619,6 +628,40 @@ definitions:
     properties:
       document:
         type: string
+    type: object
+  managedresource.configPromoteRequest:
+    properties:
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      expectTargetsHash:
+        description: |-
+          ExpectTargetsHash and ConfirmEnvironment are those of an assignment
+          update.
+        type: string
+      expectedResourceVersion:
+        type: integer
+      from:
+        description: From is the assignment, by ID or name, whose revision is promoted.
+        type: string
+    type: object
+  managedresource.configRollbackRequest:
+    properties:
+      confirmEnvironment:
+        items:
+          type: string
+        type: array
+      expectTargetsHash:
+        description: |-
+          ExpectTargetsHash and ConfirmEnvironment are those of an assignment
+          update.
+        type: string
+      expectedResourceVersion:
+        type: integer
+      to:
+        description: To is an earlier revision number, or the string "sha256:<digest>".
+        type: integer
     type: object
   managedresource.configRolloutDecisionRequest:
     properties:
@@ -5561,6 +5604,114 @@ paths:
       security:
       - BearerAuth: []
       summary: Plan a config assignment
+      tags:
+      - Managed
+  /api/v1/managed/config-assignments/{id}/promote:
+    post:
+      consumes:
+      - application/json
+      description: Moves the assignment to the revision the assignment "from" pins
+        now, then plans it; nothing is applied. Permissions, confirmations and approval
+        rules are those of updating the assignment. Refused with 400 when the two
+        use different configurations or already pin the same revision, and with 409
+        while a plan, apply or rollout of the assignment is unfinished. If the plan
+        cannot be created, the move stands and planError says why.
+      parameters:
+      - description: Assignment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configPromoteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/managedresource.configMoveResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Promote a config assignment
+      tags:
+      - Managed
+  /api/v1/managed/config-assignments/{id}/rollback:
+    post:
+      consumes:
+      - application/json
+      description: Moves the assignment to an earlier revision, then plans it; nothing
+        is applied. Permissions, confirmations and approval rules are those of updating
+        the assignment. Refused with 400 when the revision is not earlier than the
+        pinned one, and with 409 while a plan, apply or rollout of the assignment
+        is unfinished. If the plan cannot be created, the move stands and planError
+        says why.
+      parameters:
+      - description: Assignment ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.configRollbackRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/managedresource.configMoveResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Roll back a config assignment
       tags:
       - Managed
   /api/v1/managed/config-plans/{id}:

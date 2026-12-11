@@ -102,8 +102,24 @@ func TestManagedAPIConfigurations(t *testing.T) {
 		f.expect(f.do("", http.MethodGet, unknown, nil), http.StatusUnauthorized, "anonymous trace")
 		f.expect(f.do(reader, http.MethodGet, base+"x/provenance", nil), http.StatusBadRequest, "trace a bad ID")
 	}
+	// Promotion and rollback each move an assignment and answer with its plan.
+	assignment["name"], assignment["revision"] = "next", 2
+	next := assignments + "/" + f.expect(f.do(operator, http.MethodPost, assignments, assignment), http.StatusCreated, "assign next").body["id"].(string)
+	rollback := map[string]any{"expectedResourceVersion": 1, "to": 1}
+	f.expect(f.do("", http.MethodPost, next+"/rollback", rollback), http.StatusUnauthorized, "anonymous rollback")
+	f.expect(f.do(reader, http.MethodPost, next+"/rollback", rollback), http.StatusForbidden, "reader rolls back")
+	f.expect(f.do(operator, http.MethodPost, next+"/rollback", map[string]any{"expectedResourceVersion": 1, "to": digest[:20]}), http.StatusBadRequest, "roll back to a shortened digest")
+	f.expect(f.do(operator, http.MethodPost, next+"/rollback", map[string]any{"expectedResourceVersion": 1}), http.StatusBadRequest, "roll back to nothing")
+	rolled := f.expect(f.do(operator, http.MethodPost, next+"/rollback", rollback), http.StatusOK, "rollback")
+	if moved := rolled.body["assignment"].(map[string]any); moved["revision"] != float64(1) || (rolled.body["plan"] == nil) == (rolled.body["planError"] == nil) {
+		t.Fatalf("rollback = %s", rolled.raw)
+	}
+	f.expect(f.do(operator, http.MethodPost, next+"/rollback", rollback), http.StatusConflict, "stale rollback")
+	f.expect(f.do(reader, http.MethodPost, next+"/promote", map[string]any{"expectedResourceVersion": 2, "from": "web"}), http.StatusForbidden, "reader promotes")
+	f.expect(f.do(operator, http.MethodPost, next+"/promote", map[string]any{"expectedResourceVersion": 2}), http.StatusBadRequest, "promote from nothing")
+	f.expect(f.do(operator, http.MethodPost, next+"/promote", map[string]any{"expectedResourceVersion": 2, "from": "missing"}), http.StatusNotFound, "promote from an unknown assignment")
 	delete(assignment, "name")
-	assignment["expectedResourceVersion"] = 1
+	assignment["revision"], assignment["expectedResourceVersion"] = digest, 1
 	f.expect(f.do(operator, http.MethodPut, two, assignment), http.StatusOK, "update")
 	f.expect(f.do(operator, http.MethodPut, two, assignment), http.StatusConflict, "stale update")
 	// Standing approval of enforcement is an owner's decision, and a detect assignment has none to give.
@@ -139,6 +155,7 @@ func TestManagedAPIConfigurations(t *testing.T) {
 	f.expect(f.do(reader, http.MethodDelete, two+"?resourceVersion=2", nil), http.StatusForbidden, "reader delete assignment")
 	f.expect(f.do(operator, http.MethodDelete, two, nil), http.StatusBadRequest, "delete without a version")
 	f.expect(f.do(operator, http.MethodDelete, two+"?resourceVersion=2", nil), http.StatusNoContent, "delete assignment")
+	f.expect(f.do(operator, http.MethodDelete, next+"?resourceVersion=2", nil), http.StatusNoContent, "delete next")
 	f.expect(f.do(operator, http.MethodDelete, one+"?revision=2", nil), http.StatusNoContent, "delete")
 	f.expect(f.do(reader, http.MethodGet, one, nil), http.StatusNotFound, "deleted")
 }

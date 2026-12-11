@@ -201,14 +201,24 @@ var common = []Mapping{
 // FromError maps err with the given mappings first, then the common ones.
 // Unknown errors become a generic 500 without detail.
 func FromError(c echo.Context, err error, mappings ...Mapping) error {
+	m := lookup(c, err, mappings)
+	return Write(c, m.Status, m.Code, m.Message)
+}
+
+// Message is what FromError would tell the client about err, for a response
+// that reports a failed part of a request that otherwise succeeded.
+func Message(c echo.Context, err error, mappings ...Mapping) string {
+	return lookup(c, err, mappings).Message
+}
+
+func lookup(c echo.Context, err error, mappings []Mapping) Mapping {
 	for _, list := range [][]Mapping{mappings, common} {
 		for _, m := range list {
 			if errors.Is(err, m.Target) {
-				message := m.Message
-				if message == "" {
-					message = err.Error()
+				if m.Message == "" {
+					m.Message = err.Error()
 				}
-				return Write(c, m.Status, m.Code, message)
+				return m
 			}
 		}
 	}
@@ -217,5 +227,5 @@ func FromError(c echo.Context, err error, mappings ...Mapping) error {
 	slog.ErrorContext(c.Request().Context(), "request failed with an unexpected error",
 		"request_id", c.Response().Header().Get(echo.HeaderXRequestID), "method", c.Request().Method,
 		"route", c.Path(), "error", err)
-	return Write(c, http.StatusInternalServerError, CodeInternal, "request failed")
+	return Mapping{Status: http.StatusInternalServerError, Code: CodeInternal, Message: "request failed"}
 }

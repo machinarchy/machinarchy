@@ -79,6 +79,18 @@ type ConfigAssignmentSpec struct {
 	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty"`
 }
 
+// ConfigAssignmentMove says that a change of an assignment's revision is a
+// promotion or a rollback (ADR-094 §5), for its audit event.
+type ConfigAssignmentMove struct {
+	FromRevision uint64
+	// SHA256 is the document digest of the new revision.
+	SHA256 string
+	// SourceID and SourceVersion are the assignment promoted from, at the
+	// resource version read. Both are empty for a rollback.
+	SourceID      ID
+	SourceVersion uint64
+}
+
 // ConfigAssignment is a stored assignment.
 type ConfigAssignment struct {
 	ID          ID     `json:"id"`
@@ -170,6 +182,12 @@ type ConfigurationRepository interface {
 	// UpdateConfigAssignment replaces the spec, accepted Hosts and last editor
 	// of the assignment at resource version expected.
 	UpdateConfigAssignment(ctx context.Context, assignment *ConfigAssignment, expected uint64) error
+	// MoveConfigAssignment is UpdateConfigAssignment for a promotion or a
+	// rollback, which is audited as one. It refuses with
+	// ErrConfigPlanInProgress, ErrConfigApplyInProgress or
+	// ErrConfigRolloutInProgress while a plan, an apply or a rollout of the
+	// assignment is unfinished.
+	MoveConfigAssignment(ctx context.Context, assignment *ConfigAssignment, expected uint64, move ConfigAssignmentMove) error
 	DeleteConfigAssignment(ctx context.Context, workspaceID int, id ID, expected uint64) error
 
 	// CreateConfigPlan stores a plan with its Operations and, unless nil, what

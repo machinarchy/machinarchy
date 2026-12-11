@@ -2367,6 +2367,158 @@
                 }
             }
         },
+        "/api/v1/managed/config-assignments/{id}/promote": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Moves the assignment to the revision the assignment \"from\" pins now, then plans it; nothing is applied. Permissions, confirmations and approval rules are those of updating the assignment. Refused with 400 when the two use different configurations or already pin the same revision, and with 409 while a plan, apply or rollout of the assignment is unfinished. If the plan cannot be created, the move stands and planError says why.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Promote a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configPromoteRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configMoveResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/config-assignments/{id}/rollback": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Moves the assignment to an earlier revision, then plans it; nothing is applied. Permissions, confirmations and approval rules are those of updating the assignment. Refused with 400 when the revision is not earlier than the pinned one, and with 409 while a plan, apply or rollout of the assignment is unfinished. If the plan cannot be created, the move stands and planError says why.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Roll back a config assignment",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Assignment ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Request",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configRollbackRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/managedresource.configMoveResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-plans/{id}": {
             "get": {
                 "security": [
@@ -10065,6 +10217,20 @@
                 }
             }
         },
+        "managedresource.configMoveResponse": {
+            "type": "object",
+            "properties": {
+                "assignment": {
+                    "$ref": "#/definitions/resource.ConfigAssignment"
+                },
+                "plan": {
+                    "$ref": "#/definitions/service.ConfigPlanView"
+                },
+                "planError": {
+                    "type": "string"
+                }
+            }
+        },
         "managedresource.configPauseRequest": {
             "type": "object",
             "properties": {
@@ -10115,6 +10281,50 @@
             "properties": {
                 "document": {
                     "type": "string"
+                }
+            }
+        },
+        "managedresource.configPromoteRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectTargetsHash": {
+                    "description": "ExpectTargetsHash and ConfirmEnvironment are those of an assignment\nupdate.",
+                    "type": "string"
+                },
+                "expectedResourceVersion": {
+                    "type": "integer"
+                },
+                "from": {
+                    "description": "From is the assignment, by ID or name, whose revision is promoted.",
+                    "type": "string"
+                }
+            }
+        },
+        "managedresource.configRollbackRequest": {
+            "type": "object",
+            "properties": {
+                "confirmEnvironment": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "expectTargetsHash": {
+                    "description": "ExpectTargetsHash and ConfirmEnvironment are those of an assignment\nupdate.",
+                    "type": "string"
+                },
+                "expectedResourceVersion": {
+                    "type": "integer"
+                },
+                "to": {
+                    "description": "To is an earlier revision number, or the string \"sha256:\u003cdigest\u003e\".",
+                    "type": "integer"
                 }
             }
         },

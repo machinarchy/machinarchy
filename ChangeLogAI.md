@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-11 — Promote and roll back a config assignment (Phase 84.7)
+
+- **Added:** `assignments promote NAME --from OTHER` and `assignments rollback NAME --to N|sha256:…`, with `POST …/config-assignments/{id}/promote` and `/rollback` (ADR-094 §5). Each moves the assignment under the rules of an update, then plans it; nothing is applied. Refused while a plan, apply or rollout of the assignment is unfinished. If no plan can be created the move stands and the answer says why. No migration.
+- **Audit:** new events `config_assignment.promoted` and `config_assignment.rolled_back`, written with the move: both revision numbers, the new digest and, for a promotion, the source assignment and its resource version.
+- **Docs:** `docs/user/commands.md`, `docs/operator/execution.md`, ADR-094 status, API spec regenerated.
+- **Not implemented:** review evidence and `reviewed_revision`.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint test-race build smoke vuln` pass. All tests pass against PostgreSQL 15 (`scripts/db/test-postgres.sh ./... -p 1`). `make gosec` and `make shellcheck` fail with findings this change did not introduce. `make test-ha` not run.
+
 ## 2026-12-11 — Name configuration revisions by digest (Phase 84.2)
 
 - **Added:** `configs show`, `assignments create` and `assignments update` take `--revision sha256:DIGEST`; the API takes it as a config assignment's `revision` and in `GET …/configurations/{id}/revisions/sha256:…` (ADR-094 §4). It names the newest revision of that configuration with the document; the assignment pins its number. A stored document that does not match its digest is refused (409). No migration.

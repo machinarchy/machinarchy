@@ -328,16 +328,12 @@ since the plan, in which case it is sent nothing.
 
 ## Rolling back
 
-There is no rollback command, and no host keeps a copy of its earlier state. To
-roll back, move the assignment to an earlier revision, then plan and apply it as
-any other change:
+No host keeps a copy of its earlier state. To roll back, move the assignment to
+an earlier revision, which also plans it, then apply the plan as any other
+change:
 
 ```bash
-machinarchy assignments update web --revision 1
-```
-
-```bash
-machinarchy assignments plan web
+machinarchy assignments rollback web --to 1
 ```
 
 ```bash
@@ -345,11 +341,12 @@ machinarchy assignments apply PLAN-ID
 ```
 
 - Moving the assignment changes no host in `detect` mode. In `enforce` mode the
-  server may apply the earlier revision on its own; to review a plan first, add
-  `--mode detect` to the update (and `--local-convergence=false` if it is on).
-- An unfinished rollout of the assignment is aborted, and plans made before the
-  move can no longer be applied. Runs already released are not cancelled: wait
-  for them or [cancel them](../user/commands.md#applying-a-plan) before applying.
+  server may apply the earlier revision on its own; to review a plan first, run
+  `assignments update web --mode detect` before (with
+  `--local-convergence=false` if it is on).
+- It is refused while a plan, apply or rollout of the assignment is unfinished:
+  wait, [abort the rollout or cancel the runs](../user/commands.md#applying-a-plan).
+  Plans made before the move can no longer be applied.
 - The rollback needs the same permissions and approvals as any apply, and obeys
   [`maxBatchSize`](#batch-limit). If either revision refers to a secret, moving
   the assignment is owner-only.

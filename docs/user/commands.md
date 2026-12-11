@@ -490,9 +490,25 @@ These exit 0 whatever the state: read the state. Pause and abort do not cancel b
 
 The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stage": 2}`; without a body they decide stage 1.
 
-### Rolling back
+### Promoting and rolling back
 
-Move the assignment to an earlier revision (`assignments update NAME --revision N`), then plan and apply. Not every change is undone: [what a rollback restores](../operator/execution.md#rolling-back).
+Give each environment its own assignment of the configuration. `promote` moves one to the revision another pins now; `rollback` moves one to an earlier revision. Both ask first (`--yes`, `--confirm-env`, `--dry-run`), then show the plan of the new revision. Neither applies it: run `assignments apply PLAN-ID`.
+
+```bash
+machinarchy assignments promote prod-motd --from staging-motd
+```
+
+```bash
+machinarchy assignments rollback prod-motd --to 2          # or --to sha256:…
+```
+
+- Permissions, confirmations and approvals are those of `assignments update`. Nothing changes if the two assignments use different configurations, the revision is already pinned, `--to` is a later one, or a plan, apply or rollout of the assignment is unfinished.
+- Each move is audited as `config_assignment.promoted` or `config_assignment.rolled_back`, with both revision numbers, the new digest and, for a promotion, the source assignment and its version. `assignments update --revision` still works and is audited as an update.
+- If the plan cannot be created, the move stands and the command fails saying so; run `assignments plan NAME`.
+- In `enforce` mode the server may apply the new revision on its own, without anyone applying the shown plan.
+- The API is `POST /api/v1/managed/config-assignments/{id}/promote` with `{"expectedResourceVersion": 3, "from": "staging-motd"}`, and `/rollback` with `"to": 2`.
+
+Not every change is undone by a rollback: [what it restores](../operator/execution.md#rolling-back).
 
 ### Item order
 

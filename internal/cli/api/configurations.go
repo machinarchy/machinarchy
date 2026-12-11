@@ -33,6 +33,10 @@ type ConfigurationClient interface {
 	CreateConfigAssignment(ctx context.Context, name string, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
 	UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error)
 	DeleteConfigAssignment(ctx context.Context, id string, version uint64) error
+	// PromoteConfigAssignment moves the assignment to the revision from pins,
+	// RollbackConfigAssignment to an earlier one; both then plan it.
+	PromoteConfigAssignment(ctx context.Context, id string, version uint64, from, expectTargetsHash string) (*ConfigMove, error)
+	RollbackConfigAssignment(ctx context.Context, id string, version, to uint64, expectTargetsHash string) (*ConfigMove, error)
 	// ApproveConfigEnforcement is an owner's standing approval of an enforce
 	// assignment at the version they reviewed (ADR-078 §3).
 	ApproveConfigEnforcement(ctx context.Context, id string, version uint64) (*ConfigAssignment, error)
@@ -267,6 +271,41 @@ func (c *HTTPClient) CreateConfigAssignment(ctx context.Context, name string, sp
 func (c *HTTPClient) UpdateConfigAssignment(ctx context.Context, id string, version uint64, spec ConfigAssignmentSpec, expectTargetsHash string) (*ConfigAssignment, error) {
 	return c.writeConfigAssignment(ctx, http.MethodPut, managedPath("config-assignments", id),
 		configAssignmentBody{ExpectedResourceVersion: version, ConfigAssignmentSpec: spec, ExpectTargetsHash: expectTargetsHash})
+}
+
+// ConfigMove is a promoted or rolled back assignment with its plan, or with
+// why no plan was created.
+type ConfigMove struct {
+	Assignment ConfigAssignment `json:"assignment"`
+	Plan       *ConfigPlan      `json:"plan,omitempty"`
+	PlanError  string           `json:"planError,omitempty"`
+}
+
+type configMoveBody struct {
+	ExpectedResourceVersion uint64   `json:"expectedResourceVersion"`
+	From                    string   `json:"from,omitempty"`
+	To                      uint64   `json:"to,omitempty"`
+	ExpectTargetsHash       string   `json:"expectTargetsHash,omitempty"`
+	ConfirmEnvironment      []string `json:"confirmEnvironment,omitempty"`
+}
+
+func (c *HTTPClient) PromoteConfigAssignment(ctx context.Context, id string, version uint64, from, expectTargetsHash string) (*ConfigMove, error) {
+	return c.moveConfigAssignment(ctx, id, "promote",
+		configMoveBody{ExpectedResourceVersion: version, From: from, ExpectTargetsHash: expectTargetsHash})
+}
+
+func (c *HTTPClient) RollbackConfigAssignment(ctx context.Context, id string, version, to uint64, expectTargetsHash string) (*ConfigMove, error) {
+	return c.moveConfigAssignment(ctx, id, "rollback",
+		configMoveBody{ExpectedResourceVersion: version, To: to, ExpectTargetsHash: expectTargetsHash})
+}
+
+func (c *HTTPClient) moveConfigAssignment(ctx context.Context, id, action string, body configMoveBody) (*ConfigMove, error) {
+	body.ConfirmEnvironment = c.confirmedEnvs()
+	var moved ConfigMove
+	if err := c.request(ctx, http.MethodPost, managedPath("config-assignments", id, action), body, &moved); err != nil {
+		return nil, err
+	}
+	return &moved, nil
 }
 
 // ConfigPauseSpec asks for a maintenance window (Kind "window", StartsAt and

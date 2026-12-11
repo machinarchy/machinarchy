@@ -87,6 +87,11 @@ func configsServer(t *testing.T) *apiServer {
 			write(200, keysAssignment)
 		case "POST " + assignments:
 			write(201, webAssignment)
+		case "POST " + assignments + "/a1/rollback":
+			write(200, `{"assignment":`+strings.Replace(webAssignment, `"revision":2`, `"revision":1`, 1)+`,"planError":"the target rule matches no hosts"}`)
+		case "POST " + assignments + "/a2/promote":
+			write(200, `{"assignment":`+strings.Replace(keysAssignment, `"revision":1`, `"revision":2`, 1)+
+				`,"plan":{"id":"33333333-3333-4333-8333-333333333333","assignmentId":"a2","revision":2,"state":"complete","hosts":[]}}`)
 		case "POST " + assignments + "/a1/approval":
 			write(200, strings.Replace(webAssignment, `"resourceVersion":3`, `"resourceVersion":3,"enforcement":{"state":"active","approvedBy":4}`, 1))
 		case "POST " + assignments + "/a1/pauses":
@@ -259,6 +264,18 @@ func TestAssignmentsCommands(t *testing.T) {
 		{name: "update by digest sends the number", args: []string{"assignments", "update", "keys", "--revision", plainDigest, "--yes"},
 			want: "Updated", writes: []string{`Bearer sess PUT config-assignments/a2 {"expectedResourceVersion":1,"configurationId":"` + motdID + `","revision":2,`}},
 		{name: "create by an unknown digest", args: with("--max-targets", "5", "--revision", "sha256:"+strings.Repeat("c", 64)), code: 6, want: "has that digest"},
+		{name: "rollback sends the revision and says when there is no plan",
+			args: []string{"assignments", "rollback", "web-motd", "--to", "1", "--yes", "--confirm-env", "production"},
+			code: 1, want: "the assignment moved, but no plan was created",
+			writes: []string{`Bearer sess POST config-assignments/a1/rollback {"expectedResourceVersion":3,"to":1,"expectTargetsHash":"abc","confirmEnvironment":["production"]}`}},
+		{name: "promote shows the plan", args: []string{"assignments", "promote", "keys", "--from", "web-motd", "--yes"},
+			want: "moved from revision 1 to 2", writes: []string{`Bearer sess POST config-assignments/a2/promote {"expectedResourceVersion":1,"from":"a1","expectTargetsHash":"abc"}`}},
+		{name: "promote dry run", args: []string{"assignments", "promote", "keys", "--from", "web-motd", "--dry-run"}, want: "nothing was saved"},
+		{name: "promote needs a confirmation", args: []string{"assignments", "promote", "keys", "--from", "web-motd"}, code: 2, want: "--yes"},
+		{name: "promote needs a source", args: []string{"assignments", "promote", "keys"}, code: 2, want: "--from"},
+		{name: "promoting the pinned revision", args: []string{"assignments", "promote", "web-motd", "--from", "web-motd"}, code: 2, want: "already pins revision 2"},
+		{name: "rolling forward", args: []string{"assignments", "rollback", "keys", "--to", "2"}, code: 2, want: "not a rollback"},
+		{name: "rollback needs a revision", args: []string{"assignments", "rollback", "web-motd"}, code: 2, want: "--to"},
 		{name: "update needs a change", args: []string{"assignments", "update", "keys"}, code: 2, want: "say what to change"},
 		{name: "approving enforcement uses the owner session", args: []string{"assignments", "approve", "web-motd", "--yes"},
 			want: "Enforcement of web-motd: active, approved by user 4", writes: []string{`Bearer sess POST config-assignments/a1/approval {"expectedResourceVersion":3}`}},

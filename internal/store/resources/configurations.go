@@ -332,6 +332,17 @@ func (s *Store) CreateConfigAssignment(ctx context.Context, assignment *resource
 // UpdateConfigAssignment writes assignment over the one at expected and sets its
 // resource version. The name and creation fields are not changed.
 func (s *Store) UpdateConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, expected uint64) error {
+	return s.writeAssignment(ctx, assignment, expected, nil)
+}
+
+// MoveConfigAssignment writes a promotion or a rollback.
+func (s *Store) MoveConfigAssignment(ctx context.Context, assignment *resource.ConfigAssignment, expected uint64,
+	move resource.ConfigAssignmentMove) error {
+	return s.writeAssignment(ctx, assignment, expected, &move)
+}
+
+func (s *Store) writeAssignment(ctx context.Context, assignment *resource.ConfigAssignment, expected uint64,
+	move *resource.ConfigAssignmentMove) error {
 	targets, confirmed, accepted, err := assignmentValues(assignment)
 	if err != nil {
 		return err
@@ -363,7 +374,17 @@ func (s *Store) UpdateConfigAssignment(ctx context.Context, assignment *resource
 		if err := sqldialect.RowsAffected(result, resource.ErrConflict); err != nil {
 			return err
 		}
-		return s.auditAssignment(ctx, tx, domain.AuditConfigAssignmentUpdated, &stored)
+		if move == nil {
+			return s.auditAssignment(ctx, tx, domain.AuditConfigAssignmentUpdated, &stored)
+		}
+		// The update holds the row, so no plan or apply can start before commit.
+		if err := s.refuseUnfinishedPlan(ctx, tx, stored.WorkspaceID, stored.ID); err != nil {
+			return err
+		}
+		if err := s.refuseUnfinishedApply(ctx, tx, &resource.ConfigPlan{WorkspaceID: stored.WorkspaceID, AssignmentID: stored.ID}); err != nil {
+			return err
+		}
+		return s.auditMove(ctx, tx, &stored, move)
 	})
 	if err != nil {
 		return err
@@ -399,6 +420,20 @@ func (s *Store) DeleteConfigAssignment(ctx context.Context, workspaceID int, id 
 		}
 		return s.auditAssignment(ctx, tx, domain.AuditConfigAssignmentDeleted, &current[0])
 	})
+}
+
+func (s *Store) auditMove(ctx context.Context, tx *sql.Tx, assignment *resource.ConfigAssignment, move *resource.ConfigAssignmentMove) error {
+	action := domain.AuditConfigAssignmentRolledBack
+	details := map[string]string{
+		"name": assignment.Name, "configuration_id": string(assignment.ConfigurationID),
+		"from_revision": strconv.FormatUint(move.FromRevision, 10),
+		"revision":      strconv.FormatUint(assignment.Revision, 10), "sha256": move.SHA256}
+	if move.SourceID != "" {
+		action = domain.AuditConfigAssignmentPromoted
+		details["source_assignment_id"] = string(move.SourceID)
+		details["source_resource_version"] = strconv.FormatUint(move.SourceVersion, 10)
+	}
+	return s.audit(ctx, tx, assignment.WorkspaceID, action, domain.AuditTargetAssignment, string(assignment.ID), details)
 }
 
 func (s *Store) auditAssignment(ctx context.Context, tx *sql.Tx, action string, assignment *resource.ConfigAssignment) error {
