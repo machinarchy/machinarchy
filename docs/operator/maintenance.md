@@ -16,7 +16,10 @@ trust) wraps that data key under a named root key. Covered:
 
 Every value records its key ID (`local:<id>`) and is bound to its row
 (AAD), so a value copied to another row does not decrypt. Operation data
-written before key IDs existed is still read, and the rewrap reseals it.
+without a key ID is refused. No release has written it; if a database from a
+development build holds some, the server logs how many values at startup, and
+reading them or rewrapping the key fails. Run the rewrap on release 0.37 before
+upgrading to keep them.
 
 **Built-in provider (`local`, default).** Root keys are derived from
 `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` under `MACHINARCHY_ENCRYPTION_KEY_ID`.

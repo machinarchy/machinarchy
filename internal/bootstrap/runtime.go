@@ -132,18 +132,14 @@ func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, er
 	if err != nil {
 		return nil, fmt.Errorf("initialize key provider: %w", err)
 	}
-	var previousSecrets []string
-	for _, secret := range cfg.EncryptionPreviousKeys {
-		previousSecrets = append(previousSecrets, secret)
-	}
 	stores, err := store.Open(ctx, store.Config{
 		Engine: string(cfg.Database.Engine), SQLitePath: cfg.Database.Path,
 		PostgresURL: cfg.Database.URL, MaxOpenConns: cfg.Database.MaxOpenConns,
 		MaxIdleConns: cfg.Database.MaxIdleConns, ConnMaxLifetime: cfg.Database.ConnMaxLifetime,
 		ConnectTimeout: cfg.Database.ConnectTimeout, MigrationTimeout: cfg.Database.MigrationTimeout, EncryptionSecret: cfg.EncryptionSecret,
 		StatementTimeout: cfg.HTTP.StatementTimeout(),
-		Keys:             keys, PreviousSecrets: previousSecrets,
-		Logger: slog.Default(),
+		Keys:             keys,
+		Logger:           slog.Default(),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("open datastore: %w", err)

@@ -62,25 +62,44 @@ var sealedColumns = []sealedColumn{
 var sealedValueColumns = map[string]string{columnSpec: "spec_encrypted", columnRequest: "request_sealed",
 	columnSchedule: "definition_sealed", columnWorkflow: "definition_sealed", columnOutput: "t.output", columnLive: "t.live"}
 
+// likeEscape quotes a literal for LIKE ... ESCAPE '!'.
+var likeEscape = strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`)
+
+// CountUnsealedOperationData counts the stored values that are refused with
+// ErrUnsealedData.
+func (s *Store) CountUnsealedOperationData(ctx context.Context) (int64, error) {
+	var total int64
+	for _, col := range sealedColumns {
+		column := sealedValueColumns[col.name]
+		where := column + ` <> '' AND ` + column + ` NOT LIKE ? ESCAPE '!'`
+		var n int64
+		if err := s.db.QueryRowContext(ctx, s.bind(fmt.Sprintf(col.count, where)), likeEscape.Replace(sealedPrefix)+"%").Scan(&n); err != nil {
+			return 0, fmt.Errorf("count unsealed Operation %s: %w", col.name, err)
+		}
+		total += n
+	}
+	return total, nil
+}
+
 // rewrapPredicate selects values to move off oldKeyID: those sealed under it
-// (any spelling) and every value written before Phase 16.
+// (any spelling) and every unsealed value, so that a rotation does not report
+// itself done while one is left.
 func rewrapPredicate(column, oldKeyID string) (string, []any, error) {
-	escape := strings.NewReplacer(`!`, `!!`, `%`, `!%`, `_`, `!_`)
 	clauses := []string{column + ` NOT LIKE ? ESCAPE '!'`}
-	args := []any{escape.Replace(sealedPrefix) + "%"}
+	args := []any{likeEscape.Replace(sealedPrefix) + "%"}
 	prefixes, err := keyPrefixes(oldKeyID)
 	if err != nil {
 		return "", nil, err
 	}
 	for _, prefix := range prefixes {
 		clauses = append(clauses, column+` LIKE ? ESCAPE '!'`)
-		args = append(args, escape.Replace(prefix)+"%")
+		args = append(args, likeEscape.Replace(prefix)+"%")
 	}
 	return column + ` <> '' AND (` + strings.Join(clauses, " OR ") + `)`, args, nil
 }
 
 // RewrapOperationData moves up to batchSize values per column off oldKeyID
-// to the current key, and reseals values written before Phase 16. Values are
+// to the current key. It fails with ErrUnsealedData on an unsealed value. Values are
 // replaced only if unchanged since they were read, so a concurrent update
 // wins. Repeat until Remaining is 0, then the old key can be dropped.
 //

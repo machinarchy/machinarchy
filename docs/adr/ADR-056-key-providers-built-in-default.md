@@ -18,7 +18,7 @@ The owner plans to offer external KMSs (Vault, AWS, GCP, Azure) as choices, next
 - **`local` is the default** (`MACHINARCHY_KMS_PROVIDER=local`). Root keys are derived from `MACHINARCHY_ENCRYPTION_SECRET[_FILE]` and the keyring file. It stays supported.
 - **Key IDs name their provider** (`local:<id>`). A `Keyring` routes `Unwrap` by owner, so two providers can be configured during a switch.
 - **The Secret Store is the only home for sensitive values,** including the controller signing key (a system secret) and, through the same envelope, Operation data. Each value records its key ID and is bound to its row by AAD.
-- **One rewrap** (`POST /api/v1/secrets/rewrap`) moves secrets and Operation data off an old key and reseals pre-Phase-16 Operation data.
+- **One rewrap** (`POST /api/v1/secrets/rewrap`) moves secrets and Operation data off an old key and reseals pre-Phase-16 Operation data. (The resealing was later removed: such data is refused, and no release wrote it.)
 - **The signing key rotates as owner actions** (stage → agents pin two keys → activate → retire). The agent protocol is unchanged (`SealWith`, `OpenAny`).
 - **External providers are optional adapters** (AUDIT/10 phases K1–K4). Each implements the interface and passes `internal/secrets/providertest`; none adds Secret Store features.
 

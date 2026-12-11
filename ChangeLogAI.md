@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — Refuse unsealed Operation data (Phase 61.2)
+
+- **Security:** Operation data is read only in the sealed form with a key ID and row-bound AAD. The fallback that decrypted values without AAD, which a database writer could move between rows, is removed, with `pkg/crypto.Encrypt`/`Decrypt` and `store.Config.PreviousSecrets`.
+- **Upgrade:** no release wrote the old form. A database from a development build that still holds it needs `secret rewrap` on release 0.37 first. Otherwise the server starts, logs how many values are unsealed, and reading them or rewrapping the key fails.
+- **Docs:** `docs/operator/maintenance.md`, ADR-056.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint build smoke vuln test-postgres` (PostgreSQL 15) pass. `make test-race` passes except `test/e2e`, which failed to build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); `test/e2e` passes with `-race` against a clean export of its HEAD. HA tests and PostgreSQL 16 not run.
+
 ## 2026-12-11 — Scope secrets to a workspace (Phase 61.1)
 
 - **Changed:** migration `000045` adds `workspace_id` to `secret_metadata` and `secret_versions`; existing rows move to the default workspace. Every secret lookup and change is scoped to the caller's workspace, and another workspace's secret is reported as not found. New secret values use AAD v3, which binds the workspace to the wrapped data key and the value. v1 and v2 rows still open, and a key rewrap re-seals them as v3. System secrets stay in the default workspace. No API or CLI change.

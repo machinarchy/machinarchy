@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -11,12 +13,13 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
+	"github.com/machinarchy/machinarchy/internal/store/resources"
 	"github.com/machinarchy/machinarchy/pkg/crypto"
 )
 
 // AUDIT S-07 (Phase 16): Operation specs, output and live progress carry a
-// key ID and are bound to their row; values written before Phase 16 stay
-// readable; a root-key rotation followed by rewrap leaves nothing on the old
+// key ID and are bound to their row; unsealed values are refused and
+// reported; a root-key rotation followed by rewrap leaves nothing on the old
 // key, after which the old secret can be removed.
 func testOperationDataKeys(t *testing.T, f *fixture) {
 	ctx := context.Background()
@@ -162,19 +165,47 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	}
 	exec(`UPDATE operations SET spec_encrypted = ? WHERE id = ?`, `UPDATE operations SET spec_encrypted = $1 WHERE id = $2`, original[0], string(second.ID))
 
-	// A value written before Phase 16 (no key ID, no AAD) still reads.
-	legacyOp, legacyHosts := newOperation("legacy", 1, false)
-	legacyKey, err := crypto.DeriveKey(testEncryptionSecret, "machinarchy-operation-spec-v1")
+	// A value with no key ID or AAD is refused even though the configured
+	// secret's key would decrypt it, and it is counted.
+	unsealedOp, unsealedHosts := newOperation("unsealed", 1, false)
+	oldKey, err := crypto.DeriveKey(testEncryptionSecret, "machinarchy-operation-spec-v1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	specJSON, _ := json.Marshal(legacyOp.Spec)
-	legacySpec, _ := crypto.Encrypt(string(specJSON), legacyKey)
-	legacyOutput, _ := crypto.Encrypt("legacy-output", legacyKey)
-	exec(`UPDATE operations SET spec_encrypted = ? WHERE id = ?`, `UPDATE operations SET spec_encrypted = $1 WHERE id = $2`, legacySpec, string(legacyOp.ID))
-	exec(`UPDATE operation_targets SET output = ?, state = 'Succeeded' WHERE operation_id = ? AND host_id = ?`,
-		`UPDATE operation_targets SET output = $1, state = 'Succeeded' WHERE operation_id = $2 AND host_id = $3`,
-		legacyOutput, string(legacyOp.ID), string(legacyHosts[0]))
+	specJSON, _ := json.Marshal(unsealedOp.Spec)
+	sealedSpec := column(`SELECT spec_encrypted FROM operations WHERE id = ?`, string(unsealedOp.ID))[0]
+	setSpec := func(value string) {
+		exec(`UPDATE operations SET spec_encrypted = ? WHERE id = ?`, `UPDATE operations SET spec_encrypted = $1 WHERE id = $2`, value, string(unsealedOp.ID))
+	}
+	setOutput := func(value string) {
+		exec(`UPDATE operation_targets SET output = ? WHERE operation_id = ? AND host_id = ?`,
+			`UPDATE operation_targets SET output = $1 WHERE operation_id = $2 AND host_id = $3`,
+			value, string(unsealedOp.ID), string(unsealedHosts[0]))
+	}
+	counter := f.stores.Operations.(interface {
+		CountUnsealedOperationData(context.Context) (int64, error)
+	})
+	wantUnsealed := func(want int64) {
+		t.Helper()
+		if got, err := counter.CountUnsealedOperationData(ctx); err != nil || got != want {
+			t.Fatalf("unsealed values = %d, %v, want %d", got, err, want)
+		}
+	}
+	wantUnsealed(0)
+	setSpec(unsealedValue(t, specJSON, oldKey))
+	setOutput(unsealedValue(t, []byte("unsealed-output"), oldKey))
+	wantUnsealed(2)
+	if _, err := f.stores.Operations.GetOperation(ctx, workspaceID, unsealedOp.ID); !errors.Is(err, resources.ErrUnsealedData) {
+		t.Fatalf("unsealed Operation read = %v", err)
+	}
+	if _, _, err := f.stores.Operations.(interface {
+		RewrapOperationData(context.Context, string, int) (int, int64, error)
+	}).RewrapOperationData(ctx, "bootstrap-v1", 10); !errors.Is(err, resources.ErrUnsealedData) {
+		t.Fatalf("rewrap with unsealed values = %v", err)
+	}
+	setSpec(sealedSpec)
+	setOutput("")
+	wantUnsealed(0)
 	read := func(stores *store.Stores, id resource.ID) *resource.Operation {
 		t.Helper()
 		op, err := stores.Operations.GetOperation(ctx, workspaceID, id)
@@ -183,15 +214,15 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 		}
 		return op
 	}
-	if got := read(f.stores, legacyOp.ID); got.Status.Targets[0].Result == nil || got.Status.Targets[0].Result.Output != "legacy-output" || got.Spec.Task.Argv()[1] != "legacy" {
-		t.Fatalf("legacy Operation = %+v", got.Status.Targets[0])
+	if got := read(f.stores, unsealedOp.ID); got.Spec.Task.Argv()[1] != "unsealed" {
+		t.Fatalf("restored Operation = %+v", got.Spec)
 	}
 
 	// Rotate the root key: the old secret moves to the keyring.
 	const newSecret = "rotated-test-secret-with-more-than-thirty-two-bytes"
-	reopen := func(keys *secrets.LocalProvider, previous []string) *store.Stores {
+	reopen := func(keys *secrets.LocalProvider) *store.Stores {
 		cfg := f.cfg
-		cfg.EncryptionSecret, cfg.Keys, cfg.PreviousSecrets = newSecret, keys, previous
+		cfg.EncryptionSecret, cfg.Keys = newSecret, keys
 		stores, err := store.Open(ctx, cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -203,7 +234,7 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rotated := reopen(rotatedKeys, []string{testEncryptionSecret})
+	rotated := reopen(rotatedKeys)
 	if got := read(rotated, first.ID); got.Status.Targets[0].Result.Stdout != "secret-output" {
 		t.Fatal("old data unreadable during the rotation")
 	}
@@ -225,10 +256,10 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 			t.Fatalf("rewrap does not converge: %d remaining", remaining)
 		}
 	}
-	// 3 Operations' specs, one request, 2 outputs (one legacy), one progress
+	// 3 Operations' specs, one request, one output, one progress
 	// value, one schedule and one workflow version.
-	if total != 9 {
-		t.Fatalf("rewrapped %d values, want 9", total)
+	if total != 8 {
+		t.Fatalf("rewrapped %d values, want 8", total)
 	}
 	for _, value := range append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...) {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:v2",`) {
@@ -241,7 +272,7 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	final := reopen(onlyNew, nil)
+	final := reopen(onlyNew)
 	if _, request, err := final.Operations.(resource.IdempotencyRepository).FindOperationByKey(ctx, workspaceID, 7, "data-keys-1"); err != nil || string(request) != "secret-request" {
 		t.Fatalf("request unreadable after the old key was removed: %q, %v", request, err)
 	}
@@ -254,10 +285,17 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	if got := read(final, first.ID); got.Status.Targets[0].Result.Stdout != "secret-output" {
 		t.Fatal("output unreadable after the old key was removed")
 	}
-	if got := read(final, legacyOp.ID); got.Status.Targets[0].Result.Output != "legacy-output" {
-		t.Fatal("migrated legacy output unreadable after the old key was removed")
-	}
 	if _, err := final.Operations.(resource.DetachedTargetRepository).ListDetachedTargets(ctx, 10); err != nil {
 		t.Fatalf("live progress unreadable after the old key was removed: %v", err)
 	}
+}
+
+// unsealedValue is base64 AES-GCM with no key ID or AAD.
+func unsealedValue(t *testing.T, plain, key []byte) string {
+	t.Helper()
+	sealed, err := crypto.EncryptBytes(plain, key, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(sealed)
 }
