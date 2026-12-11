@@ -16,7 +16,8 @@ import (
 	"github.com/machinarchy/machinarchy/internal/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/secrets"
 	"github.com/machinarchy/machinarchy/internal/store"
-	"github.com/machinarchy/machinarchy/internal/store/management"
+	configstore "github.com/machinarchy/machinarchy/internal/store/runtimeconfig"
+	secretstore "github.com/machinarchy/machinarchy/internal/store/secrets"
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
@@ -49,7 +50,7 @@ func auditRewrap(wrapped []byte) secrets.Rewrap {
 
 // Runtime-configuration and secret changes join the hash chain (ADR-083).
 func testManagementAudit(t *testing.T, f *fixture) {
-	repo := f.stores.Management
+	configRepo, secretRepo := f.stores.RuntimeConfig, f.stores.Secrets
 	actor := domain.AuditActor{UserID: 5, Username: "owner", APITokenID: 0, RequestID: "req-83", Source: "api"}
 	ctx := domain.WithAuditActor(context.Background(), actor)
 	config := runtimeconfig.Defaults()
@@ -59,34 +60,34 @@ func testManagementAudit(t *testing.T, f *fixture) {
 	}
 
 	for range 2 { // only the insert of the first revision is recorded
-		if _, err := repo.Seed(ctx, config); err != nil {
+		if _, err := configRepo.Seed(ctx, config); err != nil {
 			t.Fatalf("Seed() error = %v", err)
 		}
 	}
-	if _, err := repo.Publish(ctx, 1, config, 5, auditNote, 0); err != nil {
+	if _, err := configRepo.Publish(ctx, 1, config, 5, auditNote, 0); err != nil {
 		t.Fatalf("Publish() error = %v", err)
 	}
-	if _, err := repo.Publish(ctx, 2, config, 5, auditNote, 1); err != nil {
+	if _, err := configRepo.Publish(ctx, 2, config, 5, auditNote, 1); err != nil {
 		t.Fatalf("Publish() of a rollback error = %v", err)
 	}
 	// A refused change leaves no event.
-	if _, err := repo.Publish(ctx, 1, config, 5, auditNote, 0); !errors.Is(err, runtimeconfig.ErrConflict) {
+	if _, err := configRepo.Publish(ctx, 1, config, 5, auditNote, 0); !errors.Is(err, runtimeconfig.ErrConflict) {
 		t.Fatalf("stale Publish() error = %v, want ErrConflict", err)
 	}
-	if err := repo.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 5)); err != nil {
+	if err := secretRepo.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 5)); err != nil {
 		t.Fatalf("CreateSecret() error = %v", err)
 	}
-	if err := repo.AppendSecretVersion(ctx, auditSecretID, 1, auditSecretVersion(2, 5)); err != nil {
+	if err := secretRepo.AppendSecretVersion(ctx, auditSecretID, 1, auditSecretVersion(2, 5)); err != nil {
 		t.Fatalf("AppendSecretVersion() error = %v", err)
 	}
-	if err := repo.RewrapSecretVersion(ctx, auditRewrap([]byte(auditWrapped)), 5); err != nil {
+	if err := secretRepo.RewrapSecretVersion(ctx, auditRewrap([]byte(auditWrapped)), 5); err != nil {
 		t.Fatalf("RewrapSecretVersion() error = %v", err)
 	}
-	if err := repo.RetireSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}, 5); err != nil {
+	if err := secretRepo.RetireSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}, 5); err != nil {
 		t.Fatalf("RetireSecretVersion() error = %v", err)
 	}
 	// Without an actor in the context the caller's user ID is kept.
-	if err := repo.RetireSecret(context.Background(), 1, auditSecretID, 7); err != nil {
+	if err := secretRepo.RetireSecret(context.Background(), 1, auditSecretID, 7); err != nil {
 		t.Fatalf("RetireSecret() error = %v", err)
 	}
 
@@ -158,19 +159,26 @@ func testManagementAudit(t *testing.T, f *fixture) {
 // A change whose event cannot be written does not happen (ADR-083 §1).
 func testManagementAuditFailureRollsBack(t *testing.T, f *fixture) {
 	ctx := context.Background()
-	good := f.stores.Management
+	goodConfig, goodSecrets := f.stores.RuntimeConfig, f.stores.Secrets
 	dialect := sqldialect.SQLite
 	if f.engine == store.EnginePostgres {
 		dialect = sqldialect.PostgreSQL
 	}
 	refused := errors.New("audit refused")
-	broken, err := management.New(f.stores.DB, dialect, slog.Default(),
-		func(context.Context, *sql.Tx, domain.AuditEvent) error { return refused })
+	refuse := func(context.Context, *sql.Tx, domain.AuditEvent) error { return refused }
+	brokenConfig, err := configstore.New(f.stores.DB, dialect, slog.Default(), refuse)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := management.New(f.stores.DB, dialect, slog.Default(), nil); err == nil {
-		t.Error("a store without an audit appender was accepted")
+	brokenSecrets, err := secretstore.New(f.stores.DB, dialect, slog.Default(), refuse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := configstore.New(f.stores.DB, dialect, slog.Default(), nil); err == nil {
+		t.Error("a runtime configuration store without an audit appender was accepted")
+	}
+	if _, err := secretstore.New(f.stores.DB, dialect, slog.Default(), nil); err == nil {
+		t.Error("a Secret Store without an audit appender was accepted")
 	}
 	expectRefused := func(name string, err error) {
 		t.Helper()
@@ -180,44 +188,44 @@ func testManagementAuditFailureRollsBack(t *testing.T, f *fixture) {
 	}
 	config := runtimeconfig.Defaults()
 
-	_, err = broken.Seed(ctx, config)
+	_, err = brokenConfig.Seed(ctx, config)
 	expectRefused("Seed", err)
-	if _, err := good.Current(ctx); !errors.Is(err, runtimeconfig.ErrNotFound) {
+	if _, err := goodConfig.Current(ctx); !errors.Is(err, runtimeconfig.ErrNotFound) {
 		t.Errorf("revision after a refused seed: error = %v, want ErrNotFound", err)
 	}
-	if _, err := good.Seed(ctx, config); err != nil {
+	if _, err := goodConfig.Seed(ctx, config); err != nil {
 		t.Fatal(err)
 	}
-	_, err = broken.Publish(ctx, 1, config, 1, "", 0)
+	_, err = brokenConfig.Publish(ctx, 1, config, 1, "", 0)
 	expectRefused("Publish", err)
-	if current, err := good.Current(ctx); err != nil || current.Revision != 1 {
+	if current, err := goodConfig.Current(ctx); err != nil || current.Revision != 1 {
 		t.Errorf("revision after a refused publish = %d, %v, want 1", current.Revision, err)
 	}
 
-	expectRefused("CreateSecret", broken.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 1)))
-	if _, err := good.GetSecret(ctx, 1, auditSecretID); !errors.Is(err, secrets.ErrNotFound) {
+	expectRefused("CreateSecret", brokenSecrets.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 1)))
+	if _, err := goodSecrets.GetSecret(ctx, 1, auditSecretID); !errors.Is(err, secrets.ErrNotFound) {
 		t.Errorf("secret after a refused create: error = %v, want ErrNotFound", err)
 	}
-	if err := good.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 1)); err != nil {
+	if err := goodSecrets.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 1)); err != nil {
 		t.Fatal(err)
 	}
-	expectRefused("AppendSecretVersion", broken.AppendSecretVersion(ctx, auditSecretID, 1, auditSecretVersion(2, 1)))
-	if m, err := good.GetSecret(ctx, 1, auditSecretID); err != nil || m.CurrentVersion != 1 {
+	expectRefused("AppendSecretVersion", brokenSecrets.AppendSecretVersion(ctx, auditSecretID, 1, auditSecretVersion(2, 1)))
+	if m, err := goodSecrets.GetSecret(ctx, 1, auditSecretID); err != nil || m.CurrentVersion != 1 {
 		t.Errorf("secret after a refused rotation = %+v, %v", m, err)
 	}
-	if err := good.AppendSecretVersion(ctx, auditSecretID, 1, auditSecretVersion(2, 1)); err != nil {
+	if err := goodSecrets.AppendSecretVersion(ctx, auditSecretID, 1, auditSecretVersion(2, 1)); err != nil {
 		t.Fatal(err)
 	}
-	expectRefused("RewrapSecretVersion", broken.RewrapSecretVersion(ctx, auditRewrap([]byte("other")), 1))
-	if count, err := good.CountVersionsByKey(ctx, "key-a"); err != nil || count != 2 {
+	expectRefused("RewrapSecretVersion", brokenSecrets.RewrapSecretVersion(ctx, auditRewrap([]byte("other")), 1))
+	if count, err := goodSecrets.CountVersionsByKey(ctx, "key-a"); err != nil || count != 2 {
 		t.Errorf("versions on the old key after a refused rewrap = %d, %v, want 2", count, err)
 	}
-	expectRefused("RetireSecretVersion", broken.RetireSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}, 1))
-	expectRefused("RetireSecret", broken.RetireSecret(ctx, 1, auditSecretID, 1))
-	if m, err := good.GetSecret(ctx, 1, auditSecretID); err != nil || m.RetiredAt != nil {
+	expectRefused("RetireSecretVersion", brokenSecrets.RetireSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}, 1))
+	expectRefused("RetireSecret", brokenSecrets.RetireSecret(ctx, 1, auditSecretID, 1))
+	if m, err := goodSecrets.GetSecret(ctx, 1, auditSecretID); err != nil || m.RetiredAt != nil {
 		t.Errorf("secret after a refused retire = %+v, %v", m, err)
 	}
-	if _, err := good.GetSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}); err != nil {
+	if _, err := goodSecrets.GetSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}); err != nil {
 		t.Errorf("version 1 after a refused retire: %v", err)
 	}
 	// Only the three successful changes above are recorded.

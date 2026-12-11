@@ -71,7 +71,7 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.stores.Management.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 1)); err != nil {
+	if err := f.stores.Secrets.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 1)); err != nil {
 		t.Fatal(err)
 	}
 	// Undo everything after the baseline, as a database of release 0.8.0 is.
@@ -97,7 +97,7 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 	if list, err := upgraded.ResourceHosts.(resource.ConfigurationRepository).ListConfigurations(ctx, 1, "", 10); err != nil || len(list) != 0 {
 		t.Fatalf("the configuration tables = %+v, %v", list, err)
 	}
-	if _, err := upgraded.Management.GetSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}); err != nil {
+	if _, err := upgraded.Secrets.GetSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}); err != nil {
 		t.Fatalf("a secret after the upgrade belongs to the default workspace: %v", err)
 	}
 }

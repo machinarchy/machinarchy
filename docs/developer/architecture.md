@@ -17,7 +17,7 @@ service (ManagedResourceService, auth, members, tokens, audit)
         │
 domain + domain/resource (Host, AccessProfile, Operation, selectors)
         │
-store: accounts · resources · management   ← dialect-neutral (store/sqldialect)
+store: accounts · resources · runtimeconfig · secrets   ← dialect-neutral (store/sqldialect)
         │
 SQLite (single node)  or  PostgreSQL (shared)
 ```
@@ -47,7 +47,7 @@ Adapters (`store`, `transport`, `hostaccess`, `agentgateway`, `mailer`, each bro
 - `managed_host_inventories` and `managed_host_packages` keep the latest package inventory of an agent host from `system.packages` (ADR-070): one header and one row per package, replaced in one transaction, no history. `MACHINARCHY_PACKAGES_REFRESH_INTERVAL` runs the same refresh controller as below for it; `operations.task_name` tells the two refreshes' earlier runs apart.
 - With `MACHINARCHY_FACTS_REFRESH_INTERVAL` set, the Control Manager submits `system.facts` capability Operations with no creator (a zero `ActorRef`) for agent Hosts with stale facts, and with `MACHINARCHY_FACTS_REFRESH_SSH` for SSH Hosts. The refresh is an engine controller with one key per workspace, stepped once a minute under that key's lease; earlier Operations are its only record of attempts: a capability Operation with no creator is taken to be a refresh of that capability.
 - With `MACHINARCHY_DRIFT_CHECK_INTERVAL` (default 15 minutes, `0` = off), the `drift-check` controller in `internal/controlmanager/drift_check.go` re-observes every `detect` assignment: one key per workspace, at most 20 checks per step, due by the last row of `config_reconciliations`. A check calls `ManagedResourceService.CheckConfigAssignment`, which makes an ordinary plan with no creator (audit source `drift-check`) and records it; a rule that cannot be planned is recorded as refused. A second pass of the same step checks early, after a 5 minute cooldown, assignments that changed or match a Host in `config_host_events` (one row per Host, written by agent enrolment, agent reconnect and changed facts), through `CheckTriggeredConfigAssignment`.
-- `store/accounts` (users, memberships, API tokens, environments, audit chain), `store/resources` (managed resources, outbox, leases) and `store/management` (runtime configuration, Secret Store) each have one implementation for both dialects; `store/sqldialect` holds the dialect, placeholder and error helpers. Timestamps are RFC 3339 text in both dialects.
+- `store/accounts` (users, memberships, API tokens, environments, audit chain), `store/resources` (managed resources, outbox, leases) and `store/runtimeconfig` (runtime configuration revisions) and `store/secrets` (Secret Store) each have one implementation for both dialects; `store/sqldialect` holds the dialect, placeholder and error helpers. Timestamps are RFC 3339 text in both dialects.
 - The audit trail is append-only (triggers) and hash-chained per workspace. Every sensitive change writes its event in the same transaction.
 - PostgreSQL uses the pgx driver, delivery claims with `SKIP LOCKED`, fenced per-resource leases and advisory locks for the audit chain and owner changes. SQLite is a single-manager profile with one connection.
 

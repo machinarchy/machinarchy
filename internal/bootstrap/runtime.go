@@ -158,19 +158,19 @@ func open(ctx context.Context, cfg bootconfig.Config, role string) (*Runtime, er
 
 //nolint:gocognit // predates the limit; split when next reworked
 func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg bootconfig.Config, role string) (*Runtime, error) {
-	if stores == nil || stores.Management == nil {
+	if stores == nil || stores.RuntimeConfig == nil || stores.Secrets == nil {
 		return nil, errors.New("configuration repositories are unavailable")
 	}
 	processID, err := resource.NewResourceID()
 	if err != nil {
 		return nil, err
 	}
-	snapshots, err := runtimeconfig.NewSnapshotManager(stores.Management, string(processID), role,
+	snapshots, err := runtimeconfig.NewSnapshotManager(stores.RuntimeConfig, string(processID), role,
 		logLevelApplier{level: processLogLevel, pinned: cfg.LogLevelPinned})
 	if err != nil {
 		return nil, err
 	}
-	configuration, err := runtimeconfig.NewService(stores.Management, snapshots)
+	configuration, err := runtimeconfig.NewService(stores.RuntimeConfig, snapshots)
 	if err != nil {
 		return nil, err
 	}
@@ -213,12 +213,12 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 		return nil, fmt.Errorf("initialize dispatcher Secret Store authorization: %w", err)
 	}
 	keyProvider := stores.Keys // shared with the Operation data store
-	secretService, err := secrets.New(stores.Management, keyProvider, cmAuthorizer)
+	secretService, err := secrets.New(stores.Secrets, keyProvider, cmAuthorizer)
 	if err != nil {
 		return nil, err
 	}
 	secretService.SetPinChecker(stores.ResourceProfiles)
-	operationSecretService, err := secrets.New(stores.Management, keyProvider, operationAuthorizer)
+	operationSecretService, err := secrets.New(stores.Secrets, keyProvider, operationAuthorizer)
 	if err != nil {
 		return nil, err
 	}
@@ -227,7 +227,7 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 	if err != nil {
 		return nil, fmt.Errorf("initialize configuration secret authorization: %w", err)
 	}
-	itemSecretService, err := secrets.New(stores.Management, keyProvider, itemAuthorizer)
+	itemSecretService, err := secrets.New(stores.Secrets, keyProvider, itemAuthorizer)
 	if err != nil {
 		return nil, err
 	}

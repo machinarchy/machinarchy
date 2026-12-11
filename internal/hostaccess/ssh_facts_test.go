@@ -75,7 +75,7 @@ func TestSSHSystemFacts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := secrets.New(stores.Management, &secrets.LocalProvider{KeyID: "test-key", Key: key}, authorizer)
+		s, err := secrets.New(stores.Secrets, &secrets.LocalProvider{KeyID: "test-key", Key: key}, authorizer)
 		if err != nil {
 			t.Fatal(err)
 		}

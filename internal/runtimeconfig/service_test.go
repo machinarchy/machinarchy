@@ -32,7 +32,7 @@ func repository(t *testing.T) runtimeconfig.Repository {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stores.Close() })
-	return stores.Management
+	return stores.RuntimeConfig
 }
 
 // applier records what it is asked to apply and can be told to refuse.

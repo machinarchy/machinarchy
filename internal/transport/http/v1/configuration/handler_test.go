@@ -33,11 +33,11 @@ func newRouter(t *testing.T) (func(principal *domain.Principal, method, path, bo
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stores.Close() })
-	snapshots, err := runtimeconfig.NewSnapshotManager(stores.Management, "p1", "api")
+	snapshots, err := runtimeconfig.NewSnapshotManager(stores.RuntimeConfig, "p1", "api")
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := runtimeconfig.NewService(stores.Management, snapshots)
+	service, err := runtimeconfig.NewService(stores.RuntimeConfig, snapshots)
 	if err != nil {
 		t.Fatal(err)
 	}

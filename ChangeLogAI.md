@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Split `store/management` into `store/runtimeconfig` and `store/secrets` (Phase 65.1)
+
+- **Changed:** the combined `internal/store/management` package is now `internal/store/runtimeconfig` (revisions, process status) and `internal/store/secrets` (Secret Store). `store.Stores.Management` is replaced by `Stores.RuntimeConfig` and `Stores.Secrets`; each has its own `New` and audit appender. No behaviour, schema or API change. Contract test `management_audit_contract_test.go` is renamed `config_secret_audit_contract_test.go` and covers both stores. Docs: `docs/developer/architecture.md`. `.gitignore` gains `!internal/store/secrets/`, because the existing `secrets/` rule would otherwise leave the new package untracked.
+- **Limitations:** logger names are now `store-runtimeconfig` and `store-secrets` (was `store-management`). Each package carries its own small copies of the `New`, `bind`, `ts` and `audit` helpers.
+- **Checks:** (`GOWORK=off`) `go build ./...`, `go vet ./...`, `make fmt`, `go test` on all packages except `test/e2e`, and `scripts/db/test-postgres.sh` (`postgres:15-alpine`) pass. `test/e2e` fails to build the sibling `machinarchy-agent` (missing `go.sum` entry for `golang.org/x/net`), unrelated to this change. HA, lint and gosec not run.
+
 ## 2026-12-11 — Soak profile on the HA harness (Phase 67.7)
 
 - **Added:** `TestSoak` (`test/ha/soak_test.go`) and `make test-soak` (`SOAK` duration, default 2 h, at least 10 m): steady Operations (capability, attached, detached), an agent reconnect every 10 minutes, `go_goroutines` and `process_resident_memory_bytes` sampled every 30 s from both API replicas and both Control Managers; it reports start and end values and fails when the last quarter's average exceeds the first quarter's (after a 10% warm-up) by 25% plus 20 goroutines or 50% plus 32 MiB. Opt-in (`MACHINARCHY_HA=1`, `MACHINARCHY_HA_SOAK`), not in CI. `TestSoakJudgement` runs without Docker. Alert examples and the soak are documented in `docs/operator/observability.md`.

@@ -41,7 +41,7 @@ func newRouter(t *testing.T, principal domain.Principal) (*echo.Echo, *secrets.S
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stores.Close() })
-	service, err := secrets.New(stores.Management, &secrets.LocalProvider{KeyID: "k1", Key: bytes.Repeat([]byte{7}, 32)}, denyAll{})
+	service, err := secrets.New(stores.Secrets, &secrets.LocalProvider{KeyID: "k1", Key: bytes.Repeat([]byte{7}, 32)}, denyAll{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestRewrapCoversOperationData(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stores.Close() })
-	service, err := secrets.New(stores.Management, &secrets.LocalProvider{KeyID: "k2", Key: bytes.Repeat([]byte{2}, 32),
+	service, err := secrets.New(stores.Secrets, &secrets.LocalProvider{KeyID: "k2", Key: bytes.Repeat([]byte{2}, 32),
 		Previous: map[string][]byte{"k1": bytes.Repeat([]byte{1}, 32)}}, denyAll{})
 	if err != nil {
 		t.Fatal(err)
