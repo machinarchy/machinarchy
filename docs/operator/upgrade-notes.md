@@ -4,6 +4,7 @@ Changes that can break an existing installation or its scripts, by release, newe
 
 | Release | Who is affected | What to do |
 |---|---|---|
+| Unreleased | Production installations with no `MACHINARCHY_SSH_ALLOWED_CIDRS` (the container image defaults to production) | The server refuses to start. Before upgrading, set it to the networks Hosts live on, or to `0.0.0.0/0` to keep reaching every public address as before. Private ranges still need `MACHINARCHY_SSH_ALLOW_PRIVATE` or a CIDR. See ADR-099. |
 | 0.38.0 | Databases from a development build that still hold Operation data sealed without associated data | Run `secret rewrap` on 0.37 before upgrading. No release wrote that form; otherwise the server starts, logs how many values are unsealed, and reading them or rewrapping the key fails. |
 | 0.38.0 | Everyone | Secrets are scoped to a workspace (migration `000045`); Operation data must be bound to its record. |
 | 0.24.1 | Scripts that send the session cookie | Send `Origin` (or `Sec-Fetch-Site: same-origin`) on `POST`, `PUT`, `PATCH` and `DELETE`; behind a proxy that rewrites `Host`, list the public origin in `MACHINARCHY_CORS_ALLOWED_ORIGINS`. Bearer tokens are exempt. |

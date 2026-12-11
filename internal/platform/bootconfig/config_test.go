@@ -21,6 +21,7 @@ func setCommonEnv(t *testing.T) {
 		"MACHINARCHY_METRICS_LISTEN_ADDR":            "",
 		"MACHINARCHY_PPROF_ENABLED":                  "",
 		"MACHINARCHY_SSH_HOST_KEY_POLICY":            "",
+		"MACHINARCHY_SSH_ALLOWED_CIDRS":              "10.0.0.0/8", // production requires CIDRs (ADR-099)
 		"MACHINARCHY_DATABASE_ENGINE":                "sqlite",
 		"MACHINARCHY_DATABASE_PATH":                  "",
 		"MACHINARCHY_DATABASE_URL":                   "",

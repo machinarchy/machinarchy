@@ -143,7 +143,8 @@ same on SSH and agent hosts. Nothing was run unless stated.
 The Host controller verifies SSH with the bound Access Profile. Read
 `status.conditions` on the host:
 
-- egress denied: the endpoint is outside `MACHINARCHY_SSH_ALLOWED_CIDRS` or
+- egress denied: the endpoint is outside `MACHINARCHY_SSH_ALLOWED_CIDRS` (required
+  in production) or
   its port is not allowed;
 - `HostKeyPendingApproval`: the keys were scanned and wait for an owner. Check
   them out of band if you can, then `machinarchy hosts trust NAME` (or

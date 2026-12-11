@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — J2: ADR-099 production requires `MACHINARCHY_SSH_ALLOWED_CIDRS` (87.5)
+
+- **Added:** decision D15 (a) as the owner confirmed it: in production `bootconfig.Load` refuses to start unless `MACHINARCHY_SSH_ALLOWED_CIDRS` lists at least one CIDR or IP (`0.0.0.0/0` for every public address). Development is unchanged. `docs/adr/ADR-099-production-requires-ssh-allowed-cidrs.md` amends ADR-037 and ADR-041 (back-links, index rows); upgrade note, `.env.example`, threat model and runbook updated.
+- **Breaking:** production installations with no CIDRs, including the container image defaults, no longer start. Listed in `docs/operator/upgrade-notes.md` as "Unreleased".
+- **Not built:** runtime egress configuration with in-app approval (D15 c, ADR-041 step-up); the check applies to every process type, including ones that never dial.
+- **Checks:** see commit; HA, PostgreSQL and e2e tests not run.
+
 ## 2026-12-11 — J2: ADR-098 `tofu` host keys in production (87.4)
 
 - **Added:** decision D14 as the owner chose it: `tofu` stays allowed in production when set explicitly, instead of being refused. The server logs a warning at every start in that case (`Config.HostKeyPolicyWarning`, `internal/platform/bootconfig/sshpolicy.go`, logged from `internal/bootstrap/runtime.go`). `docs/adr/ADR-098-tofu-host-keys-in-production.md` amends ADR-029; operator docs updated.
