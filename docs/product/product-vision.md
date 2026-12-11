@@ -1,7 +1,7 @@
 # Machinarchy Product Vision and Feature Roadmap
 
-> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Phases are planned work, not shipped behavior.
-> **Baseline:** written against the code on 2026-12-01 (`ai/p19-config-leftovers`; `main` at 0.0.4).
+> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Stages A–H are released (v0.38.2, 2026-12-11); stage J is proposed; stage I is backlog. [`status.md`](status.md) records what shipped.
+> **Baseline:** first written against the code on 2026-12-01 (`ai/p19-config-leftovers`; `main` at 0.0.4); stage J added on 2026-12-11 against v0.38.2.
 > **Replaces:** `tmp/feature-roadmap.md` in the stack folder (a generic draft that did not reflect shipped work).
 > **Relation to other documents:** [`status.md`](status.md) is the record of what has shipped. This document sets direction and the order of future phases. When they disagree about shipped behavior, `status.md` and the code win. Decisions live in ADRs, not here.
 
@@ -26,7 +26,7 @@ Machinarchy is a self-hosted **infrastructure configuration and operations platf
 - **One model for SSH and agent hosts.** The same configuration applies to a host however it is reached.
 - **Explainable.** For any host or configuration item you can answer: what is desired, what is observed, what changed, who or what caused it, and why something was skipped or failed.
 
-### Scale profile (proposed, see decision D6)
+### Scale profile (decision D6)
 
 The first supported profile is **up to ~500 hosts per installation**: one controller process, or API and control-manager processes sharing PostgreSQL, with a measured baseline at 100 hosts. Larger profiles are planned only after measurements show what breaks. Comparisons with Puppet or Salt describe features, not scale.
 
@@ -75,7 +75,7 @@ Each one becomes an ADR in stage C (D7 and D8 in A4). The recommendations are st
 | D3 | **Naming** | "Resource" already means Host, Access Profile and Operation | A versioned **`Configuration`** kind holds **items**, each of a **type** (`file`, `package`, …), handled by **item providers**. A **`ConfigAssignment`** binds a configuration revision to a selector. |
 | D4 | **Configuration format** | Custom DSL; YAML/JSON plus a schema; CUE or HCL | **YAML with a versioned JSON Schema** (`apiVersion`), validated server-side. No templating or loops in the first version. |
 | D5 | **Enforcement modes** | Always enforce; per-assignment mode | Per-assignment mode: **`detect`** (default: report drift only) or **`enforce`**. Enforcement still goes through plan, approval policy and audit. |
-| D6 | **Scale profile** | — | Up to ~500 hosts per installation (§1). Confirm the number and the reconcile interval. First CM platforms: Linux amd64/arm64 (decided 2026-12-01). |
+| D6 | **Scale profile** | — | **Decided 2026-12-09:** up to ~500 hosts per installation (§1), with a 15-minute drift-check interval. Not yet measured at that size; stage J5 measures it. First CM platforms: Linux amd64/arm64 (decided 2026-12-01). |
 | D7 | **Protocol module** | Keep `protocol/` in the agent repo with tags; a separate `machinarchy-protocol` repo | Keep it in the agent repo with tags (already automated). Replace `replace ../machinarchy-agent/protocol` with a tagged version, and use `go.work` locally, so the controller builds on its own. Update the stack README. |
 | D8 | **Brokers** | Keep NATS and RabbitMQ; keep one | **Decided 2026-12-01:** the database delivers agent commands by default; NATS and RabbitMQ are kept as the optional `broker` engine (stage R5). |
 | D9 | **Secrets in configuration** | Inline values; secret references | **Secret references only.** They are resolved at apply time for that purpose (ADR-038), never stored in configuration revisions, and masked in plans and output. |
@@ -85,7 +85,7 @@ Each one becomes an ADR in stage C (D7 and D8 in A4). The recommendations are st
 
 ## 5. Phases
 
-Phases are grouped into **stages** (A–I) and labelled `A1`, `A2`, … so they do not collide with the step numbers in `PLAN.md`.
+Phases are grouped into **stages** (A–J; stage J is placed before the stage I backlog and runs first) and labelled `A1`, `A2`, … so they do not collide with the step numbers in `PLAN.md`.
 
 **Sizing rule:** a phase has one theme, fits one branch, and has at most ~5 plan steps and one exit check. If a phase grows beyond that while planning, split it before starting. A phase starts only when the previous phase's exit check has been verified. Phases in the same stage may run in parallel only where the dependency column allows it.
 
@@ -190,6 +190,44 @@ With stage R done, D3 below is already covered by R6, and D4/D5 become new task 
 | **H6 — Policy enforcement** | Enforcement mode for H3 policies; policy versioning; host and environment policies; test a policy against current state before enforcing it | A policy can be tested, then enforced, with every decision explainable | H3 |
 | **H7 — Compliance and baselines** | Small security baseline packs (for example SSH hardening) as policies; compliance reports per host and environment; remediation only through normal plan and apply | Report shows pass/fail per check with evidence | H6, E6+ as needed |
 | **H8 — Review and promotion** | Change-review integration for the Git source; promote a revision from one environment to the next; roll back by re-assigning a prior revision through a normal plan; content-addressed revisions for reproducibility | Every promotion and rollback is a plan with an audit trail | H4 |
+
+### Stage J — Production readiness (proposed 2026-12-11; gate: owner accepts this stage and D11–D17)
+
+Stages D–H passed their exit checks, but several were checked with simulated Hosts. HA, the root executor and the soak were often not run. Stage J proves the product that already exists before stage I adds more. It adds no features: it changes tests, CI, docs and ADRs, fixes the defects it finds, and makes the code follow decisions D14–D16. It has at most five phases. Anything else goes to stage I.
+
+Starting point (2026-12-11):
+
+- CI runs unit, contract and agent end-to-end tests (NATS and RabbitMQ) on SQLite and PostgreSQL 16 for every pull request.
+- The HA scenarios run only after a push to `main`, and the release job does not wait for them (`.github/workflows/ci.yml`).
+- The root-executor end-to-end test (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`) and the systemd suite (`test/systemd`) run only by hand.
+- `make shellcheck` is not in CI and fails on `scripts/dev/setup-local.sh`. Running `make gosec` on its own reports older findings.
+- The fleet benchmark measures 100 Hosts (`test/bench`), while D6 promises about 500. The 2 h soak (`make test-soak`) has no recorded run.
+- Several breaking changes have no upgrade note yet.
+- Agent-local convergence (F4) shipped without the ADR that ADR-080 §2 requires; its decisions are in a planning note outside the repository. No ADR covers drift-check cadence, enforcement limits, windows, suppression or event triggers (F1–F3, F5), or the move of secrets into workspaces (migration `000045`).
+- Four ADRs differ from the code. ADR-029 rejects trust on first use, but `tofu` is a host-key policy accepted in production. ADR-037 starts production with no permitted destinations, but once a port is allowed every public address is. ADR-041's approval for widening egress cannot exist while egress is a startup setting. ADR-069 (with ADR-050 and ADR-079) says no released agent presents a client certificate, but agent v0.13.1 does.
+- 28 ADRs that later ADRs amend do not name them, and several ADRs still say "Nothing here is implemented" about shipped work.
+
+| Phase | Scope | Exit check | Depends on |
+|---|---|---|---|
+| **J1 — Docs match what shipped** | [`status.md`](status.md) rewritten as capabilities per stage A–H, each with its release and known limits; the ADR index statuses corrected against releases, and a docs test that every ADR has exactly one index row with an allowed status; a phase → pull request → release table in `docs/history/` so the ADR references to plan steps (for example "roadmap 73.2") resolve; an `Amended by` line on every amended ADR, with a docs test that each `Amends:` has its back-link; stale status text inside ADRs corrected; upgrade notes for breaking changes not yet written down | Every shipped capability and every breaking change is documented with its release, no ADR status contradicts a release, and every amended ADR names what amended it | Stage H |
+| **J2 — Decisions match the code** | ADRs recording what shipped: agent-local convergence, checked rule by rule against ADR-080 §2 and with the offline window of D17; drift-check cadence, enforcement limits, windows, suppression and event triggers (F1–F3, F5); workspace-scoped secrets (migration `000045`) against ADR-026, ADR-027 and ADR-083. Amendments of ADR-029, ADR-037 with ADR-041, and ADR-069 as D14–D16 decide, with the code changes those decisions need and their tests | Every gap in the starting point above has an accepted ADR, and tests show the code does what it says | J1 |
+| **J3 — Checks gate releases** | `make shellcheck` in CI and passing; `make gosec` passes, or each finding is a reviewed exclusion; the flaky `TestDetachedPollHostKeyFailureQueuesAHostRecheck` fixed; the release job waits for the HA scenarios (D11); a database created by the previous release, with data in it, upgrades and still serves its data | No release can be cut from a commit whose HA, lint, security, shellcheck or upgrade checks failed or did not run | J1 |
+| **J4 — Real Hosts in CI** | The configuration path (plan, apply, drift, enforce, a rollout with a canary) runs against real systemd Linux Hosts over SSH, with the pinned and the root executor, and through a real agent, including agent-local convergence (F4); the root-executor end-to-end test and `test/systemd` run in CI (D12) | The exit checks of stages D–F pass in CI against real systemd Hosts over both transports, on SQLite and PostgreSQL | J3 |
+| **J5 — Scale profile measured** | Fleet benchmark and HA soak at the D6 profile (about 500 Hosts, 15-minute drift checks) on PostgreSQL; a recorded 2 h soak; a baseline and a target for every measure in §8 | About 500 Hosts are drift-checked within 15 minutes, goroutines and memory stay flat over 2 h, and §8 has a measured baseline and a target for each measure | J3 (J4 for numbers from real Hosts) |
+
+Owner decisions before stage J starts:
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| D11 | **What holds a release?** | (a) the release job waits for the HA jobs on the same push (about 25 minutes longer); (b) a nightly HA run whose latest result must pass; (c) as today, HA reports only | **(a)**: the same commit is proven; the delay only affects releases. |
+| D12 | **Where do real Hosts come from in CI?** | (a) systemd containers on the CI runners (`test/systemd` and the root-executor test exist); (b) virtual machines; (c) self-hosted runners | **(a)** first; move to (b) only if containers hide a defect. Record what containers cannot prove (kernel, real `sshd` hardening). |
+| D13 | **What does the stage J exit mean for versioning?** | Tag 1.0 at the exit; stay at 0.x | Decide at the exit, in an ADR that states the compatibility promise (API, CLI output, protocol, upgrade; see ADR-052). |
+| D14 | **May production use `tofu` host keys?** | (a) refuse `tofu` when the environment is production, keep it for development; (b) allow it with a startup warning; amend ADR-029 either way | **(a)**: ADR-029's reason (an attacker on first contact gets pinned) holds, and production already defaults to `approve`. |
+| D15 | **What may production reach, and who approves widening it?** | (a) production requires `MACHINARCHY_SSH_ALLOWED_CIDRS` to be set (`0.0.0.0/0` when every public address is meant), and ADR-037/041 say egress and execution are deploy-time settings reviewed with the deployment; (b) keep public addresses allowed once a port is, and amend the ADRs to say so; (c) move egress into runtime configuration with an in-app approval | **(a)**: closes the gap with ADR-037 for one setting. It breaks installations that set no CIDRs, so it needs an upgrade note. (c) is a feature, not stage J. |
+| D16 | **Should production require agent client certificates?** | (a) `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` defaults to `required` in production once every supported agent version presents one; (b) keep `optional` and only correct the ADRs | **(a)**, after checking which agent versions the controller supports; the upgrade note says to set `optional` until every agent is upgraded. |
+| D17 | **How long may an agent apply a catalog without contact?** | (a) keep today's limit of up to 24 h (default 1 h); (b) a lower controller ceiling, such as 4 h, with the agent's own limit unchanged | **(b)**: ADR-080 asks for a short window, because a withdrawal or revocation reaches an offline Host only at expiry. Decide it in the agent-local convergence ADR (J2). |
+
+After stage J, stage I items are picked by demand, one phase each.
 
 ### Stage I — Ecosystem (backlog, demand-driven)
 

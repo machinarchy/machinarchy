@@ -7,7 +7,7 @@
 
 Machinarchy needs internal facts, resource-change notifications, and future cross-process contracts without treating messages as current state. Consumers need to identify duplicates, correlate workflows, and evolve schemas safely.
 
-## Proposed decision
+## Decision
 
 Distinguish commands, domain events, integration events, and coalescible reconciliation notifications. Integration events use a stable lowercase namespaced fact type, immutable event ID, per-type schema version, occurred time, producer, workspace/resource subject, optional aggregate sequence, correlation/causation IDs, optional actor, and small typed payload. Resource notifications carry keys/revision hints, never authoritative snapshots. Events exclude credentials, command arguments, and raw remote output.
 

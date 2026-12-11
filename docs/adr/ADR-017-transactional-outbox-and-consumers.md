@@ -7,7 +7,7 @@
 
 Publishing after a database write can lose notifications. Broker acknowledgements and consumer effects can be lost or duplicated around process crashes. Reconciliation can recover from current resource state, while some future integration consumers may need each distinct event.
 
-## Proposed decision
+## Decision
 
 Persist authoritative state and outbox facts in one SQLite/PostgreSQL transaction. Relay pending events at least once with bounded backoff. Resource notifications hand off stable keys to the coalescing queue and rely on startup/periodic resync. Durable DB consumers use an Inbox unique by consumer and event ID, committed atomically with consumer DB effects. Do not claim exactly-once external effects.
 

@@ -7,7 +7,7 @@
 
 The current Host combines identity, SSH endpoint, credentials, connection method, and a single operational status. This couples the aggregate to SSH and conflates lifecycle with reachability. Agent connectivity is a future requirement.
 
-## Proposed decision
+## Decision
 
 Give Host an immutable opaque Machinarchy ID, workspace ownership, mutable workspace-unique name/labels, desired spec, observed status, and a reference to a connector access profile. Keep connector-specific configuration and secrets outside Host. Represent reachability/configuration through Conditions, not a Host lifecycle status. Preserve distinct desired Generation and resource Revision semantics.
 

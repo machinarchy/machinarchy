@@ -55,7 +55,7 @@ Masking guards against **accidental** disclosure. Anyone who may run commands ca
 
 ## Consequences
 
-- Two migrations (000008, 000009). Older builds refuse an upgraded database, and an older replica still serving during a rolling upgrade ignores the key and creates a duplicate: upgrade every replica before relying on keys or retry.
+- Two migrations (000008, 000009; now part of baseline 000017 (ADR-055)). Older builds refuse an upgraded database, and an older replica still serving during a rolling upgrade ignores the key and creates a duplicate: upgrade every replica before relying on keys or retry.
 - Masking changes output that happens to contain a known value, including a weak password that is a common word.
 - A retried run can repeat a destructive effect if the caller marked it wrongly, and holds concurrency slots longer.
 - Schedules (B9) must decide how to use keys and whether a schedule may mark runs safe to retry.

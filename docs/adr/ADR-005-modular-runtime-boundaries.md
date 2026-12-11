@@ -7,7 +7,7 @@
 
 Machinarchy already has API, Control Manager, CLI, all-in-one, and placeholder Agent entry points. It shares one Go module and currently has no measured requirement that justifies the consistency and operational costs of microservices.
 
-## Proposed decision
+## Decision
 
 Keep shared domain and application logic in one modular Go codebase. Preserve independently executable API and Control Manager roles and the all-in-one runtime. The CLI continues to use the HTTP API. Add independently deployed services only when measured scaling, fault isolation, or ownership requirements justify them.
 
