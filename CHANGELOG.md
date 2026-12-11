@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.36.0](https://github.com/machinarchy/machinarchy/compare/v0.35.0...v0.36.0) (2026-12-11)
+
+
+### Features
+
+* add compliance baseline packs and reports ([#146](https://github.com/machinarchy/machinarchy/issues/146)) ([75652d6](https://github.com/machinarchy/machinarchy/commit/75652d6c38d6711830348b1110f7abfe6d43d36c))
+
 ## [0.35.0](https://github.com/machinarchy/machinarchy/compare/v0.34.0...v0.35.0) (2026-12-11)
 
 
