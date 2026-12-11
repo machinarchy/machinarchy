@@ -1,5 +1,10 @@
 # ChangeLogAI
 
+## 2026-12-11 — Combine Phase 82 with the Go 1.27.5 upgrade
+
+- **Changed:** merged `ai/p82-policy-enforcement` into `ai/go-1.27.5`, so one pull request carries both.
+- **Checks:** (`GOWORK=off`) `make fmt-check tidy-check vet lint build smoke vuln test` pass on the merged code. Race detector, PostgreSQL and `make test-ha` not run on it.
+
 ## 2026-12-11 — Upgrade Go to 1.27.5 and `golang.org/x/net` to v0.64.0
 
 - **Security:** clears the called vulnerabilities `make vuln` reported (GO-2026-7037, 7038, 7039, 7049, 7051, 7052).
