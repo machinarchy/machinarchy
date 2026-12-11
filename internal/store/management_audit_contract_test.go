@@ -30,7 +30,7 @@ const (
 
 func auditSecretVersion(version uint64, actor int) secrets.StoredVersion {
 	return secrets.StoredVersion{
-		Version: secrets.Version{Ref: secrets.Ref{ID: auditSecretID, Version: version}, CreatedAt: time.Now().UTC(), CreatedBy: actor},
+		Version: secrets.Version{Ref: secrets.Ref{ID: auditSecretID, Version: version, WorkspaceID: 1}, CreatedAt: time.Now().UTC(), CreatedBy: actor},
 		Ciphertext: secrets.Ciphertext{KeyID: "key-a", AADVersion: 1, DataAADKeyID: "key-a",
 			WrappedDEK: []byte(auditWrapped), Value: []byte(auditCiphertext)},
 	}
@@ -40,6 +40,11 @@ func auditSecretMetadata() secrets.Metadata {
 	now := time.Now().UTC()
 	return secrets.Metadata{ID: auditSecretID, Name: auditSecretName, Purpose: secrets.PurposeSSHCredential,
 		CurrentVersion: 1, CreatedAt: now, UpdatedAt: now}
+}
+
+func auditRewrap(wrapped []byte) secrets.Rewrap {
+	return secrets.Rewrap{Ref: secrets.Ref{ID: auditSecretID, Version: 2, WorkspaceID: 1}, OldKeyID: "key-a",
+		Ciphertext: secrets.Ciphertext{KeyID: "key-b", AADVersion: 3, WrappedDEK: wrapped, Value: []byte(auditCiphertext)}}
 }
 
 // Runtime-configuration and secret changes join the hash chain (ADR-083).
@@ -74,14 +79,14 @@ func testManagementAudit(t *testing.T, f *fixture) {
 	if err := repo.AppendSecretVersion(ctx, auditSecretID, 1, auditSecretVersion(2, 5)); err != nil {
 		t.Fatalf("AppendSecretVersion() error = %v", err)
 	}
-	if err := repo.RewrapDEK(ctx, secrets.Ref{ID: auditSecretID, Version: 2}, "key-a", "key-b", []byte(auditWrapped), 5); err != nil {
-		t.Fatalf("RewrapDEK() error = %v", err)
+	if err := repo.RewrapSecretVersion(ctx, auditRewrap([]byte(auditWrapped)), 5); err != nil {
+		t.Fatalf("RewrapSecretVersion() error = %v", err)
 	}
-	if err := repo.RetireSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1}, 5); err != nil {
+	if err := repo.RetireSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}, 5); err != nil {
 		t.Fatalf("RetireSecretVersion() error = %v", err)
 	}
 	// Without an actor in the context the caller's user ID is kept.
-	if err := repo.RetireSecret(context.Background(), auditSecretID, 7); err != nil {
+	if err := repo.RetireSecret(context.Background(), 1, auditSecretID, 7); err != nil {
 		t.Fatalf("RetireSecret() error = %v", err)
 	}
 
@@ -190,29 +195,29 @@ func testManagementAuditFailureRollsBack(t *testing.T, f *fixture) {
 	}
 
 	expectRefused("CreateSecret", broken.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 1)))
-	if _, err := good.GetSecret(ctx, auditSecretID); !errors.Is(err, secrets.ErrNotFound) {
+	if _, err := good.GetSecret(ctx, 1, auditSecretID); !errors.Is(err, secrets.ErrNotFound) {
 		t.Errorf("secret after a refused create: error = %v, want ErrNotFound", err)
 	}
 	if err := good.CreateSecret(ctx, auditSecretMetadata(), auditSecretVersion(1, 1)); err != nil {
 		t.Fatal(err)
 	}
 	expectRefused("AppendSecretVersion", broken.AppendSecretVersion(ctx, auditSecretID, 1, auditSecretVersion(2, 1)))
-	if m, err := good.GetSecret(ctx, auditSecretID); err != nil || m.CurrentVersion != 1 {
+	if m, err := good.GetSecret(ctx, 1, auditSecretID); err != nil || m.CurrentVersion != 1 {
 		t.Errorf("secret after a refused rotation = %+v, %v", m, err)
 	}
 	if err := good.AppendSecretVersion(ctx, auditSecretID, 1, auditSecretVersion(2, 1)); err != nil {
 		t.Fatal(err)
 	}
-	expectRefused("RewrapDEK", broken.RewrapDEK(ctx, secrets.Ref{ID: auditSecretID, Version: 2}, "key-a", "key-b", []byte("other"), 1))
+	expectRefused("RewrapSecretVersion", broken.RewrapSecretVersion(ctx, auditRewrap([]byte("other")), 1))
 	if count, err := good.CountVersionsByKey(ctx, "key-a"); err != nil || count != 2 {
 		t.Errorf("versions on the old key after a refused rewrap = %d, %v, want 2", count, err)
 	}
-	expectRefused("RetireSecretVersion", broken.RetireSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1}, 1))
-	expectRefused("RetireSecret", broken.RetireSecret(ctx, auditSecretID, 1))
-	if m, err := good.GetSecret(ctx, auditSecretID); err != nil || m.RetiredAt != nil {
+	expectRefused("RetireSecretVersion", broken.RetireSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}, 1))
+	expectRefused("RetireSecret", broken.RetireSecret(ctx, 1, auditSecretID, 1))
+	if m, err := good.GetSecret(ctx, 1, auditSecretID); err != nil || m.RetiredAt != nil {
 		t.Errorf("secret after a refused retire = %+v, %v", m, err)
 	}
-	if _, err := good.GetSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1}); err != nil {
+	if _, err := good.GetSecretVersion(ctx, secrets.Ref{ID: auditSecretID, Version: 1, WorkspaceID: 1}); err != nil {
 		t.Errorf("version 1 after a refused retire: %v", err)
 	}
 	// Only the three successful changes above are recorded.

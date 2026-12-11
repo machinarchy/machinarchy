@@ -26,7 +26,12 @@ environment variables are visible in `docker inspect` and process listings.
 
 ### Rotating the root key (drill)
 
-Only data keys are rewrapped; the data itself is not re-encrypted.
+Only data keys are rewrapped; the data itself is not re-encrypted. The one
+exception is a secret stored before secrets were scoped to a workspace: the
+rewrap also re-encrypts it, so that its workspace is part of its AAD.
+
+An older release cannot open a secret written or rewrapped by this one. Upgrade
+all replicas together, and rewrap only once all of them are upgraded.
 
 1. Write the current secret into the keyring under its key ID, e.g.
    `{"bootstrap-v1": "<current secret>"}`.

@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-11 — Scope secrets to a workspace (Phase 61.1)
+
+- **Changed:** migration `000045` adds `workspace_id` to `secret_metadata` and `secret_versions`; existing rows move to the default workspace. Every secret lookup and change is scoped to the caller's workspace, and another workspace's secret is reported as not found. New secret values use AAD v3, which binds the workspace to the wrapped data key and the value. v1 and v2 rows still open, and a key rewrap re-seals them as v3. System secrets stay in the default workspace. No API or CLI change.
+- **Upgrade:** a release without this change cannot open v3 secrets, so upgrade all replicas together.
+- **Limitations:** multiple workspaces are still not offered. Secret names remain unique across the installation, secret audit events stay on the default workspace's chain (ADR-083), and v1/v2 rows move to v3 only when the key is rotated.
+- **Checks:** (`GOWORK=off`) `make fmt-check vet lint build smoke test-race`, and `make test-postgres` on PostgreSQL 15, pass. End-to-end tests used a clean export of `machinarchy-agent` 0.13.1 because the sibling checkout had uncommitted changes. HA tests and PostgreSQL 16 not run.
+
 ## 2026-12-11 — Enable stricter linters (Phase 60.6)
 
 - **Changed:** `.golangci.yml` also runs `contextcheck`, `noctx`, `rowserrcheck`, `sqlclosecheck`, `exhaustive`, `nilerr`, `gocritic` and `gocognit`, and its `std-error-handling` comment now matches the configuration. Database rows are closed in a deferred function literal so `sqlclosecheck` can see it, listeners are opened with `net.ListenConfig`, a few `gocritic` findings are rewritten and four store tests check `rows.Err`. No intended behaviour change.

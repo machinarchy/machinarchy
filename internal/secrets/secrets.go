@@ -27,9 +27,12 @@ var (
 	ErrVersionPinned = errors.New("secret version is still pinned")
 )
 
+// Ref names one secret version inside a workspace. Service sets WorkspaceID
+// from the authenticated caller; it is never read from a request body.
 type Ref struct {
-	ID      string `json:"id"`
-	Version uint64 `json:"version"`
+	ID          string `json:"id"`
+	Version     uint64 `json:"version"`
+	WorkspaceID int    `json:"-"`
 }
 type Metadata struct {
 	ID             string     `json:"id"`
@@ -69,24 +72,36 @@ type RewrapCandidate struct {
 	Purpose    Purpose
 	Ciphertext Ciphertext
 }
+
+// Rewrap replaces the stored envelope of one version, provided it is still
+// wrapped under OldKeyID.
+type Rewrap struct {
+	Ref        Ref
+	OldKeyID   string
+	Ciphertext Ciphertext
+}
 type RewrapResult struct {
 	KeyID     string `json:"keyId"`
 	Rewrapped int    `json:"rewrapped"`
 	Remaining int64  `json:"remaining"`
 }
 
+// Repository stores secrets. Every method that names a secret is scoped to a
+// workspace (an int argument or Ref.WorkspaceID) and reports another
+// workspace's secret as missing. Key rotation covers the whole installation:
+// ListRewrapCandidates returns each candidate's workspace.
 type Repository interface {
 	CreateSecret(context.Context, Metadata, StoredVersion) error
 	AppendSecretVersion(context.Context, string, uint64, StoredVersion) error
-	GetSecret(context.Context, string) (Metadata, error)
-	ListSecrets(context.Context, int) ([]Metadata, error)
+	GetSecret(ctx context.Context, workspaceID int, id string) (Metadata, error)
+	ListSecrets(ctx context.Context, workspaceID, limit int) ([]Metadata, error)
 	GetSecretVersion(context.Context, Ref) (StoredVersion, error)
-	ListSecretVersions(context.Context, string) ([]Version, error)
-	RetireSecret(context.Context, string, int) error
+	ListSecretVersions(ctx context.Context, workspaceID int, id string) ([]Version, error)
+	RetireSecret(ctx context.Context, workspaceID int, id string, actor int) error
 	// RetireSecretVersion retires one version that is not the current one.
 	RetireSecretVersion(context.Context, Ref, int) error
 	ListRewrapCandidates(context.Context, string, int) ([]RewrapCandidate, error)
-	RewrapDEK(context.Context, Ref, string, string, []byte, int) error
+	RewrapSecretVersion(context.Context, Rewrap, int) error
 	CountVersionsByKey(context.Context, string) (int64, error)
 }
 
@@ -167,7 +182,8 @@ func (s *Service) RetireVersion(ctx context.Context, actor domain.Principal, ref
 	if ref.ID == "" || ref.Version == 0 || s.pins == nil {
 		return ErrInvalid
 	}
-	meta, err := s.repo.GetSecret(ctx, ref.ID)
+	ref.WorkspaceID = actor.WorkspaceID
+	meta, err := s.repo.GetSecret(ctx, ref.WorkspaceID, ref.ID)
 	if err != nil {
 		return err
 	}
@@ -211,7 +227,7 @@ func (s *Service) Create(ctx context.Context, actor domain.Principal, input Inpu
 	id := string(idValue)
 	now := time.Now().UTC()
 	meta := Metadata{ID: id, Name: strings.TrimSpace(input.Name), Description: strings.TrimSpace(input.Description), Purpose: input.Purpose, CurrentVersion: 1, CreatedAt: now, UpdatedAt: now}
-	stored, err := s.encrypt(ctx, meta.ID, 1, actor.UserID, input.Value, input.Purpose, now)
+	stored, err := s.encrypt(ctx, Ref{ID: meta.ID, Version: 1, WorkspaceID: actor.WorkspaceID}, actor.UserID, input.Value, input.Purpose, now)
 	if err != nil {
 		return Metadata{}, err
 	}
@@ -224,7 +240,7 @@ func (s *Service) Rotate(ctx context.Context, actor domain.Principal, id string,
 	if err := authorize(actor); err != nil {
 		return Metadata{}, err
 	}
-	meta, err := s.repo.GetSecret(ctx, id)
+	meta, err := s.repo.GetSecret(ctx, actor.WorkspaceID, id)
 	if err != nil {
 		return Metadata{}, err
 	}
@@ -243,7 +259,7 @@ func (s *Service) Rotate(ctx context.Context, actor domain.Principal, id string,
 		return Metadata{}, err
 	}
 	now := time.Now().UTC()
-	stored, err := s.encrypt(ctx, id, expected+1, actor.UserID, input.Value, meta.Purpose, now)
+	stored, err := s.encrypt(ctx, Ref{ID: id, Version: expected + 1, WorkspaceID: actor.WorkspaceID}, actor.UserID, input.Value, meta.Purpose, now)
 	if err != nil {
 		return Metadata{}, err
 	}
@@ -252,43 +268,44 @@ func (s *Service) Rotate(ctx context.Context, actor domain.Principal, id string,
 	}
 	// The returned value is re-read so the DB remains authoritative if a
 	// concurrent rotation won.
-	return s.repo.GetSecret(ctx, id)
+	return s.repo.GetSecret(ctx, actor.WorkspaceID, id)
 }
 func (s *Service) Describe(ctx context.Context, actor domain.Principal, id string) (Metadata, error) {
 	if err := authorize(actor); err != nil {
 		return Metadata{}, err
 	}
-	return s.repo.GetSecret(ctx, id)
+	return s.repo.GetSecret(ctx, actor.WorkspaceID, id)
 }
 func (s *Service) List(ctx context.Context, actor domain.Principal, limit int) ([]Metadata, error) {
 	if err := authorize(actor); err != nil {
 		return nil, err
 	}
-	return s.repo.ListSecrets(ctx, limit)
+	return s.repo.ListSecrets(ctx, actor.WorkspaceID, limit)
 }
 func (s *Service) Versions(ctx context.Context, actor domain.Principal, id string) ([]Version, error) {
 	if err := authorize(actor); err != nil {
 		return nil, err
 	}
-	return s.repo.ListSecretVersions(ctx, id)
+	return s.repo.ListSecretVersions(ctx, actor.WorkspaceID, id)
 }
 func (s *Service) Delete(ctx context.Context, actor domain.Principal, id string) error {
 	if err := authorize(actor); err != nil {
 		return err
 	}
-	meta, err := s.repo.GetSecret(ctx, id)
+	meta, err := s.repo.GetSecret(ctx, actor.WorkspaceID, id)
 	if err != nil {
 		return err
 	}
 	if systemPurpose(meta.Purpose) {
 		return ErrInvalid // retired through the agent signing-key actions
 	}
-	return s.repo.RetireSecret(ctx, id, actor.UserID)
+	return s.repo.RetireSecret(ctx, actor.WorkspaceID, id, actor.UserID)
 }
 
-// RewrapKey re-encrypts stored DEKs under the provider's current KEK in a
-// bounded, repeatable batch. Secret ciphertext and version identity are left
-// unchanged. Keep the old KEK configured until Remaining reaches zero.
+// RewrapKey re-wraps stored DEKs under the provider's current KEK in a
+// bounded, repeatable batch, across all workspaces. A version still on AAD v1
+// or v2 is re-sealed as v3 at the same time. Version identity and plaintext
+// are unchanged. Keep the old KEK configured until Remaining reaches zero.
 //
 //nolint:gocognit // predates the limit; split when next reworked
 func (s *Service) RewrapKey(ctx context.Context, actor domain.Principal, oldKeyID string, batchSize int) (RewrapResult, error) {
@@ -321,22 +338,14 @@ func (s *Service) RewrapKey(ctx context.Context, actor domain.Principal, oldKeyI
 		}
 		for _, candidate := range candidates {
 			// The AAD binds the key ID exactly as it was stored.
-			stored := candidate.Ciphertext.KeyID
-			if stored == "" {
-				stored = spelling
+			if candidate.Ciphertext.KeyID == "" {
+				candidate.Ciphertext.KeyID = spelling
 			}
-			oldAAD := aadFor(candidate.Ref.ID, candidate.Ref.Version, stored, candidate.Purpose)
-			dek, decryptErr := s.keys.Unwrap(ctx, stored, candidate.Ciphertext.WrappedDEK, []byte("dek:"+oldAAD))
-			if decryptErr != nil {
-				return result, errors.New("secret key unwrap failed during key rotation")
+			rewrap, err := s.rewrap(ctx, candidate, newKeyID)
+			if err != nil {
+				return result, err
 			}
-			newAAD := aadFor(candidate.Ref.ID, candidate.Ref.Version, newKeyID, candidate.Purpose)
-			wrapped, encryptErr := s.keys.Wrap(ctx, newKeyID, dek, []byte("dek:"+newAAD))
-			wipe(dek)
-			if encryptErr != nil {
-				return result, errors.New("secret key wrap failed during key rotation")
-			}
-			if err = s.repo.RewrapDEK(ctx, candidate.Ref, stored, newKeyID, wrapped, actor.UserID); err != nil {
+			if err = s.repo.RewrapSecretVersion(ctx, rewrap, actor.UserID); err != nil {
 				if errors.Is(err, ErrConflict) {
 					continue
 				}
@@ -353,6 +362,37 @@ func (s *Service) RewrapKey(ctx context.Context, actor domain.Principal, oldKeyI
 		result.Remaining += n
 	}
 	return result, nil
+}
+
+// rewrap builds the v3 envelope of a stored version under newKeyID.
+func (s *Service) rewrap(ctx context.Context, candidate RewrapCandidate, newKeyID string) (Rewrap, error) {
+	old := candidate.Ciphertext
+	if !supportedAAD(old.AADVersion) {
+		return Rewrap{}, errUnsupportedAAD
+	}
+	dek, err := s.keys.Unwrap(ctx, old.KeyID, old.WrappedDEK, wrapAAD(candidate.Ref, old.AADVersion, old.KeyID, candidate.Purpose))
+	if err != nil {
+		return Rewrap{}, errors.New("secret key unwrap failed during key rotation")
+	}
+	defer wipe(dek)
+	sealed := old.Value
+	if old.AADVersion != aadVersionCurrent {
+		plain, err := crypto.DecryptBytes(old.Value, dek, valueAAD(candidate.Ref, old.AADVersion, old.DataAADKeyID, candidate.Purpose))
+		if err != nil {
+			return Rewrap{}, errors.New("secret decryption failed during key rotation")
+		}
+		sealed, err = crypto.EncryptBytes(plain, dek, valueAAD(candidate.Ref, aadVersionCurrent, "", candidate.Purpose))
+		wipe(plain)
+		if err != nil {
+			return Rewrap{}, errors.New("secret encryption failed during key rotation")
+		}
+	}
+	wrapped, err := s.keys.Wrap(ctx, newKeyID, dek, wrapAAD(candidate.Ref, aadVersionCurrent, newKeyID, candidate.Purpose))
+	if err != nil {
+		return Rewrap{}, errors.New("secret key wrap failed during key rotation")
+	}
+	return Rewrap{Ref: candidate.Ref, OldKeyID: old.KeyID,
+		Ciphertext: Ciphertext{KeyID: newKeyID, AADVersion: aadVersionCurrent, WrappedDEK: wrapped, Value: sealed}}, nil
 }
 
 // canonicalKeyID names a key with its provider prefix. Key IDs written
@@ -389,35 +429,37 @@ func (s *Service) Resolve(ctx context.Context, request ResolutionRequest) ([]byt
 	if err := s.authorizer.AuthorizeSecretResolution(ctx, request); err != nil {
 		return nil, ErrUnauthorized
 	}
-	stored, err := s.repo.GetSecretVersion(ctx, request.Ref)
+	ref := request.Ref
+	ref.WorkspaceID = request.WorkspaceID
+	stored, err := s.repo.GetSecretVersion(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
-	meta, err := s.repo.GetSecret(ctx, request.Ref.ID)
+	meta, err := s.repo.GetSecret(ctx, ref.WorkspaceID, ref.ID)
 	if err != nil {
 		return nil, err
 	}
 	if meta.Purpose != request.Purpose || systemPurpose(meta.Purpose) {
 		return nil, ErrUnauthorized
 	}
-	return s.decrypt(ctx, request.Ref, request.Purpose, stored)
+	return s.decrypt(ctx, ref, request.Purpose, stored)
 }
 
 // decrypt unwraps the data key through the provider and opens the value.
 func (s *Service) decrypt(ctx context.Context, ref Ref, purpose Purpose, stored StoredVersion) ([]byte, error) {
-	if stored.Ciphertext.AADVersion != 1 && stored.Ciphertext.AADVersion != 2 {
-		return nil, errors.New("unsupported secret ciphertext AAD version")
+	if !supportedAAD(stored.Ciphertext.AADVersion) {
+		return nil, errUnsupportedAAD
 	}
 	if !s.keys.Owns(stored.Ciphertext.KeyID) {
 		return nil, fmt.Errorf("%w: %s", ErrKeyUnavailable, stored.Ciphertext.KeyID)
 	}
-	wrapAAD := aadFor(ref.ID, ref.Version, stored.Ciphertext.KeyID, purpose)
-	dek, err := s.keys.Unwrap(ctx, stored.Ciphertext.KeyID, stored.Ciphertext.WrappedDEK, []byte("dek:"+wrapAAD))
+	dek, err := s.keys.Unwrap(ctx, stored.Ciphertext.KeyID, stored.Ciphertext.WrappedDEK,
+		wrapAAD(ref, stored.Ciphertext.AADVersion, stored.Ciphertext.KeyID, purpose))
 	if err != nil {
 		return nil, errors.New("secret key unwrap failed")
 	}
-	valueAAD := valueAADFor(ref.ID, ref.Version, stored.Ciphertext.AADVersion, stored.Ciphertext.DataAADKeyID, purpose)
-	plain, err := crypto.DecryptBytes(stored.Ciphertext.Value, dek, []byte("value:"+valueAAD))
+	plain, err := crypto.DecryptBytes(stored.Ciphertext.Value, dek,
+		valueAAD(ref, stored.Ciphertext.AADVersion, stored.Ciphertext.DataAADKeyID, purpose))
 	wipe(dek)
 	if err != nil {
 		return nil, errors.New("secret decryption failed")
@@ -428,6 +470,7 @@ func (s *Service) decrypt(ctx context.Context, ref Ref, purpose Purpose, stored 
 // CreateSystem stores a secret the controller itself owns (a system
 // purpose such as PurposeAgentSigning), with the same envelope and key
 // provider as every other secret. It is not reachable from the owner API.
+// System secrets belong to the installation and live in the default workspace.
 func (s *Service) CreateSystem(ctx context.Context, name string, purpose Purpose, value []byte) (Ref, error) {
 	if ctx == nil || !systemPurpose(purpose) || name == "" || len(name) > 128 || len(value) == 0 || len(value) > 4096 {
 		return Ref{}, ErrInvalid
@@ -438,14 +481,15 @@ func (s *Service) CreateSystem(ctx context.Context, name string, purpose Purpose
 	}
 	now := time.Now().UTC()
 	meta := Metadata{ID: string(idValue), Name: name, Purpose: purpose, CurrentVersion: 1, CreatedAt: now, UpdatedAt: now}
-	stored, err := s.encrypt(ctx, meta.ID, 1, 0, string(value), purpose, now)
+	ref := Ref{ID: meta.ID, Version: 1, WorkspaceID: domain.DefaultWorkspaceID}
+	stored, err := s.encrypt(ctx, ref, 0, string(value), purpose, now)
 	if err != nil {
 		return Ref{}, err
 	}
 	if err := s.repo.CreateSecret(ctx, meta, stored); err != nil {
 		return Ref{}, err
 	}
-	return Ref{ID: meta.ID, Version: 1}, nil
+	return ref, nil
 }
 
 // RetireSystem retires a system secret created by CreateSystem that nothing
@@ -455,14 +499,14 @@ func (s *Service) RetireSystem(ctx context.Context, ref Ref, purpose Purpose) er
 	if ctx == nil || ref.ID == "" || !systemPurpose(purpose) {
 		return ErrInvalid
 	}
-	meta, err := s.repo.GetSecret(ctx, ref.ID)
+	meta, err := s.repo.GetSecret(ctx, domain.DefaultWorkspaceID, ref.ID)
 	if err != nil {
 		return err
 	}
 	if meta.Purpose != purpose {
 		return ErrUnauthorized
 	}
-	return s.repo.RetireSecret(ctx, ref.ID, 0)
+	return s.repo.RetireSecret(ctx, domain.DefaultWorkspaceID, ref.ID, 0)
 }
 
 // ResolveSystem reads a system secret created by CreateSystem.
@@ -470,7 +514,8 @@ func (s *Service) ResolveSystem(ctx context.Context, ref Ref, purpose Purpose) (
 	if ctx == nil || ref.ID == "" || ref.Version == 0 || !systemPurpose(purpose) {
 		return nil, ErrInvalid
 	}
-	meta, err := s.repo.GetSecret(ctx, ref.ID)
+	ref.WorkspaceID = domain.DefaultWorkspaceID
+	meta, err := s.repo.GetSecret(ctx, ref.WorkspaceID, ref.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -484,7 +529,7 @@ func (s *Service) ResolveSystem(ctx context.Context, ref Ref, purpose Purpose) (
 	return s.decrypt(ctx, ref, purpose, stored)
 }
 
-func (s *Service) encrypt(ctx context.Context, id string, version uint64, actor int, value string, purpose Purpose, now time.Time) (StoredVersion, error) {
+func (s *Service) encrypt(ctx context.Context, ref Ref, actor int, value string, purpose Purpose, now time.Time) (StoredVersion, error) {
 	keyID, err := s.keys.CurrentKeyID(ctx)
 	if err != nil || keyID == "" {
 		return StoredVersion{}, ErrKeyUnavailable
@@ -496,18 +541,15 @@ func (s *Service) encrypt(ctx context.Context, id string, version uint64, actor 
 	defer func() {
 		wipe(dek)
 	}()
-	wrapAAD := aadFor(id, version, keyID, purpose)
-	wrapped, err := s.keys.Wrap(ctx, keyID, dek, []byte("dek:"+wrapAAD))
+	wrapped, err := s.keys.Wrap(ctx, keyID, dek, wrapAAD(ref, aadVersionCurrent, keyID, purpose))
 	if err != nil {
 		return StoredVersion{}, fmt.Errorf("%w: %w", ErrKeyUnavailable, err)
 	}
-	const aadVersion = 2
-	valueAAD := valueAADFor(id, version, aadVersion, "", purpose)
-	sealed, err := crypto.EncryptBytes([]byte(value), dek, []byte("value:"+valueAAD))
+	sealed, err := crypto.EncryptBytes([]byte(value), dek, valueAAD(ref, aadVersionCurrent, "", purpose))
 	if err != nil {
 		return StoredVersion{}, err
 	}
-	return StoredVersion{Version: Version{Ref: Ref{ID: id, Version: version}, CreatedAt: now, CreatedBy: actor}, Ciphertext: Ciphertext{KeyID: keyID, AADVersion: aadVersion, WrappedDEK: wrapped, Value: sealed}}, nil
+	return StoredVersion{Version: Version{Ref: ref, CreatedAt: now, CreatedBy: actor}, Ciphertext: Ciphertext{KeyID: keyID, AADVersion: aadVersionCurrent, WrappedDEK: wrapped, Value: sealed}}, nil
 }
 
 func wipe(value []byte) {
@@ -517,7 +559,7 @@ func wipe(value []byte) {
 }
 
 func authorize(p domain.Principal) error {
-	if p.UserID <= 0 || p.Role != domain.RoleOwner || p.APITokenID != 0 {
+	if p.UserID <= 0 || p.WorkspaceID <= 0 || p.Role != domain.RoleOwner || p.APITokenID != 0 {
 		return ErrUnauthorized
 	}
 	return nil
@@ -534,13 +576,32 @@ func validateInput(in Input) error {
 func validPurpose(p Purpose) bool {
 	return p == PurposeSSHCredential || p == PurposeOperation || p == PurposeConfiguration || p == PurposeConfigurationItem
 }
-func aadFor(id string, v uint64, keyID string, purpose Purpose) string {
-	return fmt.Sprintf("machinarchy/secret/v1/%s/%d/%s/%s", id, v, keyID, purpose)
+
+// AAD versions of a stored envelope. v1 binds the key ID into the value, v2
+// dropped it so a rewrap could leave the value alone, and v3 adds the
+// workspace to both the wrapped data key and the value. New writes use v3.
+const aadVersionCurrent = 3
+
+var errUnsupportedAAD = errors.New("unsupported secret ciphertext AAD version")
+
+func supportedAAD(version int) bool { return version >= 1 && version <= aadVersionCurrent }
+
+// wrapAAD binds a wrapped data key. v1 and v2 rows share one form.
+func wrapAAD(ref Ref, aadVersion int, keyID string, purpose Purpose) []byte {
+	if aadVersion < 3 {
+		return fmt.Appendf(nil, "dek:machinarchy/secret/v1/%s/%d/%s/%s", ref.ID, ref.Version, keyID, purpose)
+	}
+	return fmt.Appendf(nil, "dek:machinarchy/secret/v3/%d/%s/%d/%s/%s", ref.WorkspaceID, ref.ID, ref.Version, keyID, purpose)
 }
 
-func valueAADFor(id string, version uint64, aadVersion int, dataAADKeyID string, purpose Purpose) string {
-	if aadVersion != 2 {
-		return aadFor(id, version, dataAADKeyID, purpose)
+// valueAAD binds a sealed value; dataAADKeyID is used by v1 rows only.
+func valueAAD(ref Ref, aadVersion int, dataAADKeyID string, purpose Purpose) []byte {
+	switch aadVersion {
+	case 1:
+		return fmt.Appendf(nil, "value:machinarchy/secret/v1/%s/%d/%s/%s", ref.ID, ref.Version, dataAADKeyID, purpose)
+	case 2:
+		return fmt.Appendf(nil, "value:machinarchy/secret/value/v2/%s/%d/%s", ref.ID, ref.Version, purpose)
+	default:
+		return fmt.Appendf(nil, "value:machinarchy/secret/value/v3/%d/%s/%d/%s", ref.WorkspaceID, ref.ID, ref.Version, purpose)
 	}
-	return fmt.Sprintf("machinarchy/secret/value/v2/%s/%d/%s", id, version, purpose)
 }
