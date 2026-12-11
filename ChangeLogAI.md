@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-11 — Deadlines for background contexts (Phase 62.2)
+
+- **Changed:** loading the task signing key during startup now times out after 30 seconds instead of waiting without limit on the database or key provider (`internal/bootstrap/runtime.go`).
+- **Documented:** every other `context.Background()` in non-test files under `internal/` (outside `cli`) either already had a deadline or now says in a comment why it has none.
+- **Checks:** (`GOWORK=off`) `make fmt`, `go build ./...`, `make lint` and `go test` on the touched packages pass. No test covers the new timeout. The full suite, race detector, PostgreSQL and HA tests not run.
+
 ## 2026-12-11 — Bounded agent gRPC rate limiters (Phase 62.1)
 
 - **Fixed:** when the agent gRPC service held more than 100,000 rate limiters, it dropped all of them, which reset the limit of every client. It now keeps at most 100,000 and evicts only the least recently used one (`internal/transport/grpc/limiters.go`).

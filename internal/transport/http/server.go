@@ -380,7 +380,7 @@ func (s *Server) StartWithReady(address string, ready func()) error {
 	if strings.TrimSpace(address) == "" {
 		return errors.New("HTTP listen address is required")
 	}
-	// Start takes no context; Shutdown closes both listeners.
+	// Start takes no context and binding does not block; Shutdown closes both listeners.
 	var listen net.ListenConfig
 	listener, err := listen.Listen(context.Background(), "tcp", address)
 	if err != nil {

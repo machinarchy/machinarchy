@@ -638,7 +638,7 @@ func (r *Runtime) newWorkflowController() (*controlmanager.WorkflowController, e
 func (r *Runtime) newDriftChecker() (*controlmanager.DriftChecker, error) {
 	// Catalogs of agent-local convergence are signed with the controller's
 	// signing key, as agent commands are.
-	signer, err := r.taskSigner(context.Background())
+	signer, err := r.startupTaskSigner()
 	if err != nil {
 		return nil, fmt.Errorf("catalog signing key: %w", err)
 	}
@@ -699,7 +699,7 @@ func (r *Runtime) NewDispatcher(engine *controlmanager.Engine) (*dispatch.Dispat
 		if err != nil {
 			return nil, fmt.Errorf("load executor builds: %w", err)
 		}
-		signer, err := r.taskSigner(context.Background())
+		signer, err := r.startupTaskSigner()
 		if err != nil {
 			return nil, fmt.Errorf("SSH task signing key: %w", err)
 		}
@@ -976,6 +976,18 @@ func (r *Runtime) ensureOwner(parent context.Context, cfg bootconfig.Config) err
 // AgentGateway returns the configured gateway, or nil.
 func (r *Runtime) AgentGateway() *agentgateway.Gateway { return r.agentGateway }
 
+// taskKeyLoadTimeout bounds the signing key load during startup, so an
+// unresponsive database or key provider fails startup instead of hanging it.
+const taskKeyLoadTimeout = 30 * time.Second
+
+// startupTaskSigner is taskSigner for construction, which has no context.
+func (r *Runtime) startupTaskSigner() (crypto.Signer, error) {
+	// Startup has no caller context; the timeout bounds the load.
+	ctx, cancel := context.WithTimeout(context.Background(), taskKeyLoadTimeout)
+	defer cancel()
+	return r.taskSigner(ctx)
+}
+
 // taskSigner returns the controller's signing key, which signs SSH tasks as it
 // signs agent commands (ADR-075 §3). Without an agent gateway in this process
 // the key is loaded, or created on first use, here.
@@ -993,6 +1005,7 @@ func (r *Runtime) taskSigner(ctx context.Context) (crypto.Signer, error) { //nol
 		}
 		r.taskKeys = keys
 		// Follow activations made through another replica.
+		// No deadline: the watcher runs until configCancel at shutdown.
 		watchCtx, cancel := context.WithCancel(context.Background())
 		stopConfig := r.configCancel
 		r.configCancel = func() { cancel(); stopConfig() }

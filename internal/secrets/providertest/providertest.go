@@ -32,6 +32,7 @@ type Harness struct {
 //nolint:gocognit // predates the limit; split when next reworked
 func Run(t *testing.T, h Harness) {
 	t.Helper()
+	// Contract test; go test -timeout bounds it.
 	ctx := context.Background()
 	dataKey := bytes.Repeat([]byte{0x5a}, 32)
 	aad := []byte("dek:secret/abc/1/purpose")
@@ -163,6 +164,7 @@ func Run(t *testing.T, h Harness) {
 
 func currentKeyID(t *testing.T, p secrets.KeyProvider) string {
 	t.Helper()
+	// Contract test; go test -timeout bounds it.
 	id, err := p.CurrentKeyID(context.Background())
 	if err != nil {
 		t.Fatalf("CurrentKeyID: %v", err)

@@ -256,6 +256,7 @@ func (e *Engine) Start(ctx context.Context) error { //nolint:contextcheck // wor
 	e.mu.Unlock()
 
 	admissionCtx, stopAdmission := context.WithCancel(ctx)
+	// Not derived from ctx, so running work can drain after admission stops; cancelWork ends it.
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	var background sync.WaitGroup
 	var workers sync.WaitGroup

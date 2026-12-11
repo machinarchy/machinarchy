@@ -52,6 +52,7 @@ func migrate() (content []byte, err error) {
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
 	path := filepath.Join(dir, "template.db")
 	// #nosec G101 -- test key material; the template holds no data.
+	// Test setup shared by all tests; go test -timeout bounds it.
 	stores, err := store.Open(context.Background(), store.Config{Engine: store.EngineSQLite, SQLitePath: path,
 		EncryptionSecret: "sqlite-template-key-material-long-enough", Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
