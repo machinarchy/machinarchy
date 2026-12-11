@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.1](https://github.com/machinarchy/machinarchy/compare/v0.38.0...v0.38.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* bound agent rate limiters and the startup signing key load ([#153](https://github.com/machinarchy/machinarchy/issues/153)) ([7f7c114](https://github.com/machinarchy/machinarchy/commit/7f7c114f9fd96e9558b8e88ce13612b59fe74f00))
+
 ## [0.38.0](https://github.com/machinarchy/machinarchy/compare/v0.37.0...v0.38.0) (2026-12-11)
 
 
