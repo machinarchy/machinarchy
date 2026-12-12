@@ -596,7 +596,7 @@ jobs:
         env:
           MACHINARCHY_E2E_ROOT_EXECUTOR: "1"
           MACHINARCHY_E2E_REQUIRED: "1"
-        run: go test -count=1 -timeout 900s -v -run RootExecutorService ./test/e2e/
+        run: go test -count=1 -timeout 1800s -v -run RootExecutorService ./test/e2e/
 
   ci-gate:
     name: ci-gate

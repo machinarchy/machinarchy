@@ -334,6 +334,9 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 		t.Fatalf("agent outside the group: %s %s", state, class)
 	}
 	overAgent.sh(t, "usermod -aG machinarchy-exec machagent && systemctl restart machinarchy-agent")
+	// After the socket-count checks: the drift checks that run during its long
+	// waits go through the root executor too.
+	testLocalConvergence(t, client, agentID, overAgent)
 
 	// A signature the host does not trust, and a request for another host.
 	other := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="

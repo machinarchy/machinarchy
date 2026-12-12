@@ -4,7 +4,7 @@
 # production image.
 FROM debian:bookworm-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends systemd systemd-sysv openssh-server sudo \
+    && apt-get install -y --no-install-recommends systemd systemd-sysv openssh-server sudo iptables \
     && rm -rf /var/lib/apt/lists/* \
     && systemctl enable ssh
 # Two empty packages in a local repository, the only source left, so that

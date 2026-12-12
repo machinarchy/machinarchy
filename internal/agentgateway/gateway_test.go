@@ -45,32 +45,37 @@ func (s *memStore) RegisterAgent(_ context.Context, agent resource.Agent, reques
 		case s.requests[existing.ID] == requestID:
 			return *existing, nil
 		}
-		if err := s.consume(enrollment, existing.ID, agent.RegisteredAt); err != nil {
+		hostID, err := s.consume(enrollment, existing.ID, agent.RegisteredAt)
+		if err != nil {
 			return resource.Agent{}, err
 		}
-		return *existing, nil
+		reply := *existing
+		reply.BoundHostID = hostID
+		return reply, nil
 	}
-	if err := s.consume(enrollment, agent.ID, agent.RegisteredAt); err != nil {
+	hostID, err := s.consume(enrollment, agent.ID, agent.RegisteredAt)
+	if err != nil {
 		return resource.Agent{}, err
 	}
 	s.requests[agent.ID] = requestID
 	copied := agent
 	s.agents[agent.ID] = &copied
+	agent.BoundHostID = hostID
 	return agent, nil
 }
 
-func (s *memStore) consume(enrollment resource.Enrollment, agentID string, now time.Time) error {
+func (s *memStore) consume(enrollment resource.Enrollment, agentID string, now time.Time) (string, error) {
 	if enrollment.Shared {
-		return nil
+		return "", nil
 	}
 	for _, token := range s.tokens {
 		if token.Hash == enrollment.TokenHash && token.Usable(now) && token.Matches(enrollment.Hostname) {
 			used := now
 			token.UsedAt, token.UsedByAgent = &used, agentID
-			return nil
+			return token.HostID, nil
 		}
 	}
-	return resource.ErrEnrollmentRejected
+	return "", resource.ErrEnrollmentRejected
 }
 
 func (s *memStore) CreateEnrollmentToken(_ context.Context, token resource.EnrollmentToken) error {
@@ -294,6 +299,34 @@ func TestEnrollmentAndLeases(t *testing.T) {
 	// shared token is rejected, not given a fresh identity.
 	if again := f.register(agent, enrollmentToken, "req-after-revoke"); again.Error == nil || again.Error.Code != agentv1.ErrorEnrollmentRejected || again.AgentID != "" {
 		t.Fatalf("re-enrolment of a revoked key = %+v, want enrollment_rejected", again)
+	}
+}
+
+// The HostID an agent gets is the managed Host resource it is bound to: the
+// controller signs catalogs and commands with that ID and the agent compares
+// it with its own. An unbound agent has no Host and falls back to its agent ID.
+func TestRegistrationReturnsTheBoundHostResourceID(t *testing.T) {
+	f := newFixture(t)
+	unbound := f.register(key(2), enrollmentToken, "req-unbound")
+	if unbound.Error != nil || unbound.HostID != unbound.AgentID {
+		t.Fatalf("unbound registration = %+v, want HostID = AgentID", unbound)
+	}
+
+	secret, token, err := resource.NewEnrollmentToken("web-01", time.Hour, 1, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const hostResource = "11111111-2222-4333-8444-555555555555"
+	token.HostID = hostResource
+	if err := f.store.CreateEnrollmentToken(context.Background(), token); err != nil {
+		t.Fatal(err)
+	}
+	bound := f.register(key(3), secret, "req-bound")
+	if bound.Error != nil || bound.AgentID == "" {
+		t.Fatalf("bound registration = %+v", bound)
+	}
+	if bound.HostID != hostResource || bound.HostID == bound.AgentID {
+		t.Fatalf("bound HostID = %q (agent %q), want the Host resource %q", bound.HostID, bound.AgentID, hostResource)
 	}
 }
 
