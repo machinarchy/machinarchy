@@ -64,3 +64,6 @@ go.work.sum
 /.claude/*
 !/.claude/settings.json
 !/.claude/hooks/
+
+# Claude Code and other AI working files, local only (rotated change log).
+/docs/ai/
