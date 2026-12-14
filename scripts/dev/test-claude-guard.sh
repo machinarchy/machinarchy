@@ -10,10 +10,10 @@ failures=0
 total=0
 
 check() {
-  local want="$1" command_text="$2" got status
+  local want="$1" command_text="$2" got status message
   total=$((total + 1))
-  jq -n --arg c "$command_text" '{tool_name: "Bash", tool_input: {command: $c}}' |
-    CLAUDE_PROJECT_DIR="$root" "$hook" >/dev/null 2>&1
+  message="$(jq -n --arg c "$command_text" '{tool_name: "Bash", tool_input: {command: $c}}' |
+    CLAUDE_PROJECT_DIR="$root" "$hook" 2>&1)"
   status=$?
   case "$status" in
     0) got=allow ;;
@@ -22,6 +22,7 @@ check() {
   esac
   if [[ "$got" != "$want" ]]; then
     printf 'FAIL want %s, got %s: %s\n' "$want" "$got" "$command_text"
+    [[ -z "$message" ]] || printf '  %s\n' "$message"
     failures=$((failures + 1))
   fi
 }

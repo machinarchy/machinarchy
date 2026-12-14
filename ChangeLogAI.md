@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-14 — AI workflow: fix the command guard test in CI
+
+- **Fixed:** CI blocked `git config --list`. The likely cause is that it is the one tested command where the guard passes a missing `awk` array element to a function, which `gawk` may reject; this is not reproduced. The key is now copied to a string first.
+- **Changed:** a failing guard test now prints the guard's message.
+- **Checks:** `make shellcheck test-hooks` on macOS; the guard tests on Debian with `mawk`, using a stand-in for `jq`. Not run: `gawk`, the GitHub workflow.
+
 ## 2026-12-14 — AI workflow: fix review findings in the command guard and checks
 
 - **Fixed:** the Claude Code command guard now checks the file of an input redirection wherever it stands (`$(<.env)`, `< .env cat`), no longer takes `<<` inside quotes, comments or arithmetic as a heredoc, and ignores quotes inside comments. Each of these let a blocked command through.

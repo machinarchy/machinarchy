@@ -63,7 +63,7 @@ function protected_key(k) {
 }
 
 # "git config" may read those settings but not change them.
-function check_git_config(w, n, i,   a, k, m, args, writes, reads, hit) {
+function check_git_config(w, n, i,   a, k, m, args, writes, reads, key) {
   for (i++; i <= n; i++) {
     a = w[i]
     if (a ~ /^(-f|--file|--type|--blob|--default)$/) { i++; continue }
@@ -74,8 +74,10 @@ function check_git_config(w, n, i,   a, k, m, args, writes, reads, hit) {
   if (args[1] ~ /^(set|unset|rename-section|remove-section)$/) { writes = 1; k = 2 }
   else if (args[1] ~ /^(get|list)$/) return
   else { k = 1; if (!reads && m >= 2) writes = 1 }
-  hit = protected_key(args[k]) || args[k] ~ /^(commit|core|gpg|tag|user)$/
-  if (writes && hit) deny("changing the commit signing or git hook settings is not allowed.")
+  # "git config --list" names no key. Copy to a string first: passing a missing
+  # array element to a function is not portable between awk versions.
+  key = args[k] ""
+  if (writes && (protected_key(key) || key ~ /^(commit|core|gpg|tag|user)$/)) deny("changing the commit signing or git hook settings is not allowed.")
 }
 
 function check_git(w, n, i,   sub_cmd, a, k) {
