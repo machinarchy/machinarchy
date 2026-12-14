@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-14 — AI workflow: independent review before merge
+
+- **Added:** `AGENTS.md` asks for `/review` in a fresh session before merging. The command, `.claude/commands/review.md`, is local like `/next` and `/roadmap` (git ignores it), so other clones do not have it. It reviews the branch against its base and the `PLAN.md` acceptance criteria and does not edit files.
+- **Limits:** the command has not been run yet.
+- **Checks:** `go test ./docs`. Not run: other tests (no code change).
+
 ## 2026-12-14 — AI workflow: shorten the change log window to 7 days
 
 - **Changed:** `scripts/dev/rotate-changelog.sh` now moves entries older than 7 days (was 30), and the file was rotated again; it is about 186 KB. `AGENTS.md` and `CONTRIBUTING.md` say 7 days.

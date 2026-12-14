@@ -19,4 +19,5 @@ Follow the repository's development and security guidance in `CONTRIBUTING.md` a
 - Never claim a check passed unless it ran and passed. Report checks not run.
 - Never trade correctness, security, or required tests for fewer tokens.
 - Be terse: no restating the task, no file dumps, no narration.
+- Before merging, run /review in a fresh session.
 <!-- machinarchy-ai-workflow:end -->
