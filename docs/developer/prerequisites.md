@@ -68,6 +68,7 @@ These tools are needed only for the corresponding Make targets or workflows.
 | `gosec` | `make gosec`, `make security`, `make verify-full` | Go security analysis |
 | `govulncheck` | `make vuln`, `make security`, `make verify-full` | Go vulnerability analysis |
 | `shellcheck` | `make shellcheck`, `make verify-full` | Shell script linting |
+| `jq` | `make test-hooks`, `make verify-full`, Claude Code hooks | Reading hook input; without it the Claude Code command guard blocks every command |
 | `swag` | `make api-docs` | Swagger/OpenAPI documentation generation |
 | C compiler and CGO toolchain | `make test-race` | Go race detector support |
 

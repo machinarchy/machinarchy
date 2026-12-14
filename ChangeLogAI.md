@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-14 — AI workflow: fix review findings in the command guard and checks
+
+- **Fixed:** the Claude Code command guard now checks the file of an input redirection wherever it stands (`$(<.env)`, `< .env cat`), no longer takes `<<` inside quotes, comments or arithmetic as a heredoc, and ignores quotes inside comments. Each of these let a blocked command through.
+- **Changed:** `.claude/settings.json` also denies the file tools `.env.development`, `.env.dev`, `.env.test`, `.env.testing`, `.env.staging`, `.env.stage`, `.env.production`, `.env.prod` and `.env.ci`. This narrows the earlier "env files except `.env.example`": the file tools are denied only the listed names, while the Bash guard blocks every `.env.*` except the example.
+- **Added:** `make test-hooks` runs the four hook and rotation tests; CI and `make verify-full` run it. `make shellcheck` now also covers `.claude/hooks/` and `.githooks/`. The developer guides say so, including that the guard needs `jq`.
+- **Checks:** `make shellcheck test-hooks` (97 guard cases) on macOS; the guard and rotation tests on Debian with `mawk`, using a stand-in for `jq`; `go test ./docs`. Not run: the GitHub workflow, the Git hook and gofmt tests on Linux, the deny rules in a live session, other Go tests (no Go change).
+
 ## 2026-12-14 — AI workflow: independent review before merge
 
 - **Added:** `AGENTS.md` asks for `/review` in a fresh session before merging. The command, `.claude/commands/review.md`, is local like `/next` and `/roadmap` (git ignores it), so other clones do not have it. It reviews the branch against its base and the `PLAN.md` acceptance criteria and does not edit files.

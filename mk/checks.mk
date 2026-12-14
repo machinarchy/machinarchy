@@ -2,7 +2,7 @@
 # Code quality, tests, coverage and security checks.
 # ============================================================================
 
-.PHONY: fmt fmt-check tidy-check vet lint shellcheck
+.PHONY: fmt fmt-check tidy-check vet lint shellcheck test-hooks
 .PHONY: test test-short test-race test-postgres test-ha test-soak coverage coverage-html bench smoke fuzz
 .PHONY: gosec vuln security
 .PHONY: verify verify-full ci
@@ -27,11 +27,18 @@ lint: ## Run golangci-lint (.golangci.yml; includes gosec and gofmt)
 	$(call require_tool,$(GOLANGCI_LINT),See https://golangci-lint.run/welcome/install/.)
 	$(GOLANGCI_LINT) run --timeout=5m ./...
 
-shellcheck: ## Lint shell scripts under scripts/
+shellcheck: ## Lint shell scripts under scripts/, .claude/hooks/ and .githooks/
 	$(call require_tool,$(SHELLCHECK),Install shellcheck from your package manager.)
-	find scripts -type f -name '*.sh' -exec $(SHELLCHECK) {} +
+	find scripts .claude/hooks -type f -name '*.sh' -exec $(SHELLCHECK) {} +
+	$(SHELLCHECK) .githooks/*
 
 ##@ Testing
+test-hooks: ## Test the Git and Claude Code hooks and the change log rotation (needs jq)
+	bash scripts/dev/test-claude-guard.sh
+	bash scripts/dev/test-claude-gofmt.sh
+	bash scripts/dev/test-githooks.sh
+	bash scripts/dev/test-rotate-changelog.sh
+
 test: ## Run all Go tests
 	$(GO) test -count=1 ./...
 
@@ -113,6 +120,6 @@ security: gosec vuln ## Run gosec and govulncheck
 ##@ Verification
 verify: fmt-check tidy-check vet lint test ## Standard local check before pushing
 
-verify-full: fmt-check tidy-check vet lint test-race test-postgres security shellcheck ## Everything, incl. race, PostgreSQL and security
+verify-full: fmt-check tidy-check vet lint test-race test-postgres security shellcheck test-hooks ## Everything, incl. race, PostgreSQL and security
 
 ci: verify security ## What CI runs: verify plus security

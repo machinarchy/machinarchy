@@ -97,6 +97,34 @@ check allow 'git config get gpg.format'
 check allow 'git config --list'
 check allow 'git config user.name Someone'
 
+# Input redirection reads a file wherever it stands in the command.
+check block 'x=$(<.env)'
+check block 'echo "$(<.env)"'
+check block '< .env cat'
+check block 'cat<.env'
+check block 'sort < ".env"'
+check block 'while read -r line; do :; done < data/x'
+check block 'diff <(cat .env) a.txt'
+check allow '< go.mod cat'
+check allow 'cat <<<.env.example'
+
+# "<<" that starts no heredoc must not hide the lines after it.
+check block "$(printf 'echo $((1<<n))\ngit push')"
+check block "$(printf '(( x <<= y ))\ngit push')"
+check block "$(printf 'echo "usage: <<EOF"\ncat .env')"
+check block "$(printf 'echo \047<<EOF\047\ngit push')"
+check block "$(printf 'echo "multi\nline <<EOF"\ngit push')"
+check block "$(printf 'true # see <<EOF\ngit push')"
+check block "$(printf 'echo \\<<EOF\ngit push')"
+# Nor may a quote inside a comment.
+check block "$(printf '# don\047t\ngit push')"
+check allow 'echo a#b "git push"'
+check block 'echo "$(date) # $(cat .env)"'
+check block "$(printf 'echo $(( $((1)) << n ))\ngit push')"
+# Real heredocs after arithmetic or quotes are still data.
+check allow "$(printf 'echo "$((1<<2))" && cat <<EOF\ngit push\nEOF')"
+check allow "$(printf 'cat "a b" <<-\047EOF\047\n\tcat .env\n\tEOF')"
+
 # Ordinary work stays possible, including text that only mentions the above.
 check allow 'git status --porcelain'
 check allow 'git reset --soft HEAD~1'

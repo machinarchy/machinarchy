@@ -158,7 +158,7 @@ function check_segment(w, n, depth,   i, cmd, a, reads, skip, j, rest) {
 }
 
 # Split a command line into words and segments, respecting quotes.
-function scan(s, depth,   w, n, i, c, d, word, has, len, inner, at) {
+function scan(s, depth, keep_hash,   w, n, i, c, d, word, has, len, inner, at, redir) {
   if (depth > 4) deny("command is nested too deeply to check.")
   len = length(s)
   for (i = 1; i <= len; i++) {
@@ -177,20 +177,75 @@ function scan(s, depth,   w, n, i, c, d, word, has, len, inner, at) {
       }
       # "$(...)" and backticks run even inside double quotes.
       at = match(inner, /\$\(|`/)
-      if (at) scan(substr(inner, at), depth + 1)
+      # The rest of the quoted text comes along, where "#" starts no comment.
+      if (at) scan(substr(inner, at), depth + 1, 1)
       word = word inner; has = 1
+    } else if (c == "#" && !has && !keep_hash) {
+      # A comment runs to the end of the line; a quote in it opens nothing.
+      while (i < len && substr(s, i + 1, 1) != "\n") i++
     } else if (c == " " || c == "\t" || c == "<" || c == ">") {
-      if (has) w[++n] = word
+      if (has) { if (redir) { check_word(word, 1); redir = 0 } else w[++n] = word }
       word = ""; has = 0
+      # "< file" reads the file, wherever it stands; it is not an argument.
+      # "<<" and "<<<" are followed by a delimiter or text, not a file.
+      if (c == "<") {
+        if (substr(s, i + 1, 1) == "<") { while (substr(s, i + 1, 1) == "<") i++ }
+        else redir = 1
+      }
     } else if (index(";|&()`\n", c)) {
-      if (has) w[++n] = word
-      word = ""; has = 0
+      if (has) { if (redir) check_word(word, 1); else w[++n] = word }
+      word = ""; has = 0; redir = 0
       check_segment(w, n, depth)
       n = 0
     } else { word = word c; has = 1 }
   }
-  if (has) w[++n] = word
+  if (has) { if (redir) check_word(word, 1); else w[++n] = word }
   check_segment(w, n, depth)
+}
+
+# The "<<word" that starts a heredoc on this line, or "". Quotes, comments and
+# arithmetic hide "<<", and may span lines, so the open ones are kept in "open":
+# s and e (single quotes), d (double), p and b (parentheses and backticks, where
+# commands run again), A (arithmetic) and a (a parenthesis inside it). Unsure cases report no heredoc, so the
+# lines that follow are checked as commands.
+function heredoc_start(line,   i, len, c, top, rest, found) {
+  len = length(line)
+  for (i = 1; i <= len; i++) {
+    c = substr(line, i, 1)
+    top = substr(open, length(open))
+    rest = substr(line, i)
+    if (top == "s") {
+      if (c == "\047") open = substr(open, 1, length(open) - 1)
+    } else if (c == "\\") i++
+    else if (top == "e") {
+      if (c == "\047") open = substr(open, 1, length(open) - 1)
+    } else if (index(rest, "$((") == 1) { open = open "A"; i += 2 }
+    else if (index(rest, "$(") == 1) { open = open "p"; i++ }
+    else if (c == "`") open = (top == "b") ? substr(open, 1, length(open) - 1) : open "b"
+    else if (top == "d") {
+      if (c == "\"") open = substr(open, 1, length(open) - 1)
+    } else if (top == "A" || top == "a") {
+      if (c == "(") open = open "a"
+      else if (top == "a" && c == ")") open = substr(open, 1, length(open) - 1)
+      else if (top == "A" && index(rest, "))") == 1) {
+        open = substr(open, 1, length(open) - 1); i++
+      }
+    } else if (c == "\"") open = open "d"
+    else if (index(rest, "$\047") == 1) { open = open "e"; i++ }
+    else if (c == "\047") open = open "s"
+    else if (index(rest, "((") == 1) { open = open "A"; i++ }
+    else if (c == "(") open = open "p"
+    else if (c == ")" && top == "p") open = substr(open, 1, length(open) - 1)
+    else if (c == "#" && (i == 1 || index(" \t;|&(", substr(line, i - 1, 1)))) break
+    else if (index(rest, "<<<") == 1) i += 2
+    else if (found == "" && match(rest, /^<<-?[ \t]*[\047"\\]?[A-Za-z_][A-Za-z0-9_]*/)) {
+      found = substr(rest, 1, RLENGTH)
+      # Step over the opening quote of the delimiter, and its closing one.
+      i += RLENGTH - 1
+      if (found ~ /[\047"][A-Za-z0-9_]*$/) i++
+    }
+  }
+  return found
 }
 
 # A heredoc body is data, not commands, unless a shell reads it.
@@ -202,8 +257,8 @@ function scan(s, depth,   w, n, i, c, d, word, has, len, inner, at) {
     next
   }
   text = text $0 "\n"
-  if (match($0, /(^|[^<])<<-?[ \t]*[\047"\\]?[A-Za-z_][A-Za-z0-9_]*/)) {
-    delim = substr($0, RSTART, RLENGTH)
+  delim = heredoc_start($0)
+  if (delim != "") {
     quoted = (delim ~ /[\047"\\]/)
     sub(/^.*<<-?[ \t]*[\047"\\]?/, "", delim)
     keep = ($0 ~ /(^|[;|&( \t\/])(bash|sh|zsh|dash|ksh)([ \t]|$)/)
