@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-14 — AI workflow: protect secrets and block dangerous commands
+
+- **Added:** `.claude/settings.json` denies Claude Code's file tools the local secret files (env files except `.env.example`, `data/`, PEM, key and token files, `.ssh/`, `.secrets/`), denies push, hard reset, clean, recursive forced removal and the flags that skip hooks or signing, and allows the usual build, test and read-only git commands without a prompt.
+- **Added:** `.claude/hooks/guard-secrets.sh` checks every Bash command for the same paths and commands, because file rules do not cover everything a shell can do; a hook that times out or cannot start blocks the command too. `scripts/dev/test-claude-guard.sh` tests it (needs `jq`).
+- **Changed:** `.gitignore` tracks `.claude/settings.json` and `.claude/hooks/`; the rest of `.claude/` stays local, even where a clone's own exclude file hides the folder.
+- **Limits:** a guard against mistakes, not a security boundary: a script, a Make target or a recursive search that never names a secret file can still read it. Write rules are left out because Claude Code matches file writes against Edit rules. The Claude Code sandbox is not enabled.
+- **Checks:** `scripts/dev/test-claude-guard.sh` (55 cases, macOS Bash 3.2) and `shellcheck` passed; the settings file parses as JSON, and the hook blocked a probe in a live session. Not run: the permission rules one by one, Linux, Go tests (no Go change).
+
 ## 2026-12-14 — CI: fewer Dependabot runs
 
 - **Dependabot:** minor and patch bumps are grouped into one pull request per ecosystem, and the OpenTelemetry modules into one. Major bumps and the agent protocol module stay separate. `main` requires up-to-date branches, so fewer pull requests also means fewer reruns.
