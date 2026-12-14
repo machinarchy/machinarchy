@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.3](https://github.com/machinarchy/machinarchy/compare/v0.38.2...v0.38.3) (2026-12-14)
+
+
+### Bug Fixes
+
+* **agentgateway:** give agents their bound Host ID, and test on real Hosts ([#168](https://github.com/machinarchy/machinarchy/issues/168)) ([f7b613a](https://github.com/machinarchy/machinarchy/commit/f7b613a27a325eec2ede31ff460ba2af11e9bbe9))
+
 ## [0.38.2](https://github.com/machinarchy/machinarchy/compare/v0.38.1...v0.38.2) (2026-12-11)
 
 
