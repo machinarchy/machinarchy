@@ -63,6 +63,11 @@ func testCapabilityOperations(t *testing.T, f *fixture) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		// The registration answers with the Host resource the agent is bound
+		// to; the gateway hands it to the agent as its HostID.
+		if agent.BoundHostID != string(host.Metadata.ID) {
+			t.Fatalf("registered agent bound to %q, want %q", agent.BoundHostID, host.Metadata.ID)
+		}
 		return agent
 	}
 	if _, err := f.stores.Agents.HostAgent(ctx, ws, string(hosts[0].Metadata.ID)); !errors.Is(err, resource.ErrHostNotBound) {

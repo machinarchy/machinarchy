@@ -1,5 +1,33 @@
 # ChangeLogAI
 
+## 2026-12-14 — J4: configuration path through the agent transport (89.4)
+
+- **Added:** `TestPrivilegedTaskThroughTheRootExecutorService` starts a second agent systemd container and runs `testConfigurationPath` (plan, canary rollout, drift in detect mode, enforce) over the two agent Hosts, after `testLocalConvergence`. The SSH run is unchanged apart from the path now taking a name, so both runs can use one controller. Agent enrolment is shared between the two agent Hosts.
+- **Limits:** SQLite only; PostgreSQL in CI is 89.5. Canary failure and the health gate are not covered.
+- **Changed:** on failure, `testLocalConvergence` now prints the agent's state file (envelopes and key seed blanked) and the root executor journal; the earlier dump matched nothing.
+- **Timing failure and fix:** `testLocalConvergence` (89.3a) could fail depending on wall-clock time, and so could the whole e2e. The agent ran a new catalog at once and again at its next offset slot; when both fell in one 150 s replay window the root executor refused the second as `replayed`, and the agent skipped an interval, longer than the test waits. Fixed in `machinarchy-agent` (`598bf51`, branch `ai/fix-local-run-replay-window`); until that is in the agent `main`, which CI builds, this e2e can still fail there.
+- **Checks:** `golangci-lint run ./test/e2e/...` passes. Root-executor e2e (SQLite): passes with the fixed agent (692 s); with agent 9f7cbe0 it failed twice in `testLocalConvergence`. Not run: PostgreSQL, the CI workflow.
+
+## 2026-12-12 — J4: agent-local convergence on a real agent (89.3a)
+
+- **Added:** `test/e2e/local_convergence_test.go`, run inside the root-executor e2e on the agent systemd container: the agent is set to keep catalogs, an `enforce` assignment with `localConvergence` (300 s interval) is enforced by the controller and its catalog installed, then the agent is cut off from the controller with an iptables rule (no restart: a restarted agent blocks in registration while the controller is unreachable, which is a separate agent gap and not covered here), the file is changed, and the test waits for the agent alone to restore it. After reconnecting, the controller must show the local run with the changed item and no suspended catalog.
+- **Changed:** the agent gateway now uses the bound Host resource ID as the gateway HostID (`internal/agentgateway`, `internal/domain/resource/agent.go`, `internal/store/agents`) with unit and store contract tests. The root-executor test image gets `iptables`. The call runs after the socket-count assertions because the 1 min drift checks also use the executor. `real-hosts` e2e step timeout 900 s to 1800 s for the longer run.
+- **Limits:** step 89.3 is only partly done. The plan, rollout and drift path through the agent transport (needs a second agent Host) and a PostgreSQL run of the e2e are not covered.
+- **Checks:** `MACHINARCHY_E2E_ROOT_EXECUTOR=1 go test ./test/e2e -run RootExecutorService` passed (572 s, SQLite); `go build ./...`, `go vet` and `go test -race` for `internal/agentgateway`, `internal/domain/...`, `internal/store/...` passed. Not run: PostgreSQL e2e, full suite, golangci-lint, the CI workflow itself.
+
+## 2026-12-12 — J4: configuration path on real systemd Hosts over SSH (89.2)
+
+- **Added:** `test/e2e/config_path_test.go`, run inside `TestPrivilegedTaskThroughTheRootExecutorService` (so by the `real-hosts` job): on two SSH systemd containers (pinned executor carries the tasks, root executor service changes the Hosts) it plans an assignment (nothing written), applies it as a rollout with a canary (`batchSize` 1, `canarySize` 1; one Host per batch, both succeed), changes a file by hand and waits for the periodic drift check to report `drift` while detect mode leaves it alone, then switches the assignment to `enforce` and waits for the controller to restore the file and the next check to report `compliant`.
+- **Changed:** the e2e server runs with `MACHINARCHY_DRIFT_CHECK_INTERVAL=1m` (the minimum) and a second SSH Host container; the test takes about 5 minutes (was about 1.5). `.github/WORKFLOWS.md` now says `real-hosts` gates `ci-gate` and releases (stale since 89.1); `deployments/testing/README.md` lists the fourth container.
+- **Limits:** a canary that fails and aborts the rollout, and the health gate, are not covered here. Only the SQLite engine ran locally; the PostgreSQL run and the agent transport are 89.3. Containers share the runner's kernel and use a stock `sshd`.
+- **Checks:** `MACHINARCHY_E2E_ROOT_EXECUTOR=1 go test ./test/e2e -run RootExecutorService` passes locally (306 s, SQLite, Docker on macOS). See the commit for the others.
+
+## 2026-12-12 — J4: `real-hosts` gates CI and releases (89.1)
+
+- **Changed:** the agent gateway now uses the bound Host resource ID as the gateway HostID (`internal/agentgateway`, `internal/domain/resource/agent.go`, `internal/store/agents`) with unit and store contract tests. The root-executor test image gets `iptables`. The call runs after the socket-count assertions because the 1 min drift checks also use the executor. `real-hosts` is now a need of `ci-gate` and of the release job (`.github/workflows/ci.yml`). It passed on GitHub for commit 736b635 (pull request run 48883599892), including the root-executor e2e. A skipped run (docs-only, release commit) still passes the gate.
+- **Limits:** containers share the runner's kernel and use a stock `sshd`; they do not prove kernel behavior or `sshd` hardening.
+- **Checks:** workflow YAML parse and the GitHub run above; the gated run itself not yet seen. Local full suite not run.
+
 ## 2026-12-11 — Fix size guard failure in `internal/bootstrap/runtime.go`
 
 - **Fixed:** `TestNoFileExceedsSizeLimit` failed in CI: `runtime.go` had grown to 1022 lines (cap 1019) through the D14–D16 steps. The read-only secret and profile binding types moved to `internal/bootstrap/bindings.go` (no behavior change); the allow-list cap for `runtime.go` is now 967.
