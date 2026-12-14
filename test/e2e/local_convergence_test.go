@@ -61,7 +61,9 @@ func testLocalConvergence(t *testing.T, client *api, agentID string, host rootEx
 	defer func() {
 		if t.Failed() {
 			t.Logf("agent journal:\n%s", host.sh(t, "journalctl -u machinarchy-agent --no-pager | tail -40"))
-			t.Logf("file: %s\nlocal runs:\n%s", file(), host.sh(t, "journalctl -u machinarchy-agent --no-pager | grep -v 'result publish failed' | grep -i -E 'local|catalog|apply|error' | cut -c1-600 | tail -20; grep -o '\"Operations\".*' /var/lib/machinarchy-agent/state.json | head -c 3000"))
+			// Signed envelopes and the key seed are long and useless here.
+			t.Logf("file: %s\nagent state:\n%s", file(), host.sh(t, `sed -E 's/"(privileged_envelope|envelope|agent_key_seed)": *"[^"]*"/"\1":""/g' /var/lib/machinarchy-agent/state.json | tail -c 6000`))
+			t.Logf("root executor journal:\n%s", host.sh(t, "journalctl -u 'machinarchy-executor*' --no-pager | tail -30 | cut -c1-600"))
 		}
 	}()
 	waitFor(t, 6*time.Minute, "the catalog to be installed", func() bool {

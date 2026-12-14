@@ -4,7 +4,9 @@
 
 - **Added:** `TestPrivilegedTaskThroughTheRootExecutorService` starts a second agent systemd container and runs `testConfigurationPath` (plan, canary rollout, drift in detect mode, enforce) over the two agent Hosts, after `testLocalConvergence`. The SSH run is unchanged apart from the path now taking a name, so both runs can use one controller. Agent enrolment is shared between the two agent Hosts.
 - **Limits:** SQLite only; PostgreSQL in CI is 89.5. Canary failure and the health gate are not covered.
-- **Checks:** `golangci-lint run ./test/e2e/...` passes. The root-executor e2e had not finished when this was committed, so the new path is not yet verified.
+- **Changed:** on failure, `testLocalConvergence` now prints the agent's state file (envelopes and key seed blanked) and the root executor journal; the earlier dump matched nothing.
+- **Known failure:** `testLocalConvergence` (89.3a) fails depending on wall-clock timing, so the whole e2e does too. The agent runs a catalog right after installing it and again at its next offset slot; when both fall in one 150 s replay window the root executor refuses the second as `replayed`, the agent counts a failed run and skips an interval, longer than the test's 8 min wait. The fix belongs in `machinarchy-agent`.
+- **Checks:** `golangci-lint run ./test/e2e/...` passes. Root-executor e2e (SQLite, agent at 9f7cbe0): failed twice in `testLocalConvergence`; passed (506 s) with that one call left out through a test-only build overlay, which covers the SSH and agent-transport paths. Not run: PostgreSQL, the CI workflow.
 
 ## 2026-12-12 — J4: agent-local convergence on a real agent (89.3a)
 
