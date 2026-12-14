@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-14 — AI workflow: format Go files after Claude edits them
+
+- **Added:** `.claude/hooks/gofmt-edited.sh`, a `PostToolUse` hook for Claude Code's Edit and Write tools, runs `gofmt -w` on an edited `.go` file (not under `vendor/`), so it matches `make fmt`. A file that does not parse is reported to Claude; a missing `jq` or `gofmt` is ignored. `scripts/dev/test-claude-gofmt.sh` tests it.
+- **Limits:** Go files written by a shell command or a generator are not formatted; the Git pre-commit hook still rejects them.
+- **Checks:** `scripts/dev/test-claude-gofmt.sh` (8 cases, macOS Bash 3.2), `shellcheck` and `scripts/dev/test-claude-guard.sh` passed; the hook formatted a throwaway file in a live session. Not run: Linux, Go tests (no Go change in the repository).
+
 ## 2026-12-14 — AI workflow: protect secrets and block dangerous commands
 
 - **Added:** `.claude/settings.json` denies Claude Code's file tools the local secret files (env files except `.env.example`, `data/`, PEM, key and token files, `.ssh/`, `.secrets/`), denies push, hard reset, clean, recursive forced removal and the flags that skip hooks or signing, and allows the usual build, test and read-only git commands without a prompt.
