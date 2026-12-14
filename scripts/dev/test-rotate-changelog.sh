@@ -5,7 +5,7 @@ set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 dir="$(mktemp -d)" || exit 1
 trap 'rm -rf "$dir"' EXIT
-mkdir -p "$dir/scripts/dev"
+mkdir -p "$dir/scripts/dev" "$dir/docs/history/changelog-ai"
 cp "$root/scripts/dev/rotate-changelog.sh" "$dir/scripts/dev/"
 rotate="$dir/scripts/dev/rotate-changelog.sh"
 failures=0
@@ -22,19 +22,19 @@ new=$'## 2026-12-10 — new\n\n```\n## 2020-01-01 inside a code block\n```\n\n##
 nov=$'## 2026-11-02 — november\n\n- n\n\n'
 late=$'## 2026-10-30 — late october\n\n- l\n\n'
 early=$'## 2.4: dated later in the heading (2026-10-01)\n\n- e'
-printf '%s\n' "$intro$new$nov$late$early" >"$dir/ChangeLogAI.md"
+printf '%s\n' "$intro$new$nov$late$early" >"$dir/docs/history/changelog-ai/ChangeLogAI.md"
 
 "$rotate" --before 2026-10-15 >/dev/null || failures=$((failures + 1))
-same "first run keeps newer entries" "$dir/ChangeLogAI.md" "$intro$new$nov${late%$'\n\n'}"
+same "first run keeps newer entries" "$dir/docs/history/changelog-ai/ChangeLogAI.md" "$intro$new$nov${late%$'\n\n'}"
 same "first run archives" "$dir/docs/ai/changelogs/2026-10.md" $'# ChangeLogAI 2026-10\n\n'"$early"
 
 "$rotate" --before 2026-12-01 >/dev/null || failures=$((failures + 1))
-same "second run keeps newer entries" "$dir/ChangeLogAI.md" "$intro${new%$'\n\n'}"
+same "second run keeps newer entries" "$dir/docs/history/changelog-ai/ChangeLogAI.md" "$intro${new%$'\n\n'}"
 same "newer entries go above older ones" "$dir/docs/ai/changelogs/2026-10.md" $'# ChangeLogAI 2026-10\n\n'"$late$early"
 same "second month" "$dir/docs/ai/changelogs/2026-11.md" $'# ChangeLogAI 2026-11\n\n'"${nov%$'\n\n'}"
 
 "$rotate" --before 2026-12-01 >/dev/null || failures=$((failures + 1))
-same "running again changes nothing" "$dir/ChangeLogAI.md" "$intro${new%$'\n\n'}"
+same "running again changes nothing" "$dir/docs/history/changelog-ai/ChangeLogAI.md" "$intro${new%$'\n\n'}"
 
 if "$rotate" --before yesterday >/dev/null 2>&1; then
   echo 'FAIL a bad date is accepted'

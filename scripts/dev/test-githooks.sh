@@ -11,6 +11,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CHANGELOG_CHECK
 cd "$dir" && git init -q . || exit 1
 failures=0
 total=0
+log=docs/history/changelog-ai/ChangeLogAI.md
 
 check() {
   local name="$1" want="$2" got
@@ -35,15 +36,15 @@ stage() {
 
 stage a.txt
 check "change without a changelog entry" fail
-stage a.txt ChangeLogAI.md
+stage a.txt "$log"
 check "change with a changelog entry" pass
-stage a.txt docs/ChangeLogAI.md
-check "only the root changelog counts" fail
+stage a.txt ChangeLogAI.md
+check "a changelog at the old root path does not count" fail
 for file in PLAN.md .plan/1.md .claude/commands/next.md; do
-  stage "$file" ChangeLogAI.md
+  stage "$file" "$log"
   check "local-only file $file" fail
 done
-stage docs/PLAN.md ChangeLogAI.md
+stage docs/PLAN.md "$log"
 check "another PLAN.md is allowed" pass
 
 stage a.txt
@@ -51,7 +52,7 @@ CHANGELOG_CHECK=skip check "explicit skip" pass
 stage PLAN.md
 CHANGELOG_CHECK=skip check "skip keeps the local-only check" fail
 
-stage a.txt ChangeLogAI.md
+stage a.txt "$log"
 # commit-tree creates a commit without running hooks or changing any setting.
 tree="$(git write-tree)"
 commit="$(GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid \
@@ -59,7 +60,7 @@ commit="$(GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid \
   git commit-tree -m init "$tree")"
 git update-ref HEAD "$commit"
 check "nothing staged (message-only amend)" pass
-git rm -q --cached ChangeLogAI.md
+git rm -q --cached "$log"
 check "deleting the changelog is not an entry" fail
 git read-tree HEAD
 echo more >>a.txt
