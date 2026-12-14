@@ -240,7 +240,15 @@ func (g *Gateway) handleRegister(ctx context.Context, data []byte, cert ClientCe
 			}
 			if err == nil {
 				err = g.provision(ctx, agent.ID)
+				// HostID is the managed Host resource the agent is bound to: the
+				// controller signs catalogs and commands with it and the agent
+				// checks them against it. An agent with no binding has no managed
+				// Host, so nothing is ever signed for it; its own ID only fills
+				// the identifier the protocol requires.
 				response.AgentID, response.HostID = agent.ID, agent.ID
+				if agent.BoundHostID != "" {
+					response.HostID = agent.BoundHostID
+				}
 			}
 		}
 	}
