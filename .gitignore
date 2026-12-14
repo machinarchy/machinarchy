@@ -57,3 +57,13 @@ go.work.sum
 # Coverage
 /coverage.out
 /coverage.html
+
+# Claude Code: the shared settings and hooks are committed, everything else in
+# .claude/ stays local.
+!/.claude/
+/.claude/*
+!/.claude/settings.json
+!/.claude/hooks/
+
+# Claude Code and other AI working files, local only (rotated change log).
+/docs/ai/

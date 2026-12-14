@@ -165,6 +165,7 @@ make test-race       # Requires CGO_ENABLED=1 and a working C toolchain
 make test-postgres   # Requires a reachable PostgreSQL test database
 make security        # Requires gosec and govulncheck
 make shellcheck      # Requires ShellCheck
+make test-hooks      # Requires jq; tests the repository hooks
 make verify-full     # Runs the extended checks above
 ```
 

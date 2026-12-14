@@ -159,6 +159,9 @@ jobs:
       - name: Shell scripts (shellcheck)
         run: make shellcheck
 
+      - name: Repository hooks
+        run: make test-hooks
+
       - name: Build
         run: make build
 

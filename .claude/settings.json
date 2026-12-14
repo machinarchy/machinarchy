@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "GOWORK": "off"
+  },
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Edit(.env)",
+      "Read(.env.local)",
+      "Edit(.env.local)",
+      "Read(.env.*.local)",
+      "Edit(.env.*.local)",
+      "Read(.env.development)",
+      "Edit(.env.development)",
+      "Read(.env.dev)",
+      "Edit(.env.dev)",
+      "Read(.env.test)",
+      "Edit(.env.test)",
+      "Read(.env.testing)",
+      "Edit(.env.testing)",
+      "Read(.env.staging)",
+      "Edit(.env.staging)",
+      "Read(.env.stage)",
+      "Edit(.env.stage)",
+      "Read(.env.production)",
+      "Edit(.env.production)",
+      "Read(.env.prod)",
+      "Edit(.env.prod)",
+      "Read(.env.ci)",
+      "Edit(.env.ci)",
+      "Read(/data/**)",
+      "Edit(/data/**)",
+      "Read(**/*.pem)",
+      "Edit(**/*.pem)",
+      "Read(**/*.key)",
+      "Edit(**/*.key)",
+      "Read(**/*.token)",
+      "Edit(**/*.token)",
+      "Read(**/.ssh/**)",
+      "Edit(**/.ssh/**)",
+      "Read(~/.ssh/**)",
+      "Edit(~/.ssh/**)",
+      "Read(**/.secrets/**)",
+      "Edit(**/.secrets/**)",
+      "Edit(/CHANGELOG.md)",
+      "Bash(git push *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean *)",
+      "Bash(rm -rf *)",
+      "Bash(*--no-verify*)",
+      "Bash(*--no-gpg-sign*)"
+    ],
+    "ask": [
+      "Bash(git merge *)",
+      "Bash(git rebase *)",
+      "Bash(git commit *--amend*)",
+      "Bash(git stash *)",
+      "Bash(git restore *)",
+      "Bash(git checkout -- *)",
+      "Bash(git checkout * -- *)",
+      "Bash(git checkout .)",
+      "Bash(git checkout -f *)",
+      "Bash(git switch -f *)",
+      "Bash(git switch *--discard-changes*)"
+    ],
+    "allow": [
+      "Bash(make fmt)",
+      "Bash(make build)",
+      "Bash(make test)",
+      "Bash(make lint)",
+      "Bash(make vet)",
+      "Bash(make smoke)",
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(go build *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch)",
+      "Bash(git branch --show-current)",
+      "Bash(git branch --list *)",
+      "Bash(git branch -a)",
+      "Bash(git branch -vv)",
+      "Bash(rg *)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard-secrets.sh",
+            "timeout": 10,
+            "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/gofmt-edited.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
