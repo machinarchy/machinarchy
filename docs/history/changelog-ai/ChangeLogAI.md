@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-14 — J4: real-Host e2e on PostgreSQL in CI (89.5)
+
+- **Changed:** the `real-hosts` job is now a matrix, `sqlite` and `postgres`. The `postgres` leg starts a PostgreSQL 16 service and requires it, so the root-executor e2e cannot fall back to SQLite there. `test/systemd/run.sh` uses no database and runs on the `sqlite` leg only. Both legs gate `ci-gate` and releases. No product or test code changed.
+- **Docs:** `.github/WORKFLOWS.md`, `deployments/testing/README.md`.
+- **Limits:** the matrix has not run on GitHub. The e2e check that the secret value is not stored in the clear reads the database file, so it runs on SQLite only.
+- **Checks:** root-executor e2e on a local PostgreSQL 16 container passed (712 s); `make test-race` (no PostgreSQL or AMQP servers), `make lint` and `make vuln` passed. `make security` stops at `gosec` with 11 findings, all under the untracked local `.claude/worktrees/` copies, none in the repository's own files. Not run: the SQLite e2e again, a workflow linter (`actionlint` not installed).
+
 ## 2026-12-14 — Name 0.38.3 as the release with the ADR-099 and ADR-100 breaking changes
 
 - **Changed:** `CHANGELOG.md` 0.38.3 now lists both breaking changes, and `docs/operator/upgrade-notes.md` says 0.38.3 instead of "Unreleased". Both shipped in that release through #159, whose `ci:` title kept them out of the generated notes.
