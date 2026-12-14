@@ -4,7 +4,7 @@
 # this machine; earlier commits still hold it.
 #
 # Usage: scripts/dev/rotate-changelog.sh [--before YYYY-MM-DD]
-# Without --before, entries older than 30 days move. An entry is a "## " heading
+# Without --before, entries older than 7 days move. An entry is a "## " heading
 # with a date in it, up to the next such heading.
 set -euo pipefail
 
@@ -16,7 +16,7 @@ if [[ "${1:-}" == "--before" && $# -eq 2 ]]; then
   before="$2"
 elif [[ $# -eq 0 ]]; then
   # BSD date (macOS) first, then GNU date.
-  before="$(date -v-30d +%F 2>/dev/null || date -d '30 days ago' +%F)"
+  before="$(date -v-7d +%F 2>/dev/null || date -d '7 days ago' +%F)"
 else
   echo "Usage: $0 [--before YYYY-MM-DD]" >&2
   exit 2
