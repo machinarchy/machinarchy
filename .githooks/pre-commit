@@ -25,8 +25,8 @@ done < <(git diff --cached --name-only --no-renames --diff-filter=ACM -z)
 if [[ "${CHANGELOG_CHECK:-}" != "skip" ]] &&
   ! git diff --cached --quiet &&
   ! git rev-parse -q --verify MERGE_HEAD >/dev/null &&
-  [[ -z "$(git diff --cached --name-only --diff-filter=AM -- ':(top)ChangeLogAI.md')" ]]; then
-  error "Add an entry to ChangeLogAI.md and stage it (AGENTS.md)."
+  [[ -z "$(git diff --cached --name-only --diff-filter=AM -- ':(top)docs/history/changelog-ai/ChangeLogAI.md')" ]]; then
+  error "Add an entry to docs/history/changelog-ai/ChangeLogAI.md and stage it (AGENTS.md)."
   error "Only for a fixup or amend whose entry is already committed: CHANGELOG_CHECK=skip git commit ..."
   exit 1
 fi

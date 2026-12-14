@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Move old entries from ChangeLogAI.md into monthly files under
-# docs/ai/changelogs/. That folder is in .gitignore, so the moved text stays on
+# Move old entries from docs/history/changelog-ai/ChangeLogAI.md into
+# monthly files under docs/ai/changelogs/. That folder is in .gitignore, so the moved text stays on
 # this machine; earlier commits still hold it.
 #
 # Usage: scripts/dev/rotate-changelog.sh [--before YYYY-MM-DD]
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-log="$root/ChangeLogAI.md"
+log="$root/docs/history/changelog-ai/ChangeLogAI.md"
 archive="$root/docs/ai/changelogs"
 
 if [[ "${1:-}" == "--before" && $# -eq 2 ]]; then

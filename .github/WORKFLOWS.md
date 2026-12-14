@@ -74,7 +74,7 @@ beside `machinarchy/`.
   - `changes`: on a pull request that changes only files these jobs never use,
     `checks`, `test`, `coverage`, `security`, `images` and `real-hosts` are
     skipped. The list: `deployments/infra.docker-compose.yml`,
-    `.github/workflows/release.yml`, `.github/workflows/template-docker.yml`, `ChangeLogAI.md`,
+    `.github/workflows/release.yml`, `.github/workflows/template-docker.yml`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
     `docs/developer/`, `docs/product/` and `docs/operator/` except

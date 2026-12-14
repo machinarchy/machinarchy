@@ -62,7 +62,7 @@ jobs:
           [ -n "$files" ] || untested_only=false
           while IFS= read -r file; do
             case "$file" in
-              ChangeLogAI.md | CONTRIBUTING.md | AGENTS.md) ;;
+              CONTRIBUTING.md | AGENTS.md) ;;
               .github/*.md | .github/ISSUE_TEMPLATE/*) ;;
               docs/adr/*.md | docs/history/*.md) ;;
               docs/developer/*.md | docs/product/*.md) ;;
