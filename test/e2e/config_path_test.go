@@ -13,12 +13,12 @@ import (
 const pathContent = "managed-by-the-path-test"
 
 // testConfigurationPath runs the configuration path of stages D to G against
-// two real systemd Hosts reached over SSH, with the pinned executor carrying
-// the tasks and the root executor service making the changes: a plan, a
-// rollout with a canary (a batch of one host, then the other), drift found by
+// two real systemd Hosts, over either transport (SSH with the pinned executor,
+// or the Hosts' agents), with the root executor service making the changes: a
+// plan, a rollout with a canary (a batch of one host, then the other), drift found by
 // the periodic check in detect mode, and enforce mode putting it back. The
 // controller needs MACHINARCHY_DRIFT_CHECK_INTERVAL=1m for the last two.
-func testConfigurationPath(t *testing.T, client *api, firstID, secondID string, hosts ...rootExecutorHost) {
+func testConfigurationPath(t *testing.T, client *api, name, firstID, secondID string, hosts ...rootExecutorHost) {
 	t.Helper()
 	call := func(method, path string, body any, want int, out any) {
 		t.Helper()
@@ -35,11 +35,11 @@ func testConfigurationPath(t *testing.T, client *api, firstID, secondID string, 
 		ID              string
 		ResourceVersion uint64
 	}
-	call("POST", "configurations", map[string]any{"name": "e2e-path", "document": "apiVersion: " + configv1.APIVersion +
+	call("POST", "configurations", map[string]any{"name": name, "document": "apiVersion: " + configv1.APIVersion +
 		"\nitems:\n  - id: app\n    type: file\n    spec:\n      path: /etc/myapp/path.conf\n      content: " + pathContent + "\n"}, 201, &configuration)
 	targets := map[string]any{"include": []string{firstID, secondID}}
 	assignmentBody := func(mode string) map[string]any {
-		return map[string]any{"name": "e2e-path", "configurationId": configuration.ID, "revision": 1,
+		return map[string]any{"name": name, "configurationId": configuration.ID, "revision": 1,
 			"mode": mode, "targets": targets, "maxTargets": 2}
 	}
 	call("POST", "config-assignments", assignmentBody("detect"), 201, &assignment)

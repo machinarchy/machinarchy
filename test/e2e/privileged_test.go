@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -230,7 +231,8 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 		t.Fatalf("create second SSH host: %d", status)
 	}
 	ssh2ID := created.Metadata.ID
-	agentID := agentHost(t, client, agentProfile(t, client), "over-agent")
+	agentProfileID := agentProfile(t, client)
+	agentID := agentHost(t, client, agentProfileID, "over-agent")
 
 	// expect runs a task on both hosts and requires the same outcome of each.
 	expect := func(task, state, class string) {
@@ -247,17 +249,24 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	testPrepare(t, client, prepared, preparedAddr)
 
 	// The agent host: the agent and the root executor, then enrolment.
-	overAgent.install(t, agentID, key.PublicKey)
-	hostname := overAgent.sh(t, "hostname")
-	overAgent.sh(t, "printf '%s' '"+certificate+"' >/etc/machinarchy-agent/ca.crt; chmod 0644 /etc/machinarchy-agent/ca.crt")
-	overAgent.sh(t, fmt.Sprintf(`printf '%%s\n' MACHINARCHY_ENVIRONMENT=development MACHINARCHY_AGENT_SERVER_URL=https://host.docker.internal:%d \
-		MACHINARCHY_AGENT_SERVER_CA_FILE=/etc/machinarchy-agent/ca.crt \
-		MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=%s MACHINARCHY_AGENT_ENROLLMENT_TOKEN=%s >/etc/machinarchy-agent/agent.env
-		systemctl enable --now machinarchy-agent`, grpcPort, key.PublicKey, hostToken(t, client, agentID, hostname)))
-	waitFor(t, 30*time.Second, "agent enrolment", func() bool {
-		var agents agentList
-		return client.do(t, http.MethodGet, "/api/v1/agents", nil, &agents) == http.StatusOK && len(agents.Items) == 1 && agents.Items[0].Connected
-	})
+	enrol := func(h rootExecutorHost, id string, agentCount int) {
+		t.Helper()
+		h.install(t, id, key.PublicKey)
+		hostname := h.sh(t, "hostname")
+		h.sh(t, "printf '%s' '"+certificate+"' >/etc/machinarchy-agent/ca.crt; chmod 0644 /etc/machinarchy-agent/ca.crt")
+		h.sh(t, fmt.Sprintf(`printf '%%s\n' MACHINARCHY_ENVIRONMENT=development MACHINARCHY_AGENT_SERVER_URL=https://host.docker.internal:%d \
+			MACHINARCHY_AGENT_SERVER_CA_FILE=/etc/machinarchy-agent/ca.crt \
+			MACHINARCHY_AGENT_CONTROLLER_PUBLIC_KEY=%s MACHINARCHY_AGENT_ENROLLMENT_TOKEN=%s >/etc/machinarchy-agent/agent.env
+			systemctl enable --now machinarchy-agent`, grpcPort, key.PublicKey, hostToken(t, client, id, hostname)))
+		waitFor(t, 30*time.Second, "agent enrolment", func() bool {
+			var agents agentList
+			if client.do(t, http.MethodGet, "/api/v1/agents", nil, &agents) != http.StatusOK || len(agents.Items) != agentCount {
+				return false
+			}
+			return !slices.ContainsFunc(agents.Items, func(a agentListItem) bool { return !a.Connected })
+		})
+	}
+	enrol(overAgent, agentID, 1)
 	if got := overAgent.sh(t, "systemctl show machinarchy-agent -p NoNewPrivileges --value"); got != "yes" {
 		t.Fatalf("the installed agent unit has NoNewPrivileges=%s", got)
 	}
@@ -286,7 +295,7 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	overSSH2.install(t, ssh2ID, key.PublicKey)
 	overSSH2.sh(t, "usermod -aG machinarchy-exec deploy; echo executor.probe >>/etc/machinarchy/executor/allow")
 	testConfigTasks(t, client, env, both.ID, sshID, agentID, overSSH, overAgent)
-	testConfigurationPath(t, client, sshID, ssh2ID, overSSH, overSSH2)
+	testConfigurationPath(t, client, "e2e-path", sshID, ssh2ID, overSSH, overSSH2)
 	for _, h := range []rootExecutorHost{overSSH, overAgent} {
 		if got := h.sh(t, "stat -c '%U %a' /var/lib/machinarchy-executor/probe"); !strings.HasPrefix(got, "root ") {
 			t.Fatalf("probe file: %s", got)
@@ -337,6 +346,13 @@ func TestPrivilegedTaskThroughTheRootExecutorService(t *testing.T) {
 	// After the socket-count checks: the drift checks that run during its long
 	// waits go through the root executor too.
 	testLocalConvergence(t, client, agentID, overAgent)
+
+	// The configuration path again, over the agent transport. The second agent
+	// Host joins here because testLocalConvergence expects a single agent.
+	overAgent2 := startRootExecutorHost(t, image)
+	agent2ID := agentHost(t, client, agentProfileID, "over-agent-2")
+	enrol(overAgent2, agent2ID, 2)
+	testConfigurationPath(t, client, "e2e-agent-path", agentID, agent2ID, overAgent, overAgent2)
 
 	// A signature the host does not trust, and a request for another host.
 	other := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="

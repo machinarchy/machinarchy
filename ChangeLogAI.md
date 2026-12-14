@@ -1,5 +1,11 @@
 # ChangeLogAI
 
+## 2026-12-14 — J4: configuration path through the agent transport (89.4)
+
+- **Added:** `TestPrivilegedTaskThroughTheRootExecutorService` starts a second agent systemd container and runs `testConfigurationPath` (plan, canary rollout, drift in detect mode, enforce) over the two agent Hosts, after `testLocalConvergence`. The SSH run is unchanged apart from the path now taking a name, so both runs can use one controller. Agent enrolment is shared between the two agent Hosts.
+- **Limits:** SQLite only; PostgreSQL in CI is 89.5. Canary failure and the health gate are not covered.
+- **Checks:** `golangci-lint run ./test/e2e/...` passes. The root-executor e2e had not finished when this was committed, so the new path is not yet verified.
+
 ## 2026-12-12 — J4: agent-local convergence on a real agent (89.3a)
 
 - **Added:** `test/e2e/local_convergence_test.go`, run inside the root-executor e2e on the agent systemd container: the agent is set to keep catalogs, an `enforce` assignment with `localConvergence` (300 s interval) is enforced by the controller and its catalog installed, then the agent is cut off from the controller with an iptables rule (no restart: a restarted agent blocks in registration while the controller is unreachable, which is a separate agent gap and not covered here), the file is changed, and the test waits for the agent alone to restore it. After reconnecting, the controller must show the local run with the changed item and no suspended catalog.
