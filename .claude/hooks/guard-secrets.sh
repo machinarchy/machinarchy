@@ -57,11 +57,33 @@ function check_word(w, reads,   v) {
   if (sub(/^[^\/:]*:/, "", v) && secret_path(v, reads)) deny("\"" w "\" names a secret file.")
 }
 
-function check_git(w, n, i,   sub_cmd, a) {
+# Settings that decide whether commits are signed and the hooks run.
+function protected_key(k) {
+  return tolower(k) ~ /^(commit\.gpgsign|tag\.gpgsign|core\.hookspath|user\.signingkey|gpg\..*)$/
+}
+
+# "git config" may read those settings but not change them.
+function check_git_config(w, n, i,   a, k, m, args, writes, reads, hit) {
+  for (i++; i <= n; i++) {
+    a = w[i]
+    if (a ~ /^(-f|--file|--type|--blob|--default)$/) { i++; continue }
+    if (a ~ /^(--unset|--unset-all|--add|--replace-all|--remove-section|--rename-section)$/) writes = 1
+    else if (a ~ /^(-l|--list|--get|--get-all|--get-regexp|--get-urlmatch)$/) reads = 1
+    else if (a !~ /^-/) args[++m] = a
+  }
+  if (args[1] ~ /^(set|unset|rename-section|remove-section)$/) { writes = 1; k = 2 }
+  else if (args[1] ~ /^(get|list)$/) return
+  else { k = 1; if (!reads && m >= 2) writes = 1 }
+  hit = protected_key(args[k]) || args[k] ~ /^(commit|core|gpg|tag|user)$/
+  if (writes && hit) deny("changing the commit signing or git hook settings is not allowed.")
+}
+
+function check_git(w, n, i,   sub_cmd, a, k) {
   for (i++; i <= n; i++) {
     a = w[i]
     if (a == "-c" || a == "-C" || a == "--git-dir" || a == "--work-tree" || a == "--namespace") {
-      if (a == "-c" && tolower(w[i + 1]) ~ /^(commit\.gpgsign|tag\.gpgsign|core\.hookspath)/)
+      k = w[i + 1]; sub(/=.*/, "", k)
+      if (a == "-c" && protected_key(k))
         deny("overriding commit signing or the git hooks is not allowed.")
       i++
     } else if (a !~ /^-/) break
@@ -69,8 +91,11 @@ function check_git(w, n, i,   sub_cmd, a) {
   sub_cmd = w[i]
   if (sub_cmd == "push") deny("git push is not allowed; the owner pushes.")
   if (sub_cmd == "clean") deny("git clean deletes untracked files and is not allowed.")
+  if (sub_cmd == "config") check_git_config(w, n, i)
   for (i++; i <= n; i++) {
     a = w[i]
+    if (sub_cmd == "add" && (a ~ /^-[a-zA-Z]*A/ || a ~ /^(--all|--no-ignore-removal|\.|\.\/|:\/|\*)$/))
+      deny("git add " a " stages everything; stage the exact paths you changed.")
     if (sub_cmd == "reset" && a == "--hard") deny("git reset --hard discards work and is not allowed.")
     if (sub_cmd == "commit" && a ~ /^-[aesvqpioz]*n/) deny("git commit -n skips the hooks and is not allowed.")
   }
@@ -88,6 +113,9 @@ function check_rm(w, n, i,   a, r, f) {
 
 function check_segment(w, n, depth,   i, cmd, a, reads, skip, j, rest) {
   if (!n) return
+  # The escape in .githooks/pre-commit is for people, not for Claude.
+  for (i = 1; i <= n; i++)
+    if (w[i] ~ /^CHANGELOG_CHECK=/) deny("skipping the ChangeLogAI.md check is left to the owner.")
   # Skip assignments, keywords and wrappers to find the command name.
   for (i = 1; i <= n; i++) {
     a = basename_of(w[i])

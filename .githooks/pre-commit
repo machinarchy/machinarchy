@@ -1,10 +1,35 @@
 #!/usr/bin/env bash
-# Validate staged Go files using Bash features supported by macOS Bash 3.2.
+# Check what is staged, then validate staged Go files, using Bash features
+# supported by macOS Bash 3.2. Test: scripts/dev/test-githooks.sh
 set -Eeuo pipefail
 
 info() { printf '→ %s\n' "$1"; }
 success() { printf '✓ %s\n' "$1"; }
 error() { printf '✗ %s\n' "$1" >&2; }
+
+# Local planning and command files never belong in a commit, even when they
+# were added with "git add -f". Removing one that is already tracked is fine.
+local_only=0
+while IFS= read -r -d '' file; do
+  case "$file" in
+    PLAN.md | .plan/* | .claude/commands/*)
+      error "$file is local-only and must not be committed. Unstage it: git restore --staged -- $file"
+      local_only=1
+      ;;
+  esac
+done < <(git diff --cached --name-only --no-renames --diff-filter=ACM -z)
+[[ $local_only -eq 0 ]] || exit 1
+
+# Every change updates ChangeLogAI.md in the same commit (AGENTS.md). Nothing
+# staged (amending only a message or signature) and merges are left alone.
+if [[ "${CHANGELOG_CHECK:-}" != "skip" ]] &&
+  ! git diff --cached --quiet &&
+  ! git rev-parse -q --verify MERGE_HEAD >/dev/null &&
+  [[ -z "$(git diff --cached --name-only --diff-filter=AM -- ':(top)ChangeLogAI.md')" ]]; then
+  error "Add an entry to ChangeLogAI.md and stage it (AGENTS.md)."
+  error "Only for a fixup or amend whose entry is already committed: CHANGELOG_CHECK=skip git commit ..."
+  exit 1
+fi
 
 info "Running pre-commit checks for staged Go files..."
 

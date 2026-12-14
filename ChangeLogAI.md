@@ -1,5 +1,13 @@
 # ChangeLogAI
 
+## 2026-12-14 — AI workflow: enforce more repository rules automatically
+
+- **Changed:** the `pre-commit` hook rejects a commit that does not change `ChangeLogAI.md` (merges and message-only amends excepted; `CHANGELOG_CHECK=skip` for a fixup) and one that stages `PLAN.md`, `.plan/` or `.claude/commands/`. It applies to everyone who has the hooks enabled. `CONTRIBUTING.md` says so.
+- **Changed:** the Claude Code guard also blocks `git add` of everything, `git config` changes to signing and hook settings, and the changelog skip.
+- **Changed:** `.claude/settings.json` asks before merge, rebase, amend, stash and commands that discard changes, denies edits to `CHANGELOG.md`, and sets `GOWORK=off` so a `go.work` outside the repository is not used.
+- **Limits:** the ask rules match the usual command form only (`git -C . merge` is not matched), and `git commit -a` is not blocked.
+- **Checks:** `scripts/dev/test-githooks.sh` (12 cases), `scripts/dev/test-claude-guard.sh` (75 cases) and `shellcheck` passed on macOS Bash 3.2; the settings file parses as JSON. Not run: the ask and deny rules one by one, Linux, Go tests (no Go change).
+
 ## 2026-12-14 — AI workflow: format Go files after Claude edits them
 
 - **Added:** `.claude/hooks/gofmt-edited.sh`, a `PostToolUse` hook for Claude Code's Edit and Write tools, runs `gofmt -w` on an edited `.go` file (not under `vendor/`), so it matches `make fmt`. A file that does not parse is reported to Claude; a missing `jq` or `gofmt` is ignored. `scripts/dev/test-claude-gofmt.sh` tests it.
