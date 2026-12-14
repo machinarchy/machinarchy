@@ -221,6 +221,24 @@ The 100-host figures in this run are higher than the 2026-12-02 baseline above, 
 
 Drift-check timing is measured on the HA topology: `MACHINARCHY_HA=1 MACHINARCHY_HA_SCALE=500 go test -v -count=1 -timeout 30m -run '^TestScaleDrift$' ./test/ha/`. All 500 hosts had their first complete drift check 1 min 30 s after being assigned (limit: 15 minutes). SSH sessions are real, but every host is the same machine behind a stand-in executor that reports each item compliant, so this measures the control plane and not the work done on a host.
 
+The same benchmark on SQLite (same laptop and date, `-bench Fleet500 -benchtime 10x`, one run), p50 / p95 in milliseconds: bulk import 802 / 1020, list by selector 11.6 / 12.2, host check 0.8 / 3.1, command on every host 2009 / 2380.
+
+### Product measures: baselines and targets
+
+The measures of [vision §8](../product/product-vision.md#8-measures). Baselines were taken on 2026-12-14 on one laptop with local containers, so they are not figures from real hosts or networks. Targets apply to the D6 profile (about 500 hosts, drift-checked every 15 minutes).
+
+| Measure | Baseline | Target |
+|---|---|---|
+| Time from install to the first managed host | 4.0 s, 1.5 s and 1.5 s from starting an already built monolith on an empty database to one SSH host `Ready`, scripted. Download, install, production configuration and an operator typing are **not measured** | An operator following the [user guide](../user/README.md) has a `Ready` host within 15 minutes |
+| Repeat applies that report no change | 4 of 4 hosts compliant on a second plan after a rollout (2 over SSH, 2 through agents, one `file` item each; `test/e2e`, SQLite) | 100% for an unchanged host and revision |
+| Time to detect drift | All 500 hosts had a first check in 1 min 30 s. At a 15 min interval the longest gap between checks was 15 min 49 s in the 2 h soak (24 checks) and 15 min 54 s in a 35 min run | A change on a host is reported within 16 minutes, and every scheduled check is complete. One earlier 35 min run had a plan with 199 of 200 hosts compliant; the cause is unknown and it has not recurred |
+| Time to understand a failed Operation with `explain` | **Not measured**: it needs operators. `explain` takes a host or an item, not an Operation | An operator names the failed item and its reason within 5 minutes, using `explain` |
+| Disruptive changes made with plan, limits and gates | **No production data.** By design a configuration apply is always of a plan; a rollout with limits and health gates is optional, and commands have a preview but no plan or gate | 100% of configuration applies from a plan; every apply to more than one host in production as a rollout with a failure threshold |
+| Tested host count and concurrency | PostgreSQL: 500 hosts, in the benchmark and in a 2 h soak with 2 API and 2 Control Manager replicas (7179 Operations succeeded, 0 did not). SQLite: 500 hosts in the benchmark only; no timed drift check or soak. Load profile (`test/ha`, 9 hosts): 81 Operations per minute, none failed | 500 hosts drift-checked within 15 minutes on PostgreSQL, goroutines and memory flat over 2 h. SQLite stays single-node, with the 500-host benchmark passing |
+| Agent reconnect and result recovery after outages | 2 h soak: 11 agent reconnects, no failed Operation. `test/ha` with database delivery: after a Control Manager was killed, a detached SSH run succeeded on 6 of 6 targets about 2 min later, and an attached run ended `Interrupted` (`dispatch_lost`) on all 4 targets. Hosts created during a burst were all reconciled 4 min after a `SIGTERM` of one Control Manager and 10 s after a `SIGKILL` | No Operation fails because an agent reconnects. After a replica is lost, detached and agent work finishes, and attached work is reported `Interrupted` and never replayed, within 3 minutes |
+
+The 2 h soak (`MACHINARCHY_HA_SOAK_HOSTS=500 make test-soak`, commit 84fe54f) passed. Averages of the first and last quarter: goroutines 14 → 15 (each API replica), 70 → 75 and 75 → 70 (Control Managers); memory 18.7 → 27.9 MiB and 18.7 → 27.7 MiB (API), 31.7 → 49.4 MiB (each Control Manager). Both are inside the soak's margins, which are loose: 2 h does not show whether memory has stopped growing. Every host in the soak and the drift timing is the same machine behind a stand-in executor.
+
 ### SSH and agent baseline on local containers
 
 `make bench-real-hosts` starts the SSH fixtures and a throwaway monolith, registers the three SSH fixtures (`deployments/testing/`) and one agent container, and runs `BenchmarkRealHosts` (`test/bench`) through the public API, so SSH, agent delivery and the command are included. The benchmark alone works against any control plane; its variables are listed in `test/bench/real_test.go`.

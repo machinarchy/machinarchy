@@ -97,6 +97,22 @@ func testConfigurationPath(t *testing.T, client *api, name, firstID, secondID st
 		}
 	}
 
+	// A repeat plan after the apply has nothing left to change (vision §8).
+	var repeat service.ConfigPlanView
+	call("POST", "config-assignments/"+assignment.ID+"/plans", nil, 201, &repeat)
+	waitFor(t, time.Minute, "the repeat plan", func() bool {
+		call("GET", "config-plans/"+string(repeat.ID), nil, 200, &repeat)
+		return repeat.State != service.ConfigPlanPending
+	})
+	if repeat.State != service.ConfigPlanComplete || len(repeat.Hosts) != 2 {
+		t.Fatalf("repeat plan = %+v", repeat)
+	}
+	for _, host := range repeat.Hosts {
+		if len(host.Items) != 1 || host.Items[0].Status != configv1.StatusCompliant {
+			t.Fatalf("repeat plan reports a change: %+v", host)
+		}
+	}
+
 	// Drift in detect mode: the periodic check finds it and changes nothing.
 	hosts[0].sh(t, "echo tampered >/etc/myapp/path.conf")
 	driftState := func() string {

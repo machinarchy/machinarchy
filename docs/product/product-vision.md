@@ -273,6 +273,8 @@ Not phased yet. Each item becomes its own phase only when there is demand:
 
 Set targets only after a baseline exists (stages A–B):
 
+Baselines and targets: [operations](../operator/maintenance.md#product-measures-baselines-and-targets).
+
 - time from install to the first managed host;
 - share of repeat applies that correctly report no change;
 - time to detect drift;

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-14 — J5: baselines and targets for the product measures (90.3)
+
+- **Docs:** `docs/operator/maintenance.md` has a baseline and a proposed target for each measure in vision §8, and 500-host benchmark figures on SQLite; the vision links to it. Not measured: time to understand a failure with `explain`; the share of disruptive changes with plan, limits and gates has no production data.
+- **Test:** the real-Host e2e now asserts that a second plan after a rollout reports every Host compliant, over SSH and through agents.
+- **Observed, cause not investigated:** in `test/ha`, Hosts created during a burst were all reconciled 4 min after a `SIGTERM` of one Control Manager and 10 s after a `SIGKILL`.
+- **Checks:** root-executor e2e (SQLite), `TestHighAvailability` with database delivery (broker partition skipped), `-bench Fleet500` (SQLite) passed; `go test ./docs`, `golangci-lint run ./test/e2e/` and `make fmt` passed. Not run: HA with NATS or RabbitMQ, the e2e on PostgreSQL, the race detector.
+
 ## 2026-12-14 — J5: 500-host benchmark, drift timing and soak (90.1)
 
 - **Added:** `BenchmarkFleet500`; `TestScaleDrift` (`MACHINARCHY_HA_SCALE=500`); `MACHINARCHY_HA_SOAK_HOSTS` runs the soak with that many SSH hosts in detect mode and fails on a late or incomplete drift check. The stand-in executor answers `config.observe`.
