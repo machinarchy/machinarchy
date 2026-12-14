@@ -2,6 +2,7 @@ package bench
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"runtime"
@@ -39,30 +40,43 @@ func startFleetWorker(tb testing.TB, f *fleet) {
 	tb.Cleanup(stack.Stop)
 }
 
-// executeFleet runs one Operation over the whole fleet and waits for it.
+// executeFleet runs a command on every Host, one Operation per shard, and
+// waits for them.
 func executeFleet(tb testing.TB, f *fleet) {
 	tb.Helper()
 	ctx := context.Background()
-	op, err := f.app.SubmitOperationForRule(ctx, f.owner, domain.TargetRule{Selector: "tier=web"}, "", service.TaskRequest{Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 10})
-	if err != nil {
-		tb.Fatal(err)
-	}
-	deadline := time.Now().Add(60 * time.Second)
-	for {
-		cur, err := f.stores.Operations.GetOperation(ctx, f.owner.WorkspaceID, op.ID)
+	var ops []*resource.Operation
+	for shard := range (f.size + resource.MaxOperationTargets - 1) / resource.MaxOperationTargets {
+		op, err := f.app.SubmitOperationForRule(ctx, f.owner, domain.TargetRule{Selector: fmt.Sprintf("shard=%d", shard)}, "",
+			service.TaskRequest{Task: resource.ExecTask([]string{"uptime"}, false, 30), Concurrency: 10})
 		if err != nil {
 			tb.Fatal(err)
 		}
-		if cur.IsTerminal() {
-			if cur.Status.State != resource.OperationSucceeded || len(cur.Status.Targets) != fleetSize {
-				tb.Fatalf("operation ended %s with %d targets", cur.Status.State, len(cur.Status.Targets))
+		ops = append(ops, op)
+	}
+	deadline := time.Now().Add(60 * time.Second)
+	targets := 0
+	for _, op := range ops {
+		for {
+			cur, err := f.stores.Operations.GetOperation(ctx, f.owner.WorkspaceID, op.ID)
+			if err != nil {
+				tb.Fatal(err)
 			}
-			return
+			if cur.IsTerminal() {
+				if cur.Status.State != resource.OperationSucceeded {
+					tb.Fatalf("operation ended %s", cur.Status.State)
+				}
+				targets += len(cur.Status.Targets)
+				break
+			}
+			if time.Now().After(deadline) {
+				tb.Fatal("operation did not finish in 60s")
+			}
+			time.Sleep(5 * time.Millisecond)
 		}
-		if time.Now().After(deadline) {
-			tb.Fatal("operation did not finish in 60s")
-		}
-		time.Sleep(5 * time.Millisecond)
+	}
+	if targets != f.size {
+		tb.Fatalf("operations covered %d of %d Hosts", targets, f.size)
 	}
 }
 

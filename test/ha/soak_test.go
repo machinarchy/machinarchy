@@ -11,10 +11,14 @@ import (
 
 // TestSoak runs steady load on the HA topology for MACHINARCHY_HA_SOAK (for
 // example 2h) while agents reconnect, and fails when a server process's
-// goroutines or resident memory keep growing (Phase 67.7). It is opt-in and
+// goroutines or memory keep growing (Phase 67.7). It is opt-in and
 // never runs in CI:
 //
 //	MACHINARCHY_HA=1 MACHINARCHY_HA_SOAK=2h go test -v -count=1 -timeout 3h -run '^TestSoak$' ./test/ha/
+//
+// MACHINARCHY_HA_SOAK_HOSTS=500 runs the same load on that many SSH hosts, all
+// assigned a configuration in detect mode, and also fails when a drift check is
+// late or incomplete (Phase 90.1).
 //
 // Only the API replicas and Control Managers serve /metrics; agents do not, so
 // their reconnects are judged through the gateway that serves them.
@@ -28,7 +32,17 @@ func TestSoak(t *testing.T) {
 	if err != nil || total < 10*time.Minute {
 		t.Fatalf("MACHINARCHY_HA_SOAK=%q: want a duration of at least 10m", raw)
 	}
-	topo := newTopology(t, 3, 2, 3)
+	fleet := hostCount(t, "MACHINARCHY_HA_SOAK_HOSTS")
+	var topo *topology
+	var assignments []string
+	if fleet == 0 {
+		topo = newTopology(t, 3, 2, 3)
+	} else {
+		topo = newTopology(t, scaleServers, fleet/scaleServers, 3)
+		assignments = topo.assignDetect()
+	}
+	// Operations run on a few SSH hosts whatever the size of the fleet.
+	sshHosts := topo.sshHosts[:6]
 
 	targets := map[string]int{}
 	for i, p := range topo.api {
@@ -44,8 +58,8 @@ func TestSoak(t *testing.T) {
 
 	kinds := []map[string]any{
 		{"hostIds": topo.agentIDs, "task": map[string]any{"name": "runtime.info", "timeoutSeconds": 20}},
-		{"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 60}, "concurrency": 6},
-		{"hostIds": topo.sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "1"}, "detach": true}, "timeoutSeconds": 120}, "concurrency": 6},
+		{"hostIds": sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 60}, "concurrency": 6},
+		{"hostIds": sshHosts, "task": map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"sleep", "1"}, "detach": true}, "timeoutSeconds": 120}, "concurrency": 6},
 	}
 	const inFlight = 6
 	slots := make(chan struct{}, inFlight)
@@ -60,8 +74,8 @@ func TestSoak(t *testing.T) {
 		if !time.Now().Before(nextSample) {
 			for name, port := range targets {
 				g := topo.metric(port, "go_goroutines")
-				m := topo.metric(port, "process_resident_memory_bytes")
-				if g >= 0 && m >= 0 {
+				m := topo.memory(port)
+				if g >= 0 && m > 0 {
 					series[name].goroutines = append(series[name].goroutines, g)
 					series[name].memory = append(series[name].memory, m)
 				}
@@ -96,6 +110,9 @@ func TestSoak(t *testing.T) {
 	}
 	wg.Wait()
 	t.Logf("soak: %s, %d Operations succeeded, %d did not, %d agent reconnects", time.Since(began).Round(time.Second), succeeded, failed, reconnects)
+	if fleet != 0 {
+		topo.checkDriftHistory(assignments, began.Add(total))
+	}
 	if succeeded == 0 {
 		t.Error("no Operation succeeded during the soak")
 	}
@@ -108,6 +125,15 @@ func TestSoak(t *testing.T) {
 }
 
 // soakSeries holds one process's samples, taken at a fixed interval.
+// memory is the process's resident memory, or what the Go runtime holds from
+// the operating system where that is not exported (macOS); -1 when unreachable.
+func (topo *topology) memory(port int) float64 {
+	if resident := topo.metric(port, "process_resident_memory_bytes"); resident != 0 {
+		return resident
+	}
+	return topo.metric(port, "go_memstats_sys_bytes")
+}
+
 type soakSeries struct {
 	goroutines []float64
 	memory     []float64
@@ -130,7 +156,7 @@ func (s *soakSeries) report() string {
 		return "no samples"
 	}
 	last := len(s.goroutines) - 1
-	return fmt.Sprintf("goroutines %.0f -> %.0f, resident memory %.1f -> %.1f MiB (%d samples)",
+	return fmt.Sprintf("goroutines %.0f -> %.0f, memory %.1f -> %.1f MiB (%d samples)",
 		s.goroutines[0], s.goroutines[last], s.memory[0]/(1<<20), s.memory[last]/(1<<20), len(s.goroutines))
 }
 
@@ -144,7 +170,7 @@ func (s *soakSeries) flat() error {
 		problems = append(problems, fmt.Sprintf("goroutines grew from %.0f to %.0f", first, last))
 	}
 	if first, last, ok := quarters(s.memory); ok && last > first*soakMemoryRatio+soakMemorySlack {
-		problems = append(problems, fmt.Sprintf("resident memory grew from %.1f to %.1f MiB", first/(1<<20), last/(1<<20)))
+		problems = append(problems, fmt.Sprintf("memory grew from %.1f to %.1f MiB", first/(1<<20), last/(1<<20)))
 	}
 	if len(problems) > 0 {
 		return fmt.Errorf("%s", strings.Join(problems, "; "))

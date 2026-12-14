@@ -206,6 +206,21 @@ Starting points for a runbook; adjust to your fleet. Measurements are from one l
 
 The import and operation numbers vary between runs (the operation includes the 500 ms worker tick). Import is about five times slower on PostgreSQL because each statement is a network round trip, still under one second for 100 hosts. Not measured: a remote or managed PostgreSQL (network latency adds to every statement), replicas, or fleets above 100 hosts.
 
+### 500-host profile on PostgreSQL
+
+Decision D6 sets the scale profile at about 500 hosts, drift-checked every 15 minutes. `-bench 'Fleet(100|500)'` runs both sizes. Measured 2026-12-14 on the same laptop (Go 1.27.5, PostgreSQL in a local Docker container, fake connector with no network time, `-benchtime 10x`, one run). Latencies are milliseconds, p50 / p95.
+
+| Scenario | 100 hosts | 500 hosts |
+|---|---|---|
+| Bulk import (100 hosts per batch) | 1011 / 1277 | 5471 / 6629 |
+| List by selector | 7.4 / 10.2 | 31.9 / 36.2 |
+| Host check, 10 at a time (per check) | 1.3 / 2.7 | 1.5 / 3.0 |
+| Command on every host, one Operation per shard | 1981 / 2197 | 4725 / 5400 |
+
+The 100-host figures in this run are higher than the 2026-12-02 baseline above, so compare the two columns with each other rather than with the older table.
+
+Drift-check timing is measured on the HA topology: `MACHINARCHY_HA=1 MACHINARCHY_HA_SCALE=500 go test -v -count=1 -timeout 30m -run '^TestScaleDrift$' ./test/ha/`. All 500 hosts had their first complete drift check 1 min 30 s after being assigned (limit: 15 minutes). SSH sessions are real, but every host is the same machine behind a stand-in executor that reports each item compliant, so this measures the control plane and not the work done on a host.
+
 ### SSH and agent baseline on local containers
 
 `make bench-real-hosts` starts the SSH fixtures and a throwaway monolith, registers the three SSH fixtures (`deployments/testing/`) and one agent container, and runs `BenchmarkRealHosts` (`test/bench`) through the public API, so SSH, agent delivery and the command are included. The benchmark alone works against any control plane; its variables are listed in `test/bench/real_test.go`.

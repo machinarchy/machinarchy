@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-14 — J5: 500-host benchmark, drift timing and soak (90.1)
+
+- **Added:** `BenchmarkFleet500`; `TestScaleDrift` (`MACHINARCHY_HA_SCALE=500`); `MACHINARCHY_HA_SOAK_HOSTS` runs the soak with that many SSH hosts in detect mode and fails on a late or incomplete drift check. The stand-in executor answers `config.observe`.
+- **Fixed (test):** the soak did not judge memory where `process_resident_memory_bytes` is not exported (macOS): it read 0 and always passed. It now falls back to `go_memstats_sys_bytes`.
+- **Docs:** `docs/operator/maintenance.md` (500-host figures), `docs/operator/observability.md`.
+- **Results (PostgreSQL, one laptop, stand-in executor):** first drift check of all 500 hosts in 1 min 30 s. A 35 min soak passed: 2087 Operations succeeded, 3 agent reconnects, 3 drift checks per assignment, longest gap 15 min 54 s, goroutines flat; memory was **not** measured in that run. A 10 min soak without the 500-host fleet measured memory and passed.
+- **Known limit:** an earlier 35 min soak failed because one drift plan had 199 of 200 hosts compliant. The cause is unknown (the test did not report the host then; it does now) and it did not recur in the next run.
+- **Checks:** `make test`, `make test-race`, `make lint` (changed test packages), `make vuln`, `gosec` on the stand-in executor passed. Not run: `make test-ha` scenarios, the 2 h soak (90.2), a 500-host soak that measures memory.
+
 ## 2026-12-14 — J4: upgrade note for agents enrolled before 0.38.3 (89.6)
 
 - **Docs:** `docs/operator/upgrade-notes.md` says that a Host-bound agent enrolled before 0.38.3 keeps its agent ID as Host ID and rejects signed catalogs, how to tell, and how to re-enroll it. No code changed.
