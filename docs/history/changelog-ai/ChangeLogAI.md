@@ -5,6 +5,8 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 ## 2026-12-14 — AI files: move the change log under docs/history
 
 - **Changed:** `ChangeLogAI.md` is now `docs/history/changelog-ai/ChangeLogAI.md`. The `pre-commit` hook, the rotation script, their tests and the `CONTRIBUTING.md` link follow it. Rotated entries still go to the local `docs/ai/changelogs/`.
+- **Changed:** `AGENTS.md`, `CONTRIBUTING.md`, the history index and the CI list of untested files use the new paths. The local roadmap is now `.plan/PLAN.md`, and the audit notes are kept locally in `docs/history/audit/`.
+- **Checks:** `make fmt build test lint test-hooks shellcheck` and `go test ./docs` on macOS. Not run: the GitHub workflow.
 - **Removed:** `.claudeignore`; Claude Code does not read it, and `.claude/settings.json` already denies the secret and data paths.
 
 ## 2026-12-14 — AI workflow: fix the command guard test in CI
