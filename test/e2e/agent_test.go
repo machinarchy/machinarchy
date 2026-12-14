@@ -252,14 +252,16 @@ func waitFor(t *testing.T, timeout time.Duration, what string, ok func() bool) {
 	t.Fatalf("timed out after %s waiting for %s", timeout, what)
 }
 
+type agentListItem struct {
+	ID         string    `json:"id"`
+	Hostname   string    `json:"hostname"`
+	Connected  bool      `json:"connected"`
+	LastSeenAt time.Time `json:"lastSeenAt"`
+	RevokedAt  *string   `json:"revokedAt"`
+}
+
 type agentList struct {
-	Items []struct {
-		ID         string    `json:"id"`
-		Hostname   string    `json:"hostname"`
-		Connected  bool      `json:"connected"`
-		LastSeenAt time.Time `json:"lastSeenAt"`
-		RevokedAt  *string   `json:"revokedAt"`
-	} `json:"items"`
+	Items []agentListItem `json:"items"`
 }
 
 // databaseEnv selects the database of a test installation: a fresh schema on

@@ -29,6 +29,9 @@ type Agent struct {
 	// BindingEpoch is the creation time of the host binding, set only by
 	// HostAgent (ADR-069 section 2).
 	BindingEpoch int64 `json:"-"`
+	// BoundHostID is the managed Host resource the agent is bound to, set only
+	// by RegisterAgent; empty when the agent has no binding.
+	BoundHostID string `json:"-"`
 }
 
 // Connected reports whether the agent holds an unexpired, unrevoked lease.

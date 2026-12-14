@@ -100,6 +100,9 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 		if err != nil {
 			return resource.Agent{}, fmt.Errorf("read agent registration: %w", err)
 		}
+		if existing.BoundHostID, err = s.boundHostID(ctx, tx, existingID); err != nil {
+			return resource.Agent{}, err
+		}
 		return *existing, nil // a retried request
 	case err == nil:
 		// A known key enrolling again (an agent that lost its identity) must
@@ -114,6 +117,9 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 		existing, err := scanAgent(tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+agentColumns+` FROM agents WHERE id = ?`), existingID))
 		if err != nil {
 			return resource.Agent{}, fmt.Errorf("read agent registration: %w", err)
+		}
+		if existing.BoundHostID, err = s.boundHostID(ctx, tx, existingID); err != nil {
+			return resource.Agent{}, err
 		}
 		if err := tx.Commit(); err != nil {
 			return resource.Agent{}, fmt.Errorf("commit agent re-enrolment: %w", err)
@@ -143,10 +149,26 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 	if err := s.bindHost(ctx, tx, consumed, agent.ID, agent.RegisteredAt); err != nil {
 		return resource.Agent{}, err
 	}
+	if agent.BoundHostID, err = s.boundHostID(ctx, tx, agent.ID); err != nil {
+		return resource.Agent{}, err
+	}
 	if err := tx.Commit(); err != nil {
 		return resource.Agent{}, fmt.Errorf("commit agent registration: %w", err)
 	}
 	return agent, nil
+}
+
+// boundHostID returns the managed Host the agent is bound to, "" when none.
+func (s *Store) boundHostID(ctx context.Context, tx *sql.Tx, agentID string) (string, error) {
+	var hostID string
+	err := tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT host_id FROM agent_host_bindings WHERE agent_id = ?`), agentID).Scan(&hostID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("read agent host binding: %w", err)
+	}
+	return hostID, nil
 }
 
 // GetAgent returns one agent.
