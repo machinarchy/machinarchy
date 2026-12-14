@@ -12,7 +12,7 @@
 # with the tag in the comment; Dependabot (docker ecosystem) proposes bumps.
 
 # golang:1.27.5-alpine
-FROM --platform=$BUILDPLATFORM golang@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS build
+FROM --platform=$BUILDPLATFORM golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 # No defaults: a default overrides the value BuildKit sets for each platform.
 ARG TARGETOS
 ARG TARGETARCH
@@ -35,7 +35,7 @@ ENV BUILDINFO=github.com/machinarchy/machinarchy/internal/platform/buildinfo
 
 # The pinned executor builds uploaded to SSH hosts (ADR-075 §2): exactly the
 # files of the agent release named in checksums.txt, refused on any mismatch.
-FROM --platform=$BUILDPLATFORM golang@sha256:6c84d962396dfb090cedb41e7ec9e9f979888641bb159a317a2bcb11c4f99bd5 AS executors
+FROM --platform=$BUILDPLATFORM golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS executors
 WORKDIR /executors
 COPY internal/hostaccess/executor/checksums.txt /tmp/checksums.txt
 RUN while read -r _ name; do \
