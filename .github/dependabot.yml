@@ -8,6 +8,17 @@ updates:
       time: "23:00"
       timezone: Europe/Kyiv
     open-pull-requests-limit: 5
+    # One pull request a week instead of one per module: main requires
+    # up-to-date branches, so every merge makes the others run CI again.
+    groups:
+      # The OpenTelemetry modules release together and depend on each other.
+      otel:
+        patterns: ["go.opentelemetry.io/*"]
+      go-minor-and-patch:
+        patterns: ["*"]
+        # The agent protocol is a compatibility change of its own (ADR-068).
+        exclude-patterns: ["github.com/machinarchy/*"]
+        update-types: [minor, patch]
 
   - package-ecosystem: docker
     directory: "/"
@@ -17,6 +28,10 @@ updates:
       time: "23:15"
       timezone: Europe/Kyiv
     open-pull-requests-limit: 3
+    groups:
+      docker:
+        patterns: ["*"]
+        update-types: [minor, patch]
 
   - package-ecosystem: github-actions
     directory: "/"
@@ -26,6 +41,10 @@ updates:
       time: "23:30"
       timezone: Europe/Kyiv
     open-pull-requests-limit: 5
+    groups:
+      actions-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
 
   # Compose files pin images by digest (deployments/infra.docker-compose.yml).
   - package-ecosystem: docker-compose
@@ -36,3 +55,7 @@ updates:
       time: "23:45"
       timezone: Europe/Kyiv
     open-pull-requests-limit: 3
+    groups:
+      compose:
+        patterns: ["*"]
+        update-types: [minor, patch]

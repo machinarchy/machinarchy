@@ -1,5 +1,12 @@
 # ChangeLogAI
 
+## 2026-12-14 — CI: fewer Dependabot runs
+
+- **Dependabot:** minor and patch bumps are grouped into one pull request per ecosystem, and the OpenTelemetry modules into one. Major bumps and the agent protocol module stay separate. `main` requires up-to-date branches, so fewer pull requests also means fewer reruns.
+- **CI:** pull requests that change only `deployments/infra.docker-compose.yml`, `release.yml` or `template-docker.yml` now skip the build, test, security, image and real-Host jobs, as documentation changes do; no pull request job used those files. The `changes` output `docs_only` is now `untested_only`. `ci-gate` is unchanged.
+- **Limits:** a bad compose change or release-workflow bump is no longer seen by any pull request check (none tested it before either).
+- **Checks:** the skip filter from `ci.yml` run locally against skipped and non-skipped paths, both YAML files parsed, and `go test ./docs/` passed. Not run: the workflow on GitHub, `actionlint` (not installed), Dependabot (it reads the config only from `main`).
+
 ## 2026-12-14 — J4: configuration path through the agent transport (89.4)
 
 - **Added:** `TestPrivilegedTaskThroughTheRootExecutorService` starts a second agent systemd container and runs `testConfigurationPath` (plan, canary rollout, drift in detect mode, enforce) over the two agent Hosts, after `testLocalConvergence`. The SSH run is unchanged apart from the path now taking a name, so both runs can use one controller. Agent enrolment is shared between the two agent Hosts.

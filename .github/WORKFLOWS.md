@@ -71,8 +71,10 @@ beside `machinarchy/`.
   - Release Please pull requests run the checks; merging one (a push whose
     commit is `chore(<branch>): release …`) skips them and only releases.
     This relies on required, up-to-date status checks. Tags trigger nothing.
-  - `changes`: on a pull request that changes only listed documentation,
-    `checks`, `test`, `coverage`, `security` and `images` are skipped. The list: `ChangeLogAI.md`,
+  - `changes`: on a pull request that changes only files these jobs never use,
+    `checks`, `test`, `coverage`, `security`, `images` and `real-hosts` are
+    skipped. The list: `deployments/infra.docker-compose.yml`,
+    `.github/workflows/release.yml`, `.github/workflows/template-docker.yml`, `ChangeLogAI.md`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
     `docs/developer/`, `docs/product/` and `docs/operator/` except
@@ -80,7 +82,7 @@ beside `machinarchy/`.
     detection. Other pushes always run everything. Before adding a path to the list
     in `ci.yml`, check that no test or build step reads it; the link check
     reads all Markdown and has its own job.
-  - `docs`: only on those documentation-only pull requests, runs
+  - `docs`: only on those pull requests, runs
     `go test ./docs/` (broken relative links and anchors, and pages that
     `docs/README.md` does not lead to). Otherwise `test` runs it.
   - `images`: runs beside `test`; builds the api, controlmanager, monolith,
@@ -187,6 +189,9 @@ should be reviewed against the actual workflow run before enforcement.
   `internal/platform/buildinfo` (`Version`, `Commit`, `BuildTime`).
 - Every action is pinned by commit SHA (the tag is in a comment); Dependabot
   (`github-actions`) proposes bumps.
+- Dependabot opens one pull request per ecosystem for minor and patch bumps,
+  plus one for the OpenTelemetry modules. Major bumps and the agent protocol
+  module come separately (`.github/dependabot.yml`).
 
 ## Local hooks
 
