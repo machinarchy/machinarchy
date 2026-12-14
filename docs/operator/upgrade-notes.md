@@ -6,6 +6,7 @@ Changes that can break an existing installation or its scripts, by release, newe
 |---|---|---|
 | 0.38.3 | Production installations that serve the agent gRPC listener and do not set `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` | The default is now `required`: agents without a client certificate (before 0.2.0, unsupported) and a proxy that terminates TLS in front of the listener are refused. Before upgrading, check `GET /api/v1/agents` shows `"clientCertificate": true` for every agent that is not revoked, or set `optional` until they do. See ADR-100. |
 | 0.38.3 | Production installations with no `MACHINARCHY_SSH_ALLOWED_CIDRS` (the container image defaults to production) | The server refuses to start. Before upgrading, set it to the networks Hosts live on, or to `0.0.0.0/0` to keep reaching every public address as before. Private ranges still need `MACHINARCHY_SSH_ALLOW_PRIVATE` or a CIDR. See ADR-099. |
+| 0.38.3 | Agents bound to a Host, enrolled with an earlier controller, on assignments with `localConvergence` | They keep the old Host ID and reject every signed catalog (`invalid_input`). Upgrading does not fix this: [re-enroll them](#re-enrolling-agents-after-0383). |
 | 0.38.0 | Databases from a development build that still hold Operation data sealed without associated data | Run `secret rewrap` on 0.37 before upgrading. No release wrote that form; otherwise the server starts, logs how many values are unsealed, and reading them or rewrapping the key fails. |
 | 0.38.0 | Everyone | Secrets are scoped to a workspace (migration `000045`); Operation data must be bound to its record. |
 | 0.24.1 | Scripts that send the session cookie | Send `Origin` (or `Sec-Fetch-Site: same-origin`) on `POST`, `PUT`, `PATCH` and `DELETE`; behind a proxy that rewrites `Host`, list the public origin in `MACHINARCHY_CORS_ALLOWED_ORIGINS`. Bearer tokens are exempt. |
@@ -26,6 +27,20 @@ Changes that can break an existing installation or its scripts, by release, newe
 
 - `MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`: a server that sets it holds large `service.control` runs for approval. Automation that expects them to start at once gets `PendingApproval` (CLI exit code 10). See [run approval](execution.md#run-approval).
 - `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT`: before 0.38.3 (ADR-100) the default was `optional` everywhere; an installation that never set it now gets `required` in production. Set `optional` to keep the old behaviour; roll back the same way. See [agent client certificates](agents.md#agent-client-certificates).
+
+## Re-enrolling agents after 0.38.3
+
+Before 0.38.3 the controller gave a bound agent its own agent ID as its Host ID. The agent stores the Host ID at registration only; lease renewal does not carry it. A signed catalog names the managed Host, so such an agent rejects it and never converges on its own. Its other work is not affected. An affected agent has the same `identity.host_id` and `identity.agent_id` in its state file (`/var/lib/machinarchy-agent/state.json` by default).
+
+For each affected Host, after the controller runs 0.38.3 or later:
+
+1. Let running Operations on the Host finish, then stop the agent.
+2. Revoke the old identity: `machinarchy hosts revoke-agent NAME`.
+3. Issue a new token [bound to the Host](agents.md#enrolling-a-host) (`hostId`).
+4. Delete the agent's state file, so it gets a new key: a revoked key is never re-admitted.
+5. Put the token in the agent's enrollment token file, restore `MACHINARCHY_AGENT_ENROLLMENT_TOKEN_FILE` if you removed it, and start the agent.
+
+The controller then signs a new catalog for the new agent. Root execution settings on the Host (`host-id`, trusted keys) do not change.
 
 ## Database baseline
 

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-14 — J4: upgrade note for agents enrolled before 0.38.3 (89.6)
+
+- **Docs:** `docs/operator/upgrade-notes.md` says that a Host-bound agent enrolled before 0.38.3 keeps its agent ID as Host ID and rejects signed catalogs, how to tell, and how to re-enroll it. No code changed.
+- **Why not on renewal:** `RenewResponse` has no Host ID, so sending it would need a protocol change and an agent release.
+- **Confirmed by:** reading the agent: `renew` updates lease fields only, and `installCatalog` validates against the stored Host ID. Not run: an already-enrolled agent against an upgraded controller, or the re-enrollment steps on a real host.
+- **Checks:** `go test` for `./internal/agentgateway` (binding tests), `./internal/store` (SQLite; its capability contract covers a new key taking over a bound Host), `./docs` and `./internal/cli/commands` passed; `make fmt` changed nothing. Not run: PostgreSQL, lint (no Go change), e2e.
+
 ## 2026-12-14 — J4: real-Host e2e on PostgreSQL in CI (89.5)
 
 - **Changed:** the `real-hosts` job is now a matrix, `sqlite` and `postgres`. The `postgres` leg starts a PostgreSQL 16 service and requires it, so the root-executor e2e cannot fall back to SQLite there. `test/systemd/run.sh` uses no database and runs on the `sqlite` leg only. Both legs gate `ci-gate` and releases. No product or test code changed.
