@@ -29,16 +29,18 @@ env:
   AGENT_REF: ${{ vars.MACHINARCHY_AGENT_REF || 'main' }}
 
 jobs:
-  # Pull requests that change only documents nothing builds or tests read skip
-  # checks, test, coverage, security and images. Keep the list narrow: tests
-  # read README.md, docs/user/*.md and docs/operator/runbook.md, and the build
-  # embeds docs/api. A skipped job still reports its check. Pushes always run
-  # everything.
+  # Pull requests that change only files these jobs never use skip checks, test,
+  # coverage, security, images and real-hosts: documents nothing builds or tests
+  # read, the infrastructure compose file (`make infra-*` only) and the release
+  # workflows (run after the merge). Keep the list narrow: tests read README.md,
+  # docs/user/*.md and docs/operator/runbook.md, the build embeds docs/api, and
+  # real-hosts builds deployments/testing. A skipped job still reports its
+  # check. Pushes always run everything.
   changes:
-    name: Detect documentation-only changes
+    name: Detect changes CI does not test
     runs-on: ubuntu-24.04
     outputs:
-      docs_only: ${{ steps.detect.outputs.docs_only }}
+      untested_only: ${{ steps.detect.outputs.untested_only }}
     steps:
       - name: Checkout the merge commit and its base
         if: github.event_name == 'pull_request'
@@ -47,7 +49,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Compare changed files with the documentation list
+      - name: Compare changed files with the untested list
         id: detect
         if: github.event_name == 'pull_request'
         shell: bash
@@ -56,8 +58,8 @@ jobs:
           # HEAD is the pull request merge commit; HEAD^1 is the base branch.
           # --no-renames lists a moved file's old path too.
           files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
-          docs_only=true
-          [ -n "$files" ] || docs_only=false
+          untested_only=true
+          [ -n "$files" ] || untested_only=false
           while IFS= read -r file; do
             case "$file" in
               ChangeLogAI.md | CONTRIBUTING.md | AGENTS.md) ;;
@@ -68,18 +70,21 @@ jobs:
               docs/operator/deploy.md | docs/operator/settings.md) ;;
               docs/operator/agents.md | docs/operator/execution.md) ;;
               docs/operator/observability.md | docs/operator/maintenance.md) ;;
-              *) docs_only=false ;;
+              deployments/infra.docker-compose.yml) ;;
+              .github/workflows/release.yml) ;;
+              .github/workflows/template-docker.yml) ;;
+              *) untested_only=false ;;
             esac
           done <<<"$files"
           printf '%s\n' "$files"
-          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+          echo "untested_only=$untested_only" | tee -a "$GITHUB_OUTPUT"
 
-  # test runs the link check with the other tests; a documentation-only
-  # pull request skips test, so run the check (standard library only) here.
+  # test runs the link check with the other tests; a pull request that skips
+  # test still gets the check (standard library only) here.
   docs:
     name: Documentation links
     needs: changes
-    if: needs.changes.outputs.docs_only == 'true'
+    if: needs.changes.outputs.untested_only == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout machinarchy
@@ -106,7 +111,7 @@ jobs:
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.docs_only != 'true' &&
+      needs.changes.outputs.untested_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
@@ -187,7 +192,7 @@ jobs:
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.docs_only != 'true' &&
+      needs.changes.outputs.untested_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
@@ -369,7 +374,7 @@ jobs:
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.docs_only != 'true' &&
+      needs.changes.outputs.untested_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
@@ -486,7 +491,7 @@ jobs:
     needs: changes
     if: >-
       !cancelled() &&
-      needs.changes.outputs.docs_only != 'true' &&
+      needs.changes.outputs.untested_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
@@ -559,7 +564,7 @@ jobs:
     needs: changes
     if: >-
       !cancelled() &&
-      needs.changes.outputs.docs_only != 'true' &&
+      needs.changes.outputs.untested_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
