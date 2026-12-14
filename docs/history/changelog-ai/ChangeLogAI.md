@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-14 — Name 0.38.3 as the release with the ADR-099 and ADR-100 breaking changes
+
+- **Changed:** `CHANGELOG.md` 0.38.3 now lists both breaking changes, and `docs/operator/upgrade-notes.md` says 0.38.3 instead of "Unreleased". Both shipped in that release through #159, whose `ci:` title kept them out of the generated notes.
+- **Not done:** the v0.38.3 release page on GitHub still omits them.
+- **Checks:** `go test ./docs/...`.
+
 ## 2026-12-15 — Brand: add docs/brand
 
 - **Added:** `docs/brand/` with the brand book (`README.md`), the story behind the name (`LORE.md`), colour, type, spacing and radius tokens for dark and light themes (`tokens.json`, `tokens.css`), SVGs of the logo, lockups, mascot (Rivet), banner and flag with notes (`assets/`). `docs/README.md` links it under a new Brand section.

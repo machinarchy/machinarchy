@@ -10,6 +10,14 @@
 ## [0.38.3](https://github.com/machinarchy/machinarchy/compare/v0.38.2...v0.38.3) (2026-12-14)
 
 
+### ⚠ BREAKING CHANGES
+
+* **bootconfig:** production refuses to start without `MACHINARCHY_SSH_ALLOWED_CIDRS` (`0.0.0.0/0` allows every public address; ADR-099)
+* **bootconfig:** an unset `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` now means `required` in production when the agent gRPC listener is served; set `optional` to keep the old behaviour (ADR-100)
+
+Added after the release. See the [upgrade notes](docs/operator/upgrade-notes.md).
+
+
 ### Bug Fixes
 
 * **agentgateway:** give agents their bound Host ID, and test on real Hosts ([#168](https://github.com/machinarchy/machinarchy/issues/168)) ([f7b613a](https://github.com/machinarchy/machinarchy/commit/f7b613a27a325eec2ede31ff460ba2af11e9bbe9))
