@@ -201,6 +201,118 @@ func TestServiceAndDispatchImportNoStoreOrAdapter(t *testing.T) {
 	}
 }
 
+// internalImports returns, for every non-test Go file under root, the
+// internal packages it imports (relative to internal/).
+func internalImports(t *testing.T, root string) map[string][]string {
+	t.Helper()
+	found := map[string][]string{}
+	err := filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") {
+			return err
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		found[file] = nil
+		for _, spec := range parsed.Imports {
+			imported, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return err
+			}
+			if to, ok := strings.CutPrefix(imported, modulePrefix); ok {
+				found[file] = append(found[file], to)
+			}
+		}
+		return nil
+	})
+	if err != nil || len(found) == 0 {
+		t.Fatalf("no Go files under %s: %v", root, err)
+	}
+	return found
+}
+
+func underPackage(pkg, root string) bool {
+	return pkg == root || strings.HasPrefix(pkg, root+"/")
+}
+
+// domainMayImport says whether internal/domain may import to: the domain is
+// the innermost layer and imports only itself and platform helpers.
+func domainMayImport(to string) bool {
+	return underPackage(to, "domain") || underPackage(to, "platform")
+}
+
+// allowedDomainImports lists reviewed exceptions, by exact package pair
+// (importing directory, imported package). There are none today.
+var allowedDomainImports = map[[2]string]bool{}
+
+func TestDomainImportsNoOtherLayer(t *testing.T) {
+	for _, tc := range []struct {
+		to   string
+		want bool
+	}{
+		{"domain/resource", true},
+		{"platform/telemetry", true},
+		{"service", false},
+		{"store/resources", false},
+		{"secrets", false},
+		{"domainx", false},
+	} {
+		if got := domainMayImport(tc.to); got != tc.want {
+			t.Errorf("domainMayImport(%q) = %v, want %v", tc.to, got, tc.want)
+		}
+	}
+	for file, imports := range internalImports(t, "domain") {
+		for _, to := range imports {
+			if !domainMayImport(to) && !allowedDomainImports[[2]string{path.Dir(filepath.ToSlash(file)), to}] {
+				t.Errorf("%s imports internal/%s: the domain imports no other layer", file, to)
+			}
+		}
+	}
+}
+
+// useCasePackages hold application logic. They reach stores, brokers, hosts
+// and networks only through ports, so none imports an adapter.
+var useCasePackages = []string{"service", "controlmanager", "dispatch", "eventing", "jobs"}
+
+// allowedUseCaseImports lists reviewed exceptions, by exact package pair
+// (importing directory, imported package). There are none today.
+var allowedUseCaseImports = map[[2]string]bool{}
+
+func useCaseMayImport(from, to string) bool {
+	return adapterOf(to) == "" || allowedUseCaseImports[[2]string{from, to}]
+}
+
+func TestUseCasePackagesImportNoAdapter(t *testing.T) {
+	for _, tc := range []struct {
+		from, to string
+		want     bool
+	}{
+		{"controlmanager", "store/resources", false},
+		{"eventing", "broker/nats", false},
+		{"jobs/auditanchor", "delivery/database", false},
+		{"jobs/factshistory", "domain/resource", true},
+		{"dispatch/ssh", "hostaccess", false},
+		{"service", "broker", true},
+		{"service", "delivery", true},
+		{"service", "secrets", true},
+	} {
+		if got := useCaseMayImport(tc.from, tc.to); got != tc.want {
+			t.Errorf("useCaseMayImport(%q, %q) = %v, want %v", tc.from, tc.to, got, tc.want)
+		}
+	}
+	for _, root := range useCasePackages {
+		for file, imports := range internalImports(t, root) {
+			from := path.Dir(filepath.ToSlash(file))
+			for _, to := range imports {
+				if !useCaseMayImport(from, to) {
+					t.Errorf("%s imports internal/%s: a use-case package reaches adapters through ports", file, to)
+				}
+			}
+		}
+	}
+}
+
 // TestCodeMapListsEveryFolder keeps README.md complete: one table row per
 // top-level folder.
 func TestCodeMapListsEveryFolder(t *testing.T) {
