@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-15 — ADR-101: stay at 0.x after stage J (90.4)
+
+- **Added:** `docs/adr/ADR-101-stay-at-0x-after-stage-j.md` and its row in `docs/adr/README.md`; D13 in `docs/product/product-vision.md` marked decided.
+- **Why:** the owner decided to stay at 0.x; the ADR states what 0.x promises (breaking changes only in minors, as `feat!` with upgrade notes; forward-only upgrades; ADR-052 stays Deferred).
+- **Not changed:** no code, no version change.
+- **Checks:** docs-only; `go test ./docs/...` passed.
+
 ## 2026-12-14 — J5: baselines and targets for the product measures (90.3)
 
 - **Docs:** `docs/operator/maintenance.md` has a baseline and a proposed target for each measure in vision §8, and 500-host benchmark figures on SQLite; the vision links to it. Not measured: time to understand a failure with `explain`; the share of disruptive changes with plan, limits and gates has no production data.
