@@ -2,6 +2,20 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-15 — Split `store/resources` into cluster packages (91.2, part 2)
+
+- **Changed:** `internal/store/resources` is now four sub-packages behind one facade. `core` (database handle, `DataCipher`, audit, JSON/SQL helpers, lease fence check, `InsertHostEvent`, config policy decision insert), `hosts` (Hosts, events, access profiles, groups, relationships), `operations` (Operations, agent commands, facts, packages, schedules, outbox and leases, rewrap) and `configs` (configurations, plans, rollouts, policies, workflows and runs). `resources.Store` embeds the cluster stores, so `store`, `bootstrap`, `agents` and tests keep using `resources.New`/`resources.Store` unchanged; `NewDataCipher`, `ErrUnsealedData`, `InsertHostEvent`, `AgentCommandChannel` and `HostKeysQuery` stay exported from `resources`.
+- **Why:** the 1,271-line `store.go` and 38 files in one package hid which aggregates depend on which. Cycles between clusters were removed by moving shared helpers to `core`; `configs` depends on `operations` (it submits Operations and queues agent commands), never the reverse.
+- **Not changed:** SQL, behavior, schema, and the public method set of `resources.Store`. Per-aggregate packages were not done (cycles); three clusters were chosen with the owner.
+- **Docs:** `docs/developer/architecture.md` names the packages; two flow docs point at the moved files.
+- **Checks:** `make build test` and `golangci-lint` on `internal/store/...` passed; see the commit for PostgreSQL/race results.
+
+## 2026-12-15 — Split `store/resources/store.go` by responsibility (91.2, part 1)
+
+- **Changed:** `internal/store/resources/store.go` (1,271 lines) is now `store.go` (Store, constructor, shared helpers), `hosts.go`, `host_events.go`, `operations.go` and `operation_values.go`. Same package, same behavior; moves only. Its entry is removed from the size-guard allow list in `internal/architecture_test.go`.
+- **Why:** first step of splitting `store/resources` into cluster packages (config, operations, hosts, shared core).
+- **Checks:** `go build ./...`, `go test ./internal/` passed; store tests below.
+
 ## 2026-12-15 — Layering rules on the current layout (91.1)
 
 - **Tests:** `internal/architecture_test.go` gains `TestDomainImportsNoOtherLayer` (`domain` imports only `domain` and `platform`) and `TestUseCasePackagesImportNoAdapter` (`service`, `controlmanager`, `dispatch`, `eventing`, `jobs` import no adapter). Adapter-to-adapter and controller rules already existed. Both new rules have a reviewed-exception map by exact package pair; both are empty because the current code has no violations.

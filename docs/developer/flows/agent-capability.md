@@ -65,7 +65,7 @@ The dispatcher finds the agent bound to the Host and builds a request command; t
 **Can fail:** `agent_not_bound`, or the agent is too old for a privileged task.
 
 ### 8. Commit command and target together
-`Store.DispatchCapabilityTarget` in [`store/resources/capability.go`](../../../internal/store/resources/capability.go)
+`Store.DispatchCapabilityTarget` in [`store/resources/operations/capability.go`](../../../internal/store/resources/operations/capability.go)
 
 The command row is written and the target becomes running in one transaction.
 
@@ -100,7 +100,7 @@ Reached through `Dispatcher.HandleAgentResult`, it checks that the result comes 
 **Can fail:** an error here means no acknowledgement, so the agent sends the result again.
 
 ### 13. Store and acknowledge
-`Store.StoreAgentResult` in [`store/resources/capability.go`](../../../internal/store/resources/capability.go)
+`Store.StoreAgentResult` in [`store/resources/operations/capability.go`](../../../internal/store/resources/operations/capability.go)
 
 The outcome (and any facts or package list) is stored, after which the gateway queues an acknowledgement to the agent.
 

@@ -49,7 +49,7 @@ It validates the program, applies the execution policy, pins each host's generat
 **Can fail:** execution is switched off or the program is not allowed, a host cannot take the task, or a protected environment was not confirmed.
 
 ### 6. Store it
-`Store.CreateOperation` in [`store/resources/store.go`](../../../internal/store/resources/store.go)
+`Store.CreateOperation` in [`store/resources/operations/operations.go`](../../../internal/store/resources/operations/operations.go)
 
 The Operation (spec encrypted), its targets, an audit event and an outbox event are written in one transaction.
 
