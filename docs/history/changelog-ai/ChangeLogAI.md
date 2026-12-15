@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-15 — `make test-postgres` needs only Docker
+
+- **Changed:** `scripts/db/test-postgres.sh` now writes `pg_dump` and `pg_restore` wrappers that run the tools inside the PostgreSQL container (`docker exec -i`, URL pointed at the container's port) and sets `MACHINARCHY_TEST_PG_BIN_DIR` to them, unless the caller already set it. `TestRestoreExercise/postgres` no longer depends on host client tools or their version.
+- **Why:** a host `pg_dump` 15.1 against the PostgreSQL 16 container failed the test with a version mismatch; the target should run on any machine or CI runner with Docker alone.
+- **Docs:** `CONTRIBUTING.md` and `docs/operator/maintenance.md` say the target needs only Docker; running against your own server still needs host tools.
+- **Checks:** `TestRestoreExercise` passed through the script with host `pg_dump` 15.1 unused; full `make test-postgres` passed (it includes the split `store/resources` from #181); shellcheck passed. GitHub CI not run.
+
 ## 2026-12-15 — Split `store/resources` into cluster packages (91.2, part 2)
 
 - **Changed:** `internal/store/resources` is now four sub-packages behind one facade. `core` (database handle, `DataCipher`, audit, JSON/SQL helpers, lease fence check, `InsertHostEvent`, config policy decision insert), `hosts` (Hosts, events, access profiles, groups, relationships), `operations` (Operations, agent commands, facts, packages, schedules, outbox and leases, rewrap) and `configs` (configurations, plans, rollouts, policies, workflows and runs). `resources.Store` embeds the cluster stores, so `store`, `bootstrap`, `agents` and tests keep using `resources.New`/`resources.Store` unchanged; `NewDataCipher`, `ErrUnsealedData`, `InsertHostEvent`, `AgentCommandChannel` and `HostKeysQuery` stay exported from `resources`.
