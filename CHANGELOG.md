@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.38.4](https://github.com/machinarchy/machinarchy/compare/v0.38.3...v0.38.4) (2026-12-15)
+
+
+### Bug Fixes
+
+* **bootstrap:** finish queued Host checks on graceful stop ([#176](https://github.com/machinarchy/machinarchy/issues/176)) ([a7718d1](https://github.com/machinarchy/machinarchy/commit/a7718d1204cfd63d8c3cb71f09072ee48c2800d3))
+
 ## [0.38.3](https://github.com/machinarchy/machinarchy/compare/v0.38.2...v0.38.3) (2026-12-14)
 
 
