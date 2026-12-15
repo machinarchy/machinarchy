@@ -62,3 +62,7 @@ To learn the system, read in this order:
 - [Status](product/status.md): the record of what has shipped.
 - [Product vision](product/product-vision.md): direction and the order of future work.
 - [History](history/README.md): frozen records, not kept up to date.
+
+## Brand
+
+- [Brand](brand/README.md): voice, colours, type, the logo, the mascot and the banner, for the README, docs and the coming web UI.
