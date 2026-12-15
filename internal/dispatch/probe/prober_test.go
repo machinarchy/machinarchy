@@ -2,7 +2,9 @@ package probe
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -77,5 +79,88 @@ func TestSlotRange(t *testing.T) {
 		if _, err := New(Dependencies{Hosts: noHosts{}, Checker: noChecker{}, Slots: n}); err == nil {
 			t.Errorf("%d probe slots accepted", n)
 		}
+	}
+}
+
+// stopChecker counts checks; with hang set, a check lasts until its context ends.
+type stopChecker struct {
+	checked atomic.Int32
+	hang    bool
+}
+
+func (c *stopChecker) ReconcileHost(ctx context.Context, _ *resource.Host) (resource.HostObservation, error) {
+	if c.hang {
+		<-ctx.Done()
+		return resource.HostObservation{}, ctx.Err()
+	}
+	c.checked.Add(1)
+	return resource.HostObservation{}, nil
+}
+
+type anyHost struct{}
+
+func (anyHost) GetHost(context.Context, domain.WorkspaceID, resource.ID) (*resource.Host, error) {
+	return &resource.Host{}, nil
+}
+
+type countingSink struct{ stored atomic.Int32 }
+
+func (s *countingSink) ProbeFinished(ctx context.Context, _ *resource.Host, _ resource.HostObservation) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.stored.Add(1)
+	return nil
+}
+
+// A stop finishes the checks already asked for and stores their results: the
+// events that asked for them are acknowledged, so dropping them would leave
+// the Hosts unchecked until the next resync.
+func TestStopDrainsQueuedChecks(t *testing.T) {
+	checker, sink := &stopChecker{}, &countingSink{}
+	p, err := New(Dependencies{Hosts: anyHost{}, Checker: checker, Slots: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.SetSink(sink)
+	for _, id := range []string{"a", "b", "c", "d", "e"} {
+		p.RequestProbe(resource.ProbeRequest{Key: key(id)})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // stopping before any check has started
+	if err := p.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if checker.checked.Load() != 5 || sink.stored.Load() != 5 {
+		t.Fatalf("checked %d, stored %d, want 5 and 5", checker.checked.Load(), sink.stored.Load())
+	}
+}
+
+// A check that does not finish is cancelled after the drain deadline, and
+// nothing still waiting is started.
+func TestStopBoundsTheDrain(t *testing.T) {
+	sink := &countingSink{}
+	p, err := New(Dependencies{Hosts: anyHost{}, Checker: &stopChecker{hang: true}, Slots: 1, DrainTimeout: 50 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.SetSink(sink)
+	for _, id := range []string{"a", "b"} {
+		p.RequestProbe(resource.ProbeRequest{Key: key(id)})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	done := make(chan error, 1)
+	go func() { done <- p.Start(ctx) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the drain was not bounded")
+	}
+	if _, waiting := p.waiting[key("b")]; !waiting || sink.stored.Load() != 0 {
+		t.Fatalf("waiting = %v, stored = %d", p.waiting, sink.stored.Load())
 	}
 }

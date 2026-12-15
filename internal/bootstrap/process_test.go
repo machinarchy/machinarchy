@@ -329,3 +329,46 @@ func TestCombinedWorkersWaitForEveryComponent(t *testing.T) {
 		t.Fatalf("Start returned before every component stopped (fast %v, slow %v)", fast.stopped.Load(), slow.stopped.Load())
 	}
 }
+
+type funcWorker func(context.Context) error
+
+func (w funcWorker) Start(ctx context.Context) error { return w(ctx) }
+
+// The prober must still be running while the engine drains into it, and is
+// told to stop only afterwards.
+func TestStopAfterStopsTheConsumerLast(t *testing.T) {
+	stopped := make(chan struct{})
+	var runningDuringDrain atomic.Bool
+	consumer := funcWorker(func(ctx context.Context) error { <-ctx.Done(); close(stopped); return nil })
+	feeder := funcWorker(func(ctx context.Context) error {
+		<-ctx.Done()
+		select {
+		case <-stopped:
+		case <-time.After(100 * time.Millisecond):
+			runningDuringDrain.Store(true)
+		}
+		return nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := (stopAfter{feeder: feeder, consumer: consumer}).Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !runningDuringDrain.Load() {
+		t.Fatal("the consumer stopped while the feeder was draining")
+	}
+	select {
+	case <-stopped:
+	default:
+		t.Fatal("Start returned before the consumer stopped")
+	}
+}
+
+func TestStopAfterStopsTheFeederWhenTheConsumerFails(t *testing.T) {
+	failure := errors.New("consumer failed")
+	feeder := funcWorker(func(ctx context.Context) error { <-ctx.Done(); return nil })
+	consumer := funcWorker(func(context.Context) error { return failure })
+	if err := (stopAfter{feeder: feeder, consumer: consumer}).Start(context.Background()); !errors.Is(err, failure) {
+		t.Fatalf("err = %v", err)
+	}
+}

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-14 — Fix: a graceful stop no longer drops queued Host checks
+
+- **Fixed:** on stop, the Host prober halted at once while the engine was still draining its queue into it, and a check finishing then had its result write cancelled. The events behind those checks were already acknowledged, so the Hosts stayed unchecked until the next periodic resync (4 min observed in `test/ha`). The prober now stops after the engine, then finishes queued and running checks within a quarter of the shutdown timeout.
+- **Not changed:** a crash, or checks that do not finish in that time, are still recovered by the resync.
+- **Checks:** `make test` and `make lint` passed; `-race` passed for `internal/dispatch/...`, `internal/bootstrap` and `internal/controlmanager`. The `test/ha` SIGTERM burst scenario, which stalled in 2 of 4 instrumented runs before the fix, reconciled all 120 Hosts within 45 s in 8 of 8 runs after it (one took 30 s, cause not checked). Not run: the other HA scenarios, the root-executor e2e, PostgreSQL store tests.
+
 ## 2026-12-14 — AI files: move the change log under docs/history
 
 - **Changed:** `ChangeLogAI.md` is now `docs/history/changelog-ai/ChangeLogAI.md`. The `pre-commit` hook, the rotation script, their tests and the `CONTRIBUTING.md` link follow it. Rotated entries still go to the local `docs/ai/changelogs/`.

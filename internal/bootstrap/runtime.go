@@ -447,7 +447,7 @@ func (r *Runtime) NewControlManager() (*controlmanager.Engine, error) {
 	}
 	r.prober, err = probe.New(probe.Dependencies{Hosts: r.stores.ResourceHosts, Checker: converger, Leases: leases,
 		Slots: r.probeSlots, Capacity: engineConfig.QueueCapacity, Timeout: engineConfig.ReconcileTimeout,
-		Metrics: r.dispatchSlots(), Logger: componentLogger("host-prober")})
+		DrainTimeout: proberDrainTimeout(r.shutdownTimeout), Metrics: r.dispatchSlots(), Logger: componentLogger("host-prober")})
 	if err != nil {
 		return nil, fmt.Errorf("construct Host prober: %w", err)
 	}
