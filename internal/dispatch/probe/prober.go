@@ -34,6 +34,7 @@ const (
 	storeTimeout    = 10 * time.Second
 	leaseTTL        = 30 * time.Second
 	leaseRetry      = 100 * time.Millisecond
+	defaultDrain    = 5 * time.Second
 )
 
 // Dependencies are what a Prober works with.
@@ -48,8 +49,11 @@ type Dependencies struct {
 	Capacity int
 	// Timeout bounds one check (default 30 seconds).
 	Timeout time.Duration
-	Metrics *slots.Metrics
-	Logger  *slog.Logger
+	// DrainTimeout bounds finishing the waiting and running checks once the
+	// prober is told to stop (default 5 seconds).
+	DrainTimeout time.Duration
+	Metrics      *slots.Metrics
+	Logger       *slog.Logger
 }
 
 // again is whether a running Host was asked for meanwhile, and how.
@@ -99,6 +103,9 @@ func New(deps Dependencies) (*Prober, error) {
 	}
 	if deps.Timeout <= 0 {
 		deps.Timeout = defaultTimeout
+	}
+	if deps.DrainTimeout <= 0 {
+		deps.DrainTimeout = defaultDrain
 	}
 	if deps.Metrics == nil {
 		deps.Metrics = slots.NewMetrics(nil)
@@ -200,21 +207,29 @@ func (p *Prober) done(key resource.HostKey) {
 	}
 }
 
-// Start probes until ctx ends, then waits for the running checks.
-func (p *Prober) Start(ctx context.Context) error {
+// Start probes until ctx ends, then finishes what is already queued or running,
+// for at most DrainTimeout. The events that asked for those checks are already
+// acknowledged, so a check dropped here waits for the next resync.
+func (p *Prober) Start(ctx context.Context) error { //nolint:contextcheck // checks drain after ctx is cancelled
 	if p == nil || ctx == nil || p.sink == nil {
 		return errors.New("prober, its sink and a context are required")
 	}
 	p.deps.Logger.Info("prober started", "owner_id", p.owner, "probe_slots", p.deps.Slots)
+	// Not derived from ctx, so queued checks can drain; cancelWork ends them.
+	workCtx, cancelWork := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelWork()
 	var wg sync.WaitGroup
 	for range p.deps.Slots {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for ctx.Err() == nil {
+			for workCtx.Err() == nil {
 				if key, ok := p.next(); ok {
-					p.run(ctx, key)
+					p.run(workCtx, key)
 					continue
+				}
+				if ctx.Err() != nil {
+					return
 				}
 				select {
 				case <-ctx.Done():
@@ -223,7 +238,16 @@ func (p *Prober) Start(ctx context.Context) error {
 			}
 		}()
 	}
-	wg.Wait()
+	<-ctx.Done()
+	finished := make(chan struct{})
+	go func() { wg.Wait(); close(finished) }()
+	select {
+	case <-finished:
+	case <-time.After(p.deps.DrainTimeout):
+		p.deps.Logger.Warn("prober drain deadline reached; canceling Host checks")
+		cancelWork()
+		<-finished
+	}
 	return nil
 }
 

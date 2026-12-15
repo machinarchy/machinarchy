@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/machinarchy/machinarchy/internal/controlmanager"
 	httpserver "github.com/machinarchy/machinarchy/internal/transport/http"
 
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
@@ -91,7 +92,7 @@ type combinedWorkers []workerLifecycle
 // prober, the Operation dispatcher and, when configured, the agent gateway.
 func (r *Runtime) backgroundWorkers(workers ...workerLifecycle) combinedWorkers {
 	if r.prober != nil {
-		workers = append(workers, r.prober)
+		workers = withProber(workers, r.prober)
 	}
 	if r.anchorer != nil {
 		workers = append(workers, r.anchorer)
@@ -109,6 +110,40 @@ func (r *Runtime) backgroundWorkers(workers ...workerLifecycle) combinedWorkers 
 		workers = append(workers, r.agentGRPC)
 	}
 	return combinedWorkers(workers)
+}
+
+// withProber adds the prober so that it outlives the engine, when there is one.
+func withProber(workers []workerLifecycle, prober workerLifecycle) []workerLifecycle {
+	for i, worker := range workers {
+		if engine, ok := worker.(*controlmanager.Engine); ok {
+			workers[i] = stopAfter{feeder: engine, consumer: prober}
+			return workers
+		}
+	}
+	return append(workers, prober)
+}
+
+// stopAfter tells consumer to stop only once feeder has returned. The engine
+// drains its queue by asking the prober for checks, so a prober stopped at the
+// same time would accept checks it never runs.
+type stopAfter struct{ feeder, consumer workerLifecycle }
+
+func (s stopAfter) Start(ctx context.Context) error { //nolint:contextcheck // the consumer stops after ctx is cancelled
+	feederCtx, stopFeeder := context.WithCancel(ctx)
+	defer stopFeeder()
+	consumerCtx, stopConsumer := context.WithCancel(context.WithoutCancel(ctx))
+	defer stopConsumer()
+	consumed := make(chan error, 1)
+	go func() {
+		err := s.consumer.Start(consumerCtx)
+		if err != nil {
+			stopFeeder()
+		}
+		consumed <- err
+	}()
+	fed := s.feeder.Start(feederCtx)
+	stopConsumer()
+	return errors.Join(fed, <-consumed)
 }
 
 func (workers combinedWorkers) Start(ctx context.Context) error {

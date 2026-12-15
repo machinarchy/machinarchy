@@ -42,3 +42,12 @@ func engineDrainTimeout(total time.Duration) time.Duration {
 	}
 	return total / 2
 }
+
+// proberDrainTimeout is how long the Host prober finishes queued checks. It
+// starts after the engine has drained, so both fit in the budget.
+func proberDrainTimeout(total time.Duration) time.Duration {
+	if total <= 0 {
+		total = defaultShutdownTimeout
+	}
+	return total / 4
+}
