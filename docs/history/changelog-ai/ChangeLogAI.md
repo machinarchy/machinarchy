@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-15 — Brand: add docs/brand
+
+- **Added:** `docs/brand/` with the brand book (`README.md`), the story behind the name (`LORE.md`), colour, type, spacing and radius tokens for dark and light themes (`tokens.json`, `tokens.css`), SVGs of the logo, lockups, mascot (Rivet), banner and flag with notes (`assets/`). `docs/README.md` links it under a new Brand section.
+- **Why:** a shared brand for the README, docs and the web UI proposed as stage K; until now there was none in the repository.
+- **Not changed:** no product code; the README, CLI and server do not use the brand yet. The lockup SVGs set the wordmark as live text in Chakra Petch, not outlines.
+- **Checks:** text and background colour pairs checked for WCAG contrast in both themes (4.5:1 for text, 3:1 for borders, focus and status marks); orange `ember` on light surfaces is 2.4:1 and is documented as fill only. `go test ./docs` failed on links to a missing `components/`; those links were removed. `go test ./docs` passed after that. Not run: other tests.
 ## 2026-12-14 — Fix: a graceful stop no longer drops queued Host checks
 
 - **Fixed:** on stop, the Host prober halted at once while the engine was still draining its queue into it, and a check finishing then had its result write cancelled. The events behind those checks were already acknowledged, so the Hosts stayed unchecked until the next periodic resync (4 min observed in `test/ha`). The prober now stops after the engine, then finishes queued and running checks within a quarter of the shutdown timeout.
