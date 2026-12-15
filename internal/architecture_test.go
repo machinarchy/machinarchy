@@ -387,7 +387,6 @@ var oversizedFiles = map[string]int{
 	"controlmanager/engine.go":                            806,
 	"secrets/secrets.go":                                  607,
 	"service/managed_resources.go":                        894,
-	"store/resources/store.go":                            1271,
 	"transport/http/v1/managedresource/configurations.go": 625,
 	"transport/http/v1/managedresource/handler.go":        824,
 }

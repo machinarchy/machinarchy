@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-15 — Split `store/resources/store.go` by responsibility (91.2, part 1)
+
+- **Changed:** `internal/store/resources/store.go` (1,271 lines) is now `store.go` (Store, constructor, shared helpers), `hosts.go`, `host_events.go`, `operations.go` and `operation_values.go`. Same package, same behavior; moves only. Its entry is removed from the size-guard allow list in `internal/architecture_test.go`.
+- **Why:** first step of splitting `store/resources` into cluster packages (config, operations, hosts, shared core).
+- **Checks:** `go build ./...`, `go test ./internal/` passed; store tests below.
+
 ## 2026-12-15 — Layering rules on the current layout (91.1)
 
 - **Tests:** `internal/architecture_test.go` gains `TestDomainImportsNoOtherLayer` (`domain` imports only `domain` and `platform`) and `TestUseCasePackagesImportNoAdapter` (`service`, `controlmanager`, `dispatch`, `eventing`, `jobs` import no adapter). Adapter-to-adapter and controller rules already existed. Both new rules have a reviewed-exception map by exact package pair; both are empty because the current code has no violations.
