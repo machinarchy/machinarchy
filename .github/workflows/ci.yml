@@ -563,7 +563,7 @@ jobs:
   # and run a stock sshd, so they do not prove kernel behavior or sshd
   # hardening. A release need and a ci-gate need (passed on GitHub, 89.1).
   real-hosts:
-    name: Real systemd Hosts (containers)
+    name: Real systemd Hosts (containers, ${{ matrix.database }})
     needs: changes
     if: >-
       !cancelled() &&
@@ -572,9 +572,26 @@ jobs:
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
     defaults:
       run:
         working-directory: machinarchy
+    services:
+      # An empty image starts no service, so only the postgres leg has one.
+      postgres:
+        image: ${{ matrix.database == 'postgres' && 'postgres:16-alpine' || '' }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: machinarchy_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d machinarchy_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
     steps:
       - name: Checkout machinarchy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -597,13 +614,19 @@ jobs:
           go-version-file: machinarchy/go.mod
           cache: false
 
+      # Uses no database, so one leg is enough.
       - name: Pinned executor on a systemd Host
+        if: matrix.database == 'sqlite'
         run: sh test/systemd/run.sh
 
       - name: Root executor on systemd Hosts (SSH, agent, prepared)
         env:
           MACHINARCHY_E2E_ROOT_EXECUTOR: "1"
           MACHINARCHY_E2E_REQUIRED: "1"
+          # An empty URL selects SQLite; REQUIRE stops the postgres leg from
+          # falling back to it.
+          MACHINARCHY_TEST_POSTGRES_URL: ${{ matrix.database == 'postgres' && 'postgres://postgres:postgres@localhost:5432/machinarchy_test?sslmode=disable' || '' }}
+          MACHINARCHY_REQUIRE_POSTGRES_TESTS: ${{ matrix.database == 'postgres' && '1' || '' }}
         run: go test -count=1 -timeout 1800s -v -run RootExecutorService ./test/e2e/
 
   ci-gate:

@@ -221,7 +221,7 @@ Owner decisions before stage J starts:
 |---|---|---|---|
 | D11 | **What holds a release?** | (a) the release job waits for the HA jobs on the same push (about 25 minutes longer); (b) a nightly HA run whose latest result must pass; (c) as today, HA reports only | **(a)**: the same commit is proven; the delay only affects releases. |
 | D12 | **Where do real Hosts come from in CI?** | (a) systemd containers on the CI runners (`test/systemd` and the root-executor test exist); (b) virtual machines; (c) self-hosted runners | **(a)** first; move to (b) only if containers hide a defect. Record what containers cannot prove (kernel, real `sshd` hardening). |
-| D13 | **What does the stage J exit mean for versioning?** | Tag 1.0 at the exit; stay at 0.x | Decide at the exit, in an ADR that states the compatibility promise (API, CLI output, protocol, upgrade; see ADR-052). |
+| D13 | **What does the stage J exit mean for versioning?** | Tag 1.0 at the exit; stay at 0.x | **Decided 2026-12-15: stay at 0.x**, with the compatibility promise in [ADR-101](../adr/ADR-101-stay-at-0x-after-stage-j.md). |
 | D14 | **May production use `tofu` host keys?** | (a) refuse `tofu` when the environment is production, keep it for development; (b) allow it with a startup warning; amend ADR-029 either way | **(a)**: ADR-029's reason (an attacker on first contact gets pinned) holds, and production already defaults to `approve`. |
 | D15 | **What may production reach, and who approves widening it?** | (a) production requires `MACHINARCHY_SSH_ALLOWED_CIDRS` to be set (`0.0.0.0/0` when every public address is meant), and ADR-037/041 say egress and execution are deploy-time settings reviewed with the deployment; (b) keep public addresses allowed once a port is, and amend the ADRs to say so; (c) move egress into runtime configuration with an in-app approval | **(a)**: closes the gap with ADR-037 for one setting. It breaks installations that set no CIDRs, so it needs an upgrade note. (c) is a feature, not stage J. |
 | D16 | **Should production require agent client certificates?** | (a) `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` defaults to `required` in production once every supported agent version presents one; (b) keep `optional` and only correct the ADRs | **(a)**, after checking which agent versions the controller supports; the upgrade note says to set `optional` until every agent is upgraded. |
@@ -272,6 +272,8 @@ Not phased yet. Each item becomes its own phase only when there is demand:
 ## 8. Measures
 
 Set targets only after a baseline exists (stages A–B):
+
+Baselines and targets: [operations](../operator/maintenance.md#product-measures-baselines-and-targets).
 
 - time from install to the first managed host;
 - share of repeat applies that correctly report no change;

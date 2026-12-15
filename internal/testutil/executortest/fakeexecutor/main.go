@@ -25,9 +25,13 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
+	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
 )
 
 const version = "v0.4.0"
+
+// fingerprint stands for the state of every observed item.
+var fingerprint = "sha256:" + strings.Repeat("0", 64)
 
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--version" {
@@ -127,8 +131,11 @@ type exit struct {
 }
 
 func launch(dir string, l *agentv1.ExecLaunch) *agentv1.ExecReply {
-	if l.Task == agentv1.CapabilitySystemFacts {
+	switch l.Task {
+	case agentv1.CapabilitySystemFacts:
 		return facts()
+	case agentv1.TaskConfigObserve:
+		return observe(l.Input)
 	}
 	var input agentv1.ExecRunInput
 	if l.Task != agentv1.TaskExecRun || agentv1.DecodeStrict(l.Input, &input) != nil || input.Validate() != nil {
@@ -332,6 +339,25 @@ func cleanup(dir string) *agentv1.ExecReply {
 }
 
 // facts reports this machine, in the shape the agent's system.facts has.
+// observe reports every item as compliant without looking at the host, so that
+// drift checks complete on a test host.
+func observe(raw []byte) *agentv1.ExecReply {
+	var input configv1.TaskInput
+	if json.Unmarshal(raw, &input) != nil {
+		return refusal("", agentv1.RefusalInvalidRequest)
+	}
+	var results configv1.TaskOutput
+	for _, item := range input.Items {
+		results.Items = append(results.Items, configv1.ItemResult{ID: item.ID, Type: item.Type,
+			Status: configv1.StatusCompliant, Fingerprint: fingerprint})
+	}
+	output, err := json.Marshal(results)
+	if err != nil {
+		return refusal("", agentv1.RefusalUnavailable)
+	}
+	return &agentv1.ExecReply{State: agentv1.ExecStateExited, ExitCode: new(int), Output: output}
+}
+
 func facts() *agentv1.ExecReply {
 	hostname, _ := os.Hostname()
 	kernel, err := exec.Command("/usr/bin/uname", "-r").Output()

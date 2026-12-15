@@ -65,8 +65,9 @@ beside `machinarchy/`.
     later than without it). On a release commit `ha` is skipped, which passes.
   - `real-hosts` (D12): `test/systemd/run.sh` and the root-executor end-to-end test
     (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`) against privileged systemd containers
-    on the runner; it checks out `machinarchy-agent`. It gates `ci-gate` and releases
-    (passed on GitHub, 89.1). Containers share the runner's kernel and
+    on the runner; it checks out `machinarchy-agent`. It runs once on SQLite and
+    once on PostgreSQL 16 (the systemd script only on SQLite, it uses no
+    database). Both legs gate `ci-gate` and releases. Containers share the runner's kernel and
     use a stock `sshd`, so they prove neither kernel behavior nor `sshd` hardening.
   - Release Please pull requests run the checks; merging one (a push whose
     commit is `chore(<branch>): release …`) skips them and only releases.

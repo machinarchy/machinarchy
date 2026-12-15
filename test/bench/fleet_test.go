@@ -1,6 +1,7 @@
-// Package bench holds the 100-host fleet benchmarks (ROADMAP Ph2/4/5).
+// Package bench holds the fleet benchmarks (ROADMAP Ph2/4/5): 100 Hosts, the
+// first baseline, and 500, the scale profile of vision D6.
 //
-//	go test -run '^$' -bench Fleet100 -benchtime 5x ./test/bench/
+//	go test -run '^$' -bench 'Fleet(100|500)' -benchtime 5x ./test/bench/
 //
 // They run on SQLite. Set MACHINARCHY_TEST_POSTGRES_URL (postgres:// URL of a
 // disposable server) to run on PostgreSQL instead; each fleet gets its own
@@ -23,6 +24,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -36,7 +38,11 @@ import (
 	"github.com/machinarchy/machinarchy/internal/testutil/executortest"
 )
 
-const fleetSize = 100
+const (
+	fleetSize = 100
+	// scaleFleetSize is the scale profile of vision D6.
+	scaleFleetSize = 500
+)
 
 type allowResolution struct{}
 
@@ -100,6 +106,7 @@ type fleet struct {
 	app     *service.ManagedResourceService
 	owner   domain.Principal
 	profile *resource.AccessProfile
+	size    int
 }
 
 func newFleet(b testing.TB) *fleet {
@@ -148,26 +155,41 @@ func newFleet(b testing.TB) *fleet {
 	if err != nil {
 		b.Fatal(err)
 	}
-	return &fleet{stores: stores, app: app, owner: owner, profile: profile}
+	return &fleet{stores: stores, app: app, owner: owner, profile: profile, size: fleetSize}
 }
 
 // hosts returns n host creations named prefix-NNN, bound to the profile.
 func (f *fleet) hosts(prefix string, n int) []service.HostCreate {
 	out := make([]service.HostCreate, n)
 	for i := range out {
-		out[i] = service.HostCreate{Name: fmt.Sprintf("%s-%03d", prefix, i), Labels: map[string]string{"tier": "web"},
+		out[i] = service.HostCreate{Name: fmt.Sprintf("%s-%03d", prefix, i),
+			// An Operation takes at most MaxOperationTargets: a shard each.
+			Labels: map[string]string{"tier": "web", "shard": strconv.Itoa(i / resource.MaxOperationTargets)},
 			Spec: resource.HostSpec{Presence: resource.PresenceManaged, AccessProfileID: f.profile.ID, ProfileRevision: 1,
-				AccessTarget: resource.HostAccessTarget{Endpoint: fmt.Sprintf("192.0.2.%d:22", i+1), Trust: []string{"SHA256:bench"}}}}
+				AccessTarget: resource.HostAccessTarget{Endpoint: fmt.Sprintf("192.0.2.%d:%d", i%250+1, 22+i/250), Trust: []string{"SHA256:bench"}}}}
 	}
 	return out
 }
 
 func (f *fleet) register(b testing.TB, prefix string) {
 	b.Helper()
-	res, err := f.app.CreateHostsBatch(context.Background(), f.owner, f.hosts(prefix, fleetSize), false)
-	if err != nil || res.Created != fleetSize {
-		b.Fatalf("register: created %d, %v", res.Created, err)
+	if err := f.create(prefix); err != nil {
+		b.Fatalf("register: %v", err)
 	}
+}
+
+// create registers the fleet, one batch of the largest size at a time.
+func (f *fleet) create(prefix string) error {
+	for batch := range slices.Chunk(f.hosts(prefix, f.size), service.MaxHostBatch) {
+		res, err := f.app.CreateHostsBatch(context.Background(), f.owner, batch, false)
+		if err != nil {
+			return err
+		}
+		if res.Created != len(batch) {
+			return fmt.Errorf("created %d of %d", res.Created, len(batch))
+		}
+	}
+	return nil
 }
 
 // percentiles reports p50/p95/p99 of the samples as ms metrics.
@@ -192,26 +214,35 @@ func resources(b *testing.B) {
 	b.ReportMetric(float64(runtime.NumGoroutine()), "goroutines")
 }
 
-func BenchmarkFleet100(b *testing.B) {
+func BenchmarkFleet100(b *testing.B) { benchmarkFleet(b, fleetSize) }
+
+func BenchmarkFleet500(b *testing.B) { benchmarkFleet(b, scaleFleetSize) }
+
+func benchmarkFleet(b *testing.B, size int) {
 	engine := "SQLite"
 	if os.Getenv("MACHINARCHY_TEST_POSTGRES_URL") != "" {
 		engine = "PostgreSQL"
 	}
 	b.Logf("environment: %s/%s, %d CPU, %s, %s, fake connector (no network)", runtime.GOOS, runtime.GOARCH, runtime.NumCPU(), runtime.Version(), engine)
 	ctx := context.Background()
+	sized := func(b *testing.B) *fleet {
+		f := newFleet(b)
+		f.size = size
+		return f
+	}
 
 	b.Run("import", func(b *testing.B) {
-		f := newFleet(b)
+		f := sized(b)
 		var runs []time.Duration
 		i := 0
 		for b.Loop() {
-			batch := f.hosts(fmt.Sprintf("imp%d", i), fleetSize)
+			prefix := fmt.Sprintf("imp%d", i)
 			i++
 			began := time.Now()
-			res, err := f.app.CreateHostsBatch(ctx, f.owner, batch, false)
+			err := f.create(prefix)
 			runs = append(runs, time.Since(began))
-			if err != nil || res.Created != fleetSize {
-				b.Fatalf("import: created %d, %v", res.Created, err)
+			if err != nil {
+				b.Fatalf("import: %v", err)
 			}
 		}
 		percentiles(b, "run", runs)
@@ -219,14 +250,14 @@ func BenchmarkFleet100(b *testing.B) {
 	})
 
 	b.Run("list", func(b *testing.B) {
-		f := newFleet(b)
+		f := sized(b)
 		f.register(b, "web")
 		var runs []time.Duration
 		for b.Loop() {
 			began := time.Now()
-			page, err := f.app.ListHosts(ctx, f.owner, service.HostQuery{Selector: "tier=web", Limit: fleetSize})
+			page, err := f.app.ListHosts(ctx, f.owner, service.HostQuery{Selector: "tier=web", Limit: size})
 			runs = append(runs, time.Since(began))
-			if err != nil || len(page.Items) != fleetSize {
+			if err != nil || len(page.Items) != size {
 				b.Fatalf("list: %d items, %v", len(page.Items), err)
 			}
 		}
@@ -235,10 +266,10 @@ func BenchmarkFleet100(b *testing.B) {
 	})
 
 	b.Run("check", func(b *testing.B) {
-		f := newFleet(b)
+		f := sized(b)
 		f.register(b, "web")
-		page, err := f.app.ListHosts(ctx, f.owner, service.HostQuery{Limit: fleetSize})
-		if err != nil || len(page.Items) != fleetSize {
+		page, err := f.app.ListHosts(ctx, f.owner, service.HostQuery{Limit: size})
+		if err != nil || len(page.Items) != size {
 			b.Fatalf("list: %d items, %v", len(page.Items), err)
 		}
 		var hosts []resource.ID
@@ -273,7 +304,7 @@ func BenchmarkFleet100(b *testing.B) {
 	})
 
 	b.Run("execute", func(b *testing.B) {
-		f := newFleet(b)
+		f := sized(b)
 		f.register(b, "web")
 		startFleetWorker(b, f)
 

@@ -2,6 +2,49 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-15 — ADR-101: stay at 0.x after stage J (90.4)
+
+- **Added:** `docs/adr/ADR-101-stay-at-0x-after-stage-j.md` and its row in `docs/adr/README.md`; D13 in `docs/product/product-vision.md` marked decided.
+- **Why:** the owner decided to stay at 0.x; the ADR states what 0.x promises (breaking changes only in minors, as `feat!` with upgrade notes; forward-only upgrades; ADR-052 stays Deferred).
+- **Not changed:** no code, no version change.
+- **Checks:** docs-only; `go test ./docs/...` passed.
+
+## 2026-12-14 — J5: baselines and targets for the product measures (90.3)
+
+- **Docs:** `docs/operator/maintenance.md` has a baseline and a proposed target for each measure in vision §8, and 500-host benchmark figures on SQLite; the vision links to it. Not measured: time to understand a failure with `explain`; the share of disruptive changes with plan, limits and gates has no production data.
+- **Test:** the real-Host e2e now asserts that a second plan after a rollout reports every Host compliant, over SSH and through agents.
+- **Observed, cause not investigated:** in `test/ha`, Hosts created during a burst were all reconciled 4 min after a `SIGTERM` of one Control Manager and 10 s after a `SIGKILL`.
+- **Checks:** root-executor e2e (SQLite), `TestHighAvailability` with database delivery (broker partition skipped), `-bench Fleet500` (SQLite) passed; `go test ./docs`, `golangci-lint run ./test/e2e/` and `make fmt` passed. Not run: HA with NATS or RabbitMQ, the e2e on PostgreSQL, the race detector.
+
+## 2026-12-14 — J5: 500-host benchmark, drift timing and soak (90.1)
+
+- **Added:** `BenchmarkFleet500`; `TestScaleDrift` (`MACHINARCHY_HA_SCALE=500`); `MACHINARCHY_HA_SOAK_HOSTS` runs the soak with that many SSH hosts in detect mode and fails on a late or incomplete drift check. The stand-in executor answers `config.observe`.
+- **Fixed (test):** the soak did not judge memory where `process_resident_memory_bytes` is not exported (macOS): it read 0 and always passed. It now falls back to `go_memstats_sys_bytes`.
+- **Docs:** `docs/operator/maintenance.md` (500-host figures), `docs/operator/observability.md`.
+- **Results (PostgreSQL, one laptop, stand-in executor):** first drift check of all 500 hosts in 1 min 30 s. A 35 min soak passed: 2087 Operations succeeded, 3 agent reconnects, 3 drift checks per assignment, longest gap 15 min 54 s, goroutines flat; memory was **not** measured in that run. A 10 min soak without the 500-host fleet measured memory and passed.
+- **Known limit:** an earlier 35 min soak failed because one drift plan had 199 of 200 hosts compliant. The cause is unknown (the test did not report the host then; it does now) and it did not recur in the next run.
+- **Checks:** `make test`, `make test-race`, `make lint` (changed test packages), `make vuln`, `gosec` on the stand-in executor passed. Not run: `make test-ha` scenarios, the 2 h soak (90.2), a 500-host soak that measures memory.
+
+## 2026-12-14 — J4: upgrade note for agents enrolled before 0.38.3 (89.6)
+
+- **Docs:** `docs/operator/upgrade-notes.md` says that a Host-bound agent enrolled before 0.38.3 keeps its agent ID as Host ID and rejects signed catalogs, how to tell, and how to re-enroll it. No code changed.
+- **Why not on renewal:** `RenewResponse` has no Host ID, so sending it would need a protocol change and an agent release.
+- **Confirmed by:** reading the agent: `renew` updates lease fields only, and `installCatalog` validates against the stored Host ID. Not run: an already-enrolled agent against an upgraded controller, or the re-enrollment steps on a real host.
+- **Checks:** `go test` for `./internal/agentgateway` (binding tests), `./internal/store` (SQLite; its capability contract covers a new key taking over a bound Host), `./docs` and `./internal/cli/commands` passed; `make fmt` changed nothing. Not run: PostgreSQL, lint (no Go change), e2e.
+
+## 2026-12-14 — J4: real-Host e2e on PostgreSQL in CI (89.5)
+
+- **Changed:** the `real-hosts` job is now a matrix, `sqlite` and `postgres`. The `postgres` leg starts a PostgreSQL 16 service and requires it, so the root-executor e2e cannot fall back to SQLite there. `test/systemd/run.sh` uses no database and runs on the `sqlite` leg only. Both legs gate `ci-gate` and releases. No product or test code changed.
+- **Docs:** `.github/WORKFLOWS.md`, `deployments/testing/README.md`.
+- **Limits:** the matrix has not run on GitHub. The e2e check that the secret value is not stored in the clear reads the database file, so it runs on SQLite only.
+- **Checks:** root-executor e2e on a local PostgreSQL 16 container passed (712 s); `make test-race` (no PostgreSQL or AMQP servers), `make lint` and `make vuln` passed. `make security` stops at `gosec` with 11 findings, all under the untracked local `.claude/worktrees/` copies, none in the repository's own files. Not run: the SQLite e2e again, a workflow linter (`actionlint` not installed).
+
+## 2026-12-14 — Name 0.38.3 as the release with the ADR-099 and ADR-100 breaking changes
+
+- **Changed:** `CHANGELOG.md` 0.38.3 now lists both breaking changes, and `docs/operator/upgrade-notes.md` says 0.38.3 instead of "Unreleased". Both shipped in that release through #159, whose `ci:` title kept them out of the generated notes.
+- **Not done:** the v0.38.3 release page on GitHub still omits them.
+- **Checks:** `go test ./docs/...`.
+
 ## 2026-12-15 — Brand: add docs/brand
 
 - **Added:** `docs/brand/` with the brand book (`README.md`), the story behind the name (`LORE.md`), colour, type, spacing and radius tokens for dark and light themes (`tokens.json`, `tokens.css`), SVGs of the logo, lockups, mascot (Rivet), banner and flag with notes (`assets/`). `docs/README.md` links it under a new Brand section.
