@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-15 — Layering rules on the current layout (91.1)
+
+- **Tests:** `internal/architecture_test.go` gains `TestDomainImportsNoOtherLayer` (`domain` imports only `domain` and `platform`) and `TestUseCasePackagesImportNoAdapter` (`service`, `controlmanager`, `dispatch`, `eventing`, `jobs` import no adapter). Adapter-to-adapter and controller rules already existed. Both new rules have a reviewed-exception map by exact package pair; both are empty because the current code has no violations.
+- **Not changed:** no production code, no file moves. Both rules were shown to fail on a temporary forbidden import (removed).
+- **Checks:** `go test ./internal/` passed; `make build test lint` below.
+
 ## 2026-12-15 — ADR-101: stay at 0.x after stage J (90.4)
 
 - **Added:** `docs/adr/ADR-101-stay-at-0x-after-stage-j.md` and its row in `docs/adr/README.md`; D13 in `docs/product/product-vision.md` marked decided.
