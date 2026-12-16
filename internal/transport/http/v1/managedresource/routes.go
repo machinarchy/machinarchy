@@ -77,6 +77,7 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.POST("/config-plans/:id/apply", h.ApplyConfigPlan)
 	g.GET("/config-plans/:id/apply", h.GetConfigApply)
 	g.GET("/config-plans/:id/provenance", h.GetConfigPlanProvenance)
+	g.GET("/config-rollouts", h.ListConfigRollouts)
 	g.GET("/config-rollouts/:id", h.GetConfigRollout)
 	g.POST("/config-rollouts/:id/pause", h.PauseConfigRollout)
 	g.POST("/config-rollouts/:id/resume", h.ResumeConfigRollout)

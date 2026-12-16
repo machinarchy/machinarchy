@@ -1680,6 +1680,51 @@ definitions:
           HealthGate, if set, checks each batch but the last before the next is
           released (ADR-086 §3).
     type: object
+  resource.ConfigRolloutSummary:
+    properties:
+      actor:
+        $ref: '#/definitions/resource.ActorRef'
+      approval:
+        allOf:
+        - $ref: '#/definitions/resource.OperationApproval'
+        description: Approval, TwoStages and SecondApproval say which approval stage
+          waits.
+      assignmentId:
+        type: string
+      canarySize:
+        type: integer
+      createdAt:
+        type: string
+      expiresAt:
+        type: string
+      hosts:
+        description: Hosts is how many Hosts the whole rollout covers.
+        type: integer
+      id:
+        type: string
+      planId:
+        type: string
+      reason:
+        type: string
+      releasedBatch:
+        type: integer
+      secondApproval:
+        $ref: '#/definitions/resource.OperationApproval'
+      state:
+        enum:
+        - pending_approval
+        - running
+        - paused
+        - completed
+        - aborted
+        type: string
+      totalFailures:
+        type: integer
+      twoStages:
+        type: boolean
+      updatedAt:
+        type: string
+    type: object
   resource.ConfigSource:
     properties:
       commit:
@@ -2519,6 +2564,15 @@ definitions:
       items:
         items:
           $ref: '#/definitions/resource.ConfigPolicyRevision'
+        type: array
+      nextCursor:
+        type: string
+    type: object
+  resource.Page-resource_ConfigRolloutSummary:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.ConfigRolloutSummary'
         type: array
       nextCursor:
         type: string
@@ -6543,6 +6597,53 @@ paths:
       security:
       - BearerAuth: []
       summary: Test a config policy document before publishing it
+      tags:
+      - Managed
+  /api/v1/managed/config-rollouts:
+    get:
+      description: Newest first, without Hosts; state=pending_approval finds the ones
+        that wait for a decision. Needs inventory:read and operations:read.
+      parameters:
+      - description: Rollout state
+        enum:
+        - pending_approval
+        - running
+        - paused
+        - completed
+        - aborted
+        in: query
+        name: state
+        type: string
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_ConfigRolloutSummary'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List config rollouts
       tags:
       - Managed
   /api/v1/managed/config-rollouts/{id}:

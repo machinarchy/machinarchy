@@ -115,6 +115,7 @@ type configApplyService interface {
 }
 
 type configRolloutService interface {
+	ListConfigRollouts(ctx context.Context, principal domain.Principal, filter resource.ConfigRolloutListFilter) (*resource.Page[resource.ConfigRolloutSummary], error)
 	AbortConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*service.ConfigRolloutView, error)
 	ApproveConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*service.ConfigRolloutView, error)
 	GetConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*service.ConfigRolloutView, error)

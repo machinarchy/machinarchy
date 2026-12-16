@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -61,6 +62,26 @@ type ConfigRollout struct {
 	Hosts            []ConfigRolloutHost  `json:"hosts" yaml:"hosts"`
 }
 
+// ConfigRolloutSummary is a rollout in a list, without its batches and Hosts.
+type ConfigRolloutSummary struct {
+	ID             string           `json:"id" yaml:"id"`
+	AssignmentID   string           `json:"assignmentId" yaml:"assignmentId"`
+	PlanID         string           `json:"planId" yaml:"planId"`
+	State          string           `json:"state" yaml:"state"`
+	Reason         string           `json:"reason,omitempty" yaml:"reason,omitempty"`
+	Hosts          int              `json:"hosts" yaml:"hosts"`
+	ReleasedBatch  int              `json:"releasedBatch" yaml:"releasedBatch"`
+	TotalFailures  int              `json:"totalFailures" yaml:"totalFailures"`
+	CanarySize     int              `json:"canarySize,omitempty" yaml:"canarySize,omitempty"`
+	Actor          PlanActor        `json:"actor" yaml:"actor"`
+	Approval       *RolloutApproval `json:"approval,omitempty" yaml:"approval,omitempty"`
+	TwoStages      bool             `json:"twoStages,omitempty" yaml:"twoStages,omitempty"`
+	SecondApproval *RolloutApproval `json:"secondApproval,omitempty" yaml:"secondApproval,omitempty"`
+	CreatedAt      time.Time        `json:"createdAt" yaml:"createdAt"`
+	UpdatedAt      time.Time        `json:"updatedAt" yaml:"updatedAt"`
+	ExpiresAt      time.Time        `json:"expiresAt" yaml:"expiresAt"`
+}
+
 type RolloutApproval struct {
 	ExpiresAt       time.Time  `json:"expiresAt" yaml:"expiresAt"`
 	Decision        string     `json:"decision,omitempty" yaml:"decision,omitempty"`
@@ -100,6 +121,23 @@ func (c *HTTPClient) StartConfigRollout(ctx context.Context, plan, hash string, 
 		return nil, err
 	}
 	return &apply, nil
+}
+
+func (c *HTTPClient) ListConfigRollouts(ctx context.Context, state, cursor string) (Page[ConfigRolloutSummary], error) {
+	query := url.Values{}
+	if state != "" {
+		query.Set("state", state)
+	}
+	if cursor != "" {
+		query.Set("cursor", cursor)
+	}
+	path := managedPath("config-rollouts")
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
+	var page Page[ConfigRolloutSummary]
+	err := c.get(ctx, path, &page)
+	return page, err
 }
 
 func (c *HTTPClient) GetConfigRollout(ctx context.Context, id string) (*ConfigRollout, error) {

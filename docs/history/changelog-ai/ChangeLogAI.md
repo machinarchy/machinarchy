@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — List rollouts through the API and CLI (96.5)
+
+- **Added:** `GET /api/v1/managed/config-rollouts` (`state`, `cursor`, `limit`), newest first, and `assignments rollout list [--state STATE]`, so that a rollout waiting for approval can be found without its ID. Summaries count Hosts and name none; same permissions as reading one rollout. No migration. ADR-107 records it and amends ADR-102.
+- **Not yet:** the plan and apply lists, and rollout approval in the web UI.
+- **Checked:** `make fmt-check lint build test`; `make test-postgres`.
+
 ## 2026-12-17 — Web UI: approve workflow runs and enforcement (96.3)
 
 - **Changed:** Approvals also lists workflow runs waiting for approval (approve or reject, before the first step or at an approval step) and enforce assignments whose approval is missing or outdated (approve only). What would run or be enforced is shown first; the bell counts them. No server change.
