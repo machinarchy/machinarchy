@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — A retry run records which run it retries (94.2)
+
+- **Added:** optional `retryOf` on `POST /api/v1/managed/operations`, returned in the run's `spec` and recorded as `retry_of` in the `operation.created` audit event; `run --retry-failed` sends it. The server accepts it only for a finished run of the same workspace, with the same program or capability input, on hosts of that run that did not succeed. It grants nothing and needs no migration (it is in the sealed spec). Against an older server, which refuses the unknown field, the CLI sends the run again without it and warns.
+- **Not done:** the web UI's "Retry failed hosts" (94.3).
+- **Checks:** `make fmt-check lint build test` with Node 24 and `make test-postgres` passed, and `TestRetryOf` also passed on PostgreSQL. Not run: a real older server (the CLI fallback is tested against a fake), e2e and HA.
+
 ## 2026-12-16 — Web UI: Runs list and run page (94.1)
 
 - **Added:** `/runs` lists runs newest first with a host count per state and older pages on request; `/runs/:id` shows each host's state, exit code and output apart, live over `GET /operations/:id/events`, with cancel for operators and owners. The Run drawer links to the run's page. No server or API change: the stream already carries each host's output, so the page does not call the per-target output endpoint.

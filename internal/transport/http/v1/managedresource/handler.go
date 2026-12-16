@@ -72,6 +72,10 @@ type operationRequest struct {
 	Template    *service.TemplateRun `json:"template,omitempty"`
 	Concurrency int                  `json:"concurrency,omitempty"`
 	Retry       *resource.RetrySpec  `json:"retry,omitempty"`
+	// RetryOf records that this run repeats a finished one: every host must
+	// have been its target and not have succeeded, and the task must be the
+	// same program or the same capability input.
+	RetryOf resource.ID `json:"retryOf,omitempty"`
 	// ConfirmEnvironment names every protected environment the targets are in
 	// (a name or a list); a missing one is refused with 409.
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
@@ -602,12 +606,12 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 			return nil, domain.ErrPermissionDenied
 		}
 		keys := c.Request().Header.Values(idempotencyHeader)
-		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry}
+		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf}
 		submit := func(ctx context.Context) (*resource.Operation, error) {
 			if request.Template != nil {
 				return h.operations.SubmitFromTemplate(ctx, p, service.TemplateRunRequest{Template: *request.Template,
 					HostIDs: request.HostIDs, Targets: request.Targets, ExpectTargetsHash: request.ExpectTargetsHash,
-					Concurrency: request.Concurrency, Retry: request.Retry})
+					Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf})
 			}
 			if request.Targets != nil {
 				return h.operations.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, task)

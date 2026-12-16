@@ -12,6 +12,15 @@ import (
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
+// TaskRequest is what a submission asks to run, and how.
+type TaskRequest struct {
+	Task        resource.TaskSpec   `json:"task"`
+	Concurrency int                 `json:"concurrency,omitempty"`
+	Retry       *resource.RetrySpec `json:"retry,omitempty"`
+	// RetryOf names the run this submission retries. A schedule never sets it.
+	RetryOf resource.ID `json:"retryOf,omitempty"`
+}
+
 // SubmitRequest is what an idempotency key stands for: the task, how it is
 // scheduled and the Hosts as the caller named them. The previewed targets hash
 // and environment confirmations are not part of it (ADR-072 §1).

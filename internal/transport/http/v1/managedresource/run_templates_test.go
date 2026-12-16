@@ -52,6 +52,14 @@ func TestManagedAPIRunTemplates(t *testing.T) {
 		t.Fatalf("reader operation = %s", read.raw)
 	}
 
+	// retryOf reaches the service on the template path too: this run has not
+	// finished, so it cannot be retried yet.
+	retried := f.expect(f.do(operator, http.MethodPost, runs, map[string]any{"template": run["template"], "retryOf": started.body["id"]}),
+		http.StatusBadRequest, "retry of an unfinished run")
+	if !strings.Contains(retried.raw, "has not finished") {
+		t.Fatalf("retry = %s", retried.raw)
+	}
+
 	// A repeated submit under one key returns the first Operation.
 	first := f.expect(f.submitWithKey(operator, run, "greet-1"), http.StatusAccepted, "keyed")
 	again := f.expect(f.submitWithKey(operator, run, "greet-1"), http.StatusAccepted, "repeat")

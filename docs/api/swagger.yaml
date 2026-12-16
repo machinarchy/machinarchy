@@ -830,6 +830,12 @@ definitions:
         type: array
       retry:
         $ref: '#/definitions/resource.RetrySpec'
+      retryOf:
+        description: |-
+          RetryOf records that this run repeats a finished one: every host must
+          have been its target and not have succeeded, and the task must be the
+          same program or the same capability input.
+        type: string
       targets:
         $ref: '#/definitions/domain.TargetRule'
       task:
@@ -2336,6 +2342,11 @@ definitions:
         type: string
       retry:
         $ref: '#/definitions/resource.RetrySpec'
+      retryOf:
+        description: |-
+          RetryOf is the finished run this one runs again on hosts that did not
+          succeed there. It records provenance and grants nothing.
+        type: string
       targets:
         items:
           $ref: '#/definitions/resource.OperationTargetSpec'

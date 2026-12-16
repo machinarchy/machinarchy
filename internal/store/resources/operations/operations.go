@@ -123,6 +123,9 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 		details["template_id"], details["template_name"] = string(from.ID), from.Name
 		details["template_revision"] = strconv.FormatUint(from.Revision, 10)
 	}
+	if operation.Spec.RetryOf != "" {
+		details["retry_of"] = string(operation.Spec.RetryOf)
+	}
 	if operation.ScheduleID != "" {
 		details["schedule_id"], details["scheduled_for"] = string(operation.ScheduleID), scheduledForText(operation.ScheduledFor)
 	}
