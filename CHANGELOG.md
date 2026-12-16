@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.40.0](https://github.com/machinarchy/machinarchy/compare/v0.39.0...v0.40.0) (2026-12-16)
+
+
+### Features
+
+* add run templates, the Runs pages and retry of failed hosts (K2, K3) ([#191](https://github.com/machinarchy/machinarchy/issues/191)) ([4c4f9b6](https://github.com/machinarchy/machinarchy/commit/4c4f9b6a35c69c40487e87f72713f2fbe61310aa))
+
 ## [0.39.0](https://github.com/machinarchy/machinarchy/compare/v0.38.4...v0.39.0) (2026-12-16)
 
 
