@@ -1,0 +1,168 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { afterEach, expect, test, vi } from "vitest";
+import { App } from "../App";
+import { endpoint, parseLabels } from "../pages/AddHost";
+
+const HOSTS = "/api/v1/managed/hosts?limit=100";
+const PROFILES = "/api/v1/managed/access-profiles?limit=100";
+
+// serve is a server with no hosts until one is posted. It keeps every write.
+function serve({
+  role = "owner",
+  profiles = [{ id: "p1", name: "deploy-key" }],
+  check = { ready: true, reachable: true, reason: "SSHVerified" } as Record<string, unknown> | number,
+  create = 201,
+} = {}) {
+  const writes: { path: string; body?: unknown }[] = [];
+  const hosts: unknown[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+    if (init?.method === "POST") {
+      writes.push({ path, body: init.body ? JSON.parse(String(init.body)) : undefined });
+      if (path.endsWith("/check")) {
+        return typeof check === "number" ? json({ error: "a check is already running" }, check) : json(check);
+      }
+      if (create !== 201) return json({ error: "a resource with this name already exists" }, create);
+      const host = {
+        metadata: { id: "h1", name: "web-01", createdAt: "", updatedAt: "" },
+        spec: {},
+        status: { phase: "Pending" },
+      };
+      hosts.push(host);
+      return json(host, 201);
+    }
+    const replies: Record<string, unknown> = {
+      "/api/v1/me": { id: 1, username: "maria", role },
+      "/api/v1/environments": [],
+      "/api/v1/managed/operations?limit=50": { items: [] },
+      [HOSTS]: { items: hosts },
+      [PROFILES]: { items: profiles },
+    };
+    return path in replies ? json(replies[path]) : json({}, 404);
+  });
+  return writes;
+}
+
+function mount(path = "/hosts") {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+async function openForm() {
+  const user = userEvent.setup();
+  mount();
+  await user.click(await screen.findByRole("button", { name: "Add host" }));
+  return { user, dialog: within(screen.getByRole("dialog", { name: "Add a host" })) };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+test("an address gets the SSH port only when it names none", () => {
+  expect(endpoint(" 10.0.1.1 ")).toBe("10.0.1.1:22");
+  expect(endpoint("web.example.com:2222")).toBe("web.example.com:2222");
+  expect(endpoint("fd00::1")).toBe("[fd00::1]:22");
+  expect(endpoint("[fd00::1]")).toBe("[fd00::1]:22");
+  expect(endpoint("[fd00::1]:2200")).toBe("[fd00::1]:2200");
+  expect(parseLabels("role=web, env=production")).toEqual({ role: "web", env: "production" });
+  expect(parseLabels("web")).toBeNull();
+});
+
+test("a new server opens on the guide, and skipping it leaves the empty list", async () => {
+  serve();
+  const user = userEvent.setup();
+  mount();
+  expect(await screen.findByRole("heading", { name: "Welcome to Machinarchy" })).toBeInTheDocument();
+  expect(screen.getByText("0 of 3 done")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Run a check" })).toBeDisabled();
+  await user.click(screen.getByRole("button", { name: "Skip the guide" }));
+  expect(await screen.findByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
+  await user.click(screen.getByRole("link", { name: "Show the setup guide" }));
+  expect(await screen.findByRole("heading", { name: "Welcome to Machinarchy" })).toBeInTheDocument();
+});
+
+test("an owner adds a host and sees the check's Ready reason", async () => {
+  const writes = serve();
+  const { user, dialog } = await openForm();
+  await user.type(await dialog.findByLabelText(/^Name/), "web-01");
+  await user.type(dialog.getByLabelText(/^Address/), "10.0.1.1");
+  await user.type(dialog.getByLabelText(/^Labels/), "role=web");
+  expect(dialog.getByText(/machinarchy hosts add/)).toHaveTextContent(
+    "machinarchy hosts add web-01 10.0.1.1 --access deploy-key --tag role=web",
+  );
+  await user.click(dialog.getByRole("button", { name: "Add and test connection" }));
+  expect(await dialog.findByText("Signed in. The host is ready.")).toBeInTheDocument();
+  expect(dialog.getByText("SSHVerified")).toBeInTheDocument();
+  expect(writes).toEqual([
+    {
+      path: "/api/v1/managed/hosts",
+      body: { name: "web-01", labels: { role: "web" }, spec: { accessProfileId: "p1", accessTarget: { endpoint: "10.0.1.1:22" } } },
+    },
+    { path: "/api/v1/managed/hosts/h1/check", body: undefined },
+  ]);
+});
+
+async function add() {
+  const { user, dialog } = await openForm();
+  await user.type(await dialog.findByLabelText(/^Name/), "web-01");
+  await user.type(dialog.getByLabelText(/^Address/), "10.0.1.1");
+  await user.click(dialog.getByRole("button", { name: "Add and test connection" }));
+  return { user, dialog };
+}
+
+test("an unapproved host key is not ready and names the command that approves it", async () => {
+  serve({ check: { ready: false, reachable: true, reason: "HostKeyPendingApproval" } });
+  const { dialog } = await add();
+  expect(await dialog.findByText("Its host key needs your check")).toBeInTheDocument();
+  expect(dialog.getByText("machinarchy hosts trust web-01")).toBeInTheDocument();
+});
+
+test("a changed host key is danger and offers no approval", async () => {
+  serve({ check: { ready: false, reachable: true, reason: "HostKeyChanged" } });
+  const { dialog } = await add();
+  expect(await dialog.findByText("The host key was not accepted")).toBeInTheDocument();
+  expect(dialog.queryByText(/hosts trust/)).toBeNull();
+});
+
+test("a test that fails can be run again without adding twice", async () => {
+  const writes = serve({ check: 409 });
+  const { user, dialog } = await add();
+  expect(await dialog.findByRole("alert")).toHaveTextContent("a check is already running");
+  await user.click(dialog.getByRole("button", { name: "Test again" }));
+  await dialog.findByRole("alert");
+  expect(writes.map((w) => w.path)).toEqual([
+    "/api/v1/managed/hosts",
+    "/api/v1/managed/hosts/h1/check",
+    "/api/v1/managed/hosts/h1/check",
+  ]);
+});
+
+test("a refused add keeps the form and tests nothing", async () => {
+  const writes = serve({ create: 409 });
+  const { dialog } = await add();
+  expect(await dialog.findByRole("alert")).toHaveTextContent("already exists");
+  expect(dialog.getByLabelText(/^Name/)).toHaveValue("web-01");
+  expect(writes).toHaveLength(1);
+});
+
+test("with no access profile the CLI command is shown and nothing can be sent", async () => {
+  const writes = serve({ profiles: [] });
+  const { dialog } = await openForm();
+  expect(await dialog.findByText(/machinarchy access add/)).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "Add and test connection" })).toBeNull();
+  expect(writes).toEqual([]);
+});
+
+test.each(["operator", "reader"])("a %s sees who can add a host", async (role) => {
+  serve({ role });
+  mount("/start");
+  expect(await screen.findByRole("button", { name: "Add host" })).toBeDisabled();
+  expect(screen.getByText("An owner can add hosts.")).toBeInTheDocument();
+});

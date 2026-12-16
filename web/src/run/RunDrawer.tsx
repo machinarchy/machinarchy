@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, type Host } from "../api";
 import { Dialog } from "../components/Dialog";
@@ -32,7 +32,12 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
   const templates = useQuery({ queryKey: ["run-templates"], queryFn: api.runTemplates });
   // Templates come first, unless there are none.
   const tab = chosenTab ?? (templates.isPending || templates.data?.length ? "template" : "program");
-  const submit: Submit = useMutation({ mutationFn: (body: Record<string, unknown>) => api.submitRun(body) });
+  const queries = useQueryClient();
+  const submit: Submit = useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.submitRun(body),
+    // The setup guide stops looking after a failed run; this wakes it.
+    onSuccess: () => void queries.invalidateQueries({ queryKey: ["first-run"] }),
+  });
 
   const choose = (next: "template" | "program") => {
     submit.reset();

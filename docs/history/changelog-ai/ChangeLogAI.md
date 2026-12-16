@@ -2,6 +2,24 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Web UI: review fixes for the first-check pages (95)
+
+- **Security:** the key check now asks for the last 8 characters of each fingerprint (was 6) and hides them in the key the server saw, so they cannot be typed from the page. Host names are quoted in the CLI commands the Host page and setup guide show.
+- **Fixed:** the setup guide claimed "Your first run succeeded" after any success and counted a failed run as step 3; a success after a failed run is now noticed when the run is submitted from the drawer or retried.
+- **Tests and docs:** added cases for a Host or its keys changing during the comparison and for the Copy button; updated the web UI page and the ADR-102 index row. Checked: `npm test`, `tsc --noEmit`, docs tests. Not checked in a browser.
+
+## 2026-12-16 — Web UI: check a host key and first success (95.2)
+
+- **Added:** an owner can approve a Host's first SSH keys in the UI by typing the last 6 characters of each fingerprint the server saw, through the existing `POST /hosts/:id/trust` with the reviewed generation and fingerprints (protected environments are confirmed by name). The first successful run is marked; the empty Runs page follows the calm-moment rules, and Quiet mode hides Rivet and the friendly lines.
+- **Security:** the UI never sends `replace`: a changed key stays fail-closed and only `hosts trust --replace` changes it. A malformed fingerprint cannot be trusted, and a Host that changes during the comparison restarts it. No server change.
+- **Changed:** the Host page no longer suggests `hosts trust` for every Host that needs attention, only for key problems.
+
+## 2026-12-16 — Web UI: Start here and Add a host (95.1)
+
+- **Added:** an owner can add a Host in the UI (name, address, access profile, labels, current environment) and is shown the Host check's Ready reason, with **Test again**. A server with no Hosts opens on a three-step **Start here** guide; it can be skipped and is reachable from the account menu.
+- **Changed:** the disabled "Add host" and setup guide on "No hosts yet" are on. Operators and Readers see it disabled with who can add, because the server lets only an owner bind an access profile. Access profiles and host key approval stay CLI commands the page shows.
+- **Not built:** the design's demo hosts, "Invite a teammate" step, per-step Skip and connection options have no endpoint or belong to later phases.
+
 ## 2026-12-16 — Web UI: retry a run's failed hosts (94.3)
 
 - **Added:** **Retry failed hosts** on the run page. It previews the command and Hosts, then starts a new run on the failed and timed-out Hosts only; `Lost`, `Interrupted`, cancelled and no-longer-managed Hosts are listed and left out. It is disabled for a Reader. Each of the two runs links the other.

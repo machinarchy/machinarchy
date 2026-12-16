@@ -11,6 +11,7 @@ import { RunPage } from "./pages/RunPage";
 import { Runs } from "./pages/Runs";
 import { ServerDown } from "./pages/ServerDown";
 import { SignIn } from "./pages/SignIn";
+import { StartHere } from "./pages/StartHere";
 import { usePreference } from "./prefs";
 import { QuietContext, Voice } from "./quiet";
 
@@ -59,6 +60,7 @@ function Session() {
     <Routes>
       <Route element={<Frame me={me.data} />}>
         <Route index element={<Navigate to="/hosts" replace />} />
+        <Route path="start" element={<StartHere />} />
         <Route path="hosts" element={<Hosts />} />
         <Route path="hosts/:id" element={<HostDetail />} />
         <Route path="runs" element={<Runs />} />

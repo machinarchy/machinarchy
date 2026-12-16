@@ -90,6 +90,7 @@ function RetryDialog({
     onSuccess: (run) => {
       void queries.invalidateQueries({ queryKey: ["run-retries", operation.id] });
       void queries.invalidateQueries({ queryKey: ["runs"] });
+      void queries.invalidateQueries({ queryKey: ["first-run"] });
       onClose();
       void navigate(`/runs/${run.id}`);
     },

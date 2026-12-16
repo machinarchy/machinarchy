@@ -1,10 +1,12 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type OperationSummary } from "../api";
+import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
+import { Voice } from "../quiet";
 import { hostCounts, runActive, runLook } from "../run/states";
 import { ago } from "../status";
 
@@ -36,7 +38,12 @@ export function Runs() {
           </div>
         </Skeleton>
       )}
-      {query.data && runs.length === 0 && <p>Nothing has run yet. Press Run to start a program on your hosts.</p>}
+      {query.data && runs.length === 0 && (
+        <EmptyState title="No runs yet">
+          <Voice>A quiet order. For now.</Voice>
+          <p>Nothing has run yet. Press Run to start a program on your hosts.</p>
+        </EmptyState>
+      )}
       {runs.length > 0 && (
         <table className="card table" aria-label="Runs">
           <thead>

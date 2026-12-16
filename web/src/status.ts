@@ -34,6 +34,10 @@ export function hostState(host: Host): HostState {
   return { lamp: "attention", label: "Needs attention", needsYou: true };
 }
 
+/** The host waits for a person to compare its first key. */
+export const keyPending = (host: Host) =>
+  host.status.conditions?.some((c) => c.type === "Ready" && c.status !== "True" && c.reason === "HostKeyPendingApproval") ?? false;
+
 // Needs you first, then problems, then by name.
 export function compareHosts(a: Host, b: Host): number {
   const rank = (h: Host) => {

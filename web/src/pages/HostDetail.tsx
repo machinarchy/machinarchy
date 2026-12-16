@@ -6,14 +6,15 @@ import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
-import { ago, hostState, labelText } from "../status";
+import { quote } from "../run/shared";
+import { ago, hostState, keyPending, labelText } from "../status";
 
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 const capacity = (c?: Capacity) => (c ? `${gib(c.availableBytes)} free of ${gib(c.totalBytes)}` : undefined);
 
 export function HostDetail() {
   const { id = "" } = useParams();
-  const { hosts, openRun } = useShell();
+  const { hosts, me, openRun, openTrust } = useShell();
   const query = useQuery({ queryKey: ["host", id], queryFn: () => api.host(id) });
 
   // The list may already know the name, so it shows at once.
@@ -76,10 +77,29 @@ export function HostDetail() {
         </button>
       </header>
       {query.error && <Failure title="Couldn't refresh this host" error={query.error} onRetry={() => void query.refetch()} />}
-      {state.needsYou && (
-        <p className="card needs note">
-          This host is waiting for you. Run <code>machinarchy hosts trust {host.metadata.name}</code> if it is a key check.
-        </p>
+      {keyPending(host) ? (
+        <div className="card needs note">
+          <p>This host sent its SSH key for the first time. Compare it once before Machinarchy talks to it.</p>
+          {me.role === "owner" ? (
+            <button type="button" className="btn btn-sm" onClick={() => openTrust(host.metadata.id)}>
+              Check the key
+            </button>
+          ) : (
+            <p className="small muted">An owner checks host keys.</p>
+          )}
+        </div>
+      ) : (
+        state.needsYou && (
+          <p className="card needs note">
+            This host is waiting for you. The reason is under Conditions.
+            {state.label === "Host key changed" && (
+              <>
+                {" "}
+                Ask whoever runs the machine before you run <code>machinarchy hosts trust {quote(host.metadata.name)} --replace</code>.
+              </>
+            )}
+          </p>
+        )
       )}
       <section className="card">
         <h2 className="section-title">About</h2>
@@ -106,7 +126,7 @@ export function HostDetail() {
           ))}
         </ul>
       </section>
-      <p className="cli mono">machinarchy hosts show {host.metadata.name}</p>
+      <p className="cli mono">machinarchy hosts show {quote(host.metadata.name)}</p>
     </div>
   );
 }

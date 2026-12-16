@@ -3,6 +3,8 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
+import { AddHost } from "../pages/AddHost";
+import { TrustKey } from "../pages/TrustKey";
 import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
 import { RunDrawer } from "../run/RunDrawer";
@@ -21,6 +23,9 @@ export interface Shell {
   environment?: Environment;
   /** Opens the Run drawer with these host IDs picked. */
   openRun: (hostIds: string[]) => void;
+  openAddHost: () => void;
+  /** Opens the host key check. */
+  openTrust: (hostId: string) => void;
 }
 
 export const ShellContext = createContext<Shell | null>(null);
@@ -38,7 +43,7 @@ const tabs: { to: string; name: string; icon: IconName }[] = [
   { to: "/settings", name: "Settings", icon: "settings" },
 ];
 
-const operatePaths = ["/hosts", "/runs", "/approvals"];
+const operatePaths = ["/start", "/hosts", "/runs", "/approvals"];
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
@@ -49,7 +54,9 @@ export function Frame({ me }: { me: Me }) {
   const [theme, setTheme] = usePreference("theme", "system");
   const [run, setRun] = useState<string[] | null>(null);
   const [palette, setPalette] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [trusting, setTrusting] = useState<string | null>(null);
   const [quiet, setQuiet] = useQuiet();
 
   const environments = useQuery({
@@ -118,6 +125,8 @@ export function Frame({ me }: { me: Me }) {
     retryHosts: () => void hosts.refetch(),
     environment,
     openRun: setRun,
+    openAddHost: () => setAdding(true),
+    openTrust: setTrusting,
   };
   const closed = collapsed === "closed";
   const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
@@ -195,6 +204,9 @@ export function Frame({ me }: { me: Me }) {
                     <input type="checkbox" role="switch" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
                     Quiet mode
                   </label>
+                  <Link to="/start" className="small" onClick={() => setMenu(false)}>
+                    Setup guide
+                  </Link>
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -254,6 +266,8 @@ export function Frame({ me }: { me: Me }) {
           </main>
         </div>
         {run && <RunDrawer initialHostIds={run} onClose={() => setRun(null)} />}
+        {adding && <AddHost onClose={() => setAdding(false)} />}
+        {trusting && <TrustKey id={trusting} onClose={() => setTrusting(null)} />}
         {palette && <Palette hosts={list} onClose={() => setPalette(false)} />}
       </div>
     </ShellContext.Provider>

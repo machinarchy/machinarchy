@@ -26,21 +26,28 @@ export interface HostFacts {
   rootFs?: Capacity;
 }
 
+export interface ObservedHostKey {
+  algorithm: string;
+  fingerprint: string;
+}
+
 export interface Host {
   metadata: {
     id: string;
     name: string;
     environmentId?: number;
+    /** Changes with the spec, not with status. */
+    generation: number;
     labels?: Record<string, string>;
     createdAt: string;
     updatedAt: string;
   };
-  spec: { accessProfileId?: string; accessTarget?: { endpoint?: string } };
+  spec: { accessProfileId?: string; accessTarget?: { endpoint?: string; trust?: string[] } };
   status: {
     phase: string;
     conditions?: Condition[];
     lastObservedAt?: string;
-    observedHostKeys?: unknown[];
+    observedHostKeys?: ObservedHostKey[];
   };
   facts?: HostFacts | null;
 }
@@ -56,6 +63,27 @@ export interface Me {
   username: string;
   email?: string;
   role?: string;
+}
+
+export interface AccessProfile {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface HostCheck {
+  hostId: string;
+  ready: boolean;
+  reachable: boolean;
+  reason: string;
+  message?: string;
+}
+
+export interface NewHost {
+  name: string;
+  environmentId?: number;
+  labels?: Record<string, string>;
+  spec: { accessProfileId: string; accessTarget: { endpoint: string } };
 }
 
 export interface TargetResult {
@@ -193,6 +221,12 @@ export const api = {
   hosts: (environmentId?: number) =>
     list<Host>("/api/v1/managed/hosts", environmentId ? { environment: String(environmentId) } : {}),
   host: (id: string) => request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}`),
+  accessProfiles: () => list<AccessProfile>("/api/v1/managed/access-profiles"),
+  createHost: (body: NewHost) => request<Host>("/api/v1/managed/hosts", { method: "POST", body: JSON.stringify(body) }),
+  checkHost: (id: string) => request<HostCheck>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/check`, { method: "POST" }),
+  // There is no `replace` here: a changed key is only replaced with the CLI.
+  trustHost: (id: string, body: { generation: number; fingerprints: string[]; confirmEnvironment?: string[] }) =>
+    request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust`, { method: "POST", body: JSON.stringify(body) }),
   runTemplates: () => list<RunTemplate>("/api/v1/managed/run-templates"),
   runTemplateRevision: (id: string, number: number) =>
     request<RunTemplateRevision>(`/api/v1/managed/run-templates/${encodeURIComponent(id)}/revisions/${number}`),
