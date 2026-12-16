@@ -202,3 +202,4 @@ main { flex: 1; min-width: 0; }
 .approval pre { display: block; margin: 0; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; line-height: 18px; }
 .approval .item { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 .approval li { overflow-wrap: anywhere; white-space: pre-wrap; }
+.approval .mono { overflow-wrap: anywhere; }

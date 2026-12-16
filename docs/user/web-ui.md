@@ -113,6 +113,22 @@ the program with its arguments, or, for an apply, each item's desired state and
 what the plan observed on each Host. Control characters are spelled out as
 `\u{…}`. An apply split into several runs is decided one run at a time.
 
+It also lists two more kinds, checked once a minute:
+
+- **Workflow runs** that wait before their first step or at an `approval` step:
+  the Hosts by batch and every step of the pinned version with its command; an
+  `apply` step also shows each item and what its plan observed. Approve or
+  reject; rejecting ends the run and keeps what it already changed. If a step's
+  plan is gone, the run can only be rejected.
+- **Enforcement** of an assignment that has no approval, or an outdated one: the
+  revision's items and the Hosts that match now. Approve only; until then it
+  records drift and applies nothing. Only an `owner` who did not last change the
+  assignment can approve.
+
+The page reads at most 50 workflows, the newest 100 runs of each, and 50 enforce
+assignments, and says so when it did not check everything; use
+`machinarchy workflows runs NAME` or `machinarchy assignments show NAME` then.
+
 The bell at the top counts waiting approvals together with Hosts that need you,
 such as a key to check. It opens **Approvals** when something waits there, which
 also links to those Hosts, and the Hosts list otherwise. The frame and

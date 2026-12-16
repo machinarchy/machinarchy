@@ -141,35 +141,51 @@ function Changes({ operation, apply }: { operation: Operation; apply: ReturnType
           What the plan observed is no longer all there, so it can't be approved here. Reject it and plan again.
         </p>
       )}
-      {items.map((item) => (
-        <section key={item.id} className="item" aria-label={`Item ${item.id}`}>
-          <h3 className="mono">
-            {visible(item.id)} <span className="muted small">{item.type}</span>
-          </h3>
-          <p className="label">Should be</p>
-          <pre tabIndex={0} aria-label={`Desired ${item.id}`}>
-            {visible(JSON.stringify(item.spec ?? {}, null, 2))}
-          </pre>
-          {operation.status.targets.map((target) => {
-            const found = observed(plan.data!, target.spec.hostId, item);
-            const name = visible(target.spec.displayName);
-            return (
-              <div key={target.spec.hostId} aria-label={`Changes on ${target.spec.displayName}`} role="group">
-                <p className="small mono">{name}</p>
-                <ul className="small">
-                  {found?.changes?.map((c, i) => (
-                    <li key={i} className="mono">
-                      {visible(c.property)}: {visible(c.from ?? "(none)")} → {visible(c.to ?? "(none)")}
-                    </li>
-                  ))}
-                  {!found?.changes?.length && <li className="muted">No property changes recorded</li>}
-                </ul>
-                {found?.truncated && <p className="small muted">Part of the changes was not kept.</p>}
-              </div>
-            );
-          })}
-        </section>
-      ))}
+      <Items items={items} hosts={operation.status.targets.map((t) => t.spec)} plan={plan.data} />
     </>
   );
+}
+
+// Items shows each item's desired state and what the plan observed per host.
+export function Items({
+  items,
+  hosts,
+  plan,
+}: {
+  items: ConfigTaskItem[];
+  hosts: { hostId: string; displayName: string }[];
+  plan: ConfigPlan;
+}) {
+  return items.map((item) => (
+    <section key={item.id} className="item" aria-label={`Item ${item.id}`}>
+      <h3 className="mono">
+        {visible(item.id)} <span className="muted small">{item.type}</span>
+      </h3>
+      <p className="label">Should be</p>
+      <pre tabIndex={0} aria-label={`Desired ${item.id}`}>
+        {visible(JSON.stringify(item.spec ?? {}, null, 2))}
+      </pre>
+      {hosts.map((host) => {
+        const found = observed(plan, host.hostId, item);
+        const name = visible(host.displayName);
+        return (
+          <div key={host.hostId} aria-label={`Changes on ${host.displayName}`} role="group">
+            <p className="small mono">
+              {name}
+              {found?.status && <span className="muted"> · {found.status}</span>}
+            </p>
+            <ul className="small">
+              {found?.changes?.map((c, i) => (
+                <li key={i} className="mono">
+                  {visible(c.property)}: {visible(c.from ?? "(none)")} → {visible(c.to ?? "(none)")}
+                </li>
+              ))}
+              {!found?.changes?.length && <li className="muted">No property changes recorded</li>}
+            </ul>
+            {found?.truncated && <p className="small muted">Part of the changes was not kept.</p>}
+          </div>
+        );
+      })}
+    </section>
+  ));
 }

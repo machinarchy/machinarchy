@@ -8,6 +8,8 @@ import { App } from "../App";
 
 const LIST = "/api/v1/managed/operations?limit=100&state=PendingApproval";
 const RUN = "/api/v1/managed/operations/op-1";
+const WORKFLOWS = "/api/v1/managed/workflows?limit=50";
+const ASSIGNMENTS = "/api/v1/managed/config-assignments?limit=500";
 
 const held = (task: unknown, createdBy = 2) => ({
   id: "op-1",
@@ -40,12 +42,15 @@ const plan = (state: string) => ({
 let replies: Record<string, unknown>;
 let statuses: Record<string, number>;
 let posted: string[];
+let bodies: unknown[];
 
 beforeEach(() => {
   replies = {
     "/api/v1/me": { id: 1, username: "maria", role: "owner" },
     "/api/v1/environments": [],
     "/api/v1/managed/hosts?limit=100": { items: [] },
+    [WORKFLOWS]: { items: [] },
+    [ASSIGNMENTS]: { items: [] },
     [LIST]: { items: [{ id: "op-1", task: "exec.run", state: "PendingApproval", createdAt: new Date().toISOString(), targets: {} }] },
     [RUN]: held(exec),
     [`POST ${RUN}/approve`]: held(exec),
@@ -53,9 +58,11 @@ beforeEach(() => {
   };
   statuses = {};
   posted = [];
+  bodies = [];
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${path}`;
     if (init?.method === "POST") posted.push(path);
+    if (init?.body) bodies.push(JSON.parse(init.body as string));
     const reply = replies[key] ?? (init?.method === "POST" ? undefined : replies[path]);
     return new Response(JSON.stringify(reply ?? {}), { status: statuses[key] ?? (reply === undefined ? 404 : 200) });
   });
@@ -184,4 +191,147 @@ test("approving takes the run off the bell", async () => {
   replies[LIST] = { items: [] };
   await userEvent.click(approve);
   expect(await screen.findByRole("button", { name: "Needs you: nothing waiting" })).toBeInTheDocument();
+});
+
+const RUNS = "/api/v1/managed/workflows/wf-1/runs?limit=100";
+const WF_RUN = "/api/v1/managed/workflow-runs/wr-1";
+const workflowRun = (more: object = {}) => ({
+  id: "wr-1",
+  workflowId: "wf-1",
+  workflowName: "restart-web",
+  workflowVersion: 2,
+  state: "pending_approval",
+  batchSize: 1,
+  failureThreshold: 1,
+  actor: { userId: 2 },
+  createdByUserId: 2,
+  approval: { expiresAt: "2099-01-01T00:00:00Z" },
+  waitingStep: "",
+  hosts: [{ hostId: "1", name: "web-01", batch: 1 }],
+  ...more,
+});
+const version = (...steps: object[]) => ({ document: { stages: steps.map((step) => ({ steps: [step] })) } });
+const restart = { id: "restart", kind: "run", argv: ["systemctl", "restart", "nginx"], timeoutSeconds: 60 };
+
+function workflow(run: object = workflowRun(), document: object = version(restart)) {
+  replies[WORKFLOWS] = { items: [{ id: "wf-1", name: "restart-web" }] };
+  replies[RUNS] = { items: [{ id: "wr-1", state: "pending_approval", createdAt: new Date().toISOString() }] };
+  replies[LIST] = { items: [] };
+  replies[WF_RUN] = run;
+  replies["/api/v1/managed/workflows/wf-1/versions/2"] = document;
+  replies[`POST ${WF_RUN}/approve`] = run;
+  replies[`POST ${WF_RUN}/reject`] = run;
+}
+const workflowCard = async () => within(await screen.findByRole("region", { name: "Workflow run wr-1" }));
+const workflowButton = async (name: string) => (await workflowCard()).findByRole("button", { name });
+
+test("an owner sees every step of a waiting workflow run and approves it", async () => {
+  workflow();
+  mount();
+  expect(await (await workflowCard()).findByLabelText("Step restart runs")).toHaveTextContent("systemctl restart nginx");
+  expect(screen.getByRole("button", { name: "Needs you: 1 waiting" })).toBeInTheDocument();
+  await userEvent.click(await workflowButton("Approve"));
+  expect(posted).toEqual([`${WF_RUN}/approve`]);
+  expect(bodies).toEqual([{}]);
+});
+
+test("a decision on an approval step names it", async () => {
+  workflow(workflowRun({ waitingStep: "gate", approval: undefined, stepApprovals: [{ stepId: "gate", approval: { expiresAt: "2099-01-01T00:00:00Z" } }] }),
+    version({ id: "gate", kind: "approval" }, restart));
+  mount();
+  await userEvent.click(await workflowButton("Reject"));
+  expect(posted).toEqual([`${WF_RUN}/reject`]);
+  expect(bodies).toEqual([{ stepId: "gate" }]);
+});
+
+test.each([
+  ["operator", workflowRun()],
+  ["owner", workflowRun({ createdByUserId: 1 })],
+  ["owner", workflowRun({ actor: { userId: 1 } })],
+])("a %s who may not decide a workflow run cannot", async (role, run) => {
+  replies["/api/v1/me"] = { id: 1, username: "maria", role };
+  workflow(run);
+  mount();
+  expect(await workflowButton("Approve")).toBeDisabled();
+  expect(await workflowButton("Reject")).toBeDisabled();
+});
+
+const applying = workflowRun({ plans: [{ stepId: "motd", planId: "plan-1", hash: "h1" }] });
+const applyStep = version({ id: "motd", kind: "apply", assignment: "web-motd" });
+const revision = { document: { items: apply.input.items } };
+
+test("an apply step shows its items and the plan it acts on", async () => {
+  workflow(applying, applyStep);
+  replies["/api/v1/managed/config-plans/plan-1"] = { ...plan("complete"), configurationId: "c-1", revision: 3, hash: "h1" };
+  replies["/api/v1/managed/configurations/c-1/revisions/3"] = revision;
+  mount();
+  expect(await (await workflowCard()).findByRole("group", { name: "Changes on web-01" })).toHaveTextContent("<b>old</b> → new");
+  expect(await workflowButton("Approve")).toBeEnabled();
+});
+
+test("a workflow run whose plan is gone or different can only be rejected", async () => {
+  workflow(applying, applyStep);
+  replies["/api/v1/managed/config-plans/plan-1"] = { ...plan("complete"), configurationId: "c-1", revision: 3, hash: "other" };
+  replies["/api/v1/managed/configurations/c-1/revisions/3"] = revision;
+  mount();
+  expect(await (await workflowCard()).findByRole("alert")).toHaveTextContent("can't be approved here");
+  expect(await workflowButton("Approve")).toBeDisabled();
+  expect(await workflowButton("Reject")).toBeEnabled();
+});
+
+const assignment = (more: object = {}) => ({
+  id: "a-1",
+  name: "web-motd",
+  configurationId: "c-1",
+  revision: 3,
+  mode: "enforce",
+  targets: { all: true },
+  maxTargets: 5,
+  resourceVersion: 7,
+  updatedBy: 2,
+  enforcement: { state: "awaiting_approval", message: "needs an owner" },
+  ...more,
+});
+
+function enforcement(found: object) {
+  replies[LIST] = { items: [] };
+  replies[ASSIGNMENTS] = { items: [{ id: "a-1", mode: "enforce" }, { id: "a-2" }] };
+  replies["/api/v1/managed/config-assignments/a-1"] = found;
+  replies["/api/v1/managed/configurations/c-1/revisions/3"] = revision;
+  replies["POST /api/v1/managed/operations/preview"] = { hosts: [{ metadata: { id: "1", name: "web-01", environmentId: 1 } }] };
+  replies["/api/v1/environments"] = [{ id: 1, name: "production", protected: true }];
+  replies["POST /api/v1/managed/config-assignments/a-1/approval"] = found;
+}
+const enforcementCard = async () => within(await screen.findByRole("region", { name: "Enforcement of web-motd" }));
+
+test("an owner sees what would be enforced and approves the version shown", async () => {
+  enforcement(assignment());
+  mount();
+  expect(await (await enforcementCard()).findByLabelText("Desired motd")).toHaveTextContent("<img src=x>");
+  expect((await enforcementCard()).getByText("web-01 (protected)")).toBeInTheDocument();
+  expect((await enforcementCard()).queryByRole("button", { name: "Reject" })).toBeNull();
+  await userEvent.click((await enforcementCard()).getByRole("button", { name: "Approve enforcement" }));
+  expect(posted).toContain("/api/v1/managed/config-assignments/a-1/approval");
+  expect(bodies).toContainEqual({ expectedResourceVersion: 7 });
+});
+
+test("the last editor cannot approve enforcement", async () => {
+  enforcement(assignment({ updatedBy: 1 }));
+  mount();
+  await (await enforcementCard()).findByLabelText("Desired motd");
+  expect((await enforcementCard()).getByRole("button", { name: "Approve enforcement" })).toBeDisabled();
+});
+
+test("enforcement that already acts does not wait", async () => {
+  enforcement(assignment({ enforcement: { state: "active" } }));
+  mount();
+  expect(await screen.findByText("Nothing waits for approval")).toBeInTheDocument();
+});
+
+test("a list that was not read to the end says so instead of nothing waiting", async () => {
+  replies[LIST] = { items: [] };
+  replies[WORKFLOWS] = { items: [], nextCursor: "more" };
+  mount();
+  expect(await screen.findByText(/Not every workflow run was checked/)).toBeInTheDocument();
+  expect(screen.queryByText("Nothing waits for approval")).toBeNull();
 });

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Web UI: approve workflow runs and enforcement (96.3)
+
+- **Changed:** Approvals also lists workflow runs waiting for approval (approve or reject, before the first step or at an approval step) and enforce assignments whose approval is missing or outdated (approve only). What would run or be enforced is shown first; the bell counts them. No server change.
+- **Limits:** there is no list route for waiting runs, so the page reads at most 50 workflows (newest 100 runs of each) and 50 enforce assignments, one request at a time, every minute, and says when it did not check everything.
+- **Checked:** web tests and build; `make fmt-check lint build test`. In a browser against a local server, a second owner approved a workflow run and an enforcement (the latter at phone width); both audit events were written.
+- **Not run:** PostgreSQL/RabbitMQ tests. In the browser, not an `approval` step or an `apply` step (covered by web tests only).
+
 ## 2026-12-16 — Web UI: the bell counts approvals; approve from a phone (96.2)
 
 - **Changed:** the "Needs you" bell counts waiting approvals together with Hosts that need you (key checks among them); it opens Approvals when something waits there, which links to those Hosts.
