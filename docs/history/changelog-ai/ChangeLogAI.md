@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Web UI: sign-in page as designed (92.5)
+
+- **Changed:** sign-in has two halves: the wordmark, Rivet with the banner and the two brand lines, and the form, with the server's host and hints for invitations and `machinarchy login`. Quiet mode hides Rivet and the two lines; under 900 px only the wordmark and the form show. A failed sign-in is plain text under the fields.
+- **Added:** Rivet's `banner` pose, coloured from the brand tokens (`web/src/components/Rivet.tsx`).
+- **Checked:** `npm --prefix web test` (63 tests), `tsc --noEmit`, `npm run build`, `go test ./...`; a browser run of the built UI against a mock API (dark, light, narrow, failed sign-in). Not run against a real server.
+
 ## 2026-12-16 — Web UI: review fixes for the first-check pages (95)
 
 - **Security:** the key check now asks for the last 8 characters of each fingerprint (was 6) and hides them in the key the server saw, so they cannot be typed from the page. Host names are quoted in the CLI commands the Host page and setup guide show.
