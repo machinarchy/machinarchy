@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.0](https://github.com/machinarchy/machinarchy/compare/v0.38.4...v0.39.0) (2026-12-16)
+
+
+### Features
+
+* **web:** add the web UI, first slice (stage K1) ([#183](https://github.com/machinarchy/machinarchy/issues/183)) ([4f89cbf](https://github.com/machinarchy/machinarchy/commit/4f89cbfc64294cc420fcbfa4eeb56514b81b95bc))
+
 ## [0.38.4](https://github.com/machinarchy/machinarchy/compare/v0.38.3...v0.38.4) (2026-12-15)
 
 
