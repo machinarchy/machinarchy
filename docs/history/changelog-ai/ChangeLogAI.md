@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Web UI: the bell counts approvals; approve from a phone (96.2)
+
+- **Changed:** the "Needs you" bell counts waiting approvals together with Hosts that need you (key checks among them); it opens Approvals when something waits there, which links to those Hosts.
+- **Changed:** at 720 px and narrower the top bar is one row (search is its icon), the four tabs show without icons and the sidebar has no collapse button. No server change.
+- **Checked:** web tests and build; `make fmt-check lint`; docs tests. By hand at 390 px against a local server and a systemd test host: a second owner approved a held apply in the browser, the file changed, and its `operation.approved` audit event matched a CLI approval's.
+- **Not covered:** the Hosts table is still wider than a phone's screen.
+
 ## 2026-12-16 — Web UI: approve held runs and applies (96.1)
 
 - **Added:** the Approvals page and the waiting run's page show what a held run or apply would do (program and arguments, or items with desired state and the plan's observed changes, and target Hosts) with Approve and Reject, through the existing approve/reject, provenance and plan routes. No server change.

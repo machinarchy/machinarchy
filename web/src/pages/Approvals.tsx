@@ -3,13 +3,16 @@ import { Link } from "react-router";
 import { api } from "../api";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
+import { useShell } from "../components/Frame";
 import { Spinner } from "../components/Spinner";
 import { Voice } from "../quiet";
 import { Approval, useDecision } from "../run/Approval";
-import { ago } from "../status";
+import { ago, hostState } from "../status";
 
 export function Approvals() {
   const decision = useDecision();
+  // The bell leads here, so the hosts it also counted are named.
+  const hosts = useShell().hosts.filter((h) => hostState(h).needsYou).length;
   // There is no stream of the list.
   const query = useQuery({ queryKey: ["approvals"], queryFn: api.pendingRuns, refetchInterval: 10_000 });
 
@@ -21,6 +24,13 @@ export function Approvals() {
           {query.isPending && <Spinner size="sm" label="Loading approvals…" />}
         </div>
       </header>
+      {hosts > 0 && (
+        <p>
+          <Link to="/hosts?view=needs">
+            {hosts} {hosts === 1 ? "host also needs" : "hosts also need"} you
+          </Link>
+        </p>
+      )}
       {decision.error && (
         <p className="alert" role="alert">
           {decision.variables?.id}: {decision.error.message}

@@ -113,6 +113,11 @@ the program with its arguments, or, for an apply, each item's desired state and
 what the plan observed on each Host. Control characters are spelled out as
 `\u{…}`. An apply split into several runs is decided one run at a time.
 
+The bell at the top counts waiting approvals together with Hosts that need you,
+such as a key to check. It opens **Approvals** when something waits there, which
+also links to those Hosts, and the Hosts list otherwise. The frame and
+**Approvals** fit a phone's screen, so a second owner can decide from one.
+
 Only an `owner` who did not start the run can approve or reject it; others see
 the buttons disabled. **Approve** stays disabled while the changes are loading,
 and when the plan no longer holds them: reject and plan again. If someone else

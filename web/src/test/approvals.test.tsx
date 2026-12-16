@@ -160,3 +160,28 @@ test("an apply whose changes can't be shown can only be rejected", async () => {
   expect(await button("Approve")).toBeDisabled();
   expect(await button("Reject")).toBeEnabled();
 });
+
+test("the bell counts held runs with hosts waiting for a key check, and leads to both", async () => {
+  replies["/api/v1/managed/hosts?limit=100"] = {
+    items: [
+      {
+        metadata: { id: "2", name: "web-14", generation: 1, createdAt: "", updatedAt: "" },
+        spec: {},
+        status: { phase: "Ready", conditions: [{ type: "Ready", status: "False", reason: "HostKeyPendingApproval" }] },
+      },
+    ],
+  };
+  mount("/hosts");
+  await userEvent.click(await screen.findByRole("button", { name: "Needs you: 2 waiting" }));
+  expect(await screen.findByRole("region", { name: "Run op-1" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "1 host also needs you" })).toHaveAttribute("href", "/hosts?view=needs");
+});
+
+test("approving takes the run off the bell", async () => {
+  mount();
+  const approve = await button("Approve");
+  expect(screen.getByRole("button", { name: "Needs you: 1 waiting" })).toBeInTheDocument();
+  replies[LIST] = { items: [] };
+  await userEvent.click(approve);
+  expect(await screen.findByRole("button", { name: "Needs you: nothing waiting" })).toBeInTheDocument();
+});

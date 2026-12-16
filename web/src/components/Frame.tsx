@@ -74,6 +74,11 @@ export function Frame({ me }: { me: Me }) {
   const list = hosts.data ?? [];
   const states = list.map(hostState);
   const needsYou = states.filter((s) => s.needsYou).length;
+  // Shared with the Approvals page. There is no stream of the list.
+  const approvals = useQuery({ queryKey: ["approvals"], queryFn: api.pendingRuns, refetchInterval: 10_000 });
+  const held = approvals.data?.length ?? 0;
+  // The bell counts both kinds of waiting: held runs, and hosts (key checks).
+  const waiting = needsYou + held;
   const operate = operatePaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   useEffect(() => {
@@ -173,11 +178,11 @@ export function Frame({ me }: { me: Me }) {
             <button
               type="button"
               className="icon-button"
-              aria-label={needsYou ? `Needs you: ${needsYou} waiting` : "Needs you: nothing waiting"}
-              onClick={() => navigate("/hosts?view=needs")}
+              aria-label={waiting ? `Needs you: ${waiting} waiting` : "Needs you: nothing waiting"}
+              onClick={() => navigate(held ? "/approvals" : "/hosts?view=needs")}
             >
               <Icon name="bell" />
-              {needsYou > 0 && <span className="badge">{needsYou}</span>}
+              {waiting > 0 && <span className="badge">{waiting}</span>}
             </button>
             <div className="menu-slot">
               <button
