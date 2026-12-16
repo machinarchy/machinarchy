@@ -10,6 +10,7 @@ const LIST = "/api/v1/managed/operations?limit=100&state=PendingApproval";
 const RUN = "/api/v1/managed/operations/op-1";
 const WORKFLOWS = "/api/v1/managed/workflows?limit=50";
 const ASSIGNMENTS = "/api/v1/managed/config-assignments?limit=500";
+const ROLLOUTS = "/api/v1/managed/config-rollouts?limit=100&state=pending_approval";
 
 const held = (task: unknown, createdBy = 2) => ({
   id: "op-1",
@@ -51,6 +52,7 @@ beforeEach(() => {
     "/api/v1/managed/hosts?limit=100": { items: [] },
     [WORKFLOWS]: { items: [] },
     [ASSIGNMENTS]: { items: [] },
+    [ROLLOUTS]: { items: [] },
     [LIST]: { items: [{ id: "op-1", task: "exec.run", state: "PendingApproval", createdAt: new Date().toISOString(), targets: {} }] },
     [RUN]: held(exec),
     [`POST ${RUN}/approve`]: held(exec),
@@ -334,4 +336,102 @@ test("a list that was not read to the end says so instead of nothing waiting", a
   mount();
   expect(await screen.findByText(/Not every workflow run was checked/)).toBeInTheDocument();
   expect(screen.queryByText("Nothing waits for approval")).toBeNull();
+});
+
+const RO = "/api/v1/managed/config-rollouts/ro-1";
+const rollout = (more: object = {}) => ({
+  id: "ro-1",
+  assignmentId: "a-1",
+  planId: "plan-1",
+  state: "pending_approval",
+  batchSize: 1,
+  failureThreshold: 1,
+  actor: { userId: 2 },
+  approval: { expiresAt: "2099-01-01T00:00:00Z" },
+  batches: [{ number: 1, succeeded: 0, failed: 0 }],
+  hosts: [{ hostId: "1", name: "web-01", batch: 1 }],
+  ...more,
+});
+
+function rolling(found: object = rollout(), state = "complete") {
+  replies[LIST] = { items: [] };
+  replies[ROLLOUTS] = { items: [{ id: "ro-1", createdAt: new Date().toISOString() }] };
+  replies[RO] = found;
+  replies["/api/v1/managed/config-assignments/a-1"] = assignment({ mode: "manual", enforcement: undefined });
+  replies["/api/v1/managed/config-plans/plan-1"] = { ...plan(state), configurationId: "c-1", revision: 3 };
+  replies["/api/v1/managed/configurations/c-1/revisions/3"] = revision;
+  replies[`POST ${RO}/approve`] = found;
+  replies[`POST ${RO}/reject`] = found;
+}
+const rolloutCard = async () => within(await screen.findByRole("region", { name: "Rollout ro-1" }));
+const rolloutButton = async (name: string) => (await rolloutCard()).findByRole("button", { name });
+
+test("an owner sees what a waiting rollout would change and approves it", async () => {
+  rolling();
+  mount();
+  expect(await (await rolloutCard()).findByRole("group", { name: "Changes on web-01" })).toHaveTextContent("<b>old</b> → new");
+  expect((await rolloutCard()).getByLabelText("Desired motd")).toHaveTextContent("<img src=x>");
+  expect((await rolloutCard()).getByText(/web-motd · 1 host/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Needs you: 1 waiting" })).toBeInTheDocument();
+  await waitFor(async () => expect(await rolloutButton("Approve")).toBeEnabled());
+  replies[ROLLOUTS] = { items: [] };
+  await userEvent.click(await rolloutButton("Approve"));
+  expect(posted).toEqual([`${RO}/approve`]);
+  expect(bodies).toEqual([{ stage: 1 }]);
+  expect(await screen.findByRole("button", { name: "Needs you: nothing waiting" })).toBeInTheDocument();
+});
+
+test("the second stage of a rollout is named and can be rejected", async () => {
+  rolling(
+    rollout({
+      twoStages: true,
+      canarySize: 1,
+      secondApproval: { expiresAt: "2099-01-01T00:00:00Z" },
+      batches: [{ number: 1, succeeded: 1, failed: 0 }],
+    }),
+  );
+  mount();
+  expect(await (await rolloutCard()).findByText(/Stage 2 of 2/)).toBeInTheDocument();
+  expect((await rolloutCard()).getByText(/the canary hosts stay changed/)).toBeInTheDocument();
+  expect((await rolloutCard()).getByText(/1 succeeded, 0 failed/)).toBeInTheDocument();
+  await userEvent.click(await rolloutButton("Reject"));
+  expect(posted).toEqual([`${RO}/reject`]);
+  expect(bodies).toEqual([{ stage: 2 }]);
+});
+
+test.each([
+  ["reader", 2],
+  ["operator", 2],
+  ["owner", 1],
+])("a %s (rollout started by user %i) cannot decide it", async (role, startedBy) => {
+  replies["/api/v1/me"] = { id: 1, username: "maria", role };
+  rolling(rollout({ actor: { userId: startedBy } }));
+  mount();
+  expect(await rolloutButton("Approve")).toBeDisabled();
+  expect(await rolloutButton("Reject")).toBeDisabled();
+});
+
+test("a rollout whose plan expired can only be rejected", async () => {
+  rolling(rollout(), "expired");
+  mount();
+  expect(await (await rolloutCard()).findByRole("alert")).toHaveTextContent("can't be approved here");
+  expect(await rolloutButton("Approve")).toBeDisabled();
+  expect(await rolloutButton("Reject")).toBeEnabled();
+});
+
+test("a rollout with a host the plan doesn't show can't be approved", async () => {
+  rolling(rollout({ hosts: [{ hostId: "9", name: "web-09", batch: 1 }] }));
+  mount();
+  expect(await (await rolloutCard()).findByRole("alert")).toHaveTextContent("can't be approved here");
+  expect(await rolloutButton("Approve")).toBeDisabled();
+});
+
+test("a refused rollout decision is shown", async () => {
+  rolling();
+  replies[`POST ${RO}/approve`] = { detail: "it waits for approval of stage 2, not 1" };
+  statuses[`POST ${RO}/approve`] = 409;
+  mount();
+  await waitFor(async () => expect(await rolloutButton("Approve")).toBeEnabled());
+  await userEvent.click(await rolloutButton("Approve"));
+  expect(await screen.findByRole("alert")).toHaveTextContent("ro-1: it waits for approval of stage 2, not 1");
 });

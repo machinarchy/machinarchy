@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Web UI: approve rollouts (96.6)
+
+- **Added:** Approvals lists rollouts waiting for a decision and approves or rejects the stage they wait for; the bell counts them. Hosts by batch, each item's desired state and what the plan observed are shown first; approval is disabled when the plan no longer covers them. No server change.
+- **Limits:** a rollout read names only who started or last resumed it, so whoever created a rollout that someone else resumed sees enabled buttons and the server refuses the decision.
+- **Checked:** `npm --prefix web test`, `npm --prefix web run build`, `make fmt-check lint build test`; at phone width, a second owner approved both stages of a canary rollout to two systemd containers over SSH and it completed. The audit events were not read, and PostgreSQL, RabbitMQ and the race detector were not run.
+
 ## 2026-12-17 — List rollouts through the API and CLI (96.5)
 
 - **Added:** `GET /api/v1/managed/config-rollouts` (`state`, `cursor`, `limit`), newest first, and `assignments rollout list [--state STATE]`, so that a rollout waiting for approval can be found without its ID. Summaries count Hosts and name none; same permissions as reading one rollout. No migration. ADR-107 records it and amends ADR-102.

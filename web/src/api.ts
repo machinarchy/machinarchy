@@ -235,6 +235,30 @@ export interface WorkflowRun {
   hosts: { hostId: string; name: string; batch: number }[];
 }
 
+export interface Rollout {
+  id: string;
+  assignmentId: string;
+  planId: string;
+  state: string;
+  batchSize: number;
+  failureThreshold: number;
+  canarySize?: number;
+  healthGate?: object;
+  /** Whoever started or last resumed it. */
+  actor: { userId?: number };
+  approval?: { expiresAt: string };
+  twoStages?: boolean;
+  /** Set once the second stage is asked for. */
+  secondApproval?: { expiresAt: string };
+  batches: { number: number; succeeded: number; failed: number }[];
+  hosts: { hostId: string; name: string; batch: number }[];
+}
+
+export interface RolloutSummary {
+  id: string;
+  createdAt: string;
+}
+
 export interface ConfigAssignment {
   id: string;
   name: string;
@@ -422,6 +446,15 @@ export const api = {
       body: JSON.stringify(stepId ? { stepId } : {}),
     }),
   waitingEnforcement,
+  pendingRollouts: () => list<RolloutSummary>("/api/v1/managed/config-rollouts", { state: "pending_approval" }),
+  rollout: (id: string) => request<Rollout>(`/api/v1/managed/config-rollouts/${encodeURIComponent(id)}`),
+  // Refused when the rollout no longer waits for that stage.
+  decideRollout: (id: string, decision: "approve" | "reject", stage: number) =>
+    request<Rollout>(`/api/v1/managed/config-rollouts/${encodeURIComponent(id)}/${decision}`, {
+      method: "POST",
+      body: JSON.stringify({ stage }),
+    }),
+  assignment: (id: string) => request<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}`),
   configurationRevision: (id: string, number: number) =>
     request<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions/${number}`),
   // Refused when the assignment changed since it was read.

@@ -113,6 +113,14 @@ the program with its arguments, or, for an apply, each item's desired state and
 what the plan observed on each Host. Control characters are spelled out as
 `\u{…}`. An apply split into several runs is decided one run at a time.
 
+**Rollouts** that wait for a decision show the Hosts by batch, each item's
+desired state and what the plan observed on each Host. A rollout with a canary
+is approved twice: stage 1 covers the canary only, stage 2 the other Hosts once
+the canary has run. Rejecting at stage 1 ends it with nothing sent; at stage 2
+the canary Hosts stay changed. Whoever started or last resumed a rollout cannot
+decide it. If the plan's results are no longer all there, it can only be
+rejected.
+
 It also lists two more kinds, checked once a minute:
 
 - **Workflow runs** that wait before their first step or at an `approval` step:
