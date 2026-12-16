@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.41.0](https://github.com/machinarchy/machinarchy/compare/v0.40.0...v0.41.0) (2026-12-16)
+
+
+### Features
+
+* **web:** add Start here, Add a host and the host key check (K4) ([#193](https://github.com/machinarchy/machinarchy/issues/193)) ([4364158](https://github.com/machinarchy/machinarchy/commit/43641581234998edb3a7470a41ce99699b836730))
+
 ## [0.40.0](https://github.com/machinarchy/machinarchy/compare/v0.39.0...v0.40.0) (2026-12-16)
 
 
