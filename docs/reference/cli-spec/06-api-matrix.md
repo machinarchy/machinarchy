@@ -45,7 +45,7 @@ Roles: **any** = reader, operator or owner; **runs** = may execute runs (operato
 | `run` (preview) | preview targets | `POST /api/v1/managed/operations/preview` (`targets`) | runs | yes (returns hosts, excluded, unknown includes/excludes, `targetsHash`) | - |
 | `run -- PROG` | submit operation | `POST /api/v1/managed/operations` (`targets`, `expectTargetsHash`, `run{argv,timeoutSeconds,concurrency,detach}`) | runs | yes; max 200 targets, concurrency 1-20 | C-05, C-12 |
 | `run --do CAP` | submit operation | same, with `capability{name,input,timeoutSeconds}` | runs | yes | C-08 (catalog) |
-| `run` (list) | list operations | `GET /api/v1/managed/operations` (`state`, `host`, `createdAfter`, `createdBefore`, `cursor`, `limit`) | any (`operations:read`) | yes (summaries: `id`, `kind`, `state`, `targets` counts, times; no argv or output) | C-10 |
+| `run` (list) | list operations | `GET /api/v1/managed/operations` (`state`, `host`, `retryOf`, `createdAfter`, `createdBefore`, `cursor`, `limit`) | any (`operations:read`) | yes (summaries: `id`, `kind`, `state`, `targets` counts, times; no argv or output) | C-10 |
 | `run ID` | get operation | `GET /api/v1/managed/operations/{id}` | any; readers do not see argv/output | yes (all targets inline) | C-06 for large runs |
 | `run ID --host` | target output | `GET /api/v1/managed/operations/{id}/targets/{hostId}/output` (`stream`, `from`) | runs | yes (live while detached; first/last 15 KiB kept) | - |
 | `run ID --cancel` | cancel | `POST /api/v1/managed/operations/{id}/cancel` | runs | yes (records a request; terminal state comes later) | - |

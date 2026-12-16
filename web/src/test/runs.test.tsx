@@ -45,6 +45,7 @@ const RUNS = "/api/v1/managed/operations?limit=50";
 
 let replies: Record<string, unknown>;
 let posted: string[];
+let bodies: Record<string, unknown>[];
 
 beforeEach(() => {
   replies = {
@@ -56,11 +57,13 @@ beforeEach(() => {
     "/api/v1/managed/operations/op-1": run("Running", target("1", "web-01", "Running"), target("2", "db-01", "Pending")),
   };
   posted = [];
+  bodies = [];
   FakeEventSource.all = [];
   vi.stubGlobal("EventSource", FakeEventSource);
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     if (init?.method === "POST") posted.push(path);
-    const reply = replies[path];
+    if (init?.body) bodies.push(JSON.parse(init.body as string) as Record<string, unknown>);
+    const reply = replies[`${init?.method ?? "GET"} ${path}`] ?? replies[path];
     return new Response(JSON.stringify(reply ?? {}), { status: reply === undefined ? 404 : 200 });
   });
 });
@@ -126,4 +129,73 @@ test("a reader sees states but is told why there is no output", async () => {
 test("a run that does not exist says so", async () => {
   mount("/runs/nope");
   expect(await screen.findByText("There is no run with this ID.")).toBeInTheDocument();
+});
+
+// A finished run with one host in each kind of outcome.
+function finished() {
+  replies["/api/v1/managed/operations/op-1"] = {
+    ...run(
+      "PartiallySucceeded",
+      target("1", "web-01", "Succeeded", 0),
+      target("2", "db-01", "Failed", 1),
+      target("3", "db-02", "TimedOut"),
+      target("4", "db-03", "Lost"),
+      target("5", "db-04", "Cancelled"),
+      target("6", "old-01", "Failed", 1),
+    ),
+    spec: {
+      task: { name: "exec.run", input: { argv: ["uptime"], detach: true }, timeoutSeconds: 60 },
+      concurrency: 2,
+    },
+  };
+  const managed = (id: string, name: string) => ({ metadata: { id, name } });
+  replies["/api/v1/managed/operations/preview"] = {
+    hosts: [managed("2", "db-01"), managed("3", "db-02")],
+    unknownIncludes: ["6"],
+    targetsHash: "h1",
+  };
+  replies["POST /api/v1/managed/operations"] = { id: "op-2", status: { state: "Queued", targets: [] } };
+  replies["/api/v1/managed/operations/op-2"] = {
+    id: "op-2",
+    spec: { retryOf: "op-1" },
+    status: { state: "Queued", targets: [] },
+  };
+}
+
+test("retrying runs the failed and timed-out hosts again and links the two runs", async () => {
+  finished();
+  mount("/runs/op-1");
+  await userEvent.click(await screen.findByRole("button", { name: "Retry failed hosts" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Retry failed hosts" }));
+  expect(await dialog.findByLabelText("Hosts to retry")).toHaveTextContent("db-01, db-02");
+  expect(dialog.getByText(/outcome unknown/)).toHaveTextContent("db-03");
+  expect(dialog.getByText(/Not retried, cancelled/)).toHaveTextContent("db-04");
+  expect(dialog.getByText(/No longer managed/)).toHaveTextContent("old-01");
+  expect(posted).not.toContain("/api/v1/managed/operations");
+
+  await userEvent.click(dialog.getByRole("button", { name: "Run on 2 hosts" }));
+  expect(await screen.findByRole("link", { name: "op-1" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(bodies.at(-1)).toEqual({
+    targets: { include: ["2", "3"] },
+    expectTargetsHash: "h1",
+    task: { name: "exec.run", input: { argv: ["uptime"], detach: true }, timeoutSeconds: 60 },
+    concurrency: 2,
+    retryOf: "op-1",
+  });
+});
+
+test("a retried run links its retries", async () => {
+  finished();
+  replies["/api/v1/managed/operations?limit=100&retryOf=op-1"] = { items: [summary("op-2", "Queued", {})] };
+  mount("/runs/op-1");
+  expect(await screen.findByRole("link", { name: "op-2" })).toHaveAttribute("href", "/runs/op-2");
+});
+
+test("a reader is told who can retry", async () => {
+  finished();
+  replies["/api/v1/me"] = { id: 2, username: "rita", role: "reader" };
+  mount("/runs/op-1");
+  expect(await screen.findByRole("button", { name: "Retry failed hosts" })).toBeDisabled();
+  expect(screen.getByText(/An operator or owner can retry/)).toBeInTheDocument();
 });

@@ -59,6 +59,11 @@ func TestManagedAPIRunTemplates(t *testing.T) {
 	if !strings.Contains(retried.raw, "has not finished") {
 		t.Fatalf("retry = %s", retried.raw)
 	}
+	// The list is narrowed to a run's retries: this one has none.
+	none := f.expect(f.do(reader, http.MethodGet, runs+"?retryOf="+started.body["id"].(string), nil), http.StatusOK, "retries")
+	if strings.Contains(none.raw, started.body["id"].(string)) {
+		t.Fatalf("retries = %s", none.raw)
+	}
 
 	// A repeated submit under one key returns the first Operation.
 	first := f.expect(f.submitWithKey(operator, run, "greet-1"), http.StatusAccepted, "keyed")

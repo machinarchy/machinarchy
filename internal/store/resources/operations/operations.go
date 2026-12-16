@@ -82,13 +82,13 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 	}
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO operations (
 		id, workspace_id, task_name, state, revision, actor_user_id, actor_token_id, spec_encrypted,
-		cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, request_sealed, schedule_id, scheduled_for, owner_kind, owner_id
-	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
+		cancel_asked, conditions, created_at, started_at, finished_at, idempotency_key, request_sealed, schedule_id, scheduled_for, owner_kind, owner_id, retry_of
+	) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`), string(operation.ID), operation.WorkspaceID,
 		operation.Spec.Task.Name, string(operation.Status.State), operation.Revision, operation.CreatedBy.UserID,
 		operation.CreatedBy.APITokenID, sealed.spec, s.dialect.Bool(operation.Status.CancelAsked),
 		sealed.conditions, sqldialect.Time(operation.CreatedAt), nullableTimeText(operation.StartedAt), nullableTimeText(operation.FinishedAt),
 		operation.IdempotencyKey, sealed.request, string(operation.ScheduleID), scheduledForText(operation.ScheduledFor),
-		operation.OwnerKind, string(operation.OwnerID))
+		operation.OwnerKind, string(operation.OwnerID), string(operation.Spec.RetryOf))
 	if err != nil {
 		if sqldialect.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", resource.ErrConflict, err)

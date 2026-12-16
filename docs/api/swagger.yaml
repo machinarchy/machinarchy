@@ -8061,6 +8061,10 @@ paths:
         in: query
         name: host
         type: string
+      - description: Only the runs that retry this run ID
+        in: query
+        name: retryOf
+        type: string
       - description: RFC 3339 time
         in: query
         name: createdAfter

@@ -71,6 +71,19 @@ output and clears old output; the page says when part is missing.
 
 A `reader` sees runs, states and exit codes, but no output.
 
+### Retry failed hosts
+
+A finished run with failed or timed-out Hosts has **Retry failed hosts**. It
+shows the command and the Hosts, and starts a new run only when you press **Run
+on N hosts**; the old run is not changed. Hosts whose outcome is unknown (`Lost`,
+`Interrupted`) and cancelled Hosts are listed and left out, because the command
+may already have run there; to include them, use
+`machinarchy run ID --retry-failed` with `--include-unknown` or
+`--include-cancelled`. Hosts that are no longer managed are left out too. The
+new run keeps the program, time limit and number of Hosts at once, not a retry
+policy or a template name. Each run's page links the other. Retrying needs the
+`operator` or `owner` role.
+
 ## Run from a template
 
 A run template is a saved, named program with parameters and, usually, default

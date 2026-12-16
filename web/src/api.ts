@@ -108,7 +108,14 @@ export interface OperationSummary {
 export interface Operation {
   id: string;
   createdAt?: string;
-  spec?: { template?: { id: string; name: string; revision: number } };
+  spec?: {
+    template?: { id: string; name: string; revision: number };
+    /** The input is left out for a reader. */
+    task?: { name: string; input?: { argv?: string[]; detach?: boolean }; timeoutSeconds: number };
+    concurrency?: number;
+    /** The run this one retries. */
+    retryOf?: string;
+  };
   status: {
     state: string;
     targets: {
@@ -190,7 +197,7 @@ export const api = {
   runTemplateRevision: (id: string, number: number) =>
     request<RunTemplateRevision>(`/api/v1/managed/run-templates/${encodeURIComponent(id)}/revisions/${number}`),
   previewTargets: (targets: TargetRule) =>
-    request<{ hosts: Host[] | null; targetsHash: string }>("/api/v1/managed/operations/preview", {
+    request<{ hosts: Host[] | null; unknownIncludes?: string[] | null; targetsHash: string }>("/api/v1/managed/operations/preview", {
       method: "POST",
       body: JSON.stringify({ targets }),
     }),
@@ -200,6 +207,7 @@ export const api = {
       `/api/v1/managed/operations?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`,
     ),
   run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
+  retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
   submitRun: (body: unknown) =>
     request<Operation>("/api/v1/managed/operations", { method: "POST", body: JSON.stringify(body) }),
   cancelRun: (id: string) =>

@@ -5556,6 +5556,12 @@
                     },
                     {
                         "type": "string",
+                        "description": "Only the runs that retry this run ID",
+                        "name": "retryOf",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "RFC 3339 time",
                         "name": "createdAfter",
                         "in": "query"

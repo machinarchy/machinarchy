@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Web UI: retry a run's failed hosts (94.3)
+
+- **Added:** **Retry failed hosts** on the run page. It previews the command and Hosts, then starts a new run on the failed and timed-out Hosts only; `Lost`, `Interrupted`, cancelled and no-longer-managed Hosts are listed and left out. It is disabled for a Reader. Each of the two runs links the other.
+- **Added:** `GET /api/v1/managed/operations?retryOf=ID` lists a run's retries. Migration 47 adds `operations.retry_of` and a partial index, because `retryOf` was only in the sealed spec. Retries made before the migration are not listed on the old run.
+- **Checks:** `make fmt-check tidy-check vet lint test-race test-postgres vuln shellcheck test-hooks test-web` passed; `gosec` passed with `-exclude-dir=.claude` (a stray worktree there fails `make gosec`). Retried a failed run in a browser against a local server with two SSH hosts; the Reader state was tested in `npm test` only.
+
 ## 2026-12-16 — A retry run records which run it retries (94.2)
 
 - **Added:** optional `retryOf` on `POST /api/v1/managed/operations`, returned in the run's `spec` and recorded as `retry_of` in the `operation.created` audit event; `run --retry-failed` sends it. The server accepts it only for a finished run of the same workspace, with the same program or capability input, on hosts of that run that did not succeed. It grants nothing and needs no migration (it is in the sealed spec). Against an older server, which refuses the unknown field, the CLI sends the run again without it and warns.
