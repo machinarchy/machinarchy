@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
 import { usePreference } from "../prefs";
+import { useQuiet } from "../quiet";
 import { RunDrawer } from "../run/RunDrawer";
 import { hostState } from "../status";
 import { Icon, type IconName } from "./Icon";
@@ -14,6 +15,7 @@ export interface Shell {
   hosts: Host[];
   hostsLoading: boolean;
   hostsError: Error | null;
+  retryHosts: () => void;
   environment?: Environment;
   /** Opens the Run drawer with these host IDs picked. */
   openRun: (hostIds: string[]) => void;
@@ -46,6 +48,7 @@ export function Frame({ me }: { me: Me }) {
   const [run, setRun] = useState<string[] | null>(null);
   const [palette, setPalette] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [quiet, setQuiet] = useQuiet();
 
   const environments = useQuery({
     queryKey: ["environments"],
@@ -109,6 +112,7 @@ export function Frame({ me }: { me: Me }) {
     hosts: list,
     hostsLoading: hosts.isPending,
     hostsError: hosts.error,
+    retryHosts: () => void hosts.refetch(),
     environment,
     openRun: setRun,
   };
@@ -183,6 +187,10 @@ export function Frame({ me }: { me: Me }) {
                       <option value="light">Light</option>
                       <option value="dark">Dark</option>
                     </select>
+                  </label>
+                  <label className="check">
+                    <input type="checkbox" role="switch" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
+                    Quiet mode
                   </label>
                   <button
                     type="button"

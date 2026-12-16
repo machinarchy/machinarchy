@@ -70,6 +70,12 @@ All three are free Google Fonts.
 
 **Charm lives in calm moments only.** Rivet and friendly lines belong on empty pages, the first visit, a first success, sign in, 404 and `machinarchy version`. Errors, failed runs, approvals, danger confirmations, the audit log and settings stay plain. One Rivet per screen at most. A Quiet mode in the profile hides Rivet and the friendly lines.
 
+**Loading, empty and error states.** Every page has all three, drawn on the "Loading and empty" page of the [web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9).
+
+- *Loading:* the gear spinner always comes with words ("Loading hosts in production…"). Grey shapes in the layout of the page appear only after 300 ms, so a fast load just appears. What is already known (a host's name from the list) shows at once.
+- *Empty:* a page with nothing yet gets Rivet, a title, one friendly line, one plain line and one main action, plus the CLI command. A filter that matches nothing is not empty: plain text that says why, and Clear filter.
+- *Error:* plain, with a red edge, what happened, what to check and Retry. The hosts are never blamed for a page that failed. A server that cannot be reached gets its own page with what to check. No Rivet and no jokes.
+
 **Focus.** A solid 2px `focus` ring (accent blue) with a 2px offset on every interactive element, at least 3:1 on every surface.
 
 ## The marks
@@ -95,3 +101,4 @@ The web UI's components live in [`web/src`](../../web/src), first built in stage
 - [tokens.json](tokens.json): every colour (dark and light), type style, spacing step, radius and shadow, with a usage note for each.
 - [tokens.css](tokens.css): the same tokens as CSS custom properties, generated from `tokens.json`.
 - [assets/](assets/README.md): the logo, lockups, mascot, banner and flag as SVG, with notes on each.
+- [components/](components/README.md): a copy of the design system's component code (Rivet, the empty state, the gear spinner, lamps), to port into `web/src`, not to import.

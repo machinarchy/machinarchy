@@ -1,8 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
-import { api, type Capacity } from "../api";
+import { api, ApiError, type Capacity } from "../api";
+import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
+import { Lines, Skeleton } from "../components/Skeleton";
+import { Spinner } from "../components/Spinner";
 import { ago, hostState, labelText } from "../status";
 
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
@@ -10,17 +13,34 @@ const capacity = (c?: Capacity) => (c ? `${gib(c.availableBytes)} free of ${gib(
 
 export function HostDetail() {
   const { id = "" } = useParams();
-  const { openRun } = useShell();
+  const { hosts, openRun } = useShell();
   const query = useQuery({ queryKey: ["host", id], queryFn: () => api.host(id) });
 
-  if (query.isPending) return <p className="page muted">Loading host…</p>;
-  if (query.error) {
+  // The list may already know the name, so it shows at once.
+  const known = hosts.find((h) => h.metadata.id === id)?.metadata.name;
+
+  if (query.isPending || query.error) {
+    const missing = query.error instanceof ApiError && query.error.status === 404;
     return (
       <div className="page">
-        <p className="alert" role="alert">
-          Couldn't load this host: {query.error.message}
-        </p>
-        <Link to="/hosts">Back to hosts</Link>
+        <Link to="/hosts" className="small">
+          Hosts
+        </Link>
+        {known && <h1 className="title mono">{known}</h1>}
+        {query.isPending ? (
+          <>
+            <Spinner size="sm" label="Loading host…" />
+            <Skeleton>
+              <div className="card skel-block">
+                <Lines widths={[22, 90, 84, 62, 76]} />
+              </div>
+            </Skeleton>
+          </>
+        ) : missing ? (
+          <p>There is no host with this ID.</p>
+        ) : (
+          <Failure title="Couldn't load this host" error={query.error} onRetry={() => void query.refetch()} />
+        )}
       </div>
     );
   }

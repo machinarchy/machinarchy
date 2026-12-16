@@ -1,25 +1,56 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { api, ApiError } from "./api";
 import { Frame } from "./components/Frame";
+import { Spinner } from "./components/Spinner";
 import { ComingSoon } from "./pages/ComingSoon";
 import { HostDetail } from "./pages/HostDetail";
 import { Hosts } from "./pages/Hosts";
+import { ServerDown } from "./pages/ServerDown";
 import { SignIn } from "./pages/SignIn";
+import { usePreference } from "./prefs";
+import { QuietContext, Voice } from "./quiet";
+
+const signedOut = (error: unknown) => error instanceof ApiError && error.status === 401;
 
 export function App() {
-  const queries = useQueryClient();
-  const me = useQuery({ queryKey: ["me"], queryFn: api.me, retry: false });
+  const [quiet, setQuiet] = usePreference("quiet", "off");
+  useEffect(() => {
+    document.documentElement.classList.toggle("quiet", quiet === "on");
+  }, [quiet]);
+  return (
+    <QuietContext.Provider value={[quiet === "on", (on) => setQuiet(on ? "on" : "off")]}>
+      <Session />
+    </QuietContext.Provider>
+  );
+}
 
-  if (me.isPending) return <p className="page muted">Loading…</p>;
-  if (me.error) {
-    if (me.error instanceof ApiError && me.error.status === 401) {
-      return <SignIn onSignedIn={() => void queries.resetQueries()} />;
-    }
+function Session() {
+  const queries = useQueryClient();
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: api.me,
+    retry: false,
+    refetchInterval: (query) => (query.state.error && !signedOut(query.state.error) ? 10_000 : false),
+  });
+  // A retry without data reads as pending again. Keeping the last error keeps
+  // the page that shows it (and what was typed there) in place meanwhile.
+  const [failed, setFailed] = useState<Error | null>(null);
+  if (me.error && me.error !== failed) setFailed(me.error);
+  if (me.isSuccess && failed) setFailed(null);
+  const error = me.error ?? (me.isPending ? failed : null);
+
+  if (error) {
+    if (signedOut(error)) return <SignIn onSignedIn={() => void queries.resetQueries()} />;
+    return <ServerDown error={error} onRetry={() => void me.refetch()} />;
+  }
+  if (!me.data) {
     return (
-      <p className="page alert" role="alert">
-        Couldn't reach the server: {me.error.message}
-      </p>
+      <main className="splash">
+        <Spinner size="lg" label="Starting up…" />
+        <Voice>Waking the machines…</Voice>
+      </main>
     );
   }
   return (

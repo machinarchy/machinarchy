@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { MemoryRouter } from "react-router";
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Host } from "../api";
@@ -33,16 +33,32 @@ beforeEach(() => {
   });
 });
 
-async function open() {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={["/hosts"]}>
+function mount(path = "/hosts") {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>
         <App />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+async function open() {
+  mount();
   await screen.findByRole("link", { name: "web-01" });
 }
+
+// serve replaces some replies; a number is a failing status, "never" hangs.
+function serve(overrides: Record<string, unknown>) {
+  vi.stubGlobal("fetch", async (path: string) => {
+    const reply = path in overrides ? overrides[path] : replies[path];
+    if (reply === "never") return new Promise<Response>(() => {});
+    if (typeof reply === "number") return new Response(JSON.stringify({ error: "database is locked" }), { status: reply });
+    return new Response(JSON.stringify(reply ?? {}), { status: reply === undefined ? 404 : 200 });
+  });
+}
+const HOSTS = "/api/v1/managed/hosts?limit=100";
+const rivet = () => screen.queryByRole("img", { name: /Rivet/ });
 
 test("the frame has four tabs, a quiet Run button and a sidebar that remembers itself", async () => {
   await open();
@@ -104,5 +120,94 @@ test("a host that was not reached is named as such", () => {
 
 test("the UI writes no colour of its own", () => {
   const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|\b(rgba?|hsla?)\(/i);
+  const colour = /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?)\(/i;
+  expect(css).not.toMatch(colour);
+  for (const file of readdirSync("src", { recursive: true, encoding: "utf8" })) {
+    if (file.endsWith(".tsx") && !file.startsWith("test")) expect(readFileSync(`src/${file}`, "utf8"), file).not.toMatch(colour);
+  }
+});
+
+test("a slow load says what it waits for, then draws grey shapes", async () => {
+  serve({ [HOSTS]: "never" });
+  const { container } = mount();
+  expect(await screen.findByText("Loading hosts…")).toBeInTheDocument();
+  expect(container.querySelector(".skeleton")).toBeNull();
+  await waitFor(() => expect(container.querySelector(".skeleton")).not.toBeNull());
+  expect(screen.queryByText(/0 hosts/)).toBeNull();
+});
+
+test("a host's name from the list shows while its page loads", async () => {
+  serve({ "/api/v1/managed/hosts/1": "never" });
+  mount("/hosts/1");
+  expect(await screen.findByRole("heading", { name: "web-01" })).toBeInTheDocument();
+  expect(screen.getByText("Loading host…")).toBeInTheDocument();
+});
+
+test("with no hosts, Rivet shows the command and what comes in K4", async () => {
+  serve({ [HOSTS]: { items: [] } });
+  const user = userEvent.setup();
+  mount();
+  expect(await screen.findByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
+  expect(rivet()).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add host" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Show the setup guide" })).toBeDisabled();
+  expect(screen.getByText(/Coming in K4/)).toBeInTheDocument();
+  expect(screen.queryByRole("table")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Copy" }));
+  expect(await navigator.clipboard.readText()).toBe("machinarchy hosts add web-01 10.0.1.1");
+  expect(screen.getByText("Copied")).toBeInTheDocument();
+});
+
+test("a filter that matches nothing is plain text with Clear filter", async () => {
+  await open();
+  await userEvent.type(screen.getByLabelText("Filter hosts"), "role=db");
+  expect(screen.getByText(/No host matches/)).toHaveTextContent("No host matches role=db");
+  expect(rivet()).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+  expect(screen.getByRole("link", { name: "web-01" })).toBeInTheDocument();
+});
+
+test("when /me fails, the server not reachable page retries", async () => {
+  vi.stubGlobal("fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  mount();
+  expect(await screen.findByRole("heading", { name: "Server not reachable" })).toBeInTheDocument();
+  expect(rivet()).toBeNull();
+  serve({});
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("link", { name: "web-01" })).toBeInTheDocument();
+});
+
+test("a host or list that fails to load is a plain error with Retry", async () => {
+  serve({ "/api/v1/managed/hosts/1": 500 });
+  const detail = mount("/hosts/1");
+  expect(await screen.findByRole("alert")).toHaveTextContent("database is locked");
+  expect(rivet()).toBeNull();
+  serve({ "/api/v1/managed/hosts/1": host("1", "web-01", "True", "SSHVerified") });
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Run on this host" })).toBeInTheDocument();
+  detail.unmount();
+
+  serve({ [HOSTS]: 500 });
+  mount();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load hosts");
+  expect(screen.queryByRole("heading", { name: "No hosts yet" })).toBeNull();
+  serve({});
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("link", { name: "web-01" })).toBeInTheDocument();
+});
+
+test("Quiet mode hides Rivet and the friendly lines, and is remembered", async () => {
+  serve({ [HOSTS]: { items: [] } });
+  mount();
+  await screen.findByRole("heading", { name: "No hosts yet" });
+  expect(screen.getByText(/It needs machines/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Your account" }));
+  await userEvent.click(screen.getByRole("switch", { name: "Quiet mode" }));
+  expect(rivet()).toBeNull();
+  expect(screen.queryByText(/It needs machines/)).toBeNull();
+  expect(screen.getByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
+  expect(document.documentElement).toHaveClass("quiet");
+  expect(localStorage.getItem("machinarchy.quiet")).toBe("on");
 });

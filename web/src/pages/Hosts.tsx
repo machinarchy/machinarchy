@@ -1,8 +1,14 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Host } from "../api";
+import { CopyCommand } from "../components/CopyCommand";
+import { EmptyState } from "../components/EmptyState";
+import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
+import { Lines, Skeleton } from "../components/Skeleton";
+import { Spinner } from "../components/Spinner";
+import { Voice } from "../quiet";
 import { ago, compareHosts, hostState, labelText } from "../status";
 
 const views: Record<string, { name: string; keep: (host: Host) => boolean }> = {
@@ -28,7 +34,7 @@ function matches(host: Host, filter: string): boolean {
 }
 
 export function Hosts() {
-  const { hosts, hostsLoading, hostsError, environment, openRun } = useShell();
+  const { hosts, hostsLoading, hostsError, retryHosts, environment, openRun } = useShell();
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -42,15 +48,26 @@ export function Hosts() {
       return after;
     });
 
+  const where = environment ? ` in ${environment.name}` : "";
+  const loaded = !hostsLoading && !hostsError;
+  const none = loaded && hosts.length === 0;
+  const clear = () => {
+    setFilter("");
+    setParams({});
+  };
+
   return (
     <div className="page">
       <header className="page-head">
         <div>
           <h1 className="title">Hosts</h1>
-          <p className="small muted">
-            {hosts.length} {hosts.length === 1 ? "host" : "hosts"}
-            {environment ? ` in ${environment.name}` : ""}
-          </p>
+          {hostsLoading && <Spinner size="sm" label={`Loading hosts${where}…`} />}
+          {loaded && (
+            <p className="small muted">
+              {hosts.length} {hosts.length === 1 ? "host" : "hosts"}
+              {where}
+            </p>
+          )}
         </div>
         <input
           className="field filter"
@@ -61,19 +78,21 @@ export function Hosts() {
         />
       </header>
 
-      <div className="chips">
-        {Object.entries(views).map(([key, item]) => (
-          <button
-            key={key}
-            type="button"
-            className={key === view ? "chip on" : "chip"}
-            aria-pressed={key === view}
-            onClick={() => setParams(key === "all" ? {} : { view: key })}
-          >
-            {item.name} <span className="count">{hosts.filter(item.keep).length}</span>
-          </button>
-        ))}
-      </div>
+      {loaded && !none && (
+        <div className="chips">
+          {Object.entries(views).map(([key, item]) => (
+            <button
+              key={key}
+              type="button"
+              className={key === view ? "chip on" : "chip"}
+              aria-pressed={key === view}
+              onClick={() => setParams(key === "all" ? {} : { view: key })}
+            >
+              {item.name} <span className="count">{hosts.filter(item.keep).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {selected.length > 0 && (
         <div className="selection" role="toolbar" aria-label="Selected hosts">
@@ -89,14 +108,45 @@ export function Hosts() {
         </div>
       )}
 
-      {hostsError && (
-        <p className="alert" role="alert">
-          Couldn't load hosts: {hostsError.message}
-        </p>
+      {hostsError && <Failure title="Couldn't load hosts" error={hostsError} onRetry={retryHosts} />}
+      {hostsLoading && (
+        <Skeleton>
+          <div className="chips">
+            {[64, 96, 104, 84].map((width) => (
+              <span key={width} className="skel skel-chip" style={{ width }} />
+            ))}
+          </div>
+          <div className="card">
+            {[38, 30, 46, 34].map((width) => (
+              <div key={width} className="skel-row">
+                <Lines widths={[width, 18]} />
+              </div>
+            ))}
+          </div>
+        </Skeleton>
       )}
-      {hostsLoading && <p className="muted">Loading hosts…</p>}
 
-      {!hostsLoading && !hostsError && (
+      {none && (
+        <EmptyState title="No hosts yet">
+          <Voice>The workshop is ready. It needs machines.</Voice>
+          <p className="small muted">
+            Add a machine Machinarchy can reach over SSH, or install the agent on one behind a firewall. Nothing is installed or changed
+            when you add a host.
+          </p>
+          <div className="chips">
+            <button type="button" className="btn" disabled>
+              Add host
+            </button>
+            <button type="button" className="btn btn-ghost" disabled>
+              Show the setup guide
+            </button>
+          </div>
+          <p className="small muted">Coming in K4. Until then, use the CLI:</p>
+          <CopyCommand command="machinarchy hosts add web-01 10.0.1.1" />
+        </EmptyState>
+      )}
+
+      {loaded && !none && (
         <table className="card table" aria-label="Hosts">
           <thead>
             <tr className="label">
@@ -138,14 +188,19 @@ export function Hosts() {
             })}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={4} className="muted">
-                  {hosts.length === 0 ? (
-                    <>
-                      No hosts yet. Add one with <code>machinarchy hosts add</code>.
-                    </>
-                  ) : (
-                    "No host matches."
-                  )}
+                <td colSpan={4} className="no-match">
+                  <p>
+                    {filter.trim() ? (
+                      <>
+                        No host matches <span className="mono">{filter.trim()}</span>
+                      </>
+                    ) : (
+                      `No host is in “${views[view].name}”.`
+                    )}
+                  </p>
+                  <button type="button" className="btn btn-sm" onClick={clear}>
+                    Clear filter
+                  </button>
                 </td>
               </tr>
             )}

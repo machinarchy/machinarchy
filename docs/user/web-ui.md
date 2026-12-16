@@ -16,7 +16,9 @@ Open the server's address and sign in with your username or email and your
 password, the same account the CLI's `login` uses. On a new server that is
 `admin` with the password set in `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` before
 the first start. To sign out, open your account menu (top right) and choose
-**Sign out**; the menu also sets the light or dark theme.
+**Sign out**; the menu also sets the light or dark theme and **Quiet mode**,
+which hides the mascot and friendly lines and stops small animations. Both are
+kept per browser.
 
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).

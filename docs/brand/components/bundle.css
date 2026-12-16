@@ -1,0 +1,95 @@
+@import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Figtree:wght@400;500;600&family=Martian+Mono:wght@400;500&display=swap');
+
+body { margin: 0; font-family: var(--font-sans); font-size: 15px; line-height: 22px; background: var(--ground); color: var(--ink); }
+.mx-stage { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.mx-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+
+.mx-btn { font: inherit; font-size: 14px; font-weight: 500; height: 36px; padding: 0 var(--space-4); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-2); }
+.mx-btn:hover { background: var(--surface-raised); }
+.mx-btn-primary { background: var(--ember); border-color: var(--ember); color: var(--on-ember); font-weight: 600; }
+.mx-btn-primary:hover { background: var(--ember); filter: brightness(1.06); }
+.mx-btn-ghost { background: transparent; border-color: transparent; color: var(--ink-muted); }
+.mx-btn-ghost:hover { color: var(--ink); background: var(--surface-raised); }
+.mx-btn-danger { color: var(--danger); }
+.mx-btn-danger:hover { background: var(--danger); border-color: var(--danger); color: #fff; }
+.mx-btn-link { background: transparent; border-color: transparent; color: var(--accent-text); padding: 0 var(--space-2); }
+.mx-btn-link:hover { text-decoration: underline; background: transparent; }
+.mx-count { display: inline-block; min-width: 18px; padding: 0 6px; border-radius: var(--radius-pill); font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; background: var(--surface-raised); color: var(--ink-muted); border: 1px solid var(--line); }
+.mx-count-attention { background: var(--attention-soft); color: var(--attention-text); border-color: transparent; }
+a { color: var(--accent-text); }
+.mx-btn-sm { height: 28px; padding: 0 var(--space-3); font-size: 13px; }
+.mx-btn:focus-visible, .mx-host:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.mx-lamp { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; color: var(--ink); }
+.mx-eyes { display: inline-flex; gap: 3px; padding: 3px 4px; border-radius: var(--radius-pill); background: var(--ground); border: 1px solid var(--line); }
+.mx-eye { width: 7px; height: 7px; border-radius: var(--radius-pill); background: var(--line-strong); }
+.mx-lamp-ok .mx-eye { background: var(--ok); }
+.mx-lamp-attention .mx-eye { background: var(--attention); }
+.mx-lamp-attention .mx-eye:first-child { box-shadow: 0 0 6px 1px var(--attention); }
+.mx-lamp-attention .mx-eye + .mx-eye { background: var(--line-strong); }
+.mx-lamp-danger .mx-eye { background: var(--danger); }
+.mx-lamp-working .mx-eye { background: var(--accent); animation: mx-pulse 1.8s ease-in-out infinite; }
+.mx-lamp-working .mx-eye + .mx-eye { animation-delay: .9s; }
+.mx-lamp-idle .mx-eye { background: var(--steel); }
+.mx-lamp-done .mx-eye { background: var(--done); }
+@keyframes mx-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mx-lamp-working .mx-eye { animation: none; } }
+
+.mx-flag { display: inline-flex; align-items: center; gap: var(--space-1); height: 22px; padding: 0 var(--space-2) 0 6px; border-radius: var(--radius-sm); background: var(--attention-soft); color: var(--attention-text); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.mx-flag svg { width: 12px; height: 12px; flex: none; }
+.mx-flag svg path, .mx-flag svg line { fill: var(--attention); stroke: var(--attention); }
+
+.mx-cmd { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); font-family: var(--font-mono); font-size: 12px; line-height: 20px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--ground); border: 1px solid var(--line); color: var(--ink-muted); }
+.mx-cmd-exec { color: var(--ink); }
+.mx-cmd-arg { color: var(--accent-text); }
+.mx-cmd-sep { color: var(--line-strong); }
+
+.mx-hosts { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.mx-host { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 64px minmax(0, 1.3fr); align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
+.mx-host:first-child { border-top: 0; }
+.mx-host-needs { box-shadow: inset 3px 0 0 var(--attention); }
+.mx-host-name { font-family: var(--font-mono); font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-host-addr { font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); }
+.mx-tag { font-family: var(--font-mono); font-size: 10px; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 1px 5px; justify-self: start; }
+.mx-host-state { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+
+.mx-banner { border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
+.mx-banner-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--attention-soft); border-bottom: 1px solid var(--line); }
+.mx-banner-pennant { width: 22px; height: 28px; flex: none; }
+.mx-banner-kicker { font-size: 12px; font-weight: 600; color: var(--attention-text); margin: 0; }
+.mx-banner-title { font-size: 17px; line-height: 24px; font-weight: 600; color: var(--ink); margin: 0; }
+.mx-banner-body { padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); }
+.mx-banner-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-6); font-size: 13px; color: var(--ink-muted); margin: 0; }
+.mx-banner-meta b { color: var(--ink); font-weight: 500; }
+.mx-banner-actions { display: flex; gap: var(--space-2); }
+
+/* Rivet, empty states and the gear spinner. Charm lives in calm moments only. */
+.mx-rivet { display: inline-block; flex: none; }
+.mx-rivet svg { display: block; overflow: visible; }
+.mx-rivet-eyes { transform-box: fill-box; transform-origin: center; animation: mx-blink 6s ease-in-out infinite; }
+.mx-rivet-tip { animation: mx-glow 3s ease-in-out infinite; }
+.mx-rivet-flag-wave { transform-box: fill-box; transform-origin: left center; animation: mx-flag 1.2s ease-in-out 2; }
+.mx-rivet-wave { transform-box: fill-box; transform-origin: left bottom; animation: mx-wave 1.6s ease-in-out 2; }
+.mx-rivet-zz { animation: mx-float 3s ease-in-out infinite; }
+@keyframes mx-blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+@keyframes mx-glow { 50% { opacity: .55; } }
+@keyframes mx-flag { 0%, 100% { transform: skewY(0); } 25% { transform: skewY(-5deg); } 75% { transform: skewY(4deg); } }
+@keyframes mx-wave { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-14deg); } 60% { transform: rotate(8deg); } }
+@keyframes mx-float { 50% { transform: translateY(-4px); opacity: .6; } }
+.mx-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); padding: var(--space-8) var(--space-6); }
+.mx-empty-title { margin-top: var(--space-2); font-family: var(--font-display); font-size: 20px; line-height: 26px; font-weight: 600; color: var(--ink); }
+.mx-empty-text { max-width: 420px; font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+.mx-empty-action { margin-top: var(--space-3); display: flex; gap: var(--space-2); flex-wrap: wrap; justify-content: center; }
+.mx-spinner { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--ink-muted); }
+.mx-spinner-gears { display: inline-flex; color: var(--steel); }
+.mx-gear-a, .mx-gear-b { transform-box: fill-box; transform-origin: center; }
+.mx-gear-a { animation: mx-turn 2.4s linear infinite; }
+.mx-gear-b { animation: mx-turn 1.7s linear infinite reverse; }
+@keyframes mx-turn { to { transform: rotate(360deg); } }
+.mx-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .mx-rivet-eyes, .mx-rivet-tip, .mx-rivet-flag-wave, .mx-rivet-wave, .mx-rivet-zz, .mx-gear-a, .mx-gear-b { animation: none; }
+}
+/* Quiet mode: a profile switch for people who want no personality at all */
+.mx-quiet .mx-rivet, .mx-quiet .mx-voice { display: none; }
+.mx-quiet .mx-rivet-eyes, .mx-quiet .mx-gear-a, .mx-quiet .mx-gear-b, .mx-quiet .mx-lamp-working .mx-eye { animation: none; }

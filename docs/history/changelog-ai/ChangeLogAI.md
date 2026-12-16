@@ -2,6 +2,22 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Loading, empty and error states in the web UI (92.4)
+
+- **Added:** `web/src` gear Spinner (always with words), grey shapes after 300 ms, a "No hosts yet" screen (Rivet with the wrench, a CLI command with Copy, "Add host" and the setup guide disabled until K4), a "Server not reachable" page that retries every 10 s, plain errors with Retry, and "No host matches" with Clear filter.
+- **Added:** Quiet mode in the account menu (kept per browser): hides Rivet and friendly lines and stops animations.
+- **Ported:** only Rivet's wrench pose, coloured from `tokens.css`. The empty-state command is `hosts add web-01 10.0.1.1`; the design's `--address` flag does not exist.
+- **Not done:** the design page's "taking longer than usual" card, starting-run state, "Copy error details" and filter suggestions.
+- **Checks:** `tsc --noEmit`, `npm --prefix web test` (13 tests), `GOWORK=off go test ./docs/...`, `go test ./...`, and a browser look at the states against a stand-in API, not a real server. `make test-postgres` not run (no Go changes).
+
+## 2026-12-16 — Loading, empty and error states in the brand book
+
+- **Docs:** `docs/brand/README.md` gains rules for loading, empty and error states, and lists `docs/brand/components/`.
+- **Added:** `docs/brand/components/`: the design system's component code (Rivet, EmptyState, Spinner, lamps) with notes, as a reference for `web/src`.
+- **Design:** the web UI design file has a new page, "Loading and empty": starting up, server not reachable, Hosts and Host detail loading, no hosts after the guide is skipped, filter matches nothing, host failed to load, and the Run drawer while a run starts.
+- **Not changed:** no code.
+- **Checks:** not run here (no Go in this shell); run `GOWORK=off go test ./docs/...` after `git add docs/brand`.
+
 ## 2026-12-16 — Document the web UI (92.2)
 
 - **Added:** `docs/user/web-ui.md` (sign in, find a Host, run a program, limits of this version), linked from `docs/README.md`.
