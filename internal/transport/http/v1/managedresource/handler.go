@@ -63,12 +63,15 @@ type profileUpdateRequest struct {
 // makes the submission fail with 409 targets_changed if the set differs.
 // task says what runs (ADR-081).
 type operationRequest struct {
-	HostIDs           []resource.ID       `json:"hostIds,omitempty"`
-	Targets           *domain.TargetRule  `json:"targets,omitempty"`
-	ExpectTargetsHash string              `json:"expectTargetsHash,omitempty"`
-	Task              resource.TaskSpec   `json:"task"`
-	Concurrency       int                 `json:"concurrency,omitempty"`
-	Retry             *resource.RetrySpec `json:"retry,omitempty"`
+	HostIDs           []resource.ID      `json:"hostIds,omitempty"`
+	Targets           *domain.TargetRule `json:"targets,omitempty"`
+	ExpectTargetsHash string             `json:"expectTargetsHash,omitempty"`
+	Task              resource.TaskSpec  `json:"task"`
+	// Template builds the task from a run template, in place of task (ADR-106).
+	// Without hostIds and targets it runs on the template's default target.
+	Template    *service.TemplateRun `json:"template,omitempty"`
+	Concurrency int                  `json:"concurrency,omitempty"`
+	Retry       *resource.RetrySpec  `json:"retry,omitempty"`
 	// ConfirmEnvironment names every protected environment the targets are in
 	// (a name or a list); a missing one is refused with 409.
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
@@ -601,22 +604,30 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 		keys := c.Request().Header.Values(idempotencyHeader)
 		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry}
 		submit := func(ctx context.Context) (*resource.Operation, error) {
+			if request.Template != nil {
+				return h.operations.SubmitFromTemplate(ctx, p, service.TemplateRunRequest{Template: *request.Template,
+					HostIDs: request.HostIDs, Targets: request.Targets, ExpectTargetsHash: request.ExpectTargetsHash,
+					Concurrency: request.Concurrency, Retry: request.Retry})
+			}
 			if request.Targets != nil {
 				return h.operations.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, task)
 			}
 			return h.operations.SubmitOperation(ctx, p, request.HostIDs, task)
 		}
 		switch {
-		case request.Task.Name == "":
+		case request.Template != nil && (request.Task.Name != "" || len(request.Task.Input) > 0 || request.Task.TimeoutSeconds != 0):
+			return nil, domainInput("give either task or template, not both")
+		case request.Template == nil && request.Task.Name == "":
 			return nil, domainInput("give a task")
 		case request.Targets != nil && len(request.HostIDs) > 0:
 			return nil, domainInput("give either hostIds or targets, not both")
-		case request.Targets == nil && request.ExpectTargetsHash != "":
+		// A template's default target may be previewed and held to its hash.
+		case request.Template == nil && request.Targets == nil && request.ExpectTargetsHash != "":
 			return nil, domainInput("expectTargetsHash requires targets")
 		case len(keys) > 1:
 			return nil, domainInput("send one Idempotency-Key")
 		case len(keys) == 1:
-			return h.operations.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets, TaskRequest: task}, submit)
+			return h.operations.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets, Template: request.Template, TaskRequest: task}, submit)
 		default:
 			return submit(ctx)
 		}

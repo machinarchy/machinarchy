@@ -18,6 +18,8 @@ import (
 type SubmitRequest struct {
 	HostIDs []resource.ID      `json:"hostIds,omitempty"`
 	Targets *domain.TargetRule `json:"targets,omitempty"`
+	// Template is set in place of a task.
+	Template *TemplateRun `json:"template,omitempty"`
 	TaskRequest
 }
 

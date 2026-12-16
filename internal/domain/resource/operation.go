@@ -91,6 +91,8 @@ type OperationSpec struct {
 	Deadline *time.Time            `json:"deadline,omitempty"`
 	// Task is what runs on every target (ADR-081).
 	Task TaskSpec `json:"task"`
+	// Template is set when a run template built the task (ADR-106 §2).
+	Template *RunTemplateRef `json:"template,omitempty"`
 	// Concurrency and Retry say how targets are scheduled; the task table
 	// says which tasks take them.
 	Concurrency int        `json:"concurrency,omitempty"`

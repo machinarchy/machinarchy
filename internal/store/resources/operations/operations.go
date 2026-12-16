@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -117,6 +118,10 @@ func (s *Store) insertOperation(ctx context.Context, tx *sql.Tx, operation *reso
 			return fmt.Errorf("insert Operation approval: %w", err)
 		}
 		details["approval"] = "required"
+	}
+	if from := operation.Spec.Template; from != nil {
+		details["template_id"], details["template_name"] = string(from.ID), from.Name
+		details["template_revision"] = strconv.FormatUint(from.Revision, 10)
 	}
 	if operation.ScheduleID != "" {
 		details["schedule_id"], details["scheduled_for"] = string(operation.ScheduleID), scheduledForText(operation.ScheduledFor)

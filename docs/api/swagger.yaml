@@ -834,6 +834,12 @@ definitions:
         $ref: '#/definitions/domain.TargetRule'
       task:
         $ref: '#/definitions/resource.TaskSpec'
+      template:
+        allOf:
+        - $ref: '#/definitions/service.TemplateRun'
+        description: |-
+          Template builds the task from a run template, in place of task (ADR-106).
+          Without hostIds and targets it runs on the template's default target.
     type: object
   managedresource.previewRequest:
     properties:
@@ -871,6 +877,21 @@ definitions:
         $ref: '#/definitions/service.HostRelationshipEndSpec'
       to:
         $ref: '#/definitions/service.HostRelationshipEndSpec'
+    type: object
+  managedresource.runTemplateRequest:
+    properties:
+      name:
+        type: string
+      spec:
+        $ref: '#/definitions/resource.RunTemplateSpec'
+    type: object
+  managedresource.runTemplateRevisionRequest:
+    properties:
+      expectedRevision:
+        description: ExpectedRevision is the latest revision the caller saw.
+        type: integer
+      spec:
+        $ref: '#/definitions/resource.RunTemplateSpec'
     type: object
   managedresource.scheduleDisableRequest:
     properties:
@@ -2323,6 +2344,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/resource.TaskSpec'
         description: Task is what runs on every target (ADR-081).
+      template:
+        allOf:
+        - $ref: '#/definitions/resource.RunTemplateRef'
+        description: Template is set when a run template built the task (ADR-106 §2).
     type: object
   resource.OperationState:
     enum:
@@ -2541,6 +2566,15 @@ definitions:
       nextCursor:
         type: string
     type: object
+  resource.Page-resource_RunTemplate:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/resource.RunTemplate'
+        type: array
+      nextCursor:
+        type: string
+    type: object
   resource.Page-resource_Schedule:
     properties:
       items:
@@ -2586,6 +2620,93 @@ definitions:
         type: integer
       maxAttempts:
         description: MaxAttempts counts every attempt, the first included.
+        type: integer
+    type: object
+  resource.RunTemplate:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      description:
+        description: Description is the latest revision's, the one thing about it
+          a Reader sees.
+        type: string
+      id:
+        type: string
+      latestRevision:
+        type: integer
+      name:
+        type: string
+      workspaceId:
+        $ref: '#/definitions/domain.WorkspaceID'
+    type: object
+  resource.RunTemplateArg:
+    properties:
+      param:
+        $ref: '#/definitions/resource.RunTemplateParam'
+      value:
+        type: string
+    type: object
+  resource.RunTemplateParam:
+    properties:
+      default:
+        type: string
+      label:
+        type: string
+      name:
+        type: string
+      type:
+        description: 'Type is an execution policy placeholder: unit, word, int, path
+          or any.'
+        type: string
+    type: object
+  resource.RunTemplateRef:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+      revision:
+        type: integer
+    type: object
+  resource.RunTemplateRevision:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      number:
+        type: integer
+      spec:
+        allOf:
+        - $ref: '#/definitions/resource.RunTemplateSpec'
+        description: Spec is stored sealed, since it holds arguments.
+      templateId:
+        type: string
+      workspaceId:
+        $ref: '#/definitions/domain.WorkspaceID'
+    type: object
+  resource.RunTemplateSpec:
+    properties:
+      args:
+        items:
+          $ref: '#/definitions/resource.RunTemplateArg'
+        type: array
+      concurrency:
+        type: integer
+      description:
+        type: string
+      program:
+        description: 'Program is fixed: it is never a parameter.'
+        type: string
+      retry:
+        $ref: '#/definitions/resource.RetrySpec'
+      targets:
+        allOf:
+        - $ref: '#/definitions/domain.TargetRule'
+        description: Targets is where a run goes when the caller names no Hosts.
+      timeoutSeconds:
         type: integer
     type: object
   resource.Schedule:
@@ -3979,6 +4100,26 @@ definitions:
         type: string
       service:
         type: string
+    type: object
+  service.TemplateRun:
+    properties:
+      detach:
+        description: Detach runs the command under a supervisor on each Host.
+        type: boolean
+      ref:
+        description: Ref is the template's ID or name.
+        type: string
+      revision:
+        description: Revision is the revision to run; 0 means the latest.
+        type: integer
+      timeoutSeconds:
+        description: TimeoutSeconds replaces the template's timeout.
+        type: integer
+      values:
+        additionalProperties:
+          type: string
+        description: Values gives each parameter by name.
+        type: object
     type: object
   service.WorkflowBatchView:
     properties:
@@ -8371,6 +8512,238 @@ paths:
       security:
       - BearerAuth: []
       summary: Preview the hosts a target rule selects
+      tags:
+      - Managed
+  /api/v1/managed/run-templates:
+    get:
+      description: Names, descriptions and latest revisions; no program or arguments.
+        Needs operations:read.
+      parameters:
+      - description: nextCursor of the previous page
+        in: query
+        name: cursor
+        type: string
+      - description: Page size, at most 500
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.Page-resource_RunTemplate'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: List run templates
+      tags:
+      - Managed
+    post:
+      consumes:
+      - application/json
+      description: Stores the spec as revision 1 (ADR-106). Nothing runs; the execution
+        setting and allow list are checked when a run is submitted. Needs runs:execute;
+        audited.
+      parameters:
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.runTemplateRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.RunTemplate'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Create a run template
+      tags:
+      - Managed
+  /api/v1/managed/run-templates/{id}:
+    delete:
+      description: Stops new runs from it. Operations keep the name and revision they
+        recorded. Needs runs:execute; audited.
+      parameters:
+      - description: Run template ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Delete a run template
+      tags:
+      - Managed
+    get:
+      description: No program or arguments. Needs operations:read.
+      parameters:
+      - description: Run template ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.RunTemplate'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a run template
+      tags:
+      - Managed
+  /api/v1/managed/run-templates/{id}/revisions:
+    post:
+      consumes:
+      - application/json
+      description: Revisions are immutable. Needs runs:execute; audited. A stale expectedRevision
+        is refused with 409.
+      parameters:
+      - description: Run template ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Request
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/managedresource.runTemplateRevisionRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/resource.RunTemplateRevision'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Publish a run template revision
+      tags:
+      - Managed
+  /api/v1/managed/run-templates/{id}/revisions/{number}:
+    get:
+      description: The program, arguments, default target and limits. Needs runs:execute.
+      parameters:
+      - description: Run template ID or name
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Revision number
+        in: path
+        name: number
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/resource.RunTemplateRevision'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Get a run template revision
       tags:
       - Managed
   /api/v1/managed/schedules:

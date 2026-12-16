@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Run templates: server, API and CLI (93.3)
+
+- **Added:** run templates (ADR-106): numbered immutable revisions, migration `000046` (additive, SQLite and PostgreSQL, definitions sealed and included in key rewrap), `/api/v1/managed/run-templates`, `template` in place of `task` on `POST /managed/operations`, audit `run_template.created|published|deleted`, and the template ID, name and revision on the Operation and its `operation.created` event.
+- **Added:** `machinarchy templates` and `machinarchy run --template NAME --param K=V`.
+- **Not done:** the web Run drawer (93.4). `run --retry-failed` of a templated run does not record the template.
+- **Checks:** `make fmt-check lint build test test-postgres` passed with `GOWORK=off` (build with Node 24). `make security`, the race detector, HA, e2e and a run against a real Host were not run.
+
 ## 2026-12-16 — ADR-106 accepted (93.2)
 
 - **Decided:** the owner accepted ADR-106 with its proposed answers, so stage K D18 is (a): run templates are a server resource. The vision and ADR index say so. Nothing is implemented.

@@ -85,6 +85,7 @@ var (
 	_ resource.OutputExpirer                    = (*Store)(nil)
 	_ resource.ScheduleFiringRepository         = (*Store)(nil)
 	_ resource.ScheduleRepository               = (*Store)(nil)
+	_ resource.RunTemplateRepository            = (*Store)(nil)
 	_ resource.SecretResolutionAuditor          = (*Store)(nil)
 	_ resource.WorkflowRepository               = (*Store)(nil)
 	_ resource.WorkflowRunRepository            = (*Store)(nil)

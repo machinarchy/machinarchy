@@ -151,6 +151,8 @@ type RetrySpec struct {
 type OperationInput struct {
 	Targets           TargetRule `json:"targets"`
 	ExpectTargetsHash string     `json:"expectTargetsHash,omitempty"`
+	// Template is sent in place of a task; Work then holds no task.
+	Template *TemplateRun `json:"template,omitempty"`
 	Work
 	// ConfirmEnvironment lists the protected environments the user confirmed
 	// (set by the client); the server refuses a run that misses one.
@@ -170,6 +172,8 @@ type Operation struct {
 
 type OperationSpec struct {
 	Work `yaml:",inline"`
+	// Template is set when a run template built the run.
+	Template *RunTemplateRef `json:"template,omitempty" yaml:"template,omitempty"`
 }
 
 // OperationApproval is the approval record of a run that needed one.

@@ -150,9 +150,21 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	storedWorkflow := func() []string {
 		return column(`SELECT definition_sealed FROM workflow_versions WHERE workspace_id = ?`, workspaceID)
 	}
-	all := append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...)
-	if len(all) != 6 {
-		t.Fatalf("expected spec, request, output, progress, schedule and workflow, got %d values", len(all))
+	secretArgument := "secret-template-argument"
+	template, revision, err := resource.NewRunTemplate(workspaceID, "sealed-template", resource.RunTemplateSpec{Program: "echo",
+		Args: []resource.RunTemplateArg{{Value: &secretArgument}}}, 7, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.Operations.(resource.RunTemplateRepository).CreateRunTemplate(ctx, template, revision); err != nil {
+		t.Fatal(err)
+	}
+	storedTemplate := func() []string {
+		return column(`SELECT definition_sealed FROM run_template_revisions WHERE workspace_id = ?`, workspaceID)
+	}
+	all := append(append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...), storedTemplate()...)
+	if len(all) != 7 {
+		t.Fatalf("expected spec, request, output, progress, schedule, workflow and template, got %d values", len(all))
 	}
 	for _, value := range all {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:bootstrap-v1",`) || strings.Contains(value, "secret-") {
@@ -267,11 +279,11 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 		}
 	}
 	// 3 Operations' specs, one request, one output, one progress
-	// value, one schedule and one workflow version.
-	if total != 8 {
-		t.Fatalf("rewrapped %d values, want 8", total)
+	// value, one schedule, one workflow version and one run template revision.
+	if total != 9 {
+		t.Fatalf("rewrapped %d values, want 9", total)
 	}
-	for _, value := range append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...) {
+	for _, value := range append(append(append(append(stored(), storedLive()...), storedSchedule()...), storedWorkflow()...), storedTemplate()...) {
 		if !strings.HasPrefix(value, `{"v":2,"k":"local:v2",`) {
 			t.Fatalf("value not on the new key after rewrap: %.60s", value)
 		}
@@ -288,6 +300,9 @@ func testOperationDataKeys(t *testing.T, f *fixture) {
 	}
 	if got, err := final.Operations.(resource.ScheduleRepository).GetSchedule(ctx, workspaceID, "sealed"); err != nil || got.Spec.Task.Argv()[1] != "secret-scheduled-argument" {
 		t.Fatalf("schedule unreadable after the old key was removed: %v", err)
+	}
+	if got, err := final.Operations.(resource.RunTemplateRepository).GetRunTemplateRevision(ctx, workspaceID, template.ID, 1); err != nil || *got.Spec.Args[0].Value != secretArgument {
+		t.Fatalf("template after rewrap = %v", err)
 	}
 	if got, err := final.Operations.(resource.WorkflowRepository).GetWorkflowVersion(ctx, workspaceID, workflow.ID, 1); err != nil || got.SHA256 != parsed.SHA256 {
 		t.Fatalf("workflow unreadable after the old key was removed: %v", err)

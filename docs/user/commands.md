@@ -301,6 +301,40 @@ The old `run -l|--host|--all|--exclude|--wait|--capability|--input`, `get operat
 
 Errors and verbose structured logs go to stderr. Resource output goes to stdout, so it can be piped without log lines mixed into the data.
 
+## Run templates
+
+A run template saves a program, its arguments and a default target under a name, as numbered revisions that never change (ADR-106). A template allows nothing by itself: the execution setting and allow list, approval and protected environments apply to every run from it. Do not put secrets in one.
+
+```yaml
+# restart.yaml
+description: Restart a systemd unit
+program: systemctl
+args:
+  - value: restart
+  - param: {name: unit, type: unit, default: nginx}
+targets: {selector: tier=web}
+timeoutSeconds: 120
+```
+
+```sh
+machinarchy templates create restart --file restart.yaml
+machinarchy run --template restart --param unit=sshd --on tier=web
+```
+
+Each entry of `args` is exactly one argument: a fixed `value` or a `param` of type `unit`, `word`, `int`, `path` or `any`, which never accepts a value starting with `-`. `concurrency` and `retry` (`maxAttempts`, `backoffSeconds`) are optional. A detached run takes no retry, so the template's is left out.
+
+| Command | Does | Needs |
+|---|---|---|
+| `templates` | Lists names, latest revisions and descriptions | `operations:read` |
+| `templates show NAME` | The program, arguments and target of a revision (`--revision`) | `runs:execute` |
+| `templates create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`); nothing runs | `runs:execute` |
+| `templates delete NAME` | Deletes it with all revisions (asks first; `--yes`). Past runs keep the name and revision | `runs:execute` |
+| `run --template NAME [--param K=V]...` | Shows the command and hosts, asks, and runs it (`--revision`, `--timeout`, `--concurrency`, `--retry`, `--detach`) | `runs:execute` |
+
+Without `--on` or `--group`, `run --template` uses the template's default target as saved, in every environment; if you have chosen an environment, it refuses until you give `--on` or `--env any`. `run ID --retry-failed` repeats the stored command as an ordinary run that does not name the template.
+
+The API is `/api/v1/managed/run-templates` (list, create), `.../{id}` (read, `DELETE`), `.../{id}/revisions` (publish) and `.../{id}/revisions/{number}`. `POST /api/v1/managed/operations` takes `"template": {"ref", "revision", "values", "detach", "timeoutSeconds"}` in place of `task`; without `hostIds` and `targets` it uses the default target.
+
 ## Schedules
 
 A schedule starts a run on a timetable with nobody watching ([ADR-073](../adr/ADR-073-scheduled-runs.md); what happens at each time is in [execution](../operator/execution.md#scheduled-runs)).

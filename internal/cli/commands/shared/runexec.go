@@ -29,6 +29,8 @@ type RunRequest struct {
 	Rule api.TargetRule
 	Run  *api.RunSpec
 	Do   *api.TaskSpec
+	// Template is submitted in place of Run, which then only describes it.
+	Template *api.TemplateRun
 
 	// title starts the preview line: "Run on" or "Run again on".
 	Title string
@@ -333,6 +335,10 @@ func ConfirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []s
 // resubmits and shows how to check.
 func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *RunRequest, set *api.TargetSet) (*api.Operation, error) {
 	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), IdempotencyKey: r.IdempotencyKey}
+	if r.Template != nil {
+		input.Template = r.Template
+		input.Work = api.Work{Concurrency: r.Run.Concurrency, Retry: r.Run.Retry}
+	}
 	op, err := client.SubmitOperation(command.Context(), input)
 	if err == nil {
 		if err := CheckOperation(op, "POST /api/v1/managed/operations"); err != nil {
