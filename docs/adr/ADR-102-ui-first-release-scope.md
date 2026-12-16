@@ -4,6 +4,7 @@
 **Date:** 2026-12-16
 **Decides:** stage K D26 (UI scope of the first release)
 **Builds on:** ADR-032, ADR-035, ADR-041, ADR-066, ADR-098
+**Amended by:** [ADR-108](ADR-108-generate-ssh-keys-for-access-profiles.md) (proposed 2026-12-17, not accepted): §2, one access profile form in the web UI
 
 ## Context
 

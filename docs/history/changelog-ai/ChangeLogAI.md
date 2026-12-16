@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — ADR-108 proposed: generated SSH keys for access profiles (100.1)
+
+- **Proposed, not accepted or implemented:** ADR-108, for the server to generate an access profile's ed25519 key, keep the private half only as a secret and show the public half with an install command; rotation in two steps. Would amend ADR-102 §2 and ADR-083 §3.
+- **Checked:** `go test ./docs/`.
+
 ## 2026-12-17 — Web UI: Hosts page and frame as designed (92.6)
 
 - **Changed:** Add host is in the Hosts header, also with no hosts; the empty card (880 px at most, centred) has Add host as its primary button, **Install an agent** (shows the CLI command) and the `hosts add` command with Copy. The sidebar hides its sub-views with no hosts, shows no count of 0, and takes the design's active row, Runs and Approvals icons and a foot with server readiness, release and Collapse `[`; collapsed, a dot on Hosts stands for the sub-views. The environment select is a pill with a lamp (lit for a protected environment).
