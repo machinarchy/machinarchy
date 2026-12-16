@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Document the web UI (92.2)
+
+- **Added:** `docs/user/web-ui.md` (sign in, find a Host, run a program, limits of this version), linked from `docs/README.md`.
+- **Docs:** `getting-started.md` covers building the UI, `make web-dev` and getting the pinned executor builds for `MACHINARCHY_EXECUTOR_DIR`; `prerequisites.md` lists Node.js 22.12+. `docs/brand/README.md` no longer says components start at K4.
+- **Checks:** `GOWORK=off go test ./docs/...` passed. The executor download commands were not run.
+
 ## 2026-12-16 — Verify the K1 slice (92.1)
 
 - **Fixed:** the Run drawer disabled its button for a role `viewer` that does not exist, so a `reader` got an enabled button (the server still refused the run). It now enables only for `owner` and `operator`.

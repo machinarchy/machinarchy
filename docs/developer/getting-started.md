@@ -25,6 +25,8 @@ docker --version
 docker compose version
 ```
 
+Building the server also needs Node.js 22.12 or later with npm, for the web UI.
+
 Use the Go version declared by the repository's `go.mod` file. See [Prerequisites](prerequisites.md) for optional tools used by individual targets.
 
 ## 3. Prepare the local environment
@@ -71,7 +73,9 @@ The help output groups targets by category. Common commands include:
 |---|---|
 | `make setup-local` | Prepare local development files and environment |
 | `make deps` | Download and verify Go modules |
-| `make build` | Build all application binaries into `bin/` |
+| `make build` | Build the web UI, then all application binaries into `bin/` |
+| `make web` | Build the web UI only |
+| `make test-web` | Run the web UI tests |
 | `make test` | Run the Go test suite |
 | `make verify` | Run standard local verification |
 | `make verify-full` | Run extended verification, including race, PostgreSQL, and security checks |
@@ -121,6 +125,56 @@ Because these targets load `.env`, they ignore settings you exported in your she
 
 To run a local component against PostgreSQL or another dependency, make sure the corresponding service is running and the values in `.env` match that service's connection settings.
 
+### Build the web UI
+
+The API and the monolith embed the web UI from `web/dist` when they are compiled.
+`make run-api`, `make run-monolith` and `go run` do not build it, so without a
+build they serve the API only. Build it first, and again after changing `web/`:
+
+```bash
+make web
+make run-monolith
+```
+
+`web/.nvmrc` names the Node version. `make build`, `make build-api`,
+`make build-monolith` and the `Dockerfile` build the UI themselves. To sign in
+and use it, see the [web UI guide](../user/web-ui.md).
+
+To work on the UI with live reload, keep the server running and start the dev
+server in another terminal, then open the address it prints:
+
+```bash
+make web-dev
+```
+
+It forwards `/api` to `http://localhost:8080`; set `MACHINARCHY_DEV_API` for
+another address. Use a server with `MACHINARCHY_ENVIRONMENT=development`: in
+production the session cookie is not kept over plain HTTP.
+
+### Run programs on SSH Hosts
+
+The server image contains the executor builds that are uploaded to an SSH Host
+before a run. A server built from source has none, so runs and facts on SSH
+Hosts fail with `executor_unavailable`. Download the pinned builds into a
+directory outside the repository:
+
+```bash
+dir="$HOME/.local/share/machinarchy/executors"
+mkdir -p "$dir"
+while read -r _ name; do
+  version=${name#machinarchy-agent_}
+  version=${version%%_*}
+  curl -fsSL -o "$dir/$name" "https://github.com/machinarchy/machinarchy-agent/releases/download/$version/$name"
+done < internal/hostaccess/executor/checksums.txt
+echo "$dir"
+```
+
+Set `MACHINARCHY_EXECUTOR_DIR` in `.env` to the directory it prints (an absolute
+path) and restart the server. A build that is missing or differs from
+[`checksums.txt`](../../internal/hostaccess/executor/checksums.txt) stops the
+server at startup. See [executor
+upload](../operator/execution.md#executor-upload).
+
 ### Check the running server
 
 `make run-api` and `make run-monolith` serve the API on `MACHINARCHY_LISTEN_ADDR` (default `:8080`). The API reference is at <http://localhost:8080/scalar> and the raw document at <http://localhost:8080/openapi.json>.
@@ -161,6 +215,7 @@ make verify
 For additional coverage, use the targets below when their prerequisites are available:
 
 ```bash
+make test-web        # Web UI tests; requires Node.js
 make test-race       # Requires CGO_ENABLED=1 and a working C toolchain
 make test-postgres   # Requires a reachable PostgreSQL test database
 make security        # Requires gosec and govulncheck

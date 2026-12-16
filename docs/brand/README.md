@@ -87,7 +87,7 @@ All three are free Google Fonts.
 
 ## Components
 
-The web UI's first components will be built when stage K4 starts. The [Machinarchy design system](https://claude.ai/artifact/DQAo91zYcGseD1iQaZs88Y) holds the components with live previews, including Rivet's poses, the empty state and the gear spinner. The [web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9) holds every screen. Both are private to their owner until shared.
+The web UI's components live in [`web/src`](../../web/src), first built in stage K1; they take every colour from [tokens.css](tokens.css). The [Machinarchy design system](https://claude.ai/artifact/DQAo91zYcGseD1iQaZs88Y) holds the components with live previews, including Rivet's poses, the empty state and the gear spinner. The [web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9) holds every screen. Both are private to their owner until shared.
 
 ## Files here
 
