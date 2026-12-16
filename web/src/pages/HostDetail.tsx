@@ -6,6 +6,7 @@ import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
+import { quote } from "../run/shared";
 import { ago, hostState, keyPending, labelText } from "../status";
 
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
@@ -94,7 +95,7 @@ export function HostDetail() {
             {state.label === "Host key changed" && (
               <>
                 {" "}
-                Ask whoever runs the machine before you run <code>machinarchy hosts trust {host.metadata.name} --replace</code>.
+                Ask whoever runs the machine before you run <code>machinarchy hosts trust {quote(host.metadata.name)} --replace</code>.
               </>
             )}
           </p>
@@ -125,7 +126,7 @@ export function HostDetail() {
           ))}
         </ul>
       </section>
-      <p className="cli mono">machinarchy hosts show {host.metadata.name}</p>
+      <p className="cli mono">machinarchy hosts show {quote(host.metadata.name)}</p>
     </div>
   );
 }

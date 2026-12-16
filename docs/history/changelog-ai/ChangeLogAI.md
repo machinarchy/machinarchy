@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Web UI: review fixes for the first-check pages (95)
+
+- **Security:** the key check now asks for the last 8 characters of each fingerprint (was 6) and hides them in the key the server saw, so they cannot be typed from the page. Host names are quoted in the CLI commands the Host page and setup guide show.
+- **Fixed:** the setup guide claimed "Your first run succeeded" after any success and counted a failed run as step 3; a success after a failed run is now noticed when the run is submitted from the drawer or retried.
+- **Tests and docs:** added cases for a Host or its keys changing during the comparison and for the Copy button; updated the web UI page and the ADR-102 index row. Checked: `npm test`, `tsc --noEmit`, docs tests. Not checked in a browser.
+
 ## 2026-12-16 — Web UI: check a host key and first success (95.2)
 
 - **Added:** an owner can approve a Host's first SSH keys in the UI by typing the last 6 characters of each fingerprint the server saw, through the existing `POST /hosts/:id/trust` with the reviewed generation and fingerprints (protected environments are confirmed by name). The first successful run is marked; the empty Runs page follows the calm-moment rules, and Quiet mode hides Rivet and the friendly lines.

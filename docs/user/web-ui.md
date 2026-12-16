@@ -27,7 +27,8 @@ it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
 
 A server with no Hosts opens on **Welcome to Machinarchy**: add a Host, check
 its key, run a read-only check. **Skip the guide** hides it in this browser;
-**Setup guide** in your account menu brings it back.
+**Setup guide** in your account menu brings it back. Once the first Host is
+added, the Hosts page shows the list; open **Setup guide** for the other steps.
 
 Only an `owner` can add a Host, as with `machinarchy hosts add`. Press **Add
 host** (in the guide or above the Hosts list), then give a name, an address
@@ -52,8 +53,9 @@ Host stays added when the test fails; **Test again** repeats only the test.
 The first time a Host answers, an `owner` compares its key once, so no other
 machine can pretend to be it later. Press **Check the key** (after the
 connection test, in the setup guide, or on the Host's page), run the shown
-`ssh-keygen -lf` command on the machine itself, and type the last 6 characters
-of the fingerprint it prints. **Trust key** is off until they match; a Host that
+`ssh-keygen -lf` command on the machine itself, and type the last 8 characters
+of the fingerprint it prints. The page hides those characters of the key the
+server saw, so they come from the machine. **Trust key** is off until they match; a Host that
 presents several keys needs each one checked, because they are trusted
 together. A protected environment also asks for its name. If the key differs,
 press **The key doesn't match**: nothing is trusted.

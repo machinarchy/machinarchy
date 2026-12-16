@@ -9,8 +9,9 @@ import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
 import { quote, useConfirmation } from "../run/shared";
 
-// How many characters at the end of a fingerprint a person types.
-export const SUFFIX = 6;
+// How many characters at the end of a fingerprint a person types. The page
+// hides them, so they can only be read on the machine.
+export const SUFFIX = 8;
 // internal/domain/resource.ValidFingerprint: a key that does not look like
 // this cannot be compared, so it is never trusted.
 const FINGERPRINT = /^SHA256:[A-Za-z0-9+/]{43}$/;
@@ -223,10 +224,10 @@ function Check({ host, owner, onClose }: { host: Host; owner: boolean; onClose: 
                 <CopyCommand command={`ssh-keygen -lf ${file}`} />
               </>
             )}
-            <p className="small muted">Machinarchy saw this one ({key.algorithm}):</p>
+            <p className="small muted">Machinarchy saw this one ({key.algorithm}), shown without its end:</p>
             <code className="fingerprint mono">
               {key.fingerprint.slice(0, -SUFFIX)}
-              <mark>{key.fingerprint.slice(-SUFFIX)}</mark>
+              <mark aria-label="hidden">{"•".repeat(SUFFIX)}</mark>
             </code>
             <label>
               Type the last {SUFFIX} characters you see on the machine

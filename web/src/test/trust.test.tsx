@@ -1,15 +1,16 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../App";
 
-const ED = `SHA256:${"a".repeat(37)}kX2fQa`;
-const RSA = `SHA256:${"b".repeat(37)}Zz9+/1`;
+const ED = `SHA256:${"a".repeat(35)}m4kX2fQa`;
+const RSA = `SHA256:${"b".repeat(35)}Lp7Zz9+1`;
 
 interface Options {
   role?: string;
+  name?: string;
   reason?: string;
   keys?: { algorithm: string; fingerprint: string }[];
   trust?: string[];
@@ -17,18 +18,22 @@ interface Options {
   runs?: unknown[];
 }
 
-// serve is a server with one host, web-14. It keeps every write.
+const run = { id: "op1", task: "exec.run", state: "succeeded", createdAt: "", targets: { succeeded: 1 } };
+
+// serve is a server with one host, web-14 unless named. It keeps every write.
 function serve({
   role = "owner",
+  name = "web-14",
   reason = "HostKeyPendingApproval",
   keys = [{ algorithm: "ssh-ed25519", fingerprint: ED }],
   trust,
   refuse = [],
   runs = [],
-}: Options = {}) {
+  onTrust,
+}: Options & { onTrust?: (host: { metadata: { generation: number } }) => void } = {}) {
   const writes: { path: string; body?: unknown }[] = [];
   const host = {
-    metadata: { id: "h1", name: "web-14", generation: 3, createdAt: "", updatedAt: "" },
+    metadata: { id: "h1", name, generation: 3, createdAt: "", updatedAt: "" },
     spec: { accessTarget: { endpoint: "10.0.1.14:22", trust } },
     status: {
       phase: "Unreachable",
@@ -40,7 +45,9 @@ function serve({
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (init?.method === "POST") {
       writes.push({ path, body: JSON.parse(String(init.body)) });
+      onTrust?.(host);
       const refusal = refuse.shift();
+      if (path === "/api/v1/managed/operations") return json({ id: "op1", status: { state: "Succeeded", targets: [] } });
       return refusal ? json(refusal.body, refusal.status) : json(host);
     }
     const replies: Record<string, unknown> = {
@@ -55,9 +62,9 @@ function serve({
   return writes;
 }
 
-function mount(path = "/hosts/h1") {
+function mount(path = "/hosts/h1", client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <App />
       </MemoryRouter>
@@ -73,7 +80,7 @@ async function openCheck() {
   return { user, dialog };
 }
 
-const fields = (dialog: ReturnType<typeof within>) => dialog.findAllByLabelText(/Type the last 6 characters/);
+const fields = (dialog: ReturnType<typeof within>) => dialog.findAllByLabelText(/Type the last 8 characters/);
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -87,13 +94,13 @@ test("the key is trusted only after its last characters are typed", async () => 
   const [field] = await fields(dialog);
   const trust = dialog.getByRole("button", { name: "Trust key" });
   expect(trust).toBeDisabled();
-  await user.type(field, "kx2fqa");
+  await user.type(field, "M4KX2FQA");
   expect(dialog.getByText("Does not match")).toBeInTheDocument();
   expect(trust).toBeDisabled();
   await user.type(field, "{Enter}");
   expect(writes).toEqual([]);
   await user.clear(field);
-  await user.type(field, "kX2fQa");
+  await user.type(field, "m4kX2fQa");
   await user.click(trust);
   expect(await dialog.findByText(/The key is trusted/)).toBeInTheDocument();
   expect(writes).toEqual([{ path: "/api/v1/managed/hosts/h1/trust", body: { generation: 3, fingerprints: [ED] } }]);
@@ -109,9 +116,9 @@ test("every key the server saw is compared before they are trusted together", as
   const { user, dialog } = await openCheck();
   const [ed, rsa] = await fields(dialog);
   const trust = dialog.getByRole("button", { name: "Trust key" });
-  await user.type(ed, "kX2fQa");
+  await user.type(ed, "m4kX2fQa");
   expect(trust).toBeDisabled();
-  await user.type(rsa, "Zz9+/1");
+  await user.type(rsa, "Lp7Zz9+1");
   await user.click(trust);
   expect(writes[0].body).toEqual({ generation: 3, fingerprints: [ED, RSA] });
 });
@@ -132,7 +139,7 @@ test("a protected environment is confirmed by name", async () => {
   });
   const { user, dialog } = await openCheck();
   const [field] = await fields(dialog);
-  await user.type(field, "kX2fQa");
+  await user.type(field, "m4kX2fQa");
   await user.click(dialog.getByRole("button", { name: "Trust key" }));
   await user.type(await dialog.findByLabelText(/protected environment/), "production");
   await user.click(dialog.getByRole("button", { name: "Trust key" }));
@@ -162,7 +169,88 @@ test("an operator is told an owner checks keys", async () => {
   expect(screen.queryByRole("button", { name: "Check the key" })).toBeNull();
 });
 
-const run = { id: "op1", task: "exec.run", state: "succeeded", createdAt: "", targets: { succeeded: 1 } };
+test("the end of the fingerprint is not on the page to be copied", async () => {
+  serve();
+  const { dialog } = await openCheck();
+  await fields(dialog);
+  expect(screen.getByRole("dialog").textContent).toContain("a".repeat(35));
+  expect(screen.getByRole("dialog").textContent).not.toContain("m4kX2fQa");
+});
+
+test("a host that changed on the server starts the comparison again", async () => {
+  const writes = serve({
+    refuse: [{ status: 409, body: { error: "the resource changed" } }],
+    onTrust: (host) => host.metadata.generation++,
+  });
+  const { user, dialog } = await openCheck();
+  await user.type((await fields(dialog))[0], "m4kX2fQa");
+  await user.click(dialog.getByRole("button", { name: "Trust key" }));
+  expect(await dialog.findByText(/The host changed while you were checking/)).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "Trust key" })).toBeNull();
+  await user.click(dialog.getByRole("button", { name: "Check again" }));
+  const [field] = await fields(dialog);
+  expect(field).toHaveValue("");
+  await user.type(field, "m4kX2fQa");
+  await user.click(dialog.getByRole("button", { name: "Trust key" }));
+  expect(writes[1].body).toEqual({ generation: 4, fingerprints: [ED] });
+});
+
+test("keys that change during the comparison are not trusted", async () => {
+  const keys = [{ algorithm: "ssh-ed25519", fingerprint: ED }];
+  const writes = serve({ keys });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const user = userEvent.setup();
+  mount("/hosts/h1", client);
+  await user.click(await screen.findByRole("button", { name: "Check the key" }));
+  const dialog = within(screen.getByRole("dialog", { name: "Check the host key" }));
+  await user.type((await fields(dialog))[0], "m4kX2fQa");
+  keys[0] = { algorithm: "ssh-ed25519", fingerprint: RSA };
+  await act(() => client.invalidateQueries({ queryKey: ["host", "h1"] }));
+  expect(await dialog.findByText(/The host changed while you were checking/)).toBeInTheDocument();
+  expect(dialog.queryByRole("button", { name: "Trust key" })).toBeNull();
+  expect(writes).toEqual([]);
+});
+
+test("the guide quotes a host name in the command it offers", async () => {
+  serve({ name: "web;reboot" });
+  mount("/start");
+  expect(await screen.findByText("machinarchy hosts trust 'web;reboot'")).toBeInTheDocument();
+});
+
+test.each([
+  ["a later success", [{ state: "succeeded" }, { state: "succeeded" }]],
+  ["a failed run", [{ state: "failed" }]],
+])("the guide after %s does not claim a first run", async (_, states) => {
+  serve({ reason: "", runs: states.map((s, i) => ({ ...run, ...s, id: `op${i}` })) });
+  mount("/start");
+  await screen.findByRole("heading", { name: "Welcome to Machinarchy" });
+  expect(await screen.findByText(/Run a read-only check/)).toBeInTheDocument();
+  const done = states[0].state === "succeeded";
+  await vi.waitFor(() => expect(screen.getByText(done ? "3 of 3 done" : "2 of 3 done")).toBeInTheDocument());
+  expect(screen.queryByRole("region", { name: "First check passed" })).toBeNull();
+});
+
+test("a run that succeeds after a failed one is marked without leaving the guide", async () => {
+  const runs: unknown[] = [{ ...run, id: "op0", state: "failed" }];
+  serve({ reason: "", runs, onTrust: () => runs.unshift(run) });
+  // The drawer follows the run it started; this test needs no events from it.
+  vi.stubGlobal(
+    "EventSource",
+    class {
+      addEventListener() {}
+      close() {}
+    },
+  );
+  const user = userEvent.setup();
+  mount("/start");
+  await screen.findByText("2 of 3 done");
+  await user.click(screen.getByRole("button", { name: "Run a check" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  await user.type(await drawer.findByLabelText("Program"), "uptime");
+  await user.click(drawer.getByRole("button", { name: "Run on 1 host" }));
+  expect(await screen.findByRole("region", { name: "First check passed" })).toBeInTheDocument();
+});
+
 
 test("the first successful run is marked, and Quiet mode keeps only the facts", async () => {
   serve({ reason: "", runs: [run] });

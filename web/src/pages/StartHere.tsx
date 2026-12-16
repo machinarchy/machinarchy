@@ -3,10 +3,10 @@ import { CopyCommand } from "../components/CopyCommand";
 import { useShell } from "../components/Frame";
 import { Rivet } from "../components/Rivet";
 import { usePreference } from "../prefs";
-import { useCanRun } from "../run/shared";
+import { quote, useCanRun } from "../run/shared";
 import { hostState, keyPending } from "../status";
 import { AddHostButton } from "./AddHost";
-import { FirstSuccess, useRuns } from "./FirstSuccess";
+import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
 
 // The setup guide: where a new server's Hosts page starts. A step is done when
 // the server shows it, not when a button was pressed.
@@ -14,13 +14,14 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
   const { hosts, me, openRun, openTrust } = useShell();
   const navigate = useNavigate();
   const canRun = useCanRun();
-  const [, setGuide] = usePreference("guide", "on");
+  const [guide, setGuide] = usePreference("guide", "on");
   const runs = useRuns();
-  const succeeded = runs.data?.items?.find((run) => run.state === "succeeded");
+  const first = guide === "on" ? firstSuccess(runs.data) : undefined;
+  const succeeded = runs.data?.items?.some((run) => run.state === "succeeded") ?? false;
 
   const ready = hosts.filter((h) => hostState(h).lamp === "ok");
   const waiting = hosts.find(keyPending);
-  const done = [hosts.length > 0, ready.length > 0, (runs.data?.items?.length ?? 0) > 0];
+  const done = [hosts.length > 0, ready.length > 0, succeeded];
   const skip = () => {
     setGuide("skipped");
     // Inside the Hosts page it is that page's copy of the choice that shows.
@@ -43,7 +44,7 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
         </div>
         <Rivet size={88} />
       </header>
-      {succeeded && <FirstSuccess run={succeeded} />}
+      {first && <FirstSuccess run={first} onDismiss={skip} />}
       <section className="card" aria-label="Start here">
         <div className="guide-head">
           <h2 className="heading">Start here</h2>
@@ -68,7 +69,7 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
               <p className="small muted">
                 The first time a host answers, compare its fingerprint once, so nobody can pretend to be that machine.
               </p>
-              {waiting && <CopyCommand command={`machinarchy hosts trust ${waiting.metadata.name}`} />}
+              {waiting && <CopyCommand command={`machinarchy hosts trust ${quote(waiting.metadata.name)}`} />}
             </div>
             {waiting && (
               <div className="chips">

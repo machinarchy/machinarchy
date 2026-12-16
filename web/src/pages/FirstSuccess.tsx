@@ -19,6 +19,13 @@ export function useRuns(enabled = true) {
   });
 }
 
+// firstSuccess is the one run that succeeded, while it can still be told that
+// there is only one.
+export function firstSuccess(page?: { items: OperationSummary[] | null; nextCursor?: string }): OperationSummary | undefined {
+  const succeeded = (page?.items ?? []).filter((run) => run.state === "succeeded");
+  return !page?.nextCursor && succeeded.length === 1 ? succeeded[0] : undefined;
+}
+
 // FirstSuccess marks the first run that succeeded (ADR-103 §3).
 export function FirstSuccess({ run, onDismiss }: { run: OperationSummary; onDismiss?: () => void }) {
   return (
