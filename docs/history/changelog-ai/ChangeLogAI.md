@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Web UI: approve held runs and applies (96.1)
+
+- **Added:** the Approvals page and the waiting run's page show what a held run or apply would do (program and arguments, or items with desired state and the plan's observed changes, and target Hosts) with Approve and Reject, through the existing approve/reject, provenance and plan routes. No server change.
+- **Security:** only an owner who did not start it can decide (the server enforces this); Approve stays disabled until the whole change is shown; control and formatting characters are spelled out and Host text is rendered as text.
+- **Not covered:** the bell and phone layout (96.2); workflow, enforcement and rollout approvals (96.3, 96.6).
+
 ## 2026-12-16 — Web UI: review fixes for the first-check pages (95)
 
 - **Security:** the key check now asks for the last 8 characters of each fingerprint (was 6) and hides them in the key the server saw, so they cannot be typed from the page. Host names are quoted in the CLI commands the Host page and setup guide show.

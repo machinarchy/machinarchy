@@ -6,6 +6,7 @@ import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
 import { useRunEvents } from "../live";
+import { Approval, useDecision } from "../run/Approval";
 import { RetryFailed } from "../run/RetryFailed";
 import { RunTargets } from "../run/RunTargets";
 import { useCanRun } from "../run/shared";
@@ -41,10 +42,14 @@ function Follow({ initial }: { initial: Operation }) {
   const progress = useRunEvents(initial.id);
   const operation = progress.operation ?? initial;
   const canRun = useCanRun();
+  const decision = useDecision();
   const cancel = useMutation({ mutationFn: () => api.cancelRun(initial.id) });
   const retries = useQuery({ queryKey: ["run-retries", initial.id], queryFn: () => api.retries(initial.id) });
   const retryOf = operation.spec?.retryOf;
   const state = runLook(operation.status.state);
+  const held = operation.status.approval?.decision;
+  const neverStarted =
+    held === "rejected" ? "Rejected: nothing ran." : held === "expired" ? "Nobody decided in time: nothing ran." : "";
   const counts: Record<string, number> = {};
   for (const target of operation.status.targets) counts[target.state] = (counts[target.state] ?? 0) + 1;
 
@@ -90,9 +95,18 @@ function Follow({ initial }: { initial: Operation }) {
           </button>
         )}
       </header>
-      {operation.status.state === "PendingApproval" && (
-        <p className="card needs note">Waiting for another person to approve this run.</p>
+      {decision.error && (
+        <p className="alert" role="alert">
+          {decision.error.message}
+        </p>
       )}
+      {operation.status.state === "PendingApproval" && (
+        <section className="card needs note approval" aria-label="Approval">
+          <p>Waiting for another person to approve this run.</p>
+          <Approval operation={operation} decision={decision} />
+        </section>
+      )}
+      {neverStarted && <p className="small muted">{neverStarted}</p>}
       {!canRun && <p className="small muted">Output is shown to operators and owners.</p>}
       {progress.lost && (
         <p className="alert" role="alert">
@@ -104,7 +118,7 @@ function Follow({ initial }: { initial: Operation }) {
           {cancel.error.message}
         </p>
       )}
-      <RetryFailed operation={operation} />
+      {!neverStarted && <RetryFailed operation={operation} />}
       <RunTargets operation={operation} output={progress.output} />
     </>
   );

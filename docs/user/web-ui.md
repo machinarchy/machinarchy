@@ -6,7 +6,7 @@ source includes it only after the UI is built (see [Getting
 Started](../developer/getting-started.md#build-the-web-ui)).
 
 This is the first version of the UI: adding a Host, the Hosts list and one
-Host's page, running a program and following runs. Approvals, Configuration,
+Host's page, running a program, following runs and approving them. Configuration,
 Automation and Settings say "Coming soon"; use the [CLI](README.md) for those,
 and to check Host keys.
 
@@ -103,6 +103,20 @@ stops a run that has not finished. The panel also shows the matching
   approval](../operator/execution.md#run-approval)).
 - Closing the panel does not stop the run. Read it later with
   `machinarchy run ID`.
+
+## Approve or reject
+
+**Approvals** lists the runs and configuration applies that wait for a second
+person ([run approval](../operator/execution.md#run-approval)); a waiting run's
+page has the same buttons. Each shows the Hosts, when the request expires, and
+the program with its arguments, or, for an apply, each item's desired state and
+what the plan observed on each Host. Control characters are spelled out as
+`\u{…}`. An apply split into several runs is decided one run at a time.
+
+Only an `owner` who did not start the run can approve or reject it; others see
+the buttons disabled. **Approve** stays disabled while the changes are loading,
+and when the plan no longer holds them: reject and plan again. If someone else
+decided first, or the request expired, the page says so.
 
 ## Follow a run
 

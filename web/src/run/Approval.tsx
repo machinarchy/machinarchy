@@ -1,0 +1,175 @@
+// What a held run or apply would do, and the owner's decision on it. Approve
+// stays disabled until everything it would do is on the page.
+import { useMutation, useQuery, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
+import { api, type ConfigPlan, type ConfigTaskItem, type Operation } from "../api";
+import { useShell } from "../components/Frame";
+import { Failure } from "../components/Failure";
+import { Spinner } from "../components/Spinner";
+import { quote } from "./shared";
+
+const APPLY = "config.apply";
+
+type Decision = UseMutationResult<Operation, Error, { id: string; decision: "approve" | "reject" }>;
+
+// The page keeps the decision, so a refusal stays shown after the run has left
+// the waiting state.
+export function useDecision(): Decision {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision }: { id: string; decision: "approve" | "reject" }) => api.decideRun(id, decision),
+    // Also after a refusal: someone else decided, or the window closed.
+    onSettled: (_run, _error, { id }) =>
+      Promise.all([["approvals"], ["runs"], ["run", id]].map((queryKey) => queries.invalidateQueries({ queryKey }))),
+  });
+}
+
+// visible spells out control and formatting characters, which could make the
+// text look like something other than what would run.
+export function visible(text: string): string {
+  return text.replace(/(?![\n\t])[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
+}
+
+export function Approval({ operation, decision }: { operation: Operation; decision: Decision }) {
+  const { me } = useShell();
+  const canSee = me.role === "owner" || me.role === "operator";
+  const starter = operation.createdBy?.userId === me.id;
+  const task = operation.spec?.task;
+  const apply = useApply(operation, canSee);
+  const owner = me.role === "owner" && !starter;
+  const seen = canSee && !!task && (task.name === APPLY ? apply.complete : !!task.input || task.name !== "exec.run");
+  const expires = operation.status.approval?.expiresAt;
+  const send = (verb: "approve" | "reject") => decision.mutate({ id: operation.id, decision: verb });
+  const hosts = operation.status.targets.map((t) => visible(t.spec.displayName));
+
+  return (
+    <>
+      <p className="small muted">
+        {hosts.length} {hosts.length === 1 ? "host" : "hosts"}: <span className="mono">{hosts.join(", ")}</span>
+        {expires && ` · cancelled if nobody decides by ${new Date(expires).toLocaleString()}`}
+      </p>
+      {!canSee ? (
+        <p className="small muted">What would run is shown to operators and owners.</p>
+      ) : task?.name === APPLY ? (
+        <Changes operation={operation} apply={apply} />
+      ) : (
+        task && <Task operation={operation} task={task} />
+      )}
+      <div className="chips">
+        <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
+          Approve
+        </button>
+        <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
+          Reject
+        </button>
+      </div>
+      {!owner && (
+        <p className="small muted">
+          {starter ? "You started this, so another owner must decide it." : "An owner who didn't start this can approve or reject it."}
+        </p>
+      )}
+      <p className="cli mono">
+        machinarchy run {operation.id} --approve
+        <br />
+        machinarchy run {operation.id} --reject
+      </p>
+    </>
+  );
+}
+
+function Task({ operation, task }: { operation: Operation; task: NonNullable<NonNullable<Operation["spec"]>["task"]> }) {
+  const argv = task.input?.argv;
+  const template = operation.spec?.template;
+  const retryOf = operation.spec?.retryOf;
+  return (
+    <>
+      <pre className="command" tabIndex={0} aria-label="What would run">
+        {visible(argv ? argv.map(quote).join(" ") : `${task.name} ${task.input ? JSON.stringify(task.input) : ""}`)}
+      </pre>
+      <p className="small muted">
+        Up to {task.timeoutSeconds} s on each host
+        {task.input?.detach && " · keeps running after the connection closes"}
+        {template && ` · from template ${visible(template.name)}, revision ${template.revision}`}
+        {retryOf && ` · retry of ${retryOf}`}
+      </p>
+    </>
+  );
+}
+
+// useApply reads what the plan of a held apply observed on its hosts.
+function useApply(operation: Operation, canSee: boolean) {
+  const isApply = canSee && operation.spec?.task?.name === APPLY;
+  const provenance = useQuery({
+    queryKey: ["provenance", operation.id],
+    queryFn: () => api.provenance(operation.id),
+    enabled: isApply,
+  });
+  const planId = provenance.data?.plan.id;
+  const plan = useQuery({ queryKey: ["config-plan", planId], queryFn: () => api.configPlan(planId!), enabled: isApply && !!planId });
+  const items = operation.spec?.task?.input?.items ?? [];
+  const complete =
+    plan.data?.state === "complete" &&
+    items.length > 0 &&
+    operation.status.targets.every((t) => items.every((item) => observed(plan.data!, t.spec.hostId, item)));
+  return { provenance, plan, items, complete };
+}
+
+const observed = (plan: ConfigPlan, hostId: string, item: ConfigTaskItem) =>
+  plan.hosts.find((h) => h.hostId === hostId)?.items?.find((i) => i.id === item.id);
+
+function Changes({ operation, apply }: { operation: Operation; apply: ReturnType<typeof useApply> }) {
+  const { provenance, plan, items, complete } = apply;
+  const error = provenance.error ?? plan.error;
+  if (error) {
+    return (
+      <Failure
+        title="Couldn't load what this apply would change"
+        error={error}
+        onRetry={() => void (provenance.error ? provenance.refetch() : plan.refetch())}
+      />
+    );
+  }
+  if (!plan.data || !provenance.data) return <Spinner size="sm" label="Loading the changes…" />;
+  const siblings = provenance.data.applies?.find((a) => a.operations.some((o) => o.id === operation.id))?.operations.length ?? 1;
+  return (
+    <>
+      <p className="small muted">
+        Configuration apply of revision {provenance.data.revision.number}, plan <span className="mono">{plan.data.id}</span>
+        {siblings > 1 && ` · one of ${siblings} runs of this apply, each decided on its own`}
+      </p>
+      {!complete && (
+        <p className="alert" role="alert">
+          What the plan observed is no longer all there, so it can't be approved here. Reject it and plan again.
+        </p>
+      )}
+      {items.map((item) => (
+        <section key={item.id} className="item" aria-label={`Item ${item.id}`}>
+          <h3 className="mono">
+            {visible(item.id)} <span className="muted small">{item.type}</span>
+          </h3>
+          <p className="label">Should be</p>
+          <pre tabIndex={0} aria-label={`Desired ${item.id}`}>
+            {visible(JSON.stringify(item.spec ?? {}, null, 2))}
+          </pre>
+          {operation.status.targets.map((target) => {
+            const found = observed(plan.data!, target.spec.hostId, item);
+            const name = visible(target.spec.displayName);
+            return (
+              <div key={target.spec.hostId} aria-label={`Changes on ${target.spec.displayName}`} role="group">
+                <p className="small mono">{name}</p>
+                <ul className="small">
+                  {found?.changes?.map((c, i) => (
+                    <li key={i} className="mono">
+                      {visible(c.property)}: {visible(c.from ?? "(none)")} → {visible(c.to ?? "(none)")}
+                    </li>
+                  ))}
+                  {!found?.changes?.length && <li className="muted">No property changes recorded</li>}
+                </ul>
+                {found?.truncated && <p className="small muted">Part of the changes was not kept.</p>}
+              </div>
+            );
+          })}
+        </section>
+      ))}
+    </>
+  );
+}

@@ -133,19 +133,52 @@ export interface OperationSummary {
   targets: Record<string, number>;
 }
 
+/** One item a config.apply sends; spec is what the Host should have. */
+export interface ConfigTaskItem {
+  id: string;
+  type: string;
+  spec?: unknown;
+}
+
+export interface ConfigChange {
+  property: string;
+  from?: string;
+  to?: string;
+}
+
+/** What a plan observed, per Host and item. */
+export interface ConfigPlan {
+  id: string;
+  state: string;
+  hosts: {
+    hostId: string;
+    name: string;
+    items: { id: string; type: string; status: string; changes?: ConfigChange[] | null; truncated?: boolean }[] | null;
+  }[];
+}
+
+/** Where an apply Operation comes from. */
+export interface Provenance {
+  revision: { number: number };
+  plan: { id: string };
+  applies: { operations: { id: string }[] }[] | null;
+}
+
 export interface Operation {
   id: string;
   createdAt?: string;
+  createdBy?: { userId?: number };
   spec?: {
     template?: { id: string; name: string; revision: number };
     /** The input is left out for a reader. */
-    task?: { name: string; input?: { argv?: string[]; detach?: boolean }; timeoutSeconds: number };
+    task?: { name: string; input?: { argv?: string[]; detach?: boolean; items?: ConfigTaskItem[] }; timeoutSeconds: number };
     concurrency?: number;
     /** The run this one retries. */
     retryOf?: string;
   };
   status: {
     state: string;
+    approval?: { expiresAt: string; decision?: string };
     targets: {
       spec: { hostId: string; displayName: string };
       state: string;
@@ -244,6 +277,11 @@ export const api = {
   retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
   submitRun: (body: unknown) =>
     request<Operation>("/api/v1/managed/operations", { method: "POST", body: JSON.stringify(body) }),
+  pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
+  decideRun: (id: string, decision: "approve" | "reject") =>
+    request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
+  provenance: (id: string) => request<Provenance>(`/api/v1/managed/operations/${encodeURIComponent(id)}/provenance`),
+  configPlan: (id: string) => request<ConfigPlan>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}`),
   cancelRun: (id: string) =>
     request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
 };
