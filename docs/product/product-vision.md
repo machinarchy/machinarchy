@@ -1,7 +1,7 @@
 # Machinarchy Product Vision and Feature Roadmap
 
-> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Stages A–H are released (v0.38.2, 2026-12-11); stage J is proposed; stage I is backlog. [`status.md`](status.md) records what shipped.
-> **Baseline:** first written against the code on 2026-12-01 (`ai/p19-config-leftovers`; `main` at 0.0.4); stage J added on 2026-12-11 against v0.38.2.
+> **Status:** Accepted direction ([ADR-067](../adr/ADR-067-configuration-management-direction.md), 2026-12-01). Stages A–H are released (v0.38.2, 2026-12-11); stage J is done; stage K (web UI) is accepted (2026-12-16); stage I is backlog. [`status.md`](status.md) records what shipped.
+> **Baseline:** first written against the code on 2026-12-01 (`ai/p19-config-leftovers`; `main` at 0.0.4); stage J added on 2026-12-11 against v0.38.2; stage K drafted on 2026-12-16 against v0.38.4.
 > **Replaces:** `tmp/feature-roadmap.md` in the stack folder (a generic draft that did not reflect shipped work).
 > **Relation to other documents:** [`status.md`](status.md) is the record of what has shipped. This document sets direction and the order of future phases. When they disagree about shipped behavior, `status.md` and the code win. Decisions live in ADRs, not here.
 
@@ -85,7 +85,7 @@ Each one becomes an ADR in stage C (D7 and D8 in A4). The recommendations are st
 
 ## 5. Phases
 
-Phases are grouped into **stages** (A–J; stage J is placed before the stage I backlog and runs first) and labelled `A1`, `A2`, … so they do not collide with the step numbers in `PLAN.md`.
+Phases are grouped into **stages** (A–K; stages J and K are placed before the stage I backlog and run first) and labelled `A1`, `A2`, … so they do not collide with the step numbers in `PLAN.md`.
 
 **Sizing rule:** a phase has one theme, fits one branch, and has at most ~5 plan steps and one exit check. If a phase grows beyond that while planning, split it before starting. A phase starts only when the previous phase's exit check has been verified. Phases in the same stage may run in parallel only where the dependency column allows it.
 
@@ -227,7 +227,40 @@ Owner decisions before stage J starts:
 | D16 | **Should production require agent client certificates?** | (a) `MACHINARCHY_AGENT_GATEWAY_CLIENT_CERT` defaults to `required` in production once every supported agent version presents one; (b) keep `optional` and only correct the ADRs | **(a)**, after checking which agent versions the controller supports; the upgrade note says to set `optional` until every agent is upgraded. |
 | D17 | **How long may an agent apply a catalog without contact?** | (a) keep today's limit of up to 24 h (default 1 h); (b) a lower controller ceiling, such as 4 h, with the agent's own limit unchanged | **(b)**: ADR-080 asks for a short window, because a withdrawal or revocation reaches an offline Host only at expiry. Decide it in the agent-local convergence ADR (J2). |
 
-After stage J, stage I items are picked by demand, one phase each.
+After stage J, stage K runs; stage I items are picked by demand, one phase each.
+
+### Stage K — Web UI (accepted by the owner 2026-12-16; K2 waits for D18, K8 for D20)
+
+Every action is reachable through `/api/v1` and the CLI, but the steps where a person must look and judge (a host key fingerprint, run output across hosts, another person's change) are hard in a terminal. Stage K adds a web UI that is one more API client (ADR-102 §3): the same session, the same RBAC, only endpoints that exist. The first release reads everything a member may read and does five things: add a host, check its key, start a run, follow its output, approve or reject a change (ADR-102). Editing stays in the CLI until K8. The frame and colours follow ADR-103 and [`docs/brand/`](../brand/README.md), workspaces stay hidden (ADR-104), and the stack is React, TypeScript and Vite embedded in the server (ADR-105). The [web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9) holds every screen; it is private to its owner.
+
+Starting point (2026-12-16):
+
+- `main` has no web UI and no Node build step.
+- ADR-102 to ADR-105 are accepted (D26–D28 and the stack). ADR-105's own header still says Proposed.
+- A K1 thin slice exists, uncommitted, on branch `stage-k1-thin-slice`: sign-in, the app frame, Hosts list, Host detail, a Run drawer with live output; Server-Sent Events for hosts and Operations; `make build`, CI and the Dockerfile build the UI with Node 22.12+. PostgreSQL, HA and e2e checks have not run on it.
+- An earlier stage K draft with a screens-per-phase table and questions D18–D25 is cited by ADR-102 and ADR-103 but is not in the repository. The phases and questions below restate what the ADRs fix and propose the rest.
+
+| Phase | Scope | Exit check | Depends on |
+|---|---|---|---|
+| **K1 — Thin slice** | `web/` app embedded with `go:embed`, its own content security policy; sign-in; top bar, tabs and collapsible section sidebar; Hosts list and Host detail; a Run drawer for an allowed program with argument boxes and live output over Server-Sent Events; Node in `make build`, CI, the release workflow and the Dockerfile; a test that refuses colour literals in the UI's styles | A member signs in to a binary built by `make build`, opens a host, runs an allowed program on it and watches its output arrive live; CI builds and tests the UI; streams end within the request deadline and on shutdown | Stage J |
+| **K2 — Run templates** | A run template (D18): a named, versioned program, argument schema and default target, created through the API and CLI and audited; the Run drawer offers templates before raw programs | A run started from a template in the UI records the template and revision in its Operation and audit event, and a member without the run permission sees the button disabled with who can use it | K1, D18 |
+| **K3 — Follow a run** | Runs list; a run page with output split by host and a status per host; **Retry failed hosts**; output bounded as the API bounds it | A run on several hosts where one fails shows each host's output live; retry starts a new run on only the failed hosts and links the two | K1 |
+| **K4 — First check in five minutes** | First visit ("Start here"); **Add a host** with **Test connection** (what `machinarchy doctor` checks); **Check a host key** by comparing the fingerprint's last characters (as `hosts trust`); the first successful check; empty states with the calm-moment lines (ADR-103 §3) | A new user reaches a first read-only check in the browser in about five minutes, tested by hand with two people (ADR-102) | K1, K3 |
+| **K5 — Approvals** | Approvals page; the "Needs you" bell; approve or reject a waiting change with its plan shown, on a 390 px phone screen too; RBAC-disabled buttons say who can act | A second member approves a held apply from a phone-width browser, the apply proceeds, and the approval is audited exactly as the same approval made through the API | K3 |
+| **K6 — Read the configuration** | Read-only Configurations, Assignments and drift, Plan and apply, Rollouts with canary batches, Policies and compliance; each page shows the CLI command for its actions | Every Configuration-tab screen in the design file shows live data for a Reader, and no page sends a write | K1 |
+| **K7 — Read automation and settings** | Read-only Workflows, Schedules, Groups and relationships; Settings › Workspace (members, SSH access and secret names, agents, audit) and Settings › Server; search (⌘K); not found, no permission and server-problem pages | Every Automation and Settings screen in the design file shows live data for a Reader, secret values never reach the browser, and ⌘K finds hosts, runs and pages | K1 |
+| **K8 — First editing forms** | Editing for the kinds the owner picks by demand (D20); each form validates on the server and every change still goes through plan, approval and audit | The chosen kinds can be created and changed in the UI with the same validation, plan and audit as the CLI, shown by tests on both | K4–K7, D20 |
+
+K1–K7 make up the first UI release of ADR-102; K8 is the first change to that scope.
+
+Owner decisions still open (numbers to be checked against the earlier draft's D18–D25). D18 is needed before K2 and D20 before K8; D19 blocks no phase:
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| D18 | **What is a run template?** | (a) a server resource: a named, versioned program with an argument schema and a default target, created by the API and CLI and audited; (b) a saved form kept in the browser; (c) a Configuration item | **(a)**: the server checks arguments and records which template a run came from; (b) cannot be shared or audited, and (c) mixes one-off runs into desired state. Needs its own ADR. |
+| D19 | **Is an MCP server part of stage K?** | (a) yes, a phase after K5 that exposes the read API and runs to AI agents; (b) no, it stays in stage I with the other interfaces | **(b)**: stage K is the UI; an MCP server is another API client with its own security questions, and stage I's rule (demand first) fits it. |
+| D20 | **Which editing forms come first in K8?** | Configurations and assignments; members and invitations; schedules; access profiles and secrets | Decide when K7 is done, from what users of K1–K7 ask for. Secrets last: a secret value typed into a browser needs its own review. |
+
 
 ### Stage I — Ecosystem (backlog, demand-driven)
 
@@ -240,7 +273,7 @@ Not phased yet. Each item becomes its own phase only when there is demand:
 - **Platforms and sources:** more operating systems, Windows, network devices, cloud inventory (AWS, GCP, Azure).
 - **Security content:** full CIS profiles, vulnerability-aware package inventory, certificate renewal integration.
 - **Scale:** multi-controller HA beyond the existing leases, only after the scale profile is measured.
-- **Interfaces:** web UI, topology visualization, provider SDK (after the provider contract has been stable for two releases).
+- **Interfaces:** topology visualization (the web UI is stage K), provider SDK (after the provider contract has been stable for two releases).
 - **Experimental:** AI-assisted diagnostics (only after `explain` exists), cost-aware scheduling.
 
 ---

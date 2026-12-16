@@ -59,6 +59,8 @@ type Repositories struct {
 	AgentGateway  agents.Gateway
 	AgentKeys     agents.SigningKeys
 	SignupEnabled func() bool
+	// Stopping closes when the server shuts down; event streams end then.
+	Stopping <-chan struct{}
 }
 
 // RegisterRoutes mounts the public /auth routes and the authenticated /v1
@@ -116,6 +118,8 @@ func RegisterRoutes(
 		agents.RegisterRoutes(v1, agents.NewHandler(repos.Agents, repos.AgentGateway, repos.AgentKeys))
 	}
 	if repos.ManagedResources != nil {
-		managedresource.RegisterRoutes(v1, managedresource.NewHandler(repos.ManagedResources))
+		managed := managedresource.NewHandler(repos.ManagedResources)
+		managed.SetStopping(repos.Stopping)
+		managedresource.RegisterRoutes(v1, managed)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/service"
 	custommw "github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 	v1 "github.com/machinarchy/machinarchy/internal/transport/http/v1"
+	"github.com/machinarchy/machinarchy/web"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -142,8 +144,17 @@ func NewServer(
 
 	api := e.Group("/api", limiter.Middleware(), requestDeadline(httpCfg.RequestTimeout))
 	repositories.AllowedOrigins = origins
+	stopping := make(chan struct{})
+	repositories.Stopping = stopping
 	v1.RegisterRoutes(api, repositories, authService,
 		cfg.Environment == bootconfig.Production, cfg.SignupEnabled, tokenService, memberService, auditService)
+
+	uiFiles, err := web.Files()
+	if err != nil {
+		limiter.Stop()
+		return nil, fmt.Errorf("open embedded web UI: %w", err)
+	}
+	registerUI(e, uiFiles)
 
 	s.httpServer = &http.Server{
 		Addr:              "",
@@ -155,6 +166,7 @@ func NewServer(
 		MaxHeaderBytes:    1 << 20,
 		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelError),
 	}
+	s.httpServer.RegisterOnShutdown(sync.OnceFunc(func() { close(stopping) }))
 	if err := validateReadinessCheckers(s.readiness); err != nil {
 		limiter.Stop()
 		return nil, err

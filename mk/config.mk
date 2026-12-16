@@ -9,6 +9,7 @@ GO            ?= go
 GOFMT         ?= gofmt
 GOLANGCI_LINT ?= golangci-lint
 GOSEC         ?= gosec
+NPM           ?= npm
 GOVULNCHECK   ?= govulncheck
 SHELLCHECK    ?= shellcheck
 SWAG          ?= swag

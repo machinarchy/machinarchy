@@ -34,6 +34,7 @@ type apiFixture struct {
 	profile *resource.AccessProfile
 	app     *service.ManagedResourceService
 	stores  *store.Stores
+	handler *managedresource.Handler
 }
 
 // newAPI serves /managed over a real SQLite store. The X-Role header picks
@@ -100,7 +101,8 @@ func newAPIWithChecker(t *testing.T, checker service.HostChecker) *apiFixture {
 			return next(c)
 		}
 	})
-	managedresource.RegisterRoutes(e.Group(""), managedresource.NewHandler(application))
+	f.handler = managedresource.NewHandler(application)
+	managedresource.RegisterRoutes(e.Group(""), f.handler)
 	f.server = e
 	return f
 }

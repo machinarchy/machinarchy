@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -74,6 +76,7 @@ var matrix = map[string]access{
 	"POST /api/v1/agents/signing-keys/next/activate": ownerHuman, "DELETE /api/v1/agents/signing-keys/next": ownerHuman,
 
 	"GET /api/v1/managed/hosts": readers, "GET /api/v1/managed/hosts/{id}": readers,
+	"GET /api/v1/managed/hosts/events": readers, "GET /api/v1/managed/operations/{id}/events": readers,
 	"GET /api/v1/managed/hosts/{id}/facts/history": readers,
 	"GET /api/v1/managed/hosts/{id}/packages":      readers,
 	"GET /api/v1/managed/hosts/{id}/drift":         readers, "GET /api/v1/managed/config-assignments/{id}/drift": readers,
@@ -193,6 +196,13 @@ func (c apiClient) call(method, path, token string, body any) (int, []byte) {
 		reader = bytes.NewReader(nil)
 	}
 	request := httptest.NewRequest(method, path, reader)
+	// An event stream stays open; its status is all this test reads, so give
+	// it a deadline it ends ahead of.
+	if strings.HasSuffix(path, "/events") && method == http.MethodGet {
+		ctx, cancel := context.WithTimeout(request.Context(), 1200*time.Millisecond)
+		defer cancel()
+		request = request.WithContext(ctx)
+	}
 	// A distinct client address per call keeps the per-IP rate limiter out
 	// of an authorization test.
 	*c.calls++

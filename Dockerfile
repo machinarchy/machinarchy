@@ -11,6 +11,16 @@
 # Base images are pinned by digest (multi-arch index). Update them together
 # with the tag in the comment; Dependabot (docker ecosystem) proposes bumps.
 
+# The web UI (ADR-105): Node builds it here and is in no final image.
+# node:24-alpine
+FROM --platform=$BUILDPLATFORM node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci
+COPY web ./
+COPY docs/brand/tokens.css ../docs/brand/
+RUN npm run build
+
 # golang:1.27.5-alpine
 FROM --platform=$BUILDPLATFORM golang@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS build
 # No defaults: a default overrides the value BuildKit sets for each platform.
@@ -24,6 +34,9 @@ COPY internal ./internal
 COPY pkg ./pkg
 COPY docs/embed.go ./docs/
 COPY docs/api/swagger.json ./docs/api/
+# The CLI needs only the package to compile; build-server adds the built UI.
+COPY web/embed.go ./web/
+RUN mkdir -p web/dist && touch web/dist/.gitkeep
 
 # Reproducible builds: no VCS stamping, trimmed paths, and version metadata
 # only from these arguments (BUILD_TIME should be the commit time).
@@ -49,6 +62,7 @@ ARG MACHINARCHY_COMMAND=monolith
 # "monolit" is the deprecated name of "monolith", accepted for one release.
 RUN case "$MACHINARCHY_COMMAND" in api|controlmanager|monolith|monolit) ;; \
       *) echo "MACHINARCHY_COMMAND must be api, controlmanager or monolith (use --target cli for the CLI)" >&2; exit 1 ;; esac
+COPY --from=web /src/web/dist ./web/dist
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
     command=$MACHINARCHY_COMMAND; [ "$command" = monolit ] && command=monolith; \
     GOOS=$TARGETOS GOARCH=$TARGETARCH go build \

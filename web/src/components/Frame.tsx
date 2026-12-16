@@ -1,0 +1,271 @@
+import { useQuery } from "@tanstack/react-query";
+import { createContext, useContext, useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { api, type Environment, type Host, type Me } from "../api";
+import { useHostEvents } from "../live";
+import { usePreference } from "../prefs";
+import { RunDrawer } from "../run/RunDrawer";
+import { hostState } from "../status";
+import { Icon, type IconName } from "./Icon";
+import { Palette } from "./Palette";
+
+export interface Shell {
+  me: Me;
+  hosts: Host[];
+  hostsLoading: boolean;
+  hostsError: Error | null;
+  environment?: Environment;
+  /** Opens the Run drawer with these host IDs picked. */
+  openRun: (hostIds: string[]) => void;
+}
+
+export const ShellContext = createContext<Shell | null>(null);
+
+export function useShell(): Shell {
+  const shell = useContext(ShellContext);
+  if (!shell) throw new Error("useShell needs the frame");
+  return shell;
+}
+
+const tabs: { to: string; name: string; icon: IconName }[] = [
+  { to: "/hosts", name: "Operate", icon: "operate" },
+  { to: "/configuration", name: "Configuration", icon: "configuration" },
+  { to: "/automation", name: "Automation", icon: "automation" },
+  { to: "/settings", name: "Settings", icon: "settings" },
+];
+
+const operatePaths = ["/hosts", "/runs", "/approvals"];
+
+export function Frame({ me }: { me: Me }) {
+  useHostEvents();
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const [environmentId, setEnvironmentId] = usePreference("environment", "");
+  const [collapsed, setCollapsed] = usePreference("sidebar", "open");
+  const [theme, setTheme] = usePreference("theme", "system");
+  const [run, setRun] = useState<string[] | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [menu, setMenu] = useState(false);
+
+  const environments = useQuery({
+    queryKey: ["environments"],
+    queryFn: async () => {
+      const list = await api.environments();
+      return Array.isArray(list) ? list : list.items;
+    },
+  });
+  const environment = environments.data?.find((e) => String(e.id) === environmentId);
+  const hosts = useQuery({
+    queryKey: ["hosts", environment?.id ?? 0],
+    queryFn: () => api.hosts(environment?.id),
+  });
+  const list = hosts.data ?? [];
+  const states = list.map(hostState);
+  const needsYou = states.filter((s) => s.needsYou).length;
+  const operate = operatePaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+  useEffect(() => {
+    const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const apply = () => {
+      document.documentElement.dataset.theme = theme === "system" ? (dark?.matches === false ? "light" : "dark") : theme;
+    };
+    apply();
+    dark?.addEventListener("change", apply);
+    return () => dark?.removeEventListener("change", apply);
+  }, [theme]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPalette(true);
+        return;
+      }
+      const typing = (e.target as HTMLElement).closest("input,textarea,select,[role=dialog]");
+      if (e.key === "[" && !typing && !e.metaKey && !e.ctrlKey) setCollapsed(collapsed === "open" ? "closed" : "open");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [collapsed, setCollapsed]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest(".menu-slot")) setMenu(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  const shell: Shell = {
+    me,
+    hosts: list,
+    hostsLoading: hosts.isPending,
+    hostsError: hosts.error,
+    environment,
+    openRun: setRun,
+  };
+  const closed = collapsed === "closed";
+  const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
+
+  return (
+    <ShellContext.Provider value={shell}>
+      <div className={run ? "app drawer-open" : "app"}>
+        <header className="topbar">
+          <div className="topbar-row">
+            <Link to="/hosts" className="logo" aria-label="Machinarchy home">
+              <img src="/favicon.svg" alt="" width={28} height={28} />
+              <span>MACHINARCHY</span>
+            </Link>
+            <span className="slash" aria-hidden="true">
+              /
+            </span>
+            {/* The slot a workspace picker takes when there are several (ADR-104). */}
+            <select
+              className="btn btn-sm"
+              aria-label="Environment"
+              value={environment ? environmentId : ""}
+              onChange={(e) => setEnvironmentId(e.target.value)}
+            >
+              <option value="">All environments</option>
+              {environments.data?.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+            <div className="search-slot">
+              <button type="button" className="search" onClick={() => setPalette(true)} aria-label="Search or jump to (⌘K)">
+                <Icon name="search" size={15} />
+                <span>Search or jump to…</span>
+                <kbd>⌘K</kbd>
+              </button>
+            </div>
+            <button type="button" className="btn run-button" onClick={() => setRun([])}>
+              <span className="run-icon">
+                <Icon name="play" size={14} filled />
+              </span>
+              Run
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={needsYou ? `Needs you: ${needsYou} waiting` : "Needs you: nothing waiting"}
+              onClick={() => navigate("/hosts?view=needs")}
+            >
+              <Icon name="bell" />
+              {needsYou > 0 && <span className="badge">{needsYou}</span>}
+            </button>
+            <div className="menu-slot">
+              <button
+                type="button"
+                className="avatar"
+                aria-label="Your account"
+                aria-expanded={menu}
+                onClick={() => setMenu(!menu)}
+              >
+                {me.username.slice(0, 1).toUpperCase()}
+              </button>
+              {menu && (
+                <div className="menu">
+                  <p className="small muted">Signed in as {me.username}</p>
+                  <label className="small">
+                    Theme
+                    <select className="field" value={theme} onChange={(e) => setTheme(e.target.value)}>
+                      <option value="system">Same as system</option>
+                      <option value="light">Light</option>
+                      <option value="dark">Dark</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => void api.logout().finally(() => window.location.assign("/"))}
+                  >
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+          <nav className="tabs" aria-label="Sections">
+            {tabs.map((tab) => {
+              const active = tab.name === "Operate" ? operate : pathname.startsWith(tab.to);
+              return (
+                <Link key={tab.to} to={tab.to} className={active ? "tab active" : "tab"} aria-current={active ? "true" : undefined}>
+                  <Icon name={tab.icon} />
+                  <span>{tab.name}</span>
+                </Link>
+              );
+            })}
+          </nav>
+        </header>
+        <div className="body">
+          {operate && (
+            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Operate">
+              <Link to="/hosts" className={sideClass(pathname.startsWith("/hosts") && !search)} title="Hosts">
+                <Icon name="hosts" />
+                <span className="side-label">Hosts</span>
+                <span className="count">{list.length}</span>
+              </Link>
+              <SideView view="needs" name="Needs you" lamp="attention" count={needsYou} />
+              <SideView view="unreachable" name="Unreachable" lamp="danger" count={count("danger")} />
+              <SideView view="working" name="Working" lamp="working" count={count("working")} />
+              <NavLink to="/runs" className={({ isActive }) => sideClass(isActive)} title="Runs">
+                <Icon name="runs" />
+                <span className="side-label">Runs</span>
+              </NavLink>
+              <NavLink to="/approvals" className={({ isActive }) => sideClass(isActive)} title="Approvals">
+                <Icon name="approvals" />
+                <span className="side-label">Approvals</span>
+              </NavLink>
+              <button
+                type="button"
+                className="side-item side-toggle"
+                aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
+                title="Toggle sidebar ( [ )"
+                onClick={() => setCollapsed(closed ? "open" : "closed")}
+              >
+                <Icon name={closed ? "expand" : "collapse"} />
+                <span className="side-label">Collapse</span>
+              </button>
+            </nav>
+          )}
+          <main>
+            <Outlet />
+          </main>
+        </div>
+        {run && <RunDrawer initialHostIds={run} onClose={() => setRun(null)} />}
+        {palette && <Palette hosts={list} onClose={() => setPalette(false)} />}
+      </div>
+    </ShellContext.Provider>
+  );
+}
+
+function sideClass(active: boolean): string {
+  return active ? "side-item active" : "side-item";
+}
+
+function SideView({ view, name, lamp, count }: { view: string; name: string; lamp: string; count: number }) {
+  const { search, pathname } = useLocation();
+  const active = pathname === "/hosts" && new URLSearchParams(search).get("view") === view;
+  return (
+    <Link to={`/hosts?view=${view}`} className={sideClass(active)} title={name}>
+      <span className={`lamp lamp-${lamp}`} aria-hidden="true">
+        <span className="eyes">
+          <span className="eye" />
+          <span className="eye" />
+        </span>
+      </span>
+      <span className="side-label">{name}</span>
+      <span className={lamp === "attention" && count > 0 ? "count count-attention" : "count"}>{count}</span>
+    </Link>
+  );
+}

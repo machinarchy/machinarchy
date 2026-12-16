@@ -65,5 +65,11 @@ go.work.sum
 !/.claude/settings.json
 !/.claude/hooks/
 
+# Web UI (ADR-105): dependencies and build output. The placeholder keeps
+# go:embed working before the first build.
+/web/node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
+
 # Claude Code and other AI working files, local only (rotated change log).
 /docs/ai/

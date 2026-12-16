@@ -18,46 +18,6 @@ import (
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 )
 
-type Handler struct {
-	hosts          hostService
-	profiles       accessProfileService
-	groups         hostGroupService
-	operations     operationService
-	schedules      scheduleService
-	configurations configurationService
-	assignments    configAssignmentService
-	plans          configPlanService
-	applies        configApplyService
-	rollouts       configRolloutService
-	drift          configDriftService
-	enforcement    configEnforcementService
-	policies       configPolicyService
-	reports        configReportService
-	workflows      workflowService
-	runs           workflowRunService
-}
-
-func NewHandler(application *service.ManagedResourceService) *Handler {
-	return &Handler{
-		hosts:          application.HostService,
-		profiles:       application.AccessProfileService,
-		groups:         application.HostGroupService,
-		operations:     application.OperationService,
-		schedules:      application.ScheduleService,
-		configurations: application.ConfigurationService,
-		assignments:    application.ConfigAssignmentService,
-		plans:          application.ConfigPlanService,
-		applies:        application.ConfigApplyService,
-		rollouts:       application.ConfigRolloutService,
-		drift:          application.ConfigDriftService,
-		enforcement:    application.ConfigEnforcementService,
-		policies:       application.ConfigPolicyService,
-		reports:        application.ConfigReportService,
-		workflows:      application.WorkflowService,
-		runs:           application.WorkflowRunService,
-	}
-}
-
 type hostRequest struct {
 	Name string `json:"name"`
 	// EnvironmentID is optional; absent means the workspace's default environment.

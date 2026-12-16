@@ -4835,6 +4835,43 @@
                 }
             }
         },
+        "/api/v1/managed/hosts/events": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Server-Sent Events: \"hosts\" whenever a Host's spec or status changed, with a digest as the event id.\nA reconnect with Last-Event-ID hears only of a later change. The data holds no Host; read the list again.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Watch hosts",
+                "responses": {
+                    "200": {
+                        "description": "event stream",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/hosts/{id}": {
             "get": {
                 "security": [
@@ -5878,6 +5915,58 @@
                     },
                     "409": {
                         "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/managed/operations/{id}/events": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Server-Sent Events: \"operation\" (the Operation, as GET returns it) on each change, \"output\" (a\nTargetOutput with the whole kept text of one stream; only for callers allowed to run) and \"done\" once\nthe operation is final. The stream ends within the request deadline; reconnect to go on.",
+                "produces": [
+                    "text/event-stream"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "Follow an operation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Operation ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "event stream",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httperr.Body"
                         }
@@ -10027,6 +10116,15 @@
                 }
             }
         },
+        "domain.WorkspaceID": {
+            "type": "integer",
+            "enum": [
+                1
+            ],
+            "x-enum-varnames": [
+                "DefaultWorkspaceID"
+            ]
+        },
         "domain.WorkspaceMember": {
             "type": "object",
             "properties": {
@@ -11012,7 +11110,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -11038,7 +11136,7 @@
                     "$ref": "#/definitions/resource.AccessProfileSpec"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -11311,7 +11409,7 @@
                     "type": "integer"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -11350,7 +11448,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -11390,7 +11488,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -11445,7 +11543,7 @@
                     }
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -11511,7 +11609,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -11566,7 +11664,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -11757,7 +11855,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -11800,7 +11898,7 @@
                     ]
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -12183,7 +12281,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -12238,7 +12336,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -12310,7 +12408,7 @@
                     "$ref": "#/definitions/resource.HostRelationshipEnd"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -12525,7 +12623,7 @@
                     "$ref": "#/definitions/resource.OperationStatus"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -13006,7 +13104,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -13275,7 +13373,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -13488,7 +13586,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -13562,7 +13660,7 @@
                     "type": "string"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },
@@ -15149,7 +15247,7 @@
                     "type": "integer"
                 },
                 "workspaceId": {
-                    "type": "integer"
+                    "$ref": "#/definitions/domain.WorkspaceID"
                 }
             }
         },

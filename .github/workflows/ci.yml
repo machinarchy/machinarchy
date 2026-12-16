@@ -147,6 +147,12 @@ jobs:
             go-v1-checks-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum') }}-
             go-v1-checks-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: machinarchy/web/.nvmrc
+          package-manager-cache: false
+
       - name: Modules are tidy and verified
         run: make tidy-check
 
@@ -161,6 +167,9 @@ jobs:
 
       - name: Repository hooks
         run: make test-hooks
+
+      - name: Web UI tests
+        run: make test-web
 
       - name: Build
         run: make build
