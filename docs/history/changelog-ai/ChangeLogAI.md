@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Web UI: check a host key and first success (95.2)
+
+- **Added:** an owner can approve a Host's first SSH keys in the UI by typing the last 6 characters of each fingerprint the server saw, through the existing `POST /hosts/:id/trust` with the reviewed generation and fingerprints (protected environments are confirmed by name). The first successful run is marked; the empty Runs page follows the calm-moment rules, and Quiet mode hides Rivet and the friendly lines.
+- **Security:** the UI never sends `replace`: a changed key stays fail-closed and only `hosts trust --replace` changes it. A malformed fingerprint cannot be trusted, and a Host that changes during the comparison restarts it. No server change.
+- **Changed:** the Host page no longer suggests `hosts trust` for every Host that needs attention, only for key problems.
+
 ## 2026-12-16 — Web UI: Start here and Add a host (95.1)
 
 - **Added:** an owner can add a Host in the UI (name, address, access profile, labels, current environment) and is shown the Host check's Ready reason, with **Test again**. A server with no Hosts opens on a three-step **Start here** guide; it can be skipped and is reachable from the account menu.

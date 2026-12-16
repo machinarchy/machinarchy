@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
 import { AddHost } from "../pages/AddHost";
+import { TrustKey } from "../pages/TrustKey";
 import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
 import { RunDrawer } from "../run/RunDrawer";
@@ -23,6 +24,8 @@ export interface Shell {
   /** Opens the Run drawer with these host IDs picked. */
   openRun: (hostIds: string[]) => void;
   openAddHost: () => void;
+  /** Opens the host key check. */
+  openTrust: (hostId: string) => void;
 }
 
 export const ShellContext = createContext<Shell | null>(null);
@@ -53,6 +56,7 @@ export function Frame({ me }: { me: Me }) {
   const [palette, setPalette] = useState(false);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [trusting, setTrusting] = useState<string | null>(null);
   const [quiet, setQuiet] = useQuiet();
 
   const environments = useQuery({
@@ -122,6 +126,7 @@ export function Frame({ me }: { me: Me }) {
     environment,
     openRun: setRun,
     openAddHost: () => setAdding(true),
+    openTrust: setTrusting,
   };
   const closed = collapsed === "closed";
   const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
@@ -262,6 +267,7 @@ export function Frame({ me }: { me: Me }) {
         </div>
         {run && <RunDrawer initialHostIds={run} onClose={() => setRun(null)} />}
         {adding && <AddHost onClose={() => setAdding(false)} />}
+        {trusting && <TrustKey id={trusting} onClose={() => setTrusting(null)} />}
         {palette && <Palette hosts={list} onClose={() => setPalette(false)} />}
       </div>
     </ShellContext.Provider>

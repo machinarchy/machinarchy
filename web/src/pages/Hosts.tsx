@@ -11,6 +11,7 @@ import { usePreference } from "../prefs";
 import { Voice } from "../quiet";
 import { ago, compareHosts, hostState, labelText } from "../status";
 import { AddHostButton } from "./AddHost";
+import { FirstSuccess, useRuns } from "./FirstSuccess";
 import { StartHere } from "./StartHere";
 
 const views: Record<string, { name: string; keep: (host: Host) => boolean }> = {
@@ -51,6 +52,11 @@ export function Hosts() {
       return after;
     });
 
+  // The first run that succeeds is marked once, until the guide is put away.
+  const runs = useRuns(guide === "on" && hosts.length > 0);
+  const succeeded = (runs.data?.items ?? []).filter((run) => run.state === "succeeded");
+  const first = guide === "on" && !runs.data?.nextCursor && succeeded.length === 1 ? succeeded[0] : undefined;
+
   const where = environment ? ` in ${environment.name}` : "";
   const none = loaded && hosts.length === 0;
   const clear = () => {
@@ -86,6 +92,7 @@ export function Hosts() {
           {loaded && !none && <AddHostButton />}
         </div>
       </header>
+      {first && <FirstSuccess run={first} onDismiss={() => setGuide("skipped")} />}
 
       {loaded && !none && (
         <div className="chips">

@@ -1,25 +1,25 @@
-import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router";
-import { api } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { useShell } from "../components/Frame";
 import { Rivet } from "../components/Rivet";
 import { usePreference } from "../prefs";
 import { useCanRun } from "../run/shared";
-import { hostState } from "../status";
+import { hostState, keyPending } from "../status";
 import { AddHostButton } from "./AddHost";
+import { FirstSuccess, useRuns } from "./FirstSuccess";
 
 // The setup guide: where a new server's Hosts page starts. A step is done when
 // the server shows it, not when a button was pressed.
 export function StartHere({ onSkip }: { onSkip?: () => void }) {
-  const { hosts, openRun } = useShell();
+  const { hosts, me, openRun, openTrust } = useShell();
   const navigate = useNavigate();
   const canRun = useCanRun();
   const [, setGuide] = usePreference("guide", "on");
-  const runs = useQuery({ queryKey: ["first-run"], queryFn: () => api.runs("") });
+  const runs = useRuns();
+  const succeeded = runs.data?.items?.find((run) => run.state === "succeeded");
 
   const ready = hosts.filter((h) => hostState(h).lamp === "ok");
-  const waiting = hosts.find((h) => hostState(h).needsYou);
+  const waiting = hosts.find(keyPending);
   const done = [hosts.length > 0, ready.length > 0, (runs.data?.items?.length ?? 0) > 0];
   const skip = () => {
     setGuide("skipped");
@@ -43,6 +43,7 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
         </div>
         <Rivet size={88} />
       </header>
+      {succeeded && <FirstSuccess run={succeeded} />}
       <section className="card" aria-label="Start here">
         <div className="guide-head">
           <h2 className="heading">Start here</h2>
@@ -69,6 +70,17 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
               </p>
               {waiting && <CopyCommand command={`machinarchy hosts trust ${waiting.metadata.name}`} />}
             </div>
+            {waiting && (
+              <div className="chips">
+                {me.role === "owner" ? (
+                  <button type="button" className="btn" onClick={() => openTrust(waiting.metadata.id)}>
+                    Check the key
+                  </button>
+                ) : (
+                  <span className="small muted">An owner checks host keys.</span>
+                )}
+              </div>
+            )}
           </li>
           <li>
             <div>

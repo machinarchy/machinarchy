@@ -44,9 +44,26 @@ machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/
 **Add and test connection** adds the Host, then checks it the way
 `machinarchy hosts check` does and shows the reason, such as `SSHVerified`.
 The check sends no command and trusts no key. A Host whose key is not yet
-approved stays unready until you compare the fingerprint and run
-`machinarchy hosts trust NAME`. The Host stays added when the test fails;
-**Test again** repeats only the test.
+approved stays unready until an owner [checks its key](#check-a-host-key). The
+Host stays added when the test fails; **Test again** repeats only the test.
+
+## Check a host key
+
+The first time a Host answers, an `owner` compares its key once, so no other
+machine can pretend to be it later. Press **Check the key** (after the
+connection test, in the setup guide, or on the Host's page), run the shown
+`ssh-keygen -lf` command on the machine itself, and type the last 6 characters
+of the fingerprint it prints. **Trust key** is off until they match; a Host that
+presents several keys needs each one checked, because they are trusted
+together. A protected environment also asks for its name. If the key differs,
+press **The key doesn't match**: nothing is trusted.
+
+A key that changed after it was trusted is never accepted in the browser. The
+page shows `machinarchy hosts trust NAME --replace`; ask whoever runs the
+machine before you use it.
+
+The first run that succeeds is marked on the Hosts list and the setup guide,
+until you press **Got it**.
 
 ## Find a Host
 
@@ -57,7 +74,7 @@ Host by name. Choose a name to open its page: address, labels, system facts and
 conditions.
 
 A Host "Waiting for key check" cannot run anything until an owner approves its
-key with `machinarchy hosts trust NAME`.
+key, in the browser or with `machinarchy hosts trust NAME`.
 
 ## Run a program
 

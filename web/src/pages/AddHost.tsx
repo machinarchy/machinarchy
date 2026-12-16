@@ -198,6 +198,7 @@ function ConnectionTest({
   const id = host.metadata.id;
   const name = host.metadata.name;
   const answer = check.data && verdict(check.data);
+  const { me, openTrust } = useShell();
   return (
     <>
       <p>
@@ -219,6 +220,18 @@ function ConnectionTest({
             {answer.state === "attention" && (
               <>
                 <p className="small">Compare the fingerprint with the machine's own, then approve it:</p>
+                {me.role === "owner" && check.data.reason === "HostKeyPendingApproval" && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      onClose();
+                      openTrust(id);
+                    }}
+                  >
+                    Check the key
+                  </button>
+                )}
                 <CopyCommand command={`machinarchy hosts trust ${quote(name)}`} />
               </>
             )}

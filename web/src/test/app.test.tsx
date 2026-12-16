@@ -191,7 +191,7 @@ test("a reader sees templates, a disabled button and who can use it", async () =
 
 test("a host that was not reached is named as such", () => {
   for (const reason of ["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "TargetNotAllowed"]) {
-    expect(hostState(host("9", "web-09", "False", reason) as Host).label).toBe("Can't connect");
+    expect(hostState(host("9", "web-09", "False", reason) as unknown as Host).label).toBe("Can't connect");
   }
 });
 
