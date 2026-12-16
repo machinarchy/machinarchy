@@ -1,6 +1,6 @@
 # ADR-106: A run template is a server resource with numbered revisions that fills in a run and grants nothing
 
-**Status:** Proposed 2026-12-16 (Claude). Not accepted: the owner decides D18 and answers the open questions below.
+**Status:** Accepted 2026-12-16 (owner)
 **Date:** 2026-12-16
 **Decides:** stage K D18 (what a run template is)
 **Builds on:** ADR-041, ADR-066, ADR-072, ADR-076, ADR-077, ADR-081, ADR-102
@@ -64,11 +64,11 @@ A template is not a secret store: there is no secret parameter type, and a fixed
 - **A one-step workflow:** workflows have versions already, but they have no parameters or default target, ADR-077 keeps variables out of versioned documents, and every run would become a workflow run with its own states.
 - **Placeholders inside an argument string:** needs quoting and escaping rules, which is where injection mistakes come from.
 
-## Open questions
+## Owner decisions
 
-Each has a proposed answer; accepting the ADR accepts it unless the owner says otherwise.
+2026-12-16, the owner accepted the ADR with the proposed answers:
 
-1. Is D18 (a), a server resource, the choice? Proposed: yes.
-2. May operators create and publish templates, or owners only? Proposed: operators too, because a template cannot run anything they could not type.
-3. Should a template be able to limit its targets, not only suggest them? Proposed: not in K2.
-4. Should readers see the program and arguments? Proposed: no.
+1. D18 is (a): a run template is a server resource.
+2. Operators, as well as owners, create and publish templates.
+3. A template does not limit its targets in K2.
+4. Readers do not see the program or arguments.

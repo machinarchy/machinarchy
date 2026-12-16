@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — ADR-106 accepted (93.2)
+
+- **Decided:** the owner accepted ADR-106 with its proposed answers, so stage K D18 is (a): run templates are a server resource. The vision and ADR index say so. Nothing is implemented.
+- **Checks:** `GOWORK=off go test ./docs/...` passed. No code changed.
+
 ## 2026-12-16 — Run template ADR proposed (93.1)
 
 - **Added:** ADR-106 (Proposed, not accepted), a draft answer to stage K D18: a run template is a server resource with numbered revisions that fills in a run and grants no permission. Nothing is implemented.
