@@ -18,7 +18,8 @@ function useCanAdd() {
   return useShell().me.role === "owner";
 }
 
-export function AddHostButton({ primary = false }: { primary?: boolean }) {
+// note={false} leaves out who can add, where the page already says it.
+export function AddHostButton({ primary = false, note = true }: { primary?: boolean; note?: boolean }) {
   const { openAddHost } = useShell();
   const canAdd = useCanAdd();
   return (
@@ -26,7 +27,7 @@ export function AddHostButton({ primary = false }: { primary?: boolean }) {
       <button type="button" className={primary ? "btn btn-primary" : "btn"} disabled={!canAdd} onClick={openAddHost}>
         Add host
       </button>
-      {!canAdd && <span className="small muted">An owner can add hosts.</span>}
+      {!canAdd && note && <span className="small muted">An owner can add hosts.</span>}
     </>
   );
 }

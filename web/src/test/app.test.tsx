@@ -226,7 +226,7 @@ test("an empty environment is not a new server", async () => {
   mount();
   expect(await screen.findByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
   expect(rivet()).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Add host" })).toBeEnabled();
+  for (const add of screen.getAllByRole("button", { name: "Add host" })) expect(add).toBeEnabled();
   expect(screen.queryByRole("table")).toBeNull();
 });
 

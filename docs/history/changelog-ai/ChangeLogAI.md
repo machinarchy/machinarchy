@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Web UI: Hosts page and frame as designed (92.6)
+
+- **Changed:** Add host is in the Hosts header, also with no hosts; the empty card (880 px at most, centred) has Add host as its primary button, **Install an agent** (shows the CLI command) and the `hosts add` command with Copy. The sidebar hides its sub-views with no hosts, shows no count of 0, and takes the design's active row, Runs and Approvals icons and a foot with server readiness, release and Collapse `[`; collapsed, a dot on Hosts stands for the sub-views. The environment select is a pill with a lamp (lit for a protected environment).
+- **Dev server:** Vite now also proxies `/healthz`.
+- **Checked:** `npm --prefix web test` (72 tests), `tsc --noEmit`, `npm run build`, `go test ./...`; a browser run against a mock API at 1280 and 2560 px. Not run against a real server.
+
 ## 2026-12-17 — Web UI: sign-in page as designed (92.5)
 
 - **Changed:** sign-in has two halves: the wordmark, Rivet with the banner and the two brand lines, and the form, with the server's host and hints for invitations and `machinarchy login`. Quiet mode hides Rivet and the two lines; under 900 px only the wordmark and the form show. A failed sign-in is plain text under the fields.

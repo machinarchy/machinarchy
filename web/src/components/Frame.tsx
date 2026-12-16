@@ -9,8 +9,10 @@ import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
 import { RunDrawer } from "../run/RunDrawer";
 import { hostState } from "../status";
+import { EnvironmentPicker } from "./EnvironmentPicker";
 import { Icon, type IconName } from "./Icon";
 import { Palette } from "./Palette";
+import { ServerStatus } from "./ServerStatus";
 
 export interface Shell {
   me: Me;
@@ -55,7 +57,7 @@ export function Frame({ me }: { me: Me }) {
   const [run, setRun] = useState<string[] | null>(null);
   const [palette, setPalette] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [menu, setMenu] = useState<"account" | "environment" | null>(null);
   const [trusting, setTrusting] = useState<string | null>(null);
   const [quiet, setQuiet] = useQuiet();
 
@@ -103,10 +105,10 @@ export function Frame({ me }: { me: Me }) {
   useEffect(() => {
     if (!menu) return;
     const onDown = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest(".menu-slot")) setMenu(false);
+      if (!(e.target as HTMLElement).closest(".menu-slot")) setMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenu(false);
+      if (e.key === "Escape") setMenu(null);
     };
     window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
@@ -144,19 +146,13 @@ export function Frame({ me }: { me: Me }) {
               /
             </span>
             {/* The slot a workspace picker takes when there are several (ADR-104). */}
-            <select
-              className="btn btn-sm"
-              aria-label="Environment"
-              value={environment ? environmentId : ""}
-              onChange={(e) => setEnvironmentId(e.target.value)}
-            >
-              <option value="">All environments</option>
-              {environments.data?.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
+            <EnvironmentPicker
+              environments={environments.data ?? []}
+              selected={environment}
+              open={menu === "environment"}
+              onOpen={(open) => setMenu(open ? "environment" : null)}
+              onSelect={setEnvironmentId}
+            />
             <div className="search-slot">
               <button type="button" className="search" onClick={() => setPalette(true)} aria-label="Search or jump to (⌘K)">
                 <Icon name="search" size={15} />
@@ -184,12 +180,12 @@ export function Frame({ me }: { me: Me }) {
                 type="button"
                 className="avatar"
                 aria-label="Your account"
-                aria-expanded={menu}
-                onClick={() => setMenu(!menu)}
+                aria-expanded={menu === "account"}
+                onClick={() => setMenu(menu === "account" ? null : "account")}
               >
                 {me.username.slice(0, 1).toUpperCase()}
               </button>
-              {menu && (
+              {menu === "account" && (
                 <div className="menu">
                   <p className="small muted">Signed in as {me.username}</p>
                   <label className="small">
@@ -204,7 +200,7 @@ export function Frame({ me }: { me: Me }) {
                     <input type="checkbox" role="switch" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
                     Quiet mode
                   </label>
-                  <Link to="/start" className="small" onClick={() => setMenu(false)}>
+                  <Link to="/start" className="small" onClick={() => setMenu(null)}>
                     Setup guide
                   </Link>
                   <button
@@ -236,11 +232,17 @@ export function Frame({ me }: { me: Me }) {
               <Link to="/hosts" className={sideClass(pathname.startsWith("/hosts") && !search)} title="Hosts">
                 <Icon name="hosts" />
                 <span className="side-label">Hosts</span>
-                <span className="count">{list.length}</span>
+                {list.length > 0 && <span className="count">{list.length}</span>}
+                {closed && needsYou > 0 && <span className="side-dot" aria-hidden="true" />}
               </Link>
-              <SideView view="needs" name="Needs you" lamp="attention" count={needsYou} />
-              <SideView view="unreachable" name="Unreachable" lamp="danger" count={count("danger")} />
-              <SideView view="working" name="Working" lamp="working" count={count("working")} />
+              {/* Nothing to sort while there is no host; collapsed, the dot on Hosts stands for them. */}
+              {!closed && list.length > 0 && (
+                <>
+                  <SideView view="needs" name="Needs you" lamp="attention" count={needsYou} />
+                  <SideView view="unreachable" name="Unreachable" lamp="danger" count={count("danger")} />
+                  <SideView view="working" name="Working" lamp="working" count={count("working")} />
+                </>
+              )}
               <NavLink to="/runs" className={({ isActive }) => sideClass(isActive)} title="Runs">
                 <Icon name="runs" />
                 <span className="side-label">Runs</span>
@@ -249,16 +251,20 @@ export function Frame({ me }: { me: Me }) {
                 <Icon name="approvals" />
                 <span className="side-label">Approvals</span>
               </NavLink>
-              <button
-                type="button"
-                className="side-item side-toggle"
-                aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-                title="Toggle sidebar ( [ )"
-                onClick={() => setCollapsed(closed ? "open" : "closed")}
-              >
-                <Icon name={closed ? "expand" : "collapse"} />
-                <span className="side-label">Collapse</span>
-              </button>
+              <div className="side-foot">
+                <ServerStatus />
+                <button
+                  type="button"
+                  className="side-item"
+                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
+                  title="Toggle sidebar ( [ )"
+                  onClick={() => setCollapsed(closed ? "open" : "closed")}
+                >
+                  <Icon name={closed ? "expand" : "collapse"} />
+                  <span className="side-label">Collapse</span>
+                  <kbd className="side-label">[</kbd>
+                </button>
+              </div>
             </nav>
           )}
           <main>
@@ -282,7 +288,7 @@ function SideView({ view, name, lamp, count }: { view: string; name: string; lam
   const { search, pathname } = useLocation();
   const active = pathname === "/hosts" && new URLSearchParams(search).get("view") === view;
   return (
-    <Link to={`/hosts?view=${view}`} className={sideClass(active)} title={name}>
+    <Link to={`/hosts?view=${view}`} className={`${sideClass(active)} side-view`} title={name}>
       <span className={`lamp lamp-${lamp}`} aria-hidden="true">
         <span className="eyes">
           <span className="eye" />
@@ -290,7 +296,7 @@ function SideView({ view, name, lamp, count }: { view: string; name: string; lam
         </span>
       </span>
       <span className="side-label">{name}</span>
-      <span className={lamp === "attention" && count > 0 ? "count count-attention" : "count"}>{count}</span>
+      {count > 0 && <span className={lamp === "attention" ? "count count-attention" : "count"}>{count}</span>}
     </Link>
   );
 }
