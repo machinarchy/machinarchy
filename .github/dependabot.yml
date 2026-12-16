@@ -20,6 +20,20 @@ updates:
         exclude-patterns: ["github.com/machinarchy/*"]
         update-types: [minor, patch]
 
+  # The web UI's packages (ADR-105).
+  - package-ecosystem: npm
+    directory: "/web"
+    schedule:
+      interval: weekly
+      day: sunday
+      time: "23:10"
+      timezone: Europe/Kyiv
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
   - package-ecosystem: docker
     directory: "/"
     schedule:

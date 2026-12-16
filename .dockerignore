@@ -9,5 +9,9 @@
 !pkg/
 !docs/embed.go
 !docs/api/swagger.json
+!docs/brand/tokens.css
+!web/
+web/node_modules/
+web/dist/
 **/*_test.go
 **/testdata/

@@ -1,0 +1,71 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { Navigate, Route, Routes } from "react-router";
+import { api, ApiError } from "./api";
+import { Frame } from "./components/Frame";
+import { Spinner } from "./components/Spinner";
+import { ComingSoon } from "./pages/ComingSoon";
+import { HostDetail } from "./pages/HostDetail";
+import { Hosts } from "./pages/Hosts";
+import { ServerDown } from "./pages/ServerDown";
+import { SignIn } from "./pages/SignIn";
+import { usePreference } from "./prefs";
+import { QuietContext, Voice } from "./quiet";
+
+const signedOut = (error: unknown) => error instanceof ApiError && error.status === 401;
+
+export function App() {
+  const [quiet, setQuiet] = usePreference("quiet", "off");
+  useEffect(() => {
+    document.documentElement.classList.toggle("quiet", quiet === "on");
+  }, [quiet]);
+  return (
+    <QuietContext.Provider value={[quiet === "on", (on) => setQuiet(on ? "on" : "off")]}>
+      <Session />
+    </QuietContext.Provider>
+  );
+}
+
+function Session() {
+  const queries = useQueryClient();
+  const me = useQuery({
+    queryKey: ["me"],
+    queryFn: api.me,
+    retry: false,
+    refetchInterval: (query) => (query.state.error && !signedOut(query.state.error) ? 10_000 : false),
+  });
+  // A retry without data reads as pending again. Keeping the last error keeps
+  // the page that shows it (and what was typed there) in place meanwhile.
+  const [failed, setFailed] = useState<Error | null>(null);
+  if (me.error && me.error !== failed) setFailed(me.error);
+  if (me.isSuccess && failed) setFailed(null);
+  const error = me.error ?? (me.isPending ? failed : null);
+
+  if (error && signedOut(error)) return <SignIn onSignedIn={() => void queries.resetQueries()} />;
+  // A refetch that fails once signed in keeps the page, and what is typed or
+  // running on it.
+  if (!me.data) {
+    if (error) return <ServerDown error={error} onRetry={() => void me.refetch()} />;
+    return (
+      <main className="splash">
+        <Spinner size="lg" label="Starting up…" />
+        <Voice>Waking the machines…</Voice>
+      </main>
+    );
+  }
+  return (
+    <Routes>
+      <Route element={<Frame me={me.data} />}>
+        <Route index element={<Navigate to="/hosts" replace />} />
+        <Route path="hosts" element={<Hosts />} />
+        <Route path="hosts/:id" element={<HostDetail />} />
+        <Route path="runs" element={<ComingSoon title="Runs" />} />
+        <Route path="approvals" element={<ComingSoon title="Approvals" />} />
+        <Route path="configuration" element={<ComingSoon title="Configuration" />} />
+        <Route path="automation" element={<ComingSoon title="Automation" />} />
+        <Route path="settings" element={<ComingSoon title="Settings" />} />
+        <Route path="*" element={<ComingSoon title="Page not found" />} />
+      </Route>
+    </Routes>
+  );
+}

@@ -17,6 +17,18 @@ go version
 
 Do not independently guess or hard-code a Go version in this document. Update this guide when the repository's `go.mod` requirement changes.
 
+### Node.js
+
+Node.js 22.12 or later, with npm, builds and tests the web UI (ADR-105).
+`make build`, `make build-api`, `make build-monolith`, `make web`,
+`make test-web` and `make web-dev` need it; `make test` does not. `web/.nvmrc`
+names the version.
+
+```bash
+node --version
+npm --version
+```
+
 ### Git
 
 Git is required to clone the repository and is used by the build metadata logic to determine the version and commit. It is also required for the repository's optional local Git hooks.

@@ -5,6 +5,7 @@
 .PHONY: setup setup-local hooks-install
 .PHONY: deps deps-tidy
 .PHONY: build build-api build-controlmanager build-monolith build-monolit build-cli build-release checksums
+.PHONY: web web-deps test-web audit-web web-dev
 .PHONY: run-api run-controlmanager run-monolith run-monolit run-cli
 .PHONY: api-docs clean
 
@@ -28,16 +29,40 @@ deps: ## Download and verify Go modules
 deps-tidy: ## Reconcile go.mod and go.sum (modifies files)
 	$(GO) mod tidy
 
+##@ Web UI (needs Node 22.12 or later; ADR-105)
+web-deps: node-check web/node_modules/.package-lock.json ## Install the web UI's locked dependencies
+
+# Checked on every UI target: dependencies may have been installed by another Node.
+.PHONY: node-check
+node-check:
+	@node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=12)?0:1)' 2>/dev/null \
+		|| { echo "The web UI needs Node 22.12 or later (see web/.nvmrc)." >&2; exit 1; }
+
+web/node_modules/.package-lock.json: web/package.json web/package-lock.json | node-check
+	cd web && $(NPM) ci
+
+web: web-deps ## Build the web UI into web/dist, which the server embeds
+	cd web && $(NPM) run build
+
+test-web: web-deps ## Run the web UI tests
+	cd web && $(NPM) test
+
+audit-web: web-deps ## Fail on a known high or critical vulnerability in the UI's npm packages
+	cd web && $(NPM) audit --audit-level=high
+
+web-dev: web-deps ## Run the UI dev server, proxying /api to a running server
+	cd web && $(NPM) run dev
+
 ##@ Build
 build: build-api build-controlmanager build-monolith build-cli ## Build all binaries into BIN_DIR (default ./bin)
 
-build-api: ## Build the API server (bin/machinarchy-api)
+build-api: web ## Build the API server (bin/machinarchy-api)
 	$(call go_build,api,machinarchy-api)
 
 build-controlmanager: ## Build the control manager (bin/machinarchy-controlmanager)
 	$(call go_build,controlmanager,machinarchy-controlmanager)
 
-build-monolith: ## Build the single-process monolith (bin/machinarchy-monolith)
+build-monolith: web ## Build the single-process monolith (bin/machinarchy-monolith)
 	$(call go_build,monolith,machinarchy-monolith)
 	@# Deprecated name, kept for one release (scripts and existing setups).
 	@ln -sf machinarchy-monolith "$(BIN_DIR)/machinarchy-monolit"

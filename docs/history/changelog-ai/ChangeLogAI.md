@@ -2,6 +2,76 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — K1 review fixes
+
+- **Fixed:** a failed refetch keeps the page (a `/me` blip no longer closes the Run drawer; lists and Host pages keep their data), a refused hosts stream is opened again, "Run on this host" works outside the picked environment, and Escape works after a run is submitted.
+- **Tests:** stored run output reaches operators and owners, not readers; web tests for both event streams and the failures above.
+- **Build and CI:** npm in Dependabot, `make audit-web` in CI, and the Node version is checked on every UI target.
+- **Docs:** ADR-105 marked implemented; the release workflow needs no Node (it builds only the CLI).
+- **Checks:** `make fmt-check lint build test test-web shellcheck test-hooks` and `make audit-web` passed; a browser run against a local server covered the environment and Escape fixes (the submit reply was stubbed). HA tests, `make security` and the image build not run.
+
+## 2026-12-16 — Loading, empty and error states in the web UI (92.4)
+
+- **Added:** `web/src` gear Spinner (always with words), grey shapes after 300 ms, a "No hosts yet" screen (Rivet with the wrench, a CLI command with Copy, "Add host" and the setup guide disabled until K4), a "Server not reachable" page that retries every 10 s, plain errors with Retry, and "No host matches" with Clear filter.
+- **Added:** Quiet mode in the account menu (kept per browser): hides Rivet and friendly lines and stops animations.
+- **Ported:** only Rivet's wrench pose, coloured from `tokens.css`. The empty-state command is `hosts add web-01 10.0.1.1`; the design's `--address` flag does not exist.
+- **Not done:** the design page's "taking longer than usual" card, starting-run state, "Copy error details" and filter suggestions.
+- **Checks:** `tsc --noEmit`, `npm --prefix web test` (13 tests), `GOWORK=off go test ./docs/...`, `go test ./...`, and a browser look at the states against a stand-in API, not a real server. `make test-postgres` not run (no Go changes).
+
+## 2026-12-16 — Loading, empty and error states in the brand book
+
+- **Docs:** `docs/brand/README.md` gains rules for loading, empty and error states, and lists `docs/brand/components/`.
+- **Added:** `docs/brand/components/`: the design system's component code (Rivet, EmptyState, Spinner, lamps) with notes, as a reference for `web/src`.
+- **Design:** the web UI design file has a new page, "Loading and empty": starting up, server not reachable, Hosts and Host detail loading, no hosts after the guide is skipped, filter matches nothing, host failed to load, and the Run drawer while a run starts.
+- **Not changed:** no code.
+- **Checks:** `GOWORK=off go test ./docs/...`, run later on the same day.
+
+## 2026-12-16 — Document the web UI (92.2)
+
+- **Added:** `docs/user/web-ui.md` (sign in, find a Host, run a program, limits of this version), linked from `docs/README.md`.
+- **Docs:** `getting-started.md` covers building the UI, `make web-dev` and getting the pinned executor builds for `MACHINARCHY_EXECUTOR_DIR`; `prerequisites.md` lists Node.js 22.12+. `docs/brand/README.md` no longer says components start at K4.
+- **Checks:** `GOWORK=off go test ./docs/...` passed. The executor download commands were not run.
+
+## 2026-12-16 — Verify the K1 slice (92.1)
+
+- **Fixed:** the Run drawer disabled its button for a role `viewer` that does not exist, so a `reader` got an enabled button (the server still refused the run). It now enables only for `owner` and `operator`.
+- **Added:** tests that event streams end ahead of the request deadline and when the server stops, and that a reader cannot press Run.
+- **Docs:** ADR-105's header now says Accepted, as the index does.
+- **Checks:** `make fmt-check lint build`, `npm --prefix web test` (6 tests), `make test test-postgres` passed. By hand in a browser on a `make build` binary with `MACHINARCHY_EXECUTOR_DIR` set: sign-in, host page, `uptime` on an SSH container with its output shown. HA and e2e not run.
+
+## 2026-12-16 — Draft stage K (web UI) in the product vision
+
+- **Docs:** `docs/product/product-vision.md` §5 gains stage K: phases K1–K8 with scope, exit checks and dependencies, a starting point, and owner decisions on run templates (D18), an MCP server (D19) and which editing forms come first (D20). Header and §5 intro mention stage K; stage I's "Interfaces" no longer lists the web UI.
+- **Why:** ADR-102 to ADR-105 decide stage K and cite K1–K4 and K8, but the vision had no stage K, so `/roadmap` could not plan it.
+- **Limits:** the earlier stage K draft (screens-per-phase table, D18–D25) is not in the repository. K1, K2 (run templates), K3 (run output), the K4 exit check and K8 (editing) follow the ADRs; K5–K7 and D18–D20 are proposals to review, and their numbers may differ from that draft. `docs/brand/README.md` says components start at K4, which this draft does not follow (K1 builds them).
+- **Accepted:** the owner accepted stage K as drafted on 2026-12-16; the stage heading says so. D18–D20 stay open (D18 gates K2, D20 gates K8).
+- **Not changed:** no code.
+- **Checks:** `GOWORK=off go test ./docs/...` passed.
+
+## 2026-12-16 — Web UI thin slice (stage K1) and ADR-105
+
+- **Added:** `web/` (React, TypeScript, Vite): sign-in, app frame, Hosts list, Host detail and a Run drawer with live output; other tabs say "Coming soon". Embedded with `go:embed` and served by the API listener with its own content security policy.
+- **Added:** Server-Sent Events `GET /api/v1/managed/hosts/events` and `GET /api/v1/managed/operations/{id}/events`; streams end within the request deadline and on shutdown.
+- **Build:** `make build` builds the UI first (Node 22.12+); `make web`, `test-web`, `web-dev`; a Node stage in the `Dockerfile`; Node and web tests in CI.
+- **Docs:** ADR-105, API spec regenerated.
+- **Fixed after browser testing:** a refused or timed-out connection now shows "Can't connect"; the account menu closes on Escape and outside clicks; the Hosts sidebar entry stays selected on a Host page; command output no longer wraps; a missing executor is explained in the Run drawer.
+- **Limits:** the server needs `MACHINARCHY_EXECUTOR_DIR` (set in the image) to run programs on SSH Hosts; a bare `make build` binary has none. `docs/developer` and user docs not updated.
+- **Checks:** `npm test` (5 tests), `GOWORK=off go test ./...`, `make build`, `make fmt-check` and `make lint` passed; a Docker image build passed before the web-only fixes. Tried in a browser against a throwaway SQLite server and SSH container: sign-in, Hosts list, Host detail, a run with live output, light and dark. `test-postgres`, HA and e2e not run.
+
+## 2026-12-16 — Web UI decisions for stage K (ADR-102, ADR-103, ADR-104)
+
+- **Added:** three accepted ADRs from the stage K design. ADR-102 (D26): the first UI release is read-mostly plus five actions (add a host, check its key, start a run, follow its output, approve). ADR-103 (D27): top tabs with a collapsible section sidebar, and one job per colour (orange brand and main button, purple selection, blue links and focus, yellow needs you, grey-green done, warm iron greys). ADR-104 (D28): no workspace picker until a server has several workspaces.
+- **Docs:** rows added to `docs/adr/README.md`.
+- **Not changed:** no code; D18–D25 (run templates, MCP, UI stack) are still open.
+- **Checks:** `go test ./docs/` not run here (no Go in this environment).
+
+## 2026-12-16 — Brand colours: roles, warm iron and purple selection
+
+- **Changed:** `docs/brand/tokens.json` and `tokens.css` match the design system again. Orange (`ember`) is only the brand and the main button. Greys are warm iron instead of navy. New `select` and `select-soft` (purple) mark what you picked; `accent` (blue) stays for links, focus and working; `attention` is yellow (needs you); `done` is a calm grey-green (approved, finished).
+- **Docs:** `docs/brand/README.md` has a colour-role table, the quiet top-bar Run button, the lamp and gear motion, and where Rivet may appear (calm moments only, with a Quiet mode); links to the design system and the web UI design file.
+- **Not changed:** no code, no assets.
+- **Checks:** both token files are byte-for-byte the design system's; README links point at existing files. `go test ./docs/...` not run here.
+
 ## 2026-12-15 — `make test-postgres` needs only Docker
 
 - **Changed:** `scripts/db/test-postgres.sh` now writes `pg_dump` and `pg_restore` wrappers that run the tools inside the PostgreSQL container (`docker exec -i`, URL pointed at the container's port) and sets `MACHINARCHY_TEST_PG_BIN_DIR` to them, unless the caller already set it. `TestRestoreExercise/postgres` no longer depends on host client tools or their version.

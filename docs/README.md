@@ -16,6 +16,7 @@ Start with the [CLI guide](user/README.md), or the [full user guide](user/user-f
 | [Servers and credentials](user/configuration.md) | files, environment variables and precedence |
 | [Scripts and CI](user/ci.md) | using the CLI without a person |
 | [CLI examples](user/README.md#examples) | commands to copy |
+| [Web UI](user/web-ui.md) | signing in and running a program in the browser |
 | [API walkthrough](user/api-walkthrough.md) | workflows through the API and CLI |
 | [API reference](api/README.md) | the OpenAPI document |
 | [Troubleshooting](user/troubleshooting.md) and [messages](user/messages.md) | an error or warning from the CLI |

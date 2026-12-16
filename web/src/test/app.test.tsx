@@ -1,0 +1,213 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { readdirSync, readFileSync } from "node:fs";
+import { MemoryRouter } from "react-router";
+import { beforeEach, expect, test, vi } from "vitest";
+import type { Host } from "../api";
+import { App } from "../App";
+import { hostState } from "../status";
+
+const host = (id: string, name: string, status: string, reason: string) => ({
+  metadata: { id, name, labels: { role: "web" }, createdAt: "", updatedAt: "" },
+  spec: {},
+  status: { phase: "Active", conditions: [{ type: "Ready", status, reason }] },
+});
+const replies: Record<string, unknown> = {
+  "/api/v1/me": { id: 1, username: "maria", role: "owner" },
+  "/api/v1/environments": [{ id: 1, name: "production", protected: false }],
+  "/api/v1/managed/hosts?limit=100": {
+    items: [host("1", "web-01", "True", "SSHVerified"), host("2", "web-14", "False", "HostKeyPendingApproval")],
+  },
+};
+let posted: unknown;
+
+beforeEach(() => {
+  posted = undefined;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      posted = JSON.parse(String(init.body));
+      return new Response(JSON.stringify({ error: "program is not allowed", code: "execution_not_allowed" }), { status: 403 });
+    }
+    return new Response(JSON.stringify(replies[path] ?? {}), { status: path in replies ? 200 : 404 });
+  });
+});
+
+function mount(path = "/hosts") {
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={[path]}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+async function open() {
+  mount();
+  await screen.findByRole("link", { name: "web-01" });
+}
+
+// serve replaces some replies; a number is a failing status, "never" hangs.
+function serve(overrides: Record<string, unknown>) {
+  vi.stubGlobal("fetch", async (path: string) => {
+    const reply = path in overrides ? overrides[path] : replies[path];
+    if (reply === "never") return new Promise<Response>(() => {});
+    if (typeof reply === "number") return new Response(JSON.stringify({ error: "database is locked" }), { status: reply });
+    return new Response(JSON.stringify(reply ?? {}), { status: reply === undefined ? 404 : 200 });
+  });
+}
+const HOSTS = "/api/v1/managed/hosts?limit=100";
+const rivet = () => screen.queryByRole("img", { name: /Rivet/ });
+
+test("the frame has four tabs, a quiet Run button and a sidebar that remembers itself", async () => {
+  await open();
+  const tabs = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
+  expect(tabs.map((t) => t.textContent)).toEqual(["Operate", "Configuration", "Automation", "Settings"]);
+  expect(screen.getByRole("button", { name: "Run" })).not.toHaveClass("btn-primary");
+  await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+  expect(localStorage.getItem("machinarchy.sidebar")).toBe("closed");
+  await userEvent.click(tabs[1]);
+  expect(screen.getByText(/Coming soon/)).toBeInTheDocument();
+  expect(screen.queryByRole("navigation", { name: "Operate" })).toBeNull();
+});
+
+test("the hosts list names each state and puts hosts that need you first", async () => {
+  await open();
+  const rows = within(screen.getByRole("table", { name: "Hosts" })).getAllByRole("row").slice(1);
+  expect(rows[0]).toHaveTextContent("web-14");
+  expect(rows[0]).toHaveTextContent("Waiting for key check");
+  expect(rows[0]).toHaveClass("needs");
+  expect(rows[1]).toHaveTextContent("Healthy");
+  expect(screen.getByRole("button", { name: "Needs you: 1 waiting" })).toBeInTheDocument();
+});
+
+test("the run drawer sends each box as one argument and shows a refusal", async () => {
+  await open();
+  await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
+  await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  await userEvent.type(drawer.getByLabelText("Program"), "systemctl");
+  await userEvent.click(drawer.getByRole("button", { name: "Add argument" }));
+  await userEvent.type(drawer.getByLabelText("Argument 1"), "a b | c");
+  await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
+  expect(await drawer.findByRole("alert")).toHaveTextContent("program is not allowed");
+  expect(posted).toEqual({
+    hostIds: ["1"],
+    concurrency: 1,
+    task: { name: "exec.run", input: { argv: ["systemctl", "a b | c"], detach: true }, timeoutSeconds: 60 },
+  });
+});
+
+test("a reader can look at the run drawer but not run", async () => {
+  vi.stubGlobal("fetch", async (path: string) =>
+    new Response(JSON.stringify(path === "/api/v1/me" ? { id: 2, username: "rui", role: "reader" } : (replies[path] ?? {}))),
+  );
+  await open();
+  await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
+  await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  await userEvent.type(drawer.getByLabelText("Program"), "uptime");
+  expect(drawer.getByRole("button", { name: "Run on 1 host" })).toBeDisabled();
+  expect(drawer.getByText(/can look but not run/)).toBeInTheDocument();
+});
+
+test("a host that was not reached is named as such", () => {
+  for (const reason of ["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "TargetNotAllowed"]) {
+    expect(hostState(host("9", "web-09", "False", reason) as Host).label).toBe("Can't connect");
+  }
+});
+
+test("the UI writes no colour of its own", () => {
+  const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  const colour = /#[0-9a-f]{3,8}\b|\b(rgba?|hsla?)\(/i;
+  expect(css).not.toMatch(colour);
+  for (const file of readdirSync("src", { recursive: true, encoding: "utf8" })) {
+    if (file.endsWith(".tsx") && !file.startsWith("test")) expect(readFileSync(`src/${file}`, "utf8"), file).not.toMatch(colour);
+  }
+});
+
+test("a slow load says what it waits for, then draws grey shapes", async () => {
+  serve({ [HOSTS]: "never" });
+  const { container } = mount();
+  expect(await screen.findByText("Loading hosts…")).toBeInTheDocument();
+  expect(container.querySelector(".skeleton")).toBeNull();
+  await waitFor(() => expect(container.querySelector(".skeleton")).not.toBeNull());
+  expect(screen.queryByText(/0 hosts/)).toBeNull();
+});
+
+test("a host's name from the list shows while its page loads", async () => {
+  serve({ "/api/v1/managed/hosts/1": "never" });
+  mount("/hosts/1");
+  expect(await screen.findByRole("heading", { name: "web-01" })).toBeInTheDocument();
+  expect(screen.getByText("Loading host…")).toBeInTheDocument();
+});
+
+test("with no hosts, Rivet shows the command and what comes in K4", async () => {
+  serve({ [HOSTS]: { items: [] } });
+  const user = userEvent.setup();
+  mount();
+  expect(await screen.findByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
+  expect(rivet()).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add host" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Show the setup guide" })).toBeDisabled();
+  expect(screen.getByText(/Coming in K4/)).toBeInTheDocument();
+  expect(screen.queryByRole("table")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Copy" }));
+  expect(await navigator.clipboard.readText()).toBe("machinarchy hosts add web-01 10.0.1.1");
+  expect(screen.getByText("Copied")).toBeInTheDocument();
+});
+
+test("a filter that matches nothing is plain text with Clear filter", async () => {
+  await open();
+  await userEvent.type(screen.getByLabelText("Filter hosts"), "role=db");
+  expect(screen.getByText(/No host matches/)).toHaveTextContent("No host matches role=db");
+  expect(rivet()).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+  expect(screen.getByRole("link", { name: "web-01" })).toBeInTheDocument();
+});
+
+test("when /me fails, the server not reachable page retries", async () => {
+  vi.stubGlobal("fetch", async () => {
+    throw new TypeError("Failed to fetch");
+  });
+  mount();
+  expect(await screen.findByRole("heading", { name: "Server not reachable" })).toBeInTheDocument();
+  expect(rivet()).toBeNull();
+  serve({});
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("link", { name: "web-01" })).toBeInTheDocument();
+});
+
+test("a host or list that fails to load is a plain error with Retry", async () => {
+  serve({ "/api/v1/managed/hosts/1": 500 });
+  const detail = mount("/hosts/1");
+  expect(await screen.findByRole("alert")).toHaveTextContent("database is locked");
+  expect(rivet()).toBeNull();
+  serve({ "/api/v1/managed/hosts/1": host("1", "web-01", "True", "SSHVerified") });
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("button", { name: "Run on this host" })).toBeInTheDocument();
+  detail.unmount();
+
+  serve({ [HOSTS]: 500 });
+  mount();
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load hosts");
+  expect(screen.queryByRole("heading", { name: "No hosts yet" })).toBeNull();
+  serve({});
+  await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("link", { name: "web-01" })).toBeInTheDocument();
+});
+
+test("Quiet mode hides Rivet and the friendly lines, and is remembered", async () => {
+  serve({ [HOSTS]: { items: [] } });
+  mount();
+  await screen.findByRole("heading", { name: "No hosts yet" });
+  expect(screen.getByText(/It needs machines/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Your account" }));
+  await userEvent.click(screen.getByRole("switch", { name: "Quiet mode" }));
+  expect(rivet()).toBeNull();
+  expect(screen.queryByText(/It needs machines/)).toBeNull();
+  expect(screen.getByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
+  expect(document.documentElement).toHaveClass("quiet");
+  expect(localStorage.getItem("machinarchy.quiet")).toBe("on");
+});

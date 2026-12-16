@@ -1,0 +1,155 @@
+/* @ds-bundle: {"format":4,"namespace":"Machinarchy","components":[{"name":"Button"},{"name":"StatusLamp"},{"name":"Flag"},{"name":"CommandPreview"},{"name":"HostRow"},{"name":"ApprovalBanner"},{"name":"Count"},{"name":"Rivet"},{"name":"EmptyState"},{"name":"Spinner"}]} */
+(function () {
+  function h() { var R = window.React; return R.createElement.apply(R, arguments); }
+  function cx() { return Array.prototype.filter.call(arguments, Boolean).join(' '); }
+
+  function Button(p) {
+    var variant = p.variant || 'secondary', size = p.size || 'md';
+    var rest = Object.assign({}, p); delete rest.variant; delete rest.size; delete rest.className;
+    return h('button', Object.assign({ type: 'button' }, rest, {
+      className: cx('mx-btn', variant !== 'secondary' && 'mx-btn-' + variant, size === 'sm' && 'mx-btn-sm', p.className)
+    }), p.children);
+  }
+
+  var LAMP_WORDS = { ok: 'Healthy', attention: 'Needs you', working: 'Working', danger: 'Unreachable', idle: 'Idle', done: 'Done' };
+  function StatusLamp(p) {
+    var state = p.state || 'idle';
+    return h('span', { className: cx('mx-lamp', 'mx-lamp-' + state), role: 'status' },
+      h('span', { className: 'mx-eyes', 'aria-hidden': 'true' }, h('span', { className: 'mx-eye' }), h('span', { className: 'mx-eye' })),
+      h('span', null, p.label || LAMP_WORDS[state]));
+  }
+
+  function FlagGlyph() {
+    return h('svg', { viewBox: '0 0 16 16', 'aria-hidden': 'true' },
+      h('line', { x1: 3, y1: 1.5, x2: 3, y2: 15, strokeWidth: 1.8, strokeLinecap: 'round' }),
+      h('path', { d: 'M3.8 2 H13 V9.5 L10.5 8.2 L8 9.5 L3.8 9.5 Z' }));
+  }
+  function Flag(p) {
+    return h('span', { className: 'mx-flag' }, h(FlagGlyph), p.children);
+  }
+
+  function CommandPreview(p) {
+    var args = p.args || [];
+    var parts = [h('span', { key: 'p', className: 'mx-cmd-exec' }, 'exec ' + p.program)];
+    args.forEach(function (a, i) { parts.push(h('span', { key: 'a' + i, className: 'mx-cmd-arg' }, a)); });
+    var tail = ['shell off'];
+    if (p.targets != null) tail.push(p.targets + (p.targets === 1 ? ' host' : ' hosts'));
+    if (p.timeout) tail.push('timeout ' + p.timeout);
+    tail.forEach(function (t, i) {
+      parts.push(h('span', { key: 's' + i, className: 'mx-cmd-sep', 'aria-hidden': 'true' }, '·'));
+      parts.push(h('span', { key: 't' + i }, t));
+    });
+    return h('div', { className: 'mx-cmd' }, parts);
+  }
+
+  function HostRow(p) {
+    return h('div', { className: cx('mx-host', p.flag && 'mx-host-needs'), tabIndex: p.onSelect ? 0 : undefined, onClick: p.onSelect },
+      h('span', { className: 'mx-host-name' }, p.name),
+      h('span', { className: 'mx-host-addr' }, p.address),
+      h('span', { className: 'mx-tag' }, p.transport === 'agent' ? 'Agent' : 'SSH'),
+      h('span', { className: 'mx-host-state' }, h(StatusLamp, { state: p.state || 'idle', label: p.stateLabel }), p.flag ? h(Flag, null, p.flag) : null));
+  }
+
+  function Pennant() {
+    return h('svg', { className: 'mx-banner-pennant', viewBox: '0 0 22 28', 'aria-hidden': 'true' },
+      h('path', { d: 'M1 1 H21 V27 L11 21 L1 27 Z', fill: 'var(--attention)' }),
+      h('circle', { cx: 11, cy: 11, r: 3.5, fill: 'var(--surface)' }));
+  }
+  function ApprovalBanner(p) {
+    return h('section', { className: 'mx-banner', 'aria-label': 'Waiting for approval' },
+      h('div', { className: 'mx-banner-head' }, h(Pennant),
+        h('div', null, h('p', { className: 'mx-banner-kicker' }, p.kicker || 'Waiting for you'), h('p', { className: 'mx-banner-title' }, p.title))),
+      h('div', { className: 'mx-banner-body' },
+        h('p', { className: 'mx-banner-meta' },
+          h('span', null, 'Asked by ', h('b', null, p.requester)),
+          h('span', null, 'Targets ', h('b', null, p.targets)),
+          p.when ? h('span', null, p.when) : null),
+        p.command ? h(CommandPreview, p.command) : null,
+        h('div', { className: 'mx-banner-actions' },
+          h(Button, { variant: 'primary', onClick: p.onApprove }, p.approveLabel || 'Approve run'),
+          h(Button, { onClick: p.onReject }, 'Reject'),
+          h(Button, { variant: 'link' }, 'View details'))));
+  }
+
+
+  /* ---- Rivet: the mascot, drawn in code so every pose shares one body ---- */
+  var GEAR = 'M-1.16 -7.11 L-0.99 -8.95 L0.99 -8.95 L1.16 -7.11 L2.55 -6.74 L3.62 -8.24 L5.33 -7.25 L4.56 -5.57 L5.57 -4.56 L7.25 -5.33 L8.24 -3.62 L6.74 -2.55 L7.11 -1.16 L8.95 -0.99 L8.95 0.99 L7.11 1.16 L6.74 2.55 L8.24 3.62 L7.25 5.33 L5.57 4.56 L4.56 5.57 L5.33 7.25 L3.62 8.24 L2.55 6.74 L1.16 7.11 L0.99 8.95 L-0.99 8.95 L-1.16 7.11 L-2.55 6.74 L-3.62 8.24 L-5.33 7.25 L-4.56 5.57 L-5.57 4.56 L-7.25 5.33 L-8.24 3.62 L-6.74 2.55 L-7.11 1.16 L-8.95 0.99 L-8.95 -0.99 L-7.11 -1.16 L-6.74 -2.55 L-8.24 -3.62 L-7.25 -5.33 L-5.57 -4.56 L-4.56 -5.57 L-5.33 -7.25 L-3.62 -8.24 L-2.55 -6.74 Z';
+  var CROWN = ' M-4.6 2.8 L-5 -2.4 L-2.4 -0.4 L0 -4 L2.4 -0.4 L5 -2.4 L4.6 2.8 Z';
+  function rivetHead(eyes) {
+    var e = eyes === 'rest'
+      ? '<path d="M56 116 q6 4 12 0 M80 116 q6 4 12 0" fill="none" stroke="#FF8A00" stroke-width="3" stroke-linecap="round"/>'
+      : '<g class="mx-rivet-eyes"><circle cx="62" cy="115" r="6" fill="#FF8A00"/><circle cx="86" cy="115" r="6" fill="#FF8A00"/>' +
+        '<circle cx="64" cy="113" r="1.8" fill="#FFD6A3"/><circle cx="88" cy="113" r="1.8" fill="#FFD6A3"/></g>';
+    return '<line x1="74" y1="82" x2="74" y2="96" stroke="#5A6068" stroke-width="4" stroke-linecap="round"/>' +
+      '<circle class="mx-rivet-tip" cx="74" cy="80" r="5" fill="#FF8A00"/>' +
+      '<rect x="38" y="94" width="72" height="44" rx="18" fill="#3A4048" stroke="#5A6068" stroke-width="2.5"/>' +
+      '<rect x="46" y="104" width="56" height="22" rx="11" fill="#14171C"/>' + e +
+      '<circle cx="102" cy="131" r="2.4" fill="#B5502A"/>';
+  }
+  var BODY = '<rect x="44" y="132" width="60" height="62" rx="16" fill="#3A4048"/>' +
+    '<rect x="60" y="148" width="28" height="18" rx="5" fill="#14171C"/>' +
+    '<circle cx="68" cy="157" r="3" fill="#FF8A00"/><circle cx="80" cy="157" r="3" fill="#4CC38A"/>';
+  var LEGS = '<rect x="52" y="192" width="14" height="18" rx="5" fill="#2E343C"/><rect x="82" y="192" width="14" height="18" rx="5" fill="#2E343C"/>';
+  var ARM_L_DOWN = '<rect x="22" y="146" width="26" height="12" rx="6" fill="#3A4048" transform="rotate(30 35 152)"/>';
+  var ARM_L_UP = '<rect x="20" y="128" width="28" height="12" rx="6" fill="#3A4048" transform="rotate(-40 44 134)"/>';
+  var ARM_R_DOWN = '<rect x="100" y="146" width="26" height="12" rx="6" fill="#3A4048" transform="rotate(-30 113 152)"/>';
+  function flag(cls) {
+    return '<g class="' + cls + '"><path d="M140 30 H188 V112 L164 98 L140 112 Z" fill="#B5502A"/><path d="M140 30 H188 V36 H140 Z" fill="#8E3E20"/>' +
+      '<path transform="translate(164,64)" fill="#FF8A00" fill-rule="evenodd" d="' + GEAR + CROWN + '"/></g>';
+  }
+  var POLE = '<line x1="140" y1="18" x2="140" y2="206" stroke="#6B7178" stroke-width="5" stroke-linecap="round"/><circle cx="140" cy="16" r="5" fill="#FF8A00"/>';
+  var ARM_POLE = '<rect x="104" y="140" width="40" height="12" rx="6" fill="#3A4048"/><circle cx="140" cy="146" r="8" fill="#5A6068"/>';
+  var WRENCH = '<g transform="rotate(-35 128 120)"><rect x="124" y="96" width="9" height="50" rx="3" fill="#8A9098"/>' +
+    '<path d="M118 82 a14 14 0 1 0 22 0 l-5 9 h-12 z" fill="#8A9098"/></g>' +
+    '<rect x="100" y="132" width="30" height="12" rx="6" fill="#3A4048" transform="rotate(-40 104 138)"/><circle cx="124" cy="122" r="7" fill="#5A6068"/>';
+  var WAVE = '<g class="mx-rivet-wave"><rect x="100" y="120" width="30" height="12" rx="6" fill="#3A4048" transform="rotate(-55 104 138)"/><circle cx="122" cy="108" r="7" fill="#5A6068"/></g>';
+  var CRATE = '<rect x="26" y="176" width="96" height="40" rx="3" fill="#6E3A22"/><path d="M26 189 H122 M26 202 H122" stroke="#4D2716" stroke-width="2"/>' +
+    '<circle cx="33" cy="183" r="1.8" fill="#C9A17E"/><circle cx="115" cy="183" r="1.8" fill="#C9A17E"/><circle cx="33" cy="209" r="1.8" fill="#C9A17E"/><circle cx="115" cy="209" r="1.8" fill="#C9A17E"/>';
+  var ZZ = '<g class="mx-rivet-zz" fill="#8A9098" font-family="Chakra Petch, sans-serif" font-weight="600"><text x="118" y="92" font-size="16">z</text><text x="132" y="74" font-size="22">z</text></g>';
+
+  var POSES = {
+    banner: function () { return POLE + flag('mx-rivet-flag') + BODY + ARM_POLE + ARM_L_DOWN + LEGS + rivetHead(); },
+    cheer: function () { return '<g transform="translate(0,-14)">' + POLE + flag('mx-rivet-flag mx-rivet-flag-wave') + '</g>' + BODY + '<rect x="104" y="124" width="40" height="12" rx="6" fill="#3A4048" transform="rotate(-20 106 130)"/><circle cx="140" cy="118" r="8" fill="#5A6068"/>' + ARM_L_UP + LEGS + rivetHead(); },
+    wave: function () { return BODY + WAVE + ARM_L_DOWN + LEGS + rivetHead(); },
+    wrench: function () { return BODY + WRENCH + ARM_L_DOWN + LEGS + rivetHead(); },
+    rest: function () { return CRATE + '<g transform="translate(0,-26)">' + BODY + ARM_L_DOWN + ARM_R_DOWN + rivetHead('rest') + '</g>' +
+      '<rect x="52" y="166" width="14" height="16" rx="5" fill="#2E343C"/><rect x="82" y="166" width="14" height="16" rx="5" fill="#2E343C"/>' + ZZ; }
+  };
+  var POSE_WORDS = { banner: 'Rivet holding the Machinarchy banner', cheer: 'Rivet raising the banner', wave: 'Rivet waving', wrench: 'Rivet holding a wrench', rest: 'Rivet resting on a crate' };
+
+  // Each pose is framed tightly, so `size` is the size of the drawing, not of empty space
+  var VIEW = { banner: [10, 4, 186, 212], cheer: [10, -8, 186, 224], wave: [14, 70, 130, 146], wrench: [14, 70, 140, 146], rest: [14, 46, 140, 172] };
+  function Rivet(p) {
+    var pose = POSES[p.pose] ? p.pose : 'wave', size = Number(p.size) || 120;
+    var vb = VIEW[pose];
+    return h('span', { className: cx('mx-rivet', 'mx-rivet-' + pose), role: 'img', 'aria-label': p.label || POSE_WORDS[pose],
+      style: { width: size, height: Math.round(size * vb[3] / vb[2]) },
+      dangerouslySetInnerHTML: { __html: '<svg viewBox="' + vb.join(' ') + '" width="100%" height="100%" aria-hidden="true">' + POSES[pose]() + '</svg>' } });
+  }
+
+  function EmptyState(p) {
+    return h('div', { className: 'mx-empty' },
+      h(Rivet, { pose: p.pose || 'wave', size: Number(p.size) || 112 }),
+      h('div', { className: 'mx-empty-title' }, p.title),
+      p.children ? h('div', { className: 'mx-empty-text' }, p.children) : null,
+      p.action ? h('div', { className: 'mx-empty-action' }, p.action) : null);
+  }
+
+  /* ---- Spinner: two gears turning in tandem ---- */
+  function Spinner(p) {
+    var size = p.size === 'sm' ? 16 : p.size === 'lg' ? 40 : 24;
+    var svg = '<svg viewBox="0 0 40 40" width="' + size + '" height="' + size + '" aria-hidden="true">' +
+      '<g transform="translate(15 16) scale(1.35)"><path class="mx-gear-a" d="' + GEAR + '" fill="currentColor"/></g>' +
+      '<g transform="translate(28.6 27.4) scale(.95)"><path class="mx-gear-b" d="' + GEAR + '" fill="var(--ember)"/></g>' +
+      '<circle cx="15" cy="16" r="3" fill="var(--ground)"/><circle cx="28.6" cy="27.4" r="2.2" fill="var(--ground)"/></svg>';
+    return h('span', { className: 'mx-spinner', role: 'status' },
+      h('span', { className: 'mx-spinner-gears', dangerouslySetInnerHTML: { __html: svg } }),
+      p.label ? h('span', null, p.label) : h('span', { className: 'mx-sr' }, 'Loading'));
+  }
+
+  function Count(p) { return h('span', { className: cx('mx-count', p.tone === 'attention' && 'mx-count-attention') }, p.children); }
+
+  window.Machinarchy = Object.assign(window.Machinarchy || {}, {
+    Rivet: Rivet, EmptyState: EmptyState, Spinner: Spinner, Count: Count, Button: Button, StatusLamp: StatusLamp, Flag: Flag, CommandPreview: CommandPreview, HostRow: HostRow, ApprovalBanner: ApprovalBanner
+  });
+})();

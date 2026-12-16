@@ -1,0 +1,66 @@
+# Web UI: sign in and run a program
+
+The server serves the web UI at the same address as the API, for example
+<http://localhost:8080>. The server image includes it; a server built from
+source includes it only after the UI is built (see [Getting
+Started](../developer/getting-started.md#build-the-web-ui)).
+
+This is the first version of the UI: Hosts, one Host's page and running a
+program. Runs, Approvals, Configuration, Automation and Settings say "Coming
+soon"; use the [CLI](README.md) for those, and to add Hosts and check their
+keys.
+
+## Sign in
+
+Open the server's address and sign in with your username or email and your
+password, the same account the CLI's `login` uses. On a new server that is
+`admin` with the password set in `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` before
+the first start. To sign out, open your account menu (top right) and choose
+**Sign out**; the menu also sets the light or dark theme and **Quiet mode**,
+which hides the mascot and friendly lines and stops small animations. Both are
+kept per browser.
+
+A server in production mode (the default) sets a secure session cookie, so put
+it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
+
+## Find a Host
+
+The **Hosts** list shows each Host's state and when it was last seen, with the
+ones that need you first. Filter by part of a name (`web`) or by a label
+(`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
+Host by name. Choose a name to open its page: address, labels, system facts and
+conditions.
+
+A Host "Waiting for key check" cannot run anything until an owner approves its
+key with `machinarchy hosts trust NAME`.
+
+## Run a program
+
+Running needs the `operator` or `owner` role. A `reader` can open the panel but
+not press Run.
+
+1. Press **Run**, or select Hosts in the list, or press **Run on this host** on
+   a Host's page.
+2. Enter the program, for example `uptime`. Put each argument in its own box: no
+   shell reads them, so quotes and `|` stay as typed.
+3. Set the time limit per Host, then press **Run on N hosts**.
+
+The panel shows each Host's state, exit code and output, and **Cancel run**
+stops a run that has not finished. The panel also shows the matching
+`machinarchy run` command.
+
+- **Show output while it runs** (on by default) makes the run
+  [detached](../operator/execution.md#detached-execution). It is always on for a
+  time limit over 15 minutes.
+- A run on a protected environment asks you to type the environment's name.
+- A run that needs a second person waits; another owner approves it with
+  `machinarchy run ID --approve` (see [run
+  approval](../operator/execution.md#run-approval)).
+- Closing the panel does not stop the run. Read it later with
+  `machinarchy run ID`.
+
+## If a run cannot start
+
+`executor_unavailable` or `detached_unsupported` on an SSH Host means the server
+has no executor builds. The server image has them; a server built from source
+needs [`MACHINARCHY_EXECUTOR_DIR`](../developer/getting-started.md#run-programs-on-ssh-hosts).
