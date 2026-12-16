@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Host } from "../api";
-import { CopyCommand } from "../components/CopyCommand";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
+import { usePreference } from "../prefs";
 import { Voice } from "../quiet";
 import { ago, compareHosts, hostState, labelText } from "../status";
+import { AddHostButton } from "./AddHost";
+import { StartHere } from "./StartHere";
 
 const views: Record<string, { name: string; keep: (host: Host) => boolean }> = {
   all: { name: "All", keep: () => true },
@@ -35,6 +37,7 @@ function matches(host: Host, filter: string): boolean {
 
 export function Hosts() {
   const { hosts, hostsLoading, hostsLoaded: loaded, hostsError, retryHosts, environment, openRun } = useShell();
+  const [guide, setGuide] = usePreference("guide", "on");
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -55,6 +58,10 @@ export function Hosts() {
     setParams({});
   };
 
+  // A server with no hosts opens on the guide until it is skipped. An empty
+  // environment is not a new server.
+  if (none && !environment && !hostsError && guide === "on") return <StartHere onSkip={() => setGuide("skipped")} />;
+
   return (
     <div className="page">
       <header className="page-head">
@@ -68,13 +75,16 @@ export function Hosts() {
             </p>
           )}
         </div>
-        <input
-          className="field filter"
-          aria-label="Filter hosts"
-          placeholder="Filter: web, role=web"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
+        <div className="chips">
+          <input
+            className="field filter"
+            aria-label="Filter hosts"
+            placeholder="Filter: web, role=web"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+          {loaded && !none && <AddHostButton />}
+        </div>
       </header>
 
       {loaded && !none && (
@@ -133,15 +143,11 @@ export function Hosts() {
             when you add a host.
           </p>
           <div className="chips">
-            <button type="button" className="btn" disabled>
-              Add host
-            </button>
-            <button type="button" className="btn btn-ghost" disabled>
+            <AddHostButton />
+            <Link to="/start" className="btn btn-ghost">
               Show the setup guide
-            </button>
+            </Link>
           </div>
-          <p className="small muted">Coming in K4. Until then, use the CLI:</p>
-          <CopyCommand command="machinarchy hosts add web-01 10.0.1.1" />
         </EmptyState>
       )}
 

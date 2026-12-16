@@ -5,10 +5,10 @@ The server serves the web UI at the same address as the API, for example
 source includes it only after the UI is built (see [Getting
 Started](../developer/getting-started.md#build-the-web-ui)).
 
-This is the first version of the UI: Hosts, one Host's page, running a program
-and following runs. Approvals, Configuration, Automation and Settings say
-"Coming soon"; use the [CLI](README.md) for those, and to add Hosts and check their
-keys.
+This is the first version of the UI: adding a Host, the Hosts list and one
+Host's page, running a program and following runs. Approvals, Configuration,
+Automation and Settings say "Coming soon"; use the [CLI](README.md) for those,
+and to check Host keys.
 
 ## Sign in
 
@@ -22,6 +22,31 @@ kept per browser.
 
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
+
+## Add your first Host
+
+A server with no Hosts opens on **Welcome to Machinarchy**: add a Host, check
+its key, run a read-only check. **Skip the guide** hides it in this browser;
+**Setup guide** in your account menu brings it back.
+
+Only an `owner` can add a Host, as with `machinarchy hosts add`. Press **Add
+host** (in the guide or above the Hosts list), then give a name, an address
+(port 22 unless you add `:port`), the access profile to sign in with and,
+optionally, labels as `key=value`. With an environment picked at the top, the
+Host is added to it. Nothing is installed or changed on the machine.
+
+Access profiles are made with the CLI, for example:
+
+```sh
+machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519
+```
+
+**Add and test connection** adds the Host, then checks it the way
+`machinarchy hosts check` does and shows the reason, such as `SSHVerified`.
+The check sends no command and trusts no key. A Host whose key is not yet
+approved stays unready until you compare the fingerprint and run
+`machinarchy hosts trust NAME`. The Host stays added when the test fails;
+**Test again** repeats only the test.
 
 ## Find a Host
 

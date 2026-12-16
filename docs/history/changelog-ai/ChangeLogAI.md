@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Web UI: Start here and Add a host (95.1)
+
+- **Added:** an owner can add a Host in the UI (name, address, access profile, labels, current environment) and is shown the Host check's Ready reason, with **Test again**. A server with no Hosts opens on a three-step **Start here** guide; it can be skipped and is reachable from the account menu.
+- **Changed:** the disabled "Add host" and setup guide on "No hosts yet" are on. Operators and Readers see it disabled with who can add, because the server lets only an owner bind an access profile. Access profiles and host key approval stay CLI commands the page shows.
+- **Not built:** the design's demo hosts, "Invite a teammate" step, per-step Skip and connection options have no endpoint or belong to later phases.
+
 ## 2026-12-16 — Web UI: retry a run's failed hosts (94.3)
 
 - **Added:** **Retry failed hosts** on the run page. It previews the command and Hosts, then starts a new run on the failed and timed-out Hosts only; `Lost`, `Interrupted`, cancelled and no-longer-managed Hosts are listed and left out. It is disabled for a Reader. Each of the two runs links the other.

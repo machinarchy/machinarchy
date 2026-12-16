@@ -220,19 +220,14 @@ test("a host's name from the list shows while its page loads", async () => {
   expect(screen.getByText("Loading host…")).toBeInTheDocument();
 });
 
-test("with no hosts, Rivet shows the command and what comes in K4", async () => {
-  serve({ [HOSTS]: { items: [] } });
-  const user = userEvent.setup();
+test("an empty environment is not a new server", async () => {
+  localStorage.setItem("machinarchy.environment", "1");
+  serve({ [`${HOSTS}&environment=1`]: { items: [] } });
   mount();
   expect(await screen.findByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
   expect(rivet()).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Add host" })).toBeDisabled();
-  expect(screen.getByRole("button", { name: "Show the setup guide" })).toBeDisabled();
-  expect(screen.getByText(/Coming in K4/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Add host" })).toBeEnabled();
   expect(screen.queryByRole("table")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "Copy" }));
-  expect(await navigator.clipboard.readText()).toBe("machinarchy hosts add web-01 10.0.1.1");
-  expect(screen.getByText("Copied")).toBeInTheDocument();
 });
 
 test("a filter that matches nothing is plain text with Clear filter", async () => {
@@ -276,6 +271,7 @@ test("a host or list that fails to load is a plain error with Retry", async () =
 });
 
 test("Quiet mode hides Rivet and the friendly lines, and is remembered", async () => {
+  localStorage.setItem("machinarchy.guide", "skipped");
   serve({ [HOSTS]: { items: [] } });
   mount();
   await screen.findByRole("heading", { name: "No hosts yet" });
