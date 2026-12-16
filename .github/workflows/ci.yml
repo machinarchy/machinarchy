@@ -171,6 +171,9 @@ jobs:
       - name: Web UI tests
         run: make test-web
 
+      - name: Web UI dependencies have no known vulnerability
+        run: make audit-web
+
       - name: Build
         run: make build
 

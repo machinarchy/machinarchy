@@ -34,7 +34,7 @@ function matches(host: Host, filter: string): boolean {
 }
 
 export function Hosts() {
-  const { hosts, hostsLoading, hostsError, retryHosts, environment, openRun } = useShell();
+  const { hosts, hostsLoading, hostsLoaded: loaded, hostsError, retryHosts, environment, openRun } = useShell();
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -49,7 +49,6 @@ export function Hosts() {
     });
 
   const where = environment ? ` in ${environment.name}` : "";
-  const loaded = !hostsLoading && !hostsError;
   const none = loaded && hosts.length === 0;
   const clear = () => {
     setFilter("");

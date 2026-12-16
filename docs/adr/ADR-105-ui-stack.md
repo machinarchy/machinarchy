@@ -36,7 +36,7 @@ The colour source stays `docs/brand/tokens.css`, imported by the build; there is
 
 ## Consequences
 
-- `make build` needs Node 22.12 or later; so do CI, the release workflow and the Dockerfile. `go build` and `go test` still work without it and produce a server without a UI.
+- `make build` needs Node 22.12 or later; so do CI and the Dockerfile. The release workflow builds only the CLI, which holds no UI. `go build` and `go test` still work without it and produce a server without a UI.
 - npm dependencies are a new supply chain to watch; versions are locked in `web/package-lock.json`.
 - Each open page holds one or two long requests; over plain HTTP/1.1 a browser allows about six per server, so several tabs can queue.
 - A live view asks the database about once a second (a run) or every few seconds (hosts) for each open page.

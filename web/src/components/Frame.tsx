@@ -14,6 +14,8 @@ export interface Shell {
   me: Me;
   hosts: Host[];
   hostsLoading: boolean;
+  /** The list has been read at least once, so it can be shown. */
+  hostsLoaded: boolean;
   hostsError: Error | null;
   retryHosts: () => void;
   environment?: Environment;
@@ -111,6 +113,7 @@ export function Frame({ me }: { me: Me }) {
     me,
     hosts: list,
     hostsLoading: hosts.isPending,
+    hostsLoaded: hosts.data !== undefined,
     hostsError: hosts.error,
     retryHosts: () => void hosts.refetch(),
     environment,

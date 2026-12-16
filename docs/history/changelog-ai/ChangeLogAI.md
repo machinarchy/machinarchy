@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — K1 review fixes
+
+- **Fixed:** a failed refetch keeps the page (a `/me` blip no longer closes the Run drawer; lists and Host pages keep their data), a refused hosts stream is opened again, "Run on this host" works outside the picked environment, and Escape works after a run is submitted.
+- **Tests:** stored run output reaches operators and owners, not readers; web tests for both event streams and the failures above.
+- **Build and CI:** npm in Dependabot, `make audit-web` in CI, and the Node version is checked on every UI target.
+- **Docs:** ADR-105 marked implemented; the release workflow needs no Node (it builds only the CLI).
+- **Checks:** `make fmt-check lint build test test-web shellcheck test-hooks` and `make audit-web` passed; a browser run against a local server covered the environment and Escape fixes (the submit reply was stubbed). HA tests, `make security` and the image build not run.
+
 ## 2026-12-16 — Loading, empty and error states in the web UI (92.4)
 
 - **Added:** `web/src` gear Spinner (always with words), grey shapes after 300 ms, a "No hosts yet" screen (Rivet with the wrench, a CLI command with Copy, "Add host" and the setup guide disabled until K4), a "Server not reachable" page that retries every 10 s, plain errors with Retry, and "No host matches" with Clear filter.
@@ -16,7 +24,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Added:** `docs/brand/components/`: the design system's component code (Rivet, EmptyState, Spinner, lamps) with notes, as a reference for `web/src`.
 - **Design:** the web UI design file has a new page, "Loading and empty": starting up, server not reachable, Hosts and Host detail loading, no hosts after the guide is skipped, filter matches nothing, host failed to load, and the Run drawer while a run starts.
 - **Not changed:** no code.
-- **Checks:** not run here (no Go in this shell); run `GOWORK=off go test ./docs/...` after `git add docs/brand`.
+- **Checks:** `GOWORK=off go test ./docs/...`, run later on the same day.
 
 ## 2026-12-16 — Document the web UI (92.2)
 

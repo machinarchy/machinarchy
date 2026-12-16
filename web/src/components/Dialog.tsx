@@ -21,6 +21,12 @@ export function Dialog({
     return () => before?.focus();
   }, []);
 
+  // Content that goes away takes the focus with it (a submitted form), and
+  // Escape and the Tab loop only work with the focus inside.
+  useEffect(() => {
+    if (document.activeElement === document.body) box.current?.focus();
+  });
+
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div

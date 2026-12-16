@@ -5,17 +5,42 @@ import type { Operation, TargetOutput } from "./api";
 // Streams are Server-Sent Events. The server ends each one within its request
 // deadline and EventSource reconnects by itself.
 
+// How long to wait before opening a refused hosts stream again, doubling.
+const RETRY_MIN = 1_000;
+const RETRY_MAX = 30_000;
+
 /** Refetches host data whenever the server says hosts changed. */
 export function useHostEvents() {
   const queries = useQueryClient();
   useEffect(() => {
     if (typeof EventSource === "undefined") return;
-    const source = new EventSource("/api/v1/managed/hosts/events");
-    source.addEventListener("hosts", () => {
-      void queries.invalidateQueries({ queryKey: ["hosts"] });
-      void queries.invalidateQueries({ queryKey: ["host"] });
-    });
-    return () => source.close();
+    let source: EventSource;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = RETRY_MIN;
+    const open = () => {
+      source = new EventSource("/api/v1/managed/hosts/events");
+      source.onopen = () => {
+        delay = RETRY_MIN;
+      };
+      source.addEventListener("hosts", () => {
+        void queries.invalidateQueries({ queryKey: ["hosts"] });
+        void queries.invalidateQueries({ queryKey: ["host"] });
+      });
+      source.onerror = () => {
+        // The browser reconnects after a lost connection by itself, but gives
+        // up for good (CLOSED) on a refusal such as a 429 or a proxy's 502.
+        if (source.readyState !== EventSource.CLOSED) return;
+        // A session that ended leads back to sign-in.
+        void queries.invalidateQueries({ queryKey: ["me"] });
+        timer = setTimeout(open, delay);
+        delay = Math.min(delay * 2, RETRY_MAX);
+      };
+    };
+    open();
+    return () => {
+      clearTimeout(timer);
+      source.close();
+    };
   }, [queries]);
 }
 

@@ -41,11 +41,11 @@ function Session() {
   if (me.isSuccess && failed) setFailed(null);
   const error = me.error ?? (me.isPending ? failed : null);
 
-  if (error) {
-    if (signedOut(error)) return <SignIn onSignedIn={() => void queries.resetQueries()} />;
-    return <ServerDown error={error} onRetry={() => void me.refetch()} />;
-  }
+  if (error && signedOut(error)) return <SignIn onSignedIn={() => void queries.resetQueries()} />;
+  // A refetch that fails once signed in keeps the page, and what is typed or
+  // running on it.
   if (!me.data) {
+    if (error) return <ServerDown error={error} onRetry={() => void me.refetch()} />;
     return (
       <main className="splash">
         <Spinner size="lg" label="Starting up…" />

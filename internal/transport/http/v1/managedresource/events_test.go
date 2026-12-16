@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
 // stream reads an event stream until its request deadline ends it.
@@ -66,7 +67,7 @@ func TestHostEventsSayWhenHostsChanged(t *testing.T) {
 	}
 }
 
-func TestOperationEventsFollowARunAndKeepOutputFromReaders(t *testing.T) {
+func TestOperationEventsFollowARunAndKeepItsInputFromReaders(t *testing.T) {
 	f := newAPI(t)
 	submitted := f.expect(f.do(domain.RoleOwner, http.MethodPost, "/managed/operations", map[string]any{
 		"hostIds":     []any{f.hosts[0].Metadata.ID},
@@ -93,6 +94,55 @@ func TestOperationEventsFollowARunAndKeepOutputFromReaders(t *testing.T) {
 
 	f.expect(f.do(domain.RoleReader, http.MethodGet, "/managed/operations/00000000-0000-4000-8000-000000000000/events", nil),
 		http.StatusNotFound, "unknown operation")
+}
+
+// storeOutput gives the run's one target output, as the worker would.
+func (f *apiFixture) storeOutput(id, stdout string) {
+	f.t.Helper()
+	ctx := context.Background()
+	operation, err := f.stores.Operations.GetOperation(ctx, 1, resource.ID(id))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	expected := operation.Revision
+	operation.Revision++
+	operation.Status.State = resource.OperationRunning
+	started := time.Now().UTC()
+	operation.StartedAt = &started
+	if err := f.stores.Operations.UpdateOperation(ctx, operation, expected); err != nil {
+		f.t.Fatal(err)
+	}
+	exit := 0
+	if err := f.stores.Operations.UpdateOperationTarget(ctx, resource.UpdateOperationTargetCommand{WorkspaceID: 1,
+		OperationID: operation.ID, HostID: f.hosts[0].Metadata.ID, State: resource.TargetSucceeded,
+		Result: &resource.TargetResult{ExitCode: &exit, Stdout: stdout}}); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func TestOperationEventsSendStoredOutputOnlyToThoseWhoMayRun(t *testing.T) {
+	f := newAPI(t)
+	submitted := f.expect(f.do(domain.RoleOwner, http.MethodPost, "/managed/operations", map[string]any{
+		"hostIds":     []any{f.hosts[0].Metadata.ID},
+		"task":        map[string]any{"name": "exec.run", "input": map[string]any{"argv": []string{"uptime"}}, "timeoutSeconds": 30},
+		"concurrency": 1,
+	}), http.StatusAccepted, "submit")
+	id, _ := submitted.body["id"].(string)
+	f.storeOutput(id, "secret-output")
+
+	for role, sees := range map[domain.Role]bool{domain.RoleReader: false, domain.RoleOperator: true, domain.RoleOwner: true} {
+		body := f.stream(role, "/managed/operations/"+id+"/events", "", 1500*time.Millisecond).Body.String()
+		if !strings.Contains(body, "event: operation\n") {
+			t.Fatalf("%s: no operation event: %q", role, body)
+		}
+		if got := strings.Contains(body, "event: output\n"); got != sees {
+			t.Errorf("%s: output event = %v, want %v", role, got, sees)
+		}
+		// Neither event may carry it to a reader.
+		if got := strings.Contains(body, "secret-output"); got != sees {
+			t.Errorf("%s: sees the output = %v, want %v", role, got, sees)
+		}
+	}
 }
 
 // streamLifetime in events.go is 20 s, so a stream that ends sooner ended for

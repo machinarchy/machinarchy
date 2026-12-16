@@ -19,8 +19,9 @@ export function HostDetail() {
   // The list may already know the name, so it shows at once.
   const known = hosts.find((h) => h.metadata.id === id)?.metadata.name;
 
-  if (query.isPending || query.error) {
-    const missing = query.error instanceof ApiError && query.error.status === 404;
+  const missing = query.error instanceof ApiError && query.error.status === 404;
+  // A refetch that fails keeps what was loaded; a host that is gone does not.
+  if (!query.data || missing) {
     return (
       <div className="page">
         <Link to="/hosts" className="small">
@@ -39,7 +40,7 @@ export function HostDetail() {
         ) : missing ? (
           <p>There is no host with this ID.</p>
         ) : (
-          <Failure title="Couldn't load this host" error={query.error} onRetry={() => void query.refetch()} />
+          query.error && <Failure title="Couldn't load this host" error={query.error} onRetry={() => void query.refetch()} />
         )}
       </div>
     );
@@ -74,6 +75,7 @@ export function HostDetail() {
           Run on this host
         </button>
       </header>
+      {query.error && <Failure title="Couldn't refresh this host" error={query.error} onRetry={() => void query.refetch()} />}
       {state.needsYou && (
         <p className="card needs note">
           This host is waiting for you. Run <code>machinarchy hosts trust {host.metadata.name}</code> if it is a key check.

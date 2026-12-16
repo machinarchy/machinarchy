@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { Dialog } from "../components/Dialog";
@@ -28,7 +28,11 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
   const [confirm, setConfirm] = useState("");
 
   const argv = [program, ...args];
-  const picked = hostIds.map((id) => hosts.find((h) => h.metadata.id === id)).filter((h) => h !== undefined);
+  // A picked host may be outside the environment the list is limited to.
+  const everywhere = useQuery({ queryKey: ["hosts", 0], queryFn: () => api.hosts() });
+  const picked = hostIds
+    .map((id) => hosts.find((h) => h.metadata.id === id) ?? everywhere.data?.find((h) => h.metadata.id === id))
+    .filter((h) => h !== undefined);
   // Watching needs a detached run: only its output is readable while it runs.
   const detach = watch || timeout > ATTACHED_MAX_SECONDS;
   const submit = useMutation({
