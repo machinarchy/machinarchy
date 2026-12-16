@@ -84,7 +84,7 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
       </div>
 
       {submit.data ? (
-        <RunProgress initial={submit.data} onAgain={() => submit.reset()} />
+        <RunProgress initial={submit.data} onAgain={() => submit.reset()} onLeave={onClose} />
       ) : tab === "template" ? (
         templates.isPending ? (
           <div className="drawer-body">

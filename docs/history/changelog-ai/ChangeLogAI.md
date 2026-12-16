@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Web UI: Runs list and run page (94.1)
+
+- **Added:** `/runs` lists runs newest first with a host count per state and older pages on request; `/runs/:id` shows each host's state, exit code and output apart, live over `GET /operations/:id/events`, with cancel for operators and owners. The Run drawer links to the run's page. No server or API change: the stream already carries each host's output, so the page does not call the per-target output endpoint.
+- **Not done:** retry failed hosts (94.2). The list does not follow the environment picker, because the API has no such filter.
+- **Checks:** `npm --prefix web test` (27 tests), `make web` (typecheck and build) with Node 24, and `go test ./docs/...` passed. By hand in a browser against a local server with two SSH containers (executor built from the agent repository): the list, a partly failed run, and output of a running run arriving without a reload. The reader view was tested in jsdom only. `make lint test test-postgres`, HA and e2e were not run; no Go code changed.
+
 ## 2026-12-16 — Run templates in the web Run drawer (93.4)
 
 - **Added:** the Run drawer offers templates first: parameter boxes, the template's default Hosts (previewed and held to their hash) or chosen ones, the revision shown is the one run, and the started run names the template and revision. Readers see names and descriptions with the button disabled and who can run.

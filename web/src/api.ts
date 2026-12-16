@@ -96,8 +96,18 @@ export interface RunTemplateRevision {
   };
 }
 
+export interface OperationSummary {
+  id: string;
+  task: string;
+  state: string;
+  createdAt: string;
+  /** How many of the run's hosts are in each state. */
+  targets: Record<string, number>;
+}
+
 export interface Operation {
   id: string;
+  createdAt?: string;
   spec?: { template?: { id: string; name: string; revision: number } };
   status: {
     state: string;
@@ -105,6 +115,7 @@ export interface Operation {
       spec: { hostId: string; displayName: string };
       state: string;
       result?: TargetResult;
+      outputExpired?: boolean;
     }[];
   };
 }
@@ -183,6 +194,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ targets }),
     }),
+  // One page at a time, newest first: a workspace keeps many runs.
+  runs: (cursor: string) =>
+    request<{ items: OperationSummary[] | null; nextCursor?: string }>(
+      `/api/v1/managed/operations?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`,
+    ),
+  run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
   submitRun: (body: unknown) =>
     request<Operation>("/api/v1/managed/operations", { method: "POST", body: JSON.stringify(body) }),
   cancelRun: (id: string) =>
