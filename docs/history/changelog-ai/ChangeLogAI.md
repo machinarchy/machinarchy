@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Run template ADR proposed (93.1)
+
+- **Added:** ADR-106 (Proposed, not accepted), a draft answer to stage K D18: a run template is a server resource with numbered revisions that fills in a run and grants no permission. Nothing is implemented.
+- **Checks:** `GOWORK=off go test ./docs/...` passed. No code changed.
+
 ## 2026-12-16 — K1 review fixes
 
 - **Fixed:** a failed refetch keeps the page (a `/me` blip no longer closes the Run drawer; lists and Host pages keep their data), a refused hosts stream is opened again, "Run on this host" works outside the picked environment, and Escape works after a run is submitted.
