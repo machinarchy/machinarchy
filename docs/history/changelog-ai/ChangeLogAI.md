@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Run templates in the web Run drawer (93.4)
+
+- **Added:** the Run drawer offers templates first: parameter boxes, the template's default Hosts (previewed and held to their hash) or chosen ones, the revision shown is the one run, and the started run names the template and revision. Readers see names and descriptions with the button disabled and who can run.
+- **Changed:** ADR-106 is indexed as Implemented; the web UI user page covers templates.
+- **Checks:** `fmt-check tidy-check vet lint test-race test-postgres vuln shellcheck test-hooks build smoke` and `npm --prefix web test` passed (`GOWORK=off`, Node 24). `make gosec` failed only on files in local worktrees under `.claude/`; gosec with that folder excluded passed. By hand on a local server: a run started from a template in the browser recorded its name and revision on the Operation and `operation.created`; it failed as expected without executor builds. The reader view was tested in jsdom only. HA, soak, the agent and root-executor e2e, and a run on a real Host were not run.
+
 ## 2026-12-16 — Run templates: server, API and CLI (93.3)
 
 - **Added:** run templates (ADR-106): numbered immutable revisions, migration `000046` (additive, SQLite and PostgreSQL, definitions sealed and included in key rewrap), `/api/v1/managed/run-templates`, `template` in place of `task` on `POST /managed/operations`, audit `run_template.created|published|deleted`, and the template ID, name and revision on the Operation and its `operation.created` event.

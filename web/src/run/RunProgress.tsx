@@ -30,6 +30,11 @@ export function RunProgress({ initial, onAgain }: { initial: Operation; onAgain:
       <p>
         Run <span className="mono">{operation.id}</span>: <strong>{operation.status.state}</strong>
       </p>
+      {operation.spec?.template && (
+        <p className="small muted">
+          From template <span className="mono">{operation.spec.template.name}</span>, revision {operation.spec.template.revision}
+        </p>
+      )}
       {waiting && <p className="card needs note">Waiting for another person to approve this run.</p>}
       {progress.lost && (
         <p className="alert" role="alert">

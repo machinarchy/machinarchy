@@ -41,7 +41,8 @@ not press Run.
 
 1. Press **Run**, or select Hosts in the list, or press **Run on this host** on
    a Host's page.
-2. Enter the program, for example `uptime`. Put each argument in its own box: no
+2. Choose **Program** if the panel opened on **Templates** (see [below](#run-from-a-template)).
+   Enter the program, for example `uptime`. Put each argument in its own box: no
    shell reads them, so quotes and `|` stay as typed.
 3. Set the time limit per Host, then press **Run on N hosts**.
 
@@ -58,6 +59,25 @@ stops a run that has not finished. The panel also shows the matching
   approval](../operator/execution.md#run-approval)).
 - Closing the panel does not stop the run. Read it later with
   `machinarchy run ID`.
+
+## Run from a template
+
+A run template is a saved, named program with parameters and, usually, default
+Hosts. Owners and operators create them with `machinarchy templates` (see
+[commands](commands.md)). The panel opens on **Templates** when there is at
+least one.
+
+Choose a template, fill in its parameters and press **Run on N hosts**. With no
+Host chosen, the run goes to the template's default Hosts, which the panel
+lists; if they change before you press the button, the run is refused and the
+list is read again. Add a Host to choose your own instead. The run records the
+template's name and the revision shown.
+
+A template that retries failed Hosts starts with **Show output while it runs**
+off, because a watched run cannot retry.
+
+A `reader` sees each template's name, description and revision, but not what it
+runs, and cannot run it.
 
 ## If a run cannot start
 
