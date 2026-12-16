@@ -130,3 +130,31 @@ func TestAssignmentsRollout(t *testing.T) {
 		})
 	}
 }
+
+func TestAssignmentsRolloutList(t *testing.T) {
+	summary := `{"id":"` + rolloutID + `","assignmentId":"a1` + hostile + `","planId":"p1","state":"pending_approval","hosts":3,` +
+		`"releasedBatch":0,"totalFailures":0,"actor":{"userId":7},"createdAt":"2026-12-02T10:00:00Z",` +
+		`"updatedAt":"2026-12-02T10:00:00Z","expiresAt":"2026-12-03T10:00:00Z"}`
+	server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path != "/api/v1/managed/config-rollouts" || r.URL.Query().Get("state") != "pending_approval":
+			jsonReply(http.StatusNotFound, `{"error":{"code":"not_found"}}`)(w, r)
+		case r.URL.Query().Get("cursor") == "":
+			jsonReply(http.StatusOK, `{"items":[`+summary+`],"nextCursor":"more"}`)(w, r)
+		default:
+			jsonReply(http.StatusOK, `{"items":[`+strings.Replace(summary, rolloutID, "second-page", 1)+`]}`)(w, r)
+		}
+	})
+	config := writeConfig(t, server.URL, "tok")
+
+	result := execute(t, nil, "", "--config", config, "assignments", "rollout", "list", "--state", "pending_approval")
+	if result.code != 0 || !strings.Contains(result.stdout, rolloutID) || !strings.Contains(result.stdout, "second-page") ||
+		!strings.Contains(result.stdout, "pending_approval") || strings.Contains(result.stdout, hostile) {
+		t.Fatalf("exit %d:\n%s%s", result.code, result.stdout, result.stderr)
+	}
+	// Without the route, as on an older server.
+	result = execute(t, nil, "", "--config", config, "assignments", "rollout", "list")
+	if result.code == 0 || !strings.Contains(result.stderr, "cannot list rollouts") {
+		t.Fatalf("exit %d:\n%s%s", result.code, result.stdout, result.stderr)
+	}
+}

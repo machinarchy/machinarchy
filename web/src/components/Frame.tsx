@@ -8,6 +8,7 @@ import { TrustKey } from "../pages/TrustKey";
 import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
 import { RunDrawer } from "../run/RunDrawer";
+import { useWaiting } from "../run/waiting";
 import { hostState } from "../status";
 import { Icon, type IconName } from "./Icon";
 import { Palette } from "./Palette";
@@ -61,10 +62,7 @@ export function Frame({ me }: { me: Me }) {
 
   const environments = useQuery({
     queryKey: ["environments"],
-    queryFn: async () => {
-      const list = await api.environments();
-      return Array.isArray(list) ? list : list.items;
-    },
+    queryFn: api.environments,
   });
   const environment = environments.data?.find((e) => String(e.id) === environmentId);
   const hosts = useQuery({
@@ -74,6 +72,10 @@ export function Frame({ me }: { me: Me }) {
   const list = hosts.data ?? [];
   const states = list.map(hostState);
   const needsYou = states.filter((s) => s.needsYou).length;
+  // Shared with the Approvals page.
+  const held = useWaiting().count;
+  // The bell counts both kinds of waiting: approvals, and hosts (key checks).
+  const waiting = needsYou + held;
   const operate = operatePaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   useEffect(() => {
@@ -173,11 +175,11 @@ export function Frame({ me }: { me: Me }) {
             <button
               type="button"
               className="icon-button"
-              aria-label={needsYou ? `Needs you: ${needsYou} waiting` : "Needs you: nothing waiting"}
-              onClick={() => navigate("/hosts?view=needs")}
+              aria-label={waiting ? `Needs you: ${waiting} waiting` : "Needs you: nothing waiting"}
+              onClick={() => navigate(held ? "/approvals" : "/hosts?view=needs")}
             >
               <Icon name="bell" />
-              {needsYou > 0 && <span className="badge">{needsYou}</span>}
+              {waiting > 0 && <span className="badge">{waiting}</span>}
             </button>
             <div className="menu-slot">
               <button

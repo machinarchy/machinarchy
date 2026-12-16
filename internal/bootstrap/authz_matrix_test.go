@@ -122,6 +122,7 @@ var matrix = map[string]access{
 	"POST /api/v1/managed/config-assignments/{id}/plans":              writers, "GET /api/v1/managed/config-plans/{id}": readers,
 	"POST /api/v1/managed/config-plans/{id}/apply": writers, "GET /api/v1/managed/config-plans/{id}/apply": readers,
 	"GET /api/v1/managed/config-plans/{id}/provenance": readers, "GET /api/v1/managed/operations/{id}/provenance": readers,
+	"GET /api/v1/managed/config-rollouts":               readers,
 	"GET /api/v1/managed/config-rollouts/{id}":          readers,
 	"POST /api/v1/managed/config-rollouts/{id}/pause":   writers,
 	"POST /api/v1/managed/config-rollouts/{id}/resume":  writers,
