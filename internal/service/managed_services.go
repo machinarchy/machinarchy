@@ -38,6 +38,7 @@ type ManagedResourceService struct {
 	*ConfigPolicyService
 	*ConfigReportService
 	*WorkflowService
+	*RunTemplateService
 	*WorkflowRunService
 	*WorkflowStepService
 }
@@ -284,6 +285,11 @@ type WorkflowService struct {
 	workflows resource.WorkflowRepository
 }
 
+// RunTemplateService holds the use cases of run templates.
+type RunTemplateService struct {
+	templates resource.RunTemplateRepository
+}
+
 // WorkflowRunService starts, controls and shows workflow runs.
 type WorkflowRunService struct {
 	rules           *runRules
@@ -345,6 +351,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		ConfigPolicyService:      &ConfigPolicyService{configPolicies: deps.Hosts, configurations: deps.Hosts},
 		ConfigReportService:      &ConfigReportService{auditTrail: deps.AuditTrail, configurations: deps.Hosts, hostFacts: deps.Hosts, hosts: deps.Hosts, operations: deps.Operations, reconciliations: deps.Hosts},
 		WorkflowService:          &WorkflowService{workflows: deps.Operations},
+		RunTemplateService:       &RunTemplateService{templates: deps.Operations},
 		WorkflowRunService:       &WorkflowRunService{hosts: deps.Hosts, identities: deps.Identities, workflowRuns: deps.Operations, workflows: deps.Operations},
 		WorkflowStepService:      &WorkflowStepService{configurations: deps.Hosts, identities: deps.Identities, operations: deps.Operations, pauses: deps.Hosts, workflowRuns: deps.Operations, workflows: deps.Operations},
 	}

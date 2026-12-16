@@ -7,6 +7,8 @@ import { Spinner } from "./components/Spinner";
 import { ComingSoon } from "./pages/ComingSoon";
 import { HostDetail } from "./pages/HostDetail";
 import { Hosts } from "./pages/Hosts";
+import { RunPage } from "./pages/RunPage";
+import { Runs } from "./pages/Runs";
 import { ServerDown } from "./pages/ServerDown";
 import { SignIn } from "./pages/SignIn";
 import { usePreference } from "./prefs";
@@ -59,7 +61,8 @@ function Session() {
         <Route index element={<Navigate to="/hosts" replace />} />
         <Route path="hosts" element={<Hosts />} />
         <Route path="hosts/:id" element={<HostDetail />} />
-        <Route path="runs" element={<ComingSoon title="Runs" />} />
+        <Route path="runs" element={<Runs />} />
+        <Route path="runs/:id" element={<RunPage />} />
         <Route path="approvals" element={<ComingSoon title="Approvals" />} />
         <Route path="configuration" element={<ComingSoon title="Configuration" />} />
         <Route path="automation" element={<ComingSoon title="Automation" />} />

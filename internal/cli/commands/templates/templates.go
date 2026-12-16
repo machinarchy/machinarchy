@@ -1,0 +1,283 @@
+package templates
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+	"go.yaml.in/yaml/v3"
+
+	"github.com/machinarchy/machinarchy/internal/cli"
+	"github.com/machinarchy/machinarchy/internal/cli/api"
+	"github.com/machinarchy/machinarchy/internal/cli/clierr"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/output"
+	"github.com/machinarchy/machinarchy/internal/cli/sanitize"
+	"github.com/machinarchy/machinarchy/internal/cli/target"
+)
+
+// NewTemplatesCommand manages run templates (ADR-106).
+func NewTemplatesCommand(f *cli.Factory) *cobra.Command {
+	command := &cobra.Command{
+		Use:   "templates",
+		Short: "Save a run with a name and run it again",
+		Long: "A run template is a program, its arguments and a default target, saved on the server as numbered revisions\n" +
+			"that never change. Arguments are fixed text or parameters you give when you run it, with\n" +
+			"`machinarchy run --template NAME --param KEY=VALUE`. A template allows nothing by itself: the server's\n" +
+			"execution setting, approval rules and protected environments apply to every run.",
+		Example: "  machinarchy templates\n  machinarchy templates create restart --file restart.yaml\n" +
+			"  machinarchy run --template restart --param unit=nginx --on tier=web",
+		Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error { return listTemplates(command, f) },
+	}
+	command.AddCommand(newShowCommand(f), newCreateCommand(f), newPublishCommand(f), newDeleteCommand(f))
+
+	return command
+}
+
+func templateClient(command *cobra.Command, f *cli.Factory) (api.RunTemplateClient, error) {
+	client, err := f.NewAPIClient(command.Context())
+	if err != nil {
+		return nil, err
+	}
+
+	return shared.RunTemplates(client)
+}
+
+func listTemplates(command *cobra.Command, f *cli.Factory) error {
+	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
+	if err != nil {
+		return err
+	}
+	client, err := templateClient(command, f)
+	if err != nil {
+		return err
+	}
+	templates, err := shared.Collect(func(cursor string) (api.Page[api.RunTemplate], error) {
+		return client.ListRunTemplates(command.Context(), cursor)
+	})
+	if shared.NotFound(err) {
+		return noTemplates()
+	}
+	if err != nil {
+		return fmt.Errorf("list templates: %w", err)
+	}
+	slices.SortFunc(templates, func(a, b api.RunTemplate) int { return strings.Compare(a.Name, b.Name) })
+	if printer.Format() != output.FormatTable {
+		return printer.Document(templates)
+	}
+	if f.Config().Quiet() {
+		names := make([]string, len(templates))
+		for i, template := range templates {
+			names[i] = sanitize.Line(template.Name)
+		}
+
+		return printer.IDs(names)
+	}
+	if len(templates) == 0 {
+		shared.WriteLine(command.OutOrStdout(), "No templates yet. Create one with: machinarchy templates create NAME --file FILE")
+
+		return nil
+	}
+	rows := make([][]string, len(templates))
+	for i, template := range templates {
+		rows[i] = []string{sanitize.Line(template.Name), fmt.Sprint(template.LatestRevision), sanitize.Line(template.Description)}
+	}
+
+	return printer.Table([]string{"NAME", "REVISION", "DESCRIPTION"}, rows)
+}
+
+func noTemplates() error {
+	return clierr.Newf(clierr.ExitNotFound, "upgrade the server", "this server has no run templates (it may predate them)")
+}
+
+// templateView is a template with one of its revisions.
+type templateView struct {
+	api.RunTemplate `yaml:",inline"`
+	Revision        *api.RunTemplateRevision `json:"revision" yaml:"revision"`
+}
+
+func newShowCommand(f *cli.Factory) *cobra.Command {
+	var number uint64
+	command := &cobra.Command{
+		Use:     "show NAME",
+		Short:   "Show the program, arguments and target of a template",
+		Long:    "Show the program, arguments and default target of one revision. Needs runs:execute.",
+		Example: "  machinarchy templates show restart\n  machinarchy templates show restart --revision 2 -o json",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
+			if err != nil {
+				return err
+			}
+			client, err := templateClient(command, f)
+			if err != nil {
+				return err
+			}
+			template, revision, err := shared.ReadRunTemplate(command.Context(), client, args[0], number)
+			if err != nil {
+				return err
+			}
+			if printer.Format() != output.FormatTable {
+				return printer.Document(templateView{RunTemplate: *template, Revision: revision})
+			}
+			spec, err := yaml.Marshal(revision.Spec)
+			if err != nil {
+				return err
+			}
+			out := command.OutOrStdout()
+			row := func(label, value string) { shared.WriteLine(out, fmt.Sprintf("%-11s%s", label, value)) }
+			row("Name", sanitize.Line(template.Name))
+			row("ID", sanitize.Line(template.ID))
+			row("Revision", fmt.Sprintf("%d of %d", revision.Number, template.LatestRevision))
+			row("Published", fmt.Sprintf("%s by user %d", shared.ScheduleTime(revision.CreatedAt), revision.CreatedBy))
+			shared.WriteLine(out, sanitize.Text(strings.TrimRight(string(spec), "\n")))
+
+			return nil
+		},
+	}
+	command.Flags().Uint64Var(&number, "revision", 0, "Revision to show (default the latest)")
+
+	return command
+}
+
+// readSpec reads a template file, YAML or JSON. An unknown key is refused, so
+// that a misspelt one is not silently dropped.
+func readSpec(command *cobra.Command, file string) (api.RunTemplateSpec, error) {
+	var spec api.RunTemplateSpec
+	document, err := shared.ReadDocument(command, file)
+	if err != nil {
+		return spec, err
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader([]byte(document)))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&spec); err != nil {
+		return spec, clierr.Usagef("the template file is not valid: %s", sanitize.Line(err.Error()))
+	}
+
+	return spec, nil
+}
+
+// writeError names the refusal of a server that predates run templates.
+func writeError(action string, err error) error {
+	var apiErr *api.Error
+	if errors.As(err, &apiErr) && apiErr.Status == 404 {
+		return noTemplates()
+	}
+
+	return fmt.Errorf("%s: %w", action, err)
+}
+
+const fileHelp = "YAML or JSON file, or - for standard input"
+
+func newCreateCommand(f *cli.Factory) *cobra.Command {
+	var file string
+	command := &cobra.Command{
+		Use:   "create NAME --file FILE",
+		Short: "Create a template with its first revision",
+		Long: "Create a template with its first revision. Nothing runs. Needs runs:execute.\n\n" +
+			"The file holds program, args (each a value or a param with name, type and default), and optionally\n" +
+			"description, targets, timeoutSeconds, concurrency and retry. Parameter types are unit, word, int, path\n" +
+			"and any. Do not put secrets in it.",
+		Example: "  machinarchy templates create restart --file restart.yaml",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			if !target.GroupRef(args[0]) {
+				return clierr.Usagef("%q cannot be a template name: use a-z, 0-9, '_', '.' and '-'", sanitize.Line(args[0]))
+			}
+			spec, err := readSpec(command, file)
+			if err != nil {
+				return err
+			}
+			client, err := templateClient(command, f)
+			if err != nil {
+				return err
+			}
+			template, err := client.CreateRunTemplate(command.Context(), args[0], spec)
+			if err != nil {
+				return writeError("create template", err)
+			}
+
+			return shared.PrintStored(command, f, template, fmt.Sprintf("Created template %s, revision %d. Nothing runs until you run it.",
+				sanitize.Line(template.Name), template.LatestRevision))
+		},
+	}
+	command.Flags().StringVar(&file, "file", "", fileHelp)
+
+	return command
+}
+
+func newPublishCommand(f *cli.Factory) *cobra.Command {
+	var file string
+	var expected uint64
+	command := &cobra.Command{
+		Use:   "publish NAME --file FILE",
+		Short: "Publish a new revision of a template",
+		Long: "Adds a revision; earlier ones are unchanged.\n" +
+			"--expected-revision refuses the publish when someone else published since you looked. Needs runs:execute.",
+		Example: "  machinarchy templates publish restart --file restart.yaml\n" +
+			"  machinarchy templates publish restart --file restart.yaml --expected-revision 3",
+		Args: cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			spec, err := readSpec(command, file)
+			if err != nil {
+				return err
+			}
+			client, err := templateClient(command, f)
+			if err != nil {
+				return err
+			}
+			template, err := shared.FindRunTemplate(command.Context(), client, args[0])
+			if err != nil {
+				return err
+			}
+			latest := template.LatestRevision
+			if command.Flags().Changed("expected-revision") {
+				latest = expected
+			}
+			revision, err := client.PublishRunTemplateRevision(command.Context(), template.ID, latest, spec)
+			if err != nil {
+				return writeError("publish revision", err)
+			}
+
+			return shared.PrintStored(command, f, revision, fmt.Sprintf("Published revision %d of %s.", revision.Number, sanitize.Line(template.Name)))
+		},
+	}
+	command.Flags().StringVar(&file, "file", "", fileHelp)
+	command.Flags().Uint64Var(&expected, "expected-revision", 0, "Latest revision you saw (default the latest now)")
+
+	return command
+}
+
+func newDeleteCommand(f *cli.Factory) *cobra.Command {
+	return &cobra.Command{
+		Use:   "delete NAME",
+		Short: "Delete a template and its revisions",
+		Long: "Stops new runs from the template. Past runs keep the name and revision they recorded. Needs runs:execute.\n" +
+			"Asks first; --yes skips the question.",
+		Example: "  machinarchy templates delete restart",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(command *cobra.Command, args []string) error {
+			client, err := templateClient(command, f)
+			if err != nil {
+				return err
+			}
+			template, err := shared.FindRunTemplate(command.Context(), client, args[0])
+			if err != nil {
+				return err
+			}
+			if err := f.RequireConfirmation(fmt.Sprintf("Delete template %s?", sanitize.Line(template.Name))); err != nil {
+				return err
+			}
+			if err := client.DeleteRunTemplate(command.Context(), template.ID); err != nil {
+				return writeError("delete template", err)
+			}
+			shared.WriteLine(f.Streams.ErrOut, fmt.Sprintf("Deleted template %s.", sanitize.Line(template.Name)))
+
+			return nil
+		},
+	}
+}

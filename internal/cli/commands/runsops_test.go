@@ -58,6 +58,9 @@ func TestRunRetryFailed(t *testing.T) {
 	if includeNames(sent.Targets) != "web-09,web-10,web-11" || strings.Join(sent.Program().Argv, " ") != "systemctl is-active nginx" || sent.ExpectTargetsHash == "" {
 		t.Fatalf("retry submitted %+v", sent)
 	}
+	if sent.RetryOf != before.ID {
+		t.Fatalf("retry links %q, want %q", sent.RetryOf, before.ID)
+	}
 	for _, want := range []string{
 		"Run again on 3 hosts: web-[09-11]", "(same as r-4c2d9e10)",
 		"Skipped   2 hosts with unknown outcome: web-[12-13]", "the command may already have run there", "add --include-unknown",
@@ -93,6 +96,16 @@ func TestRunRetryFailed(t *testing.T) {
 	if got := runCLI(t, fake, runCfg{terminal: true, stdin: "n\n"}, "run", "r-4c2d9e10", "--retry-failed"); got.code != clierr.ExitFailure || fake.submitCount() != 0 ||
 		!strings.Contains(got.stderr, "Run it? [y/N]") {
 		t.Fatalf("declined retry = %+v", got)
+	}
+}
+
+// A server that predates retryOf refuses the field; the run still starts.
+func TestRunRetryFailedOnAnOlderServer(t *testing.T) {
+	fake, _ := retryFixture(1)
+	fake.noRetryOf = true
+	got := runCLI(t, fake, runCfg{}, "run", "r-4c2d9e10", "--retry-failed", "--yes")
+	if got.code != 0 || fake.submitCount() != 2 || fake.submits[1].RetryOf != "" || !strings.Contains(got.stderr, "does not record retries") {
+		t.Fatalf("retry = %+v, %+v", got, fake.submits)
 	}
 }
 

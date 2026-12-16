@@ -2,6 +2,47 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-16 — Web UI: retry a run's failed hosts (94.3)
+
+- **Added:** **Retry failed hosts** on the run page. It previews the command and Hosts, then starts a new run on the failed and timed-out Hosts only; `Lost`, `Interrupted`, cancelled and no-longer-managed Hosts are listed and left out. It is disabled for a Reader. Each of the two runs links the other.
+- **Added:** `GET /api/v1/managed/operations?retryOf=ID` lists a run's retries. Migration 47 adds `operations.retry_of` and a partial index, because `retryOf` was only in the sealed spec. Retries made before the migration are not listed on the old run.
+- **Checks:** `make fmt-check tidy-check vet lint test-race test-postgres vuln shellcheck test-hooks test-web` passed; `gosec` passed with `-exclude-dir=.claude` (a stray worktree there fails `make gosec`). Retried a failed run in a browser against a local server with two SSH hosts; the Reader state was tested in `npm test` only.
+
+## 2026-12-16 — A retry run records which run it retries (94.2)
+
+- **Added:** optional `retryOf` on `POST /api/v1/managed/operations`, returned in the run's `spec` and recorded as `retry_of` in the `operation.created` audit event; `run --retry-failed` sends it. The server accepts it only for a finished run of the same workspace, with the same program or capability input, on hosts of that run that did not succeed. It grants nothing and needs no migration (it is in the sealed spec). Against an older server, which refuses the unknown field, the CLI sends the run again without it and warns.
+- **Not done:** the web UI's "Retry failed hosts" (94.3).
+- **Checks:** `make fmt-check lint build test` with Node 24 and `make test-postgres` passed, and `TestRetryOf` also passed on PostgreSQL. Not run: a real older server (the CLI fallback is tested against a fake), e2e and HA.
+
+## 2026-12-16 — Web UI: Runs list and run page (94.1)
+
+- **Added:** `/runs` lists runs newest first with a host count per state and older pages on request; `/runs/:id` shows each host's state, exit code and output apart, live over `GET /operations/:id/events`, with cancel for operators and owners. The Run drawer links to the run's page. No server or API change: the stream already carries each host's output, so the page does not call the per-target output endpoint.
+- **Not done:** retry failed hosts (94.2). The list does not follow the environment picker, because the API has no such filter.
+- **Checks:** `npm --prefix web test` (27 tests), `make web` (typecheck and build) with Node 24, and `go test ./docs/...` passed. By hand in a browser against a local server with two SSH containers (executor built from the agent repository): the list, a partly failed run, and output of a running run arriving without a reload. The reader view was tested in jsdom only. `make lint test test-postgres`, HA and e2e were not run; no Go code changed.
+
+## 2026-12-16 — Run templates in the web Run drawer (93.4)
+
+- **Added:** the Run drawer offers templates first: parameter boxes, the template's default Hosts (previewed and held to their hash) or chosen ones, the revision shown is the one run, and the started run names the template and revision. Readers see names and descriptions with the button disabled and who can run.
+- **Changed:** ADR-106 is indexed as Implemented; the web UI user page covers templates.
+- **Checks:** `fmt-check tidy-check vet lint test-race test-postgres vuln shellcheck test-hooks build smoke` and `npm --prefix web test` passed (`GOWORK=off`, Node 24). `make gosec` failed only on files in local worktrees under `.claude/`; gosec with that folder excluded passed. By hand on a local server: a run started from a template in the browser recorded its name and revision on the Operation and `operation.created`; it failed as expected without executor builds. The reader view was tested in jsdom only. HA, soak, the agent and root-executor e2e, and a run on a real Host were not run.
+
+## 2026-12-16 — Run templates: server, API and CLI (93.3)
+
+- **Added:** run templates (ADR-106): numbered immutable revisions, migration `000046` (additive, SQLite and PostgreSQL, definitions sealed and included in key rewrap), `/api/v1/managed/run-templates`, `template` in place of `task` on `POST /managed/operations`, audit `run_template.created|published|deleted`, and the template ID, name and revision on the Operation and its `operation.created` event.
+- **Added:** `machinarchy templates` and `machinarchy run --template NAME --param K=V`.
+- **Not done:** the web Run drawer (93.4). `run --retry-failed` of a templated run does not record the template.
+- **Checks:** `make fmt-check lint build test test-postgres` passed with `GOWORK=off` (build with Node 24). `make security`, the race detector, HA, e2e and a run against a real Host were not run.
+
+## 2026-12-16 — ADR-106 accepted (93.2)
+
+- **Decided:** the owner accepted ADR-106 with its proposed answers, so stage K D18 is (a): run templates are a server resource. The vision and ADR index say so. Nothing is implemented.
+- **Checks:** `GOWORK=off go test ./docs/...` passed. No code changed.
+
+## 2026-12-16 — Run template ADR proposed (93.1)
+
+- **Added:** ADR-106 (Proposed, not accepted), a draft answer to stage K D18: a run template is a server resource with numbered revisions that fills in a run and grants no permission. Nothing is implemented.
+- **Checks:** `GOWORK=off go test ./docs/...` passed. No code changed.
+
 ## 2026-12-16 — K1 review fixes
 
 - **Fixed:** a failed refetch keeps the page (a `/me` blip no longer closes the Run drawer; lists and Host pages keep their data), a refused hosts stream is opened again, "Run on this host" works outside the picked environment, and Escape works after a run is submitted.

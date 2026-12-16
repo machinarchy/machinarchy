@@ -63,12 +63,19 @@ type profileUpdateRequest struct {
 // makes the submission fail with 409 targets_changed if the set differs.
 // task says what runs (ADR-081).
 type operationRequest struct {
-	HostIDs           []resource.ID       `json:"hostIds,omitempty"`
-	Targets           *domain.TargetRule  `json:"targets,omitempty"`
-	ExpectTargetsHash string              `json:"expectTargetsHash,omitempty"`
-	Task              resource.TaskSpec   `json:"task"`
-	Concurrency       int                 `json:"concurrency,omitempty"`
-	Retry             *resource.RetrySpec `json:"retry,omitempty"`
+	HostIDs           []resource.ID      `json:"hostIds,omitempty"`
+	Targets           *domain.TargetRule `json:"targets,omitempty"`
+	ExpectTargetsHash string             `json:"expectTargetsHash,omitempty"`
+	Task              resource.TaskSpec  `json:"task"`
+	// Template builds the task from a run template, in place of task (ADR-106).
+	// Without hostIds and targets it runs on the template's default target.
+	Template    *service.TemplateRun `json:"template,omitempty"`
+	Concurrency int                  `json:"concurrency,omitempty"`
+	Retry       *resource.RetrySpec  `json:"retry,omitempty"`
+	// RetryOf records that this run repeats a finished one: every host must
+	// have been its target and not have succeeded, and the task must be the
+	// same program or the same capability input.
+	RetryOf resource.ID `json:"retryOf,omitempty"`
 	// ConfirmEnvironment names every protected environment the targets are in
 	// (a name or a list); a missing one is refused with 409.
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
@@ -554,6 +561,7 @@ func (h *Handler) DeleteProfile(c echo.Context) error {
 // @Security BearerAuth
 // @Param state query string false "Operation state"
 // @Param host query string false "Host ID"
+// @Param retryOf query string false "Only the runs that retry this run ID"
 // @Param createdAfter query string false "RFC 3339 time"
 // @Param createdBefore query string false "RFC 3339 time"
 // @Param cursor query string false "nextCursor of the previous page"
@@ -565,7 +573,8 @@ func (h *Handler) DeleteProfile(c echo.Context) error {
 // @Router /api/v1/managed/operations [get]
 func (h *Handler) ListOperations(c echo.Context) error {
 	filter := resource.OperationListFilter{State: resource.OperationState(c.QueryParam("state")),
-		HostID: resource.ID(c.QueryParam("host")), After: c.QueryParam("cursor")}
+		HostID:  resource.ID(c.QueryParam("host")),
+		RetryOf: resource.ID(c.QueryParam("retryOf")), After: c.QueryParam("cursor")}
 	parse := all(queryInt(c, "limit", &filter.Limit), queryTime(c, "createdAfter", &filter.CreatedAfter),
 		queryTime(c, "createdBefore", &filter.CreatedBefore))
 	return call(c, http.StatusOK, parse, func(ctx context.Context, p domain.Principal) (*resource.Page[resource.OperationSummary], error) {
@@ -599,24 +608,32 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 			return nil, domain.ErrPermissionDenied
 		}
 		keys := c.Request().Header.Values(idempotencyHeader)
-		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry}
+		task := service.TaskRequest{Task: request.Task, Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf}
 		submit := func(ctx context.Context) (*resource.Operation, error) {
+			if request.Template != nil {
+				return h.operations.SubmitFromTemplate(ctx, p, service.TemplateRunRequest{Template: *request.Template,
+					HostIDs: request.HostIDs, Targets: request.Targets, ExpectTargetsHash: request.ExpectTargetsHash,
+					Concurrency: request.Concurrency, Retry: request.Retry, RetryOf: request.RetryOf})
+			}
 			if request.Targets != nil {
 				return h.operations.SubmitOperationForRule(ctx, p, *request.Targets, request.ExpectTargetsHash, task)
 			}
 			return h.operations.SubmitOperation(ctx, p, request.HostIDs, task)
 		}
 		switch {
-		case request.Task.Name == "":
+		case request.Template != nil && (request.Task.Name != "" || len(request.Task.Input) > 0 || request.Task.TimeoutSeconds != 0):
+			return nil, domainInput("give either task or template, not both")
+		case request.Template == nil && request.Task.Name == "":
 			return nil, domainInput("give a task")
 		case request.Targets != nil && len(request.HostIDs) > 0:
 			return nil, domainInput("give either hostIds or targets, not both")
-		case request.Targets == nil && request.ExpectTargetsHash != "":
+		// A template's default target may be previewed and held to its hash.
+		case request.Template == nil && request.Targets == nil && request.ExpectTargetsHash != "":
 			return nil, domainInput("expectTargetsHash requires targets")
 		case len(keys) > 1:
 			return nil, domainInput("send one Idempotency-Key")
 		case len(keys) == 1:
-			return h.operations.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets, TaskRequest: task}, submit)
+			return h.operations.SubmitIdempotent(ctx, p, keys[0], service.SubmitRequest{HostIDs: request.HostIDs, Targets: request.Targets, Template: request.Template, TaskRequest: task}, submit)
 		default:
 			return submit(ctx)
 		}

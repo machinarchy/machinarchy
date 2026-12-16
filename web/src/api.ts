@@ -63,14 +63,66 @@ export interface TargetResult {
   errorClass?: string;
 }
 
+export interface RunTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  latestRevision: number;
+}
+
+export interface TargetRule {
+  selector?: string;
+  include?: string[];
+  exclude?: string[];
+  all?: boolean;
+  groups?: string[];
+}
+
+export interface RunTemplateParam {
+  name: string;
+  label?: string;
+  type: "unit" | "word" | "int" | "path" | "any";
+  default?: string;
+}
+
+export interface RunTemplateRevision {
+  number: number;
+  spec: {
+    program: string;
+    args?: { value?: string; param?: RunTemplateParam }[];
+    targets?: TargetRule;
+    timeoutSeconds: number;
+    retry?: { maxAttempts: number };
+  };
+}
+
+export interface OperationSummary {
+  id: string;
+  task: string;
+  state: string;
+  createdAt: string;
+  /** How many of the run's hosts are in each state. */
+  targets: Record<string, number>;
+}
+
 export interface Operation {
   id: string;
+  createdAt?: string;
+  spec?: {
+    template?: { id: string; name: string; revision: number };
+    /** The input is left out for a reader. */
+    task?: { name: string; input?: { argv?: string[]; detach?: boolean }; timeoutSeconds: number };
+    concurrency?: number;
+    /** The run this one retries. */
+    retryOf?: string;
+  };
   status: {
     state: string;
     targets: {
       spec: { hostId: string; displayName: string };
       state: string;
       result?: TargetResult;
+      outputExpired?: boolean;
     }[];
   };
 }
@@ -114,8 +166,20 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return body as T;
 }
 
-// HOST_PAGE_LIMIT bounds how many pages the list reads (100 hosts each).
-const HOST_PAGE_LIMIT = 20;
+// PAGE_LIMIT bounds how many pages a list reads (100 items each).
+const PAGE_LIMIT = 20;
+
+async function list<T>(path: string, query: Record<string, string> = {}): Promise<T[]> {
+  const items: T[] = [];
+  const params = new URLSearchParams({ limit: "100", ...query });
+  for (let page = 0; page < PAGE_LIMIT; page++) {
+    const result = await request<{ items: T[] | null; nextCursor?: string }>(`${path}?${params}`);
+    items.push(...(result.items ?? []));
+    if (!result.nextCursor) break;
+    params.set("cursor", result.nextCursor);
+  }
+  return items;
+}
 
 export const api = {
   me: () => request<Me>("/api/v1/me"),
@@ -126,21 +190,24 @@ export const api = {
     }),
   logout: () => request("/api/auth/logout", { method: "POST" }),
   environments: () => request<Environment[] | { items: Environment[] }>("/api/v1/environments"),
-  async hosts(environmentId?: number): Promise<Host[]> {
-    const hosts: Host[] = [];
-    let cursor = "";
-    for (let page = 0; page < HOST_PAGE_LIMIT; page++) {
-      const query = new URLSearchParams({ limit: "100" });
-      if (environmentId) query.set("environment", String(environmentId));
-      if (cursor) query.set("cursor", cursor);
-      const result = await request<{ items: Host[] | null; nextCursor?: string }>(`/api/v1/managed/hosts?${query}`);
-      hosts.push(...(result.items ?? []));
-      cursor = result.nextCursor ?? "";
-      if (!cursor) break;
-    }
-    return hosts;
-  },
+  hosts: (environmentId?: number) =>
+    list<Host>("/api/v1/managed/hosts", environmentId ? { environment: String(environmentId) } : {}),
   host: (id: string) => request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}`),
+  runTemplates: () => list<RunTemplate>("/api/v1/managed/run-templates"),
+  runTemplateRevision: (id: string, number: number) =>
+    request<RunTemplateRevision>(`/api/v1/managed/run-templates/${encodeURIComponent(id)}/revisions/${number}`),
+  previewTargets: (targets: TargetRule) =>
+    request<{ hosts: Host[] | null; unknownIncludes?: string[] | null; targetsHash: string }>("/api/v1/managed/operations/preview", {
+      method: "POST",
+      body: JSON.stringify({ targets }),
+    }),
+  // One page at a time, newest first: a workspace keeps many runs.
+  runs: (cursor: string) =>
+    request<{ items: OperationSummary[] | null; nextCursor?: string }>(
+      `/api/v1/managed/operations?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`,
+    ),
+  run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
+  retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
   submitRun: (body: unknown) =>
     request<Operation>("/api/v1/managed/operations", { method: "POST", body: JSON.stringify(body) }),
   cancelRun: (id: string) =>

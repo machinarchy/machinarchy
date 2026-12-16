@@ -790,6 +790,23 @@ func testResourceListing(t *testing.T, f *fixture) {
 	if err != nil || len(byHost) != 1 || byHost[0].ID != ops[1].ID {
 		t.Fatalf("host filter = %+v, %v", byHost, err)
 	}
+	// The retries of a run are found by its ID, in its workspace only.
+	retrySpec := ops[0].Spec
+	retrySpec.RetryOf = ops[0].ID
+	retry, err := resource.NewOperation(workspaceID, resource.ActorRef{UserID: 7}, retrySpec, now.Add(-time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.stores.Operations.CreateOperation(ctx, retry); err != nil {
+		t.Fatal(err)
+	}
+	retries, err := f.stores.Operations.ListOperations(ctx, resource.OperationListFilter{WorkspaceID: workspaceID, RetryOf: ops[0].ID})
+	if err != nil || len(retries) != 1 || retries[0].ID != retry.ID {
+		t.Fatalf("retryOf filter = %+v, %v", retries, err)
+	}
+	if got, err := f.stores.Operations.ListOperations(ctx, resource.OperationListFilter{WorkspaceID: other, RetryOf: ops[0].ID}); err != nil || len(got) != 0 {
+		t.Fatalf("other workspace sees %d retries, %v", len(got), err)
+	}
 	if got, err := f.stores.Operations.ListOperations(ctx, resource.OperationListFilter{WorkspaceID: other}); err != nil || len(got) != 0 {
 		t.Fatalf("other workspace sees %d Operations, %v", len(got), err)
 	}

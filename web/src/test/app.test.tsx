@@ -87,7 +87,7 @@ test("the run drawer sends each box as one argument and shows a refusal", async 
   await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
   const drawer = within(screen.getByRole("dialog", { name: "Run" }));
-  await userEvent.type(drawer.getByLabelText("Program"), "systemctl");
+  await userEvent.type(await drawer.findByLabelText("Program"), "systemctl");
   await userEvent.click(drawer.getByRole("button", { name: "Add argument" }));
   await userEvent.type(drawer.getByLabelText("Argument 1"), "a b | c");
   await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
@@ -107,9 +107,86 @@ test("a reader can look at the run drawer but not run", async () => {
   await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
   const drawer = within(screen.getByRole("dialog", { name: "Run" }));
-  await userEvent.type(drawer.getByLabelText("Program"), "uptime");
+  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
   expect(drawer.getByRole("button", { name: "Run on 1 host" })).toBeDisabled();
   expect(drawer.getByText(/can look but not run/)).toBeInTheDocument();
+});
+
+const TEMPLATES = "/api/v1/managed/run-templates?limit=100";
+const template = { id: "t1", name: "restart", description: "Restart a service.", latestRevision: 3 };
+const revision = {
+  number: 3,
+  spec: {
+    program: "systemctl",
+    args: [{ value: "restart" }, { param: { name: "unit", label: "Service", type: "unit" } }],
+    targets: { selector: "role=web" },
+    timeoutSeconds: 120,
+  },
+};
+
+// serveTemplates serves one template and keeps what is posted as a run.
+function serveTemplates(role: string) {
+  const reads: string[] = [];
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    reads.push(path);
+    if (path === "/api/v1/managed/operations/preview") {
+      return new Response(JSON.stringify({ hosts: [host("2", "web-14", "True", "SSHVerified")], targetsHash: "h1" }));
+    }
+    if (init?.method === "POST") {
+      posted = JSON.parse(String(init.body));
+      return new Response(JSON.stringify({ error: "program is not allowed" }), { status: 403 });
+    }
+    const all: Record<string, unknown> = {
+      ...replies,
+      "/api/v1/me": { id: 3, username: "sam", role },
+      [TEMPLATES]: { items: [template] },
+      "/api/v1/managed/run-templates/t1/revisions/3": revision,
+    };
+    return new Response(JSON.stringify(all[path] ?? {}), { status: path in all ? 200 : 404 });
+  });
+  return reads;
+}
+
+async function openDrawer() {
+  await open();
+  await userEvent.click(screen.getByRole("button", { name: "Run" }));
+  return within(screen.getByRole("dialog", { name: "Run" }));
+}
+
+test("a template runs its shown revision on its default hosts", async () => {
+  serveTemplates("operator");
+  const drawer = await openDrawer();
+  expect(await drawer.findByRole("tab", { name: "Templates", selected: true })).toBeInTheDocument();
+  await userEvent.type(await drawer.findByLabelText("Service"), "nginx");
+  expect(await drawer.findByText("web-14", { selector: "p" })).toBeInTheDocument();
+  await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
+  expect(await drawer.findByRole("alert")).toHaveTextContent("program is not allowed");
+  expect(posted).toEqual({
+    template: { ref: "t1", revision: 3, values: { unit: "nginx" }, detach: true, timeoutSeconds: 120 },
+    targets: { selector: "role=web" },
+    expectTargetsHash: "h1",
+  });
+});
+
+test("a picked host replaces the template's default target", async () => {
+  serveTemplates("owner");
+  const drawer = await openDrawer();
+  await userEvent.type(await drawer.findByLabelText("Service"), "nginx");
+  await userEvent.selectOptions(drawer.getByLabelText("Add a host"), "1");
+  await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
+  await drawer.findByRole("alert");
+  expect(posted).toMatchObject({ hostIds: ["1"] });
+  expect(posted).not.toHaveProperty("targets");
+});
+
+test("a reader sees templates, a disabled button and who can use it", async () => {
+  const reads = serveTemplates("reader");
+  const drawer = await openDrawer();
+  expect(await drawer.findByRole("option", { name: "restart" })).toBeInTheDocument();
+  expect(drawer.getByText(/Restart a service/)).toBeInTheDocument();
+  expect(drawer.getByRole("button", { name: /^Run on/ })).toBeDisabled();
+  expect(drawer.getByText(/An operator or owner can/)).toBeInTheDocument();
+  expect(reads.filter((p) => p.includes("revisions") || p.includes("preview"))).toEqual([]);
 });
 
 test("a host that was not reached is named as such", () => {

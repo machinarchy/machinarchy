@@ -21,6 +21,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/cli/commands/schedules"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/settings"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/shared"
+	"github.com/machinarchy/machinarchy/internal/cli/commands/templates"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/tokens"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/trace"
 	"github.com/machinarchy/machinarchy/internal/cli/commands/version"
@@ -46,6 +47,7 @@ func DefaultGroups() []cli.CommandGroup {
 			Commands: []cli.CommandBuilder{
 				owner(access.NewAccessCommand, "add", "remove"),
 				schedules.NewSchedulesCommand,
+				templates.NewTemplatesCommand,
 				configs.NewConfigsCommand,
 				assignments.NewAssignmentsCommand,
 				owner(policies.NewPoliciesCommand, "create", "publish", "delete"),

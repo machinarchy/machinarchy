@@ -67,6 +67,8 @@ const (
 	ColumnSchedule = "schedule"
 	// ColumnWorkflow is the document of a workflow version.
 	ColumnWorkflow = "workflow"
+	// ColumnRunTemplate is the definition of a run template revision.
+	ColumnRunTemplate = "run-template"
 )
 
 // DataAAD binds a value to where it is stored.
