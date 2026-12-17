@@ -245,7 +245,7 @@ test("a run that succeeds after a failed one is marked without leaving the guide
   mount("/start");
   await screen.findByText("2 of 3 done");
   await user.click(screen.getByRole("button", { name: "Run a check" }));
-  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
   await user.type(await drawer.findByLabelText("Program"), "uptime");
   await user.click(drawer.getByRole("button", { name: "Run on 1 host" }));
   expect(await screen.findByRole("region", { name: "First check passed" })).toBeInTheDocument();

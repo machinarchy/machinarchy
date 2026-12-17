@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Run drawer shell matches the design in part (101.3, fifth screen)
+
+- **Changed:** the Run panel is titled "Run on hosts" (its dialog name too), its tabs read Template and Program and are drawn as a segmented control. Tests and `docs/user/web-ui.md` follow the new names.
+- **Not done:** template cards, host table with per-host state, "More options", footer with Copy CLI command and Cancel, "Ask for approval" button, allowed-program picker, policy notice: listed in `design-parity.md`. No browser run or light theme. Approvals, bell, ⌘K and light theme are still open in 101.3.
+- **Tests:** `npm --prefix web test` (112 pass), `tsc --noEmit` (Node 24).
+
 ## 2026-12-17 — A run page matches the design in part (101.3, fourth screen)
 
 - **Changed:** `RunPage.tsx` gets a "Runs / id" breadcrumb, a title from the command when the spec carries it (else the id), a result bar (one segment per host), a "What failed" banner with **Jump to error** (first failed host, exit code or error class), **Copy CLI** (`machinarchy run ID`) and **Run again** (opens the Run panel on the same hosts; the command is not prefilled). **Retry failed hosts** is now the page's one orange button.

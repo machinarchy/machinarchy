@@ -135,7 +135,7 @@ test("a host outside the picked environment can still be run on", async () => {
   replies[`${HOSTS}&environment=1`] = { items: [host("1", "web-01")] };
   mount("/hosts/2");
   await userEvent.click(await screen.findByRole("button", { name: "Run a template" }));
-  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
   expect(await drawer.findByRole("button", { name: "Run on 1 host" })).toBeInTheDocument();
   expect(drawer.getByRole("button", { name: "Remove db-01" })).toBeInTheDocument();
 });
@@ -157,5 +157,5 @@ test("a run shows its output as it arrives, and Escape still closes the panel", 
   expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull();
 
   await userEvent.keyboard("{Escape}");
-  expect(screen.queryByRole("dialog", { name: "Run" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Run on hosts" })).toBeNull();
 });

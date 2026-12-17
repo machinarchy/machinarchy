@@ -92,7 +92,7 @@ not press Run.
 
 1. Press **Run**, or select Hosts in the list, or press **Run a template** on
    a Host's page.
-2. Choose **Program** if the panel opened on **Templates** (see [below](#run-from-a-template)).
+2. Choose **Program** if the panel opened on **Template** (see [below](#run-from-a-template)).
    Enter the program, for example `uptime`. Put each argument in its own box: no
    shell reads them, so quotes and `|` stay as typed.
 3. Set the time limit per Host, then press **Run on N hosts**.
@@ -182,7 +182,7 @@ policy or a template name. Each run's page links the other. Retrying needs the
 
 A run template is a saved, named program with parameters and, usually, default
 Hosts. Owners and operators create them with `machinarchy templates` (see
-[commands](commands.md)). The panel opens on **Templates** when there is at
+[commands](commands.md)). The panel opens on **Template** when there is at
 least one.
 
 Choose a template, fill in its parameters and press **Run on N hosts**. With no

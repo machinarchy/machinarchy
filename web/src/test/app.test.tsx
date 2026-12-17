@@ -90,7 +90,7 @@ test("the run drawer sends each box as one argument and shows a refusal", async 
   await open();
   await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
-  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
   await userEvent.type(await drawer.findByLabelText("Program"), "systemctl");
   await userEvent.click(drawer.getByRole("button", { name: "Add argument" }));
   await userEvent.type(drawer.getByLabelText("Argument 1"), "a b | c");
@@ -110,7 +110,7 @@ test("a reader can look at the run drawer but not run", async () => {
   await open();
   await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
-  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
   await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
   expect(drawer.getByRole("button", { name: "Run on 1 host" })).toBeDisabled();
   expect(drawer.getByText(/can look but not run/)).toBeInTheDocument();
@@ -154,13 +154,13 @@ function serveTemplates(role: string) {
 async function openDrawer() {
   await open();
   await userEvent.click(screen.getByRole("button", { name: "Run" }));
-  return within(screen.getByRole("dialog", { name: "Run" }));
+  return within(screen.getByRole("dialog", { name: "Run on hosts" }));
 }
 
 test("a template runs its shown revision on its default hosts", async () => {
   serveTemplates("operator");
   const drawer = await openDrawer();
-  expect(await drawer.findByRole("tab", { name: "Templates", selected: true })).toBeInTheDocument();
+  expect(await drawer.findByRole("tab", { name: "Template", selected: true })).toBeInTheDocument();
   await userEvent.type(await drawer.findByLabelText("Service"), "nginx");
   expect(await drawer.findByText("web-14", { selector: "p" })).toBeInTheDocument();
   await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));

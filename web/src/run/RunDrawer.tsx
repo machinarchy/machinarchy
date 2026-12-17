@@ -76,15 +76,15 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
   };
 
   return (
-    <Dialog label="Run" className="drawer" onClose={onClose}>
+    <Dialog label="Run on hosts" className="drawer" onClose={onClose}>
       <header className="drawer-head">
-        <h2 className="heading">Run</h2>
+        <h2 className="heading">Run on hosts</h2>
         <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
           <Icon name="close" />
         </button>
       </header>
       <div className="drawer-tabs" role="tablist">
-        {tabButton("template", "Templates")}
+        {tabButton("template", "Template")}
         {tabButton("program", "Program")}
       </div>
 
