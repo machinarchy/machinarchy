@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Add a host as steps, first host (new key)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+.cli-act{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 10px;border:1px dashed var(--line-strong);border-radius:var(--radius-md);background:transparent;color:var(--ink-muted);font-size:13px;white-space:nowrap}
+.cli-act code{font-family:var(--font-mono);font-size:12px;color:var(--ink)}
+.cli-act .cp{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:4px;color:var(--ink-muted)}
+.ro-note{display:flex;align-items:center;gap:var(--space-3);padding:8px var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);font-size:13px;color:var(--ink-muted)}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{font-weight:500;color:var(--ink-muted);text-align:left;padding:8px var(--space-4);font-size:12px}
+table.t td{padding:10px var(--space-4);border-top:1px solid var(--line);vertical-align:middle}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line-strong);border-radius:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)}
+.tabs{display:flex;gap:var(--space-2)}
+.rail{position:relative;display:flex;flex-direction:column;gap:0}
+.st{display:grid;grid-template-columns:40px 1fr;gap:var(--space-4);position:relative;padding-bottom:var(--space-6)}
+.st:before{content:"";position:absolute;left:19px;top:40px;bottom:0;width:2px;background:var(--line)}
+.st:last-child:before{display:none}
+.st.done:before{background:var(--done)}
+.num{width:40px;height:40px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-weight:600;font-size:16px;box-sizing:border-box;border:2px solid var(--line-strong);color:var(--ink-muted);background:var(--ground)}
+.st.done .num{border-color:var(--done);background:var(--done);color:#12110f}
+.st.now .num{border-color:var(--select);color:var(--ink);box-shadow:0 0 0 4px var(--select-soft)}
+.st h3{margin:8px 0 4px;font-size:16px;font-weight:600}
+.st .sthint{font-size:13px;color:var(--ink-muted);margin:0 0 var(--space-3)}
+.st.later h3{color:var(--ink-muted)}
+.seg{display:inline-flex;gap:2px;padding:3px;border:1px solid var(--line);border-radius:var(--radius-md);background:var(--ground)}
+.seg span{padding:6px 14px;border-radius:5px;font-size:13px;color:var(--ink-muted)}
+.seg span.on{background:var(--select-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--select)}
+.lbl{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:999px;font-family:var(--font-mono);font-size:12px}
+.port{font-family:var(--font-mono);font-size:12px;padding:1px 6px;border-radius:4px;background:var(--surface-raised);color:var(--ink)}
+.wait{display:flex;align-items:center;gap:var(--space-3);padding:var(--space-3) var(--space-4);border:1px dashed var(--line-strong);border-radius:var(--radius-md)}
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="operate" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="operate" active="fresh" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header style="display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--space-4)">
+<div style="flex-grow:1"><div class="small muted"><a href="Main.dc.html">Hosts</a> / Add a host</div>
+<h1 class="title" style="margin:4px 0 0">Add a host</h1><p class="small muted" style="margin:4px 0 0">Your first host. Nothing changes on the machine until you run the command in step 4.</p></div>
+<button type="button" class="mx-btn mx-btn-ghost">Cancel</button></header><div style="display:flex;gap:var(--space-8);align-items:flex-start"><div class="rail" style="flex:1 1 auto;min-width:0;max-width:760px"><div class="st done"><div class="num">✓</div><div><h3>How should Machinarchy reach it?</h3><div class="seg"><span class="on">Over SSH</span><span>Agent on the machine</span></div></div></div><div class="st done"><div class="num">✓</div><div><h3>The machine</h3><p class="small" style="margin:0"><span class="mono">web-01</span> · <span class="mono">10.0.1.1</span> port 22 · <a href="#">change</a></p></div></div><div class="st done"><div class="num">✓</div><div><h3>Labels</h3><div style="display:flex;gap:6px"><span class="lbl">role=web</span><span class="lbl">env=production</span></div></div></div><div class="st now"><div class="num">4</div><div><h3>Let Machinarchy sign in</h3><p class=sthint>There is no sign-in yet. Machinarchy made a key for user <b class='mono' style='color:var(--ink)'>deploy</b>; the private key never leaves the server, nobody sees it.</p><div style="display:flex;align-items:center;gap:var(--space-3);margin-bottom:var(--space-3)"><span style="flex:none;white-space:nowrap"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Key made"></x-import></span><span class="small muted">ed25519 · SHA256:9fQ2…kX4w · saved as access profile <span class="mono">deploy-key</span> (other hosts can use it)</span></div><div style="display:flex;gap:var(--space-2);align-items:flex-start"><code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere; white-space: pre-wrap">mkdir -p ~/.ssh &amp;&amp; echo &quot;ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIH7k…q3Zt machinarchy@deploy-key&quot; &gt;&gt; ~/.ssh/authorized_keys</code><button type="button" class="mx-btn mx-btn-primary mx-btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy</button></div><p class="small muted" style="margin:8px 0 0">Run it once on web-01 as deploy. Have your own key? <span class="mono">machinarchy access create deploy-key --key ~/.ssh/id_ed25519</span> · Sign in as another user: <a href="#">change</a></p></div></div><div class="st later"><div class="num">5</div><div><h3>Test the connection</h3><div class="wait"><x-import component-from-global-scope="Machinarchy.Spinner" size="sm" label="Waiting for you to run step 4…"></x-import><span style="flex-grow:1"></span><button type="button" class="mx-btn">Test now</button></div></div></div></div><aside style="flex:0 0 280px;display:flex;flex-direction:column;gap:var(--space-4);position:sticky;top:0">
+<div class="card" style="padding:var(--space-4)"><div style="font-size:14px;font-weight:600;margin-bottom:8px">What happens</div>
+<ul class="small" style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:var(--ink-muted)">
+<li>Nothing is installed or changed on the machine until you run step 4 yourself.</li>
+<li>The first time it answers, you compare its key. Nothing runs on it before that.</li>
+<li>It starts in <b style="color:var(--ink)">Needs you</b>, then turns healthy.</li></ul></div>
+
+<div class="card" style="padding:var(--space-4)"><div style="font-size:14px;font-weight:600;margin-bottom:8px">Same thing from the CLI</div><code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere; white-space: pre-wrap">machinarchy access create deploy-key --user deploy --generate-key && machinarchy hosts add web-01 10.0.1.1 --access deploy-key</code>
+<div style="margin-top:8px"><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg> Copy</button></div></div>
+</aside></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hosts (filter matches nothing)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="operate" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="operate" active="hosts" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1">
+<h1 class="title" style="margin: 0">Hosts</h1>
+<p class="small muted" style="margin: 4px 0 0">14 hosts in production · sample data</p>
+</div>
+<label style="display: flex; align-items: center; gap: var(--space-2); height: 36px; padding: 0 var(--space-3); border: 1px solid var(--select); border-radius: var(--radius-md); background: var(--surface); width: 260px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="color: var(--ink-muted)"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<input aria-label="Filter hosts" placeholder="Filter: role=web, os=ubuntu" value="role=db, os=alpine" class="mono" style="border: 0; background: transparent; color: var(--ink); font-size: 13px; outline: none; flex-grow: 1; min-width: 0">
+</label>
+<a href="AddHost.dc.html" class="mx-btn" style="text-decoration: none">Add host</a>
+</header>
+
+<div style="display: flex; flex-direction: column; gap: var(--space-3)">
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center"><button type="button" class="chip">All <span class="mx-count">14</span></button><button type="button" class="chip">Needs you <span class="mx-count">2</span></button><button type="button" class="chip">Unreachable <span class="mx-count">1</span></button><button type="button" class="chip">Working <span class="mx-count">1</span></button></div>
+<div role="table" aria-label="Hosts" class="card" style="overflow: hidden"><div role="row" class="label muted" style="display: grid; grid-template-columns: 28px minmax(0, 2.2fr) 70px minmax(0, 1.6fr) 100px 28px; gap: var(--space-3); padding: 8px var(--space-4); text-transform: uppercase">
+<span></span><span>Host</span><span>Via</span><span>State</span><span>Last seen</span><span></span></div>
+<div style="border-top: 1px solid var(--line); padding: 40px var(--space-4); text-align: center; display: flex; flex-direction: column; align-items: center; gap: var(--space-2)">
+<b>No host matches <span class="mono">role=db, os=alpine</span></b>
+<span class="small muted">2 hosts have role=db, but they run ubuntu.</span>
+<div style="display: flex; gap: var(--space-2); margin-top: var(--space-2)"><button type="button" class="mx-btn mx-btn-sm">Clear filter</button><button type="button" class="mx-btn mx-btn-ghost mx-btn-sm">Show role=db only</button></div>
+</div></div>
+</div>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

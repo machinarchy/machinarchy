@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Configurations (read-only)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+.cli-act{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 10px;border:1px dashed var(--line-strong);border-radius:var(--radius-md);background:transparent;color:var(--ink-muted);font-size:13px;white-space:nowrap}
+.cli-act code{font-family:var(--font-mono);font-size:12px;color:var(--ink)}
+.cli-act .cp{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:4px;color:var(--ink-muted)}
+.ro-note{display:flex;align-items:center;gap:var(--space-3);padding:8px var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);font-size:13px;color:var(--ink-muted)}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{font-weight:500;color:var(--ink-muted);text-align:left;padding:8px var(--space-4);font-size:12px}
+table.t td{padding:10px var(--space-4);border-top:1px solid var(--line);vertical-align:middle}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line-strong);border-radius:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)}
+.tabs{display:flex;gap:var(--space-2)}
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="config" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="config" active="configs" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1; min-width: 0"><h1 class="title" style="margin: 0 0 0">Configurations</h1>
+<p class="small muted" style="margin: 4px 0 0">How hosts should be set up. Every change is a new revision; nothing touches a host until a plan is applied.</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center"><span class="cli-act" title="Copy the command"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"></path></svg><span>New:</span><code>machinarchy config create NAME -f FILE</code><span class="cp" aria-label="Copy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></span></span></div></header>
+<div class="ro-note"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"></path></svg><span>This release shows configurations; making and changing them is done in the CLI. The commands next to each action do the same from your terminal.</span></div><div style="display:flex; gap: var(--space-4); align-items:flex-start"><div style="flex: 0 0 200px; display:flex; flex-direction:column; gap: var(--space-2)"><div class="card" style="padding: 10px var(--space-3); border-color: var(--select); background: var(--select-soft)"><div style="display:flex"><span class="mono" style="font-size:13px;flex-grow:1">base-hardening</span><span class="small muted">r12</span></div><div class="small muted">9 items · 14 hosts · detect</div></div><div class="card" style="padding: 10px var(--space-3); "><div style="display:flex"><span class="mono" style="font-size:13px;flex-grow:1">nginx-web</span><span class="small muted">r7</span></div><div class="small muted">6 items · 3 hosts · enforce</div></div><div class="card" style="padding: 10px var(--space-3); "><div style="display:flex"><span class="mono" style="font-size:13px;flex-grow:1">postgres</span><span class="small muted">r4</span></div><div class="small muted">8 items · 2 hosts · detect</div></div><div class="card" style="padding: 10px var(--space-3); "><div style="display:flex"><span class="mono" style="font-size:13px;flex-grow:1">users-and-keys</span><span class="small muted">r21</span></div><div class="small muted">11 items · 14 hosts · enforce</div></div><div class="card" style="padding: 10px var(--space-3); "><div style="display:flex"><span class="mono" style="font-size:13px;flex-grow:1">edge-agent</span><span class="small muted">r3</span></div><div class="small muted">4 items · 2 hosts · detect</div></div></div>
+<div style="flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap: var(--space-3)">
+<div style="display:flex; flex-wrap:wrap; align-items:center; gap: var(--space-3)"><span class="mono" style="font-size:18px;font-weight:600">base-hardening</span><span class="tag">r12 · from Git a3f9c21</span><span style="flex-grow:1"></span><span class="cli-act" title="Copy the command"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"></path></svg><span>Plan on hosts:</span><code>machinarchy config plan base-hardening</code><span class="cp" aria-label="Copy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></span></span></div>
+<div class="tabs"><button type="button" class="chip chip-on">Items 9</button><button type="button" class="chip">Revisions 12</button><button type="button" class="chip">YAML</button><button type="button" class="chip">Assigned to 14 hosts</button></div>
+<div class="card " style="overflow: hidden"><table class="t"><thead><tr><th>Type</th><th>Item</th><th>Should be</th><th>After</th></tr></thead><tbody><tr><td><span class="tag">PACKAGE</span></td><td><span class="mono">fail2ban</span></td><td>Installed</td><td><span class="small muted"></span></td></tr><tr><td><span class="tag">PACKAGE</span></td><td><span class="mono">telnetd</span></td><td>Absent</td><td><span class="small muted"></span></td></tr><tr><td><span class="tag">FILE</span></td><td><span class="mono">/etc/ssh/sshd_config.d/10-hardening.conf</span></td><td>Mode 0644, from template</td><td><span class="small muted"></span></td></tr><tr><td><span class="tag">SERVICE</span></td><td><span class="mono">ssh.service</span></td><td>Running, enabled</td><td><span class="small muted">after 10-hardening.conf</span></td></tr><tr><td><span class="tag">SERVICE</span></td><td><span class="mono">fail2ban.service</span></td><td>Running, enabled</td><td><span class="small muted">after fail2ban</span></td></tr><tr><td><span class="tag">DIRECTORY</span></td><td><span class="mono">/var/log/audit</span></td><td>Mode 0750, owner root</td><td><span class="small muted"></span></td></tr><tr><td><span class="tag">USER</span></td><td><span class="mono">ops</span></td><td>Present, group sudo</td><td><span class="small muted">after group ops</span></td></tr><tr><td><span class="tag">GROUP</span></td><td><span class="mono">ops</span></td><td>Present</td><td><span class="small muted"></span></td></tr><tr><td><span class="tag">FILE</span></td><td><span class="mono">/etc/ssl/private/web.key</span></td><td>From secret tls/web-cert</td><td><span class="small muted"></span></td></tr></tbody></table></div>
+</div></div>
+<span class="small muted">Sample data</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

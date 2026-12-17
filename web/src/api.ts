@@ -394,6 +394,9 @@ async function waitingEnforcement(): Promise<Waiting<ConfigAssignment>> {
 
 export const api = {
   me: () => request<Me>("/api/v1/me"),
+  version: () => request<{ version: string }>("/api/v1/version"),
+  // Not under /api: a 503 here is an answer (a dependency is down), not a failure to reach the server.
+  ready: () => fetch("/healthz/ready").then((response) => response.ok),
   login: (login: string, password: string) =>
     request("/api/auth/login", {
       method: "POST",

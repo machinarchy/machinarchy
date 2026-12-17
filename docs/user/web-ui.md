@@ -36,6 +36,10 @@ host** (in the guide or above the Hosts list), then give a name, an address
 optionally, labels as `key=value`. With an environment picked at the top, the
 Host is added to it. Nothing is installed or changed on the machine.
 
+With no Hosts listed, the page also offers **Install an agent**, which shows the
+CLI command that adds an agent Host. The foot of the sidebar says whether the
+server is ready and which release it runs.
+
 Access profiles are made with the CLI, for example:
 
 ```sh

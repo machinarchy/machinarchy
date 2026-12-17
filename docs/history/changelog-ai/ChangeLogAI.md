@@ -2,6 +2,41 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Component notes for the web UI
+
+- **Added:** `docs/brand/components/`: notes for Button, StatusLamp, HostRow, Flag, Count, CommandPreview and ApprovalBanner, copied from the design system, and listed in its README. Before this only Rivet, EmptyState and Spinner had notes.
+- **Why:** Phase 101 rebuilds these parts to match the design; the notes say how each one is used (one main button per page, words beside every lamp, "shell off" on every command).
+- **Changed:** `README.md` shows Rivet with the banner at the top, as the brand book says, and its License section says the name, logo and mascot are not covered by the MIT license.
+- **Not changed:** no code; `tokens.css` and the component bundle already match the design system.
+
+## 2026-12-17 — ADR-108 accepted (100.2)
+
+- **Decided:** the owner accepted ADR-108 (generated SSH keys for access profiles) as written; rotation's first step is a `generateKey` flag on `rotate-credential`. Nothing is implemented yet.
+- **Checked:** `go test ./docs/`.
+
+## 2026-12-17 — Web UI design exported into the repository
+
+- **Added:** `docs/design/`: the web UI design file (version `1797466606-c39b`) as a picture and the source of each of its 66 screens, including Add host as a page of numbered steps (SSH, new key for 100.4, agent; the short dialog stays for more SSH hosts), the read-only Configuration (K6) and Automation (K7) pages with CLI commands in place of write buttons, and five new ones for pages built without a design (retry failed hosts, a run waiting for approval, a rejected or expired run, a retry run with output limits, and every kind of approval), the pictures it uses, and a README with the rules (never edit by hand, export again; nothing is imported into `web/`), how to check a screen and an index of screens. Linked from `docs/README.md`.
+- **Why:** the UI drifted from the design because the design file is private and could not be read while building. Phase 101 in the plan uses this copy to make the built screens match.
+- **Not changed:** no code.
+- **Checks:** not run here (no Go in this shell); run `GOWORK=off go test ./docs/...` after `git add docs/design`.
+
+## 2026-12-17 — ADR-108 proposed: generated SSH keys for access profiles (100.1)
+
+- **Proposed, not accepted or implemented:** ADR-108, for the server to generate an access profile's ed25519 key, keep the private half only as a secret and show the public half with an install command; rotation in two steps. Would amend ADR-102 §2 and ADR-083 §3.
+- **Checked:** `go test ./docs/`.
+
+## 2026-12-17 — Web UI: Hosts page and frame as designed (92.6)
+
+- **Changed:** Add host is in the Hosts header, also with no hosts; the empty card (880 px at most, centred) has Add host as its primary button, **Install an agent** (shows the CLI command) and the `hosts add` command with Copy. The sidebar hides its sub-views with no hosts, shows no count of 0, and takes the design's active row, Runs and Approvals icons and a foot with server readiness, release and Collapse `[`; collapsed, a dot on Hosts stands for the sub-views. The environment select is a pill with a lamp (lit for a protected environment).
+- **Dev server:** Vite now also proxies `/healthz`.
+- **Checked:** `npm --prefix web test` (72 tests), `tsc --noEmit`, `npm run build`, `go test ./...`; a browser run against a mock API at 1280 and 2560 px. Not run against a real server.
+
+## 2026-12-17 — Web UI: sign-in page as designed (92.5)
+
+- **Changed:** sign-in has two halves: the wordmark, Rivet with the banner and the two brand lines, and the form, with the server's host and hints for invitations and `machinarchy login`. Quiet mode hides Rivet and the two lines; under 900 px only the wordmark and the form show. A failed sign-in is plain text under the fields.
+- **Added:** Rivet's `banner` pose, coloured from the brand tokens (`web/src/components/Rivet.tsx`).
+- **Checked:** `npm --prefix web test` (63 tests), `tsc --noEmit`, `npm run build`, `go test ./...`; a browser run of the built UI against a mock API (dark, light, narrow, failed sign-in). Not run against a real server.
 ## 2026-12-17 — Web UI: approve rollouts (96.6)
 
 - **Added:** Approvals lists rollouts waiting for a decision and approves or rejects the stage they wait for; the bell counts them. Hosts by batch, each item's desired state and what the plan observed are shown first; approval is disabled when the plan no longer covers them. No server change.

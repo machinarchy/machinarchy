@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Approvals, every kind</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); min-height: 1780px">
+<dc-import name="TopBar" section="operate" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="operate" active="approvals" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1"><h1 class="title" style="margin: 0">Approvals</h1>
+<p class="small muted" style="margin: 4px 0 0">Runs, rollouts, workflow steps and enforcement that need a second person. Nothing runs until someone says yes.</p></div>
+<span class="small muted">You can't approve your own requests.</span></header>
+<nav aria-label="Approval views" style="display: flex; flex-wrap: wrap; gap: var(--space-2)"><button type="button" class="chip chip-on">Waiting for you <span class="mx-count mx-count-attention">4</span></button><button type="button" class="chip">Your requests <span class="mx-count">1</span></button><button type="button" class="chip">Decided </button></nav>
+<section class="mx-banner" aria-label="Waiting for approval">
+<div class="mx-banner-head"><svg class="mx-banner-pennant" viewBox="0 0 22 28" aria-hidden="true"><path d="M1 1 H21 V27 L11 21 L1 27 Z" fill="var(--attention)"></path><circle cx="11" cy="11" r="3.5" fill="var(--surface)"></circle></svg><div><p class="mx-banner-kicker">Run · waiting for you</p><p class="mx-banner-title">Restart nginx on 3 web hosts</p></div></div>
+<div class="mx-banner-body"><p class="mx-banner-meta"><span>Asked by <b>token: claude-oncall</b></span><span>Targets <b>3 hosts · role=web</b></span><span>4 min ago</span></p><code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere">exec /usr/bin/systemctl <span style="color: var(--accent-text)">restart nginx.service</span> <span class="muted">· shell off · 3 hosts · timeout 30s</span></code><div class="mx-banner-actions"><button type="button" class="mx-btn mx-btn-primary">Approve run</button><button type="button" class="mx-btn">Reject</button><button type="button" class="mx-btn mx-btn-link">View details</button></div></div>
+</section><section class="mx-banner" aria-label="Waiting for approval">
+<div class="mx-banner-head"><svg class="mx-banner-pennant" viewBox="0 0 22 28" aria-hidden="true"><path d="M1 1 H21 V27 L11 21 L1 27 Z" fill="var(--attention)"></path><circle cx="11" cy="11" r="3.5" fill="var(--surface)"></circle></svg><div><p class="mx-banner-kicker">Rollout · stage 1 of 2</p><p class="mx-banner-title">Apply base-hardening r12 to the canary</p></div></div>
+<div class="mx-banner-body"><p class="mx-banner-meta"><span>Asked by <b>anna</b></span><span>Targets <b>web-01</b> (canary), then 13 hosts</span><span>18 min ago</span></p><p class="small" style="margin: 0">Approves the canary only. The other hosts need a second approval after the health check.</p><div class="small muted">4 items change: package fail2ban, file /etc/ssh/sshd_config.d/10-hardening.conf, service fail2ban.service, directory /var/log/audit</div><div class="mx-banner-actions"><button type="button" class="mx-btn mx-btn-primary">Approve canary</button><button type="button" class="mx-btn">Reject</button><a href="Plan.dc.html" class="mx-btn mx-btn-link" style="text-decoration: none">See the plan</a></div></div>
+</section><section class="mx-banner" aria-label="Waiting for approval">
+<div class="mx-banner-head"><svg class="mx-banner-pennant" viewBox="0 0 22 28" aria-hidden="true"><path d="M1 1 H21 V27 L11 21 L1 27 Z" fill="var(--attention)"></path><circle cx="11" cy="11" r="3.5" fill="var(--surface)"></circle></svg><div><p class="mx-banner-kicker">Workflow · stage 3 of 4</p><p class="mx-banner-title">Switch traffic to web 2.14</p></div></div>
+<div class="mx-banner-body"><p class="mx-banner-meta"><span>Asked by <b>workflow release-web</b>, started by <b>anna</b></span><span>Targets <b>lb-01</b></span><span>2 min ago</span></p><code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere">exec /usr/local/bin/lb-switch <span style="color: var(--accent-text)">--pool web --to v2.14</span> <span class="muted">· 1 host · timeout 2m</span></code><p class="small" style="margin: 0"><b>If it fails later:</b> <span class="muted">the undo steps run in reverse: switch back to 2.13, put hosts back in the pool.</span></p><div class="mx-banner-actions"><button type="button" class="mx-btn mx-btn-primary">Approve step</button><button type="button" class="mx-btn">Reject</button><a href="Workflows.dc.html" class="mx-btn mx-btn-link" style="text-decoration: none">See the workflow run</a></div></div>
+</section><section class="mx-banner" aria-label="Waiting for approval">
+<div class="mx-banner-head"><svg class="mx-banner-pennant" viewBox="0 0 22 28" aria-hidden="true"><path d="M1 1 H21 V27 L11 21 L1 27 Z" fill="var(--attention)"></path><circle cx="11" cy="11" r="3.5" fill="var(--surface)"></circle></svg><div><p class="mx-banner-kicker">Enforcement · nginx-web r7</p><p class="mx-banner-title">Let Machinarchy fix drift on role=web by itself</p></div></div>
+<div class="mx-banner-body"><p class="mx-banner-meta"><span>Asked by <b>taras</b> (changed the assignment)</span><span>Targets <b>3 hosts</b></span><span>1 h ago</span></p><p class="small" style="margin: 0">From now on, when a host drifts, Machinarchy plans and applies the fix without asking. Today this would change:</p><div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3)">
+<div><div class="small muted" style="margin-bottom: 4px">Should be</div><code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere">file /etc/nginx/conf.d/web.conf<br>&nbsp;&nbsp;keepalive_timeout 30;</code></div>
+<div><div class="small muted" style="margin-bottom: 4px">Found on the hosts</div><code class="code" style="display: block; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--ground); overflow-wrap: anywhere">file /etc/nginx/conf.d/web.conf<br>&nbsp;&nbsp;keepalive_timeout 65;</code></div></div><div class="mx-banner-actions"><button type="button" class="mx-btn mx-btn-primary">Approve enforcement</button><button type="button" class="mx-btn">Reject</button><a href="Assignments.dc.html" class="mx-btn mx-btn-link" style="text-decoration: none">See the assignment</a></div></div>
+</section>
+<div class="label muted">Your requests</div>
+<section class="mx-banner" aria-label="Waiting for approval">
+<div class="mx-banner-head"><svg class="mx-banner-pennant" viewBox="0 0 22 28" aria-hidden="true"><path d="M1 1 H21 V27 L11 21 L1 27 Z" fill="var(--attention)"></path><circle cx="11" cy="11" r="3.5" fill="var(--surface)"></circle></svg><div><p class="mx-banner-kicker">Your request · run</p><p class="mx-banner-title">Restart nginx on role=web</p></div></div>
+<div class="mx-banner-body"><p class="mx-banner-meta"><span>Asked by <b>you</b></span><span>Targets <b>3 hosts</b></span><span>4 min ago</span></p><p class="small muted" style="margin: 0">You started this, so another owner must decide it.</p></div>
+</section>
+<span class="small muted">Sample data · each card says which kind it is in its first line</span>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
