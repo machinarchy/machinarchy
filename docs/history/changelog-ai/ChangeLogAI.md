@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Browser compare of the screens (101.5)
+
+- **Changed:** `design-parity.md`: Start here is now `differs` (4 steps, demo hosts, cards missing); two findings on Hosts ("Needs you" rows repeat the state and give no reason) and the empty Approvals card. Docs only; no UI code changed.
+- **Checked:** browser run at 1280 px against a local server with 5 agent hosts (sign in, Start here, Hosts, Host detail, Run drawer, empty Approvals). Not checked: light/dark pair, 390 px, Runs, a run, bell, ⌘K, SSH host states.
+
 ## 2026-12-17 — Design parity rule (101.4)
 
 - **Changed:** `design-parity.md` states the rule (row added with the page, `no design yet` for pages without a screen); the pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) has a checkbox for it. Docs only.
