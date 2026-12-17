@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Approvals cards name their kind; subtitle as in the design (101.3, fifteenth part)
+
+- **Changed:** `Approvals.tsx`: each card's label reads "Run · waiting for you", "Rollout · …", "Workflow · …" or "Enforcement · …"; the subtitle reads "Runs, rollouts, workflow steps and enforcement that need a second person. N are waiting. Nothing runs until someone says yes." `approvals.test.tsx` updated.
+- **Not done:** tabs, "Decided" list, plain-words card titles, "See the plan/workflow run/assignment" links (the web has no such pages), 390 px, light theme; not compared in a browser.
+- **Tests:** `npx vitest run` (116 pass) and `tsc --noEmit` in `web` (Node 24). ESLint not run (no config for this ESLint version).
+
 ## 2026-12-17 — Run approval card says who asked and what it targets (101.3, fourteenth part)
 
 - **Changed:** `run/Approval.tsx`: the host line reads "Targets, N hosts: …" and starts with "Asked by you · " when the viewer started the run; `approvals.test.tsx` checks both.

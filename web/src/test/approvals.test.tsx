@@ -97,10 +97,10 @@ test("a run card links to its page as View details", async () => {
   expect((await card()).getByRole("link", { name: "View details" })).toHaveAttribute("href", "/runs/op-1");
 });
 
-test("the page says what waits and marks each card Waiting for you", async () => {
+test("the page says what waits and marks each card with its kind", async () => {
   mount();
-  expect(await screen.findByText(/waiting for a second person\. Nothing runs until someone says yes/)).toBeInTheDocument();
-  expect((await card()).getByText("Waiting for you")).toBeInTheDocument();
+  expect(await screen.findByText(/1 is waiting\. Nothing runs until someone says yes/)).toBeInTheDocument();
+  expect((await card()).getByText("Run · waiting for you")).toBeInTheDocument();
   expect(screen.getByText("You can't approve your own requests.")).toBeInTheDocument();
 });
 

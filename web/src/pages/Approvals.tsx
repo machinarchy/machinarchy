@@ -36,10 +36,10 @@ export function Approvals() {
         <div>
           <h1 className="title">Approvals</h1>
           <p className="small muted">
-            They still ask first.{" "}
+            Runs, rollouts, workflow steps and enforcement that need a second person.{" "}
             {count > 0
-              ? `${count} ${count === 1 ? "change is" : "changes are"} waiting for a second person.`
-              : "Nothing is waiting for a second person."}{" "}
+              ? `${count} ${count === 1 ? "is" : "are"} waiting.`
+              : "Nothing is waiting."}{" "}
             Nothing runs until someone says yes.
           </p>
           {lists.some((q) => q.isPending) && <Spinner size="sm" label="Loading approvals…" />}
@@ -89,7 +89,7 @@ export function Approvals() {
       )}
       {runs.data?.map((run) => (
         <section key={run.id} className="card needs note approval" aria-label={`Run ${run.id}`}>
-          <p className="approval-label small">Waiting for you</p>
+          <p className="approval-label small">Run · waiting for you</p>
           <p>
             <Link to={`/runs/${run.id}`} className="mono">
               {run.id}
@@ -106,7 +106,7 @@ export function Approvals() {
       ))}
       {rollouts.data?.map((rollout) => (
         <section key={rollout.id} className="card needs note approval" aria-label={`Rollout ${rollout.id}`}>
-          <p className="approval-label small">Waiting for you</p>
+          <p className="approval-label small">Rollout · waiting for you</p>
           <p>
             <span className="mono">{rollout.id}</span> <span className="small muted">rollout · started {ago(rollout.createdAt)}</span>
           </p>
@@ -115,7 +115,7 @@ export function Approvals() {
       ))}
       {workflows.data?.items.map((run) => (
         <section key={run.id} className="card needs note approval" aria-label={`Workflow run ${run.id}`}>
-          <p className="approval-label small">Waiting for you</p>
+          <p className="approval-label small">Workflow · waiting for you</p>
           <p>
             <span className="mono">{run.id}</span>{" "}
             <span className="small muted">
@@ -127,7 +127,7 @@ export function Approvals() {
       ))}
       {enforcement.data?.items.map((assignment) => (
         <section key={assignment.id} className="card needs note approval" aria-label={`Enforcement of ${assignment.name}`}>
-          <p className="approval-label small">Waiting for you</p>
+          <p className="approval-label small">Enforcement · waiting for you</p>
           <p>
             <span className="mono">{visible(assignment.name)}</span> <span className="small muted">enforcement</span>
           </p>
