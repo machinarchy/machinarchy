@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Design parity table (101.1)
+
+- **Added:** `docs/developer/design-parity.md`: one row per design screen with the app route, a status and the differences found, plus the pages the app has that the design has no screen for.
+- **Checked by eye:** Hosts, Host detail, Runs, a run and Page not found, dark, 1280 px, against a mock API. They differ from the design (missing Needs you panel, filters, host tabs, result bar and panels). All other rows are `not checked`: light theme, Approvals at 390 px, drawer, dialogs and empty states were not compared.
+- **Tests:** `GOWORK=off go test ./docs/...`. No web code changed.
+
 ## 2026-12-17 — Component notes for the web UI
 
 - **Added:** `docs/brand/components/`: notes for Button, StatusLamp, HostRow, Flag, Count, CommandPreview and ApprovalBanner, copied from the design system, and listed in its README. Before this only Rivet, EmptyState and Spinner had notes.
