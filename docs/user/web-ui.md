@@ -145,8 +145,8 @@ assignments, and says so when it did not check everything; use
 `machinarchy workflows runs NAME` or `machinarchy assignments show NAME` then.
 
 The bell at the top counts waiting approvals together with Hosts that need you,
-such as a key to check. It opens **Approvals** when something waits there, which
-also links to those Hosts, and the Hosts list otherwise. The frame and
+such as a key to check. It opens a menu that lists what waits, with a link to
+each Host and to **Approvals**. The frame and
 **Approvals** fit a phone's screen, so a second owner can decide from one.
 
 Only an `owner` who did not start the run can approve or reject it; others see

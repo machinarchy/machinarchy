@@ -51,6 +51,12 @@ kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border: 
 .avatar { width: 32px; height: 32px; border-radius: var(--radius-pill); background: var(--surface-raised); border: 1px solid var(--line-strong); font-size: 13px; font-weight: 600; cursor: pointer; }
 .menu { position: absolute; right: 0; top: 40px; z-index: 5; width: 220px; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-raised); }
 
+.bell-menu { width: 320px; gap: var(--space-2); }
+.bell-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 14px; font-weight: 600; }
+.bell-item { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); border-left: 2px solid var(--attention); color: var(--ink); text-decoration: none; }
+.bell-item:hover { background: var(--select-soft); }
+.attention-text { color: var(--attention-text); }
+
 .env-pill { gap: 6px; }
 .env-menu { left: 0; right: auto; gap: 2px; padding: var(--space-2); }
 .env-menu .side-item[aria-pressed="true"] { background: var(--select-soft); color: var(--ink); }

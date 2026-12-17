@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
 import { AddHost } from "../pages/AddHost";
@@ -45,7 +45,6 @@ const tabs: { to: string; name: string; icon: IconName }[] = [{ to: "/hosts", na
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
-  const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [environmentId, setEnvironmentId] = usePreference("environment", "");
   const [collapsed, setCollapsed] = usePreference("sidebar", "open");
@@ -53,7 +52,7 @@ export function Frame({ me }: { me: Me }) {
   const [run, setRun] = useState<string[] | null>(null);
   const [palette, setPalette] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [menu, setMenu] = useState<"account" | "environment" | null>(null);
+  const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
   const [trusting, setTrusting] = useState<string | null>(null);
   const [quiet, setQuiet] = useQuiet();
 
@@ -70,7 +69,9 @@ export function Frame({ me }: { me: Me }) {
   const states = list.map(hostState);
   const needsYou = states.filter((s) => s.needsYou).length;
   // Shared with the Approvals page.
-  const held = useWaiting().count;
+  const waitingNow = useWaiting();
+  const held = waitingNow.count;
+  const keyChecks = list.filter((h) => hostState(h).needsYou);
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
   // The only section so far, so Not found keeps its sidebar, as the design does.
@@ -164,15 +165,50 @@ export function Frame({ me }: { me: Me }) {
               </span>
               Run
             </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={waiting ? `Needs you: ${waiting} waiting` : "Needs you: nothing waiting"}
-              onClick={() => navigate(held ? "/approvals" : "/hosts?view=needs")}
-            >
-              <Icon name="bell" />
-              {waiting > 0 && <span className="badge">{waiting}</span>}
-            </button>
+            <div className="menu-slot">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={waiting ? `Needs you: ${waiting} waiting` : "Needs you: nothing waiting"}
+                aria-expanded={menu === "bell"}
+                onClick={() => setMenu(menu === "bell" ? null : "bell")}
+              >
+                <Icon name="bell" />
+                {waiting > 0 && <span className="badge">{waiting}</span>}
+              </button>
+              {menu === "bell" && (
+                <div className="menu bell-menu" role="region" aria-label="Notifications">
+                  <h2 className="bell-title">
+                    Needs you {waiting > 0 && <span className="count count-attention">{waiting}</span>}
+                  </h2>
+                  {waiting === 0 && <p className="small muted">Nothing is waiting for you.</p>}
+                  {(waitingNow.runs.data ?? []).map((r) => (
+                    <Link key={r.id} to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
+                      <span className="small attention-text">Approval</span>
+                      <span>{r.task}</span>
+                    </Link>
+                  ))}
+                  {held - (waitingNow.runs.data?.length ?? 0) > 0 && (
+                    <Link to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
+                      <span className="small attention-text">Approval</span>
+                      <span>
+                        {held - (waitingNow.runs.data?.length ?? 0)} more{" "}
+                        {held - (waitingNow.runs.data?.length ?? 0) === 1 ? "change waits" : "changes wait"} for a second person
+                      </span>
+                    </Link>
+                  )}
+                  {keyChecks.map((h) => (
+                    <Link key={h.metadata.id} to={`/hosts/${h.metadata.id}`} className="bell-item" onClick={() => setMenu(null)}>
+                      <span className="small attention-text">{hostState(h).label}</span>
+                      <span className="mono">{h.metadata.name}</span>
+                    </Link>
+                  ))}
+                  <Link to="/approvals" className="small" onClick={() => setMenu(null)}>
+                    See all approvals
+                  </Link>
+                </div>
+              )}
+            </div>
             <div className="menu-slot">
               <button
                 type="button"

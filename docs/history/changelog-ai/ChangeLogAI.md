@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Bell opens a "Needs you" menu (101.3, eighth part)
+
+- **Changed:** `Frame.tsx`: the bell opens a menu, as the design's Inbox does, instead of navigating. It lists waiting runs (task), a line for other waiting approvals, hosts that wait for a key check (link to the host), and "See all approvals". Count in the title; "Nothing is waiting for you." at 0. `styles.css`: `.bell-menu`, `.bell-item`.
+- **Not done:** Approve/Reject buttons inside the menu, "Mark all seen" and the "Earlier" list (no API for seen state or decided runs); not compared in a browser or in light theme.
+- **Tests:** `npm --prefix web test` (114 pass), `tsc --noEmit` and `vite build` (Node 24); the bell test now opens the menu and follows its links.
+
 ## 2026-12-17 — Approvals page matches the design in part (101.3, seventh part)
 
 - **Changed:** `Approvals.tsx` has the design's subtitle (count of changes waiting), the "You can't approve your own requests." note, and a "Waiting for you" label on every card.

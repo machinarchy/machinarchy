@@ -189,6 +189,9 @@ test("the bell counts held runs with hosts waiting for a key check, and leads to
   };
   mount("/hosts");
   await userEvent.click(await screen.findByRole("button", { name: "Needs you: 2 waiting" }));
+  const menu = within(await screen.findByRole("region", { name: "Notifications" }));
+  expect(menu.getByRole("link", { name: /web-14/ })).toHaveAttribute("href", "/hosts/2");
+  await userEvent.click(menu.getByRole("link", { name: "See all approvals" }));
   expect(await screen.findByRole("region", { name: "Run op-1" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "1 host also needs you" })).toHaveAttribute("href", "/hosts?view=needs");
 });
