@@ -142,6 +142,31 @@ func (s *ConfigRolloutService) GetConfigRollout(ctx context.Context, principal d
 	return configRolloutView(rollout), nil
 }
 
+// ListConfigRollouts returns one page of the workspace's rollouts, newest
+// first. It needs what reading one rollout needs.
+func (s *ConfigRolloutService) ListConfigRollouts(ctx context.Context, principal domain.Principal, filter resource.ConfigRolloutListFilter) (*resource.Page[resource.ConfigRolloutSummary], error) {
+	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryRead, domain.PermissionOperationsRead); err != nil {
+		return nil, err
+	}
+	if s.rollouts == nil {
+		return nil, errNoRollouts
+	}
+	if filter.State != "" && !filter.State.Valid() {
+		return nil, fmt.Errorf("%w: unknown rollout state", resource.ErrInvalidResource)
+	}
+	filter.WorkspaceID = principal.WorkspaceID
+	filter.Limit = resource.PageLimit(filter.Limit)
+	summaries, err := s.rollouts.ListConfigRollouts(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	page := &resource.Page[resource.ConfigRolloutSummary]{Items: summaries}
+	if len(summaries) == filter.Limit {
+		page.NextCursor = summaries[len(summaries)-1].Cursor
+	}
+	return page, nil
+}
+
 func rolloutRefused(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", resource.ErrConfigRolloutRefused, fmt.Sprintf(format, args...))
 }

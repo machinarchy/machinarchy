@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Configurations</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+th{font-weight:500;color:var(--ink-muted);text-align:left;font-size:12px}
+th,td{padding:9px 16px;border-top:1px solid var(--line);vertical-align:top}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="config" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="config" active="configs" hint-size="240px,860px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1">
+<h1 class="title" style="margin: 0">Configurations</h1>
+<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">How hosts should be set up. Every change is a new revision; nothing touches a host until you plan and apply it.</p>
+</div>
+<x-import component-from-global-scope="Machinarchy.Button">New configuration</x-import>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start">
+<div style="flex: 1 1 260px; max-width: 300px; display: flex; flex-direction: column; gap: var(--space-2)">
+<sc-for list="{{configs}}" as="c" hint-placeholder-count="5">
+<div style="{{c.style}}">
+<span style="display: flex; justify-content: space-between; gap: var(--space-2)"><span style="font-family: var(--font-mono); font-size: 13px; font-weight: 500">{{c.name}}</span><span class="small" style="color: var(--ink-muted)">{{c.rev}}</span></span>
+<span class="small" style="color: var(--ink-muted)">{{c.meta}}</span>
+</div>
+</sc-for>
+</div>
+
+<section style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4)">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3)">
+<h2 class="heading" style="margin: 0; font-family: var(--font-mono); font-size: 18px">base-hardening</h2>
+<span style="font-family: var(--font-mono); font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--surface-raised); border: 1px solid var(--line)">r12 · from Git a3f9c21</span>
+<span style="flex-grow: 1"></span>
+<x-import component-from-global-scope="Machinarchy.Button">Compare revisions</x-import>
+<x-import component-from-global-scope="Machinarchy.Button" variant="primary">Plan on hosts</x-import>
+</div>
+<div style="display: flex; gap: var(--space-2)">
+<button type="button" class="mx-btn mx-btn-sm" style="background: var(--surface-raised); border-color: var(--ink-muted)">Items 9</button>
+<button type="button" class="mx-btn mx-btn-sm">Revisions 12</button>
+<button type="button" class="mx-btn mx-btn-sm">YAML</button>
+<button type="button" class="mx-btn mx-btn-sm">Assigned to 14 hosts</button>
+</div>
+<div style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow-x: auto">
+<table style="width: 100%; min-width: 600px; border-collapse: collapse; font-size: 14px">
+<thead><tr><th style="border-top: 0">Type</th><th style="border-top: 0">Item</th><th style="border-top: 0">Should be</th><th style="border-top: 0">After</th></tr></thead>
+<tbody>
+<sc-for list="{{items}}" as="i" hint-placeholder-count="9">
+<tr>
+<td><span style="font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-muted)">{{i.type}}</span></td>
+<td style="font-family: var(--font-mono); font-size: 13px">{{i.name}}</td>
+<td>{{i.want}}</td>
+<td style="font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted)">{{i.after}}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<div style="display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); font-size: 13px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" style="color: var(--ink-muted); flex: none"><path d="M15 7a4 4 0 1 1-3.8 5.3L4 19.5V21h3v-2h2v-2h2l1.2-1.2A4 4 0 0 1 15 7z"></path></svg>
+<span style="color: var(--ink-muted)">Secrets are references, never values: <code class="code" style="color: var(--ink)">secret: tls/web-cert</code> is read only when a plan applies, and masked in every output.</span>
+</div>
+<span class="small" style="color: var(--ink-muted)">Sample data</span>
+</section>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const base = 'display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line);';
+    const on = base + ' border-color: var(--select); box-shadow: inset 0 0 0 1px var(--select);';
+    return {
+      configs: [
+        { name: 'base-hardening', rev: 'r12', meta: '9 items · 14 hosts · detect', style: on },
+        { name: 'nginx-web', rev: 'r7', meta: '6 items · 3 hosts · enforce', style: base },
+        { name: 'postgres', rev: 'r4', meta: '8 items · 2 hosts · detect', style: base },
+        { name: 'users-and-keys', rev: 'r21', meta: '11 items · 14 hosts · enforce', style: base },
+        { name: 'edge-agent', rev: 'r3', meta: '4 items · 2 hosts · detect', style: base },
+      ],
+      items: [
+        { type: 'package', name: 'fail2ban', want: 'Installed', after: '' },
+        { type: 'package', name: 'telnetd', want: 'Absent', after: '' },
+        { type: 'file', name: '/etc/ssh/sshd_config.d/10-hardening.conf', want: 'Mode 0644, from template', after: '' },
+        { type: 'service', name: 'ssh.service', want: 'Running, enabled', after: '10-hardening.conf' },
+        { type: 'service', name: 'fail2ban.service', want: 'Running, enabled', after: 'fail2ban' },
+        { type: 'directory', name: '/var/log/audit', want: 'Mode 0750, owner root', after: '' },
+        { type: 'user', name: 'ops', want: 'Present, group sudo', after: 'group ops' },
+        { type: 'group', name: 'ops', want: 'Present', after: '' },
+        { type: 'file', name: '/etc/ssl/private/web.key', want: 'From secret tls/web-cert', after: '' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

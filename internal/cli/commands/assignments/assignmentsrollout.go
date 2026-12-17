@@ -35,6 +35,7 @@ func newAssignmentRolloutCommand(f *cli.Factory) *cobra.Command {
 		RunE: func(command *cobra.Command, _ []string) error { return command.Help() },
 	}
 	command.AddCommand(
+		newRolloutListCommand(f),
 		newRolloutCommand(f, "show", "Show the state of a rollout and of each batch", "Changes nothing."),
 		newRolloutCommand(f, "pause", "Release no further batch", "Batches already released go on. Needs runs:execute."),
 		newRolloutCommand(f, "resume", "Let a paused rollout go on", "The failure count starts again. Needs runs:execute, and the confirmation\nof protected environments (--confirm-env)."),
@@ -48,6 +49,66 @@ func newAssignmentRolloutCommand(f *cli.Factory) *cobra.Command {
 	)
 
 	return command
+}
+
+func newRolloutListCommand(f *cli.Factory) *cobra.Command {
+	var state string
+	command := &cobra.Command{
+		Use:   "list",
+		Short: "List rollouts, newest first",
+		Long: "List rollouts, newest first. --state pending_approval shows the ones that wait for a decision.\n" +
+			"Changes nothing.",
+		Example: "  machinarchy assignments rollout list\n" +
+			"  machinarchy assignments rollout list --state pending_approval",
+		Args: cobra.NoArgs,
+		RunE: func(command *cobra.Command, _ []string) error { return listRollouts(command, f, state) },
+	}
+	command.Flags().StringVar(&state, "state", "", "only this state: pending_approval, running, paused, completed or aborted")
+
+	return command
+}
+
+func listRollouts(command *cobra.Command, f *cli.Factory, state string) error {
+	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
+	if err != nil {
+		return err
+	}
+	_, configurations, err := shared.ConfigurationClient(command, f)
+	if err != nil {
+		return err
+	}
+	rollouts, err := shared.Collect(func(cursor string) (api.Page[api.ConfigRolloutSummary], error) {
+		return configurations.ListConfigRollouts(command.Context(), state, cursor)
+	})
+	if shared.NotFound(err) {
+		return clierr.Newf(clierr.ExitNotFound, "upgrade the server", "this server cannot list rollouts (it may predate the list)")
+	}
+	if err != nil {
+		return fmt.Errorf("list rollouts: %w", err)
+	}
+	if f.Config().Quiet() {
+		ids := make([]string, len(rollouts))
+		for i, rollout := range rollouts {
+			ids[i] = sanitize.Line(rollout.ID)
+		}
+
+		return printer.IDs(ids)
+	}
+	if printer.Format() != output.FormatTable {
+		return printer.Document(rollouts)
+	}
+	if len(rollouts) == 0 {
+		shared.WriteLine(command.OutOrStdout(), "No rollouts.")
+
+		return nil
+	}
+	rows := make([][]string, len(rollouts))
+	for i, rollout := range rollouts {
+		rows[i] = []string{sanitize.Line(rollout.ID), sanitize.Line(rollout.State), sanitize.Line(rollout.AssignmentID),
+			fmt.Sprint(rollout.Hosts), fmt.Sprint(rollout.TotalFailures), shared.ScheduleTime(rollout.CreatedAt)}
+	}
+
+	return printer.Table([]string{"ROLLOUT", "STATE", "ASSIGNMENT", "HOSTS", "FAILED", "CREATED"}, rows)
 }
 
 func newRolloutCommand(f *cli.Factory, action, short, long string) *cobra.Command {

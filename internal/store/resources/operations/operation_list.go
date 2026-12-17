@@ -29,6 +29,10 @@ func (s *Store) ListOperations(ctx context.Context, filter resource.OperationLis
 		query += ` AND EXISTS (SELECT 1 FROM operation_targets t WHERE t.operation_id = o.id AND t.host_id = ?)`
 		args = append(args, string(filter.HostID))
 	}
+	if filter.RetryOf != "" {
+		query += ` AND o.retry_of = ?`
+		args = append(args, string(filter.RetryOf))
+	}
 	if !filter.CreatedAfter.IsZero() {
 		query += ` AND o.created_at >= ?`
 		args = append(args, sqldialect.Time(filter.CreatedAfter))

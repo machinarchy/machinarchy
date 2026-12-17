@@ -44,6 +44,7 @@ type ApplicationOperationStore interface {
 	ScheduleFiringRepository
 	WorkflowRepository
 	WorkflowRunRepository
+	RunTemplateRepository
 }
 
 // DispatchStore is what the dispatcher needs from Operation persistence.

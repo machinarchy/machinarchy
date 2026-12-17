@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Audit log</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+th{font-weight:500;color:var(--ink-muted);text-align:left;font-size:12px}
+th,td{padding:10px 16px;border-top:1px solid var(--line);vertical-align:top}
+select{font:inherit}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="settings" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="settings" active="audit" hint-size="240px,860px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1">
+<h1 class="title" style="margin: 0">Audit log</h1>
+<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">Every change, who asked, who approved, and what ran. Entries can't be edited or removed.</p>
+</div>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Chain checked: 1,420 entries, none changed"></x-import>
+<x-import component-from-global-scope="Machinarchy.Button">Export CSV</x-import>
+</header>
+
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-3)">
+<sc-for list="{{filters}}" as="f" hint-placeholder-count="4">
+<label style="display: flex; flex-direction: column; gap: 4px">
+<span class="small" style="color: var(--ink-muted)">{{f.label}}</span>
+<select style="height: 32px; min-width: 150px; padding: 0 var(--space-2); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font-size: 13px"><option>{{f.value}}</option></select>
+</label>
+</sc-for>
+</div>
+
+<div style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow-x: auto">
+<table style="width: 100%; min-width: 820px; border-collapse: collapse; font-size: 14px">
+<thead><tr><th style="border-top: 0">When</th><th style="border-top: 0">Who</th><th style="border-top: 0">What</th><th style="border-top: 0">Where</th><th style="border-top: 0">Result</th></tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="9">
+<tr>
+<td style="font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted); white-space: nowrap">{{r.when}}</td>
+<td style="white-space: nowrap">{{r.who}}</td>
+<td>{{r.what}}<sc-if value="{{r.cmd}}" hint-placeholder-val="{{false}}"><div class="code" style="color: var(--ink-muted); margin-top: 2px">{{r.cmd}}</div></sc-if></td>
+<td style="font-family: var(--font-mono); font-size: 12px">{{r.where}}</td>
+<td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="{{r.state}}" label="{{r.result}}"></x-import></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<span class="small" style="color: var(--ink-muted)">Sample data · showing 9 of 1,420 · <a href="#">Older entries</a></span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      filters: [
+        { label: 'Who', value: 'Anyone' },
+        { label: 'What', value: 'Everything' },
+        { label: 'Environment', value: 'production' },
+        { label: 'When', value: 'Today' },
+      ],
+      rows: [
+        { when: '01:17:02', who: 'maxim', what: 'Approved a run asked by token claude-oncall', cmd: false, where: 'role=web', state: 'done', result: 'Approved' },
+        { when: '01:12:40', who: 'token: claude-oncall', what: 'Asked to run Restart a service', cmd: '/usr/bin/systemctl restart nginx.service', where: 'role=web', state: 'attention', result: 'Waited' },
+        { when: '00:58:11', who: 'drift check', what: 'Found drift in base-hardening r12', cmd: false, where: 'db-primary', state: 'attention', result: '1 item' },
+        { when: '00:41:09', who: 'anna', what: 'Asked to apply base-hardening r12, canary batch', cmd: false, where: '2 hosts', state: 'attention', result: 'Waiting' },
+        { when: '00:20:33', who: 'maxim', what: 'Trusted the host key of web-13', cmd: false, where: 'web-13', state: 'ok', result: 'Done' },
+        { when: '23:55:02', who: 'schedule nightly-health', what: 'Ran System health', cmd: '/usr/bin/uptime', where: 'all', state: 'ok', result: '14 ok' },
+        { when: '23:40:18', who: 'anna', what: 'Rejected Reboot db-primary', cmd: false, where: 'db-primary', state: 'danger', result: 'Rejected' },
+        { when: '23:02:47', who: 'maxim', what: 'Rotated the secret deploy-key', cmd: false, where: 'role=ci', state: 'ok', result: 'Done' },
+        { when: '22:31:05', who: 'host check', what: 'Could not reach over SSH', cmd: false, where: 'web-09', state: 'danger', result: 'Timeout' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

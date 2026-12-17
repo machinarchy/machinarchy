@@ -344,6 +344,50 @@ func (r *ConfigRollout) Batches() []ConfigRolloutBatch {
 	return batches
 }
 
+// Valid reports whether s is one of the states a rollout can be in.
+func (s ConfigRolloutState) Valid() bool {
+	switch s {
+	case RolloutPendingApproval, RolloutRunning, RolloutPaused, RolloutCompleted, RolloutAborted:
+		return true
+	}
+	return false
+}
+
+// ConfigRolloutListFilter selects rollouts of one workspace, newest first.
+// Zero values mean "no filter".
+type ConfigRolloutListFilter struct {
+	WorkspaceID domain.WorkspaceID
+	State       ConfigRolloutState
+	// After is the nextCursor of the previous page.
+	After string
+	Limit int
+}
+
+// ConfigRolloutSummary is a rollout in a list. It names no Host: read the
+// rollout for its batches and Hosts.
+type ConfigRolloutSummary struct {
+	ID           ID                 `json:"id"`
+	AssignmentID ID                 `json:"assignmentId"`
+	PlanID       ID                 `json:"planId"`
+	State        ConfigRolloutState `json:"state" swaggertype:"string" enums:"pending_approval,running,paused,completed,aborted"`
+	Reason       string             `json:"reason,omitempty"`
+	// Hosts is how many Hosts the whole rollout covers.
+	Hosts         int      `json:"hosts"`
+	ReleasedBatch int      `json:"releasedBatch"`
+	TotalFailures int      `json:"totalFailures"`
+	CanarySize    int      `json:"canarySize,omitempty"`
+	Actor         ActorRef `json:"actor"`
+	// Approval, TwoStages and SecondApproval say which approval stage waits.
+	Approval       *OperationApproval `json:"approval,omitempty"`
+	TwoStages      bool               `json:"twoStages,omitempty"`
+	SecondApproval *OperationApproval `json:"secondApproval,omitempty"`
+	CreatedAt      time.Time          `json:"createdAt"`
+	UpdatedAt      time.Time          `json:"updatedAt"`
+	ExpiresAt      time.Time          `json:"expiresAt"`
+	// Cursor resumes a listing after this rollout.
+	Cursor string `json:"-"`
+}
+
 // ConfigRolloutRepository stores rollouts.
 type ConfigRolloutRepository interface {
 	// CreateConfigRollout stores a new rollout of plan with nothing released. It
@@ -353,6 +397,9 @@ type ConfigRolloutRepository interface {
 	// apply of it is.
 	CreateConfigRollout(ctx context.Context, plan *ConfigPlan, rollout *ConfigRollout) error
 	GetConfigRollout(ctx context.Context, workspaceID domain.WorkspaceID, id ID) (*ConfigRollout, error)
+	// ListConfigRollouts returns one page of summaries, newest first. A bad
+	// cursor is ErrInvalidResource.
+	ListConfigRollouts(ctx context.Context, filter ConfigRolloutListFilter) ([]ConfigRolloutSummary, error)
 	// ListActiveConfigRolloutKeys pages through the rollouts that are not final
 	// or still await a released Host's result.
 	ListActiveConfigRolloutKeys(ctx context.Context, after ConfigRolloutKey, limit int) ([]ConfigRolloutKey, error)

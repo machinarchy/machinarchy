@@ -95,3 +95,29 @@ func TestConfigRolloutMatchesTheServer(t *testing.T) {
 		t.Errorf("the CLI lost or changed fields:\n server %s\n CLI    %s", sent, again)
 	}
 }
+
+// The CLI reads every field of a rollout summary the server sends.
+func TestConfigRolloutSummaryMatchesTheServer(t *testing.T) {
+	at := time.Date(2026, 12, 10, 1, 2, 3, 0, time.UTC)
+	approval := &resource.OperationApproval{ExpiresAt: at, Decision: resource.ApprovalApproved, DecidedByUserID: 3, DecidedAt: &at}
+	served := resource.ConfigRolloutSummary{ID: "r", AssignmentID: "a", PlanID: "p", State: resource.RolloutPaused, Reason: "why",
+		Hosts: 2, ReleasedBatch: 1, TotalFailures: 2, CanarySize: 1, Actor: resource.ActorRef{UserID: 1, APITokenID: 2},
+		Approval: approval, TwoStages: true, SecondApproval: approval, CreatedAt: at, UpdatedAt: at, ExpiresAt: at}
+	sent, err := json.Marshal(served)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var received api.ConfigRolloutSummary
+	decoder := json.NewDecoder(bytes.NewReader(sent))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&received); err != nil {
+		t.Fatal(err)
+	}
+	again, err := json.Marshal(received)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(sent, again) {
+		t.Errorf("the CLI lost or changed fields:\n server %s\n CLI    %s", sent, again)
+	}
+}

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Rollout</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="config" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="config" active="rollouts" hint-size="240px,860px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1">
+<p class="small" style="margin: 0; color: var(--ink-muted)"><a href="#">Rollouts</a> / <code class="code">ro-51d0</code></p>
+<h1 class="title" style="margin: 0">base-hardening r12 to all hosts</h1>
+<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">4 batches · stops if a health check fails · each batch after the canary needs a yes</p>
+</div>
+<x-import component-from-global-scope="Machinarchy.Button">Pause</x-import>
+<x-import component-from-global-scope="Machinarchy.Button" variant="danger">Abort</x-import>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3)">
+<sc-for list="{{batches}}" as="b" hint-placeholder-count="4">
+<div style="{{b.box}}">
+<span class="small" style="color: var(--ink-muted)">{{b.n}}</span>
+<span style="font-size: 15px; font-weight: 600">{{b.name}}</span>
+<span style="font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted)">{{b.hosts}}</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="{{b.state}}" label="{{b.label}}"></x-import>
+</div>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start">
+<section style="flex: 1 1 360px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3)">
+<h2 class="heading" style="margin: 0; font-size: 16px">Canary health check: passed</h2>
+<p class="small" style="margin: 0; color: var(--ink-muted)">Watched <code class="code">web-01</code> for 10 minutes after the change.</p>
+<sc-for list="{{checks}}" as="c" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line); font-size: 14px">
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Passed"></x-import>
+<span style="flex-grow: 1">{{c.what}}</span>
+<span class="small" style="color: var(--ink-muted)">{{c.seen}}</span>
+</div>
+</sc-for>
+</section>
+<div style="flex: 1 1 420px; min-width: 0">
+<x-import component-from-global-scope="Machinarchy.ApprovalBanner" kicker="Batch 2 is waiting for you" title="Continue to 3 more hosts" requester="anna (started the rollout)" targets="web-02, web-03, db-replica-1" when="canary passed 3 min ago" approve-label="Continue"></x-import>
+</div>
+</div>
+<span class="small" style="color: var(--ink-muted)">Sample data</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const box = 'display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);';
+    return {
+      batches: [
+        { n: 'Batch 1', name: 'Canary', hosts: 'web-01', state: 'ok', label: 'Done, healthy', box },
+        { n: 'Batch 2', name: '3 hosts', hosts: 'web-02, web-03, +1', state: 'attention', label: 'Needs you', box: box + ' background: var(--attention-soft); border-color: var(--attention);' },
+        { n: 'Batch 3', name: '5 hosts', hosts: 'role=worker', state: 'idle', label: 'Not started', box },
+        { n: 'Batch 4', name: '5 hosts', hosts: 'the rest', state: 'idle', label: 'Not started', box },
+      ],
+      checks: [
+        { what: 'Configuration matches after apply', seen: '1/1 host' },
+        { what: 'ssh.service and fail2ban.service running', seen: '10 min' },
+        { what: 'Host answers its check over SSH', seen: '10 min' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

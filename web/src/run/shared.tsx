@@ -1,0 +1,179 @@
+// What both ways of starting a run share: the hosts, the command preview and
+// the button with what can stop it.
+import type { UseMutationResult } from "@tanstack/react-query";
+import { useState } from "react";
+import { ApiError, type Host, type Operation } from "../api";
+import { useShell } from "../components/Frame";
+import { Lamp } from "../components/Lamp";
+import { hostState, via } from "../status";
+
+export const ATTACHED_MAX_SECONDS = 900;
+const PROTECTED = "protected_environment_confirmation_required";
+
+export type Submit = UseMutationResult<Operation, Error, Record<string, unknown>>;
+
+// quote shows one argument as a POSIX shell would need it typed, for the CLI
+// line only. The server receives the arguments as they are.
+export function quote(arg: string): string {
+  return /^[A-Za-z0-9_./:=@%+,-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`;
+}
+
+export function HostPicker({
+  picked,
+  hostIds,
+  onChange,
+}: {
+  picked: Host[];
+  hostIds: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const { hosts } = useShell();
+  return (
+    <fieldset>
+      <legend>Hosts</legend>
+      <div className="chips">
+        {picked.map((h) => (
+          <button
+            key={h.metadata.id}
+            type="button"
+            className="chip on mono"
+            aria-label={`Remove ${h.metadata.name}`}
+            onClick={() => onChange(hostIds.filter((id) => id !== h.metadata.id))}
+          >
+            {h.metadata.name} ×
+          </button>
+        ))}
+      </div>
+      <select
+        className="field"
+        aria-label="Add a host"
+        value=""
+        onChange={(e) => e.target.value && onChange([...hostIds, e.target.value])}
+      >
+        <option value="">Add a host…</option>
+        {hosts
+          .filter((h) => !hostIds.includes(h.metadata.id))
+          .map((h) => (
+            <option key={h.metadata.id} value={h.metadata.id}>
+              {h.metadata.name}
+            </option>
+          ))}
+      </select>
+      {picked.length > 0 && (
+        <table className="table card will-run" aria-label="Will run on">
+          <caption className="small">
+            Will run on {picked.length} {picked.length === 1 ? "host" : "hosts"}
+          </caption>
+          <tbody>
+            {picked.map((h) => {
+              const state = hostState(h);
+              return (
+                <tr key={h.metadata.id}>
+                  <td className="mono">{h.metadata.name}</td>
+                  <td>
+                    <Lamp state={state.lamp} label={state.label} />
+                  </td>
+                  <td>
+                    <span className="tag">{via(h)}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </fieldset>
+  );
+}
+
+export function CommandPreview({ argv }: { argv: string[] }) {
+  return (
+    <div className="command" aria-label="Command">
+      {argv.length > 0 ? (
+        argv.map((arg, i) => (
+          <span key={i} className={i === 0 ? "exec" : "arg"}>
+            {arg === "" ? "(empty)" : arg}
+          </span>
+        ))
+      ) : (
+        <span className="muted">No program yet</span>
+      )}
+    </div>
+  );
+}
+
+// useConfirmation holds what is typed to confirm a protected environment.
+export function useConfirmation() {
+  const [confirm, setConfirm] = useState("");
+  const body = confirm ? { confirmEnvironment: confirm.split(",").map((s) => s.trim()) } : {};
+  return { confirm, setConfirm, body };
+}
+
+function CopyCliCommand({ command }: { command: string }) {
+  const [result, setResult] = useState("");
+  // The clipboard exists only over HTTPS or on localhost.
+  const copy = () =>
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(command))
+      .then(
+        () => setResult("Copied"),
+        () => setResult("Couldn't copy"),
+      );
+  return (
+    <button type="button" className="btn btn-ghost drawer-foot-copy" title={command} onClick={() => void copy()}>
+      {result || "Copy CLI command"}
+    </button>
+  );
+}
+
+export function useCanRun() {
+  const { me } = useShell();
+  return me.role === "owner" || me.role === "operator";
+}
+
+export function SubmitBar({
+  submit,
+  confirmation,
+  ready,
+  hostCount,
+  cli,
+  onCancel,
+}: {
+  submit: Submit;
+  confirmation: ReturnType<typeof useConfirmation>;
+  ready: boolean;
+  hostCount: number;
+  // The same run as a CLI line, to copy; without it the footer has no copy button.
+  cli?: string;
+  onCancel?: () => void;
+}) {
+  const canRun = useCanRun();
+  const needsConfirmation = submit.error instanceof ApiError && submit.error.code === PROTECTED;
+  return (
+    <>
+      {submit.error && (
+        <p className="alert" role="alert">
+          {submit.error.message}
+        </p>
+      )}
+      {needsConfirmation && (
+        <label>
+          Type the protected environment's name to confirm
+          <input className="field mono" value={confirmation.confirm} onChange={(e) => confirmation.setConfirm(e.target.value)} />
+        </label>
+      )}
+      {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can.</p>}
+      <footer className="drawer-foot">
+        {cli && <CopyCliCommand command={cli} />}
+        {onCancel && (
+          <button type="button" className="btn btn-ghost" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || submit.isPending}>
+          Run on {hostCount} {hostCount === 1 ? "host" : "hosts"}
+        </button>
+      </footer>
+    </>
+  );
+}

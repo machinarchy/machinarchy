@@ -26,21 +26,28 @@ export interface HostFacts {
   rootFs?: Capacity;
 }
 
+export interface ObservedHostKey {
+  algorithm: string;
+  fingerprint: string;
+}
+
 export interface Host {
   metadata: {
     id: string;
     name: string;
     environmentId?: number;
+    /** Changes with the spec, not with status. */
+    generation: number;
     labels?: Record<string, string>;
     createdAt: string;
     updatedAt: string;
   };
-  spec: { accessProfileId?: string; accessTarget?: { endpoint?: string } };
+  spec: { accessProfileId?: string; accessTarget?: { endpoint?: string; trust?: string[] } };
   status: {
     phase: string;
     conditions?: Condition[];
     lastObservedAt?: string;
-    observedHostKeys?: unknown[];
+    observedHostKeys?: ObservedHostKey[];
   };
   facts?: HostFacts | null;
 }
@@ -58,19 +65,130 @@ export interface Me {
   role?: string;
 }
 
+export interface AccessProfile {
+  id: string;
+  name: string;
+  description?: string;
+}
+
+export interface HostCheck {
+  hostId: string;
+  ready: boolean;
+  reachable: boolean;
+  reason: string;
+  message?: string;
+}
+
+export interface NewHost {
+  name: string;
+  environmentId?: number;
+  labels?: Record<string, string>;
+  spec: { accessProfileId: string; accessTarget: { endpoint: string } };
+}
+
 export interface TargetResult {
   exitCode?: number;
   errorClass?: string;
 }
 
+export interface RunTemplate {
+  id: string;
+  name: string;
+  description?: string;
+  latestRevision: number;
+}
+
+export interface TargetRule {
+  selector?: string;
+  include?: string[];
+  exclude?: string[];
+  all?: boolean;
+  groups?: string[];
+}
+
+export interface RunTemplateParam {
+  name: string;
+  label?: string;
+  type: "unit" | "word" | "int" | "path" | "any";
+  default?: string;
+}
+
+export interface RunTemplateRevision {
+  number: number;
+  spec: {
+    program: string;
+    args?: { value?: string; param?: RunTemplateParam }[];
+    targets?: TargetRule;
+    timeoutSeconds: number;
+    retry?: { maxAttempts: number };
+  };
+}
+
+export interface OperationSummary {
+  id: string;
+  task: string;
+  state: string;
+  createdAt: string;
+  /** Who asked for it. */
+  createdBy?: { userId?: number };
+  /** How many of the run's hosts are in each state. */
+  targets: Record<string, number>;
+}
+
+/** One item a config.apply sends; spec is what the Host should have. */
+export interface ConfigTaskItem {
+  id: string;
+  type: string;
+  spec?: unknown;
+}
+
+export interface ConfigChange {
+  property: string;
+  from?: string;
+  to?: string;
+}
+
+/** What a plan observed, per Host and item. */
+export interface ConfigPlan {
+  id: string;
+  state: string;
+  configurationId: string;
+  revision: number;
+  hash?: string;
+  hosts: {
+    hostId: string;
+    name: string;
+    items: { id: string; type: string; status: string; changes?: ConfigChange[] | null; truncated?: boolean }[] | null;
+  }[];
+}
+
+/** Where an apply Operation comes from. */
+export interface Provenance {
+  revision: { number: number };
+  plan: { id: string };
+  applies: { operations: { id: string }[] }[] | null;
+}
+
 export interface Operation {
   id: string;
+  createdAt?: string;
+  createdBy?: { userId?: number };
+  spec?: {
+    template?: { id: string; name: string; revision: number };
+    /** The input is left out for a reader. */
+    task?: { name: string; input?: { argv?: string[]; detach?: boolean; items?: ConfigTaskItem[] }; timeoutSeconds: number };
+    concurrency?: number;
+    /** The run this one retries. */
+    retryOf?: string;
+  };
   status: {
     state: string;
+    approval?: { expiresAt: string; decision?: string };
     targets: {
       spec: { hostId: string; displayName: string };
       state: string;
       result?: TargetResult;
+      outputExpired?: boolean;
     }[];
   };
 }
@@ -80,6 +198,101 @@ export interface TargetOutput {
   stream: "stdout" | "stderr";
   text: string;
   truncated: boolean;
+}
+
+export interface WorkflowStep {
+  id: string;
+  kind: "run" | "capability" | "apply" | "health_check" | "approval";
+  argv?: string[];
+  task?: string;
+  input?: unknown;
+  assignment?: string;
+  delaySeconds?: number;
+  timeoutSeconds?: number;
+  when?: { hostMatches: TargetRule };
+  onFailure?: string;
+  compensate?: WorkflowStep[];
+}
+
+export interface WorkflowVersion {
+  /** Arguments and inputs are left out for a reader. */
+  document?: { stages: { parallel?: boolean; steps: WorkflowStep[] }[] };
+}
+
+export interface WorkflowRun {
+  id: string;
+  workflowId: string;
+  workflowName: string;
+  workflowVersion: number;
+  state: string;
+  batchSize: number;
+  failureThreshold: number;
+  actor: { userId?: number };
+  createdByUserId: number;
+  approval?: { expiresAt: string };
+  stepApprovals?: { stepId: string; approval: { expiresAt: string } }[];
+  /** Set while it waits: the approval step, "" for the one before the first step. */
+  waitingStep?: string;
+  plans?: { stepId: string; planId: string; hash: string }[];
+  hosts: { hostId: string; name: string; batch: number }[];
+}
+
+export interface Rollout {
+  id: string;
+  assignmentId: string;
+  planId: string;
+  state: string;
+  batchSize: number;
+  failureThreshold: number;
+  canarySize?: number;
+  healthGate?: object;
+  /** Whoever started or last resumed it. */
+  actor: { userId?: number };
+  approval?: { expiresAt: string };
+  twoStages?: boolean;
+  /** Set once the second stage is asked for. */
+  secondApproval?: { expiresAt: string };
+  batches: { number: number; succeeded: number; failed: number }[];
+  hosts: { hostId: string; name: string; batch: number }[];
+}
+
+export interface RolloutSummary {
+  id: string;
+  createdAt: string;
+  /** Whoever started or last resumed it. */
+  actor?: { userId?: number };
+}
+
+export interface ConfigAssignment {
+  id: string;
+  name: string;
+  configurationId: string;
+  revision: number;
+  mode?: string;
+  targets: TargetRule;
+  maxTargets: number;
+  localConvergence?: boolean;
+  localIntervalSeconds?: number;
+  resourceVersion: number;
+  updatedBy: number;
+  /** Computed only when one assignment is read. */
+  enforcement?: { state: string; message?: string };
+}
+
+export interface ConfigurationRevision {
+  document?: { items: ConfigTaskItem[] };
+}
+
+/** What a bounded walk over a list found; truncated says it did not see all. */
+export interface Waiting<T> {
+  items: T[];
+  truncated: boolean;
+}
+
+export interface WaitingWorkflowRun {
+  id: string;
+  workflowName: string;
+  createdAt: string;
 }
 
 export class ApiError extends Error {
@@ -114,35 +327,149 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return body as T;
 }
 
-// HOST_PAGE_LIMIT bounds how many pages the list reads (100 hosts each).
-const HOST_PAGE_LIMIT = 20;
+// PAGE_LIMIT bounds how many pages a list reads (100 items each).
+const PAGE_LIMIT = 20;
+
+async function list<T>(path: string, query: Record<string, string> = {}): Promise<T[]> {
+  const items: T[] = [];
+  const params = new URLSearchParams({ limit: "100", ...query });
+  for (let page = 0; page < PAGE_LIMIT; page++) {
+    const result = await request<{ items: T[] | null; nextCursor?: string }>(`${path}?${params}`);
+    items.push(...(result.items ?? []));
+    if (!result.nextCursor) break;
+    params.set("cursor", result.nextCursor);
+  }
+  return items;
+}
+
+// The server limits requests per client; a walk over many resources reads them
+// one at a time and waits when it is told to slow down.
+async function patient<T>(path: string): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request<T>(path);
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 429) || attempt >= 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+}
+
+type Page<T> = { items: T[] | null; nextCursor?: string };
+
+// Bounds of the two walks below.
+const WAITING_LIMIT = 50;
+// A workflow run starts nothing, and is aborted, a day after it was created.
+const RUN_LIFETIME_MS = 24 * 3600_000;
+
+// There is no list of waiting runs: each workflow's runs are read, newest first.
+async function waitingWorkflowRuns(): Promise<Waiting<WaitingWorkflowRun>> {
+  const workflows = await patient<Page<{ id: string; name: string }>>(`/api/v1/managed/workflows?limit=${WAITING_LIMIT}`);
+  const found: Waiting<WaitingWorkflowRun> = { items: [], truncated: !!workflows.nextCursor };
+  for (const workflow of workflows.items ?? []) {
+    const runs = await patient<Page<{ id: string; state: string; createdAt: string }>>(
+      `/api/v1/managed/workflows/${encodeURIComponent(workflow.id)}/runs?limit=100`,
+    );
+    const items = runs.items ?? [];
+    for (const run of items) {
+      if (run.state === "pending_approval") found.items.push({ id: run.id, workflowName: workflow.name, createdAt: run.createdAt });
+    }
+    const oldest = items[items.length - 1];
+    if (runs.nextCursor && oldest && Date.now() - Date.parse(oldest.createdAt) < RUN_LIFETIME_MS) found.truncated = true;
+  }
+  return found;
+}
+
+// Whether enforcement waits is computed only when one assignment is read.
+async function waitingEnforcement(): Promise<Waiting<ConfigAssignment>> {
+  const list = await patient<Page<ConfigAssignment>>("/api/v1/managed/config-assignments?limit=500");
+  const enforcing = (list.items ?? []).filter((a) => a.mode === "enforce");
+  const found: Waiting<ConfigAssignment> = {
+    items: [],
+    truncated: !!list.nextCursor || enforcing.length > WAITING_LIMIT,
+  };
+  for (const { id } of enforcing.slice(0, WAITING_LIMIT)) {
+    const assignment = await patient<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}`);
+    const state = assignment.enforcement?.state;
+    if (state === "awaiting_approval" || state === "approval_outdated") found.items.push(assignment);
+  }
+  return found;
+}
 
 export const api = {
   me: () => request<Me>("/api/v1/me"),
+  version: () => request<{ version: string }>("/api/v1/version"),
+  // Not under /api: a 503 here is an answer (a dependency is down), not a failure to reach the server.
+  ready: () => fetch("/healthz/ready").then((response) => response.ok),
   login: (login: string, password: string) =>
     request("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(login.includes("@") ? { email: login, password } : { username: login, password }),
     }),
   logout: () => request("/api/auth/logout", { method: "POST" }),
-  environments: () => request<Environment[] | { items: Environment[] }>("/api/v1/environments"),
-  async hosts(environmentId?: number): Promise<Host[]> {
-    const hosts: Host[] = [];
-    let cursor = "";
-    for (let page = 0; page < HOST_PAGE_LIMIT; page++) {
-      const query = new URLSearchParams({ limit: "100" });
-      if (environmentId) query.set("environment", String(environmentId));
-      if (cursor) query.set("cursor", cursor);
-      const result = await request<{ items: Host[] | null; nextCursor?: string }>(`/api/v1/managed/hosts?${query}`);
-      hosts.push(...(result.items ?? []));
-      cursor = result.nextCursor ?? "";
-      if (!cursor) break;
-    }
-    return hosts;
+  environments: async () => {
+    const found = await request<Environment[] | { items: Environment[] }>("/api/v1/environments");
+    return Array.isArray(found) ? found : found.items;
   },
+  hosts: (environmentId?: number) =>
+    list<Host>("/api/v1/managed/hosts", environmentId ? { environment: String(environmentId) } : {}),
   host: (id: string) => request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}`),
+  accessProfiles: () => list<AccessProfile>("/api/v1/managed/access-profiles"),
+  createHost: (body: NewHost) => request<Host>("/api/v1/managed/hosts", { method: "POST", body: JSON.stringify(body) }),
+  checkHost: (id: string) => request<HostCheck>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/check`, { method: "POST" }),
+  // There is no `replace` here: a changed key is only replaced with the CLI.
+  trustHost: (id: string, body: { generation: number; fingerprints: string[]; confirmEnvironment?: string[] }) =>
+    request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/trust`, { method: "POST", body: JSON.stringify(body) }),
+  runTemplates: () => list<RunTemplate>("/api/v1/managed/run-templates"),
+  runTemplateRevision: (id: string, number: number) =>
+    request<RunTemplateRevision>(`/api/v1/managed/run-templates/${encodeURIComponent(id)}/revisions/${number}`),
+  previewTargets: (targets: TargetRule) =>
+    request<{ hosts: Host[] | null; unknownIncludes?: string[] | null; targetsHash: string }>("/api/v1/managed/operations/preview", {
+      method: "POST",
+      body: JSON.stringify({ targets }),
+    }),
+  // One page at a time, newest first: a workspace keeps many runs.
+  runs: (cursor: string) =>
+    request<{ items: OperationSummary[] | null; nextCursor?: string }>(
+      `/api/v1/managed/operations?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`,
+    ),
+  run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
+  retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
   submitRun: (body: unknown) =>
     request<Operation>("/api/v1/managed/operations", { method: "POST", body: JSON.stringify(body) }),
+  pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
+  decideRun: (id: string, decision: "approve" | "reject") =>
+    request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
+  provenance: (id: string) => request<Provenance>(`/api/v1/managed/operations/${encodeURIComponent(id)}/provenance`),
+  configPlan: (id: string) => request<ConfigPlan>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}`),
+  waitingWorkflowRuns,
+  workflowRun: (id: string) => request<WorkflowRun>(`/api/v1/managed/workflow-runs/${encodeURIComponent(id)}`),
+  workflowVersion: (id: string, number: number) =>
+    request<WorkflowVersion>(`/api/v1/managed/workflows/${encodeURIComponent(id)}/versions/${number}`),
+  // An empty step is the approval before the first one.
+  decideWorkflowRun: (id: string, decision: "approve" | "reject", stepId: string) =>
+    request<WorkflowRun>(`/api/v1/managed/workflow-runs/${encodeURIComponent(id)}/${decision}`, {
+      method: "POST",
+      body: JSON.stringify(stepId ? { stepId } : {}),
+    }),
+  waitingEnforcement,
+  pendingRollouts: () => list<RolloutSummary>("/api/v1/managed/config-rollouts", { state: "pending_approval" }),
+  rollout: (id: string) => request<Rollout>(`/api/v1/managed/config-rollouts/${encodeURIComponent(id)}`),
+  // Refused when the rollout no longer waits for that stage.
+  decideRollout: (id: string, decision: "approve" | "reject", stage: number) =>
+    request<Rollout>(`/api/v1/managed/config-rollouts/${encodeURIComponent(id)}/${decision}`, {
+      method: "POST",
+      body: JSON.stringify({ stage }),
+    }),
+  assignment: (id: string) => request<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}`),
+  configurationRevision: (id: string, number: number) =>
+    request<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions/${number}`),
+  // Refused when the assignment changed since it was read.
+  approveEnforcement: (id: string, expectedResourceVersion: number) =>
+    request<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}/approval`, {
+      method: "POST",
+      body: JSON.stringify({ expectedResourceVersion }),
+    }),
   cancelRun: (id: string) =>
     request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
 };

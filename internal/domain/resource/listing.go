@@ -48,6 +48,7 @@ type OperationListFilter struct {
 	WorkspaceID   domain.WorkspaceID
 	State         OperationState
 	HostID        ID
+	RetryOf       ID // only the runs that retry this one
 	CreatedAfter  time.Time
 	CreatedBefore time.Time
 	After         string // opaque cursor from OperationSummary.Cursor

@@ -363,18 +363,14 @@ func (s *AccessProfileService) RotateAccessProfileCredential(ctx context.Context
 	return s.UpdateAccessProfile(ctx, principal, id, expected, spec)
 }
 
-// TaskRequest is what a submission asks to run, and how.
-type TaskRequest struct {
-	Task        resource.TaskSpec   `json:"task"`
-	Concurrency int                 `json:"concurrency,omitempty"`
-	Retry       *resource.RetrySpec `json:"retry,omitempty"`
-}
-
 // SubmitOperation creates an Operation of one task on the given hosts
 // (ADR-081).
 func (s *OperationService) SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
 	operation, err := s.builder.newOperation(ctx, principal, hostIDs, request)
 	if err != nil {
+		return nil, err
+	}
+	if err = s.linkRetry(ctx, operation, request.RetryOf); err != nil {
 		return nil, err
 	}
 	if err = s.createOperation(ctx, operation); err != nil {

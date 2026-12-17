@@ -1,0 +1,255 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
+import { api, type Host, type HostCheck, type NewHost } from "../api";
+import { CopyCommand } from "../components/CopyCommand";
+import { Dialog } from "../components/Dialog";
+import { Failure } from "../components/Failure";
+import { useShell } from "../components/Frame";
+import { Icon } from "../components/Icon";
+import { Lamp } from "../components/Lamp";
+import { Spinner } from "../components/Spinner";
+import { quote } from "../run/shared";
+import type { LampState } from "../status";
+
+// The server lets only an owner bind an access profile to a host, and a host
+// without one cannot be reached (the CLI's `hosts add` is owner only too).
+function useCanAdd() {
+  return useShell().me.role === "owner";
+}
+
+// note={false} leaves out who can add, where the page already says it.
+export function AddHostButton({ primary = false, note = true }: { primary?: boolean; note?: boolean }) {
+  const { openAddHost } = useShell();
+  const canAdd = useCanAdd();
+  return (
+    <>
+      <button type="button" className={primary ? "btn btn-primary" : "btn"} disabled={!canAdd} onClick={openAddHost}>
+        Add host
+      </button>
+      {!canAdd && note && <span className="small muted">An owner can add hosts.</span>}
+    </>
+  );
+}
+
+// endpoint adds the SSH port to an address that names none, as the CLI does.
+export function endpoint(address: string): string {
+  const value = address.trim();
+  if (value.startsWith("[")) return value.endsWith("]") ? `${value}:22` : value;
+  const colons = value.split(":").length - 1;
+  if (colons > 1) return `[${value}]:22`;
+  return colons === 1 ? value : `${value}:22`;
+}
+
+// parseLabels reads "role=web, env=production"; null when a part is not key=value.
+export function parseLabels(text: string): Record<string, string> | null {
+  const labels: Record<string, string> = {};
+  for (const part of text.split(/[\s,]+/).filter(Boolean)) {
+    const at = part.indexOf("=");
+    if (at < 1) return null;
+    labels[part.slice(0, at)] = part.slice(at + 1);
+  }
+  return labels;
+}
+
+export function AddHost({ onClose }: { onClose: () => void }) {
+  const { environment } = useShell();
+  const queries = useQueryClient();
+  const profiles = useQuery({ queryKey: ["access-profiles"], queryFn: api.accessProfiles });
+  const [name, setName] = useState("");
+  const [address, setAddress] = useState("");
+  const [picked, setPicked] = useState("");
+  const [labelsText, setLabels] = useState("");
+  const check = useMutation({ mutationFn: (id: string) => api.checkHost(id) });
+  const create = useMutation({
+    mutationFn: (body: NewHost) => api.createHost(body),
+    onSuccess: (host) => {
+      void queries.invalidateQueries({ queryKey: ["hosts"] });
+      check.mutate(host.metadata.id);
+    },
+  });
+
+  const profile = profiles.data?.find((p) => p.id === picked) ?? profiles.data?.[0];
+  const labels = parseLabels(labelsText);
+  const badName = /\s/.test(name.trim());
+  const ready = name.trim() !== "" && !badName && address.trim() !== "" && labels !== null && profile !== undefined;
+
+  const cli = [
+    "machinarchy hosts add",
+    quote(name.trim() || "NAME"),
+    quote(address.trim() || "ADDRESS"),
+    "--access",
+    profile ? quote(profile.name) : "ACCESS",
+    ...Object.entries(labels ?? {}).map(([key, value]) => `--tag ${quote(`${key}=${value}`)}`),
+    environment ? `--env ${quote(environment.name)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  const send = (event: FormEvent) => {
+    event.preventDefault();
+    if (!ready || create.isPending) return;
+    create.mutate({
+      name: name.trim(),
+      environmentId: environment?.id,
+      labels: labels ?? undefined,
+      spec: { accessProfileId: profile.id, accessTarget: { endpoint: endpoint(address) } },
+    });
+  };
+
+  return (
+    <Dialog label="Add a host" className="modal" onClose={onClose}>
+      <header className="modal-head">
+        <div>
+          <h2 className="heading">Add a host</h2>
+          <p className="small muted">Machinarchy connects over SSH. Nothing is installed and nothing changes on the machine.</p>
+        </div>
+        <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+          <Icon name="close" />
+        </button>
+      </header>
+
+      {create.data ? (
+        <ConnectionTest host={create.data} check={check} onClose={onClose} />
+      ) : profiles.isPending ? (
+        <Spinner size="sm" label="Loading access profiles…" />
+      ) : profiles.data?.length === 0 ? (
+        <>
+          <p>There is no access profile yet. It says how Machinarchy signs in, and it is made with the CLI:</p>
+          <CopyCommand command="machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519" />
+          <button type="button" className="btn" onClick={() => void profiles.refetch()}>
+            Check again
+          </button>
+        </>
+      ) : profiles.error ? (
+        <Failure title="Couldn't load access profiles" error={profiles.error} onRetry={() => void profiles.refetch()} />
+      ) : (
+        <form className="modal-form" onSubmit={send}>
+          <label>
+            Name
+            <input className="field mono" data-autofocus value={name} onChange={(e) => setName(e.target.value)} />
+            <span className="muted">{badName ? "A name has no spaces." : "How you'll find it."}</span>
+          </label>
+          <label>
+            Address
+            <input className="field mono" value={address} onChange={(e) => setAddress(e.target.value)} />
+            <span className="muted">IP or DNS name. Port 22 unless you add :port.</span>
+          </label>
+          <label>
+            Sign in with
+            <select className="field mono" value={profile?.id ?? ""} onChange={(e) => setPicked(e.target.value)}>
+              {profiles.data?.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <span className="muted">An access profile your team set up.</span>
+          </label>
+          <label>
+            Labels
+            <input className="field mono" placeholder="role=web" value={labelsText} onChange={(e) => setLabels(e.target.value)} />
+            <span className="muted">{labels ? "Optional." : "Write each label as key=value."}</span>
+          </label>
+          {environment && <p className="small muted">It is added to the {environment.name} environment.</p>}
+          {create.error && (
+            <p className="alert" role="alert">
+              {create.error.message}
+            </p>
+          )}
+          <CopyCommand command={cli} />
+          <div className="chips">
+            <button type="submit" className="btn btn-primary" disabled={!ready || create.isPending}>
+              Add and test connection
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
+// verdict names a check's answer. A key that changed or was refused is danger;
+// one not yet approved is waiting for a person.
+function verdict(check: HostCheck): { state: LampState; label: string } {
+  if (check.ready) return { state: "ok", label: "Signed in. The host is ready." };
+  switch (check.reason) {
+    case "HostKeyPendingApproval":
+    case "HostKeyNotTrusted":
+      return { state: "attention", label: "Its host key needs your check" };
+    case "HostKeyChanged":
+    case "HostKeyRejected":
+      return { state: "danger", label: "The host key was not accepted" };
+  }
+  return { state: "danger", label: "Not ready" };
+}
+
+function ConnectionTest({
+  host,
+  check,
+  onClose,
+}: {
+  host: Host;
+  check: ReturnType<typeof useMutation<HostCheck, Error, string>>;
+  onClose: () => void;
+}) {
+  const id = host.metadata.id;
+  const name = host.metadata.name;
+  const answer = check.data && verdict(check.data);
+  const { me, openTrust } = useShell();
+  return (
+    <>
+      <p>
+        <span className="mono">{name}</span> is added.
+      </p>
+      <section className="card note" aria-label="Connection test" aria-live="polite">
+        <h3 className="small">Test connection</h3>
+        {check.isPending && <Spinner size="sm" label="Connecting…" />}
+        {check.error && <Failure title="Couldn't test the connection" error={check.error} onRetry={() => check.mutate(id)} />}
+        {!check.isPending && answer && check.data && (
+          <>
+            <p>
+              <Lamp state={answer.state} label={answer.label} />
+            </p>
+            <p className="small muted">
+              <span className="mono">{check.data.reason}</span>
+              {check.data.message ? `: ${check.data.message}` : ""}
+            </p>
+            {answer.state === "attention" && (
+              <>
+                <p className="small">Compare the fingerprint with the machine's own, then approve it:</p>
+                {me.role === "owner" && check.data.reason === "HostKeyPendingApproval" && (
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={() => {
+                      onClose();
+                      openTrust(id);
+                    }}
+                  >
+                    Check the key
+                  </button>
+                )}
+                <CopyCommand command={`machinarchy hosts trust ${quote(name)}`} />
+              </>
+            )}
+          </>
+        )}
+      </section>
+      <div className="chips">
+        <button type="button" className="btn" disabled={check.isPending} onClick={() => check.mutate(id)}>
+          Test again
+        </button>
+        <Link className="btn" to={`/hosts/${id}`} onClick={onClose}>
+          Open the host
+        </Link>
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          Done
+        </button>
+      </div>
+    </>
+  );
+}

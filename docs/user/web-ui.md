@@ -5,10 +5,9 @@ The server serves the web UI at the same address as the API, for example
 source includes it only after the UI is built (see [Getting
 Started](../developer/getting-started.md#build-the-web-ui)).
 
-This is the first version of the UI: Hosts, one Host's page and running a
-program. Runs, Approvals, Configuration, Automation and Settings say "Coming
-soon"; use the [CLI](README.md) for those, and to add Hosts and check their
-keys.
+This is the first version of the UI: adding a Host, the Hosts list and one
+Host's page, running a program, following runs and approving them. Configuration,
+Automation and Settings have no pages yet; use the [CLI](README.md) for those.
 
 ## Sign in
 
@@ -23,25 +22,78 @@ kept per browser.
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
 
+## Add your first Host
+
+A server with no Hosts opens on **Welcome to Machinarchy**: add a Host, check
+its key, run a read-only check. **Skip the guide** hides it in this browser;
+**Setup guide** in your account menu brings it back. Once the first Host is
+added, the Hosts page shows the list; open **Setup guide** for the other steps.
+
+Only an `owner` can add a Host, as with `machinarchy hosts add`. Press **Add
+host** (in the guide or above the Hosts list), then give a name, an address
+(port 22 unless you add `:port`), the access profile to sign in with and,
+optionally, labels as `key=value`. With an environment picked at the top, the
+Host is added to it. Nothing is installed or changed on the machine.
+
+With no Hosts listed, the page also offers **Install an agent**, which shows the
+CLI command that adds an agent Host. The foot of the sidebar says whether the
+server is ready and which release it runs.
+
+Access profiles are made with the CLI, for example:
+
+```sh
+machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519
+```
+
+**Add and test connection** adds the Host, then checks it the way
+`machinarchy hosts check` does and shows the reason, such as `SSHVerified`.
+The check sends no command and trusts no key. A Host whose key is not yet
+approved stays unready until an owner [checks its key](#check-a-host-key). The
+Host stays added when the test fails; **Test again** repeats only the test.
+
+## Check a host key
+
+The first time a Host answers, an `owner` compares its key once, so no other
+machine can pretend to be it later. Press **Check the key** (after the
+connection test, in the setup guide, or on the Host's page), run the shown
+`ssh-keygen -lf` command on the machine itself, and type the last 8 characters
+of the fingerprint it prints. The page hides those characters of the key the
+server saw, so they come from the machine. **Trust key** is off until they match; a Host that
+presents several keys needs each one checked, because they are trusted
+together. A protected environment also asks for its name. If the key differs,
+press **The key doesn't match**: nothing is trusted.
+
+A key that changed after it was trusted is never accepted in the browser. The
+page shows `machinarchy hosts trust NAME --replace`; ask whoever runs the
+machine before you use it.
+
+The first run that succeeds is marked on the Hosts list and the setup guide,
+until you press **Got it**.
+
 ## Find a Host
 
-The **Hosts** list shows each Host's state and when it was last seen, with the
-ones that need you first. Filter by part of a name (`web`) or by a label
+The **Hosts** page opens with a **Needs you** panel: one row for each Host that
+waits for a key check or can't be reached, with its fix button (**Check the
+key**, **Test connection**). Below, the list shows how each Host is reached
+(**Agent** or **SSH**), its state and when it was last seen, with the ones that
+need you first; the chips narrow it to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
 (`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
-Host by name. Choose a name to open its page: address, labels, system facts and
-conditions.
+Host by name. Choose a name to open its page: Agent or SSH, label chips, tiles for system,
+kernel, CPU, memory, disk and address, and its conditions. **Check now** tests
+the connection again.
 
 A Host "Waiting for key check" cannot run anything until an owner approves its
-key with `machinarchy hosts trust NAME`.
+key, in the browser or with `machinarchy hosts trust NAME`.
 
 ## Run a program
 
 Running needs the `operator` or `owner` role. A `reader` can open the panel but
 not press Run.
 
-1. Press **Run**, or select Hosts in the list, or press **Run on this host** on
+1. Press **Run**, or select Hosts in the list, or press **Run a template** on
    a Host's page.
-2. Enter the program, for example `uptime`. Put each argument in its own box: no
+2. Choose **Program** if the panel opened on **Template** (see [below](#run-from-a-template)).
+   Enter the program, for example `uptime`. Put each argument in its own box: no
    shell reads them, so quotes and `|` stay as typed.
 3. Set the time limit per Host, then press **Run on N hosts**.
 
@@ -58,6 +110,92 @@ stops a run that has not finished. The panel also shows the matching
   approval](../operator/execution.md#run-approval)).
 - Closing the panel does not stop the run. Read it later with
   `machinarchy run ID`.
+
+## Approve or reject
+
+**Approvals** lists the runs and configuration applies that wait for a second
+person ([run approval](../operator/execution.md#run-approval)); a waiting run's
+page has the same buttons. Each shows the Hosts, when the request expires, and
+the program with its arguments, or, for an apply, each item's desired state and
+what the plan observed on each Host. Control characters are spelled out as
+`\u{…}`. An apply split into several runs is decided one run at a time.
+
+**Rollouts** that wait for a decision show the Hosts by batch, each item's
+desired state and what the plan observed on each Host. A rollout with a canary
+is approved twice: stage 1 covers the canary only, stage 2 the other Hosts once
+the canary has run. Rejecting at stage 1 ends it with nothing sent; at stage 2
+the canary Hosts stay changed. Whoever started or last resumed a rollout cannot
+decide it. If the plan's results are no longer all there, it can only be
+rejected.
+
+It also lists two more kinds, checked once a minute:
+
+- **Workflow runs** that wait before their first step or at an `approval` step:
+  the Hosts by batch and every step of the pinned version with its command; an
+  `apply` step also shows each item and what its plan observed. Approve or
+  reject; rejecting ends the run and keeps what it already changed. If a step's
+  plan is gone, the run can only be rejected.
+- **Enforcement** of an assignment that has no approval, or an outdated one: the
+  revision's items and the Hosts that match now. Approve only; until then it
+  records drift and applies nothing. Only an `owner` who did not last change the
+  assignment can approve.
+
+The page reads at most 50 workflows, the newest 100 runs of each, and 50 enforce
+assignments, and says so when it did not check everything; use
+`machinarchy workflows runs NAME` or `machinarchy assignments show NAME` then.
+
+The bell at the top counts waiting approvals together with Hosts that need you,
+such as a key to check. It opens a menu that lists what waits, with a link to
+each Host and to **Approvals**. The frame and
+**Approvals** fit a phone's screen, so a second owner can decide from one.
+
+Only an `owner` who did not start the run can approve or reject it; others see
+the buttons disabled. **Approve** stays disabled while the changes are loading,
+and when the plan no longer holds them: reject and plan again. If someone else
+decided first, or the request expired, the page says so.
+
+## Follow a run
+
+**Runs** in the sidebar lists the workspace's runs, newest first, with how many
+Hosts are in each state; **Show older runs** reads further back. Choose a run to
+open its page (the panel's **Open the run page** does the same): each Host has
+its own state, exit code and output, updated while the run goes on, and **Cancel
+run** stops one that has not finished. The server keeps a bounded part of each
+output and clears old output; the page says when part is missing.
+
+A `reader` sees runs, states and exit codes, but no output.
+
+### Retry failed hosts
+
+A finished run with failed or timed-out Hosts has **Retry failed hosts**. It
+shows the command and the Hosts, and starts a new run only when you press **Run
+on N hosts**; the old run is not changed. Hosts whose outcome is unknown (`Lost`,
+`Interrupted`) and cancelled Hosts are listed and left out, because the command
+may already have run there; to include them, use
+`machinarchy run ID --retry-failed` with `--include-unknown` or
+`--include-cancelled`. Hosts that are no longer managed are left out too. The
+new run keeps the program, time limit and number of Hosts at once, not a retry
+policy or a template name. Each run's page links the other. Retrying needs the
+`operator` or `owner` role.
+
+## Run from a template
+
+A run template is a saved, named program with parameters and, usually, default
+Hosts. Owners and operators create them with `machinarchy templates` (see
+[commands](commands.md)). The panel opens on **Template** when there is at
+least one.
+
+Choose a template, fill in its parameters and press **Run on N hosts**. With no
+Host chosen, the run goes to the template's default Hosts, which the panel
+lists; if they change before you press the button, the run is refused and the
+list is read again. Add a Host to choose your own instead. The run records the
+template's name and the revision shown.
+
+A template that retries failed Hosts starts with **Show output while it runs**
+off, because a watched run cannot retry.
+
+A `reader` sees each template's name, description and revision, but not what it
+runs, and cannot run it.
 
 ## If a run cannot start
 

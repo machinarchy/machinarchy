@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Top bar</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.tabs a{color:var(--ink-muted);text-decoration:none}
+.tabs a:hover{color:var(--ink)}
+.bar a{text-decoration:none}
+</style>
+</helmet>
+<header class="bar" style="box-sizing: border-box; background: var(--surface); border-bottom: 1px solid var(--line); font-family: var(--font-sans); color: var(--ink); padding: 0 var(--space-6)">
+<div style="display: flex; align-items: center; gap: var(--space-3); height: 56px">
+<a href="Main.dc.html" aria-label="Machinarchy home" style="display: flex; align-items: center; gap: var(--space-2); color: var(--ink)">
+<img src="../assets/machinarchy-mark-small.svg" alt="" style="width: 28px; height: 28px">
+<span style="font-family: var(--font-display); font-weight: 600; font-size: 16px; letter-spacing: 0.04em">MACHINARCHY</span>
+</a>
+<span style="color: var(--line-strong)">/</span>
+<button type="button" class="mx-btn mx-btn-sm" aria-label="Environment: production" style="gap: 6px">
+<span style="width: 8px; height: 8px; border-radius: 999px; background: var(--attention)"></span>production
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
+</button>
+<div style="flex-grow: 1; display: flex; justify-content: center">
+<a href="Palette.dc.html" aria-label="Search or jump to (⌘K)" style="text-decoration: none; color: var(--ink-muted); display: flex; align-items: center; gap: var(--space-2); height: 32px; width: 100%; max-width: 440px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink-muted); font-size: 13px">
+<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+<span style="flex-grow: 1; color: var(--ink-muted); font-size: 13px">Search or jump to…</span>
+<kbd style="font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 4px">⌘K</kbd>
+</a>
+</div>
+<a href="Run.dc.html" class="{{runClass}}" style="height: 32px">
+<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="{{runIcon}}"><path d="M7 4l13 8-13 8z"></path></svg>Run
+</a>
+<a href="Inbox.dc.html" aria-label="Needs you: 2 waiting" style="position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius-md); border: 1px solid var(--line-strong); color: var(--ink)">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg>
+<sc-if value="{{inbox}}" hint-placeholder-val="{{true}}"><span style="position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--attention); color: #1a1406; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center">{{inbox}}</span></sc-if>
+</a>
+<a href="Account.dc.html" aria-label="Your account" style="width: 32px; height: 32px; border-radius: 999px; background: var(--surface-raised); border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink)">M</a>
+</div>
+<nav class="tabs" aria-label="Sections" style="display: flex; gap: var(--space-1); overflow-x: auto">
+<a href="Main.dc.html" style="{{st.operate}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v5H4zM4 13h16v5H4zM8 8.5h.01M8 15.5h.01"></path></svg>
+<span>Operate</span>
+</a>
+<a href="Configs.dc.html" style="{{st.config}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"></path></svg>
+<span>Configuration</span><span class="mx-count">3</span>
+</a>
+<a href="Workflows.dc.html" style="{{st.automation}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h5v5H5zM14 14h5v5h-5zM10 7.5h4v9"></path></svg>
+<span>Automation</span>
+</a>
+<a href="Settings.dc.html" style="{{st.settings}}">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3.6V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 20.4 9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 2z"></path></svg>
+<span>Settings</span>
+</a>
+</nav>
+</header>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"section":{"editor":"enum","options":["operate","config","automation","settings","account"],"default":"operate"},"inbox":{"editor":"text","default":"2"},"run":{"editor":"enum","options":["main","quiet"],"default":"quiet"},"$preview":{"width":1280,"height":104}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const section = this.props.section ?? 'operate';
+    const base = 'display: flex; align-items: center; gap: 8px; padding: 10px 12px 12px; font-size: 14px; font-weight: 500; white-space: nowrap; border-bottom: 2px solid transparent;';
+    const on = base + ' color: var(--ink); border-bottom-color: var(--select);';
+    const st = {};
+    for (const id of ['operate', 'config', 'automation', 'settings']) st[id] = id === section ? on : base;
+    const inbox = this.props.inbox ?? '2';
+    // quiet: Run is an ordinary button with an orange ▶, so a page shows orange only on its own main action
+    const quiet = this.props.run !== 'main';
+    return { st, inbox: inbox === '0' || inbox === '' ? false : inbox,
+      runClass: quiet ? 'mx-btn mx-btn-sm' : 'mx-btn mx-btn-primary mx-btn-sm',
+      runIcon: quiet ? 'color: var(--ember)' : '' };
+  }
+}
+</script>
+</body>
+</html>
