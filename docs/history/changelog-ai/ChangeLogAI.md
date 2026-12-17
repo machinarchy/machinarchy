@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Approvals tabs: written reason (101.3)
+
+- **Changed:** `docs/developer/design-parity.md` says why the Approvals row still differs on the Waiting for you / Your requests / Decided tabs: `OperationSummary` (waiting runs) has no requester, and no list of decided approvals exists, so both need an API change before the UI can show them.
+- **Not changed:** no UI code. An attempt at a "Your requests" chip was dropped for that reason.
+- **Checked:** docs only; no tests run.
+
 ## 2026-12-17 — New logo in the web UI (101.2c, ADR-109)
 
 - **Changed:** `web/public/favicon.svg` is the small mark (`docs/brand/assets/machinarchy-mark-small.svg`); the top bar (28 px) and sign-in (32 px) load it. Rivet's banner emblem in `Rivet.tsx` is now the M in its gear ring (`--steel` ring, `--ember` M with a `--rust` stroke), as in `docs/brand/components/bundle.js`. Comment in `SignIn.tsx` updated.
