@@ -60,16 +60,20 @@ function serve(overrides: Record<string, unknown>) {
 const HOSTS = "/api/v1/managed/hosts?limit=100";
 const rivet = () => screen.queryByRole("img", { name: /Rivet/ });
 
-test("the frame has four tabs, a quiet Run button and a sidebar that remembers itself", async () => {
+test("the frame has only the tabs that have pages, a quiet Run button and a sidebar that remembers itself", async () => {
   await open();
   const tabs = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
-  expect(tabs.map((t) => t.textContent)).toEqual(["Operate", "Configuration", "Automation", "Settings"]);
+  expect(tabs.map((t) => t.textContent)).toEqual(["Operate"]);
   expect(screen.getByRole("button", { name: "Run" })).not.toHaveClass("btn-primary");
   await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
   expect(localStorage.getItem("machinarchy.sidebar")).toBe("closed");
-  await userEvent.click(tabs[1]);
-  expect(screen.getByText(/Coming soon/)).toBeInTheDocument();
-  expect(screen.queryByRole("navigation", { name: "Operate" })).toBeNull();
+});
+
+test.each(["/configuration", "/automation", "/settings", "/nowhere"])("%s has no page, so it shows Not found with the sidebar", async (path) => {
+  mount(path);
+  expect(await screen.findByRole("heading", { name: "This page rusted away." })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Operate" })).toBeInTheDocument();
+  expect(screen.queryByText(/Coming soon/)).toBeNull();
 });
 
 test("the hosts list names each state and puts hosts that need you first", async () => {

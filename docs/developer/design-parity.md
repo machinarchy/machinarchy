@@ -27,7 +27,7 @@ A new page is done only when its row here says `matches` or gives a written reas
 | Needs you (bell) | bell menu | not checked | |
 | Search or jump (⌘K) | palette | not checked | |
 | Server problem / not reachable / starting up | splash, `ServerDown` | not checked | Starting up and Server not reachable were rebuilt in 92.4 |
-| Page not found (`NotFound`) | `*` | differs | App shows the "Coming soon" placeholder with "Page not found". Fixed by 101.2b |
+| Page not found (`NotFound`) | `*` | matches | Rivet, "This page rusted away.", the two buttons and the Operate sidebar (101.2b). Rivet's rest pose is not ported; the wrench pose stands in |
 | No permission (Reader) (`NoAccess`) | none | not built | Buttons are disabled with a note instead of a page; confirm with the owner whether the page is needed |
 | Light theme (Day shift) | theme setting | not checked | |
 | Top bar and tabs (shared) | `Frame` | matches | Compared 2026-12-17 (101.2), dark, 1280 px. Environment pill: lamp and name (the one environment is named; with several and none picked it says "All environments", which the design has no screen for). Bell count is solid yellow. Configuration tab has no count: the design counts assignments that need a look, and the app has no Configuration page until K6 |
@@ -39,7 +39,6 @@ For the owner: decide whether each gets a design screen first.
 
 | Page or part | Where | Note |
 |---|---|---|
-| "Coming soon" placeholder | `/configuration`, `/automation`, `/settings` | To be removed in 101.2b, not designed |
 | Run templates in the Run drawer (parameters, revision shown) | `web/src/run/TemplateRun.tsx` | Confirm against `Run` and `RunProgram` in 101.3; the design may show only part of it |
 | "Retried by" and "Retry of" links between runs | `/runs/:id` | `RunRetry` shows the limits; the links themselves are not in any screen |
 | Enforcement, rollout and workflow approval cards | `web/src/run/*Approval.tsx` | `ApprovalsAll` shows every kind; confirm each card against it in 101.3 |

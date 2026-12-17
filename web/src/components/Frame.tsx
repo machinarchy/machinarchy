@@ -39,14 +39,9 @@ export function useShell(): Shell {
   return shell;
 }
 
-const tabs: { to: string; name: string; icon: IconName }[] = [
-  { to: "/hosts", name: "Operate", icon: "operate" },
-  { to: "/configuration", name: "Configuration", icon: "configuration" },
-  { to: "/automation", name: "Automation", icon: "automation" },
-  { to: "/settings", name: "Settings", icon: "settings" },
-];
-
-const operatePaths = ["/start", "/hosts", "/runs", "/approvals"];
+// Only sections that have pages. Configuration, Automation and Settings are added
+// with the stage that builds them (K6, K7); an address without a page shows Not found.
+const tabs: { to: string; name: string; icon: IconName }[] = [{ to: "/hosts", name: "Operate", icon: "operate" }];
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
@@ -78,7 +73,8 @@ export function Frame({ me }: { me: Me }) {
   const held = useWaiting().count;
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
-  const operate = operatePaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // The only section so far, so Not found keeps its sidebar, as the design does.
+  const operate = true;
 
   useEffect(() => {
     const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -217,15 +213,12 @@ export function Frame({ me }: { me: Me }) {
             </div>
           </div>
           <nav className="tabs" aria-label="Sections">
-            {tabs.map((tab) => {
-              const active = tab.name === "Operate" ? operate : pathname.startsWith(tab.to);
-              return (
-                <Link key={tab.to} to={tab.to} className={active ? "tab active" : "tab"} aria-current={active ? "true" : undefined}>
-                  <Icon name={tab.icon} />
-                  <span>{tab.name}</span>
-                </Link>
-              );
-            })}
+            {tabs.map((tab) => (
+              <Link key={tab.to} to={tab.to} className="tab active" aria-current="true">
+                <Icon name={tab.icon} />
+                <span>{tab.name}</span>
+              </Link>
+            ))}
           </nav>
         </header>
         <div className="body">

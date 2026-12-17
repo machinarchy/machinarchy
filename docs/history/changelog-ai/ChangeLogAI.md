@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Remove the "Coming soon" page (101.2b)
+
+- **Changed:** `ComingSoon.tsx` is deleted. The top bar shows only Operate until Configuration, Automation and Settings have pages (K6, K7); `/configuration`, `/automation`, `/settings` and any unknown address show the new `NotFound` page (design "Page not found") inside the Operate frame.
+- **Tests:** `npm --prefix web test` (107 pass), `npm --prefix web run build`; Not found seen in the browser at `/settings` against a mock API. Light theme and a screenshot beside the design were not done.
+
 ## 2026-12-17 — Shared top bar and sidebar match the design (101.2)
 
 - **Changed:** the bell's count is solid yellow with dark text (was a soft yellow with an outline); the environment pill names the only environment when there is one; the sidebar's Approvals item shows its waiting count (a yellow number on the icon when collapsed). New `--on-ember` use for text on yellow; no raw colours.
