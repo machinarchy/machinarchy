@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.43.0](https://github.com/machinarchy/machinarchy/compare/v0.42.0...v0.43.0) (2026-12-17)
+
+
+### Features
+
+* **web:** show the sign-in page and Hosts frame as designed, and accept ADR-108 ([#197](https://github.com/machinarchy/machinarchy/issues/197)) ([fbaae28](https://github.com/machinarchy/machinarchy/commit/fbaae2850ed5f4dca12c9bbb882af2a86da8008f))
+
 ## [0.42.0](https://github.com/machinarchy/machinarchy/compare/v0.41.0...v0.42.0) (2026-12-17)
 
 
