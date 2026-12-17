@@ -5,8 +5,8 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 ## 2026-12-17 — Read-only Policies, decisions and Compliance in the web UI (97.2)
 
 - **Implemented:** pages `Policies` (rules per revision, revisions), `Compliance` (baseline picker, per-environment counts, per-host results, incomplete notice, paged), a "Policy decisions" table on `AssignmentPage`, sidebar entries and palette pages; API reads in `web/src/api.ts`. All GET; a test checks no write is sent. Docs: `docs/user/web-ui.md`, `design-parity.md` row (`differs`).
-- **Limits:** not compared with the design in a browser; no policy test or pack document view (CLI only).
-- **Checked:** `vitest run` (131 pass), `vite build` (Node 24). Not run: browser, Go tests (no Go change).
+- **Limits:** looked at in a browser (mock API, light theme) but not compared with the design file; no policy test or pack document view (CLI only).
+- **Checked:** `vitest run` (131 pass), `vite build` (Node 24); browser run against a mock API (Policies, Compliance, assignment decisions). Not run: Go tests (no Go change).
 
 ## 2026-12-17 — Read-only Configurations and Assignments in the web UI (97.1)
 
