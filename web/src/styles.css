@@ -148,6 +148,9 @@ main { flex: 1; min-width: 0; }
 .drawer-tabs { margin: var(--space-4) var(--space-6) 0; padding: 2px; align-self: flex-start; display: inline-flex; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-2, 6px); }
 .drawer-tabs .tab { height: 28px; border: 0; border-radius: 4px; }
 .drawer-tabs .tab.active { background: var(--surface-raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); }
+.template-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
+.template-card { padding: var(--space-3); text-align: left; font: inherit; font-weight: 500; color: var(--ink); cursor: pointer; overflow-wrap: anywhere; }
+.template-card.on { border-color: var(--select); background: var(--select-soft); }
 .drawer-body { padding: var(--space-4) var(--space-6) var(--space-6); overflow: auto; display: flex; flex-direction: column; gap: var(--space-4); }
 .drawer-body > * { flex: none; }
 .drawer-foot { position: sticky; bottom: calc(-1 * var(--space-6)); margin: var(--space-2) calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: var(--space-3) var(--space-6); display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); background: var(--surface-raised); border-top: 1px solid var(--line); }

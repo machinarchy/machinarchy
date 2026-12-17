@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Run drawer: template cards (101.3)
+
+- **Changed:** the template dropdown in the Run drawer is a grid of cards under "Pick a template", the chosen one pressed (`TemplateRun.tsx`, `styles.css`); `design-parity.md` row updated.
+- **Not changed:** the READ-ONLY / CHANGES HOSTS badge (the template list has no such field); skipped hosts, "More options", approval button text, Program-tab picker, light theme.
+- **Checked:** `npm run build` and `vitest run` (117 tests, one test updated, one added) pass on Node 24. Not compared in a browser; no screenshots saved.
+
 ## 2026-12-17 — Approvals tabs: written reason (101.3)
 
 - **Changed:** `docs/developer/design-parity.md` says why the Approvals row still differs on the Waiting for you / Your requests / Decided tabs: the web `OperationSummary` type has no requester, and no list of decided approvals exists. Correction: the API already returns `createdBy`; only the web type omits it (plan 101.3b); decided approvals need an API step (plan 101.3c).

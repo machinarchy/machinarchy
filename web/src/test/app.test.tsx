@@ -183,6 +183,14 @@ test("a template runs its shown revision on its default hosts", async () => {
   });
 });
 
+test("templates are cards and the chosen one is pressed", async () => {
+  serveTemplates("operator");
+  const drawer = await openDrawer();
+  const card = await drawer.findByRole("button", { name: "restart" });
+  expect(card).toHaveAttribute("aria-pressed", "true");
+  expect(drawer.getByText("Pick a template")).toBeInTheDocument();
+});
+
 test("a picked host replaces the template's default target", async () => {
   serveTemplates("owner");
   const drawer = await openDrawer();
@@ -197,7 +205,7 @@ test("a picked host replaces the template's default target", async () => {
 test("a reader sees templates, a disabled button and who can use it", async () => {
   const reads = serveTemplates("reader");
   const drawer = await openDrawer();
-  expect(await drawer.findByRole("option", { name: "restart" })).toBeInTheDocument();
+  expect(await drawer.findByRole("button", { name: "restart" })).toBeInTheDocument();
   expect(drawer.getByText(/Restart a service/)).toBeInTheDocument();
   expect(drawer.getByRole("button", { name: /^Run on/ })).toBeDisabled();
   expect(drawer.getByText(/An operator or owner can/)).toBeInTheDocument();

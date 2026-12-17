@@ -39,27 +39,30 @@ export function TemplateRun({ templates, ...props }: Props & { templates: RunTem
     staleTime: Infinity,
   });
 
+  const choose = (t: RunTemplate) => {
+    props.submit.reset();
+    setChosen(pin(t));
+  };
   const picker = (
     <>
-      <label>
-        Template
-        <select
-          className="field"
-          value={chosen.id}
-          onChange={(e) => {
-            const next = templates.find((t) => t.id === e.target.value);
-            if (!next) return;
-            props.submit.reset();
-            setChosen(pin(next));
-          }}
-        >
+      <div role="group" aria-label="Template">
+        <p className="small">
+          <strong>Pick a template</strong> <span className="muted">Safe commands your team made.</span>
+        </p>
+        <div className="template-cards">
           {templates.map((t) => (
-            <option key={t.id} value={t.id}>
+            <button
+              key={t.id}
+              type="button"
+              className={t.id === chosen.id ? "card template-card on" : "card template-card"}
+              aria-pressed={t.id === chosen.id}
+              onClick={() => choose(t)}
+            >
               {t.name}
-            </option>
+            </button>
           ))}
-        </select>
-      </label>
+        </div>
+      </div>
       <p className="small muted">
         {chosen.description} Revision {chosen.revision}.
       </p>
