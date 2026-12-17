@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Close 101.3 with written reasons
+
+- **Changed:** `design-parity.md`: the Run drawer row records why badges (no API field) and skipped hosts (server stays fail-closed) differ; the light theme row points to its own step 101.3d.
+- **Checked:** docs only; `make fmt` not run, no code changed.
+
 ## 2026-12-17 — Run drawer: More options, "Exactly what will run" (101.3)
 
 - **Changed:** Program tab: time limit and "Show output while it runs" sit in a "More options" fold; the command preview has an "Exactly what will run" label (`RunDrawer.tsx`, `styles.css`); `design-parity.md` row updated.
