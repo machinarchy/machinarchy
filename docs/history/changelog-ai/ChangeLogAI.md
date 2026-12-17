@@ -4,7 +4,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 ## 2026-12-17 — Approvals tabs: written reason (101.3)
 
-- **Changed:** `docs/developer/design-parity.md` says why the Approvals row still differs on the Waiting for you / Your requests / Decided tabs: `OperationSummary` (waiting runs) has no requester, and no list of decided approvals exists, so both need an API change before the UI can show them.
+- **Changed:** `docs/developer/design-parity.md` says why the Approvals row still differs on the Waiting for you / Your requests / Decided tabs: the web `OperationSummary` type has no requester, and no list of decided approvals exists. Correction: the API already returns `createdBy`; only the web type omits it (plan 101.3b); decided approvals need an API step (plan 101.3c).
 - **Not changed:** no UI code. An attempt at a "Your requests" chip was dropped for that reason.
 - **Checked:** docs only; no tests run.
 
