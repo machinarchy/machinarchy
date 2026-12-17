@@ -5,7 +5,7 @@ How far the web UI (`web/`) matches the exported design in [`docs/design/`](../d
 **Status:** `matches`, `differs`, `not built`, `no design yet`, or `not checked` (not yet compared in a browser; 101.3 does it).
 **Checked:** 2026-12-17, dark theme, 1280×1040, `npm --prefix web run dev` against a mock API (4 sample hosts, 2 runs). The mock has one environment and no approvals, so states that need other data are `not checked`.
 
-A new page is done only when its row here says `matches` or gives a written reason (rule from 101.4).
+A new or changed page is done only when its row here says `matches` or gives a written reason (rule from 101.4). Add the row in the same change as the page; a page with no design screen gets `no design yet` and is listed for the owner. The pull request template carries this as a checkbox.
 
 ## Screens the app has
 

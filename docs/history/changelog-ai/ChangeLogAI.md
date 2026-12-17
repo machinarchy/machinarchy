@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Design parity rule (101.4)
+
+- **Changed:** `design-parity.md` states the rule (row added with the page, `no design yet` for pages without a screen); the pull request template has a checkbox for it. Docs only.
+- **Checked:** none (docs only).
+
 ## 2026-12-17 — Decided approvals deferred (101.3c)
 
 - **Changed:** `design-parity.md`: the Decided chip stays "differs" with the reason and the proposed design (run approvals only, `state=decided` filter on the existing route, same permission, last 24 h, no table). Docs only; no API, CLI or UI built.
