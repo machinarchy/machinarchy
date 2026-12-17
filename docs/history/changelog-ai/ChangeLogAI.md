@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Decided approvals deferred (101.3c)
+
+- **Changed:** `design-parity.md`: the Decided chip stays "differs" with the reason and the proposed design (run approvals only, `state=decided` filter on the existing route, same permission, last 24 h, no table). Docs only; no API, CLI or UI built.
+- **Checked:** none (docs only; audit-log event shape not inspected).
+
 ## 2026-12-17 — Light theme checked (101.3d)
 
 - **Changed:** `design-parity.md`: light theme row is `matches`. No code change: the theme setting (System, Light, Dark) and the light tokens already existed and `web/src/` writes no colours.
