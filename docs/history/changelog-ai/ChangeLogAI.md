@@ -4,7 +4,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 ## 2026-12-17 — Remove the "Coming soon" page (101.2b)
 
-- **Changed:** `ComingSoon.tsx` is deleted. The top bar shows only Operate until Configuration, Automation and Settings have pages (K6, K7); `/configuration`, `/automation`, `/settings` and any unknown address show the new `NotFound` page (design "Page not found") inside the Operate frame; `docs/user/web-ui.md` and the parity table updated.
+- **Changed:** `ComingSoon.tsx` is deleted. The top bar shows only Operate until Configuration, Automation and Settings have pages (K6, K7); `/configuration`, `/automation`, `/settings` and any unknown address show the new `NotFound` page (design "Page not found") inside the Operate frame; `docs/user/web-ui.md` and the parity table updated. `docs/README.md` now links the parity page (101.1 left it unlinked, so `go test ./docs/...` failed; it passes now).
 - **Tests:** `npm --prefix web test` (107 pass), `npm --prefix web run build`; Not found seen in the browser at `/settings` against a mock API. Light theme and a screenshot beside the design were not done.
 
 ## 2026-12-17 — Shared top bar and sidebar match the design (101.2)
