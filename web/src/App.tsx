@@ -7,6 +7,8 @@ import { Spinner } from "./components/Spinner";
 import { Approvals } from "./pages/Approvals";
 import { AssignmentPage } from "./pages/AssignmentPage";
 import { Assignments } from "./pages/Assignments";
+import { Compliance } from "./pages/Compliance";
+import { Policies } from "./pages/Policies";
 import { Configurations } from "./pages/Configurations";
 import { NotFound } from "./pages/NotFound";
 import { HostDetail } from "./pages/HostDetail";
@@ -72,6 +74,9 @@ function Session() {
         <Route path="approvals" element={<Approvals />} />
         <Route path="configurations" element={<Configurations />} />
         <Route path="configurations/:name" element={<Configurations />} />
+        <Route path="policies" element={<Policies />} />
+        <Route path="policies/:name" element={<Policies />} />
+        <Route path="compliance" element={<Compliance />} />
         <Route path="assignments" element={<Assignments />} />
         <Route path="assignments/:name" element={<AssignmentPage />} />
         <Route path="*" element={<NotFound />} />

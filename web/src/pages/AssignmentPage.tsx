@@ -15,6 +15,7 @@ export function AssignmentPage() {
   const { name = "" } = useParams();
   const assignment = useQuery({ queryKey: ["assignment", name], queryFn: () => api.assignment(name) });
   const drift = useQuery({ queryKey: ["assignment-drift", name], queryFn: () => api.assignmentDrift(name) });
+  const decisions = useQuery({ queryKey: ["policy-decisions", name], queryFn: () => api.policyDecisions(name) });
   const [filter, setFilter] = useState<Filter>("all");
   const [explain, setExplain] = useState<{ host: string; item: string } | null>(null);
   const a = assignment.data;
@@ -133,6 +134,39 @@ export function AssignmentPage() {
                   <td className="small">{p.reason}</td>
                   <td>
                     <code className="cli">machinarchy assignments resume {q} {quote(p.id)}</code>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      <section aria-label="Policy decisions">
+        <h2 className="label">Policy decisions</h2>
+        <p className="cli mono">machinarchy assignments decisions {q}</p>
+        {decisions.error && <Failure title="Couldn't load decisions" error={decisions.error} onRetry={() => void decisions.refetch()} />}
+        {decisions.data && decisions.data.length === 0 && <p className="small muted">No policy has allowed or blocked a change to this assignment.</p>}
+        {(decisions.data ?? []).length > 0 && (
+          <table className="card table" aria-label="Decisions">
+            <thead>
+              <tr className="label">
+                <th>When</th>
+                <th>Outcome</th>
+                <th>Path</th>
+                <th>Blocked hosts</th>
+                <th>Rules</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(decisions.data ?? []).map((x) => (
+                <tr key={x.id}>
+                  <td className="small">{ago(x.decidedAt)}</td>
+                  <td className="small">{x.outcome}</td>
+                  <td className="small mono">{x.path}</td>
+                  <td className="small">{(x.hosts ?? []).filter((h) => h.blocked).map((h) => h.name).join(", ") || "none"}</td>
+                  <td className="small">
+                    {(x.violations ?? []).map((v) => `${v.name} r${v.revision}: ${v.ruleId}${v.itemId ? ` (${v.itemId})` : ""}`).join("; ") || "no rule broken"}
+                    {x.totalViolations > (x.violations ?? []).length ? ` … ${x.totalViolations} in all` : ""}
                   </td>
                 </tr>
               ))}

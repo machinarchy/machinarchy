@@ -324,6 +324,70 @@ export interface ConfigExplanation {
   }[];
 }
 
+export interface ConfigPolicy {
+  id: string;
+  name: string;
+  latestRevision: number;
+  createdAt: string;
+}
+
+export interface ConfigPolicyRevision {
+  policyId: string;
+  number: number;
+  mode?: string;
+  /** The rules; the revisions list leaves them out. */
+  document?: unknown;
+  sha256: string;
+  createdAt: string;
+}
+
+export interface ConfigPolicyDecision {
+  id: string;
+  assignmentVersion: number;
+  planId?: string;
+  path: string;
+  outcome: string;
+  decidedAt: string;
+  policies: { policyId: string; name: string; revision: number; notEvaluated?: boolean }[] | null;
+  violations: { name: string; revision: number; ruleId: string; check: string; itemId?: string }[] | null;
+  totalViolations: number;
+  hosts: { hostId: string; name: string; blocked: boolean }[] | null;
+}
+
+export interface CompliancePack {
+  name: string;
+  title: string;
+  warnings?: string[];
+  checks: { id: string; title: string; doesNotProve: string }[];
+}
+
+export interface ComplianceEvidence {
+  itemId: string;
+  status: string;
+  reason?: string;
+  errorClass?: string;
+  assignmentName?: string;
+  revision?: number;
+  observedAt?: string;
+}
+
+export interface ComplianceReport {
+  pack: string;
+  generatedAt: string;
+  incomplete: boolean;
+  incompleteReasons?: string[];
+  environments: { environmentId: number; name?: string; hosts: number; checks: { checkId: string; pass: number; fail: number; unknown: number }[] }[] | null;
+  hosts:
+    | {
+        hostId: string;
+        name: string;
+        environment?: string;
+        checks: { checkId: string; title: string; doesNotProve: string; result: string; reason?: string; items: ComplianceEvidence[] | null }[];
+      }[]
+    | null;
+  nextCursor?: string;
+}
+
 /** What a bounded walk over a list found; truncated says it did not see all. */
 export interface Waiting<T> {
   items: T[];
@@ -521,6 +585,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ expectedResourceVersion }),
     }),
+  configPolicies: () => list<ConfigPolicy>("/api/v1/managed/config-policies"),
+  configPolicyRevisions: (id: string) =>
+    list<ConfigPolicyRevision>(`/api/v1/managed/config-policies/${encodeURIComponent(id)}/revisions`),
+  configPolicyRevision: (id: string, number: number) =>
+    request<ConfigPolicyRevision>(`/api/v1/managed/config-policies/${encodeURIComponent(id)}/revisions/${number}`),
+  // Newest first; the server keeps the latest 100 per assignment.
+  policyDecisions: (assignment: string) =>
+    request<ConfigPolicyDecision[] | null>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/decisions`),
+  compliancePacks: () => request<{ items: CompliancePack[] | null }>("/api/v1/managed/compliance-packs"),
+  // One page of hosts at a time; the report is computed when read and contacts no host.
+  complianceReport: (pack: string, cursor: string) =>
+    request<ComplianceReport>(`/api/v1/managed/compliance-report?${new URLSearchParams(cursor ? { pack, limit: "50", cursor } : { pack, limit: "50" })}`),
   cancelRun: (id: string) =>
     request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
 };

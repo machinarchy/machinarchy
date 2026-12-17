@@ -78,7 +78,7 @@ export function Frame({ me }: { me: Me }) {
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
   // An address that is no section's (Not found) keeps the Operate sidebar, as the design does.
-  const configuration = pathname.startsWith("/configurations") || pathname.startsWith("/assignments");
+  const configuration = pathname.startsWith("/configurations") || pathname.startsWith("/assignments") || pathname.startsWith("/policies") || pathname.startsWith("/compliance");
   const operate = !configuration;
 
   useEffect(() => {
@@ -318,6 +318,14 @@ export function Frame({ me }: { me: Me }) {
               <NavLink to="/assignments" className={({ isActive }) => sideClass(isActive)} title="Assignments">
                 <Icon name="automation" />
                 <span className="side-label">Assignments</span>
+              </NavLink>
+              <NavLink to="/policies" className={({ isActive }) => sideClass(isActive)} title="Policies">
+                <Icon name="approvals" />
+                <span className="side-label">Policies</span>
+              </NavLink>
+              <NavLink to="/compliance" className={({ isActive }) => sideClass(isActive)} title="Compliance">
+                <Icon name="hosts" />
+                <span className="side-label">Compliance</span>
               </NavLink>
               <div className="side-foot">
                 <ServerStatus />

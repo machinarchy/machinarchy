@@ -169,6 +169,15 @@ each page shows the command next to what it describes.
   a plan found, and read its pauses with the `machinarchy assignments resume`
   command for each. Items that enforcement gave up on are listed with why.
 
+- **Policies** lists each config policy; pick one to read the rules of a
+  revision and its mode, and the list of revisions. An assignment's page also
+  lists the policy decisions made for it (allowed or blocked, by which rule, and
+  which hosts were blocked).
+- **Compliance** shows a built-in baseline's report: pass, fail or unknown per
+  host and check, with counts per environment. It is computed when you open it
+  and contacts no host; when it says it is incomplete, read the reason before
+  trusting the counts. "Show more hosts" reads the next page.
+
 A reader can see all of it. It needs `inventory:read` and `operations:read`,
 as the CLI does; the page shows no secret value, only references.
 

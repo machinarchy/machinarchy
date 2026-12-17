@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Read-only Policies, decisions and Compliance in the web UI (97.2)
+
+- **Implemented:** pages `Policies` (rules per revision, revisions), `Compliance` (baseline picker, per-environment counts, per-host results, incomplete notice, paged), a "Policy decisions" table on `AssignmentPage`, sidebar entries and palette pages; API reads in `web/src/api.ts`. All GET; a test checks no write is sent. Docs: `docs/user/web-ui.md`, `design-parity.md` row (`differs`).
+- **Limits:** not compared with the design in a browser; no policy test or pack document view (CLI only).
+- **Checked:** `vitest run` (131 pass), `vite build` (Node 24). Not run: browser, Go tests (no Go change).
+
 ## 2026-12-17 — Read-only Configurations and Assignments in the web UI (97.1)
 
 - **Implemented:** a Configuration tab and sidebar (`Frame.tsx`), pages `Configurations` (items, revisions, document, assigned), `Assignments` and `AssignmentPage` (drift per host, explain of a differing item, pauses with the resume command, stopped items), their API reads in `web/src/api.ts` (`/configurations`, revisions, `/config-assignments`, `/drift`, `/items/:item/explain`), palette entries, styles. No write is sent: a test asserts every request is a GET. File content and reasons are shown as text. No server change.

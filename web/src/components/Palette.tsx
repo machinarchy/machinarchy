@@ -12,6 +12,8 @@ const pages = [
   { name: "Approvals", to: "/approvals" },
   { name: "Configurations", to: "/configurations" },
   { name: "Assignments", to: "/assignments" },
+  { name: "Policies", to: "/policies" },
+  { name: "Compliance", to: "/compliance" },
 ];
 
 type Found = { name: string; to: string; kind: "Host" | "Page"; host?: Host };
