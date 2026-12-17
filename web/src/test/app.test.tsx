@@ -60,10 +60,10 @@ function serve(overrides: Record<string, unknown>) {
 const HOSTS = "/api/v1/managed/hosts?limit=100";
 const rivet = () => screen.queryByRole("img", { name: /Rivet/ });
 
-test("the frame has only the tabs that have pages, a quiet Run button and a sidebar that remembers itself", async () => {
+test("the frame has only the tabs that have pages (Operate, Configuration), a quiet Run button and a sidebar that remembers itself", async () => {
   await open();
   const tabs = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
-  expect(tabs.map((t) => t.textContent)).toEqual(["Operate"]);
+  expect(tabs.map((t) => t.textContent)).toEqual(["Operate", "Configuration"]);
   expect(screen.getByRole("button", { name: "Run" })).not.toHaveClass("btn-primary");
   await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
   expect(localStorage.getItem("machinarchy.sidebar")).toBe("closed");

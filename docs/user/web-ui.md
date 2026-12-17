@@ -154,6 +154,24 @@ the buttons disabled. **Approve** stays disabled while the changes are loading,
 and when the plan no longer holds them: reject and plan again. If someone else
 decided first, or the request expired, the page says so.
 
+## Read configurations and assignments
+
+The **Configuration** tab only reads; changing anything is done in the CLI, and
+each page shows the command next to what it describes.
+
+- **Configurations** lists each configuration with its latest revision. Pick one
+  to see its items (type, name and what it should be), its revisions (when, and
+  the Git commit and reviewers when the publisher gave them), the canonical
+  document, and the assignments that use it. A revision never changes.
+- **Assignments** lists each assignment with its revision, mode, hosts and the
+  state of its latest drift check. Open one to see each host (matches, differs,
+  could not check), click an item that differs to see what it should be and what
+  a plan found, and read its pauses with the `machinarchy assignments resume`
+  command for each. Items that enforcement gave up on are listed with why.
+
+A reader can see all of it. It needs `inventory:read` and `operations:read`,
+as the CLI does; the page shows no secret value, only references.
+
 ## Follow a run
 
 **Runs** in the sidebar lists the workspace's runs, newest first, with how many

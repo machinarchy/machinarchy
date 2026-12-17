@@ -267,3 +267,18 @@ main { flex: 1; min-width: 0; }
 .will-run caption { text-align: left; padding: var(--space-2) var(--space-4); font-weight: 600; }
 .more-options > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: var(--space-2); }
 .more-options[open] { display: grid; gap: var(--space-3); }
+
+/* Configuration section (K6): read-only pages. */
+.config-split { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: var(--space-5); align-items: start; }
+.config-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.config-pick { display: flex; justify-content: space-between; gap: var(--space-2); padding: var(--space-3); text-decoration: none; }
+.config-pick.on { background: var(--select-soft); border-color: var(--select); }
+.config-detail { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.chip-type { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 1px 6px; font-size: 11px; text-transform: uppercase; }
+.revision-list { list-style: none; margin: 0; padding: 0; }
+.revision-list li + li { border-top: 1px solid var(--line); }
+.revision { display: flex; justify-content: space-between; gap: var(--space-3); width: 100%; padding: var(--space-3) var(--space-4); border: 0; background: transparent; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
+.revision.on { background: var(--select-soft); }
+.document { margin: 0; padding: var(--space-3) var(--space-4); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+.explain { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); border-left: 3px solid var(--attention); }
+@media (max-width: 720px) { .config-split { grid-template-columns: 1fr; } }

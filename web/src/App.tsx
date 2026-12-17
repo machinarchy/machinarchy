@@ -5,6 +5,9 @@ import { api, ApiError } from "./api";
 import { Frame } from "./components/Frame";
 import { Spinner } from "./components/Spinner";
 import { Approvals } from "./pages/Approvals";
+import { AssignmentPage } from "./pages/AssignmentPage";
+import { Assignments } from "./pages/Assignments";
+import { Configurations } from "./pages/Configurations";
 import { NotFound } from "./pages/NotFound";
 import { HostDetail } from "./pages/HostDetail";
 import { Hosts } from "./pages/Hosts";
@@ -67,6 +70,10 @@ function Session() {
         <Route path="runs" element={<Runs />} />
         <Route path="runs/:id" element={<RunPage />} />
         <Route path="approvals" element={<Approvals />} />
+        <Route path="configurations" element={<Configurations />} />
+        <Route path="configurations/:name" element={<Configurations />} />
+        <Route path="assignments" element={<Assignments />} />
+        <Route path="assignments/:name" element={<AssignmentPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

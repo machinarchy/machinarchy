@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Read-only Configurations and Assignments in the web UI (97.1)
+
+- **Implemented:** a Configuration tab and sidebar (`Frame.tsx`), pages `Configurations` (items, revisions, document, assigned), `Assignments` and `AssignmentPage` (drift per host, explain of a differing item, pauses with the resume command, stopped items), their API reads in `web/src/api.ts` (`/configurations`, revisions, `/config-assignments`, `/drift`, `/items/:item/explain`), palette entries, styles. No write is sent: a test asserts every request is a GET. File content and reasons are shown as text. No server change.
+- **Limits:** differs from the design in the ways `design-parity.md` lists (no revision diff, no host counts, "Document" is JSON, not YAML); not compared in a browser.
+- **Checked:** `tsc --noEmit`, `vitest run` (126 pass), `vite build`. Not run: browser compare, Go tests (no Go change), PostgreSQL.
+
 ## 2026-12-17 — Browser compare of the screens (101.5)
 
 - **Changed:** `design-parity.md`: Start here is now `differs` (4 steps, demo hosts, cards missing); two findings on Hosts ("Needs you" rows repeat the state and give no reason) and the empty Approvals card. Docs only; no UI code changed.

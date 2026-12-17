@@ -280,7 +280,48 @@ export interface ConfigAssignment {
 }
 
 export interface ConfigurationRevision {
+  number?: number;
+  sha256?: string;
+  createdAt?: string;
+  createdBy?: number;
+  source?: { repository: string; commit: string; path: string };
+  review?: { url: string; approvers: string[] };
+  /** The canonical document; the revisions list leaves it out. */
   document?: { items: ConfigTaskItem[] };
+}
+
+export interface Configuration {
+  id: string;
+  name: string;
+  latestRevision: number;
+  createdAt: string;
+}
+
+/** The drift of one assignment, as the server classifies it (statuses and classes only). */
+export interface ConfigDrift {
+  assignmentId: string;
+  name: string;
+  state: string;
+  checkedAt?: string;
+  message?: string;
+  hosts: { hostId: string; name: string; state: string; errorClass?: string; driftedItems?: string[] }[] | null;
+  history: { id: string; startedAt: string; outcome: string; message?: string }[] | null;
+  suspended: { hostId: string; itemId: string; attempts: number; since: string; reason: string }[] | null;
+  pauses: { id: string; kind: string; hostId?: string; startsAt: string; endsAt: string; reason: string }[] | null;
+  local: { hostId: string; delivery: string; notConvergingLocally: boolean; catalogSuspended: boolean }[] | null;
+}
+
+export interface ConfigExplanation {
+  entries: {
+    hostId: string;
+    hostName: string;
+    assignment: { name: string; mode: string };
+    revision: { number: number };
+    matched: boolean;
+    desired: ConfigTaskItem[] | null;
+    lastPlan?: { host: { items?: { id: string; status: string; changes?: { property: string; from?: unknown; to?: unknown }[] }[] } };
+    reasons: { source: string; itemId?: string; class: string; message?: string; blockedBy?: string[] }[] | null;
+  }[];
 }
 
 /** What a bounded walk over a list found; truncated says it did not see all. */
@@ -461,6 +502,16 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ stage }),
     }),
+  configurations: () => list<Configuration>("/api/v1/managed/configurations"),
+  configuration: (id: string) => request<Configuration>(`/api/v1/managed/configurations/${encodeURIComponent(id)}`),
+  configurationRevisions: (id: string) =>
+    list<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions`),
+  assignments: () => list<ConfigAssignment>("/api/v1/managed/config-assignments"),
+  assignmentDrift: (id: string) => request<ConfigDrift>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}/drift`),
+  explainItem: (id: string, item: string) =>
+    request<ConfigExplanation>(
+      `/api/v1/managed/config-assignments/${encodeURIComponent(id)}/items/${encodeURIComponent(item)}/explain`,
+    ),
   assignment: (id: string) => request<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}`),
   configurationRevision: (id: string, number: number) =>
     request<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions/${number}`),
