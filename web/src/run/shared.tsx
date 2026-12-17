@@ -4,6 +4,8 @@ import type { UseMutationResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, type Host, type Operation } from "../api";
 import { useShell } from "../components/Frame";
+import { Lamp } from "../components/Lamp";
+import { hostState, via } from "../status";
 
 export const ATTACHED_MAX_SECONDS = 900;
 const PROTECTED = "protected_environment_confirmation_required";
@@ -57,6 +59,29 @@ export function HostPicker({
             </option>
           ))}
       </select>
+      {picked.length > 0 && (
+        <table className="table card will-run" aria-label="Will run on">
+          <caption className="small">
+            Will run on {picked.length} {picked.length === 1 ? "host" : "hosts"}
+          </caption>
+          <tbody>
+            {picked.map((h) => {
+              const state = hostState(h);
+              return (
+                <tr key={h.metadata.id}>
+                  <td className="mono">{h.metadata.name}</td>
+                  <td>
+                    <Lamp state={state.lamp} label={state.label} />
+                  </td>
+                  <td>
+                    <span className="tag">{via(h)}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </fieldset>
   );
 }
@@ -84,6 +109,23 @@ export function useConfirmation() {
   return { confirm, setConfirm, body };
 }
 
+function CopyCliCommand({ command }: { command: string }) {
+  const [result, setResult] = useState("");
+  // The clipboard exists only over HTTPS or on localhost.
+  const copy = () =>
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(command))
+      .then(
+        () => setResult("Copied"),
+        () => setResult("Couldn't copy"),
+      );
+  return (
+    <button type="button" className="btn btn-ghost drawer-foot-copy" title={command} onClick={() => void copy()}>
+      {result || "Copy CLI command"}
+    </button>
+  );
+}
+
 export function useCanRun() {
   const { me } = useShell();
   return me.role === "owner" || me.role === "operator";
@@ -94,11 +136,16 @@ export function SubmitBar({
   confirmation,
   ready,
   hostCount,
+  cli,
+  onCancel,
 }: {
   submit: Submit;
   confirmation: ReturnType<typeof useConfirmation>;
   ready: boolean;
   hostCount: number;
+  // The same run as a CLI line, to copy; without it the footer has no copy button.
+  cli?: string;
+  onCancel?: () => void;
 }) {
   const canRun = useCanRun();
   const needsConfirmation = submit.error instanceof ApiError && submit.error.code === PROTECTED;
@@ -116,9 +163,17 @@ export function SubmitBar({
         </label>
       )}
       {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can.</p>}
-      <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || submit.isPending}>
-        Run on {hostCount} {hostCount === 1 ? "host" : "hosts"}
-      </button>
+      <footer className="drawer-foot">
+        {cli && <CopyCliCommand command={cli} />}
+        {onCancel && (
+          <button type="button" className="btn btn-ghost" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || submit.isPending}>
+          Run on {hostCount} {hostCount === 1 ? "host" : "hosts"}
+        </button>
+      </footer>
     </>
   );
 }

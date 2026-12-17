@@ -7,8 +7,7 @@ Started](../developer/getting-started.md#build-the-web-ui)).
 
 This is the first version of the UI: adding a Host, the Hosts list and one
 Host's page, running a program, following runs and approving them. Configuration,
-Automation and Settings say "Coming soon"; use the [CLI](README.md) for those,
-and to check Host keys.
+Automation and Settings have no pages yet; use the [CLI](README.md) for those.
 
 ## Sign in
 
@@ -73,11 +72,15 @@ until you press **Got it**.
 
 ## Find a Host
 
-The **Hosts** list shows each Host's state and when it was last seen, with the
-ones that need you first. Filter by part of a name (`web`) or by a label
+The **Hosts** page opens with a **Needs you** panel: one row for each Host that
+waits for a key check or can't be reached, with its fix button (**Check the
+key**, **Test connection**). Below, the list shows how each Host is reached
+(**Agent** or **SSH**), its state and when it was last seen, with the ones that
+need you first; the chips narrow it to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
 (`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
-Host by name. Choose a name to open its page: address, labels, system facts and
-conditions.
+Host by name. Choose a name to open its page: Agent or SSH, label chips, tiles for system,
+kernel, CPU, memory, disk and address, and its conditions. **Check now** tests
+the connection again.
 
 A Host "Waiting for key check" cannot run anything until an owner approves its
 key, in the browser or with `machinarchy hosts trust NAME`.
@@ -87,9 +90,9 @@ key, in the browser or with `machinarchy hosts trust NAME`.
 Running needs the `operator` or `owner` role. A `reader` can open the panel but
 not press Run.
 
-1. Press **Run**, or select Hosts in the list, or press **Run on this host** on
+1. Press **Run**, or select Hosts in the list, or press **Run a template** on
    a Host's page.
-2. Choose **Program** if the panel opened on **Templates** (see [below](#run-from-a-template)).
+2. Choose **Program** if the panel opened on **Template** (see [below](#run-from-a-template)).
    Enter the program, for example `uptime`. Put each argument in its own box: no
    shell reads them, so quotes and `|` stay as typed.
 3. Set the time limit per Host, then press **Run on N hosts**.
@@ -142,8 +145,8 @@ assignments, and says so when it did not check everything; use
 `machinarchy workflows runs NAME` or `machinarchy assignments show NAME` then.
 
 The bell at the top counts waiting approvals together with Hosts that need you,
-such as a key to check. It opens **Approvals** when something waits there, which
-also links to those Hosts, and the Hosts list otherwise. The frame and
+such as a key to check. It opens a menu that lists what waits, with a link to
+each Host and to **Approvals**. The frame and
 **Approvals** fit a phone's screen, so a second owner can decide from one.
 
 Only an `owner` who did not start the run can approve or reject it; others see
@@ -179,7 +182,7 @@ policy or a template name. Each run's page links the other. Retrying needs the
 
 A run template is a saved, named program with parameters and, usually, default
 Hosts. Owners and operators create them with `machinarchy templates` (see
-[commands](commands.md)). The panel opens on **Templates** when there is at
+[commands](commands.md)). The panel opens on **Template** when there is at
 least one.
 
 Choose a template, fill in its parameters and press **Run on N hosts**. With no

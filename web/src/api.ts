@@ -129,6 +129,8 @@ export interface OperationSummary {
   task: string;
   state: string;
   createdAt: string;
+  /** Who asked for it. */
+  createdBy?: { userId?: number };
   /** How many of the run's hosts are in each state. */
   targets: Record<string, number>;
 }
@@ -257,6 +259,8 @@ export interface Rollout {
 export interface RolloutSummary {
   id: string;
   createdAt: string;
+  /** Whoever started or last resumed it. */
+  actor?: { userId?: number };
 }
 
 export interface ConfigAssignment {

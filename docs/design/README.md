@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-17, design version `1797466606-c39b`, 66 screens.
+- **Exported:** 2026-12-17, design version `1797515628-3a3c`, 66 screens, with the Ordered anarchy logo (ADR-109).
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -16,7 +16,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 
 - `screens/`: a picture of each screen. Pictures are scaled: a 1280 px screen is 916 px wide here (about 0.72); a tall one is scaled to fit. Read sizes from the source, not from the picture.
 - `source/`: each screen's source (`.dc.html`): exact texts, sizes, spacing, token names and which states a screen shows. `TopBar.dc.html` and `Sidebar.dc.html` are the shared top bar and section sidebar; other screens include them with `<dc-import name="TopBar" …>` and `<dc-import name="Sidebar" section="…" active="…">`, and the props say which tab, item, counts and footer state are shown. `<x-import component-from-global-scope="Machinarchy.X">` is a component from `docs/brand/components/`. `canvas.json` lists every screen with its title and page.
-- `assets/`: the logo mark and Rivet pictures the sources use (the same drawings as `docs/brand/assets/`).
+- `assets/`: the logo marks and Rivet pictures the sources use (the same drawings as `docs/brand/assets/`). The top bar, sign-in, invite and phone screens use the small mark (32 px and below); the loading screen uses the full mark.
 
 ## How to check a screen
 

@@ -12,15 +12,17 @@ const web = {
   status: { phase: "Active", conditions: [{ type: "Ready", status: "True", reason: "SSHVerified" }] },
 };
 
-function serve({ hosts = [] as unknown[], role = "owner", ready = 200 } = {}) {
+const TWO = [
+  { id: 1, name: "production", protected: true },
+  { id: 2, name: "staging", protected: false },
+];
+
+function serve({ hosts = [] as unknown[], role = "owner", ready = 200, environments = TWO } = {}) {
   const asked: string[] = [];
   const replies: Record<string, unknown> = {
     "/api/v1/me": { id: 1, username: "maria", role },
     "/api/v1/version": { version: "0.41.0" },
-    "/api/v1/environments": [
-      { id: 1, name: "production", protected: true },
-      { id: 2, name: "staging", protected: false },
-    ],
+    "/api/v1/environments": environments,
     "/api/v1/managed/operations?limit=50": { items: [] },
     [HOSTS]: { items: hosts },
     [`${HOSTS}&environment=1`]: { items: hosts },
@@ -42,7 +44,7 @@ async function open() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await screen.findByText(/^\d+ hosts?( in \w+)?$/);
+  await screen.findByText(/^\d+ hosts?( in \w+)? · /);
 }
 const header = () => within(screen.getByRole("heading", { name: "Hosts" }).closest("header")!);
 const sidebar = () => within(screen.getByRole("navigation", { name: "Operate" }));
@@ -118,4 +120,25 @@ test("the environment pill picks an environment and closes on Escape", async () 
   expect(screen.getByRole("button", { name: "Environment: production" })).toHaveFocus();
   expect(localStorage.getItem("machinarchy.environment")).toBe("1");
   expect(asked).toContain(`${HOSTS}&environment=1`);
+});
+
+test("with one environment the pill names it", async () => {
+  serve({ environments: [{ id: 1, name: "production", protected: true }] });
+  await open();
+  expect(await screen.findByRole("button", { name: "Environment: production" })).toBeInTheDocument();
+});
+
+test("the search lists hosts with their state and only pages that exist", async () => {
+  serve({ hosts: [{ ...web, metadata: { ...web.metadata, labels: { role: "web" } } }] });
+  await open();
+  await userEvent.click(screen.getByRole("button", { name: /Search or jump to/ }));
+  const palette = within(screen.getByRole("dialog", { name: "Search or jump to" }));
+  expect(palette.getByText("Hosts", { selector: "p" })).toBeInTheDocument();
+  expect(palette.getByText("Pages", { selector: "p" })).toBeInTheDocument();
+  expect(palette.getByText("role=web")).toBeInTheDocument();
+  expect(palette.getByText("Healthy")).toBeInTheDocument();
+  expect(palette.getByRole("button", { name: /Approvals/ })).toBeInTheDocument();
+  for (const hidden of ["Configuration", "Automation", "Settings"]) expect(palette.queryByText(hidden)).toBeNull();
+  await userEvent.type(palette.getByRole("textbox"), "zzz");
+  expect(palette.getByText("Nothing matches.")).toBeInTheDocument();
 });

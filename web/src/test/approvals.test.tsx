@@ -88,8 +88,49 @@ test("an owner sees the command unambiguously and approves it", async () => {
   const command = await (await card()).findByLabelText("What would run");
   expect(command).toHaveTextContent("rm -rf '/tmp/old cache' 'a\\u{202e}b'");
   expect((await card()).getByText("web-01")).toBeInTheDocument();
-  await userEvent.click(await button("Approve"));
+  await userEvent.click(await button("Approve run"));
   expect(posted).toEqual([`${RUN}/approve`]);
+});
+
+test("a run card links to its page as View details", async () => {
+  mount();
+  expect((await card()).getByRole("link", { name: "View details" })).toHaveAttribute("href", "/runs/op-1");
+});
+
+test("the page says what waits and marks each card with its kind", async () => {
+  mount();
+  expect(await screen.findByText(/1 is waiting\. Nothing runs until someone says yes/)).toBeInTheDocument();
+  expect((await card()).getByText("Run · waiting for you")).toBeInTheDocument();
+  expect(screen.getByText("You can't approve your own requests.")).toBeInTheDocument();
+});
+
+test("a run you asked for is under Your requests, with no Approve button", async () => {
+  const now = new Date().toISOString();
+  replies[LIST] = {
+    items: [
+      { id: "op-1", task: "exec.run", state: "PendingApproval", createdAt: now, createdBy: { userId: 2 }, targets: {} },
+      { id: "op-2", task: "exec.run", state: "PendingApproval", createdAt: now, createdBy: { userId: 1 }, targets: {} },
+    ],
+  };
+  mount();
+  expect(await screen.findByRole("button", { name: "Waiting for you 1" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Your requests 1" })).toBeInTheDocument();
+  expect(await card()).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Run op-2" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Your requests 1" }));
+  const mine = within(await screen.findByRole("region", { name: "Run op-2" }));
+  expect(mine.getByText("Waiting for someone else to approve it.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Approve run" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Run op-1" })).not.toBeInTheDocument();
+});
+
+test("a rollout you started is under Your requests", async () => {
+  replies[LIST] = { items: [] };
+  replies[ROLLOUTS] = { items: [{ id: "ro-1", createdAt: new Date().toISOString(), actor: { userId: 1 } }] };
+  mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Your requests 1" }));
+  expect(await screen.findByRole("region", { name: "Rollout ro-1" })).toHaveTextContent("your request");
+  expect(screen.getByRole("button", { name: "Waiting for you 0" })).toBeInTheDocument();
 });
 
 test("an owner rejects a held run", async () => {
@@ -102,11 +143,11 @@ test("a run already decided is said and the list is read again", async () => {
   replies[`POST ${RUN}/approve`] = { detail: "the run is not waiting for approval" };
   statuses[`POST ${RUN}/approve`] = 409;
   mount();
-  const approve = await button("Approve");
+  const approve = await button("Approve run");
   replies[LIST] = { items: [] };
   await userEvent.click(approve);
   expect(await screen.findByRole("alert")).toHaveTextContent("op-1: the run is not waiting for approval");
-  expect(await screen.findByText("Nothing waits for approval")).toBeInTheDocument();
+  expect(await screen.findByText("Nothing waiting")).toBeInTheDocument();
 });
 
 test.each([
@@ -118,7 +159,8 @@ test.each([
   replies[RUN] = held(exec, startedBy);
   mount();
   expect(await (await card()).findByText(why)).toBeInTheDocument();
-  expect(await button("Approve")).toBeDisabled();
+  expect((await card()).getByText(/Targets, 1 host:/).textContent?.startsWith("Asked by you · ")).toBe(startedBy === 1);
+  expect(await button("Approve run")).toBeDisabled();
   expect(await button("Reject")).toBeDisabled();
 });
 
@@ -157,7 +199,7 @@ test("a held apply shows its items and observed changes as text", async () => {
   expect((await card()).getByLabelText("Desired motd")).toHaveTextContent("<img src=x>");
   expect((await card()).getByText(/one of 2 runs of this apply/)).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Run op-1" }).querySelector("b, img")).toBeNull();
-  await waitFor(async () => expect(await button("Approve")).toBeEnabled());
+  await waitFor(async () => expect(await button("Approve changes")).toBeEnabled());
 });
 
 test("an apply whose changes can't be shown can only be rejected", async () => {
@@ -166,7 +208,7 @@ test("an apply whose changes can't be shown can only be rejected", async () => {
   replies["/api/v1/managed/config-plans/plan-1"] = plan("expired");
   mount();
   expect(await (await card()).findByRole("alert")).toHaveTextContent("can't be approved here");
-  expect(await button("Approve")).toBeDisabled();
+  expect(await button("Approve changes")).toBeDisabled();
   expect(await button("Reject")).toBeEnabled();
 });
 
@@ -182,13 +224,16 @@ test("the bell counts held runs with hosts waiting for a key check, and leads to
   };
   mount("/hosts");
   await userEvent.click(await screen.findByRole("button", { name: "Needs you: 2 waiting" }));
+  const menu = within(await screen.findByRole("region", { name: "Notifications" }));
+  expect(menu.getByRole("link", { name: /web-14/ })).toHaveAttribute("href", "/hosts/2");
+  await userEvent.click(menu.getByRole("link", { name: "See all approvals" }));
   expect(await screen.findByRole("region", { name: "Run op-1" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "1 host also needs you" })).toHaveAttribute("href", "/hosts?view=needs");
 });
 
 test("approving takes the run off the bell", async () => {
   mount();
-  const approve = await button("Approve");
+  const approve = await button("Approve run");
   expect(screen.getByRole("button", { name: "Needs you: 1 waiting" })).toBeInTheDocument();
   replies[LIST] = { items: [] };
   await userEvent.click(approve);
@@ -232,7 +277,7 @@ test("an owner sees every step of a waiting workflow run and approves it", async
   mount();
   expect(await (await workflowCard()).findByLabelText("Step restart runs")).toHaveTextContent("systemctl restart nginx");
   expect(screen.getByRole("button", { name: "Needs you: 1 waiting" })).toBeInTheDocument();
-  await userEvent.click(await workflowButton("Approve"));
+  await userEvent.click(await workflowButton("Approve step"));
   expect(posted).toEqual([`${WF_RUN}/approve`]);
   expect(bodies).toEqual([{}]);
 });
@@ -254,7 +299,7 @@ test.each([
   replies["/api/v1/me"] = { id: 1, username: "maria", role };
   workflow(run);
   mount();
-  expect(await workflowButton("Approve")).toBeDisabled();
+  expect(await workflowButton("Approve step")).toBeDisabled();
   expect(await workflowButton("Reject")).toBeDisabled();
 });
 
@@ -268,7 +313,7 @@ test("an apply step shows its items and the plan it acts on", async () => {
   replies["/api/v1/managed/configurations/c-1/revisions/3"] = revision;
   mount();
   expect(await (await workflowCard()).findByRole("group", { name: "Changes on web-01" })).toHaveTextContent("<b>old</b> → new");
-  expect(await workflowButton("Approve")).toBeEnabled();
+  expect(await workflowButton("Approve step")).toBeEnabled();
 });
 
 test("a workflow run whose plan is gone or different can only be rejected", async () => {
@@ -277,7 +322,7 @@ test("a workflow run whose plan is gone or different can only be rejected", asyn
   replies["/api/v1/managed/configurations/c-1/revisions/3"] = revision;
   mount();
   expect(await (await workflowCard()).findByRole("alert")).toHaveTextContent("can't be approved here");
-  expect(await workflowButton("Approve")).toBeDisabled();
+  expect(await workflowButton("Approve step")).toBeDisabled();
   expect(await workflowButton("Reject")).toBeEnabled();
 });
 
@@ -327,7 +372,7 @@ test("the last editor cannot approve enforcement", async () => {
 test("enforcement that already acts does not wait", async () => {
   enforcement(assignment({ enforcement: { state: "active" } }));
   mount();
-  expect(await screen.findByText("Nothing waits for approval")).toBeInTheDocument();
+  expect(await screen.findByText("Nothing waiting")).toBeInTheDocument();
 });
 
 test("a list that was not read to the end says so instead of nothing waiting", async () => {
@@ -335,7 +380,7 @@ test("a list that was not read to the end says so instead of nothing waiting", a
   replies[WORKFLOWS] = { items: [], nextCursor: "more" };
   mount();
   expect(await screen.findByText(/Not every workflow run was checked/)).toBeInTheDocument();
-  expect(screen.queryByText("Nothing waits for approval")).toBeNull();
+  expect(screen.queryByText("Nothing waiting")).toBeNull();
 });
 
 const RO = "/api/v1/managed/config-rollouts/ro-1";
@@ -373,9 +418,9 @@ test("an owner sees what a waiting rollout would change and approves it", async 
   expect((await rolloutCard()).getByLabelText("Desired motd")).toHaveTextContent("<img src=x>");
   expect((await rolloutCard()).getByText(/web-motd · 1 host/)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Needs you: 1 waiting" })).toBeInTheDocument();
-  await waitFor(async () => expect(await rolloutButton("Approve")).toBeEnabled());
+  await waitFor(async () => expect(await rolloutButton("Approve rollout")).toBeEnabled());
   replies[ROLLOUTS] = { items: [] };
-  await userEvent.click(await rolloutButton("Approve"));
+  await userEvent.click(await rolloutButton("Approve rollout"));
   expect(posted).toEqual([`${RO}/approve`]);
   expect(bodies).toEqual([{ stage: 1 }]);
   expect(await screen.findByRole("button", { name: "Needs you: nothing waiting" })).toBeInTheDocument();
@@ -407,7 +452,7 @@ test.each([
   replies["/api/v1/me"] = { id: 1, username: "maria", role };
   rolling(rollout({ actor: { userId: startedBy } }));
   mount();
-  expect(await rolloutButton("Approve")).toBeDisabled();
+  expect(await rolloutButton("Approve rollout")).toBeDisabled();
   expect(await rolloutButton("Reject")).toBeDisabled();
 });
 
@@ -415,7 +460,7 @@ test("a rollout whose plan expired can only be rejected", async () => {
   rolling(rollout(), "expired");
   mount();
   expect(await (await rolloutCard()).findByRole("alert")).toHaveTextContent("can't be approved here");
-  expect(await rolloutButton("Approve")).toBeDisabled();
+  expect(await rolloutButton("Approve rollout")).toBeDisabled();
   expect(await rolloutButton("Reject")).toBeEnabled();
 });
 
@@ -423,7 +468,7 @@ test("a rollout with a host the plan doesn't show can't be approved", async () =
   rolling(rollout({ hosts: [{ hostId: "9", name: "web-09", batch: 1 }] }));
   mount();
   expect(await (await rolloutCard()).findByRole("alert")).toHaveTextContent("can't be approved here");
-  expect(await rolloutButton("Approve")).toBeDisabled();
+  expect(await rolloutButton("Approve rollout")).toBeDisabled();
 });
 
 test("a refused rollout decision is shown", async () => {
@@ -431,7 +476,7 @@ test("a refused rollout decision is shown", async () => {
   replies[`POST ${RO}/approve`] = { detail: "it waits for approval of stage 2, not 1" };
   statuses[`POST ${RO}/approve`] = 409;
   mount();
-  await waitFor(async () => expect(await rolloutButton("Approve")).toBeEnabled());
-  await userEvent.click(await rolloutButton("Approve"));
+  await waitFor(async () => expect(await rolloutButton("Approve rollout")).toBeEnabled());
+  await userEvent.click(await rolloutButton("Approve rollout"));
   expect(await screen.findByRole("alert")).toHaveTextContent("ro-1: it waits for approval of stage 2, not 1");
 });

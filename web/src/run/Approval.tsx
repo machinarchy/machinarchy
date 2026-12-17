@@ -44,7 +44,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   return (
     <>
       <p className="small muted">
-        {hosts.length} {hosts.length === 1 ? "host" : "hosts"}: <span className="mono">{hosts.join(", ")}</span>
+        {starter && "Asked by you · "}Targets, {hosts.length} {hosts.length === 1 ? "host" : "hosts"}: <span className="mono">{hosts.join(", ")}</span>
         {expires && ` · cancelled if nobody decides by ${new Date(expires).toLocaleString()}`}
       </p>
       {!canSee ? (
@@ -56,7 +56,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
       )}
       <div className="chips">
         <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
-          Approve
+          {task?.name === APPLY ? "Approve changes" : "Approve run"}
         </button>
         <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
           Reject

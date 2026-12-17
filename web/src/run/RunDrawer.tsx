@@ -76,15 +76,15 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
   };
 
   return (
-    <Dialog label="Run" className="drawer" onClose={onClose}>
+    <Dialog label="Run on hosts" className="drawer" onClose={onClose}>
       <header className="drawer-head">
-        <h2 className="heading">Run</h2>
+        <h2 className="heading">Run on hosts</h2>
         <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
           <Icon name="close" />
         </button>
       </header>
       <div className="drawer-tabs" role="tablist">
-        {tabButton("template", "Templates")}
+        {tabButton("template", "Template")}
         {tabButton("program", "Program")}
       </div>
 
@@ -113,6 +113,7 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
             onHosts={setHostIds}
             submit={submit}
             confirmation={confirmation}
+            onClose={onClose}
           />
         )
       ) : (
@@ -160,26 +161,29 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
             </button>
           </fieldset>
 
-          <label>
-            Time limit per host, seconds
-            <input
-              className="field"
-              type="number"
-              min={1}
-              max={86400}
-              value={timeout}
-              onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
-            />
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={detach} disabled={timeout > ATTACHED_MAX_SECONDS} onChange={(e) => setWatch(e.target.checked)} />
-            Show output while it runs
-          </label>
+          <details className="more-options">
+            <summary>More options</summary>
+            <label>
+              Time limit per host, seconds
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={86400}
+                value={timeout}
+                onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
+              />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={detach} disabled={timeout > ATTACHED_MAX_SECONDS} onChange={(e) => setWatch(e.target.checked)} />
+              Show output while it runs
+            </label>
+          </details>
 
+          <p className="small muted">Exactly what will run</p>
           <CommandPreview argv={program ? argv : []} />
-          <p className="cli mono">{cli}</p>
 
-          <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={picked.length} />
+          <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={picked.length} cli={cli} onCancel={onClose} />
         </form>
       )}
     </Dialog>

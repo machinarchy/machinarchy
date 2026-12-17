@@ -111,7 +111,7 @@ export function RolloutApproval({ rollout, decision }: { rollout: Rollout; decis
       )}
       <div className="chips">
         <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
-          Approve
+          {rollout.twoStages && stage === 1 ? "Approve canary" : "Approve rollout"}
         </button>
         <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
           Reject

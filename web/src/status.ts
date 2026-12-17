@@ -53,6 +53,12 @@ export function labelText(host: Host): string {
     .join(" · ");
 }
 
+// via tells how Machinarchy reaches a host. The API has no field for it: an
+// SSH host has an address, an agent host has none (`hosts add --agent`).
+export function via(host: Host): "Agent" | "SSH" {
+  return host.spec.accessTarget?.endpoint ? "SSH" : "Agent";
+}
+
 export function ago(iso: string | undefined, now = Date.now()): string {
   if (!iso) return "never";
   const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));

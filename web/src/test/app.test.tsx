@@ -60,16 +60,20 @@ function serve(overrides: Record<string, unknown>) {
 const HOSTS = "/api/v1/managed/hosts?limit=100";
 const rivet = () => screen.queryByRole("img", { name: /Rivet/ });
 
-test("the frame has four tabs, a quiet Run button and a sidebar that remembers itself", async () => {
+test("the frame has only the tabs that have pages, a quiet Run button and a sidebar that remembers itself", async () => {
   await open();
   const tabs = within(screen.getByRole("navigation", { name: "Sections" })).getAllByRole("link");
-  expect(tabs.map((t) => t.textContent)).toEqual(["Operate", "Configuration", "Automation", "Settings"]);
+  expect(tabs.map((t) => t.textContent)).toEqual(["Operate"]);
   expect(screen.getByRole("button", { name: "Run" })).not.toHaveClass("btn-primary");
   await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
   expect(localStorage.getItem("machinarchy.sidebar")).toBe("closed");
-  await userEvent.click(tabs[1]);
-  expect(screen.getByText(/Coming soon/)).toBeInTheDocument();
-  expect(screen.queryByRole("navigation", { name: "Operate" })).toBeNull();
+});
+
+test.each(["/configuration", "/automation", "/settings", "/nowhere"])("%s has no page, so it shows Not found with the sidebar", async (path) => {
+  mount(path);
+  expect(await screen.findByRole("heading", { name: "This page rusted away." })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Operate" })).toBeInTheDocument();
+  expect(screen.queryByText(/Coming soon/)).toBeNull();
 });
 
 test("the hosts list names each state and puts hosts that need you first", async () => {
@@ -86,7 +90,7 @@ test("the run drawer sends each box as one argument and shows a refusal", async 
   await open();
   await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
-  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
   await userEvent.type(await drawer.findByLabelText("Program"), "systemctl");
   await userEvent.click(drawer.getByRole("button", { name: "Add argument" }));
   await userEvent.type(drawer.getByLabelText("Argument 1"), "a b | c");
@@ -106,10 +110,21 @@ test("a reader can look at the run drawer but not run", async () => {
   await open();
   await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
-  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
   await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
   expect(drawer.getByRole("button", { name: "Run on 1 host" })).toBeDisabled();
   expect(drawer.getByText(/can look but not run/)).toBeInTheDocument();
+});
+
+test("the run drawer footer has Copy CLI command, Cancel and the main button", async () => {
+  await open();
+  await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
+  await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
+  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
+  expect(drawer.getByRole("button", { name: "Copy CLI command" })).toHaveAttribute("title", expect.stringContaining("machinarchy run --on web-01"));
+  await userEvent.click(drawer.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { name: "Run on hosts" })).toBeNull();
 });
 
 const TEMPLATES = "/api/v1/managed/run-templates?limit=100";
@@ -150,13 +165,13 @@ function serveTemplates(role: string) {
 async function openDrawer() {
   await open();
   await userEvent.click(screen.getByRole("button", { name: "Run" }));
-  return within(screen.getByRole("dialog", { name: "Run" }));
+  return within(screen.getByRole("dialog", { name: "Run on hosts" }));
 }
 
 test("a template runs its shown revision on its default hosts", async () => {
   serveTemplates("operator");
   const drawer = await openDrawer();
-  expect(await drawer.findByRole("tab", { name: "Templates", selected: true })).toBeInTheDocument();
+  expect(await drawer.findByRole("tab", { name: "Template", selected: true })).toBeInTheDocument();
   await userEvent.type(await drawer.findByLabelText("Service"), "nginx");
   expect(await drawer.findByText("web-14", { selector: "p" })).toBeInTheDocument();
   await userEvent.click(drawer.getByRole("button", { name: "Run on 1 host" }));
@@ -166,6 +181,14 @@ test("a template runs its shown revision on its default hosts", async () => {
     targets: { selector: "role=web" },
     expectTargetsHash: "h1",
   });
+});
+
+test("templates are cards and the chosen one is pressed", async () => {
+  serveTemplates("operator");
+  const drawer = await openDrawer();
+  const card = await drawer.findByRole("button", { name: "restart" });
+  expect(card).toHaveAttribute("aria-pressed", "true");
+  expect(drawer.getByText("Pick a template")).toBeInTheDocument();
 });
 
 test("a picked host replaces the template's default target", async () => {
@@ -182,7 +205,7 @@ test("a picked host replaces the template's default target", async () => {
 test("a reader sees templates, a disabled button and who can use it", async () => {
   const reads = serveTemplates("reader");
   const drawer = await openDrawer();
-  expect(await drawer.findByRole("option", { name: "restart" })).toBeInTheDocument();
+  expect(await drawer.findByRole("button", { name: "restart" })).toBeInTheDocument();
   expect(drawer.getByText(/Restart a service/)).toBeInTheDocument();
   expect(drawer.getByRole("button", { name: /^Run on/ })).toBeDisabled();
   expect(drawer.getByText(/An operator or owner can/)).toBeInTheDocument();
@@ -258,7 +281,7 @@ test("a host or list that fails to load is a plain error with Retry", async () =
   expect(rivet()).toBeNull();
   serve({ "/api/v1/managed/hosts/1": host("1", "web-01", "True", "SSHVerified") });
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(await screen.findByRole("button", { name: "Run on this host" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Run a template" })).toBeInTheDocument();
   detail.unmount();
 
   serve({ [HOSTS]: 500 });
@@ -283,4 +306,42 @@ test("Quiet mode hides Rivet and the friendly lines, and is remembered", async (
   expect(screen.getByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
   expect(document.documentElement).toHaveClass("quiet");
   expect(localStorage.getItem("machinarchy.quiet")).toBe("on");
+});
+
+test("a host's page shows its way in, labels, fact tiles and Check now", async () => {
+  const gib = 1024 ** 3;
+  const calls: string[] = [];
+  const detail = {
+    ...host("1", "web-01", "True", "SSHVerified"),
+    spec: { accessTarget: { endpoint: "10.0.0.1" } },
+    facts: {
+      collectedAt: new Date().toISOString(),
+      osPlatform: "linux",
+      osName: "Ubuntu",
+      osVersion: "24.04",
+      kernel: "6.8.0",
+      architecture: "amd64",
+      logicalCpus: 16,
+      memory: { totalBytes: 64 * gib, availableBytes: 32 * gib },
+      rootFs: { totalBytes: 200 * gib, availableBytes: 104 * gib },
+    },
+  };
+  serve({ "/api/v1/managed/hosts/1": detail });
+  const base = globalThis.fetch;
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      calls.push(path);
+      return Promise.resolve(new Response("{}", { status: 200 }));
+    }
+    return base(path, init);
+  });
+  mount("/hosts/1");
+  expect(await screen.findByRole("button", { name: "Run a template" })).toBeInTheDocument();
+  expect(screen.getByText("SSH")).toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Labels" })).getByText("role=web")).toBeInTheDocument();
+  expect(screen.getByText("16 cores · amd64")).toBeInTheDocument();
+  expect(screen.getByText("48% of 200.0 GiB")).toBeInTheDocument();
+  expect(screen.getByText("64.0 GiB")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Check now" }));
+  expect(calls).toEqual(["/api/v1/managed/hosts/1/check"]);
 });

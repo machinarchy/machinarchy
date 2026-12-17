@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Capacity } from "../api";
 import { Failure } from "../components/Failure";
@@ -7,15 +7,23 @@ import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
-import { ago, hostState, keyPending, labelText } from "../status";
+import { ago, hostState, keyPending, via } from "../status";
 
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
-const capacity = (c?: Capacity) => (c ? `${gib(c.availableBytes)} free of ${gib(c.totalBytes)}` : undefined);
+const used = (c?: Capacity) => (c && c.totalBytes ? `${Math.round((1 - c.availableBytes / c.totalBytes) * 100)}% of ${gib(c.totalBytes)}` : undefined);
 
 export function HostDetail() {
   const { id = "" } = useParams();
   const { hosts, me, openRun, openTrust } = useShell();
   const query = useQuery({ queryKey: ["host", id], queryFn: () => api.host(id) });
+  const queries = useQueryClient();
+  const check = useMutation({
+    mutationFn: () => api.checkHost(id),
+    onSettled: () => {
+      void queries.invalidateQueries({ queryKey: ["host", id] });
+      void queries.invalidateQueries({ queryKey: ["hosts"] });
+    },
+  });
 
   // The list may already know the name, so it shows at once.
   const known = hosts.find((h) => h.metadata.id === id)?.metadata.name;
@@ -49,18 +57,17 @@ export function HostDetail() {
   const host = query.data;
   const state = hostState(host);
   const facts = host.facts;
-  const rows: [string, string | undefined][] = [
-    ["Address", host.spec.accessTarget?.endpoint],
-    ["Labels", labelText(host)],
+  const tiles: [string, string | undefined][] = [
     ["System", facts ? [facts.osName ?? facts.osPlatform, facts.osVersion].filter(Boolean).join(" ") : undefined],
     ["Kernel", facts?.kernel],
-    ["Architecture", facts?.architecture],
-    ["CPUs", facts ? String(facts.logicalCpus) : undefined],
-    ["Memory", capacity(facts?.memory)],
-    ["Root disk", capacity(facts?.rootFs)],
-    ["Facts collected", facts ? ago(facts.collectedAt) : undefined],
+    ["CPU", facts ? `${facts.logicalCpus} cores · ${facts.architecture}` : undefined],
+    ["Memory", facts?.memory ? gib(facts.memory.totalBytes) : undefined],
+    ["Disk /", used(facts?.rootFs)],
+    ["Address", host.spec.accessTarget?.endpoint],
+    ["Reached", via(host) === "Agent" ? `Agent · ${state.label}` : `SSH · ${state.label}`],
     ["Last seen", ago(host.status.lastObservedAt)],
   ];
+  const labels = Object.entries(host.metadata.labels ?? {});
 
   return (
     <div className="page">
@@ -69,13 +76,29 @@ export function HostDetail() {
       </Link>
       <header className="page-head">
         <div>
-          <h1 className="title mono">{host.metadata.name}</h1>
+          <h1 className="title mono">
+            {host.metadata.name} <span className="tag">{via(host)}</span>
+          </h1>
           <Lamp state={state.lamp} label={state.label} />
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => openRun([host.metadata.id])}>
-          Run on this host
-        </button>
+        <div className="head-actions">
+          <button type="button" className="btn" disabled={check.isPending} onClick={() => check.mutate()}>
+            Check now
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => openRun([host.metadata.id])}>
+            Run a template
+          </button>
+        </div>
       </header>
+      {labels.length > 0 && (
+        <ul className="label-chips" aria-label="Labels">
+          {labels.map(([k, v]) => (
+            <li key={k} className="mono small">
+              {k}={v}
+            </li>
+          ))}
+        </ul>
+      )}
       {query.error && <Failure title="Couldn't refresh this host" error={query.error} onRetry={() => void query.refetch()} />}
       {keyPending(host) ? (
         <div className="card needs note">
@@ -101,17 +124,14 @@ export function HostDetail() {
           </p>
         )
       )}
-      <section className="card">
-        <h2 className="section-title">About</h2>
-        <dl className="facts">
-          {rows.map(([name, value]) => (
-            <div key={name}>
-              <dt className="muted small">{name}</dt>
-              <dd className="mono small">{value || "—"}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+      <dl className="tiles">
+        {tiles.map(([name, value]) => (
+          <div key={name} className="card tile">
+            <dt className="muted small">{name}</dt>
+            <dd className="mono small">{value || "—"}</dd>
+          </div>
+        ))}
+      </dl>
       <section className="card">
         <h2 className="section-title">Conditions</h2>
         <ul className="conditions">

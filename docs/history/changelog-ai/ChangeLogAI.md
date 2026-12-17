@@ -2,6 +2,183 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Browser compare of the screens (101.5)
+
+- **Changed:** `design-parity.md`: Start here is now `differs` (4 steps, demo hosts, cards missing); two findings on Hosts ("Needs you" rows repeat the state and give no reason) and the empty Approvals card. Docs only; no UI code changed.
+- **Checked:** browser run at 1280 px against a local server with 5 agent hosts (sign in, Start here, Hosts, Host detail, Run drawer, empty Approvals). Not checked: light/dark pair, 390 px, Runs, a run, bell, ⌘K, SSH host states.
+
+## 2026-12-17 — Design parity rule (101.4)
+
+- **Changed:** `design-parity.md` states the rule (row added with the page, `no design yet` for pages without a screen); the pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) has a checkbox for it. Docs only.
+- **Checked:** none (docs only).
+
+## 2026-12-17 — Decided approvals deferred (101.3c)
+
+- **Changed:** `design-parity.md`: the Decided chip stays "differs" with the reason and the proposed design (run approvals only, `state=decided` filter on the existing route, same permission, last 24 h, no table). Docs only; no API, CLI or UI built.
+- **Checked:** none (docs only; audit-log event shape not inspected).
+
+## 2026-12-17 — Light theme checked (101.3d)
+
+- **Changed:** `design-parity.md`: light theme row is `matches`. No code change: the theme setting (System, Light, Dark) and the light tokens already existed and `web/src/` writes no colours.
+- **Checked:** Hosts list in light at 1280 px in a browser against `MainLight.png` (mock API); no screenshots saved. Runs, run page (`LiveLight.png`) and Approvals in light not compared. No tests run (docs only).
+
+## 2026-12-17 — Approvals: Waiting for you / Your requests chips (101.3b)
+
+- **Changed:** `Approvals.tsx` has two chips with counts; runs and rollouts you started go under "Your requests" with no Approve button; `OperationSummary.createdBy` and `RolloutSummary.actor` added to the web types (`api.ts`); two tests in `approvals.test.tsx`; `design-parity.md` row updated.
+- **Not changed:** the Decided chip (needs an API, 101.3c); workflow runs and enforcement stay under "Waiting for you" (no requester in their lists). Rollout `actor` is whoever started or last resumed it.
+- **Checked:** `tsc --noEmit` and `vitest run` (119 tests) pass on Node 24; no browser run, no screenshots saved.
+
+## 2026-12-17 — Close 101.3 with written reasons
+
+- **Changed:** `design-parity.md`: the Run drawer row records why badges (no API field) and skipped hosts (server stays fail-closed) differ; the light theme row points to its own step 101.3d.
+- **Checked:** docs only; `make fmt` not run, no code changed.
+
+## 2026-12-17 — Run drawer: More options, "Exactly what will run" (101.3)
+
+- **Changed:** Program tab: time limit and "Show output while it runs" sit in a "More options" fold; the command preview has an "Exactly what will run" label (`RunDrawer.tsx`, `styles.css`); `design-parity.md` row updated.
+- **Not changed:** skipped hosts, approval button text, allowed-program picker (no API), badges, light theme.
+- **Checked:** `tsc --noEmit` and `vitest run` (117 tests) pass on Node 24; `make fmt` clean. Not compared in a browser; no screenshots saved.
+
+## 2026-12-17 — Run drawer: template cards (101.3)
+
+- **Changed:** the template dropdown in the Run drawer is a grid of cards under "Pick a template", the chosen one pressed (`TemplateRun.tsx`, `styles.css`); `design-parity.md` row updated.
+- **Not changed:** the READ-ONLY / CHANGES HOSTS badge (the template list has no such field); skipped hosts, "More options", approval button text, Program-tab picker, light theme.
+- **Checked:** `npm run build` and `vitest run` (117 tests, one test updated, one added) pass on Node 24. Not compared in a browser; no screenshots saved.
+
+## 2026-12-17 — Approvals tabs: written reason (101.3)
+
+- **Changed:** `docs/developer/design-parity.md` says why the Approvals row still differs on the Waiting for you / Your requests / Decided tabs: the web `OperationSummary` type has no requester, and no list of decided approvals exists. Correction: the API already returns `createdBy`; only the web type omits it (plan 101.3b); decided approvals need an API step (plan 101.3c).
+- **Not changed:** no UI code. An attempt at a "Your requests" chip was dropped for that reason.
+- **Checked:** docs only; no tests run.
+
+## 2026-12-17 — New logo in the web UI (101.2c, ADR-109)
+
+- **Changed:** `web/public/favicon.svg` is the small mark (`docs/brand/assets/machinarchy-mark-small.svg`); the top bar (28 px) and sign-in (32 px) load it. Rivet's banner emblem in `Rivet.tsx` is now the M in its gear ring (`--steel` ring, `--ember` M with a `--rust` stroke), as in `docs/brand/components/bundle.js`. Comment in `SignIn.tsx` updated.
+- **Not changed:** no loading screen shows the logo at 40 px or more (it uses the spinner), so the full mark is not used in the web UI.
+- **Checked:** `npm run build` and `vitest run` (116 tests) pass on Node 24; sign-in compared with the design in a browser (dark). Light theme: the favicon's ring switches by `prefers-color-scheme`; the app's own light theme was not compared.
+
+## 2026-12-17 — New logo: Ordered anarchy (ADR-109)
+
+- **Decided:** ADR-109, accepted by the owner: the logo is an ember M breaking out of a steel gear ring that drives two small rust gears; a small mark without the gears is used at 32 px and below.
+- **Changed:** `docs/brand/assets/`: the mark (dark, one-ink dark and light), both lockups, the banner and Rivet with the banner are redrawn; `machinarchy-mark-on-light.svg` and `machinarchy-mark-small.svg` are new. `docs/brand/README.md` ("The marks") and `docs/brand/assets/README.md` describe them.
+- **Changed too:** `docs/brand/components/bundle.js`: Rivet's banner carries the new sign (the same change as in the Machinarchy design system, which also has the new logo files and notes).
+- **Changed too:** `docs/design/`: the web UI design file (version `1797515628-3a3c`) exported again: all 66 pictures show the new logo (the small mark in the top bar, sign-in, invite and phone views; the full mark on the loading screen; the new sign on Rivet's banner); `machinarchy-mark-small.svg` added to its assets.
+- **Not changed:** the web UI (roadmap 101.2c).
+- **Checked:** every new file rendered on dark and light and at 16 and 32 px.
+
+## 2026-12-17 — Approvals cards name their kind; subtitle as in the design (101.3, fifteenth part)
+
+- **Changed:** `Approvals.tsx`: each card's label reads "Run · waiting for you", "Rollout · …", "Workflow · …" or "Enforcement · …"; the subtitle reads "Runs, rollouts, workflow steps and enforcement that need a second person. N are waiting. Nothing runs until someone says yes." `approvals.test.tsx` updated.
+- **Not done:** tabs, "Decided" list, plain-words card titles, "See the plan/workflow run/assignment" links (the web has no such pages), 390 px, light theme; not compared in a browser.
+- **Tests:** `npx vitest run` (116 pass) and `tsc --noEmit` in `web` (Node 24). ESLint not run (no config for this ESLint version).
+
+## 2026-12-17 — Run approval card says who asked and what it targets (101.3, fourteenth part)
+
+- **Changed:** `run/Approval.tsx`: the host line reads "Targets, N hosts: …" and starts with "Asked by you · " when the viewer started the run; `approvals.test.tsx` checks both.
+- **Not done:** naming another requester (the API gives only a user id), tabs, "Decided" list, plain-words card title, 390 px, light theme; not compared in a browser.
+- **Tests:** `npx vitest run` (116 pass before the new assertion) and `tsc --noEmit` in `web` (Node 24).
+
+## 2026-12-17 — Approvals empty state reads as in the design (101.3, thirteenth part)
+
+- **Changed:** `Approvals.tsx`: the empty state is titled "Nothing waiting" with "The machines are behaving." and the design's explanation; `approvals.test.tsx` updated.
+- **Not done:** the robot-and-flag picture, "See what was decided" link (no list of decided approvals), tabs, 390 px, light theme; not compared in a browser.
+- **Tests:** `npx vitest run` and `tsc --noEmit` in `web` (Node 24).
+
+## 2026-12-17 — Approve buttons say what they approve (101.3, twelfth part)
+
+- **Changed:** the Approvals cards' main button is "Approve run" (a held run), "Approve changes" (a held apply), "Approve canary" (stage 1 of a two-stage rollout) or "Approve rollout", and "Approve step" (workflow), as in `ApprovalsAll`. `Approval.tsx`, `RolloutApproval.tsx`, `WorkflowApproval.tsx`; `approvals.test.tsx` updated to the new names.
+- **Not done:** Waiting/Your requests/Decided tabs, "Asked by / Targets" line, plain-word card titles, Approvals at 390 px, light theme; not compared in a browser.
+- **Tests:** `npx vitest run` in `web` (116 pass) and `tsc --noEmit` (Node 24). `make fmt` not run.
+
+## 2026-12-17 — Run drawer lists the hosts it will run on (101.3, eleventh part)
+
+- **Changed:** `run/shared.tsx` `HostPicker`: under the host chips, a "Will run on N hosts" table with each host's state lamp and Agent/SSH tag (shared by the Template and Program tabs). `styles.css`: `.will-run`. Test added in `live.test.tsx`.
+- **Not done:** the design's "Will run on 3 of 4 hosts" count of skipped hosts, "Skipped: key not checked" with "Check the key", "checked just now", template cards, "More options" fold, "Ask for approval" button, policy notice; not compared in a browser.
+- **Tests:** `npm --prefix web test` (116 pass), `tsc --noEmit` and `vite build` (Node 24); `make fmt` run.
+
+## 2026-12-17 — Approvals run card gets "View details" (101.3, tenth part)
+
+- **Changed:** `Approvals.tsx`: a waiting run's card ends with a "View details" link to its run page. Test added in `approvals.test.tsx`.
+- **Not done:** "Asked by / Targets" line (the API gives only a user id), "Approve run" / "Approve batch" labels, plain-words titles, tabs, Decided list, 390 px, light theme; not compared in a browser.
+- **Tests:** `npm --prefix web test` (116 pass), `tsc --noEmit` and `vite build` (Node 24); `make fmt` run.
+
+## 2026-12-17 — ⌘K search matches the design in part (101.3, ninth part)
+
+- **Changed:** `Palette.tsx`: results are grouped under "Hosts" and "Pages"; a host row shows its first labels and its state lamp; a footer gives the keys (↑ ↓ Enter Esc). The page list was Hosts, Configuration, Automation, Settings, which since 101.2b open "Not found"; it is now Hosts, Runs, Approvals (pages that exist). `styles.css`: `.palette-group`, `.palette-foot`.
+- **Not done:** Groups and Actions sections ("Run a template on role=web", "See approvals waiting for you"), Tab to act, the Esc badge in the field, matching `role=web` as a host filter; not compared in a browser or in light theme; no screenshots saved.
+- **Tests:** `npm --prefix web test` (115 pass), `tsc --noEmit` and `vite build` (Node 24); new test for groups, labels, lamp and hidden pages.
+
+## 2026-12-17 — Bell opens a "Needs you" menu (101.3, eighth part)
+
+- **Changed:** `Frame.tsx`: the bell opens a menu, as the design's Inbox does, instead of navigating. It lists waiting runs (task), a line for other waiting approvals, hosts that wait for a key check (link to the host), and "See all approvals". Count in the title; "Nothing is waiting for you." at 0. `styles.css`: `.bell-menu`, `.bell-item`.
+- **Not done:** Approve/Reject buttons inside the menu, "Mark all seen" and the "Earlier" list (no API for seen state or decided runs); not compared in a browser or in light theme.
+- **Tests:** `npm --prefix web test` (114 pass), `tsc --noEmit` and `vite build` (Node 24); the bell test now opens the menu and follows its links.
+
+## 2026-12-17 — Approvals page matches the design in part (101.3, seventh part)
+
+- **Changed:** `Approvals.tsx` has the design's subtitle (count of changes waiting), the "You can't approve your own requests." note, and a "Waiting for you" label on every card.
+- **Not done:** the three tabs and "Decided today" (no API list of decided approvals), plain-words card titles, "Asked by / Targets", "Approve run/batch" labels, "View details", phone width, light theme; no browser run. Listed in `design-parity.md`. Bell, ⌘K and light theme still open in 101.3.
+- **Tests:** `npm --prefix web test` (114 pass) and `tsc --noEmit` (Node 24); new test.
+
+## 2026-12-17 — Run drawer footer matches the design (101.3, sixth part)
+
+- **Changed:** both Run drawer tabs end in a pinned footer: **Copy CLI command** (left; the CLI line is no longer printed in the body), **Cancel** and the main "Run on N hosts" button. `SubmitBar` takes optional `cli` and `onCancel`.
+- **Not done:** template cards, host table, "More options", "Ask for approval" label, allowed-program picker, policy notice, Starting state; no browser run or light theme. Approvals, bell, ⌘K and light theme still open in 101.3.
+- **Tests:** `npm --prefix web test` and `tsc --noEmit` (Node 24); new footer test.
+
+## 2026-12-17 — Run drawer shell matches the design in part (101.3, fifth screen)
+
+- **Changed:** the Run panel is titled "Run on hosts" (its dialog name too), its tabs read Template and Program and are drawn as a segmented control. Tests and `docs/user/web-ui.md` follow the new names.
+- **Not done:** template cards, host table with per-host state, "More options", footer with Copy CLI command and Cancel, "Ask for approval" button, allowed-program picker, policy notice: listed in `design-parity.md`. No browser run or light theme. Approvals, bell, ⌘K and light theme are still open in 101.3.
+- **Tests:** `npm --prefix web test` (112 pass), `tsc --noEmit` (Node 24).
+
+## 2026-12-17 — A run page matches the design in part (101.3, fourth screen)
+
+- **Changed:** `RunPage.tsx` gets a "Runs / id" breadcrumb, a title from the command when the spec carries it (else the id), a result bar (one segment per host), a "What failed" banner with **Jump to error** (first failed host, exit code or error class), **Copy CLI** (`machinarchy run ID`) and **Run again** (opens the Run panel on the same hosts; the command is not prefilled). **Retry failed hosts** is now the page's one orange button.
+- **Not done:** host list beside the output, "What ran" panel and timeline, plain-words failure text, "Approved by", Copy output, and the app's own failure message (the API has none): listed in `design-parity.md`. No browser run, screenshot or light theme. Rest of 101.3 (Run drawer, Approvals, bell, ⌘K, light) is still open.
+- **Docs:** `docs/developer/design-parity.md`.
+- **Tests:** `npm --prefix web test` (112 pass, two new), `tsc --noEmit` (Node 24).
+
+## 2026-12-17 — Runs page matches the design (101.3, third screen)
+
+- **Changed:** `Runs.tsx` gets a subtitle, All/Running/Waiting/Failed chips with counts (over the loaded runs), **Run on hosts** (opens the Run panel), a Result column and an amber edge on runs waiting for approval.
+- **Not done:** "Started by me", Who, Took and plain-words titles need API fields the list lacks; listed in `design-parity.md`. No browser run, screenshot or light theme. Rest of 101.3 (a run, Run drawer, Approvals, bell, ⌘K, light) is still open.
+- **Docs:** `docs/developer/design-parity.md`.
+- **Tests:** `npm --prefix web test` (110 pass, one new), `tsc --noEmit` (Node 24); `go test ./docs/...` pass.
+
+## 2026-12-17 — Host detail matches the design (101.3, second screen)
+
+- **Changed:** `HostDetail.tsx` shows an Agent/SSH badge, label chips, a grid of tiles (System, Kernel, CPU, Memory, Disk /, Address, Reached, Last seen) instead of the "About" card, **Check now** (`POST /hosts/:id/check`) beside **Run a template** (was "Run on this host"). `via()` moved from `Hosts.tsx` to `status.ts`.
+- **Not done:** tabs, "Configurations on this host", "What changed lately", a second disk tile and the agent version (no API or K6); listed in `design-parity.md`. Conditions and the CLI line stay. No browser run, screenshot or light theme. Rest of 101.3 (Runs, a run, Run drawer, Approvals, bell, ⌘K, light) is still open.
+- **Docs:** `docs/user/web-ui.md`, `docs/developer/design-parity.md`.
+- **Tests:** `npm --prefix web test` (109 pass, one new), `tsc --noEmit`; run with Node 24.
+
+## 2026-12-17 — Hosts page matches the design (101.3, first screen)
+
+- **Changed:** `Hosts.tsx` gets the "Needs you" panel (a host waiting for a key check shows **Check the key**, opening the existing key dialog, and **Not now**; an unreachable host shows **Test connection**, `POST /hosts/:id/check`), a Via column (Agent or SSH), Agent and SSH filter chips, a subtitle with the last check, and the sort hint. `frame.test.tsx` subtitle match updated; one new test in `hosts.test.tsx`.
+- **Limit:** Via is inferred from the host's address, because the API has no connector field; the access profile decides it on the server.
+- **Not done:** "What can cause this?", "Add to group", the row menu, "Show all" footer and the wider card are listed in `design-parity.md`. No browser run or screenshot beside the design; light theme not checked. Rest of 101.3 (Host detail, Runs, a run, …) is still open.
+- **Docs:** `docs/user/web-ui.md`, `docs/developer/design-parity.md`.
+- **Tests:** `npm --prefix web test` (108 pass), `tsc --noEmit`. `make fmt` ran (no changes); `go test ./docs/...` run.
+
+## 2026-12-17 — Remove the "Coming soon" page (101.2b)
+
+- **Changed:** `ComingSoon.tsx` is deleted. The top bar shows only Operate until Configuration, Automation and Settings have pages (K6, K7); `/configuration`, `/automation`, `/settings` and any unknown address show the new `NotFound` page (design "Page not found") inside the Operate frame; `docs/user/web-ui.md` and the parity table updated. `docs/README.md` now links the parity page (101.1 left it unlinked, so `go test ./docs/...` failed; it passes now).
+- **Tests:** `npm --prefix web test` (107 pass), `npm --prefix web run build`; Not found seen in the browser at `/settings` against a mock API. Light theme and a screenshot beside the design were not done.
+
+## 2026-12-17 — Shared top bar and sidebar match the design (101.2)
+
+- **Changed:** the bell's count is solid yellow with dark text (was a soft yellow with an outline); the environment pill names the only environment when there is one; the sidebar's Approvals item shows its waiting count (a yellow number on the icon when collapsed). New `--on-ember` use for text on yellow; no raw colours.
+- **Not changed, with reason:** the Configuration tab count needs the Configuration pages (K6). Buttons, chips, tables, dialogs and drawers were read against the shared parts but not otherwise compared: those are checked per screen in 101.3.
+- **Docs:** the two shared rows in `docs/developer/design-parity.md` now say `matches`.
+- **Tests:** `npm --prefix web test` (103 pass, one new for the pill), `npm --prefix web run build`. Compared by eye in the browser at 1280 px, dark, against a mock API; no screenshots were saved under `web/test-shots/`. Go tests, light theme and the collapsed sidebar were not run.
+
+## 2026-12-17 — Design parity table (101.1)
+
+- **Added:** `docs/developer/design-parity.md`: one row per design screen with the app route, a status and the differences found, plus the pages the app has that the design has no screen for.
+- **Checked by eye:** Hosts, Host detail, Runs, a run and Page not found, dark, 1280 px, against a mock API. They differ from the design (missing Needs you panel, filters, host tabs, result bar and panels). All other rows are `not checked`: light theme, Approvals at 390 px, drawer, dialogs and empty states were not compared.
+- **Tests:** `GOWORK=off go test ./docs/...`. No web code changed.
+
 ## 2026-12-17 — Component notes for the web UI
 
 - **Added:** `docs/brand/components/`: notes for Button, StatusLamp, HostRow, Flag, Count, CommandPreview and ApprovalBanner, copied from the design system, and listed in its README. Before this only Rivet, EmptyState and Spinner had notes.

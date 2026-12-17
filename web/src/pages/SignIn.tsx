@@ -17,7 +17,7 @@ function useNarrow() {
   );
 }
 
-// /favicon.svg is the brand mark (docs/brand/assets/machinarchy-mark.svg).
+// /favicon.svg is the small brand mark (docs/brand/assets/machinarchy-mark-small.svg, ADR-109): the M in its gear ring.
 function Wordmark() {
   return (
     <div className="wordmark">

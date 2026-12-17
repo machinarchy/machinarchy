@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
 import { AddHost } from "../pages/AddHost";
@@ -39,18 +39,12 @@ export function useShell(): Shell {
   return shell;
 }
 
-const tabs: { to: string; name: string; icon: IconName }[] = [
-  { to: "/hosts", name: "Operate", icon: "operate" },
-  { to: "/configuration", name: "Configuration", icon: "configuration" },
-  { to: "/automation", name: "Automation", icon: "automation" },
-  { to: "/settings", name: "Settings", icon: "settings" },
-];
-
-const operatePaths = ["/start", "/hosts", "/runs", "/approvals"];
+// Only sections that have pages. Configuration, Automation and Settings are added
+// with the stage that builds them (K6, K7); an address without a page shows Not found.
+const tabs: { to: string; name: string; icon: IconName }[] = [{ to: "/hosts", name: "Operate", icon: "operate" }];
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
-  const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [environmentId, setEnvironmentId] = usePreference("environment", "");
   const [collapsed, setCollapsed] = usePreference("sidebar", "open");
@@ -58,7 +52,7 @@ export function Frame({ me }: { me: Me }) {
   const [run, setRun] = useState<string[] | null>(null);
   const [palette, setPalette] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [menu, setMenu] = useState<"account" | "environment" | null>(null);
+  const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
   const [trusting, setTrusting] = useState<string | null>(null);
   const [quiet, setQuiet] = useQuiet();
 
@@ -75,10 +69,13 @@ export function Frame({ me }: { me: Me }) {
   const states = list.map(hostState);
   const needsYou = states.filter((s) => s.needsYou).length;
   // Shared with the Approvals page.
-  const held = useWaiting().count;
+  const waitingNow = useWaiting();
+  const held = waitingNow.count;
+  const keyChecks = list.filter((h) => hostState(h).needsYou);
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
-  const operate = operatePaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // The only section so far, so Not found keeps its sidebar, as the design does.
+  const operate = true;
 
   useEffect(() => {
     const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -168,15 +165,50 @@ export function Frame({ me }: { me: Me }) {
               </span>
               Run
             </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={waiting ? `Needs you: ${waiting} waiting` : "Needs you: nothing waiting"}
-              onClick={() => navigate(held ? "/approvals" : "/hosts?view=needs")}
-            >
-              <Icon name="bell" />
-              {waiting > 0 && <span className="badge">{waiting}</span>}
-            </button>
+            <div className="menu-slot">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={waiting ? `Needs you: ${waiting} waiting` : "Needs you: nothing waiting"}
+                aria-expanded={menu === "bell"}
+                onClick={() => setMenu(menu === "bell" ? null : "bell")}
+              >
+                <Icon name="bell" />
+                {waiting > 0 && <span className="badge">{waiting}</span>}
+              </button>
+              {menu === "bell" && (
+                <div className="menu bell-menu" role="region" aria-label="Notifications">
+                  <h2 className="bell-title">
+                    Needs you {waiting > 0 && <span className="count count-attention">{waiting}</span>}
+                  </h2>
+                  {waiting === 0 && <p className="small muted">Nothing is waiting for you.</p>}
+                  {(waitingNow.runs.data ?? []).map((r) => (
+                    <Link key={r.id} to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
+                      <span className="small attention-text">Approval</span>
+                      <span>{r.task}</span>
+                    </Link>
+                  ))}
+                  {held - (waitingNow.runs.data?.length ?? 0) > 0 && (
+                    <Link to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
+                      <span className="small attention-text">Approval</span>
+                      <span>
+                        {held - (waitingNow.runs.data?.length ?? 0)} more{" "}
+                        {held - (waitingNow.runs.data?.length ?? 0) === 1 ? "change waits" : "changes wait"} for a second person
+                      </span>
+                    </Link>
+                  )}
+                  {keyChecks.map((h) => (
+                    <Link key={h.metadata.id} to={`/hosts/${h.metadata.id}`} className="bell-item" onClick={() => setMenu(null)}>
+                      <span className="small attention-text">{hostState(h).label}</span>
+                      <span className="mono">{h.metadata.name}</span>
+                    </Link>
+                  ))}
+                  <Link to="/approvals" className="small" onClick={() => setMenu(null)}>
+                    See all approvals
+                  </Link>
+                </div>
+              )}
+            </div>
             <div className="menu-slot">
               <button
                 type="button"
@@ -217,15 +249,12 @@ export function Frame({ me }: { me: Me }) {
             </div>
           </div>
           <nav className="tabs" aria-label="Sections">
-            {tabs.map((tab) => {
-              const active = tab.name === "Operate" ? operate : pathname.startsWith(tab.to);
-              return (
-                <Link key={tab.to} to={tab.to} className={active ? "tab active" : "tab"} aria-current={active ? "true" : undefined}>
-                  <Icon name={tab.icon} />
-                  <span>{tab.name}</span>
-                </Link>
-              );
-            })}
+            {tabs.map((tab) => (
+              <Link key={tab.to} to={tab.to} className="tab active" aria-current="true">
+                <Icon name={tab.icon} />
+                <span>{tab.name}</span>
+              </Link>
+            ))}
           </nav>
         </header>
         <div className="body">
@@ -252,6 +281,8 @@ export function Frame({ me }: { me: Me }) {
               <NavLink to="/approvals" className={({ isActive }) => sideClass(isActive)} title="Approvals">
                 <Icon name="approvals" />
                 <span className="side-label">Approvals</span>
+                {held > 0 && !closed && <span className="count count-attention">{held}</span>}
+                {held > 0 && closed && <span className="side-num" aria-hidden="true">{held}</span>}
               </NavLink>
               <div className="side-foot">
                 <ServerStatus />

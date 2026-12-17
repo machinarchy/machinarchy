@@ -23,6 +23,7 @@ interface Props {
   onHosts: (ids: string[]) => void;
   submit: Submit;
   confirmation: ReturnType<typeof useConfirmation>;
+  onClose: () => void;
 }
 
 export function TemplateRun({ templates, ...props }: Props & { templates: RunTemplate[] }) {
@@ -38,27 +39,30 @@ export function TemplateRun({ templates, ...props }: Props & { templates: RunTem
     staleTime: Infinity,
   });
 
+  const choose = (t: RunTemplate) => {
+    props.submit.reset();
+    setChosen(pin(t));
+  };
   const picker = (
     <>
-      <label>
-        Template
-        <select
-          className="field"
-          value={chosen.id}
-          onChange={(e) => {
-            const next = templates.find((t) => t.id === e.target.value);
-            if (!next) return;
-            props.submit.reset();
-            setChosen(pin(next));
-          }}
-        >
+      <div role="group" aria-label="Template">
+        <p className="small">
+          <strong>Pick a template</strong> <span className="muted">Safe commands your team made.</span>
+        </p>
+        <div className="template-cards">
           {templates.map((t) => (
-            <option key={t.id} value={t.id}>
+            <button
+              key={t.id}
+              type="button"
+              className={t.id === chosen.id ? "card template-card on" : "card template-card"}
+              aria-pressed={t.id === chosen.id}
+              onClick={() => choose(t)}
+            >
               {t.name}
-            </option>
+            </button>
           ))}
-        </select>
-      </label>
+        </div>
+      </div>
       <p className="small muted">
         {chosen.description} Revision {chosen.revision}.
       </p>
@@ -72,7 +76,7 @@ export function TemplateRun({ templates, ...props }: Props & { templates: RunTem
     <form className="drawer-body" onSubmit={(e) => e.preventDefault()}>
       {picker}
       {!canRun ? (
-        <SubmitBar submit={props.submit} confirmation={props.confirmation} ready={false} hostCount={props.picked.length} />
+        <SubmitBar submit={props.submit} confirmation={props.confirmation} ready={false} hostCount={props.picked.length} onCancel={props.onClose} />
       ) : revision.error ? (
         <Failure title="Couldn't load the template" error={revision.error} onRetry={() => void revision.refetch()} />
       ) : (
@@ -92,6 +96,7 @@ function RevisionForm({
   onHosts,
   submit,
   confirmation,
+  onClose,
 }: Props & { id: string; name: string; revision: RunTemplateRevision; picker: React.ReactNode }) {
   const spec = revision.spec;
   const params = (spec.args ?? []).flatMap((a) => (a.param ? [a.param] : []));
@@ -208,9 +213,8 @@ function RevisionForm({
       )}
 
       <CommandPreview argv={argv} />
-      <p className="cli mono">{cli}</p>
 
-      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={count} />
+      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={count} cli={cli} onCancel={onClose} />
     </form>
   );
 }
