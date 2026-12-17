@@ -161,22 +161,26 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
             </button>
           </fieldset>
 
-          <label>
-            Time limit per host, seconds
-            <input
-              className="field"
-              type="number"
-              min={1}
-              max={86400}
-              value={timeout}
-              onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
-            />
-          </label>
-          <label className="check">
-            <input type="checkbox" checked={detach} disabled={timeout > ATTACHED_MAX_SECONDS} onChange={(e) => setWatch(e.target.checked)} />
-            Show output while it runs
-          </label>
+          <details className="more-options">
+            <summary>More options</summary>
+            <label>
+              Time limit per host, seconds
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={86400}
+                value={timeout}
+                onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
+              />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={detach} disabled={timeout > ATTACHED_MAX_SECONDS} onChange={(e) => setWatch(e.target.checked)} />
+              Show output while it runs
+            </label>
+          </details>
 
+          <p className="small muted">Exactly what will run</p>
           <CommandPreview argv={program ? argv : []} />
 
           <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={picked.length} cli={cli} onCancel={onClose} />

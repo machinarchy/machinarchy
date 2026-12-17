@@ -265,3 +265,5 @@ main { flex: 1; min-width: 0; }
 .not-found .label { margin-top: var(--space-4); }
 .not-found .actions { margin-top: var(--space-4); display: flex; gap: var(--space-2); }
 .will-run caption { text-align: left; padding: var(--space-2) var(--space-4); font-weight: 600; }
+.more-options > summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-bottom: var(--space-2); }
+.more-options[open] { display: grid; gap: var(--space-3); }

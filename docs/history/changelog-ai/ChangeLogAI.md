@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Run drawer: More options, "Exactly what will run" (101.3)
+
+- **Changed:** Program tab: time limit and "Show output while it runs" sit in a "More options" fold; the command preview has an "Exactly what will run" label (`RunDrawer.tsx`, `styles.css`); `design-parity.md` row updated.
+- **Not changed:** skipped hosts, approval button text, allowed-program picker (no API), badges, light theme.
+- **Checked:** `tsc --noEmit` and `vitest run` (117 tests) pass on Node 24; `make fmt` clean. Not compared in a browser; no screenshots saved.
+
 ## 2026-12-17 — Run drawer: template cards (101.3)
 
 - **Changed:** the template dropdown in the Run drawer is a grid of cards under "Pick a template", the chosen one pressed (`TemplateRun.tsx`, `styles.css`); `design-parity.md` row updated.
