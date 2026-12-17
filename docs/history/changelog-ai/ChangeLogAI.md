@@ -4,7 +4,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 ## 2026-12-17 — Design parity rule (101.4)
 
-- **Changed:** `design-parity.md` states the rule (row added with the page, `no design yet` for pages without a screen); the pull request template has a checkbox for it. Docs only.
+- **Changed:** `design-parity.md` states the rule (row added with the page, `no design yet` for pages without a screen); the pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) has a checkbox for it. Docs only.
 - **Checked:** none (docs only).
 
 ## 2026-12-17 — Decided approvals deferred (101.3c)

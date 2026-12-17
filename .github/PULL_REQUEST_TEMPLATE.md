@@ -24,6 +24,7 @@ Fixes #
 - [ ] `make test-postgres` (when PostgreSQL persistence/schema is affected)
 - [ ] Verified relevant Docker build/runtime behavior (when Docker files change)
 - [ ] Added or updated tests for the behavior changed
+- [ ] New or changed web page: its row in `docs/developer/design-parity.md` says `matches` or gives a written reason
 
 ## Operational/security impact
 - [ ] No configuration or migration required
