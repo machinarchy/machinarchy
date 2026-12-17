@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Host detail matches the design (101.3, second screen)
+
+- **Changed:** `HostDetail.tsx` shows an Agent/SSH badge, label chips, a grid of tiles (System, Kernel, CPU, Memory, Disk /, Address, Reached, Last seen) instead of the "About" card, **Check now** (`POST /hosts/:id/check`) beside **Run a template** (was "Run on this host"). `via()` moved from `Hosts.tsx` to `status.ts`.
+- **Not done:** tabs, "Configurations on this host", "What changed lately", a second disk tile and the agent version (no API or K6); listed in `design-parity.md`. Conditions and the CLI line stay. No browser run, screenshot or light theme. Rest of 101.3 (Runs, a run, Run drawer, Approvals, bell, ⌘K, light) is still open.
+- **Docs:** `docs/user/web-ui.md`, `docs/developer/design-parity.md`.
+- **Tests:** `npm --prefix web test` (109 pass, one new), `tsc --noEmit`; run with Node 24.
+
 ## 2026-12-17 — Hosts page matches the design (101.3, first screen)
 
 - **Changed:** `Hosts.tsx` gets the "Needs you" panel (a host waiting for a key check shows **Check the key**, opening the existing key dialog, and **Not now**; an unreachable host shows **Test connection**, `POST /hosts/:id/check`), a Via column (Agent or SSH), Agent and SSH filter chips, a subtitle with the last check, and the sort hint. `frame.test.tsx` subtitle match updated; one new test in `hosts.test.tsx`.

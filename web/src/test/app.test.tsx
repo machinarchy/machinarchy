@@ -262,7 +262,7 @@ test("a host or list that fails to load is a plain error with Retry", async () =
   expect(rivet()).toBeNull();
   serve({ "/api/v1/managed/hosts/1": host("1", "web-01", "True", "SSHVerified") });
   await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-  expect(await screen.findByRole("button", { name: "Run on this host" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Run a template" })).toBeInTheDocument();
   detail.unmount();
 
   serve({ [HOSTS]: 500 });
@@ -287,4 +287,42 @@ test("Quiet mode hides Rivet and the friendly lines, and is remembered", async (
   expect(screen.getByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
   expect(document.documentElement).toHaveClass("quiet");
   expect(localStorage.getItem("machinarchy.quiet")).toBe("on");
+});
+
+test("a host's page shows its way in, labels, fact tiles and Check now", async () => {
+  const gib = 1024 ** 3;
+  const calls: string[] = [];
+  const detail = {
+    ...host("1", "web-01", "True", "SSHVerified"),
+    spec: { accessTarget: { endpoint: "10.0.0.1" } },
+    facts: {
+      collectedAt: new Date().toISOString(),
+      osPlatform: "linux",
+      osName: "Ubuntu",
+      osVersion: "24.04",
+      kernel: "6.8.0",
+      architecture: "amd64",
+      logicalCpus: 16,
+      memory: { totalBytes: 64 * gib, availableBytes: 32 * gib },
+      rootFs: { totalBytes: 200 * gib, availableBytes: 104 * gib },
+    },
+  };
+  serve({ "/api/v1/managed/hosts/1": detail });
+  const base = globalThis.fetch;
+  vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      calls.push(path);
+      return Promise.resolve(new Response("{}", { status: 200 }));
+    }
+    return base(path, init);
+  });
+  mount("/hosts/1");
+  expect(await screen.findByRole("button", { name: "Run a template" })).toBeInTheDocument();
+  expect(screen.getByText("SSH")).toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Labels" })).getByText("role=web")).toBeInTheDocument();
+  expect(screen.getByText("16 cores · amd64")).toBeInTheDocument();
+  expect(screen.getByText("48% of 200.0 GiB")).toBeInTheDocument();
+  expect(screen.getByText("64.0 GiB")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Check now" }));
+  expect(calls).toEqual(["/api/v1/managed/hosts/1/check"]);
 });

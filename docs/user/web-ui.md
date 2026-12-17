@@ -78,8 +78,9 @@ key**, **Test connection**). Below, the list shows how each Host is reached
 (**Agent** or **SSH**), its state and when it was last seen, with the ones that
 need you first; the chips narrow it to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
 (`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
-Host by name. Choose a name to open its page: address, labels, system facts and
-conditions.
+Host by name. Choose a name to open its page: Agent or SSH, label chips, tiles for system,
+kernel, CPU, memory, disk and address, and its conditions. **Check now** tests
+the connection again.
 
 A Host "Waiting for key check" cannot run anything until an owner approves its
 key, in the browser or with `machinarchy hosts trust NAME`.
@@ -89,7 +90,7 @@ key, in the browser or with `machinarchy hosts trust NAME`.
 Running needs the `operator` or `owner` role. A `reader` can open the panel but
 not press Run.
 
-1. Press **Run**, or select Hosts in the list, or press **Run on this host** on
+1. Press **Run**, or select Hosts in the list, or press **Run a template** on
    a Host's page.
 2. Choose **Program** if the panel opened on **Templates** (see [below](#run-from-a-template)).
    Enter the program, for example `uptime`. Put each argument in its own box: no

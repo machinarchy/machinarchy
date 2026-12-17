@@ -111,10 +111,14 @@ main { flex: 1; min-width: 0; }
 .host-name { color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 500; }
 .host-name:hover { text-decoration: underline; }
 .section-title { font-size: 15px; font-weight: 600; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
-.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space-3); padding: var(--space-4); }
-.facts dd { overflow-wrap: anywhere; }
 .conditions { list-style: none; padding: var(--space-2) var(--space-4); }
 .conditions li { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-1) 0; }
+.head-actions { display: flex; gap: var(--space-2); }
+.label-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); list-style: none; padding: 0; margin: 0; }
+.label-chips li { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 2px 8px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-3); margin: 0; }
+.tile { padding: var(--space-3) var(--space-4); }
+.tile dd { overflow-wrap: anywhere; margin: 4px 0 0; }
 .cli { font-size: 12px; line-height: 20px; color: var(--ink-muted); overflow-wrap: anywhere; }
 
 .lamp { display: inline-flex; align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; }

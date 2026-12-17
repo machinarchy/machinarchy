@@ -12,7 +12,7 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { usePreference } from "../prefs";
 import { Voice } from "../quiet";
-import { ago, compareHosts, hostState, keyPending, labelText } from "../status";
+import { ago, compareHosts, hostState, keyPending, labelText, via } from "../status";
 import { AddHostButton } from "./AddHost";
 import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
 import { StartHere } from "./StartHere";
@@ -26,12 +26,6 @@ const views: Record<string, { name: string; keep: (host: Host) => boolean }> = {
   agent: { name: "Agent", keep: (h) => via(h) === "Agent" },
   ssh: { name: "SSH", keep: (h) => via(h) === "SSH" },
 };
-
-// via tells how Machinarchy reaches a host. The API has no field for it: an
-// SSH host has an address, an agent host has none (`hosts add --agent`).
-function via(host: Host): "Agent" | "SSH" {
-  return host.spec.accessTarget?.endpoint ? "SSH" : "Agent";
-}
 
 // A host needs a fix button when a person must act, or it can't be reached.
 const wantsFix = (host: Host) => hostState(host).needsYou || hostState(host).lamp === "danger";
