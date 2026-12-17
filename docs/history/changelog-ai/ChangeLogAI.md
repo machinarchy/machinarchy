@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Approvals run card gets "View details" (101.3, tenth part)
+
+- **Changed:** `Approvals.tsx`: a waiting run's card ends with a "View details" link to its run page. Test added in `approvals.test.tsx`.
+- **Not done:** "Asked by / Targets" line (the API gives only a user id), "Approve run" / "Approve batch" labels, plain-words titles, tabs, Decided list, 390 px, light theme; not compared in a browser.
+- **Tests:** `npm --prefix web test` (116 pass), `tsc --noEmit` and `vite build` (Node 24); `make fmt` run.
+
 ## 2026-12-17 — ⌘K search matches the design in part (101.3, ninth part)
 
 - **Changed:** `Palette.tsx`: results are grouped under "Hosts" and "Pages"; a host row shows its first labels and its state lamp; a footer gives the keys (↑ ↓ Enter Esc). The page list was Hosts, Configuration, Automation, Settings, which since 101.2b open "Not found"; it is now Hosts, Runs, Approvals (pages that exist). `styles.css`: `.palette-group`, `.palette-foot`.

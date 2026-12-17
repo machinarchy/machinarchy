@@ -99,6 +99,9 @@ export function Approvals() {
             </span>
           </p>
           <Held id={run.id} decision={decision} />
+          <p className="small">
+            <Link to={`/runs/${run.id}`}>View details</Link>
+          </p>
         </section>
       ))}
       {rollouts.data?.map((rollout) => (
