@@ -166,3 +166,48 @@ test.each(["operator", "reader"])("a %s sees who can add a host", async (role) =
   expect(await screen.findByRole("button", { name: "Add host" })).toBeDisabled();
   expect(screen.getByText("An owner can add hosts.")).toBeInTheDocument();
 });
+
+// serveFleet answers with fixed hosts: one over SSH waiting for its key, one
+// over SSH that refused the connection, one agent that is healthy.
+function serveFleet() {
+  const ready = (status: string, reason: string) => ({ conditions: [{ type: "Ready", status, reason }] });
+  const host = (id: string, name: string, endpoint: string | undefined, status: object) => ({
+    metadata: { id, name, createdAt: "", updatedAt: "" },
+    spec: { accessTarget: endpoint ? { endpoint } : undefined },
+    status: { phase: "Active", lastObservedAt: new Date().toISOString(), ...status },
+  });
+  const items = [
+    host("1", "web-14", "10.0.0.14", ready("False", "HostKeyPendingApproval")),
+    host("2", "web-09", "10.0.0.9", ready("False", "ConnectionRefused")),
+    host("3", "db-primary", undefined, ready("True", "AgentConnected")),
+  ];
+  vi.stubGlobal("fetch", async (path: string) => {
+    const replies: Record<string, unknown> = {
+      "/api/v1/me": { id: 1, username: "maria", role: "owner" },
+      "/api/v1/environments": [],
+      "/api/v1/managed/operations?limit=50": { items: [] },
+      [HOSTS]: { items },
+    };
+    return new Response(JSON.stringify(replies[path] ?? {}), { status: path in replies ? 200 : 404 });
+  });
+}
+
+test("the Hosts page lists who needs you with a fix, says how each is reached and when it was checked", async () => {
+  localStorage.setItem("machinarchy.guide", "skipped");
+  serveFleet();
+  mount();
+  const panel = await screen.findByRole("region", { name: "Needs you" });
+  expect(within(panel).getByRole("button", { name: "Check the key" })).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Test connection" })).toBeInTheDocument();
+  expect(within(panel).getByText("web-14")).toBeInTheDocument();
+  expect(within(panel).queryByText("db-primary")).toBeNull();
+  expect(screen.getByText(/3 hosts · checked just now/)).toBeInTheDocument();
+
+  const table = screen.getByRole("table", { name: "Hosts" });
+  expect(within(table).getByText("Agent")).toBeInTheDocument();
+  expect(within(table).getAllByText("SSH")).toHaveLength(2);
+
+  await userEvent.setup().click(screen.getByRole("button", { name: /^Agent/ }));
+  expect(within(screen.getByRole("table", { name: "Hosts" })).queryByText("web-09")).toBeNull();
+  expect(within(screen.getByRole("table", { name: "Hosts" })).getByText("db-primary")).toBeInTheDocument();
+});

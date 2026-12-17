@@ -72,8 +72,11 @@ until you press **Got it**.
 
 ## Find a Host
 
-The **Hosts** list shows each Host's state and when it was last seen, with the
-ones that need you first. Filter by part of a name (`web`) or by a label
+The **Hosts** page opens with a **Needs you** panel: one row for each Host that
+waits for a key check or can't be reached, with its fix button (**Check the
+key**, **Test connection**). Below, the list shows how each Host is reached
+(**Agent** or **SSH**), its state and when it was last seen, with the ones that
+need you first; the chips narrow it to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
 (`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
 Host by name. Choose a name to open its page: address, labels, system facts and
 conditions.

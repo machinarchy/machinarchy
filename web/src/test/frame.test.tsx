@@ -44,7 +44,7 @@ async function open() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  await screen.findByText(/^\d+ hosts?( in \w+)?$/);
+  await screen.findByText(/^\d+ hosts?( in \w+)? · /);
 }
 const header = () => within(screen.getByRole("heading", { name: "Hosts" }).closest("header")!);
 const sidebar = () => within(screen.getByRole("navigation", { name: "Operate" }));

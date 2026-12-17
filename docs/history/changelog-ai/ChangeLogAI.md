@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Hosts page matches the design (101.3, first screen)
+
+- **Changed:** `Hosts.tsx` gets the "Needs you" panel (a host waiting for a key check shows **Check the key**, opening the existing key dialog, and **Not now**; an unreachable host shows **Test connection**, `POST /hosts/:id/check`), a Via column (Agent or SSH), Agent and SSH filter chips, a subtitle with the last check, and the sort hint. `frame.test.tsx` subtitle match updated; one new test in `hosts.test.tsx`.
+- **Limit:** Via is inferred from the host's address, because the API has no connector field; the access profile decides it on the server.
+- **Not done:** "What can cause this?", "Add to group", the row menu, "Show all" footer and the wider card are listed in `design-parity.md`. No browser run or screenshot beside the design; light theme not checked. Rest of 101.3 (Host detail, Runs, a run, …) is still open.
+- **Docs:** `docs/user/web-ui.md`, `docs/developer/design-parity.md`.
+- **Tests:** `npm --prefix web test` (108 pass), `tsc --noEmit`. `make fmt` ran (no changes); `go test ./docs/...` run.
+
 ## 2026-12-17 — Remove the "Coming soon" page (101.2b)
 
 - **Changed:** `ComingSoon.tsx` is deleted. The top bar shows only Operate until Configuration, Automation and Settings have pages (K6, K7); `/configuration`, `/automation`, `/settings` and any unknown address show the new `NotFound` page (design "Page not found") inside the Operate frame; `docs/user/web-ui.md` and the parity table updated. `docs/README.md` now links the parity page (101.1 left it unlinked, so `go test ./docs/...` failed; it passes now).

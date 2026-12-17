@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
-import type { Host } from "../api";
+import { api, type Host } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
@@ -11,17 +12,87 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { usePreference } from "../prefs";
 import { Voice } from "../quiet";
-import { ago, compareHosts, hostState, labelText } from "../status";
+import { ago, compareHosts, hostState, keyPending, labelText } from "../status";
 import { AddHostButton } from "./AddHost";
 import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
 import { StartHere } from "./StartHere";
+import { TrustKey } from "./TrustKey";
 
 const views: Record<string, { name: string; keep: (host: Host) => boolean }> = {
   all: { name: "All", keep: () => true },
   needs: { name: "Needs you", keep: (h) => hostState(h).needsYou },
   unreachable: { name: "Unreachable", keep: (h) => hostState(h).lamp === "danger" },
   working: { name: "Working", keep: (h) => hostState(h).lamp === "working" },
+  agent: { name: "Agent", keep: (h) => via(h) === "Agent" },
+  ssh: { name: "SSH", keep: (h) => via(h) === "SSH" },
 };
+
+// via tells how Machinarchy reaches a host. The API has no field for it: an
+// SSH host has an address, an agent host has none (`hosts add --agent`).
+function via(host: Host): "Agent" | "SSH" {
+  return host.spec.accessTarget?.endpoint ? "SSH" : "Agent";
+}
+
+// A host needs a fix button when a person must act, or it can't be reached.
+const wantsFix = (host: Host) => hostState(host).needsYou || hostState(host).lamp === "danger";
+
+// Fixes is the panel of hosts that need a person, each with its fix button.
+function Fixes({ hosts }: { hosts: Host[] }) {
+  const queries = useQueryClient();
+  const [checking, setChecking] = useState<string>();
+  const [away, setAway] = useState<Set<string>>(new Set());
+  const test = useMutation({
+    mutationFn: (id: string) => api.checkHost(id),
+    onSettled: () => void queries.invalidateQueries({ queryKey: ["hosts"] }),
+  });
+  const rows = hosts.filter((h) => !away.has(h.metadata.id));
+  if (rows.length === 0) return null;
+  return (
+    <section className="card fixes" aria-label="Needs you">
+      <header className="fixes-head">
+        <strong>Needs you</strong> <span className="count count-attention">{rows.length}</span>
+        <span className="grow" />
+        <span className="small muted">Each one has a fix button. Nothing else on this page needs you.</span>
+      </header>
+      {rows.map((host) => {
+        const state = hostState(host);
+        const id = host.metadata.id;
+        return (
+          <div key={id} className="fix needs">
+            <Lamp state={state.lamp} label={state.label} />
+            <span className="grow">
+              <Link className="host-name mono" to={`/hosts/${id}`}>
+                {host.metadata.name}
+              </Link>{" "}
+              <span className="small muted">{state.label}</span>
+            </span>
+            {keyPending(host) ? (
+              <>
+                <button type="button" className="btn btn-sm" onClick={() => setChecking(id)}>
+                  Check the key
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAway((a) => new Set(a).add(id))}>
+                  Not now
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-sm" disabled={test.isPending} onClick={() => test.mutate(id)}>
+                Test connection
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {checking && <TrustKey id={checking} onClose={() => setChecking(undefined)} />}
+    </section>
+  );
+}
+
+// checkedAgo is the newest check of any host.
+function checkedAgo(hosts: Host[]): string {
+  const seen = hosts.map((h) => h.status.lastObservedAt).filter((t): t is string => !!t);
+  return seen.length ? `checked ${ago(seen.sort().at(-1))}` : "not checked yet";
+}
 
 // matches reads "role=web" as a label and anything else as part of a name.
 function matches(host: Host, filter: string): boolean {
@@ -97,7 +168,7 @@ export function Hosts() {
           {loaded && (
             <p className="small muted">
               {hosts.length} {hosts.length === 1 ? "host" : "hosts"}
-              {where}
+              {where} · {checkedAgo(hosts)}
             </p>
           )}
         </div>
@@ -114,6 +185,8 @@ export function Hosts() {
       </header>
       {first && <FirstSuccess run={first} onDismiss={() => setGuide("skipped")} />}
 
+      {loaded && !none && <Fixes hosts={hosts.filter(wantsFix).sort(compareHosts)} />}
+
       {loaded && !none && (
         <div className="chips">
           {Object.entries(views).map(([key, item]) => (
@@ -127,6 +200,8 @@ export function Hosts() {
               {item.name} <span className="count">{hosts.filter(item.keep).length}</span>
             </button>
           ))}
+          <span className="grow" />
+          <span className="small muted">Needs you first, then problems, then by name</span>
         </div>
       )}
 
@@ -191,6 +266,7 @@ export function Hosts() {
                 <span className="sr">Select</span>
               </th>
               <th>Host</th>
+              <th>Via</th>
               <th>State</th>
               <th>Last seen</th>
             </tr>
@@ -217,6 +293,9 @@ export function Hosts() {
                     <div className="small muted">{labelText(host)}</div>
                   </td>
                   <td>
+                    <span className="tag">{via(host)}</span>
+                  </td>
+                  <td>
                     <Lamp state={state.lamp} label={state.label} />
                   </td>
                   <td className="small muted">{ago(host.status.lastObservedAt)}</td>
@@ -225,7 +304,7 @@ export function Hosts() {
             })}
             {shown.length === 0 && (
               <tr>
-                <td colSpan={4} className="no-match">
+                <td colSpan={5} className="no-match">
                   <p>
                     {filter.trim() ? (
                       <>
