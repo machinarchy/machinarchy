@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Runs page matches the design (101.3, third screen)
+
+- **Changed:** `Runs.tsx` gets a subtitle, All/Running/Waiting/Failed chips with counts (over the loaded runs), **Run on hosts** (opens the Run panel), a Result column and an amber edge on runs waiting for approval.
+- **Not done:** "Started by me", Who, Took and plain-words titles need API fields the list lacks; listed in `design-parity.md`. No browser run, screenshot or light theme. Rest of 101.3 (a run, Run drawer, Approvals, bell, ⌘K, light) is still open.
+- **Docs:** `docs/developer/design-parity.md`.
+- **Tests:** `npm --prefix web test` (110 pass, one new), `tsc --noEmit` (Node 24); `go test ./docs/...` pass.
+
 ## 2026-12-17 — Host detail matches the design (101.3, second screen)
 
 - **Changed:** `HostDetail.tsx` shows an Agent/SSH badge, label chips, a grid of tiles (System, Kernel, CPU, Memory, Disk /, Address, Reached, Last seen) instead of the "About" card, **Check now** (`POST /hosts/:id/check`) beside **Run a template** (was "Run on this host"). `via()` moved from `Hosts.tsx` to `status.ts`.

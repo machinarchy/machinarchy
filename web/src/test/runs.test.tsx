@@ -81,6 +81,20 @@ function mount(path: string) {
 const stream = () => FakeEventSource.all.find((s) => s.url.endsWith("/operations/op-1/events"))!;
 const host = (name: string) => within(screen.getByRole("region", { name }));
 
+test("the list narrows to a state with chips and opens the Run panel", async () => {
+  replies[RUNS] = { items: [summary("op-1", "Running", { Running: 1 }), summary("op-2", "PendingApproval", { Pending: 2 }), summary("op-3", "Failed", { Failed: 1 })] };
+  mount("/runs");
+  await screen.findByRole("table", { name: "Runs" });
+  expect(screen.getByRole("button", { name: "Waiting 1" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Failed 1" }));
+  expect(screen.getByRole("link", { name: "op-3" })).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "op-1" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "Waiting 1" }));
+  expect(screen.getByRole("link", { name: "op-2" }).closest("tr")).toHaveClass("needs");
+  await userEvent.click(screen.getByRole("button", { name: "Run on hosts" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+});
+
 test("the list shows each run's hosts, reads older runs and opens one", async () => {
   mount("/runs");
   const table = await screen.findByRole("table", { name: "Runs" });
