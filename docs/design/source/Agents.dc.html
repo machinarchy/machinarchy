@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agents and enrolment</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+th{font-weight:500;color:var(--ink-muted);text-align:left;font-size:12px}
+th,td{padding:10px 16px;border-top:1px solid var(--line);vertical-align:middle}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="settings" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="settings" active="agents" hint-size="240px,860px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+
+<header>
+<h1 class="title" style="margin: 0">Agents</h1>
+<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">The small program that runs on a host and calls home. Useful behind NAT or firewalls, and for hosts that should check themselves.</p>
+</header>
+
+<section style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3)">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3)">
+<img src="../assets/rivet-head.svg" alt="" style="width: 40px; height: 40px">
+<div style="flex-grow: 1"><h2 class="heading" style="margin: 0; font-size: 16px">Connect a new host</h2><span class="small" style="color: var(--ink-muted)">Run this once on the host as root. The token works once and expires in 15 minutes.</span></div>
+<x-import component-from-global-scope="Machinarchy.Button" size="sm">Make a new token</x-import>
+</div>
+<div style="display: flex; gap: var(--space-2); align-items: stretch">
+<code class="code" style="flex-grow: 1; min-width: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--ground); border: 1px solid var(--line); white-space: nowrap; overflow-x: auto">curl -fsSL https://machinarchy.example.com/install-agent.sh | sudo sh -s -- --token <span style="color: var(--accent-text)">mch_enr_7Qx…f2</span> --environment production</code>
+<x-import component-from-global-scope="Machinarchy.Button" variant="primary">Copy</x-import>
+</div>
+<span class="small" style="color: var(--ink-muted)">The script checks the agent's checksum before installing it. Already reaching the host over SSH? Use <b style="font-weight: 600">Move to agent</b> on its page instead.</span>
+</section>
+
+<div style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow-x: auto">
+<table style="width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14px">
+<thead><tr><th style="border-top: 0">Host</th><th style="border-top: 0">Connection</th><th style="border-top: 0">Version</th><th style="border-top: 0">Certificate</th><th style="border-top: 0">Abilities</th></tr></thead>
+<tbody>
+<sc-for list="{{agents}}" as="a" hint-placeholder-count="5">
+<tr style="{{a.bg}}">
+<td style="font-family: var(--font-mono); font-size: 13px">{{a.host}}</td>
+<td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="{{a.state}}" label="{{a.conn}}"></x-import></td>
+<td style="font-family: var(--font-mono); font-size: 12px">{{a.ver}}</td>
+<td class="small" style="color: var(--ink-muted)">{{a.cert}}</td>
+<td><div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center"><span class="small">{{a.caps}}</span><sc-if value="{{a.flag}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Machinarchy.Flag">{{a.flag}}</x-import></sc-if></div></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+
+<section style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4)">
+<div style="flex: 1 1 320px"><h2 class="heading" style="margin: 0; font-size: 16px">Signing key</h2><span class="small" style="color: var(--ink-muted)">Agents only run commands signed with this key. The next key is already sent to agents, so switching breaks nothing.</span></div>
+<div style="display: flex; flex-direction: column; gap: 4px; font-size: 13px"><span>Current <code class="code">ed25519 · 4f1a…9c</code> since 1 Dec</span><span style="color: var(--ink-muted)">Next <code class="code">ed25519 · b7e0…21</code> on 12 of 12 agents</span></div>
+<x-import component-from-global-scope="Machinarchy.Button">Switch to next key</x-import>
+</section>
+<span class="small" style="color: var(--ink-muted)">Sample data</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      agents: [
+        { host: 'db-primary', state: 'attention', conn: 'Online', ver: '0.4.2', cert: 'Bound · renews in 20 h', caps: '4 approved', flag: 'Wants packages.list', bg: 'box-shadow: inset 3px 0 0 var(--attention);' },
+        { host: 'web-01', state: 'ok', conn: 'Online', ver: '0.4.2', cert: 'Bound · renews in 22 h', caps: '5 approved', flag: false, bg: '' },
+        { host: 'worker-03', state: 'ok', conn: 'Online', ver: '0.4.2', cert: 'Bound · renews in 19 h', caps: '5 approved', flag: false, bg: '' },
+        { host: 'edge-kharkiv-02', state: 'danger', conn: 'Offline 3 h', ver: '0.4.1', cert: 'Bound · lease ends in 21 h', caps: '3 approved', flag: false, bg: '' },
+        { host: 'old-build-01', state: 'idle', conn: 'Revoked', ver: '0.3.9', cert: 'Revoked 10 Dec by maxim', caps: 'none', flag: false, bg: '' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Assignments and drift</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+th{font-weight:500;color:var(--ink-muted);text-align:left;font-size:12px}
+th,td{padding:10px 16px;border-top:1px solid var(--line);vertical-align:middle}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="config" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="config" active="assignments" hint-size="240px,860px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1">
+<h1 class="title" style="margin: 0">Assignments and drift</h1>
+<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">Which configuration applies where. Detect only reports drift; enforce plans a fix, which still follows your approval rules. Checked every 15 min.</p>
+</div>
+<x-import component-from-global-scope="Machinarchy.Button">Assign a configuration</x-import>
+</header>
+
+<div style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow-x: auto">
+<table style="width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14px">
+<thead><tr><th style="border-top: 0">Configuration</th><th style="border-top: 0">On hosts</th><th style="border-top: 0">Mode</th><th style="border-top: 0">State</th><th style="border-top: 0">Checked</th></tr></thead>
+<tbody>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="5">
+<tr style="{{r.bg}}">
+<td><span style="font-family: var(--font-mono); font-size: 13px">{{r.cfg}}</span></td>
+<td style="font-family: var(--font-mono); font-size: 12px">{{r.on}}</td>
+<td><span style="{{r.modeStyle}}">{{r.mode}}</span></td>
+<td><div style="display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="{{r.state}}" label="{{r.label}}"></x-import><sc-if value="{{r.flag}}" hint-placeholder-val="{{false}}"><x-import component-from-global-scope="Machinarchy.Flag">{{r.flag}}</x-import></sc-if></div></td>
+<td class="small" style="color: var(--ink-muted); white-space: nowrap">{{r.when}}</td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+
+<section style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--attention-soft)">
+<x-import component-from-global-scope="Machinarchy.Flag">Drift</x-import>
+<span style="font-weight: 600">base-hardening r12 on <code class="code">db-primary</code>: 1 item differs</span>
+<span style="flex-grow: 1"></span>
+<span class="small" style="color: var(--ink-muted)">First seen 00:58 · seen 3 times</span>
+</div>
+<div style="padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-4)">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4)">
+<div style="display: flex; flex-direction: column; gap: var(--space-1)">
+<span class="small" style="color: var(--ink-muted)">Should be</span>
+<pre class="code" style="margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--ground); border: 1px solid var(--line); white-space: pre-wrap">service ssh.service
+  state: running
+  enabled: <span style="color: var(--ok)">true</span></pre>
+</div>
+<div style="display: flex; flex-direction: column; gap: var(--space-1)">
+<span class="small" style="color: var(--ink-muted)">Found on the host</span>
+<pre class="code" style="margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--ground); border: 1px solid var(--line); white-space: pre-wrap">service ssh.service
+  state: running
+  enabled: <span style="color: var(--danger)">false</span></pre>
+</div>
+</div>
+<p class="small" style="margin: 0; color: var(--ink-muted)">Last changed by nobody in Machinarchy. The host's journal shows <code class="code">systemctl disable ssh</code> run by root at 00:51. <a href="#">Explain this item</a></p>
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2)">
+<x-import component-from-global-scope="Machinarchy.Button" variant="primary">Plan a fix</x-import>
+<x-import component-from-global-scope="Machinarchy.Button">Accept for 24 h</x-import>
+<x-import component-from-global-scope="Machinarchy.Button" variant="ghost">Pause checks on this host</x-import>
+</div>
+</div>
+</section>
+<span class="small" style="color: var(--ink-muted)">Sample data</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const tag = 'font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; padding: 1px 6px; border-radius: 4px; border: 1px solid;';
+    const detect = tag + ' color: var(--ink-muted); border-color: var(--line-strong);';
+    const enforce = tag + ' color: var(--attention-text); border-color: var(--attention-text);';
+    return {
+      rows: [
+        { cfg: 'base-hardening r12', on: 'all', mode: 'Detect', modeStyle: detect, state: 'attention', label: '13 match · 1 drift', flag: 'Drift', when: '4 min ago', bg: 'box-shadow: inset 3px 0 0 var(--attention);' },
+        { cfg: 'nginx-web r7', on: 'role=web', mode: 'Enforce', modeStyle: enforce, state: 'working', label: 'Fixing 1 of 3', flag: false, when: '1 min ago', bg: '' },
+        { cfg: 'postgres r4', on: 'role=db', mode: 'Detect', modeStyle: detect, state: 'danger', label: 'Check failed on 1', flag: 'Check failed', when: '6 min ago', bg: '' },
+        { cfg: 'users-and-keys r21', on: 'all', mode: 'Enforce', modeStyle: enforce, state: 'ok', label: '14 match', flag: false, when: '9 min ago', bg: '' },
+        { cfg: 'edge-agent r3', on: 'site=edge', mode: 'Detect', modeStyle: detect, state: 'idle', label: 'Paused until 06:00', flag: false, when: 'paused', bg: '' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

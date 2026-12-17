@@ -1,0 +1,826 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-14T23:16:00Z"
+  },
+  "title": "Machinarchy web UI",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [
+    {
+      "id": "operate",
+      "name": "Operate"
+    },
+    {
+      "id": "flows",
+      "name": "Flows and states"
+    },
+    {
+      "id": "states",
+      "name": "Loading and empty"
+    },
+    {
+      "id": "runs2",
+      "name": "Runs and approvals, more"
+    },
+    {
+      "id": "config",
+      "name": "Configuration"
+    },
+    {
+      "id": "automation",
+      "name": "Automation"
+    },
+    {
+      "id": "admin",
+      "name": "Settings and account"
+    },
+    {
+      "id": "calm",
+      "name": "Calm moments"
+    }
+  ],
+  "boards": {
+    "Main.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Hosts",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "operate"
+    },
+    "Run.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Run on hosts (drawer)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "operate"
+    },
+    "Live.dc.html": {
+      "x": 1360,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "A run, one host failed",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "operate"
+    },
+    "Approvals.dc.html": {
+      "x": 2720,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Approvals (light theme)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "operate"
+    },
+    "Audit.dc.html": {
+      "x": 0,
+      "y": 2400,
+      "w": 1280,
+      "h": 1040,
+      "title": "Audit log (Settings \u203a Workspace)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "admin"
+    },
+    "SignIn.dc.html": {
+      "x": 0,
+      "y": 2400,
+      "w": 1280,
+      "h": 1040,
+      "title": "Sign in",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "operate"
+    },
+    "Sidebar.dc.html": {
+      "x": 1360,
+      "y": 2560,
+      "w": 240,
+      "h": 936,
+      "title": "Section sidebar (shared)",
+      "page": "operate"
+    },
+    "HostDetail.dc.html": {
+      "x": 4080,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Host detail",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "operate"
+    },
+    "Configs.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Configurations",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "Assignments.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Assignments and drift",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "Plan.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Plan and apply",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "Rollout.dc.html": {
+      "x": 0,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Rollout with canary batches",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "Compliance.dc.html": {
+      "x": 1360,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Policies and compliance",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "Workflows.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Workflow run",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "automation"
+    },
+    "Schedules.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Schedules",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "automation"
+    },
+    "Groups.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Host groups and relationships",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "automation"
+    },
+    "Account.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Your account (avatar menu)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "admin"
+    },
+    "Invite.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Accept an email invitation",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "admin"
+    },
+    "Members.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Members and invitations",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "admin"
+    },
+    "Access.dc.html": {
+      "x": 0,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "SSH access and secrets",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "admin"
+    },
+    "Agents.dc.html": {
+      "x": 1360,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Agents and enrolment",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "admin"
+    },
+    "Settings.dc.html": {
+      "x": 2720,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Server settings",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "admin"
+    },
+    "TopBar.dc.html": {
+      "x": 1360,
+      "y": 2400,
+      "w": 1280,
+      "h": 104,
+      "title": "Top bar and tabs (shared)",
+      "page": "operate"
+    },
+    "FirstRun.dc.html": {
+      "w": 1280,
+      "h": 1040,
+      "page": "operate",
+      "x": 0,
+      "y": 0,
+      "title": "First visit: Start here"
+    },
+    "TrustKey.dc.html": {
+      "w": 1280,
+      "h": 1040,
+      "page": "operate",
+      "x": 2720,
+      "y": 0,
+      "title": "Check a host key"
+    },
+    "Runs.dc.html": {
+      "w": 1280,
+      "h": 1040,
+      "page": "operate",
+      "x": 0,
+      "y": 1200,
+      "title": "Runs"
+    },
+    "FirstSuccess.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "First check passed",
+      "page": "calm"
+    },
+    "RunsEmpty.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Runs, nothing yet",
+      "page": "calm"
+    },
+    "ApprovalsEmpty.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Approvals, nothing waiting",
+      "page": "calm"
+    },
+    "ConfigsEmpty.dc.html": {
+      "x": 0,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Configurations, nothing yet",
+      "page": "calm"
+    },
+    "MainCollapsed.dc.html": {
+      "x": 2720,
+      "y": 2400,
+      "w": 1280,
+      "h": 1040,
+      "title": "Hosts, sidebar collapsed",
+      "page": "operate"
+    },
+    "AddHost.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Add a host, connection tested",
+      "page": "flows"
+    },
+    "RunProgram.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Run drawer, Program tab",
+      "page": "flows"
+    },
+    "Palette.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Search or jump (\u2318K)",
+      "page": "flows"
+    },
+    "Inbox.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Needs you (bell)",
+      "page": "flows"
+    },
+    "PhoneApprove.dc.html": {
+      "x": 0,
+      "y": 1200,
+      "w": 390,
+      "h": 844,
+      "title": "Approve on a phone",
+      "page": "flows"
+    },
+    "ServerProblem.dc.html": {
+      "x": 470,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Database unreachable",
+      "page": "flows"
+    },
+    "NotFound.dc.html": {
+      "x": 1830,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Page not found",
+      "page": "flows"
+    },
+    "NoAccess.dc.html": {
+      "x": 3190,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "No permission (Reader)",
+      "page": "flows"
+    },
+    "MainLight.dc.html": {
+      "x": 0,
+      "y": 2400,
+      "w": 1280,
+      "h": 1040,
+      "title": "Hosts, Day shift",
+      "page": "flows"
+    },
+    "LiveLight.dc.html": {
+      "x": 1360,
+      "y": 2400,
+      "w": 1280,
+      "h": 1040,
+      "title": "A failed run, Day shift",
+      "page": "flows"
+    },
+    "AppLoading.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Starting up (first load)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "states"
+    },
+    "ServerDown.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Server not reachable",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "states"
+    },
+    "HostsLoading.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Hosts loading",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "states"
+    },
+    "HostLoading.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Host detail loading",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "states"
+    },
+    "HostsEmpty.dc.html": {
+      "x": 0,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "No hosts, guide skipped",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "states"
+    },
+    "HostsNoMatch.dc.html": {
+      "x": 1360,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Filter matches nothing",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "states"
+    },
+    "HostError.dc.html": {
+      "x": 2720,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Host failed to load",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "states"
+    },
+    "RunStarting.dc.html": {
+      "x": 4080,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Run drawer, starting",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "states"
+    },
+    "RetryFailed.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Retry failed hosts",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "runs2"
+    },
+    "RunWaiting.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Run waiting for approval",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "runs2"
+    },
+    "RunRejected.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Run rejected or expired",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "runs2"
+    },
+    "RunRetry.dc.html": {
+      "x": 4080,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "A retry run, output limits",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "runs2"
+    },
+    "ApprovalsAll.dc.html": {
+      "x": 0,
+      "y": 1200,
+      "w": 1280,
+      "h": 1780,
+      "title": "Approvals, every kind",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "runs2"
+    },
+    "ConfigsRO.dc.html": {
+      "x": 0,
+      "y": 2400,
+      "w": 1280,
+      "h": 1040,
+      "title": "Configurations, read-only (K6)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "ConfigRevisions.dc.html": {
+      "x": 1360,
+      "y": 2400,
+      "w": 1280,
+      "h": 1040,
+      "title": "Revisions and compare (K6)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "AssignmentRO.dc.html": {
+      "x": 2720,
+      "y": 2400,
+      "w": 1280,
+      "h": 1040,
+      "title": "Assignment: drift, explain, pauses (K6)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "PlansApplies.dc.html": {
+      "x": 4080,
+      "y": 2400,
+      "w": 1280,
+      "h": 1040,
+      "title": "Plans and applies (K6)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "ApplyResult.dc.html": {
+      "x": 0,
+      "y": 3600,
+      "w": 1280,
+      "h": 1040,
+      "title": "Apply result, one host failed (K6)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "RolloutsList.dc.html": {
+      "x": 1360,
+      "y": 3600,
+      "w": 1280,
+      "h": 1040,
+      "title": "Rollouts list (K6)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "config"
+    },
+    "WorkflowsList.dc.html": {
+      "x": 0,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Workflows and runs (K7)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "automation"
+    },
+    "Templates.dc.html": {
+      "x": 1360,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Templates (K7)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "automation"
+    },
+    "SchedulesRO.dc.html": {
+      "x": 2720,
+      "y": 1200,
+      "w": 1280,
+      "h": 1040,
+      "title": "Schedules, read-only (K7)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "automation"
+    },
+    "AddHostSteps.dc.html": {
+      "x": 0,
+      "y": 3600,
+      "w": 1280,
+      "h": 1040,
+      "title": "Add a host as steps, SSH (first host, agent, no sign-in)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "flows"
+    },
+    "AddHostStepsAgent.dc.html": {
+      "x": 2720,
+      "y": 3600,
+      "w": 1280,
+      "h": 1040,
+      "title": "Add a host as steps, agent",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "flows"
+    },
+    "AddHostStepsNewKey.dc.html": {
+      "x": 1360,
+      "y": 3600,
+      "w": 1280,
+      "h": 1040,
+      "title": "Add a host as steps, no sign-in yet: new key (100.4)",
+      "expand": "fill",
+      "is_interactive": true,
+      "page": "flows"
+    }
+  },
+  "order": [
+    "FirstRun.dc.html",
+    "Main.dc.html",
+    "MainCollapsed.dc.html",
+    "TrustKey.dc.html",
+    "Run.dc.html",
+    "Runs.dc.html",
+    "Live.dc.html",
+    "Approvals.dc.html",
+    "HostDetail.dc.html",
+    "SignIn.dc.html",
+    "TopBar.dc.html",
+    "Sidebar.dc.html",
+    "Audit.dc.html",
+    "Configs.dc.html",
+    "Assignments.dc.html",
+    "Plan.dc.html",
+    "Rollout.dc.html",
+    "Compliance.dc.html",
+    "Workflows.dc.html",
+    "Schedules.dc.html",
+    "Groups.dc.html",
+    "Account.dc.html",
+    "Invite.dc.html",
+    "Members.dc.html",
+    "Access.dc.html",
+    "Agents.dc.html",
+    "Settings.dc.html",
+    "FirstSuccess.dc.html",
+    "RunsEmpty.dc.html",
+    "ApprovalsEmpty.dc.html",
+    "ConfigsEmpty.dc.html",
+    "AddHost.dc.html",
+    "RunProgram.dc.html",
+    "Palette.dc.html",
+    "Inbox.dc.html",
+    "PhoneApprove.dc.html",
+    "ServerProblem.dc.html",
+    "NotFound.dc.html",
+    "NoAccess.dc.html",
+    "MainLight.dc.html",
+    "LiveLight.dc.html",
+    "AppLoading.dc.html",
+    "ServerDown.dc.html",
+    "HostsLoading.dc.html",
+    "HostLoading.dc.html",
+    "HostsEmpty.dc.html",
+    "HostsNoMatch.dc.html",
+    "HostError.dc.html",
+    "RunStarting.dc.html",
+    "RetryFailed.dc.html",
+    "RunWaiting.dc.html",
+    "RunRejected.dc.html",
+    "RunRetry.dc.html",
+    "ApprovalsAll.dc.html",
+    "ConfigsRO.dc.html",
+    "ConfigRevisions.dc.html",
+    "AssignmentRO.dc.html",
+    "PlansApplies.dc.html",
+    "ApplyResult.dc.html",
+    "RolloutsList.dc.html",
+    "WorkflowsList.dc.html",
+    "Templates.dc.html",
+    "SchedulesRO.dc.html",
+    "AddHostSteps.dc.html",
+    "AddHostStepsAgent.dc.html",
+    "AddHostStepsNewKey.dc.html"
+  ],
+  "notes": {
+    "title": {
+      "x": 0,
+      "y": -300,
+      "text": "Operate \u00b7 hosts, runs and approvals",
+      "kind": "title1",
+      "maxW": 4320,
+      "page": "operate"
+    },
+    "how": {
+      "x": 5440,
+      "y": 0,
+      "w": 300,
+      "text": "Press Play on any screen. The tabs, the sidebar, \u201cCheck the key\u201d, \u201cRun on 2 hosts\u201d and the runs list link the screens together. Start with \u201cFirst visit\u201d: it's what a new server shows. All hosts, names and numbers are sample data.",
+      "fill": "orange",
+      "size": "m",
+      "page": "operate"
+    },
+    "title-config": {
+      "x": 0,
+      "y": -300,
+      "text": "Configuration \u00b7 desired state, drift and safe rollouts",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "config"
+    },
+    "title-automation": {
+      "x": 0,
+      "y": -300,
+      "text": "Automation \u00b7 workflows, schedules and groups",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "automation"
+    },
+    "title-admin": {
+      "x": 0,
+      "y": -300,
+      "text": "Settings and account \u00b7 Workspace and Server settings, and your account",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "admin"
+    },
+    "title-calm": {
+      "x": 0,
+      "y": -300,
+      "text": "Calm moments \u00b7 where Rivet and the friendly lines live. Problems, approvals and danger stay plain.",
+      "kind": "title1",
+      "maxW": 4320,
+      "page": "calm"
+    },
+    "title-flows": {
+      "x": 0,
+      "y": -300,
+      "text": "Flows and states \u00b7 adding a host, the Program tab, \u2318K, the bell, a phone approval, and what problems look like",
+      "kind": "title1",
+      "maxW": 4320,
+      "page": "flows"
+    },
+    "states-title": {
+      "x": 0,
+      "y": -300,
+      "text": "Loading, empty and error states",
+      "kind": "title1",
+      "maxW": 5400,
+      "page": "states"
+    },
+    "states-how": {
+      "x": 5440,
+      "y": 0,
+      "w": 300,
+      "text": "Loading: a gear spinner with words, and grey shapes after 300 ms. Empty: Rivet only in calm moments. Errors: plain, with what to check and a Retry. Never Rivet next to an error.",
+      "page": "states"
+    },
+    "runs2-title": {
+      "x": 0,
+      "y": -300,
+      "text": "Runs and approvals: retry, waiting, rejected, output limits, every kind of approval",
+      "kind": "title1",
+      "maxW": 5400,
+      "page": "runs2"
+    }
+  },
+  "designSystems": [
+    {
+      "title": "Machinarchy",
+      "namespace": "machinarchy",
+      "artifact": "https://claude.ai/artifact/DQAo91zYcGseD1iQaZs88Y",
+      "version": "1797288964-de0a",
+      "copiedAt": "2026-12-14T23:16:00Z"
+    }
+  ]
+}

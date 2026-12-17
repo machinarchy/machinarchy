@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings (read only)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="settings" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="settings" active="settings" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header><h1 class="title" style="margin: 0">Settings</h1>
+<p class="small muted" style="margin: 4px 0 0">Settings that change while the server runs.</p></header>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 3px 0 0 var(--accent)">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="color: var(--accent-text)"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+<div style="flex: 1 1 360px">You can see these settings, but only <b>owners</b> can change them. Owners here: <b>maxim</b> and <b>anna</b>.</div>
+<button type="button" class="mx-btn mx-btn-sm">Ask an owner</button>
+</div>
+<section class="card" style="overflow: hidden"><div style="padding: 12px var(--space-4); font-weight: 600">Running settings · revision 14</div><div style="display: flex; align-items: center; gap: var(--space-3); padding: 12px var(--space-4); border-top: 1px solid var(--line)"><span style="flex-grow: 1">Hosts checked at once</span><span class="mono" style="padding: 4px 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); color: var(--ink-muted)">32</span></div><div style="display: flex; align-items: center; gap: var(--space-3); padding: 12px var(--space-4); border-top: 1px solid var(--line)"><span style="flex-grow: 1">SSH connect timeout</span><span class="mono" style="padding: 4px 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); color: var(--ink-muted)">10s</span></div><div style="display: flex; align-items: center; gap: var(--space-3); padding: 12px var(--space-4); border-top: 1px solid var(--line)"><span style="flex-grow: 1">Drift check every</span><span class="mono" style="padding: 4px 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); color: var(--ink-muted)">15m</span></div><div style="display: flex; align-items: center; gap: var(--space-3); padding: 12px var(--space-4); border-top: 1px solid var(--line)"><span style="flex-grow: 1">Output kept for</span><span class="mono" style="padding: 4px 10px; border: 1px dashed var(--line-strong); border-radius: var(--radius-md); color: var(--ink-muted)">30d</span></div></section>
+<span class="small muted">You're signed in as a Reader. Your role is shown in your account.</span>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

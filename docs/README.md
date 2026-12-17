@@ -67,3 +67,4 @@ To learn the system, read in this order:
 ## Brand
 
 - [Brand](brand/README.md): voice, colours, type, the logo, the mascot and the banner, for the README, docs and the coming web UI.
+- [Web UI design](design/README.md): an exported copy of the web UI design file (a picture and the source of each screen) to build and check the UI against. Never edited by hand: export it again.

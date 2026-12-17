@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Accept an invitation</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input{font:inherit}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+
+<section style="flex: 1 1 520px; box-sizing: border-box; padding: var(--space-12) var(--space-8); display: flex; flex-direction: column; gap: var(--space-4); background: var(--surface); border-right: 1px solid var(--line)">
+<span class="small" style="color: var(--ink-muted)">1 · The email they receive</span>
+<div data-theme="light" style="border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); border: 1px solid var(--line); overflow: hidden; max-width: 520px">
+<div style="padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); font-size: 13px; display: flex; flex-direction: column; gap: 2px; background: var(--ground)">
+<span><b style="font-weight: 600">From</b> Machinarchy &lt;no-reply@machinarchy.example.com&gt;</span>
+<span><b style="font-weight: 600">Subject</b> anna invited you to Machinarchy</span>
+</div>
+<div style="padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4)">
+<img src="../assets/rivet-head.svg" alt="" style="width: 56px; height: 56px">
+<p style="margin: 0; font-family: var(--font-display); font-size: 26px; line-height: 30px; font-weight: 600">You're invited to help keep order.</p>
+<p style="margin: 0; font-size: 15px">anna added you to the Machinarchy server at <b style="font-weight: 600">machinarchy.example.com</b> as an <b style="font-weight: 600">Operator</b>. You'll be able to see hosts, run templates and ask for approvals.</p>
+<a href="#" class="mx-btn mx-btn-primary" style="align-self: flex-start; text-decoration: none; height: 40px">Accept invitation</a>
+<p class="small" style="margin: 0; color: var(--ink-muted)">The link works once and expires on 21 Dec 2026. If you didn't expect this, ignore it and nothing happens.</p>
+</div>
+</div>
+</section>
+
+<section style="flex: 1 1 440px; box-sizing: border-box; padding: var(--space-12) var(--space-8); display: flex; flex-direction: column; gap: var(--space-4)">
+<span class="small" style="color: var(--ink-muted)">2 · The page the link opens</span>
+<form style="width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: var(--space-4); margin: var(--space-6) auto 0">
+<div style="display: flex; align-items: center; gap: var(--space-2)">
+<img src="../assets/machinarchy-mark.svg" alt="" style="width: 32px; height: 32px">
+<span style="font-family: var(--font-display); font-weight: 600; font-size: 17px; letter-spacing: 0.04em">MACHINARCHY</span>
+</div>
+<div>
+<h1 class="title" style="margin: 0">Join machinarchy.example.com</h1>
+<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">Invited by anna as Operator</p>
+</div>
+<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 500">Email</span><input value="olena@example.com" readonly style="height: 40px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink-muted); font-size: 15px"><span class="small" style="color: var(--ink-muted)">Set by the invitation</span></label>
+<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 500">Your name</span><input value="Olena" style="height: 40px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 15px"></label>
+<label style="display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; font-weight: 500">Choose a password</span><input type="password" style="height: 40px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 15px"><span class="small" style="color: var(--ink-muted)">At least 12 characters</span></label>
+<a href="Main.dc.html" class="mx-btn mx-btn-primary" style="justify-content: center; height: 40px; text-decoration: none">Join and sign in</a>
+<p class="small" style="margin: 0; color: var(--ink-muted)">Already have an account here? <a href="SignIn.dc.html">Sign in</a> and the invitation is added to it.</p>
+</form>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":960}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

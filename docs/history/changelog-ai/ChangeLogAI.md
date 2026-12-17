@@ -2,10 +2,24 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Component notes for the web UI
+
+- **Added:** `docs/brand/components/`: notes for Button, StatusLamp, HostRow, Flag, Count, CommandPreview and ApprovalBanner, copied from the design system, and listed in its README. Before this only Rivet, EmptyState and Spinner had notes.
+- **Why:** Phase 101 rebuilds these parts to match the design; the notes say how each one is used (one main button per page, words beside every lamp, "shell off" on every command).
+- **Changed:** `README.md` shows Rivet with the banner at the top, as the brand book says, and its License section says the name, logo and mascot are not covered by the MIT license.
+- **Not changed:** no code; `tokens.css` and the component bundle already match the design system.
+
 ## 2026-12-17 — ADR-108 accepted (100.2)
 
 - **Decided:** the owner accepted ADR-108 (generated SSH keys for access profiles) as written; rotation's first step is a `generateKey` flag on `rotate-credential`. Nothing is implemented yet.
 - **Checked:** `go test ./docs/`.
+
+## 2026-12-17 — Web UI design exported into the repository
+
+- **Added:** `docs/design/`: the web UI design file (version `1797466606-c39b`) as a picture and the source of each of its 66 screens, including Add host as a page of numbered steps (SSH, new key for 100.4, agent; the short dialog stays for more SSH hosts), the read-only Configuration (K6) and Automation (K7) pages with CLI commands in place of write buttons, and five new ones for pages built without a design (retry failed hosts, a run waiting for approval, a rejected or expired run, a retry run with output limits, and every kind of approval), the pictures it uses, and a README with the rules (never edit by hand, export again; nothing is imported into `web/`), how to check a screen and an index of screens. Linked from `docs/README.md`.
+- **Why:** the UI drifted from the design because the design file is private and could not be read while building. Phase 101 in the plan uses this copy to make the built screens match.
+- **Not changed:** no code.
+- **Checks:** not run here (no Go in this shell); run `GOWORK=off go test ./docs/...` after `git add docs/design`.
 
 ## 2026-12-17 — ADR-108 proposed: generated SSH keys for access profiles (100.1)
 
