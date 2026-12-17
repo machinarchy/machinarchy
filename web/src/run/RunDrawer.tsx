@@ -113,6 +113,7 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
             onHosts={setHostIds}
             submit={submit}
             confirmation={confirmation}
+            onClose={onClose}
           />
         )
       ) : (
@@ -177,9 +178,8 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
           </label>
 
           <CommandPreview argv={program ? argv : []} />
-          <p className="cli mono">{cli}</p>
 
-          <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={picked.length} />
+          <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={picked.length} cli={cli} onCancel={onClose} />
         </form>
       )}
     </Dialog>

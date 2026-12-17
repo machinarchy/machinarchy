@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Run drawer footer matches the design (101.3, sixth part)
+
+- **Changed:** both Run drawer tabs end in a pinned footer: **Copy CLI command** (left; the CLI line is no longer printed in the body), **Cancel** and the main "Run on N hosts" button. `SubmitBar` takes optional `cli` and `onCancel`.
+- **Not done:** template cards, host table, "More options", "Ask for approval" label, allowed-program picker, policy notice, Starting state; no browser run or light theme. Approvals, bell, ⌘K and light theme still open in 101.3.
+- **Tests:** `npm --prefix web test` and `tsc --noEmit` (Node 24); new footer test.
+
 ## 2026-12-17 — Run drawer shell matches the design in part (101.3, fifth screen)
 
 - **Changed:** the Run panel is titled "Run on hosts" (its dialog name too), its tabs read Template and Program and are drawn as a segmented control. Tests and `docs/user/web-ui.md` follow the new names.

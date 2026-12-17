@@ -116,6 +116,17 @@ test("a reader can look at the run drawer but not run", async () => {
   expect(drawer.getByText(/can look but not run/)).toBeInTheDocument();
 });
 
+test("the run drawer footer has Copy CLI command, Cancel and the main button", async () => {
+  await open();
+  await userEvent.click(screen.getByRole("checkbox", { name: "Select web-01" }));
+  await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
+  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
+  expect(drawer.getByRole("button", { name: "Copy CLI command" })).toHaveAttribute("title", expect.stringContaining("machinarchy run --on web-01"));
+  await userEvent.click(drawer.getByRole("button", { name: "Cancel" }));
+  expect(screen.queryByRole("dialog", { name: "Run on hosts" })).toBeNull();
+});
+
 const TEMPLATES = "/api/v1/managed/run-templates?limit=100";
 const template = { id: "t1", name: "restart", description: "Restart a service.", latestRevision: 3 };
 const revision = {

@@ -23,6 +23,7 @@ interface Props {
   onHosts: (ids: string[]) => void;
   submit: Submit;
   confirmation: ReturnType<typeof useConfirmation>;
+  onClose: () => void;
 }
 
 export function TemplateRun({ templates, ...props }: Props & { templates: RunTemplate[] }) {
@@ -72,7 +73,7 @@ export function TemplateRun({ templates, ...props }: Props & { templates: RunTem
     <form className="drawer-body" onSubmit={(e) => e.preventDefault()}>
       {picker}
       {!canRun ? (
-        <SubmitBar submit={props.submit} confirmation={props.confirmation} ready={false} hostCount={props.picked.length} />
+        <SubmitBar submit={props.submit} confirmation={props.confirmation} ready={false} hostCount={props.picked.length} onCancel={props.onClose} />
       ) : revision.error ? (
         <Failure title="Couldn't load the template" error={revision.error} onRetry={() => void revision.refetch()} />
       ) : (
@@ -92,6 +93,7 @@ function RevisionForm({
   onHosts,
   submit,
   confirmation,
+  onClose,
 }: Props & { id: string; name: string; revision: RunTemplateRevision; picker: React.ReactNode }) {
   const spec = revision.spec;
   const params = (spec.args ?? []).flatMap((a) => (a.param ? [a.param] : []));
@@ -208,9 +210,8 @@ function RevisionForm({
       )}
 
       <CommandPreview argv={argv} />
-      <p className="cli mono">{cli}</p>
 
-      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={count} />
+      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={count} cli={cli} onCancel={onClose} />
     </form>
   );
 }

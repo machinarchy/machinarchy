@@ -84,6 +84,23 @@ export function useConfirmation() {
   return { confirm, setConfirm, body };
 }
 
+function CopyCliCommand({ command }: { command: string }) {
+  const [result, setResult] = useState("");
+  // The clipboard exists only over HTTPS or on localhost.
+  const copy = () =>
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(command))
+      .then(
+        () => setResult("Copied"),
+        () => setResult("Couldn't copy"),
+      );
+  return (
+    <button type="button" className="btn btn-ghost drawer-foot-copy" title={command} onClick={() => void copy()}>
+      {result || "Copy CLI command"}
+    </button>
+  );
+}
+
 export function useCanRun() {
   const { me } = useShell();
   return me.role === "owner" || me.role === "operator";
@@ -94,11 +111,16 @@ export function SubmitBar({
   confirmation,
   ready,
   hostCount,
+  cli,
+  onCancel,
 }: {
   submit: Submit;
   confirmation: ReturnType<typeof useConfirmation>;
   ready: boolean;
   hostCount: number;
+  // The same run as a CLI line, to copy; without it the footer has no copy button.
+  cli?: string;
+  onCancel?: () => void;
 }) {
   const canRun = useCanRun();
   const needsConfirmation = submit.error instanceof ApiError && submit.error.code === PROTECTED;
@@ -116,9 +138,17 @@ export function SubmitBar({
         </label>
       )}
       {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can.</p>}
-      <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || submit.isPending}>
-        Run on {hostCount} {hostCount === 1 ? "host" : "hosts"}
-      </button>
+      <footer className="drawer-foot">
+        {cli && <CopyCliCommand command={cli} />}
+        {onCancel && (
+          <button type="button" className="btn btn-ghost" onClick={onCancel}>
+            Cancel
+          </button>
+        )}
+        <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || submit.isPending}>
+          Run on {hostCount} {hostCount === 1 ? "host" : "hosts"}
+        </button>
+      </footer>
     </>
   );
 }
