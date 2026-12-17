@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Approvals page matches the design in part (101.3, seventh part)
+
+- **Changed:** `Approvals.tsx` has the design's subtitle (count of changes waiting), the "You can't approve your own requests." note, and a "Waiting for you" label on every card.
+- **Not done:** the three tabs and "Decided today" (no API list of decided approvals), plain-words card titles, "Asked by / Targets", "Approve run/batch" labels, "View details", phone width, light theme; no browser run. Listed in `design-parity.md`. Bell, ⌘K and light theme still open in 101.3.
+- **Tests:** `npm --prefix web test` (114 pass) and `tsc --noEmit` (Node 24); new test.
+
 ## 2026-12-17 — Run drawer footer matches the design (101.3, sixth part)
 
 - **Changed:** both Run drawer tabs end in a pinned footer: **Copy CLI command** (left; the CLI line is no longer printed in the body), **Cancel** and the main "Run on N hosts" button. `SubmitBar` takes optional `cli` and `onCancel`.

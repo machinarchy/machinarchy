@@ -92,6 +92,13 @@ test("an owner sees the command unambiguously and approves it", async () => {
   expect(posted).toEqual([`${RUN}/approve`]);
 });
 
+test("the page says what waits and marks each card Waiting for you", async () => {
+  mount();
+  expect(await screen.findByText(/waiting for a second person\. Nothing runs until someone says yes/)).toBeInTheDocument();
+  expect((await card()).getByText("Waiting for you")).toBeInTheDocument();
+  expect(screen.getByText("You can't approve your own requests.")).toBeInTheDocument();
+});
+
 test("an owner rejects a held run", async () => {
   mount();
   await userEvent.click(await button("Reject"));
