@@ -30,6 +30,9 @@ type RunOptions struct {
 	Host, Stream, State              string
 	HostGroups                       []string
 	ExportPath                       string
+	Template                         string
+	TemplateRevision                 uint64
+	Params                           []string
 	IdempotencyKey                   string
 	Force                            bool
 	Limit                            int
@@ -65,7 +68,7 @@ const (
 // allowedFlags are the flags each mode accepts; any other flag the person set
 // is refused rather than ignored.
 var allowedFlags = map[string][]string{
-	ModeExecute: {"on", "group", "except", "do", "input-json", "timeout", "concurrency", "detach", "idempotency-key", "retry", "retry-backoff", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
+	ModeExecute: {"on", "group", "except", "do", "input-json", "template", "revision", "param", "timeout", "concurrency", "detach", "idempotency-key", "retry", "retry-backoff", "wait-timeout", "no-groups", "groups", "fail-on-drift"},
 	ModeList:    {"state", "host", "limit"},
 	modeShow:    {"no-groups", "groups", "fail-on-drift"},
 	ModeHost:    {"host", "stream", "raw", "follow"},
@@ -86,6 +89,9 @@ var modeNames = map[string]string{
 func (o *RunOptions) Mode(command *cobra.Command, pos, program []string, dash int) (string, error) {
 	flags := command.Flags()
 	switch {
+	case flags.Changed("template"):
+		// A template has its own default target, so --on is optional.
+		return ModeExecute, nil
 	case flags.Changed("on") || flags.Changed("group") || flags.Changed("except") || flags.Changed("do"):
 		if !flags.Changed("on") && !flags.Changed("group") {
 			return "", clierr.Newf(clierr.ExitUsage, "for example: machinarchy run --on tier=web -- uptime", "say where to run it with --on")

@@ -151,7 +151,12 @@ type RetrySpec struct {
 type OperationInput struct {
 	Targets           TargetRule `json:"targets"`
 	ExpectTargetsHash string     `json:"expectTargetsHash,omitempty"`
+	// Template is sent in place of a task; Work then holds no task.
+	Template *TemplateRun `json:"template,omitempty"`
 	Work
+	// RetryOf is the run this one retries. A server that predates it refuses
+	// the unknown field and creates nothing.
+	RetryOf string `json:"retryOf,omitempty"`
 	// ConfirmEnvironment lists the protected environments the user confirmed
 	// (set by the client); the server refuses a run that misses one.
 	ConfirmEnvironment []string `json:"confirmEnvironment,omitempty"`
@@ -170,6 +175,10 @@ type Operation struct {
 
 type OperationSpec struct {
 	Work `yaml:",inline"`
+	// Template is set when a run template built the run.
+	Template *RunTemplateRef `json:"template,omitempty" yaml:"template,omitempty"`
+	// RetryOf is the run this one retries.
+	RetryOf string `json:"retryOf,omitempty" yaml:"retryOf,omitempty"`
 }
 
 // OperationApproval is the approval record of a run that needed one.

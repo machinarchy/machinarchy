@@ -1,14 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
+import { AddHost } from "../pages/AddHost";
+import { TrustKey } from "../pages/TrustKey";
 import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
 import { RunDrawer } from "../run/RunDrawer";
+import { useWaiting } from "../run/waiting";
 import { hostState } from "../status";
+import { EnvironmentPicker } from "./EnvironmentPicker";
 import { Icon, type IconName } from "./Icon";
 import { Palette } from "./Palette";
+import { ServerStatus } from "./ServerStatus";
 
 export interface Shell {
   me: Me;
@@ -21,6 +26,9 @@ export interface Shell {
   environment?: Environment;
   /** Opens the Run drawer with these host IDs picked. */
   openRun: (hostIds: string[]) => void;
+  openAddHost: () => void;
+  /** Opens the host key check. */
+  openTrust: (hostId: string) => void;
 }
 
 export const ShellContext = createContext<Shell | null>(null);
@@ -31,33 +39,26 @@ export function useShell(): Shell {
   return shell;
 }
 
-const tabs: { to: string; name: string; icon: IconName }[] = [
-  { to: "/hosts", name: "Operate", icon: "operate" },
-  { to: "/configuration", name: "Configuration", icon: "configuration" },
-  { to: "/automation", name: "Automation", icon: "automation" },
-  { to: "/settings", name: "Settings", icon: "settings" },
-];
-
-const operatePaths = ["/hosts", "/runs", "/approvals"];
+// Only sections that have pages. Configuration, Automation and Settings are added
+// with the stage that builds them (K6, K7); an address without a page shows Not found.
+const tabs: { to: string; name: string; icon: IconName }[] = [{ to: "/hosts", name: "Operate", icon: "operate" }];
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
-  const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [environmentId, setEnvironmentId] = usePreference("environment", "");
   const [collapsed, setCollapsed] = usePreference("sidebar", "open");
   const [theme, setTheme] = usePreference("theme", "system");
   const [run, setRun] = useState<string[] | null>(null);
   const [palette, setPalette] = useState(false);
-  const [menu, setMenu] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
+  const [trusting, setTrusting] = useState<string | null>(null);
   const [quiet, setQuiet] = useQuiet();
 
   const environments = useQuery({
     queryKey: ["environments"],
-    queryFn: async () => {
-      const list = await api.environments();
-      return Array.isArray(list) ? list : list.items;
-    },
+    queryFn: api.environments,
   });
   const environment = environments.data?.find((e) => String(e.id) === environmentId);
   const hosts = useQuery({
@@ -67,7 +68,14 @@ export function Frame({ me }: { me: Me }) {
   const list = hosts.data ?? [];
   const states = list.map(hostState);
   const needsYou = states.filter((s) => s.needsYou).length;
-  const operate = operatePaths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  // Shared with the Approvals page.
+  const waitingNow = useWaiting();
+  const held = waitingNow.count;
+  const keyChecks = list.filter((h) => hostState(h).needsYou);
+  // The bell counts both kinds of waiting: approvals, and hosts (key checks).
+  const waiting = needsYou + held;
+  // The only section so far, so Not found keeps its sidebar, as the design does.
+  const operate = true;
 
   useEffect(() => {
     const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -96,10 +104,10 @@ export function Frame({ me }: { me: Me }) {
   useEffect(() => {
     if (!menu) return;
     const onDown = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest(".menu-slot")) setMenu(false);
+      if (!(e.target as HTMLElement).closest(".menu-slot")) setMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenu(false);
+      if (e.key === "Escape") setMenu(null);
     };
     window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
@@ -118,6 +126,8 @@ export function Frame({ me }: { me: Me }) {
     retryHosts: () => void hosts.refetch(),
     environment,
     openRun: setRun,
+    openAddHost: () => setAdding(true),
+    openTrust: setTrusting,
   };
   const closed = collapsed === "closed";
   const count = (lamp: string) => states.filter((s) => s.lamp === lamp).length;
@@ -135,19 +145,13 @@ export function Frame({ me }: { me: Me }) {
               /
             </span>
             {/* The slot a workspace picker takes when there are several (ADR-104). */}
-            <select
-              className="btn btn-sm"
-              aria-label="Environment"
-              value={environment ? environmentId : ""}
-              onChange={(e) => setEnvironmentId(e.target.value)}
-            >
-              <option value="">All environments</option>
-              {environments.data?.map((e) => (
-                <option key={e.id} value={e.id}>
-                  {e.name}
-                </option>
-              ))}
-            </select>
+            <EnvironmentPicker
+              environments={environments.data ?? []}
+              selected={environment}
+              open={menu === "environment"}
+              onOpen={(open) => setMenu(open ? "environment" : null)}
+              onSelect={setEnvironmentId}
+            />
             <div className="search-slot">
               <button type="button" className="search" onClick={() => setPalette(true)} aria-label="Search or jump to (⌘K)">
                 <Icon name="search" size={15} />
@@ -161,26 +165,61 @@ export function Frame({ me }: { me: Me }) {
               </span>
               Run
             </button>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={needsYou ? `Needs you: ${needsYou} waiting` : "Needs you: nothing waiting"}
-              onClick={() => navigate("/hosts?view=needs")}
-            >
-              <Icon name="bell" />
-              {needsYou > 0 && <span className="badge">{needsYou}</span>}
-            </button>
+            <div className="menu-slot">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={waiting ? `Needs you: ${waiting} waiting` : "Needs you: nothing waiting"}
+                aria-expanded={menu === "bell"}
+                onClick={() => setMenu(menu === "bell" ? null : "bell")}
+              >
+                <Icon name="bell" />
+                {waiting > 0 && <span className="badge">{waiting}</span>}
+              </button>
+              {menu === "bell" && (
+                <div className="menu bell-menu" role="region" aria-label="Notifications">
+                  <h2 className="bell-title">
+                    Needs you {waiting > 0 && <span className="count count-attention">{waiting}</span>}
+                  </h2>
+                  {waiting === 0 && <p className="small muted">Nothing is waiting for you.</p>}
+                  {(waitingNow.runs.data ?? []).map((r) => (
+                    <Link key={r.id} to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
+                      <span className="small attention-text">Approval</span>
+                      <span>{r.task}</span>
+                    </Link>
+                  ))}
+                  {held - (waitingNow.runs.data?.length ?? 0) > 0 && (
+                    <Link to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
+                      <span className="small attention-text">Approval</span>
+                      <span>
+                        {held - (waitingNow.runs.data?.length ?? 0)} more{" "}
+                        {held - (waitingNow.runs.data?.length ?? 0) === 1 ? "change waits" : "changes wait"} for a second person
+                      </span>
+                    </Link>
+                  )}
+                  {keyChecks.map((h) => (
+                    <Link key={h.metadata.id} to={`/hosts/${h.metadata.id}`} className="bell-item" onClick={() => setMenu(null)}>
+                      <span className="small attention-text">{hostState(h).label}</span>
+                      <span className="mono">{h.metadata.name}</span>
+                    </Link>
+                  ))}
+                  <Link to="/approvals" className="small" onClick={() => setMenu(null)}>
+                    See all approvals
+                  </Link>
+                </div>
+              )}
+            </div>
             <div className="menu-slot">
               <button
                 type="button"
                 className="avatar"
                 aria-label="Your account"
-                aria-expanded={menu}
-                onClick={() => setMenu(!menu)}
+                aria-expanded={menu === "account"}
+                onClick={() => setMenu(menu === "account" ? null : "account")}
               >
                 {me.username.slice(0, 1).toUpperCase()}
               </button>
-              {menu && (
+              {menu === "account" && (
                 <div className="menu">
                   <p className="small muted">Signed in as {me.username}</p>
                   <label className="small">
@@ -195,6 +234,9 @@ export function Frame({ me }: { me: Me }) {
                     <input type="checkbox" role="switch" checked={quiet} onChange={(e) => setQuiet(e.target.checked)} />
                     Quiet mode
                   </label>
+                  <Link to="/start" className="small" onClick={() => setMenu(null)}>
+                    Setup guide
+                  </Link>
                   <button
                     type="button"
                     className="btn btn-sm"
@@ -207,15 +249,12 @@ export function Frame({ me }: { me: Me }) {
             </div>
           </div>
           <nav className="tabs" aria-label="Sections">
-            {tabs.map((tab) => {
-              const active = tab.name === "Operate" ? operate : pathname.startsWith(tab.to);
-              return (
-                <Link key={tab.to} to={tab.to} className={active ? "tab active" : "tab"} aria-current={active ? "true" : undefined}>
-                  <Icon name={tab.icon} />
-                  <span>{tab.name}</span>
-                </Link>
-              );
-            })}
+            {tabs.map((tab) => (
+              <Link key={tab.to} to={tab.to} className="tab active" aria-current="true">
+                <Icon name={tab.icon} />
+                <span>{tab.name}</span>
+              </Link>
+            ))}
           </nav>
         </header>
         <div className="body">
@@ -224,11 +263,17 @@ export function Frame({ me }: { me: Me }) {
               <Link to="/hosts" className={sideClass(pathname.startsWith("/hosts") && !search)} title="Hosts">
                 <Icon name="hosts" />
                 <span className="side-label">Hosts</span>
-                <span className="count">{list.length}</span>
+                {list.length > 0 && <span className="count">{list.length}</span>}
+                {closed && needsYou > 0 && <span className="side-dot" aria-hidden="true" />}
               </Link>
-              <SideView view="needs" name="Needs you" lamp="attention" count={needsYou} />
-              <SideView view="unreachable" name="Unreachable" lamp="danger" count={count("danger")} />
-              <SideView view="working" name="Working" lamp="working" count={count("working")} />
+              {/* Nothing to sort while there is no host; collapsed, the dot on Hosts stands for them. */}
+              {!closed && list.length > 0 && (
+                <>
+                  <SideView view="needs" name="Needs you" lamp="attention" count={needsYou} />
+                  <SideView view="unreachable" name="Unreachable" lamp="danger" count={count("danger")} />
+                  <SideView view="working" name="Working" lamp="working" count={count("working")} />
+                </>
+              )}
               <NavLink to="/runs" className={({ isActive }) => sideClass(isActive)} title="Runs">
                 <Icon name="runs" />
                 <span className="side-label">Runs</span>
@@ -236,17 +281,23 @@ export function Frame({ me }: { me: Me }) {
               <NavLink to="/approvals" className={({ isActive }) => sideClass(isActive)} title="Approvals">
                 <Icon name="approvals" />
                 <span className="side-label">Approvals</span>
+                {held > 0 && !closed && <span className="count count-attention">{held}</span>}
+                {held > 0 && closed && <span className="side-num" aria-hidden="true">{held}</span>}
               </NavLink>
-              <button
-                type="button"
-                className="side-item side-toggle"
-                aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-                title="Toggle sidebar ( [ )"
-                onClick={() => setCollapsed(closed ? "open" : "closed")}
-              >
-                <Icon name={closed ? "expand" : "collapse"} />
-                <span className="side-label">Collapse</span>
-              </button>
+              <div className="side-foot">
+                <ServerStatus />
+                <button
+                  type="button"
+                  className="side-item"
+                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
+                  title="Toggle sidebar ( [ )"
+                  onClick={() => setCollapsed(closed ? "open" : "closed")}
+                >
+                  <Icon name={closed ? "expand" : "collapse"} />
+                  <span className="side-label">Collapse</span>
+                  <kbd className="side-label">[</kbd>
+                </button>
+              </div>
             </nav>
           )}
           <main>
@@ -254,6 +305,8 @@ export function Frame({ me }: { me: Me }) {
           </main>
         </div>
         {run && <RunDrawer initialHostIds={run} onClose={() => setRun(null)} />}
+        {adding && <AddHost onClose={() => setAdding(false)} />}
+        {trusting && <TrustKey id={trusting} onClose={() => setTrusting(null)} />}
         {palette && <Palette hosts={list} onClose={() => setPalette(false)} />}
       </div>
     </ShellContext.Provider>
@@ -268,7 +321,7 @@ function SideView({ view, name, lamp, count }: { view: string; name: string; lam
   const { search, pathname } = useLocation();
   const active = pathname === "/hosts" && new URLSearchParams(search).get("view") === view;
   return (
-    <Link to={`/hosts?view=${view}`} className={sideClass(active)} title={name}>
+    <Link to={`/hosts?view=${view}`} className={`${sideClass(active)} side-view`} title={name}>
       <span className={`lamp lamp-${lamp}`} aria-hidden="true">
         <span className="eyes">
           <span className="eye" />
@@ -276,7 +329,7 @@ function SideView({ view, name, lamp, count }: { view: string; name: string; lam
         </span>
       </span>
       <span className="side-label">{name}</span>
-      <span className={lamp === "attention" && count > 0 ? "count count-attention" : "count"}>{count}</span>
+      {count > 0 && <span className={lamp === "attention" ? "count count-attention" : "count"}>{count}</span>}
     </Link>
   );
 }

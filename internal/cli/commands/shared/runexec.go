@@ -29,6 +29,8 @@ type RunRequest struct {
 	Rule api.TargetRule
 	Run  *api.RunSpec
 	Do   *api.TaskSpec
+	// Template is submitted in place of Run, which then only describes it.
+	Template *api.TemplateRun
 
 	// title starts the preview line: "Run on" or "Run again on".
 	Title string
@@ -41,6 +43,9 @@ type RunRequest struct {
 	// many hosts it has, 0 when not known.
 	EnvName  string
 	EnvTotal int
+
+	// RetryOf is the run being run again, "" for a new run.
+	RetryOf string
 
 	// idempotencyKey is --idempotency-key, "" for none.
 	IdempotencyKey string
@@ -332,8 +337,21 @@ func ConfirmRun(f *cli.Factory, r *RunRequest, set *api.TargetSet, protected []s
 // case where it is not known whether the run exists: it says so, never
 // resubmits and shows how to check.
 func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *RunRequest, set *api.TargetSet) (*api.Operation, error) {
-	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), IdempotencyKey: r.IdempotencyKey}
+	input := api.OperationInput{Targets: r.Rule, ExpectTargetsHash: set.TargetsHash, Work: api.WorkOf(r.Run, r.Do), RetryOf: r.RetryOf, IdempotencyKey: r.IdempotencyKey}
+	if r.Template != nil {
+		input.Template = r.Template
+		input.Work = api.Work{Concurrency: r.Run.Concurrency, Retry: r.Run.Retry}
+	}
 	op, err := client.SubmitOperation(command.Context(), input)
+	// A server that predates retryOf cannot read the request and has created
+	// nothing, so sending it again without the link is safe.
+	if input.RetryOf != "" && unreadableRequest(err) {
+		input.RetryOf = ""
+		op, err = client.SubmitOperation(command.Context(), input)
+		if err == nil {
+			WriteLine(f.Streams.ErrOut, "Warning: the server does not record retries. The run was created without a link to the old run.")
+		}
+	}
 	if err == nil {
 		if err := CheckOperation(op, "POST /api/v1/managed/operations"); err != nil {
 			return op, err
@@ -378,6 +396,14 @@ func submitRun(command *cobra.Command, f *cli.Factory, client api.Client, r *Run
 	}
 
 	return nil, fmt.Errorf("send the run: %w", err)
+}
+
+// unreadableRequest reports the server's answer to a body it could not decode,
+// which carries no reason; refusals of a decoded request say why.
+func unreadableRequest(err error) bool {
+	var apiErr *api.Error
+
+	return errors.As(err, &apiErr) && apiErr.Status == 400 && apiErr.Message == "invalid request"
 }
 
 // serverFailedMidway reports a 5xx that may have come after the run was

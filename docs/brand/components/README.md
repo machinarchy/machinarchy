@@ -8,6 +8,13 @@ What to take from it:
 - **Rivet** ([notes](Rivet.md)): the mascot in five poses (wave, rest, wrench, banner, cheer), drawn in code so every pose shares one body. Each pose has a tight `viewBox` (`VIEW`).
 - **EmptyState** ([notes](EmptyState.md)): Rivet, a title, a line of text and one action. Only for calm moments, never next to an error, an approval or danger.
 - **Spinner** ([notes](Spinner.md)): two gears turning in tandem, with a text label or a hidden "Loading".
+- **Button** ([notes](Button.md)): secondary by default, one `primary` per view, `ghost`, `danger` (asks again), `link`.
+- **StatusLamp** ([notes](StatusLamp.md)): Rivet's two eyes plus words: `ok`, `attention`, `working`, `danger`, `idle`, `done`.
+- **HostRow** ([notes](HostRow.md)): one host in a list; rows that need a person get a 3px `attention` bar and a Flag, never a tinted row.
+- **Flag** ([notes](Flag.md)): the short reason a host needs a person, beside its lamp.
+- **Count** ([notes](Count.md)): a grey number pill; yellow only for things waiting on you, never orange.
+- **CommandPreview** ([notes](CommandPreview.md)): exactly what will run, argument by argument, always "shell off"; above every Run and Approve button.
+- **ApprovalBanner** ([notes](ApprovalBanner.md)): a change waiting for a yes, with its `CommandPreview`, Approve and Reject.
 - Lamps (`.mx-eyes`, `.mx-lamp-*`), the blink, glow and wave animations, the `prefers-reduced-motion` rules, and Quiet mode (`.mx-quiet` hides Rivet and the voice lines).
 
 When porting to TypeScript, keep the drawing, the class names and the motion rules; replace `dangerouslySetInnerHTML` with JSX SVG where practical.

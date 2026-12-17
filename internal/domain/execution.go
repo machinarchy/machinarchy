@@ -170,7 +170,7 @@ func (t ArgTemplate) matches(args []string) bool {
 			}
 			continue
 		}
-		if arg == "" || strings.HasPrefix(arg, "-") || !argPlaceholders[token.placeholder](arg) {
+		if !MatchArgPlaceholder(token.placeholder, arg) {
 			return false
 		}
 	}
@@ -287,4 +287,19 @@ func SanitizeOutput(output string, maxBytes int) string {
 		cut--
 	}
 	return output[:cut] + outputTruncationMarker
+}
+
+// IsArgPlaceholder says kind names an argument placeholder of the execution
+// policy.
+func IsArgPlaceholder(kind string) bool {
+	_, ok := argPlaceholders[kind]
+	return ok
+}
+
+// MatchArgPlaceholder reports whether value is one argument of the placeholder
+// kind, by the rule the execution policy applies: never empty and never
+// starting with '-'.
+func MatchArgPlaceholder(kind, value string) bool {
+	match, ok := argPlaceholders[kind]
+	return ok && value != "" && !strings.HasPrefix(value, "-") && match(value)
 }

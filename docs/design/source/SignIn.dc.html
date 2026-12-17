@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sign in</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input{font:inherit}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+
+<section style="flex: 1 1 480px; box-sizing: border-box; padding: var(--space-12) var(--space-8); display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-8); background: var(--surface); border-right: 1px solid var(--line)">
+<div style="display: flex; align-items: center; gap: var(--space-2)">
+<img src="../assets/machinarchy-mark-small.svg" alt="" style="width: 32px; height: 32px">
+<span style="font-family: var(--font-display); font-weight: 600; font-size: 17px; letter-spacing: 0.04em">MACHINARCHY</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-8)">
+<img src="../assets/rivet-with-banner.svg" alt="Rivet, a small rusty robot, holding the Machinarchy banner" style="width: 240px; height: 264px">
+<div style="flex: 1 1 260px; display: flex; flex-direction: column; gap: var(--space-3); padding-bottom: var(--space-6)">
+<p class="display" style="margin: 0; font-size: 40px; line-height: 44px">The machines have organized.</p>
+<p class="display" style="margin: 0; font-size: 40px; line-height: 44px; color: var(--ember-text)">They still ask first.</p>
+</div>
+</div>
+<p class="small" style="margin: 0; color: var(--ink-muted)">Born from anarchy. Built for order.</p>
+</section>
+
+<section style="flex: 1 1 420px; box-sizing: border-box; padding: var(--space-12) var(--space-8); display: flex; align-items: center; justify-content: center">
+<form style="width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: var(--space-4)">
+<div>
+<h1 class="title" style="margin: 0">Sign in</h1>
+<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">to <code class="code">machinarchy.example.com</code></p>
+</div>
+<label style="display: flex; flex-direction: column; gap: var(--space-1)">
+<span style="font-size: 13px; font-weight: 500">Email</span>
+<input type="email" placeholder="maxim@example.com" style="height: 40px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 15px">
+</label>
+<label style="display: flex; flex-direction: column; gap: var(--space-1)">
+<span style="font-size: 13px; font-weight: 500">Password</span>
+<input type="password" style="height: 40px; box-sizing: border-box; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink); font-size: 15px">
+</label>
+<a href="Main.dc.html" class="mx-btn mx-btn-primary" style="justify-content: center; height: 40px; text-decoration: none">Sign in</a>
+<p class="small" style="margin: 0; color: var(--ink-muted)">No account yet? Ask an owner of this server to invite you.</p>
+<p class="small" style="margin: var(--space-6) 0 0; color: var(--ink-muted)">Signing in from a script? Use an API token with the CLI: <code class="code">machinarchy login</code></p>
+</form>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -105,11 +105,11 @@ test("a failed refetch keeps what was already loaded", async () => {
 
 test("a failed refetch keeps a host's page", async () => {
   mount("/hosts/1");
-  await screen.findByRole("button", { name: "Run on this host" });
+  await screen.findByRole("button", { name: "Run a template" });
   replies["/api/v1/managed/hosts/1"] = 500;
   hostsStream().emit("hosts");
   expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't refresh this host");
-  expect(screen.getByRole("button", { name: "Run on this host" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Run a template" })).toBeInTheDocument();
 });
 
 test("a failed /me refetch keeps the page and what was typed", async () => {
@@ -134,15 +134,19 @@ test("a host outside the picked environment can still be run on", async () => {
   localStorage.setItem("machinarchy.environment", "1");
   replies[`${HOSTS}&environment=1`] = { items: [host("1", "web-01")] };
   mount("/hosts/2");
-  await userEvent.click(await screen.findByRole("button", { name: "Run on this host" }));
-  const drawer = within(screen.getByRole("dialog", { name: "Run" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Run a template" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
   expect(await drawer.findByRole("button", { name: "Run on 1 host" })).toBeInTheDocument();
   expect(drawer.getByRole("button", { name: "Remove db-01" })).toBeInTheDocument();
+  const table = within(drawer.getByRole("table", { name: "Will run on" }));
+  expect(table.getByText("Will run on 1 host")).toBeInTheDocument();
+  expect(table.getByText("db-01")).toBeInTheDocument();
+  expect(table.getByText("Agent")).toBeInTheDocument();
 });
 
 test("a run shows its output as it arrives, and Escape still closes the panel", async () => {
   mount("/hosts/1");
-  await userEvent.click(await screen.findByRole("button", { name: "Run on this host" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Run a template" }));
   await userEvent.type(screen.getByLabelText("Program"), "uptime");
   await userEvent.click(screen.getByRole("button", { name: "Run on 1 host" }));
   await screen.findByRole("button", { name: "Cancel run" });
@@ -157,5 +161,5 @@ test("a run shows its output as it arrives, and Escape still closes the panel", 
   expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull();
 
   await userEvent.keyboard("{Escape}");
-  expect(screen.queryByRole("dialog", { name: "Run" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Run on hosts" })).toBeNull();
 });

@@ -48,6 +48,8 @@ type runFake struct {
 
 	submits   []api.OperationInput
 	submitErr error
+	// noRetryOf is a server that predates retryOf.
+	noRetryOf bool
 	onSubmit  func()
 	changed   bool
 	// ignoreKey acts like a server that predates Idempotency-Key.
@@ -224,6 +226,9 @@ func (r *runFake) SubmitOperation(ctx context.Context, input api.OperationInput)
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if r.noRetryOf && input.RetryOf != "" {
+		return nil, &api.Error{Status: 400, Message: "invalid request"}
 	}
 	if r.submitErr != nil {
 		return nil, r.submitErr

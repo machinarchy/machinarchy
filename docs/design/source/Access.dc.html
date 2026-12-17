@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SSH access and secrets</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+th{font-weight:500;color:var(--ink-muted);text-align:left;font-size:12px}
+th,td{padding:10px 16px;border-top:1px solid var(--line);vertical-align:middle}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="settings" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="settings" active="access" hint-size="240px,860px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+
+<header>
+<h1 class="title" style="margin: 0">SSH access and secrets</h1>
+<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">How Machinarchy logs in to hosts, and the secrets it keeps for you. Secret values go in and never come back out.</p>
+</header>
+
+<section style="display: flex; flex-direction: column; gap: var(--space-3)">
+<div style="display: flex; align-items: center; gap: var(--space-3)">
+<h2 class="heading" style="margin: 0; font-size: 16px; flex-grow: 1">Access profiles</h2>
+<x-import component-from-global-scope="Machinarchy.Button" size="sm">New access profile</x-import>
+</div>
+<div style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow-x: auto">
+<table style="width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14px">
+<thead><tr><th style="border-top: 0">Name</th><th style="border-top: 0">How</th><th style="border-top: 0">User</th><th style="border-top: 0">Key from</th><th style="border-top: 0">Used by</th><th style="border-top: 0"></th></tr></thead>
+<tbody>
+<sc-for list="{{profiles}}" as="p" hint-placeholder-count="3">
+<tr>
+<td style="font-family: var(--font-mono); font-size: 13px">{{p.name}}</td>
+<td>{{p.how}}</td>
+<td style="font-family: var(--font-mono); font-size: 13px">{{p.user}}</td>
+<td style="font-family: var(--font-mono); font-size: 12px; color: var(--ink-muted)">{{p.secret}}</td>
+<td>{{p.used}}</td>
+<td style="text-align: right"><x-import component-from-global-scope="Machinarchy.Button" size="sm" variant="ghost">Rotate key</x-import></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start">
+<section style="flex: 999 1 480px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3)">
+<h2 class="heading" style="margin: 0; font-size: 16px">Secrets</h2>
+<div style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden">
+<sc-for list="{{secrets}}" as="s" hint-placeholder-count="4">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line)">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true" style="color: var(--ink-muted); flex: none"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+<span style="font-family: var(--font-mono); font-size: 13px; flex: 1 1 160px">{{s.name}}</span>
+<span style="font-family: var(--font-mono); font-size: 13px; color: var(--ink-muted); letter-spacing: 2px">••••••••</span>
+<span class="small" style="color: var(--ink-muted); flex: 1 1 200px">{{s.meta}}</span>
+<x-import component-from-global-scope="Machinarchy.Button" size="sm">New version</x-import>
+</div>
+</sc-for>
+</div>
+</section>
+<aside style="flex: 1 1 280px; max-width: 340px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3)">
+<h2 class="heading" style="margin: 0; font-size: 16px">How secrets are kept</h2>
+<p class="small" style="margin: 0; color: var(--ink-muted)">Encrypted with the server's root key. A secret is read only for one stated purpose, such as logging in to a host or writing a file in a plan, and that read is in the audit log.</p>
+<p class="small" style="margin: 0; color: var(--ink-muted)">Output that contains a secret is masked before anyone sees it.</p>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Root key loaded · last re-wrap 9 Dec"></x-import>
+</aside>
+</div>
+<span class="small" style="color: var(--ink-muted)">Sample data</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      profiles: [
+        { name: 'deploy-key', how: 'SSH key', user: 'deploy', secret: 'ssh/deploy · v3', used: '9 hosts' },
+        { name: 'edge-ca', how: 'SSH certificate', user: 'machinarchy', secret: 'ssh/edge-ca · v1', used: '2 hosts' },
+        { name: 'legacy-password', how: 'Password', user: 'admin', secret: 'ssh/legacy · v2', used: '1 host' },
+      ],
+      secrets: [
+        { name: 'ssh/deploy', meta: 'v3 · rotated 9 Dec by maxim · 1 access profile' },
+        { name: 'tls/web-cert', meta: 'v5 · rotated 2 Dec by anna · base-hardening r12' },
+        { name: 'db/backup-password', meta: 'v1 · added 1 Dec · template db-backup' },
+        { name: 'ssh/legacy', meta: 'v2 · 120 days old · consider rotating' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

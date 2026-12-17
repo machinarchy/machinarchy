@@ -1,5 +1,9 @@
 # Machinarchy
 
+<p align="center">
+  <img src="docs/brand/assets/rivet-with-banner.svg" alt="Rivet, the Machinarchy mascot, holding the Machinarchy banner" width="200">
+</p>
+
 Machinarchy is a Go control plane for a fleet of hosts. It keeps an inventory of
 managed hosts, connects to them over SSH with owner-controlled credentials,
 runs shell-free commands on them as audited Operations, and talks to
@@ -233,4 +237,4 @@ Errors are `{"error": "...", "code": "..."}`, lists are
 
 ## License
 
-[MIT](LICENSE).
+The code is [MIT](LICENSE). The Machinarchy name, logo and Rivet mascot are not covered by the code license; see the [brand book](docs/brand/README.md).

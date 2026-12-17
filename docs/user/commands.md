@@ -291,7 +291,7 @@ machinarchy run r-4k2p9x1a --cancel              # ask for the run to be cancell
 
 **Approval.** A server can hold broad or destructive runs for a second person (`MACHINARCHY_RUN_APPROVAL_MIN_TARGETS`, `MACHINARCHY_RUN_APPROVAL_PROGRAMS`; off by default, see [run approval](../operator/execution.md#run-approval)). This covers programs and capabilities (`--do`); the approver also sees a capability's input. `run` then prints that the run waits, prints only its ID with `-q`, does not watch it, and exits 10. An **owner other than the person who started it** decides with `run ID --approve` or `run ID --reject`: the command and the hosts are shown and you confirm (`--yes` in a script). Approving queues the run as submitted; rejecting cancels it and nothing runs. A run nobody decides is cancelled when its window closes. The person who started a run can still cancel it with `--cancel`.
 
-**Retry and cancel.** `--retry-failed` starts a **new** run (new ID) of the same command on the hosts of run ID that failed or timed out. Hosts whose outcome is unknown (`Lost`, `Interrupted`) and hosts that were cancelled are skipped and listed, because the command may already have run there; `--include-unknown` and `--include-cancelled` add them with a warning. The preview, confirmation and protected-env rules apply as for any run, and the old run is not changed. The command is read from the old run, which only operators and owners can see. `--cancel` asks the controller to cancel and then follows the run to its end (or returns at once with `--no-wait`). A cancel is a request: the CLI never says a run "stopped" before the controller reports the final state; a host that finished first keeps its result, and a host that could not be reached while cancelling is flagged ("the command may still be running there").
+**Retry and cancel.** `--retry-failed` starts a **new** run (new ID) of the same command on the hosts of run ID that failed or timed out. Hosts whose outcome is unknown (`Lost`, `Interrupted`) and hosts that were cancelled are skipped and listed, because the command may already have run there; `--include-unknown` and `--include-cancelled` add them with a warning. The preview, confirmation and protected-env rules apply as for any run, and the old run is not changed. The new run records the run it retries: `retryOf` in its JSON and `retry_of` in its audit event. The server accepts that link only for hosts of a finished run that did not succeed there, with the same program or capability input; an older server starts the run without it, and the CLI warns. The command is read from the old run, which only operators and owners can see. `--cancel` asks the controller to cancel and then follows the run to its end (or returns at once with `--no-wait`). A cancel is a request: the CLI never says a run "stopped" before the controller reports the final state; a host that finished first keeps its result, and a host that could not be reached while cancelling is flagged ("the command may still be running there").
 
 **Capabilities.** On agent hosts, `--do NAME [KEY=VALUE...]` calls one of the agent's capabilities instead of a program (`system.facts` and the privileged [`executor.probe`](../operator/execution.md#privileged-tasks), both without inputs, also work on SSH hosts). The inputs are text and are sent unchanged as one JSON object; `--input-json '{...}'` is for values that are not text (not together with `KEY=VALUE`). The known capabilities are `runtime.info`, `system.facts`, `service.status`, `service.control` and `system.packages`; the server decides what it accepts and the CLI changes no name or value. A program on an agent host is refused by the server, and the CLI points at `--do`.
 
@@ -300,6 +300,40 @@ machinarchy run r-4k2p9x1a --cancel              # ask for the run to be cancell
 The old `run -l|--host|--all|--exclude|--wait|--capability|--input`, `get operations`, `cancel operation` and `logs operation` are removed, without aliases.
 
 Errors and verbose structured logs go to stderr. Resource output goes to stdout, so it can be piped without log lines mixed into the data.
+
+## Run templates
+
+A run template saves a program, its arguments and a default target under a name, as numbered revisions that never change (ADR-106). A template allows nothing by itself: the execution setting and allow list, approval and protected environments apply to every run from it. Do not put secrets in one.
+
+```yaml
+# restart.yaml
+description: Restart a systemd unit
+program: systemctl
+args:
+  - value: restart
+  - param: {name: unit, type: unit, default: nginx}
+targets: {selector: tier=web}
+timeoutSeconds: 120
+```
+
+```sh
+machinarchy templates create restart --file restart.yaml
+machinarchy run --template restart --param unit=sshd --on tier=web
+```
+
+Each entry of `args` is exactly one argument: a fixed `value` or a `param` of type `unit`, `word`, `int`, `path` or `any`, which never accepts a value starting with `-`. `concurrency` and `retry` (`maxAttempts`, `backoffSeconds`) are optional. A detached run takes no retry, so the template's is left out.
+
+| Command | Does | Needs |
+|---|---|---|
+| `templates` | Lists names, latest revisions and descriptions | `operations:read` |
+| `templates show NAME` | The program, arguments and target of a revision (`--revision`) | `runs:execute` |
+| `templates create NAME --file FILE`, `publish NAME --file FILE` | Stores a first or a new revision (`--expected-revision`); nothing runs | `runs:execute` |
+| `templates delete NAME` | Deletes it with all revisions (asks first; `--yes`). Past runs keep the name and revision | `runs:execute` |
+| `run --template NAME [--param K=V]...` | Shows the command and hosts, asks, and runs it (`--revision`, `--timeout`, `--concurrency`, `--retry`, `--detach`) | `runs:execute` |
+
+Without `--on` or `--group`, `run --template` uses the template's default target as saved, in every environment; if you have chosen an environment, it refuses until you give `--on` or `--env any`. `run ID --retry-failed` repeats the stored command as an ordinary run that does not name the template.
+
+The API is `/api/v1/managed/run-templates` (list, create), `.../{id}` (read, `DELETE`), `.../{id}/revisions` (publish) and `.../{id}/revisions/{number}`. `POST /api/v1/managed/operations` takes `"template": {"ref", "revision", "values", "detach", "timeoutSeconds"}` in place of `task`; without `hostIds` and `targets` it uses the default target.
 
 ## Schedules
 
@@ -486,6 +520,7 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 
 | Command | Does | Needs |
 |---|---|---|
+| `assignments rollout list [--state STATE]` | Rollouts, newest first; `--state pending_approval` shows the ones that wait | `inventory:read`, `operations:read` |
 | `assignments rollout show ID` | State, reason, each batch, its health gate and the failed hosts (`-o json` lists every host) | `inventory:read`, `operations:read` |
 | `assignments rollout pause ID` | Releases no further batch | `runs:execute` |
 | `assignments rollout resume ID` | Goes on, with a new failure count; a health gate runs again (`--yes`, `--confirm-env`) | `runs:execute` |
@@ -494,7 +529,7 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 
 These exit 0 whatever the state: read the state. Pause and abort do not cancel batches already released; cancel their runs with `machinarchy run ID --cancel`.
 
-The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stage": 2}`; without a body they decide stage 1.
+The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts` (`state`, `cursor`, `limit`; summaries without Hosts), `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stage": 2}`; without a body they decide stage 1.
 
 ### Promoting and rolling back
 

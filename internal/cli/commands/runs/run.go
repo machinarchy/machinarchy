@@ -26,6 +26,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 			"the hosts you saw, so if the set changed meanwhile, nothing runs.\n\n" +
 			"  run --on TARGET [--except TARGET] -- PROGRAM [ARG...]    run it, wait, show the grouped result\n" +
 			"  run --on TARGET --do CAPABILITY [KEY=VALUE...]           run an agent capability\n" +
+			"  run --template NAME [--param KEY=VALUE]... [--on TARGET] run a saved template (see templates)\n" +
 			"  run --group NAME [--on TAGS] -- PROGRAM [ARG...]         run on the hosts of a group (see hosts groups)\n" +
 			"  run                                                      the recent runs\n" +
 			"  run ID                                                   the result of one run\n" +
@@ -50,6 +51,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 			"  machinarchy run --on 'web-*' --except web-02 -- uptime\n" +
 			"  machinarchy run --on db-01 --do service.status service=postgresql.service\n" +
 			"  machinarchy run --group web --group lb -- uptime\n" +
+			"  machinarchy run --template restart --param unit=nginx --on tier=web\n" +
 			"  machinarchy run --on all --detach -- /opt/backup/run.sh\n" +
 			"  machinarchy run r-4k2p9x1a --host web-01\n" +
 			"  machinarchy run r-4k2p9x1a --retry-failed",
@@ -66,6 +68,9 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 	flags.StringArrayVar(&o.HostGroups, "group", nil, "Where to run: the hosts of this group (repeatable)")
 	flags.StringVar(&o.Do, "do", "", "Run this agent capability instead of a program; inputs follow as KEY=VALUE")
 	flags.StringVar(&o.InputJSON, "input-json", "", "With --do: the input as a JSON object, for values that are not text")
+	flags.StringVar(&o.Template, "template", "", "Run this template (see templates); without --on, on its default target")
+	flags.Uint64Var(&o.TemplateRevision, "revision", 0, "With --template: the revision to run (default the latest)")
+	flags.StringArrayVar(&o.Params, "param", nil, "With --template: a parameter as KEY=VALUE (repeatable)")
 	flags.StringVar(&o.Timeout, "timeout", "", "Time limit per host, like 90s, 15m or 2h (default 60s, at most 24h)")
 	flags.StringVar(&o.Concurrency, "concurrency", "", fmt.Sprintf("Hosts to work on at once, 1 to %d (default %d, or %d when detached)", shared.MaxConcurrency, shared.DefaultAttachedConcurrency, shared.MaxConcurrency))
 	flags.StringVar(&o.IdempotencyKey, "idempotency-key", "", "Name this submit so that sending it again returns the same run")
@@ -117,7 +122,14 @@ func dispatchRun(command *cobra.Command, f *cli.Factory, o *shared.RunOptions, a
 		return err
 	}
 
+	if mode == shared.ModeExecute && command.Flags().Changed("template") {
+		return executeTemplate(command, f, o, pos, program)
+	}
 	if mode == shared.ModeExecute {
+		if command.Flags().Changed("param") || command.Flags().Changed("revision") {
+			return clierr.Usagef("--param and --revision need --template")
+		}
+
 		return executeRun(command, f, o, pos, program)
 	}
 	if mode == shared.ModeList {

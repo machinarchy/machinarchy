@@ -1,6 +1,6 @@
 # Brand
 
-<p align="center"><img src="assets/rivet-with-banner.svg" alt="Rivet, the Machinarchy mascot, carrying the rust banner with the gear emblem" width="200"></p>
+<p align="center"><img src="assets/rivet-with-banner.svg" alt="Rivet, the Machinarchy mascot, carrying the rust banner with the Machinarchy sign" width="200"></p>
 
 *The machines have organized. They still ask first.*
 
@@ -80,15 +80,18 @@ All three are free Google Fonts.
 
 ## The marks
 
-- **Logo:** the crowned gear driving two smaller gears. [`machinarchy-mark.svg`](assets/machinarchy-mark.svg) (ember and steel) on dark grounds; `machinarchy-mark-ink.svg` on light grounds and in one-colour print; `machinarchy-mark-light.svg` on photos or ember. Keep clear space equal to the small gear's width. Never rotate, recolour the crown, or add effects. Exception: in the product, the gears may turn while work runs.
+- **Logo: Ordered anarchy** ([ADR-109](../adr/ADR-109-logo-ordered-anarchy.md)). The anarchy sign put in order: its circle is a steel gear, its A is an ember **M** that breaks out of the ring at the top and bottom, and the gear drives two small rust gears, the crew. Machine + Anarchy in one sign, and one gear turning the others. Each colour has one job: ember for the M, steel for the ring, rust for the crew. A thin cut keeps the three apart, so the one-ink versions still read.
+  - [`machinarchy-mark.svg`](assets/machinarchy-mark.svg) on dark grounds; [`machinarchy-mark-on-light.svg`](assets/machinarchy-mark-on-light.svg) on light grounds; `machinarchy-mark-ink.svg` and `machinarchy-mark-light.svg` in one ink for print, photos and ember fills.
+  - **Small mark** ([`machinarchy-mark-small.svg`](assets/machinarchy-mark-small.svg)): the sign without the crew, for 32 px and below: the favicon, the top bar, avatars. It follows the browser's light or dark setting by itself.
+  - Keep clear space around it equal to the width of the larger small gear. Never rotate it, recolour a part, separate the M from its ring, or add effects. Exception: in the product, the gears may turn while work runs.
 - **Lockups:** `machinarchy-lockup-on-dark.svg` and `machinarchy-lockup-on-light.svg` set the wordmark in Chakra Petch capitals. They use the font by name; convert the text to outlines before printing.
 - **Mascot, Rivet:** a small, slightly rusty robot with two ember lamp eyes (`assets/rivet-head.svg`). Rivet appears in docs, empty states, the CLI banner, stickers and the GitHub avatar. Never in tables, dialogs or error states about real failures. Its eyes are the status lamps: both lit means all is well.
-- **Banner:** a rust banner carrying the gear emblem ([`banner.svg`](assets/banner.svg)). Rivet carries it in the hero illustration ([`rivet-with-banner.svg`](assets/rivet-with-banner.svg)) for the README header, GitHub org banner and release posts. In docs, a small banner marks section starts. In the product, the idea becomes the `ApprovalBanner` (a change raised for a yes) and the `Flag` (a host that needs a person).
+- **Banner:** a rust banner carrying the logo's sign, the M in its gear ring ([`banner.svg`](assets/banner.svg)). Rivet carries it in the hero illustration ([`rivet-with-banner.svg`](assets/rivet-with-banner.svg)) for the README header, GitHub org banner and release posts. In docs, a small banner marks section starts. In the product, the idea becomes the `ApprovalBanner` (a change raised for a yes) and the `Flag` (a host that needs a person).
 
 ## Iconography
 
 - Use Tabler Icons (outline, 1.75 stroke, 20px in UI, 16px in dense rows), coloured with `ink-muted`, or `ink` when active.
-- Draw no new icons except the brand's own: the flag ([`flag.svg`](assets/flag.svg)), the gear mark and the lamp eyes.
+- Draw no new icons except the brand's own: the flag ([`flag.svg`](assets/flag.svg)), the logo and the lamp eyes.
 - No emoji.
 
 ## Components
