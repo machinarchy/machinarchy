@@ -180,6 +180,8 @@ main { flex: 1; min-width: 0; }
 .guide-head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; padding: var(--space-4) var(--space-6); }
 .palette-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; }
 .palette-item { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; cursor: pointer; }
+.palette-group { margin: var(--space-2) var(--space-3) 0; }
+.palette-foot { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-2) 0 0; padding: var(--space-2) var(--space-3) 0; border-top: 1px solid var(--line); }
 .palette-item.selected, .palette-item:hover { background: var(--select-soft); }
 
 .sign-in { min-height: 100vh; display: flex; }

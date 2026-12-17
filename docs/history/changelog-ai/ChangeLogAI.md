@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — ⌘K search matches the design in part (101.3, ninth part)
+
+- **Changed:** `Palette.tsx`: results are grouped under "Hosts" and "Pages"; a host row shows its first labels and its state lamp; a footer gives the keys (↑ ↓ Enter Esc). The page list was Hosts, Configuration, Automation, Settings, which since 101.2b open "Not found"; it is now Hosts, Runs, Approvals (pages that exist). `styles.css`: `.palette-group`, `.palette-foot`.
+- **Not done:** Groups and Actions sections ("Run a template on role=web", "See approvals waiting for you"), Tab to act, the Esc badge in the field, matching `role=web` as a host filter; not compared in a browser or in light theme; no screenshots saved.
+- **Tests:** `npm --prefix web test` (115 pass), `tsc --noEmit` and `vite build` (Node 24); new test for groups, labels, lamp and hidden pages.
+
 ## 2026-12-17 — Bell opens a "Needs you" menu (101.3, eighth part)
 
 - **Changed:** `Frame.tsx`: the bell opens a menu, as the design's Inbox does, instead of navigating. It lists waiting runs (task), a line for other waiting approvals, hosts that wait for a key check (link to the host), and "See all approvals". Count in the title; "Nothing is waiting for you." at 0. `styles.css`: `.bell-menu`, `.bell-item`.

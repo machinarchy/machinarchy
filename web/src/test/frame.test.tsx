@@ -127,3 +127,18 @@ test("with one environment the pill names it", async () => {
   await open();
   expect(await screen.findByRole("button", { name: "Environment: production" })).toBeInTheDocument();
 });
+
+test("the search lists hosts with their state and only pages that exist", async () => {
+  serve({ hosts: [{ ...web, metadata: { ...web.metadata, labels: { role: "web" } } }] });
+  await open();
+  await userEvent.click(screen.getByRole("button", { name: /Search or jump to/ }));
+  const palette = within(screen.getByRole("dialog", { name: "Search or jump to" }));
+  expect(palette.getByText("Hosts", { selector: "p" })).toBeInTheDocument();
+  expect(palette.getByText("Pages", { selector: "p" })).toBeInTheDocument();
+  expect(palette.getByText("role=web")).toBeInTheDocument();
+  expect(palette.getByText("Healthy")).toBeInTheDocument();
+  expect(palette.getByRole("button", { name: /Approvals/ })).toBeInTheDocument();
+  for (const hidden of ["Configuration", "Automation", "Settings"]) expect(palette.queryByText(hidden)).toBeNull();
+  await userEvent.type(palette.getByRole("textbox"), "zzz");
+  expect(palette.getByText("Nothing matches.")).toBeInTheDocument();
+});
