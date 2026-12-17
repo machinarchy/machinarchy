@@ -1,6 +1,6 @@
 # ADR-108: Machinarchy can generate the SSH key of an access profile, and only the public half ever leaves the server
 
-**Status:** Proposed 2026-12-17 (Claude, from an owner idea of 2026-12-17). Not accepted: the owner decides.
+**Status:** Accepted 2026-12-17 (owner). Proposed by Claude from an owner idea of 2026-12-17.
 **Date:** 2026-12-17
 **Decides:** where the key of an `ssh-key` access profile may come from
 **Amends:** ADR-102 (§2: one access profile form joins the web UI), ADR-083 (§3: a new audit action)
@@ -71,6 +71,6 @@ This amends ADR-102 §2 for one form: when adding a host and no access profile e
 - **SSH certificates:** the server signs short-lived user certificates and hosts trust its authority. Rotation and revocation are better, but every host's `sshd` must be configured and the server gains a signing authority to protect and recover. It deserves its own ADR, and generated keys do not block it.
 - **Show the private key once for download:** brings back the file this decision removes, and breaks ADR-027.
 
-## Open questions
+## Owner decisions
 
-- Should rotation's first step have its own route, rather than a `generateKey` flag on `rotate-credential`, which otherwise moves the profile?
+- 2026-12-17: accepted as written, so rotation's first step is the `generateKey` flag on `rotate-credential` (§3), not a route of its own.
