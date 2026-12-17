@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — New logo in the web UI (101.2c, ADR-109)
+
+- **Changed:** `web/public/favicon.svg` is the small mark (`docs/brand/assets/machinarchy-mark-small.svg`); the top bar (28 px) and sign-in (32 px) load it. Rivet's banner emblem in `Rivet.tsx` is now the M in its gear ring (`--steel` ring, `--ember` M with a `--rust` stroke), as in `docs/brand/components/bundle.js`. Comment in `SignIn.tsx` updated.
+- **Not changed:** no loading screen shows the logo at 40 px or more (it uses the spinner), so the full mark is not used in the web UI.
+- **Checked:** `npm run build` and `vitest run` (116 tests) pass on Node 24; sign-in compared with the design in a browser (dark). Light theme: the favicon's ring switches by `prefers-color-scheme`; the app's own light theme was not compared.
+
 ## 2026-12-17 — New logo: Ordered anarchy (ADR-109)
 
 - **Decided:** ADR-109, accepted by the owner: the logo is an ember M breaking out of a steel gear ring that drives two small rust gears; a small mark without the gears is used at 32 px and below.
