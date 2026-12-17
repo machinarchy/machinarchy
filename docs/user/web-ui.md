@@ -7,8 +7,7 @@ Started](../developer/getting-started.md#build-the-web-ui)).
 
 This is the first version of the UI: adding a Host, the Hosts list and one
 Host's page, running a program, following runs and approving them. Configuration,
-Automation and Settings say "Coming soon"; use the [CLI](README.md) for those,
-and to check Host keys.
+Automation and Settings have no pages yet; use the [CLI](README.md) for those.
 
 ## Sign in
 
