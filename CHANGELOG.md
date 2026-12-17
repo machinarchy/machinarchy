@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.44.0](https://github.com/machinarchy/machinarchy/compare/v0.43.0...v0.44.0) (2026-12-17)
+
+
+### Features
+
+* **web:** match the web UI to the design (Phase 101) ([#199](https://github.com/machinarchy/machinarchy/issues/199)) ([db32c89](https://github.com/machinarchy/machinarchy/commit/db32c89f3a874f56fe3f54a2dd5325f5b9c8231c))
+
 ## [0.43.0](https://github.com/machinarchy/machinarchy/compare/v0.42.0...v0.43.0) (2026-12-17)
 
 
