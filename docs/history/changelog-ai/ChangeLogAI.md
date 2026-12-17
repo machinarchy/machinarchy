@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — New logo: Ordered anarchy (ADR-109)
+
+- **Decided:** ADR-109, accepted by the owner: the logo is an ember M breaking out of a steel gear ring that drives two small rust gears; a small mark without the gears is used at 32 px and below.
+- **Changed:** `docs/brand/assets/`: the mark (dark, one-ink dark and light), both lockups, the banner and Rivet with the banner are redrawn; `machinarchy-mark-on-light.svg` and `machinarchy-mark-small.svg` are new. `docs/brand/README.md` ("The marks") and `docs/brand/assets/README.md` describe them.
+- **Changed too:** `docs/brand/components/bundle.js`: Rivet's banner carries the new sign (the same change as in the Machinarchy design system, which also has the new logo files and notes).
+- **Changed too:** `docs/design/`: the web UI design file (version `1797515628-3a3c`) exported again: all 66 pictures show the new logo (the small mark in the top bar, sign-in, invite and phone views; the full mark on the loading screen; the new sign on Rivet's banner); `machinarchy-mark-small.svg` added to its assets.
+- **Not changed:** the web UI (roadmap 101.2c).
+- **Checked:** every new file rendered on dark and light and at 16 and 32 px.
+
 ## 2026-12-17 — Approvals cards name their kind; subtitle as in the design (101.3, fifteenth part)
 
 - **Changed:** `Approvals.tsx`: each card's label reads "Run · waiting for you", "Rollout · …", "Workflow · …" or "Enforcement · …"; the subtitle reads "Runs, rollouts, workflow steps and enforcement that need a second person. N are waiting. Nothing runs until someone says yes." `approvals.test.tsx` updated.
