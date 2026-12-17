@@ -56,7 +56,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
       )}
       <div className="chips">
         <button type="button" className="btn btn-primary" disabled={!owner || !seen || decision.isPending} onClick={() => send("approve")}>
-          Approve
+          {task?.name === APPLY ? "Approve changes" : "Approve run"}
         </button>
         <button type="button" className="btn" disabled={!owner || decision.isPending} onClick={() => send("reject")}>
           Reject

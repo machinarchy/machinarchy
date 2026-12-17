@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Approve buttons say what they approve (101.3, twelfth part)
+
+- **Changed:** the Approvals cards' main button is "Approve run" (a held run), "Approve changes" (a held apply), "Approve canary" (stage 1 of a two-stage rollout) or "Approve rollout", and "Approve step" (workflow), as in `ApprovalsAll`. `Approval.tsx`, `RolloutApproval.tsx`, `WorkflowApproval.tsx`; `approvals.test.tsx` updated to the new names.
+- **Not done:** Waiting/Your requests/Decided tabs, "Asked by / Targets" line, plain-word card titles, Approvals at 390 px, light theme; not compared in a browser.
+- **Tests:** `npx vitest run` in `web` (116 pass) and `tsc --noEmit` (Node 24). `make fmt` not run.
+
 ## 2026-12-17 — Run drawer lists the hosts it will run on (101.3, eleventh part)
 
 - **Changed:** `run/shared.tsx` `HostPicker`: under the host chips, a "Will run on N hosts" table with each host's state lamp and Agent/SSH tag (shared by the Template and Program tabs). `styles.css`: `.will-run`. Test added in `live.test.tsx`.
