@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Plan and apply</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="config" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="config" active="assignments" hint-size="240px,860px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+
+<header style="display: flex; flex-direction: column; gap: 4px">
+<p class="small" style="margin: 0; color: var(--ink-muted)"><a href="Assignments.dc.html">Assignments</a> / nginx-web</p>
+<h1 class="title" style="margin: 0">Plan: nginx-web r7 → r8 on role=web</h1>
+<p class="small" style="margin: 0; color: var(--ink-muted)">Planned 2 min ago by anna. Nothing has changed on any host yet.</p>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-3)">
+<sc-for list="{{stats}}" as="s" hint-placeholder-count="4">
+<div style="padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: var(--font-display); font-size: 28px; line-height: 32px; font-weight: 600">{{s.n}}</span>
+<span class="small" style="color: var(--ink-muted)">{{s.label}}</span>
+</div>
+</sc-for>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start">
+<section style="flex: 999 1 460px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3)">
+<h2 class="heading" style="margin: 0; font-size: 16px">What will change, in order</h2>
+<div style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden">
+<sc-for list="{{changes}}" as="c" hint-placeholder-count="4">
+<div style="display: flex; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); align-items: flex-start">
+<span style="{{c.markStyle}}">{{c.mark}}</span>
+<div style="flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere">{{c.item}}</span>
+<span class="small" style="color: var(--ink-muted)">{{c.what}}</span>
+</div>
+<span class="small" style="color: var(--ink-muted); white-space: nowrap">{{c.hosts}}</span>
+</div>
+</sc-for>
+</div>
+<div class="code" style="padding: var(--space-3) var(--space-4); border-radius: var(--radius-md); background: var(--surface); border: 1px solid var(--line); color: var(--ink-muted); display: flex; flex-direction: column; overflow-x: auto">
+<span style="color: var(--ink); white-space: pre">/etc/nginx/conf.d/web.conf</span>
+<span style="color: var(--danger); white-space: pre">-    keepalive_timeout 65;</span>
+<span style="color: var(--ok); white-space: pre">+    keepalive_timeout 30;</span>
+<span style="color: var(--ok); white-space: pre">+    add_header Strict-Transport-Security "max-age=31536000";</span>
+</div>
+</section>
+
+<aside style="flex: 1 1 280px; max-width: 340px; display: flex; flex-direction: column; gap: var(--space-4)">
+<div style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3)">
+<h2 class="heading" style="margin: 0; font-size: 16px">Who else is affected</h2>
+<p class="small" style="margin: 0; color: var(--ink-muted)">From host relationships: <code class="code">lb-01</code> sends traffic to these hosts. Changing them one at a time keeps it serving.</p>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="1 dependent host"></x-import>
+</div>
+<div style="border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3)">
+<h2 class="heading" style="margin: 0; font-size: 16px">Apply</h2>
+<label style="display: flex; gap: var(--space-2); align-items: flex-start; font-size: 14px"><input type="radio" name="how" checked style="margin-top: 4px; accent-color: var(--select)"><span>As a rollout: 1 canary host, then the rest, with a health check between</span></label>
+<label style="display: flex; gap: var(--space-2); align-items: flex-start; font-size: 14px"><input type="radio" name="how" style="margin-top: 4px; accent-color: var(--select)"><span>All 3 hosts at once</span></label>
+<x-import component-from-global-scope="Machinarchy.Button" variant="primary">Ask for approval</x-import>
+<span class="small" style="color: var(--ink-muted)">Plan <code class="code">p-7c1e</code> · targets hash <code class="code">9b2f…e41a</code>. If the hosts change before approval, the plan must be made again.</span>
+</div>
+</aside>
+</div>
+<span class="small" style="color: var(--ink-muted)">Sample data</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const m = 'font-family: var(--font-mono); font-size: 14px; font-weight: 600; width: 16px; text-align: center; flex: none;';
+    return {
+      stats: [
+        { n: '3', label: 'hosts in the plan' },
+        { n: '4', label: 'items change' },
+        { n: '1', label: 'service restarts' },
+        { n: '0', label: 'items removed' },
+      ],
+      changes: [
+        { mark: '+', markStyle: m + ' color: var(--ok)', item: 'package nginx-module-headers-more', what: 'Will be installed', hosts: '3 hosts' },
+        { mark: '~', markStyle: m + ' color: var(--attention)', item: 'file /etc/nginx/conf.d/web.conf', what: '2 lines change, see below', hosts: '3 hosts' },
+        { mark: '~', markStyle: m + ' color: var(--attention)', item: 'directory /var/cache/nginx', what: 'Mode 0755 → 0750', hosts: '1 host: web-03' },
+        { mark: '↻', markStyle: m + ' color: var(--attention)', item: 'service nginx.service', what: 'Reloads after web.conf changes', hosts: '3 hosts' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Starting up</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+
+</style>
+</helmet>
+<div style="position: relative; height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px">
+<div style="display: flex; align-items: center; gap: var(--space-3)">
+<img src="../assets/machinarchy-mark.svg" alt="" style="width: 40px; height: 40px">
+<span style="font-family: var(--font-display); font-size: 22px; font-weight: 600; letter-spacing: .08em">MACHINARCHY</span></div>
+<x-import component-from-global-scope="Machinarchy.Spinner" size="lg"></x-import>
+<p class="mx-voice" style="margin: 0; font-size: 15px">Waking the machines…</p>
+<div class="card" style="margin-top: var(--space-8); max-width: 460px; padding: var(--space-4) 20px; text-align: left">
+<div class="label muted" style="margin-bottom: 6px">After 10 seconds, this appears</div>
+<p class="small" style="margin: 0">This is taking longer than usual. The server may still be starting.
+<span class="muted">If it stays like this, check that <span class="mono">machinarchy serve</span> is running.</span></p>
+<div style="margin-top: var(--space-3)"><button type="button" class="mx-btn mx-btn-sm">Try again</button></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

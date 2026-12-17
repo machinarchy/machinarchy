@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Server not reachable</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+
+</style>
+</helmet>
+<div style="position: relative; height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans); display: flex; align-items: center; justify-content: center">
+<section role="alert" class="card" style="width: 560px; box-sizing: border-box; padding: var(--space-6); box-shadow: inset 3px 0 0 var(--danger)">
+<div style="display: flex; align-items: center; gap: var(--space-3)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="No answer"></x-import><span class="small muted">GET /api/v1/me · 3 tries</span></div>
+<h1 style="margin: var(--space-4) 0 var(--space-2); font-family: var(--font-display); font-size: 24px; font-weight: 600">Can't reach the Machinarchy server</h1>
+<p style="margin: 0 0 var(--space-4)">The page loaded, but the server didn't answer. Your hosts are not affected: nothing runs while this page waits.</p>
+<div class="label muted" style="margin-bottom: 6px">What to check</div>
+<ol class="small" style="margin: 0 0 20px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px">
+<li>The server is running: <span class="mono">machinarchy serve</span>, or your service manager.</li>
+<li>This address is the server's: <span class="mono">https://machinarchy.example.com</span></li>
+<li>A proxy in between passes <span class="mono">/api</span> through.</li>
+</ol>
+<div style="display: flex; align-items: center; gap: var(--space-3)"><button type="button" class="mx-btn mx-btn-primary">Retry</button><span class="small muted">Trying again by itself in 10 s</span></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

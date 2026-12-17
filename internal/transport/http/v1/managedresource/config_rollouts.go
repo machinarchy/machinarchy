@@ -22,6 +22,26 @@ type configRolloutDecisionRequest struct {
 	Stage int `json:"stage,omitempty" enums:"1,2"`
 }
 
+// @Summary List config rollouts
+// @Description Newest first, without Hosts; state=pending_approval finds the ones that wait for a decision. Needs inventory:read and operations:read.
+// @Tags Managed
+// @Produce json
+// @Security BearerAuth
+// @Param state query string false "Rollout state" Enums(pending_approval, running, paused, completed, aborted)
+// @Param cursor query string false "nextCursor of the previous page"
+// @Param limit query int false "Page size, at most 500"
+// @Success 200 {object} resource.Page[resource.ConfigRolloutSummary]
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Router /api/v1/managed/config-rollouts [get]
+func (h *Handler) ListConfigRollouts(c echo.Context) error {
+	filter := resource.ConfigRolloutListFilter{State: resource.ConfigRolloutState(c.QueryParam("state")), After: c.QueryParam("cursor")}
+	return call(c, http.StatusOK, queryInt(c, "limit", &filter.Limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.ConfigRolloutSummary], error) {
+		return h.rollouts.ListConfigRollouts(ctx, p, filter)
+	})
+}
+
 // @Summary Get a config rollout
 // @Description State, reason for a pause or abort, and the results of every batch and Host. Needs inventory:read and operations:read.
 // @Tags Managed

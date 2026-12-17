@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Workflow run</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+</style>
+</helmet>
+<div style="min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="automation" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="automation" active="workflows" hint-size="240px,860px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1">
+<p class="small" style="margin: 0; color: var(--ink-muted)"><a href="#">Workflows</a> / release-web v5 / <code class="code">wr-30aa</code></p>
+<h1 class="title" style="margin: 0">Release web 2.14</h1>
+<p class="small" style="margin: 4px 0 0; color: var(--ink-muted)">Started by anna 12 min ago · stage 3 of 4 · if something fails, the undo steps run in reverse</p>
+</div>
+<x-import component-from-global-scope="Machinarchy.Button">Pause</x-import>
+<x-import component-from-global-scope="Machinarchy.Button" variant="danger">Abort and undo</x-import>
+</header>
+
+<div style="overflow-x: auto">
+<div style="display: flex; gap: var(--space-2); align-items: stretch; min-width: 860px">
+<sc-for list="{{stages}}" as="s" hint-placeholder-count="4">
+<section style="{{s.box}}">
+<span class="small" style="color: var(--ink-muted)">{{s.n}}</span>
+<span style="font-size: 15px; font-weight: 600">{{s.name}}</span>
+<sc-for list="{{s.steps}}" as="t" hint-placeholder-count="2">
+<div style="display: flex; flex-direction: column; gap: 4px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--ground); border: 1px solid var(--line)">
+<span style="font-size: 13px; font-weight: 500">{{t.name}}</span>
+<span style="font-family: var(--font-mono); font-size: 11px; color: var(--ink-muted)">{{t.on}}</span>
+<x-import component-from-global-scope="Machinarchy.StatusLamp" state="{{t.state}}" label="{{t.label}}"></x-import>
+</div>
+</sc-for>
+<span class="small" style="color: var(--ink-muted)">{{s.undo}}</span>
+</section>
+<sc-if value="{{s.arrow}}" hint-placeholder-val="{{true}}">
+<div aria-hidden="true" style="display: flex; align-items: center; color: var(--line-strong)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></div>
+</sc-if>
+</sc-for>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-6); align-items: flex-start">
+<div style="flex: 1 1 440px; min-width: 0">
+<x-import component-from-global-scope="Machinarchy.ApprovalBanner" kicker="Stage 3 is waiting for you" title="Switch traffic to the new version" requester="workflow release-web, started by anna" targets="lb-01" when="stage 2 finished 2 min ago" approve-label="Switch traffic" command="{{cmd}}"></x-import>
+</div>
+<section style="flex: 1 1 300px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-2)">
+<h2 class="heading" style="margin: 0; font-size: 16px">Inputs of this run</h2>
+<sc-for list="{{inputs}}" as="i" hint-placeholder-count="3">
+<div style="display: flex; justify-content: space-between; gap: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line); font-size: 14px"><span style="color: var(--ink-muted)">{{i.k}}</span><span style="font-family: var(--font-mono); font-size: 13px">{{i.v}}</span></div>
+</sc-for>
+</section>
+</div>
+<span class="small" style="color: var(--ink-muted)">Sample data</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const box = 'flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface);';
+    return {
+      cmd: { program: '/usr/local/bin/lb-switch', args: ['--pool', 'web', '--to', 'v2.14'], targets: 1, timeout: '2m' },
+      stages: [
+        { n: 'Stage 1', name: 'Drain', box, arrow: true, undo: 'Undo: put hosts back in the pool', steps: [{ name: 'Take web hosts out of the pool', on: 'lb-01', state: 'ok', label: 'Done' }] },
+        { n: 'Stage 2 · in parallel', name: 'Update', box, arrow: true, undo: 'Undo: install 2.13 again', steps: [
+          { name: 'Install web 2.14', on: 'role=web · 3 hosts', state: 'ok', label: 'Done' },
+          { name: 'Run database migration', on: 'db-primary', state: 'ok', label: 'Done' } ] },
+        { n: 'Stage 3', name: 'Switch', box: box + ' background: var(--attention-soft); border-color: var(--attention);', arrow: true, undo: 'Undo: switch back to 2.13', steps: [{ name: 'Switch traffic', on: 'lb-01', state: 'attention', label: 'Needs you' }] },
+        { n: 'Stage 4', name: 'Check', box, arrow: false, undo: 'No undo needed', steps: [{ name: 'Smoke test', on: 'role=web', state: 'idle', label: 'Not started' }] },
+      ],
+      inputs: [
+        { k: 'version', v: '2.14.0' },
+        { k: 'pool', v: 'web' },
+        { k: 'migration', v: '0042_add_index' },
+      ],
+    };
+  }
+}
+</script>
+</body>
+</html>

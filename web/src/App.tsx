@@ -4,11 +4,15 @@ import { Navigate, Route, Routes } from "react-router";
 import { api, ApiError } from "./api";
 import { Frame } from "./components/Frame";
 import { Spinner } from "./components/Spinner";
-import { ComingSoon } from "./pages/ComingSoon";
+import { Approvals } from "./pages/Approvals";
+import { NotFound } from "./pages/NotFound";
 import { HostDetail } from "./pages/HostDetail";
 import { Hosts } from "./pages/Hosts";
+import { RunPage } from "./pages/RunPage";
+import { Runs } from "./pages/Runs";
 import { ServerDown } from "./pages/ServerDown";
 import { SignIn } from "./pages/SignIn";
+import { StartHere } from "./pages/StartHere";
 import { usePreference } from "./prefs";
 import { QuietContext, Voice } from "./quiet";
 
@@ -57,14 +61,13 @@ function Session() {
     <Routes>
       <Route element={<Frame me={me.data} />}>
         <Route index element={<Navigate to="/hosts" replace />} />
+        <Route path="start" element={<StartHere />} />
         <Route path="hosts" element={<Hosts />} />
         <Route path="hosts/:id" element={<HostDetail />} />
-        <Route path="runs" element={<ComingSoon title="Runs" />} />
-        <Route path="approvals" element={<ComingSoon title="Approvals" />} />
-        <Route path="configuration" element={<ComingSoon title="Configuration" />} />
-        <Route path="automation" element={<ComingSoon title="Automation" />} />
-        <Route path="settings" element={<ComingSoon title="Settings" />} />
-        <Route path="*" element={<ComingSoon title="Page not found" />} />
+        <Route path="runs" element={<Runs />} />
+        <Route path="runs/:id" element={<RunPage />} />
+        <Route path="approvals" element={<Approvals />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   );

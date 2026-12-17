@@ -88,6 +88,10 @@ const (
 	// Workflow writes (ADR-088 §9); details carry the name and version only.
 	AuditWorkflowCreated   = "workflow.created"
 	AuditWorkflowPublished = "workflow.published"
+	// Run template writes (ADR-106 §3); details carry the name and revision.
+	AuditRunTemplateCreated   = "run_template.created"
+	AuditRunTemplatePublished = "run_template.published"
+	AuditRunTemplateDeleted   = "run_template.deleted"
 	// Workflow runs; the target is the workflow and the details name the run.
 	AuditWorkflowRunCreated             = "workflow.run_created"
 	AuditWorkflowRunBatchStarted        = "workflow.run_batch_started"
@@ -200,6 +204,7 @@ const (
 	AuditTargetConfiguration = "configuration"
 	AuditTargetAssignment    = "config_assignment"
 	AuditTargetWorkflow      = "workflow"
+	AuditTargetRunTemplate   = "run_template"
 	AuditTargetConfigPolicy  = "config_policy"
 	// AuditTargetHostRelationship is a declared Host Relationship.
 	AuditTargetHostRelationship = "host_relationship"

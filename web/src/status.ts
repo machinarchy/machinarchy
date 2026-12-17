@@ -34,6 +34,10 @@ export function hostState(host: Host): HostState {
   return { lamp: "attention", label: "Needs attention", needsYou: true };
 }
 
+/** The host waits for a person to compare its first key. */
+export const keyPending = (host: Host) =>
+  host.status.conditions?.some((c) => c.type === "Ready" && c.status !== "True" && c.reason === "HostKeyPendingApproval") ?? false;
+
 // Needs you first, then problems, then by name.
 export function compareHosts(a: Host, b: Host): number {
   const rank = (h: Host) => {
@@ -47,6 +51,12 @@ export function labelText(host: Host): string {
   return Object.entries(host.metadata.labels ?? {})
     .map(([key, value]) => `${key}=${value}`)
     .join(" · ");
+}
+
+// via tells how Machinarchy reaches a host. The API has no field for it: an
+// SSH host has an address, an agent host has none (`hosts add --agent`).
+export function via(host: Host): "Agent" | "SSH" {
+  return host.spec.accessTarget?.endpoint ? "SSH" : "Agent";
 }
 
 export function ago(iso: string | undefined, now = Date.now()): string {

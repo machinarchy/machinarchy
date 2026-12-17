@@ -1,5 +1,47 @@
 # Changelog
 
+## [0.44.0](https://github.com/machinarchy/machinarchy/compare/v0.43.0...v0.44.0) (2026-12-17)
+
+
+### Features
+
+* **web:** match the web UI to the design (Phase 101) ([#199](https://github.com/machinarchy/machinarchy/issues/199)) ([db32c89](https://github.com/machinarchy/machinarchy/commit/db32c89f3a874f56fe3f54a2dd5325f5b9c8231c))
+
+## [0.43.0](https://github.com/machinarchy/machinarchy/compare/v0.42.0...v0.43.0) (2026-12-17)
+
+
+### Features
+
+* **web:** show the sign-in page and Hosts frame as designed, and accept ADR-108 ([#197](https://github.com/machinarchy/machinarchy/issues/197)) ([fbaae28](https://github.com/machinarchy/machinarchy/commit/fbaae2850ed5f4dca12c9bbb882af2a86da8008f))
+
+## [0.42.0](https://github.com/machinarchy/machinarchy/compare/v0.41.0...v0.42.0) (2026-12-17)
+
+
+### Features
+
+* approve waiting changes in the web UI and list rollouts (K5) ([#195](https://github.com/machinarchy/machinarchy/issues/195)) ([f6520af](https://github.com/machinarchy/machinarchy/commit/f6520af822b9ca668784d1ad5e3fd35259f1940b))
+
+## [0.41.0](https://github.com/machinarchy/machinarchy/compare/v0.40.0...v0.41.0) (2026-12-16)
+
+
+### Features
+
+* **web:** add Start here, Add a host and the host key check (K4) ([#193](https://github.com/machinarchy/machinarchy/issues/193)) ([4364158](https://github.com/machinarchy/machinarchy/commit/43641581234998edb3a7470a41ce99699b836730))
+
+## [0.40.0](https://github.com/machinarchy/machinarchy/compare/v0.39.0...v0.40.0) (2026-12-16)
+
+
+### Features
+
+* add run templates, the Runs pages and retry of failed hosts (K2, K3) ([#191](https://github.com/machinarchy/machinarchy/issues/191)) ([4c4f9b6](https://github.com/machinarchy/machinarchy/commit/4c4f9b6a35c69c40487e87f72713f2fbe61310aa))
+
+## [0.39.0](https://github.com/machinarchy/machinarchy/compare/v0.38.4...v0.39.0) (2026-12-16)
+
+
+### Features
+
+* **web:** add the web UI, first slice (stage K1) ([#183](https://github.com/machinarchy/machinarchy/issues/183)) ([4f89cbf](https://github.com/machinarchy/machinarchy/commit/4f89cbfc64294cc420fcbfa4eeb56514b81b95bc))
+
 ## [0.38.4](https://github.com/machinarchy/machinarchy/compare/v0.38.3...v0.38.4) (2026-12-15)
 
 

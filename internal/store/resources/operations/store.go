@@ -55,13 +55,14 @@ var (
 )
 
 const (
-	columnSpec     = core.ColumnSpec
-	columnOutput   = core.ColumnOutput
-	columnLive     = core.ColumnLive
-	columnRequest  = core.ColumnRequest
-	columnSchedule = core.ColumnSchedule
-	columnWorkflow = core.ColumnWorkflow
-	sealedPrefix   = core.SealedPrefix
+	columnSpec        = core.ColumnSpec
+	columnOutput      = core.ColumnOutput
+	columnLive        = core.ColumnLive
+	columnRequest     = core.ColumnRequest
+	columnSchedule    = core.ColumnSchedule
+	columnWorkflow    = core.ColumnWorkflow
+	columnRunTemplate = core.ColumnRunTemplate
+	sealedPrefix      = core.SealedPrefix
 )
 
 func (s *Store) verifyLeaseFence(ctx context.Context, tx *sql.Tx, fence resource.LeaseFence, workspaceID domain.WorkspaceID, id resource.ID) error {

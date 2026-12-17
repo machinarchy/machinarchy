@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Apply result, one host failed</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+.cli-act{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 10px;border:1px dashed var(--line-strong);border-radius:var(--radius-md);background:transparent;color:var(--ink-muted);font-size:13px;white-space:nowrap}
+.cli-act code{font-family:var(--font-mono);font-size:12px;color:var(--ink)}
+.cli-act .cp{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:4px;color:var(--ink-muted)}
+.ro-note{display:flex;align-items:center;gap:var(--space-3);padding:8px var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);font-size:13px;color:var(--ink-muted)}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{font-weight:500;color:var(--ink-muted);text-align:left;padding:8px var(--space-4);font-size:12px}
+table.t td{padding:10px var(--space-4);border-top:1px solid var(--line);vertical-align:middle}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line-strong);border-radius:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)}
+.tabs{display:flex;gap:var(--space-2)}
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="config" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="config" active="assignments" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1; min-width: 0"><div class="small muted"><a href="PlansApplies.dc.html">Plans and applies</a> / ap-9c1d</div><h1 class="title" style="margin: 4px 0 0">Apply ap-9c1d: base-hardening r12</h1>
+<p class="small muted" style="margin: 4px 0 0">plan p-77aa by anna · approved by maxim · 09:40 · rollout off · stop a host at its first failure</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center"><span class="cli-act" title="Copy the command"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"></path></svg><span>Retry failed host:</span><code>machinarchy config apply p-77aa --hosts db-primary</code><span class="cp" aria-label="Copy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></span></span></div></header>
+<div style="display:flex; flex-wrap:wrap; align-items:center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 3px 0 0 var(--danger)">
+<div style="flex:1 1 360px"><b class="mono">db-primary</b> failed at <span class="mono">ssh.service</span>: the new sshd config has a typo (<span class="mono">MaxAuthTry</span>). sshd kept the old config and is still running. 13 hosts are on r12.</div></div>
+<div style="display:flex; gap: var(--space-4); align-items:flex-start">
+<section class="card" style="flex:0 0 260px; overflow:hidden"><div style="padding:8px var(--space-3);font-size:13px;font-weight:600">14 hosts</div><div style="display:flex;align-items:center;gap:var(--space-3);padding:10px var(--space-3);border-top:1px solid var(--line);"><span class="mono" style="font-size:13px;width:100px">web-01</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="4 changed"></x-import></div><div style="display:flex;align-items:center;gap:var(--space-3);padding:10px var(--space-3);border-top:1px solid var(--line);"><span class="mono" style="font-size:13px;width:100px">web-02</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="4 changed"></x-import></div><div style="display:flex;align-items:center;gap:var(--space-3);padding:10px var(--space-3);border-top:1px solid var(--line);background:var(--surface-raised);box-shadow:inset 3px 0 0 var(--select)"><span class="mono" style="font-size:13px;width:100px">db-primary</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Failed at item 3"></x-import></div><div style="display:flex;align-items:center;gap:var(--space-3);padding:10px var(--space-3);border-top:1px solid var(--line);"><span class="mono" style="font-size:13px;width:100px">db-replica-1</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="4 changed"></x-import></div><div style="display:flex;align-items:center;gap:var(--space-3);padding:10px var(--space-3);border-top:1px solid var(--line);"><span class="mono" style="font-size:13px;width:100px">worker-03</span><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="nothing to change"></x-import></div><div class="small muted" style="padding:10px var(--space-3);border-top:1px solid var(--line)">+ 9 more, all ok</div></section>
+<div style="flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:var(--space-3)"><div style="font-size:14px;font-weight:600"><span class="mono">db-primary</span>, in order</div><div class="card " style="overflow: hidden"><table class="t"><thead><tr><th>#</th><th>Item</th><th>Result</th><th></th></tr></thead><tbody><tr><td>1</td><td><span class="mono">package fail2ban</span></td><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Installed"></x-import></td><td><span class="small muted">3.1 s</span></td></tr><tr><td>2</td><td><span class="mono">file /etc/ssh/sshd_config.d/10-hardening.conf</span></td><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="Written"></x-import></td><td><span class="small muted">0.2 s</span></td></tr><tr class="needs"><td>3</td><td><span class="mono">service ssh.service</span></td><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="Failed"></x-import></td><td><span class="small muted">sshd -t: line 4: Bad option MaxAuthTry</span></td></tr><tr><td>4</td><td><span class="mono">directory /var/log/audit</span></td><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Not run"></x-import></td><td><span class="small muted">stopped after the failure</span></td></tr></tbody></table></div></div></div>
+<span class="small muted">Sample data</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

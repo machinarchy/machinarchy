@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Host detail (loading)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+.skel{display:block;height:12px;border-radius:6px;background:var(--surface-raised)}
+.skel-pulse .skel{animation:skel 1.6s ease-in-out infinite}
+@keyframes skel{50%{opacity:.55}}
+@media (prefers-reduced-motion: reduce){.skel-pulse .skel{animation:none}}
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="operate" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="operate" active="hosts" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header>
+<div class="small"><a href="Main.dc.html">Hosts</a> <span class="muted">/</span> <span class="mono">web-01</span></div>
+<div style="display: flex; align-items: center; gap: var(--space-3); margin-top: 6px">
+<h1 class="title mono" style="margin: 0">web-01</h1><x-import component-from-global-scope="Machinarchy.Spinner" size="sm" label="Loading…"></x-import></div>
+</header>
+<div class="skel-pulse" aria-hidden="true" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-3)">
+<div class="card" style="padding: var(--space-4); display: flex; flex-direction: column; gap: 10px"><span class="skel" style="width: 40%; height: 10px"></span><span class="skel" style="width: 70%; height: 16px"></span></div><div class="card" style="padding: var(--space-4); display: flex; flex-direction: column; gap: 10px"><span class="skel" style="width: 40%; height: 10px"></span><span class="skel" style="width: 70%; height: 16px"></span></div><div class="card" style="padding: var(--space-4); display: flex; flex-direction: column; gap: 10px"><span class="skel" style="width: 40%; height: 10px"></span><span class="skel" style="width: 70%; height: 16px"></span></div><div class="card" style="padding: var(--space-4); display: flex; flex-direction: column; gap: 10px"><span class="skel" style="width: 40%; height: 10px"></span><span class="skel" style="width: 70%; height: 16px"></span></div>
+</div>
+<div class="skel-pulse card" aria-hidden="true" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<span class="skel" style="width: 22%; height: 14px"></span><span class="skel" style="width: 90%; height: 12px"></span><span class="skel" style="width: 84%; height: 12px"></span><span class="skel" style="width: 62%; height: 12px"></span><span class="skel" style="width: 76%; height: 12px"></span>
+</div>
+<p class="small muted" style="margin: 0">The name comes from the Hosts list, so it shows at once. The rest fills in.</p>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -69,6 +69,9 @@ type ConfigurationClient interface {
 	GetConfigApply(ctx context.Context, plan string) (*ConfigApply, error)
 	// StartConfigRollout applies a plan in batches (ADR-085).
 	StartConfigRollout(ctx context.Context, plan, hash string, settings ConfigRolloutSettings) (*ConfigApply, error)
+	// ListConfigRollouts pages through rollouts, newest first; an empty state
+	// is every state.
+	ListConfigRollouts(ctx context.Context, state, cursor string) (Page[ConfigRolloutSummary], error)
 	GetConfigRollout(ctx context.Context, id string) (*ConfigRollout, error)
 	// ChangeConfigRollout does one of pause, resume, abort, approve or reject.
 	ChangeConfigRollout(ctx context.Context, id, action string, stage int) (*ConfigRollout, error)

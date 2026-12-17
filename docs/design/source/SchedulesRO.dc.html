@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Schedules (read-only)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+.cli-act{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 6px 0 10px;border:1px dashed var(--line-strong);border-radius:var(--radius-md);background:transparent;color:var(--ink-muted);font-size:13px;white-space:nowrap}
+.cli-act code{font-family:var(--font-mono);font-size:12px;color:var(--ink)}
+.cli-act .cp{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:4px;color:var(--ink-muted)}
+.ro-note{display:flex;align-items:center;gap:var(--space-3);padding:8px var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);font-size:13px;color:var(--ink-muted)}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t th{font-weight:500;color:var(--ink-muted);text-align:left;padding:8px var(--space-4);font-size:12px}
+table.t td{padding:10px var(--space-4);border-top:1px solid var(--line);vertical-align:middle}
+.tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid var(--line-strong);border-radius:4px;font-family:var(--font-mono);font-size:11px;color:var(--ink-muted)}
+.tabs{display:flex;gap:var(--space-2)}
+</style>
+</helmet>
+<div style="position: relative; min-height: 1040px; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<dc-import name="TopBar" section="automation" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<div style="display: flex; flex-wrap: wrap">
+<div style="flex: 1 1 220px; max-width: 240px; display: flex">
+<dc-import name="Sidebar" section="automation" active="schedules" server="ok" hint-size="240px,936px" style="width: 100%"></dc-import>
+</div>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
+<header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
+<div style="flex-grow: 1; min-width: 0"><h1 class="title" style="margin: 0 0 0">Schedules</h1>
+<p class="small muted" style="margin: 4px 0 0">Runs that start on a timetable with nobody watching. They follow the same approval rules as anyone else.</p></div>
+<div style="display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center"><span class="cli-act" title="Copy the command"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"></path></svg><span>New schedule:</span><code>machinarchy schedule create NAME --template T --cron '0 3 * * *'</code><span class="cp" aria-label="Copy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></span></span></div></header>
+<div class="ro-note"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"></path></svg><span>Schedules are shown here; making, pausing and changing them is done in the CLI. The commands next to each action do the same from your terminal.</span></div><div class="card " style="overflow: hidden"><table class="t"><thead><tr><th>Schedule</th><th>When</th><th>Next</th><th>Last run</th><th>State</th></tr></thead><tbody><tr><td>nightly-health<br><span class="small muted mono">template system-health · all</span></td><td>Every day at 23:55</td><td>in 22 h</td><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="14 ok"></x-import></td><td><span aria-label="On" class="small" style="color:var(--ink)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="On"></x-import></span></td></tr><tr><td>nightly-backup<br><span class="small muted mono">template db-backup · role=db</span></td><td>Every day at 03:00</td><td>in 2 h</td><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="2 ok"></x-import></td><td><span aria-label="On" class="small" style="color:var(--ink)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="On"></x-import></span></td></tr><tr><td>weekly-updates<br><span class="small muted mono">template package-updates · all</span></td><td>Mondays at 09:00</td><td>in 6 days</td><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="attention" label="3 need updates"></x-import></td><td><span aria-label="On" class="small" style="color:var(--ink)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="On"></x-import></span></td></tr><tr><td>cert-check<br><span class="small muted mono">template cert-expiry · role=web</span></td><td>Every 6 hours</td><td>in 4 h</td><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="3 ok"></x-import></td><td><span aria-label="On" class="small" style="color:var(--ink)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="ok" label="On"></x-import></span></td></tr><tr><td>clear-cache<br><span class="small muted mono">/usr/bin/find /var/cache/app -mtime +7 -delete</span></td><td>Sundays at 04:00</td><td>off</td><td><x-import component-from-global-scope="Machinarchy.StatusLamp" state="danger" label="1 failed"></x-import></td><td><span aria-label="Off" class="small" style="color:var(--ink-muted)"><x-import component-from-global-scope="Machinarchy.StatusLamp" state="idle" label="Off"></x-import></span></td></tr></tbody></table></div><div style="display:flex;gap:var(--space-2);flex-wrap:wrap"><span class="cli-act" title="Copy the command"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"></path></svg><span>Turn one off:</span><code>machinarchy schedule disable NAME</code><span class="cp" aria-label="Copy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></span></span><span class="cli-act" title="Copy the command"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 17l6-5-6-5M12 19h8"></path></svg><span>Turn on:</span><code>machinarchy schedule enable NAME</code><span class="cp" aria-label="Copy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></span></span></div><span class="small muted">Sample data · times are in your time zone (Kyiv)</span>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

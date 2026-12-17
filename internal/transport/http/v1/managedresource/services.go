@@ -54,6 +54,7 @@ type operationService interface {
 	GetOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)
 	ListOperations(ctx context.Context, principal domain.Principal, filter resource.OperationListFilter) (*resource.Page[resource.OperationSummary], error)
 	RejectOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error)
+	SubmitFromTemplate(ctx context.Context, principal domain.Principal, request service.TemplateRunRequest) (*resource.Operation, error)
 	SubmitIdempotent(ctx context.Context, principal domain.Principal, key string, request service.SubmitRequest, submit func(context.Context) (*resource.Operation, error)) (*resource.Operation, error)
 	SubmitOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request service.TaskRequest) (*resource.Operation, error)
 	SubmitOperationForRule(ctx context.Context, principal domain.Principal, rule domain.TargetRule,
@@ -114,6 +115,7 @@ type configApplyService interface {
 }
 
 type configRolloutService interface {
+	ListConfigRollouts(ctx context.Context, principal domain.Principal, filter resource.ConfigRolloutListFilter) (*resource.Page[resource.ConfigRolloutSummary], error)
 	AbortConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*service.ConfigRolloutView, error)
 	ApproveConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID, stage int) (*service.ConfigRolloutView, error)
 	GetConfigRollout(ctx context.Context, principal domain.Principal, id resource.ID) (*service.ConfigRolloutView, error)
@@ -159,6 +161,16 @@ type configReportService interface {
 	GetOperationProvenance(ctx context.Context, principal domain.Principal, operationID resource.ID) (*service.ConfigProvenance, error)
 }
 
+type runTemplateService interface {
+	CreateRunTemplate(ctx context.Context, principal domain.Principal, name string, spec resource.RunTemplateSpec) (*resource.RunTemplate, error)
+	DeleteRunTemplate(ctx context.Context, principal domain.Principal, ref string) error
+	GetRunTemplate(ctx context.Context, principal domain.Principal, ref string) (*resource.RunTemplate, error)
+	GetRunTemplateRevision(ctx context.Context, principal domain.Principal, ref string, number uint64) (*resource.RunTemplateRevision, error)
+	ListRunTemplates(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.RunTemplate], error)
+	PublishRunTemplateRevision(ctx context.Context, principal domain.Principal, ref string,
+		expected uint64, spec resource.RunTemplateSpec) (*resource.RunTemplateRevision, error)
+}
+
 type workflowService interface {
 	CreateWorkflow(ctx context.Context, principal domain.Principal, name string, document []byte) (*resource.Workflow, error)
 	GetWorkflow(ctx context.Context, principal domain.Principal, ref string) (*resource.Workflow, error)
@@ -199,6 +211,7 @@ type Handler struct {
 	policies       configPolicyService
 	reports        configReportService
 	workflows      workflowService
+	runTemplates   runTemplateService
 	runs           workflowRunService
 	streamState
 }
@@ -220,6 +233,7 @@ func NewHandler(application *service.ManagedResourceService) *Handler {
 		policies:       application.ConfigPolicyService,
 		reports:        application.ConfigReportService,
 		workflows:      application.WorkflowService,
+		runTemplates:   application.RunTemplateService,
 		runs:           application.WorkflowRunService,
 	}
 }

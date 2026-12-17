@@ -229,7 +229,7 @@ Owner decisions before stage J starts:
 
 After stage J, stage K runs; stage I items are picked by demand, one phase each.
 
-### Stage K — Web UI (accepted by the owner 2026-12-16; K2 waits for D18, K8 for D20)
+### Stage K — Web UI (accepted by the owner 2026-12-16; D18 decided 2026-12-16; K8 waits for D20)
 
 Every action is reachable through `/api/v1` and the CLI, but the steps where a person must look and judge (a host key fingerprint, run output across hosts, another person's change) are hard in a terminal. Stage K adds a web UI that is one more API client (ADR-102 §3): the same session, the same RBAC, only endpoints that exist. The first release reads everything a member may read and does five things: add a host, check its key, start a run, follow its output, approve or reject a change (ADR-102). Editing stays in the CLI until K8. The frame and colours follow ADR-103 and [`docs/brand/`](../brand/README.md), workspaces stay hidden (ADR-104), and the stack is React, TypeScript and Vite embedded in the server (ADR-105). The [web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9) holds every screen; it is private to its owner.
 
@@ -253,11 +253,11 @@ Starting point (2026-12-16):
 
 K1–K7 make up the first UI release of ADR-102; K8 is the first change to that scope.
 
-Owner decisions still open (numbers to be checked against the earlier draft's D18–D25). D18 is needed before K2 and D20 before K8; D19 blocks no phase:
+Owner decisions still open (numbers to be checked against the earlier draft's D18–D25). D18 was decided on 2026-12-16; D20 is needed before K8; D19 blocks no phase:
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
-| D18 | **What is a run template?** | (a) a server resource: a named, versioned program with an argument schema and a default target, created by the API and CLI and audited; (b) a saved form kept in the browser; (c) a Configuration item | **(a)**: the server checks arguments and records which template a run came from; (b) cannot be shared or audited, and (c) mixes one-off runs into desired state. Needs its own ADR. |
+| D18 | **What is a run template?** | (a) a server resource: a named, versioned program with an argument schema and a default target, created by the API and CLI and audited; (b) a saved form kept in the browser; (c) a Configuration item | **(a)**: the server checks arguments and records which template a run came from; (b) cannot be shared or audited, and (c) mixes one-off runs into desired state. Needs its own ADR. **Decided 2026-12-16: (a), [ADR-106](../adr/ADR-106-run-templates.md).** |
 | D19 | **Is an MCP server part of stage K?** | (a) yes, a phase after K5 that exposes the read API and runs to AI agents; (b) no, it stays in stage I with the other interfaces | **(b)**: stage K is the UI; an MCP server is another API client with its own security questions, and stage I's rule (demand first) fits it. |
 | D20 | **Which editing forms come first in K8?** | Configurations and assignments; members and invitations; schedules; access profiles and secrets | Decide when K7 is done, from what users of K1–K7 ask for. Secrets last: a secret value typed into a browser needs its own review. |
 
