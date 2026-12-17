@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Approvals: Waiting for you / Your requests chips (101.3b)
+
+- **Changed:** `Approvals.tsx` has two chips with counts; runs and rollouts you started go under "Your requests" with no Approve button; `OperationSummary.createdBy` and `RolloutSummary.actor` added to the web types (`api.ts`); two tests in `approvals.test.tsx`; `design-parity.md` row updated.
+- **Not changed:** the Decided chip (needs an API, 101.3c); workflow runs and enforcement stay under "Waiting for you" (no requester in their lists). Rollout `actor` is whoever started or last resumed it.
+- **Checked:** `tsc --noEmit` and `vitest run` (119 tests) pass on Node 24; no browser run, no screenshots saved.
+
 ## 2026-12-17 — Close 101.3 with written reasons
 
 - **Changed:** `design-parity.md`: the Run drawer row records why badges (no API field) and skipped hosts (server stays fail-closed) differ; the light theme row points to its own step 101.3d.

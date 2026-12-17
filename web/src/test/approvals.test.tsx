@@ -104,6 +104,35 @@ test("the page says what waits and marks each card with its kind", async () => {
   expect(screen.getByText("You can't approve your own requests.")).toBeInTheDocument();
 });
 
+test("a run you asked for is under Your requests, with no Approve button", async () => {
+  const now = new Date().toISOString();
+  replies[LIST] = {
+    items: [
+      { id: "op-1", task: "exec.run", state: "PendingApproval", createdAt: now, createdBy: { userId: 2 }, targets: {} },
+      { id: "op-2", task: "exec.run", state: "PendingApproval", createdAt: now, createdBy: { userId: 1 }, targets: {} },
+    ],
+  };
+  mount();
+  expect(await screen.findByRole("button", { name: "Waiting for you 1" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "Your requests 1" })).toBeInTheDocument();
+  expect(await card()).toBeTruthy();
+  expect(screen.queryByRole("region", { name: "Run op-2" })).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Your requests 1" }));
+  const mine = within(await screen.findByRole("region", { name: "Run op-2" }));
+  expect(mine.getByText("Waiting for someone else to approve it.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Approve run" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Run op-1" })).not.toBeInTheDocument();
+});
+
+test("a rollout you started is under Your requests", async () => {
+  replies[LIST] = { items: [] };
+  replies[ROLLOUTS] = { items: [{ id: "ro-1", createdAt: new Date().toISOString(), actor: { userId: 1 } }] };
+  mount();
+  await userEvent.click(await screen.findByRole("button", { name: "Your requests 1" }));
+  expect(await screen.findByRole("region", { name: "Rollout ro-1" })).toHaveTextContent("your request");
+  expect(screen.getByRole("button", { name: "Waiting for you 0" })).toBeInTheDocument();
+});
+
 test("an owner rejects a held run", async () => {
   mount();
   await userEvent.click(await button("Reject"));
