@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Run drawer lists the hosts it will run on (101.3, eleventh part)
+
+- **Changed:** `run/shared.tsx` `HostPicker`: under the host chips, a "Will run on N hosts" table with each host's state lamp and Agent/SSH tag (shared by the Template and Program tabs). `styles.css`: `.will-run`. Test added in `live.test.tsx`.
+- **Not done:** the design's "Will run on 3 of 4 hosts" count of skipped hosts, "Skipped: key not checked" with "Check the key", "checked just now", template cards, "More options" fold, "Ask for approval" button, policy notice; not compared in a browser.
+- **Tests:** `npm --prefix web test` (116 pass), `tsc --noEmit` and `vite build` (Node 24); `make fmt` run.
+
 ## 2026-12-17 — Approvals run card gets "View details" (101.3, tenth part)
 
 - **Changed:** `Approvals.tsx`: a waiting run's card ends with a "View details" link to its run page. Test added in `approvals.test.tsx`.

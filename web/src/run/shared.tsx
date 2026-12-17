@@ -4,6 +4,8 @@ import type { UseMutationResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, type Host, type Operation } from "../api";
 import { useShell } from "../components/Frame";
+import { Lamp } from "../components/Lamp";
+import { hostState, via } from "../status";
 
 export const ATTACHED_MAX_SECONDS = 900;
 const PROTECTED = "protected_environment_confirmation_required";
@@ -57,6 +59,29 @@ export function HostPicker({
             </option>
           ))}
       </select>
+      {picked.length > 0 && (
+        <table className="table card will-run" aria-label="Will run on">
+          <caption className="small">
+            Will run on {picked.length} {picked.length === 1 ? "host" : "hosts"}
+          </caption>
+          <tbody>
+            {picked.map((h) => {
+              const state = hostState(h);
+              return (
+                <tr key={h.metadata.id}>
+                  <td className="mono">{h.metadata.name}</td>
+                  <td>
+                    <Lamp state={state.lamp} label={state.label} />
+                  </td>
+                  <td>
+                    <span className="tag">{via(h)}</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </fieldset>
   );
 }
