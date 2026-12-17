@@ -30,8 +30,8 @@ A new page is done only when its row here says `matches` or gives a written reas
 | Page not found (`NotFound`) | `*` | differs | App shows the "Coming soon" placeholder with "Page not found". Fixed by 101.2b |
 | No permission (Reader) (`NoAccess`) | none | not built | Buttons are disabled with a note instead of a page; confirm with the owner whether the page is needed |
 | Light theme (Day shift) | theme setting | not checked | |
-| Top bar and tabs (shared) | `Frame` | differs | Environment shows "All environments" (design: a lamp and the environment name; the all-environments case has no design screen). Configuration tab has no count. Active sidebar item is outlined (design: filled). Otherwise the layout, search, Run, bell and avatar match |
-| Section sidebar (shared) | `Frame` | matches | Icons, counts, sub-views, footer with server lamp and version, Collapse; counts at 0 are hidden |
+| Top bar and tabs (shared) | `Frame` | matches | Compared 2026-12-17 (101.2), dark, 1280 px. Environment pill: lamp and name (the one environment is named; with several and none picked it says "All environments", which the design has no screen for). Bell count is solid yellow. Configuration tab has no count: the design counts assignments that need a look, and the app has no Configuration page until K6 |
+| Section sidebar (shared) | `Frame` | matches | Icons, counts, sub-views, footer with server lamp and version, Collapse; counts at 0 are hidden. Approvals shows its yellow count (a yellow number on the icon when collapsed). Active item is filled with the bar, as the design's `lit` style. Settings, Configuration and Automation sidebars wait for K6–K7 |
 
 ## Pages the app has that the design has no screen for
 

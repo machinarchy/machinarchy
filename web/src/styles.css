@@ -46,7 +46,7 @@ legend { font-size: 13px; padding: 0; margin-bottom: var(--space-1); }
 kbd { font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
 .run-button { height: 32px; }
 .run-icon { color: var(--ember); display: inline-flex; }
-.badge { position: absolute; top: -5px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--attention-soft); color: var(--attention-text); border: 1px solid var(--attention); font-size: 10px; font-weight: 700; line-height: 14px; }
+.badge { position: absolute; top: -5px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-pill); background: var(--attention); color: var(--on-ember); font-size: 10px; font-weight: 700; line-height: 16px; text-align: center; }
 .menu-slot { position: relative; }
 .avatar { width: 32px; height: 32px; border-radius: var(--radius-pill); background: var(--surface-raised); border: 1px solid var(--line-strong); font-size: 13px; font-weight: 600; cursor: pointer; }
 .menu { position: absolute; right: 0; top: 40px; z-index: 5; width: 220px; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-raised); }
@@ -77,6 +77,7 @@ main { flex: 1; min-width: 0; }
 .side-status { cursor: default; }
 .side-status:hover { background: transparent; color: var(--ink-muted); }
 .side-foot kbd.side-label { flex: none; }
+.side-num { position: absolute; top: 2px; right: 6px; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; border-radius: var(--radius-pill); background: var(--attention); color: var(--on-ember); font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; box-shadow: 0 0 0 2px var(--ground); }
 .side-dot { position: absolute; top: 6px; right: 10px; width: 7px; height: 7px; border-radius: var(--radius-pill); background: var(--attention); }
 .sidebar.collapsed { width: 56px; padding-inline: var(--space-2); }
 .sidebar.collapsed .side-label, .sidebar.collapsed .count { display: none; }

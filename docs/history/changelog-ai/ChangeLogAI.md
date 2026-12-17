@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Shared top bar and sidebar match the design (101.2)
+
+- **Changed:** the bell's count is solid yellow with dark text (was a soft yellow with an outline); the environment pill names the only environment when there is one; the sidebar's Approvals item shows its waiting count (a yellow number on the icon when collapsed). New `--on-ember` use for text on yellow; no raw colours.
+- **Not changed, with reason:** the Configuration tab count needs the Configuration pages (K6). Buttons, chips, tables, dialogs and drawers were read against the shared parts but not otherwise compared: those are checked per screen in 101.3.
+- **Docs:** the two shared rows in `docs/developer/design-parity.md` now say `matches`.
+- **Tests:** `npm --prefix web test` (103 pass, one new for the pill), `npm --prefix web run build`. Compared by eye in the browser at 1280 px, dark, against a mock API; no screenshots were saved under `web/test-shots/`. Go tests, light theme and the collapsed sidebar were not run.
+
 ## 2026-12-17 — Design parity table (101.1)
 
 - **Added:** `docs/developer/design-parity.md`: one row per design screen with the app route, a status and the differences found, plus the pages the app has that the design has no screen for.

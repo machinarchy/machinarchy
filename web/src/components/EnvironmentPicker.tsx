@@ -17,7 +17,10 @@ export function EnvironmentPicker({
   onSelect: (id: string) => void;
 }) {
   const pill = useRef<HTMLButtonElement>(null);
-  const name = selected?.name ?? "All environments";
+  // With one environment, the pill names it, as the design shows; "All environments" has no design screen.
+  const only = !selected && environments.length === 1 ? environments[0] : undefined;
+  const shown = selected ?? only;
+  const name = shown?.name ?? "All environments";
   const close = () => {
     onOpen(false);
     pill.current?.focus();
@@ -47,7 +50,7 @@ export function EnvironmentPicker({
         aria-expanded={open}
         onClick={() => onOpen(!open)}
       >
-        <span className={selected?.protected ? "dot dot-protected" : "dot"} aria-hidden="true" />
+        <span className={shown?.protected ? "dot dot-protected" : "dot"} aria-hidden="true" />
         {name}
         <Icon name="chevron" size={12} />
       </button>

@@ -252,6 +252,8 @@ export function Frame({ me }: { me: Me }) {
               <NavLink to="/approvals" className={({ isActive }) => sideClass(isActive)} title="Approvals">
                 <Icon name="approvals" />
                 <span className="side-label">Approvals</span>
+                {held > 0 && !closed && <span className="count count-attention">{held}</span>}
+                {held > 0 && closed && <span className="side-num" aria-hidden="true">{held}</span>}
               </NavLink>
               <div className="side-foot">
                 <ServerStatus />
