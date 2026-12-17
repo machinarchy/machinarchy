@@ -118,7 +118,7 @@ test("a run already decided is said and the list is read again", async () => {
   replies[LIST] = { items: [] };
   await userEvent.click(approve);
   expect(await screen.findByRole("alert")).toHaveTextContent("op-1: the run is not waiting for approval");
-  expect(await screen.findByText("Nothing waits for approval")).toBeInTheDocument();
+  expect(await screen.findByText("Nothing waiting")).toBeInTheDocument();
 });
 
 test.each([
@@ -342,7 +342,7 @@ test("the last editor cannot approve enforcement", async () => {
 test("enforcement that already acts does not wait", async () => {
   enforcement(assignment({ enforcement: { state: "active" } }));
   mount();
-  expect(await screen.findByText("Nothing waits for approval")).toBeInTheDocument();
+  expect(await screen.findByText("Nothing waiting")).toBeInTheDocument();
 });
 
 test("a list that was not read to the end says so instead of nothing waiting", async () => {
@@ -350,7 +350,7 @@ test("a list that was not read to the end says so instead of nothing waiting", a
   replies[WORKFLOWS] = { items: [], nextCursor: "more" };
   mount();
   expect(await screen.findByText(/Not every workflow run was checked/)).toBeInTheDocument();
-  expect(screen.queryByText("Nothing waits for approval")).toBeNull();
+  expect(screen.queryByText("Nothing waiting")).toBeNull();
 });
 
 const RO = "/api/v1/managed/config-rollouts/ro-1";

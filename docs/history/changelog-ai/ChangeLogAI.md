@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Approvals empty state reads as in the design (101.3, thirteenth part)
+
+- **Changed:** `Approvals.tsx`: the empty state is titled "Nothing waiting" with "The machines are behaving." and the design's explanation; `approvals.test.tsx` updated.
+- **Not done:** the robot-and-flag picture, "See what was decided" link (no list of decided approvals), tabs, 390 px, light theme; not compared in a browser.
+- **Tests:** `npx vitest run` and `tsc --noEmit` in `web` (Node 24).
+
 ## 2026-12-17 — Approve buttons say what they approve (101.3, twelfth part)
 
 - **Changed:** the Approvals cards' main button is "Approve run" (a held run), "Approve changes" (a held apply), "Approve canary" (stage 1 of a two-stage rollout) or "Approve rollout", and "Approve step" (workflow), as in `ApprovalsAll`. `Approval.tsx`, `RolloutApproval.tsx`, `WorkflowApproval.tsx`; `approvals.test.tsx` updated to the new names.

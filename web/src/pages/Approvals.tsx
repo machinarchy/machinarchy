@@ -82,9 +82,9 @@ export function Approvals() {
         </p>
       )}
       {complete && count === 0 && (
-        <EmptyState title="Nothing waits for approval">
-          <Voice>All quiet on the line.</Voice>
-          <p>Runs, applies, rollouts, workflow runs and enforcement that need a second person show here.</p>
+        <EmptyState title="Nothing waiting">
+          <Voice>The machines are behaving.</Voice>
+          <p>When someone asks to change hosts, you'll see the exact command here. Runs, applies, rollouts, workflow runs and enforcement that need a second person show here. You can't approve your own requests.</p>
         </EmptyState>
       )}
       {runs.data?.map((run) => (
