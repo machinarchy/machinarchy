@@ -213,3 +213,22 @@ test("a reader is told who can retry", async () => {
   expect(await screen.findByRole("button", { name: "Retry failed hosts" })).toBeDisabled();
   expect(screen.getByText(/An operator or owner can retry/)).toBeInTheDocument();
 });
+
+test("a finished run shows the command, a result bar, what failed and Run again", async () => {
+  finished();
+  mount("/runs/op-1");
+  expect(await screen.findByRole("heading", { name: "Run uptime" })).toBeInTheDocument();
+  expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Runs / op-1");
+  expect(screen.getByRole("img", { name: "1 of 6 hosts done, 4 failed" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "What failed" })).toHaveTextContent("db-01 failed, exit 1. 3 more hosts did not finish either.");
+  expect(screen.getByRole("button", { name: "Copy CLI" })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Run again" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+});
+
+test("a run that is still going has no failure banner or Run again", async () => {
+  mount("/runs/op-1");
+  await screen.findByRole("region", { name: "web-01" });
+  expect(screen.queryByRole("region", { name: "What failed" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
+});

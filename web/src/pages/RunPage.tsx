@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Operation } from "../api";
 import { Failure } from "../components/Failure";
+import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
 import { useRunEvents } from "../live";
@@ -10,7 +11,7 @@ import { Approval, useDecision } from "../run/Approval";
 import { RetryFailed } from "../run/RetryFailed";
 import { RunTargets } from "../run/RunTargets";
 import { useCanRun } from "../run/shared";
-import { hostCounts, runCancellable, runLook } from "../run/states";
+import { hostCounts, runActive, runCancellable, runLook, targetLook } from "../run/states";
 import { ago } from "../status";
 
 export function RunPage() {
@@ -20,10 +21,10 @@ export function RunPage() {
 
   return (
     <div className="page">
-      <Link to="/runs" className="small">
-        Runs
-      </Link>
-      <h1 className="title mono">{id}</h1>
+      <nav aria-label="Breadcrumb" className="crumbs small muted">
+        <Link to="/runs">Runs</Link> / <span className="mono">{id}</span>
+      </nav>
+      <h1 className="title">{runTitle(query.data) ?? <span className="mono">{id}</span>}</h1>
       {query.data ? (
         // Keyed, so nothing of one run shows under another.
         <Follow key={id} initial={query.data} />
@@ -38,10 +39,74 @@ export function RunPage() {
   );
 }
 
+/** The command in plain words, when the run's spec carries it (a reader's does not). */
+function runTitle(operation?: Operation): string | undefined {
+  const argv = operation?.spec?.task?.input?.argv;
+  return argv?.length ? `Run ${argv.join(" ")}` : undefined;
+}
+
+const bad = new Set(["Failed", "TimedOut", "Interrupted", "Lost"]);
+
+/** One segment per host: green done, red not, grey for the rest. */
+function ResultBar({ targets }: { targets: Operation["status"]["targets"] }) {
+  if (targets.length === 0) return null;
+  const done = targets.filter((t) => t.state === "Succeeded").length;
+  const failed = targets.filter((t) => bad.has(t.state)).length;
+  return (
+    <div className="result-bar" role="img" aria-label={`${done} of ${targets.length} hosts done, ${failed} failed`}>
+      {targets.map((t) => (
+        <span key={t.spec.hostId} className={t.state === "Succeeded" ? "seg ok" : bad.has(t.state) ? "seg bad" : "seg"} />
+      ))}
+    </div>
+  );
+}
+
+function FailureBanner({ targets }: { targets: Operation["status"]["targets"] }) {
+  const failed = targets.filter((t) => bad.has(t.state));
+  if (failed.length === 0) return null;
+  const first = failed[0];
+  const detail = [targetLook(first.state).label.toLowerCase(), first.result?.exitCode !== undefined && `exit ${first.result.exitCode}`, first.result?.errorClass]
+    .filter(Boolean)
+    .join(", ");
+  const jump = () => {
+    const section = document.querySelector<HTMLElement>(`section[aria-label="${CSS.escape(first.spec.displayName)}"]`);
+    section?.scrollIntoView({ block: "center" });
+    section?.querySelector<HTMLElement>("pre")?.focus();
+  };
+  return (
+    <section className="banner" aria-label="What failed">
+      <p>
+        <span className="mono">{first.spec.displayName}</span> {detail}.
+        {failed.length > 1 && ` ${failed.length - 1} more ${failed.length === 2 ? "host" : "hosts"} did not finish either.`}
+      </p>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={jump}>
+        Jump to error
+      </button>
+    </section>
+  );
+}
+
+function CopyCli({ command }: { command: string }) {
+  const [result, setResult] = useState("");
+  const copy = () =>
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(command))
+      .then(
+        () => setResult("Copied"),
+        () => setResult("Couldn't copy"),
+      );
+  return (
+    <button type="button" className="btn btn-ghost" onClick={() => void copy()}>
+      {result || "Copy CLI"}
+    </button>
+  );
+}
+
 function Follow({ initial }: { initial: Operation }) {
   const progress = useRunEvents(initial.id);
   const operation = progress.operation ?? initial;
   const canRun = useCanRun();
+  const { openRun } = useShell();
   const decision = useDecision();
   const cancel = useMutation({ mutationFn: () => api.cancelRun(initial.id) });
   const retries = useQuery({ queryKey: ["run-retries", initial.id], queryFn: () => api.retries(initial.id) });
@@ -89,12 +154,22 @@ function Follow({ initial }: { initial: Operation }) {
             </p>
           )}
         </div>
-        {canRun && runCancellable(operation.status.state) && (
-          <button type="button" className="btn" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
-            Cancel run
-          </button>
-        )}
+        <div className="actions">
+          <CopyCli command={`machinarchy run ${operation.id}`} />
+          {canRun && !runActive(operation.status.state) && operation.status.targets.length > 0 && (
+            <button type="button" className="btn" onClick={() => openRun(operation.status.targets.map((t) => t.spec.hostId))}>
+              Run again
+            </button>
+          )}
+          {canRun && runCancellable(operation.status.state) && (
+            <button type="button" className="btn" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+              Cancel run
+            </button>
+          )}
+        </div>
       </header>
+      <ResultBar targets={operation.status.targets} />
+      {!runActive(operation.status.state) && <FailureBanner targets={operation.status.targets} />}
       {decision.error && (
         <p className="alert" role="alert">
           {decision.error.message}

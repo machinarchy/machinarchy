@@ -57,7 +57,7 @@ export function RetryFailed({ operation }: { operation: Operation }) {
   if (plan.again.length === 0) return <Skipped plan={plan} />;
   return (
     <div className="retry">
-      <button type="button" className="btn" disabled={!canRun} onClick={() => setOpen(true)}>
+      <button type="button" className="btn btn-primary" disabled={!canRun} onClick={() => setOpen(true)}>
         Retry failed hosts
       </button>
       {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can retry.</p>}

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — A run page matches the design in part (101.3, fourth screen)
+
+- **Changed:** `RunPage.tsx` gets a "Runs / id" breadcrumb, a title from the command when the spec carries it (else the id), a result bar (one segment per host), a "What failed" banner with **Jump to error** (first failed host, exit code or error class), **Copy CLI** (`machinarchy run ID`) and **Run again** (opens the Run panel on the same hosts; the command is not prefilled). **Retry failed hosts** is now the page's one orange button.
+- **Not done:** host list beside the output, "What ran" panel and timeline, plain-words failure text, "Approved by", Copy output, and the app's own failure message (the API has none): listed in `design-parity.md`. No browser run, screenshot or light theme. Rest of 101.3 (Run drawer, Approvals, bell, ⌘K, light) is still open.
+- **Docs:** `docs/developer/design-parity.md`.
+- **Tests:** `npm --prefix web test` (112 pass, two new), `tsc --noEmit` (Node 24).
+
 ## 2026-12-17 — Runs page matches the design (101.3, third screen)
 
 - **Changed:** `Runs.tsx` gets a subtitle, All/Running/Waiting/Failed chips with counts (over the loaded runs), **Run on hosts** (opens the Run panel), a Result column and an amber edge on runs waiting for approval.
