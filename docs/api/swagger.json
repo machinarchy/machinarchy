@@ -3263,6 +3263,76 @@
                 }
             }
         },
+        "/api/v1/managed/config-rollouts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Newest first, without Hosts; state=pending_approval finds the ones that wait for a decision. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List config rollouts",
+                "parameters": [
+                    {
+                        "enum": [
+                            "pending_approval",
+                            "running",
+                            "paused",
+                            "completed",
+                            "aborted"
+                        ],
+                        "type": "string",
+                        "description": "Rollout state",
+                        "name": "state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_ConfigRolloutSummary"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-rollouts/{id}": {
             "get": {
                 "security": [
@@ -12214,6 +12284,72 @@
                 }
             }
         },
+        "resource.ConfigRolloutSummary": {
+            "type": "object",
+            "properties": {
+                "actor": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "approval": {
+                    "description": "Approval, TwoStages and SecondApproval say which approval stage waits.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/resource.OperationApproval"
+                        }
+                    ]
+                },
+                "assignmentId": {
+                    "type": "string"
+                },
+                "canarySize": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "description": "Hosts is how many Hosts the whole rollout covers.",
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "planId": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "releasedBatch": {
+                    "type": "integer"
+                },
+                "secondApproval": {
+                    "$ref": "#/definitions/resource.OperationApproval"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "pending_approval",
+                        "running",
+                        "paused",
+                        "completed",
+                        "aborted"
+                    ]
+                },
+                "totalFailures": {
+                    "type": "integer"
+                },
+                "twoStages": {
+                    "type": "boolean"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
         "resource.ConfigSource": {
             "type": "object",
             "properties": {
@@ -13313,6 +13449,20 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/resource.ConfigPolicyRevision"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_ConfigRolloutSummary": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigRolloutSummary"
                     }
                 },
                 "nextCursor": {

@@ -37,6 +37,37 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Changed:** sign-in has two halves: the wordmark, Rivet with the banner and the two brand lines, and the form, with the server's host and hints for invitations and `machinarchy login`. Quiet mode hides Rivet and the two lines; under 900 px only the wordmark and the form show. A failed sign-in is plain text under the fields.
 - **Added:** Rivet's `banner` pose, coloured from the brand tokens (`web/src/components/Rivet.tsx`).
 - **Checked:** `npm --prefix web test` (63 tests), `tsc --noEmit`, `npm run build`, `go test ./...`; a browser run of the built UI against a mock API (dark, light, narrow, failed sign-in). Not run against a real server.
+## 2026-12-17 — Web UI: approve rollouts (96.6)
+
+- **Added:** Approvals lists rollouts waiting for a decision and approves or rejects the stage they wait for; the bell counts them. Hosts by batch, each item's desired state and what the plan observed are shown first; approval is disabled when the plan no longer covers them. No server change.
+- **Limits:** a rollout read names only who started or last resumed it, so whoever created a rollout that someone else resumed sees enabled buttons and the server refuses the decision.
+- **Checked:** `npm --prefix web test`, `npm --prefix web run build`, `make fmt-check lint build test`; at phone width, a second owner approved both stages of a canary rollout to two systemd containers over SSH and it completed. The audit events were not read, and PostgreSQL, RabbitMQ and the race detector were not run.
+
+## 2026-12-17 — List rollouts through the API and CLI (96.5)
+
+- **Added:** `GET /api/v1/managed/config-rollouts` (`state`, `cursor`, `limit`), newest first, and `assignments rollout list [--state STATE]`, so that a rollout waiting for approval can be found without its ID. Summaries count Hosts and name none; same permissions as reading one rollout. No migration. ADR-107 records it and amends ADR-102.
+- **Not yet:** the plan and apply lists, and rollout approval in the web UI.
+- **Checked:** `make fmt-check lint build test`; `make test-postgres`.
+
+## 2026-12-17 — Web UI: approve workflow runs and enforcement (96.3)
+
+- **Changed:** Approvals also lists workflow runs waiting for approval (approve or reject, before the first step or at an approval step) and enforce assignments whose approval is missing or outdated (approve only). What would run or be enforced is shown first; the bell counts them. No server change.
+- **Limits:** there is no list route for waiting runs, so the page reads at most 50 workflows (newest 100 runs of each) and 50 enforce assignments, one request at a time, every minute, and says when it did not check everything.
+- **Checked:** web tests and build; `make fmt-check lint build test`. In a browser against a local server, a second owner approved a workflow run and an enforcement (the latter at phone width); both audit events were written.
+- **Not run:** PostgreSQL/RabbitMQ tests. In the browser, not an `approval` step or an `apply` step (covered by web tests only).
+
+## 2026-12-16 — Web UI: the bell counts approvals; approve from a phone (96.2)
+
+- **Changed:** the "Needs you" bell counts waiting approvals together with Hosts that need you (key checks among them); it opens Approvals when something waits there, which links to those Hosts.
+- **Changed:** at 720 px and narrower the top bar is one row (search is its icon), the four tabs show without icons and the sidebar has no collapse button. No server change.
+- **Checked:** web tests and build; `make fmt-check lint`; docs tests. By hand at 390 px against a local server and a systemd test host: a second owner approved a held apply in the browser, the file changed, and its `operation.approved` audit event matched a CLI approval's.
+- **Not covered:** the Hosts table is still wider than a phone's screen.
+
+## 2026-12-16 — Web UI: approve held runs and applies (96.1)
+
+- **Added:** the Approvals page and the waiting run's page show what a held run or apply would do (program and arguments, or items with desired state and the plan's observed changes, and target Hosts) with Approve and Reject, through the existing approve/reject, provenance and plan routes. No server change.
+- **Security:** only an owner who did not start it can decide (the server enforces this); Approve stays disabled until the whole change is shown; control and formatting characters are spelled out and Host text is rendered as text.
+- **Not covered:** the bell and phone layout (96.2); workflow, enforcement and rollout approvals (96.3, 96.6).
 
 ## 2026-12-16 — Web UI: review fixes for the first-check pages (95)
 

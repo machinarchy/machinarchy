@@ -4,6 +4,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { api, ApiError } from "./api";
 import { Frame } from "./components/Frame";
 import { Spinner } from "./components/Spinner";
+import { Approvals } from "./pages/Approvals";
 import { ComingSoon } from "./pages/ComingSoon";
 import { HostDetail } from "./pages/HostDetail";
 import { Hosts } from "./pages/Hosts";
@@ -65,7 +66,7 @@ function Session() {
         <Route path="hosts/:id" element={<HostDetail />} />
         <Route path="runs" element={<Runs />} />
         <Route path="runs/:id" element={<RunPage />} />
-        <Route path="approvals" element={<ComingSoon title="Approvals" />} />
+        <Route path="approvals" element={<Approvals />} />
         <Route path="configuration" element={<ComingSoon title="Configuration" />} />
         <Route path="automation" element={<ComingSoon title="Automation" />} />
         <Route path="settings" element={<ComingSoon title="Settings" />} />

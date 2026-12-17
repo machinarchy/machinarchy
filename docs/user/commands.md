@@ -520,6 +520,7 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 
 | Command | Does | Needs |
 |---|---|---|
+| `assignments rollout list [--state STATE]` | Rollouts, newest first; `--state pending_approval` shows the ones that wait | `inventory:read`, `operations:read` |
 | `assignments rollout show ID` | State, reason, each batch, its health gate and the failed hosts (`-o json` lists every host) | `inventory:read`, `operations:read` |
 | `assignments rollout pause ID` | Releases no further batch | `runs:execute` |
 | `assignments rollout resume ID` | Goes on, with a new failure count; a health gate runs again (`--yes`, `--confirm-env`) | `runs:execute` |
@@ -528,7 +529,7 @@ A `user` item takes `name`, `state` (`present`, the default, or `absent`) and, f
 
 These exit 0 whatever the state: read the state. Pause and abort do not cancel batches already released; cancel their runs with `machinarchy run ID --cancel`.
 
-The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stage": 2}`; without a body they decide stage 1.
+The API is `POST /api/v1/managed/config-plans/{id}/apply` with `{"hash": "...", "rollout": {"batchSize": 10, "failureThreshold": 3, "canarySize": 1, "healthGate": {"delaySeconds": 60}}}`, `GET /api/v1/managed/config-rollouts` (`state`, `cursor`, `limit`; summaries without Hosts), `GET /api/v1/managed/config-rollouts/{id}` and `POST .../{id}/pause`, `/resume`, `/abort`, `/approve`, `/reject`. The last two take `{"stage": 2}`; without a body they decide stage 1.
 
 ### Promoting and rolling back
 

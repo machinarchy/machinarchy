@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.42.0](https://github.com/machinarchy/machinarchy/compare/v0.41.0...v0.42.0) (2026-12-17)
+
+
+### Features
+
+* approve waiting changes in the web UI and list rollouts (K5) ([#195](https://github.com/machinarchy/machinarchy/issues/195)) ([f6520af](https://github.com/machinarchy/machinarchy/commit/f6520af822b9ca668784d1ad5e3fd35259f1940b))
+
 ## [0.41.0](https://github.com/machinarchy/machinarchy/compare/v0.40.0...v0.41.0) (2026-12-16)
 
 
