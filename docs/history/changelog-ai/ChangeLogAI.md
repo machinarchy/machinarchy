@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Light theme checked (101.3d)
+
+- **Changed:** `design-parity.md`: light theme row is `matches`. No code change: the theme setting (System, Light, Dark) and the light tokens already existed and `web/src/` writes no colours.
+- **Checked:** Hosts list in light at 1280 px in a browser against `MainLight.png` (mock API); no screenshots saved. Runs, run page (`LiveLight.png`) and Approvals in light not compared. No tests run (docs only).
+
 ## 2026-12-17 — Approvals: Waiting for you / Your requests chips (101.3b)
 
 - **Changed:** `Approvals.tsx` has two chips with counts; runs and rollouts you started go under "Your requests" with no Approve button; `OperationSummary.createdBy` and `RolloutSummary.actor` added to the web types (`api.ts`); two tests in `approvals.test.tsx`; `design-parity.md` row updated.
