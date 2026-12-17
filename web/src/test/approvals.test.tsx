@@ -130,6 +130,7 @@ test.each([
   replies[RUN] = held(exec, startedBy);
   mount();
   expect(await (await card()).findByText(why)).toBeInTheDocument();
+  expect((await card()).getByText(/Targets, 1 host:/).textContent?.startsWith("Asked by you · ")).toBe(startedBy === 1);
   expect(await button("Approve run")).toBeDisabled();
   expect(await button("Reject")).toBeDisabled();
 });

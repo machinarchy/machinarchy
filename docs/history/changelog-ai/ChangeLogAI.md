@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-17 — Run approval card says who asked and what it targets (101.3, fourteenth part)
+
+- **Changed:** `run/Approval.tsx`: the host line reads "Targets, N hosts: …" and starts with "Asked by you · " when the viewer started the run; `approvals.test.tsx` checks both.
+- **Not done:** naming another requester (the API gives only a user id), tabs, "Decided" list, plain-words card title, 390 px, light theme; not compared in a browser.
+- **Tests:** `npx vitest run` (116 pass before the new assertion) and `tsc --noEmit` in `web` (Node 24).
+
 ## 2026-12-17 — Approvals empty state reads as in the design (101.3, thirteenth part)
 
 - **Changed:** `Approvals.tsx`: the empty state is titled "Nothing waiting" with "The machines are behaving." and the design's explanation; `approvals.test.tsx` updated.

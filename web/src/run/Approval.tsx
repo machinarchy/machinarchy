@@ -44,7 +44,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   return (
     <>
       <p className="small muted">
-        {hosts.length} {hosts.length === 1 ? "host" : "hosts"}: <span className="mono">{hosts.join(", ")}</span>
+        {starter && "Asked by you · "}Targets, {hosts.length} {hosts.length === 1 ? "host" : "hosts"}: <span className="mono">{hosts.join(", ")}</span>
         {expires && ` · cancelled if nobody decides by ${new Date(expires).toLocaleString()}`}
       </p>
       {!canSee ? (
