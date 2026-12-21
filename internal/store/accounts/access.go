@@ -56,7 +56,24 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 	if !domain.ValidRole(principal.Role) {
 		return nil, domain.ErrAPITokenNotFound
 	}
+	s.touchAPIToken(ctx, principal.APITokenID)
 	return &principal, nil
+}
+
+// apiTokenTouchInterval is the most often a token's last-used time is written.
+const apiTokenTouchInterval = time.Minute
+
+// touchAPIToken records that a token was just used, at most once per interval
+// (the comparison is in the database, so it holds across processes). A failure
+// is logged and ignored: the request is already authenticated.
+func (s *Store) touchAPIToken(ctx context.Context, id int) {
+	now := time.Now()
+	_, err := s.db.ExecContext(ctx, s.bind(`UPDATE api_tokens SET last_used_at = ?
+		WHERE id = ? AND (last_used_at IS NULL OR last_used_at < ?)`),
+		sqldialect.Time(now), id, sqldialect.Time(now.Add(-apiTokenTouchInterval)))
+	if err != nil && s.logger != nil {
+		s.logger.Warn("record API token use", "token_id", id, "error", err)
+	}
 }
 
 // ListAPITokens lists a user's tokens in a workspace, newest first.
@@ -64,7 +81,7 @@ func (s *Store) ListAPITokens(ctx context.Context, userID int, workspaceID domai
 	if userID <= 0 || workspaceID <= 0 {
 		return nil, fmt.Errorf("%w: user and workspace IDs must be positive", domain.ErrInvalidInput)
 	}
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT id, user_id, workspace_id, name, role, created_at, expires_at, revoked_at
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT id, user_id, workspace_id, name, role, created_at, expires_at, revoked_at, last_used_at
 		FROM api_tokens WHERE user_id = ? AND workspace_id = ? ORDER BY id DESC`), userID, workspaceID)
 	if err != nil {
 		return nil, fmt.Errorf("list API tokens: %w", err)
@@ -74,8 +91,8 @@ func (s *Store) ListAPITokens(ctx context.Context, userID int, workspaceID domai
 	for rows.Next() {
 		var token domain.APIToken
 		var role, createdAt, expiresAt string
-		var revokedAt sql.NullString
-		if err := rows.Scan(&token.ID, &token.UserID, &token.WorkspaceID, &token.Name, &role, &createdAt, &expiresAt, &revokedAt); err != nil {
+		var revokedAt, lastUsedAt sql.NullString
+		if err := rows.Scan(&token.ID, &token.UserID, &token.WorkspaceID, &token.Name, &role, &createdAt, &expiresAt, &revokedAt, &lastUsedAt); err != nil {
 			return nil, fmt.Errorf("scan API token: %w", err)
 		}
 		token.Role = domain.Role(role)
@@ -88,6 +105,9 @@ func (s *Store) ListAPITokens(ctx context.Context, userID int, workspaceID domai
 		}
 		token.ExpiresAt = &expiry
 		if token.RevokedAt, err = sqldialect.ParseNullTime(revokedAt); err != nil {
+			return nil, err
+		}
+		if token.LastUsedAt, err = sqldialect.ParseNullTime(lastUsedAt); err != nil {
 			return nil, err
 		}
 		tokens = append(tokens, token)

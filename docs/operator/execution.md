@@ -24,7 +24,11 @@ make some runs wait for a second person (ADR-066). Both rules are off unless set
 A held run has the state `PendingApproval`; the Operation controller only
 starts queued runs, so it cannot start. `POST /api/v1/managed/operations/{id}/approve`
 (or `/reject`) needs the owner-only permission `runs:approve` and is refused for
-the person who started the run, even an owner. Approving queues the run exactly
+the person who started the run, even an owner. **A workspace with one owner
+therefore cannot approve its own held runs**: they stay `PendingApproval` until
+the time limit cancels them. When the starting owner is the only owner,
+`machinarchy run` and `machinarchy run ID` print a warning, and the run page
+shows one; add a second owner first (`machinarchy members`). Approving queues the run exactly
 as submitted; rejecting cancels it. Each outcome is a chained audit event
 (`operation.approved`, `operation.rejected`, `operation.approval_expired`; the
 creation event carries `approval: required`). A host with a waiting run cannot be

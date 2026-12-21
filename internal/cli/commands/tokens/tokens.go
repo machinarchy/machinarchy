@@ -64,11 +64,18 @@ func listTokens(f *cli.Factory) func(*cobra.Command, []string) error {
 		for _, t := range tokens {
 			ids = append(ids, strconv.Itoa(t.ID))
 			rows = append(rows, []string{strconv.Itoa(t.ID), t.Name, t.Role, t.CreatedAt.Local().Format("2006-01-02"),
-				expiryText(t.ExpiresAt), tokenState(t, now)})
+				expiryText(t.ExpiresAt), lastUsedText(t.LastUsedAt), tokenState(t, now)})
 		}
 
-		return shared.PrintList(command, f, tokens, ids, []string{"ID", "NAME", "ROLE", "CREATED", "EXPIRES", "STATE"}, rows)
+		return shared.PrintList(command, f, tokens, ids, []string{"ID", "NAME", "ROLE", "CREATED", "EXPIRES", "LAST USED", "STATE"}, rows)
 	}
+}
+
+func lastUsedText(at *time.Time) string {
+	if at == nil {
+		return "never"
+	}
+	return at.Local().Format("2006-01-02 15:04")
 }
 
 func tokenState(t api.Token, now time.Time) string {

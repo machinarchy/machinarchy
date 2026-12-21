@@ -123,7 +123,7 @@ Lists the agent enrolment tokens (never their values): host, expiry and state, w
 ## API tokens (owner)
 
 ```sh
-machinarchy tokens                                              # list: name, role, created, expires, state
+machinarchy tokens                                              # list: name, role, created, expires, last used, state
 machinarchy tokens create ci-deploy --role operator --expires 90d
 machinarchy tokens create ci-read --role reader -q > ci-read.token   # the token alone, for a pipe
 machinarchy tokens create ci-read --role reader --out ci-read.token  # or into a private file
@@ -133,7 +133,7 @@ machinarchy tokens revoke ci-deploy --confirm ci-deploy         # in a script
 
 A token has a role, `reader` or `operator` (never owner), and an expiry: `--expires` takes days or hours (`90d`, `720h`), 90 days by default and 365 at most. **The token is shown once**, when it is created, and is never listed; `-o json` and `-o yaml` print the whole response including it. `--out FILE` writes it to a new file with mode 0600 and never overwrites an existing file; it cannot be combined with `-o json` or `-o yaml`. Use a token in a script as `MACHINARCHY_TOKEN` with `MACHINARCHY_SERVER`; it is not written to disk.
 
-`tokens revoke` stops a token at once. It is confirmed by typing the token's name on a terminal or with `--confirm NAME`; `--yes` is deliberately not enough. When several active tokens share a name it lists their IDs and asks for `--id`. Managing tokens needs an owner's login session; an API token is refused locally before anything is sent.
+The `LAST USED` column shows when a token last authenticated a request (`never` if it has not); it is updated at most once a minute, so it is accurate to about a minute. A token that shows `never` or an old date is a candidate for `tokens revoke`. `tokens revoke` stops a token at once. It is confirmed by typing the token's name on a terminal or with `--confirm NAME`; `--yes` is deliberately not enough. When several active tokens share a name it lists their IDs and asks for `--id`. Managing tokens needs an owner's login session; an API token is refused locally before anything is sent.
 
 ## Members (owner)
 

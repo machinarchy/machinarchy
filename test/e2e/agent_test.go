@@ -348,7 +348,7 @@ func runAgentEndToEnd(t *testing.T, brokerEnv func(t *testing.T) []string) {
 		"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
 		"MACHINARCHY_OPERATOR_TOKEN=" + randomText(t, 24),
 		"MACHINARCHY_ENCRYPTION_SECRET=" + randomText(t, 24),
-		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-admin-password",
+		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-owner-secret-phrase",
 		"MACHINARCHY_AGENT_GATEWAY_SIGNING_KEY_FILE=" + secretFile(t, work, "signing.key", base64.StdEncoding.EncodeToString(seed)),
 		"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=12s",
 		"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
@@ -369,7 +369,7 @@ func runAgentEndToEnd(t *testing.T, brokerEnv func(t *testing.T) []string) {
 	var login struct {
 		Token string `json:"token"`
 	}
-	if status := client.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "admin", "password": "e2e-admin-password"}, &login); status != http.StatusOK {
+	if status := client.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "admin", "password": "e2e-owner-secret-phrase"}, &login); status != http.StatusOK {
 		t.Fatalf("login status %d", status)
 	}
 	client.token = login.Token

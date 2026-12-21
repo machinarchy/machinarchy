@@ -44,7 +44,7 @@ go run ./cmd/machinarchy login https://machinarchy.lab --ca-file ca.pem
 ## Login fails with `Invalid credentials`
 
 The admin password from `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` applies only
-when the server creates the first owner, on an empty database. If the login is
+when the server creates the first owner, on an empty database. It must be 12 to 72 bytes and is refused if it is a common password, one repeated or sequential run, or contains the username or email; once an owner exists the setting is not checked. If the login is
 refused:
 
 - **Started with `make run-monolith`?** It loads the repository's `.env`, not

@@ -31,3 +31,12 @@ type ErrHostKeyUnknown struct {
 func (e *ErrHostKeyUnknown) Error() string {
 	return fmt.Sprintf("untrusted host key matching %s presented from %s [Fingerprint: %s]", e.Algorithm, e.Host, e.Fingerprint)
 }
+
+// WeakPasswordError reports a password refused by the password policy. Its
+// message is safe to show to the user; it also matches ErrInvalidInput.
+type WeakPasswordError struct{ Message string }
+
+func (e *WeakPasswordError) Error() string { return e.Message }
+
+// Is makes a WeakPasswordError an ErrInvalidInput.
+func (e *WeakPasswordError) Is(target error) bool { return target == ErrInvalidInput }

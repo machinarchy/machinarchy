@@ -108,3 +108,26 @@ func TestBootstrapOwnerExistingNonOwnerUsernameIsAnError(t *testing.T) {
 		t.Fatalf("BootstrapOwner() = %v, %v; want an explicit error, not silent success", created, err)
 	}
 }
+
+func TestBootstrapOwnerRefusesGuessablePasswords(t *testing.T) {
+	for name, password := range map[string]string{
+		"common":       "123qweasdzxc",
+		"sequence":     "123456789012",
+		"has username": "my-admin-phrase-1",
+	} {
+		users := &bootstrapFakeUsers{}
+		created, err := BootstrapOwner(context.Background(), users, "admin", "admin@example.test", password)
+		var weak *domain.WeakPasswordError
+		if created || !errors.As(err, &weak) || len(users.created) != 0 {
+			t.Errorf("%s: created=%v err=%v users=%v", name, created, err, users.created)
+		}
+	}
+}
+
+func TestBootstrapOwnerSkipsPolicyWhenOwnerExists(t *testing.T) {
+	users := &bootstrapFakeUsers{owners: 1}
+	created, err := BootstrapOwner(context.Background(), users, "admin", "admin@example.test", "123qweasdzxc")
+	if created || err != nil {
+		t.Fatalf("created=%v err=%v, want a quiet no-op", created, err)
+	}
+}

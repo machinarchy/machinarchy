@@ -37,6 +37,11 @@ func BootstrapOwner(ctx context.Context, users domain.UserStore, username, email
 	if owners > 0 {
 		return false, nil
 	}
+	// Checked only when an account is about to be created: an upgraded server
+	// whose owner exists must still start with an old, weak variable.
+	if err := checkPasswordPolicy(password, username, email); err != nil {
+		return false, err
+	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {

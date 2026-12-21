@@ -46,7 +46,7 @@ func TestControllerSigningKeyRotation(t *testing.T) {
 		fmt.Sprintf("MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=127.0.0.1:%d", grpcPort),
 		"MACHINARCHY_OPERATOR_TOKEN=" + randomText(t, 24),
 		"MACHINARCHY_ENCRYPTION_SECRET=" + randomText(t, 24),
-		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-admin-password",
+		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=e2e-owner-secret-phrase",
 		"MACHINARCHY_AGENT_GATEWAY_LEASE_TTL=20s",
 		"MACHINARCHY_AGENT_GATEWAY_HEARTBEAT=5s",
 		"MACHINARCHY_AGENT_GATEWAY_ENABLED=true",
@@ -62,7 +62,7 @@ func TestControllerSigningKeyRotation(t *testing.T) {
 		var login struct {
 			Token string `json:"token"`
 		}
-		if status := client.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "admin", "password": "e2e-admin-password"}, &login); status != http.StatusOK {
+		if status := client.do(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "admin", "password": "e2e-owner-secret-phrase"}, &login); status != http.StatusOK {
 			t.Fatalf("login status %d", status)
 		}
 		client.token = login.Token

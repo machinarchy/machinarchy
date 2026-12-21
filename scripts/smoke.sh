@@ -37,7 +37,7 @@ MACHINARCHY_ENVIRONMENT=development MACHINARCHY_LISTEN_ADDR="127.0.0.1:${port}" 
 	MACHINARCHY_DATABASE_PATH="$work/data/machinarchy.db" \
 	MACHINARCHY_OPERATOR_TOKEN=smoke-operator-token-0123456789abcdef0123 \
 	MACHINARCHY_ENCRYPTION_SECRET=smoke-encryption-secret-0123456789abcdef \
-	MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=smoke-admin-password \
+	MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=smoke-owner-secret-phrase \
 	MACHINARCHY_SSH_ALLOW_LOOPBACK=true MACHINARCHY_SSH_ALLOWED_PORTS=1,2,3 \
 	MACHINARCHY_EXECUTION_ENABLED=true MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS=uptime \
 	MACHINARCHY_RATE_LIMIT_BURST=200 \
@@ -47,11 +47,11 @@ for _ in $(seq 1 60); do curl -sf "$api/healthz/ready" >/dev/null && break; slee
 curl -sf "$api/healthz/ready" >/dev/null || fail "server did not become ready"
 
 token=$(curl -sf "$api/api/auth/login" -H 'Content-Type: application/json' \
-	-d '{"username":"admin","password":"smoke-admin-password"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') ||
+	-d '{"username":"admin","password":"smoke-owner-secret-phrase"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])') ||
 	fail "login"
 export XDG_CONFIG_HOME="$work"
 cli() { "$root/bin/machinarchy" --config "$work/cli.yaml" "$@"; }
-printf '%s' "smoke-admin-password" | cli login "$api" --name smoke --email admin --password-stdin --no-stay-signed-in >/dev/null
+printf '%s' "smoke-owner-secret-phrase" | cli login "$api" --name smoke --email admin --password-stdin --no-stay-signed-in >/dev/null
 
 step "secret and Access Profile"
 # -o json: the default output is a line for people, not data for scripts.

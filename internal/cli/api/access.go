@@ -50,12 +50,13 @@ type GeneratedAccessKey struct {
 
 // Token is an API token's metadata; the secret is never listed.
 type Token struct {
-	ID        int        `json:"id" yaml:"id"`
-	Name      string     `json:"name" yaml:"name"`
-	Role      string     `json:"role" yaml:"role"`
-	CreatedAt time.Time  `json:"createdAt" yaml:"createdAt"`
-	ExpiresAt *time.Time `json:"expiresAt,omitempty" yaml:"expiresAt,omitempty"`
-	RevokedAt *time.Time `json:"revokedAt,omitempty" yaml:"revokedAt,omitempty"`
+	ID         int        `json:"id" yaml:"id"`
+	Name       string     `json:"name" yaml:"name"`
+	Role       string     `json:"role" yaml:"role"`
+	CreatedAt  time.Time  `json:"createdAt" yaml:"createdAt"`
+	ExpiresAt  *time.Time `json:"expiresAt,omitempty" yaml:"expiresAt,omitempty"`
+	RevokedAt  *time.Time `json:"revokedAt,omitempty" yaml:"revokedAt,omitempty"`
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty" yaml:"lastUsedAt,omitempty"`
 }
 
 // IssuedToken is a new API token with its secret, shown once.

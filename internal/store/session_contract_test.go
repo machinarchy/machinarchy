@@ -145,4 +145,54 @@ func testSessions(t *testing.T, f *fixture) {
 	if len(list) != 1 || len(list[0].UserAgent) > 256 || !utf8.ValidString(list[0].UserAgent) {
 		t.Fatalf("stored user agent = %q", fmt.Sprint(len(list[0].UserAgent)))
 	}
+
+	// The periodic prune removes ended sessions of every user, past the
+	// history window, in bounded batches, and keeps the rest.
+	pruner, ok := f.stores.Sessions.(domain.SessionPruner)
+	if !ok {
+		t.Fatal("session store does not implement SessionPruner")
+	}
+	if _, err := pruner.PruneSessions(ctx, now, 0); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("prune with no limit = %v", err)
+	}
+	// Created directly in the past: CreateSession would prune them itself.
+	raw := f.raw(t)
+	insert := func(user *domain.User, expires, revoked time.Time) string {
+		t.Helper()
+		id, _ := domain.NewSessionID()
+		var revokedNS int64
+		if !revoked.IsZero() {
+			revokedNS = revoked.UnixNano()
+		}
+		if _, err := raw.ExecContext(ctx, f.pick(`INSERT INTO user_sessions
+			(id, user_id, workspace_id, created_at_ns, expires_at_ns, revoked_at_ns, user_agent, client_ip)
+			VALUES (?, ?, ?, ?, ?, ?, '', '')`, `INSERT INTO user_sessions
+			(id, user_id, workspace_id, created_at_ns, expires_at_ns, revoked_at_ns, user_agent, client_ip)
+			VALUES ($1, $2, $3, $4, $5, $6, '', '')`), id, user.ID, user.WorkspaceID,
+			expires.Add(-time.Hour).UnixNano(), expires.UnixNano(), revokedNS); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	old := now.Add(-domain.SessionHistory - 24*time.Hour)
+	recent := now.Add(-time.Hour)
+	expiredOld := insert(alice, old, time.Time{})
+	revokedOld := insert(bob, now.Add(24*time.Hour), old)
+	expiredRecent := insert(alice, recent, time.Time{})
+	n, err = pruner.PruneSessions(ctx, now.Add(-domain.SessionHistory), 1)
+	if err != nil || n != 1 {
+		t.Fatalf("first bounded prune = %d, %v; want 1", n, err)
+	}
+	if n, err = pruner.PruneSessions(ctx, now.Add(-domain.SessionHistory), 10); err != nil || n != 1 {
+		t.Fatalf("second prune = %d, %v; want the other old session", n, err)
+	}
+	var left int
+	for _, id := range []string{expiredOld, revokedOld} {
+		if err := raw.QueryRowContext(ctx, f.pick(`SELECT COUNT(*) FROM user_sessions WHERE id = ?`, `SELECT COUNT(*) FROM user_sessions WHERE id = $1`), id).Scan(&left); err != nil || left != 0 {
+			t.Fatalf("old session %s survived the prune", id[:8])
+		}
+	}
+	if err := raw.QueryRowContext(ctx, f.pick(`SELECT COUNT(*) FROM user_sessions WHERE id = ?`, `SELECT COUNT(*) FROM user_sessions WHERE id = $1`), expiredRecent).Scan(&left); err != nil || left != 1 {
+		t.Fatal("a recently ended session was pruned")
+	}
 }

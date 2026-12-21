@@ -2,6 +2,40 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Review fixes for password policy (102.2)
+
+- **Fixed:** password change now also refuses a password containing the email local part (the policy check runs after the account is loaded). Test added. Invitation accept still checks the username only: the invitation's email is read inside the store transaction, so closing it needs a store signature change (not done).
+- **Fixed:** `BootstrapOwner` checks the password policy only when it is about to create the owner, so an upgraded server with an existing owner and an old weak `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` still starts. Test added. Documented the rules in `.env.example` and `docs/user/troubleshooting.md`.
+- **Known limitation:** invitation accept checks the username only, not the email; sign-up, password change and bootstrap check both.
+- **Checked:** `go build ./...`, `go vet ./internal/service/`, `go test ./internal/service/ ./internal/transport/...` pass; postgres, e2e not run.
+
+## 2026-12-21 — Backup timer, restore drill and company login in front (102.6)
+
+- **Docs only:** `docs/operator/maintenance.md` gets a ready script, systemd service and timer, and cron line for the SQLite backup, plus a monthly restore drill. `docs/operator/deploy.md` gets "Company login in front of owner sign-in" (reverse proxy such as oauth2-proxy until two-factor, Phase 104); `docs/operator/threat-model.md` deployment guidance points to it. The examples and the proxy setup were not run or tried against a server.
+- **Checked:** `GOWORK=off go test ./docs/...` passes.
+
+## 2026-12-21 — Prune ended login sessions of all users periodically (102.5)
+
+- **Implemented:** new job `internal/jobs/sessionprune` (hourly, batches of 500, idempotent across replicas) deletes sessions that expired or were revoked over 7 days ago (`domain.SessionHistory`, the same window `CreateSession` already used for one user's sessions) through the new `domain.SessionPruner` port (`accounts.Store.PruneSessions`). Wired in bootstrap with Prometheus counters `machinarchy_sessions_pruned_total` and `machinarchy_session_prune_failures_total`. No config, schema or API change; the per-login prune stays.
+- **Also:** the retention/prune job construction moved from `runtime.go` (at its size cap) into `internal/bootstrap/session_prune.go`; two bootstrap tests now expect the always-on prune worker.
+- **Checked:** `go build ./...`, `go vet`, `go test` for `internal`, `internal/jobs/...`, `internal/store/...`, `internal/bootstrap`, `internal/domain/...` pass; store contract suite incl. the new prune test passes on SQLite and PostgreSQL 16 (throwaway container); race on `sessionprune` and `bootstrap`; `go test ./docs/...`. Full suite and e2e not run.
+
+## 2026-12-21 — Warn when a single owner holds a run for approval (102.4)
+
+- **Reproduced (by reading code, no running server):** `decideApproval` refuses the person who started a run (`ErrSelfApproval`) and only owners hold `runs:approve`, so with one owner a held run can never be approved and is cancelled when `MACHINARCHY_RUN_APPROVAL_TTL` runs out. The approval rules are off by default, so this only affects servers that set them. Behavior is unchanged; no server rule was relaxed.
+- **Implemented:** `machinarchy run` (held run) and `machinarchy run ID` print a warning when the caller can list members and exactly one owner exists (`shared.SoleOwnerNote`; silent if the listing is refused, e.g. API token or non-owner). The run page's approval card shows the same warning to the owner who started the run (`GET /api/v1/members`). Documented in `docs/operator/execution.md`. Workflow runs and config rollouts, which have the same self-approval rule, are not covered.
+- **Checked:** `go test ./internal/cli/...` and web `vitest` (170 tests) and `tsc --noEmit` pass. `go test ./docs/...` and `go build ./...` pass. E2E and race not run.
+
+## 2026-12-21 — API token "last used" (102.3)
+
+- **Implemented:** migration 49 adds nullable `api_tokens.last_used_at` (both dialects). `ResolveAPIToken` now records use with one conditional `UPDATE` that writes at most once a minute per token (compared in the database, so it holds across processes); a failed write is logged and does not fail the request. `lastUsedAt` is in the token list API (`domain.APIToken`, swagger) and in `machinarchy tokens` (new `LAST USED` column, `never` when unused); docs updated. The upgrade test that rewinds to the baseline also drops the new column.
+- **Checked:** `go test ./internal/store/... ./internal/cli/... ./internal/transport/... ./internal/domain/...` pass, including a contract test for the first write and the one-minute throttle; `bash scripts/db/test-postgres.sh ./internal/store/` passes. Race, gosec and e2e not run.
+
+## 2026-12-21 — Refuse guessable passwords (102.2)
+
+- **Implemented:** sign-up, password change, invitation accept and the bootstrap owner now refuse a password that is in an embedded list of the 10,000 most common passwords (case-insensitive), is one repeated character or a straight run (`123456789012`, `abcdefghijkl`), or contains the username or the email's local part (3+ characters). No composition rules (NIST SP 800-63B). The message "This password is too common. Try a longer phrase of a few random words." reaches the user, also on sign-up (new `domain.WeakPasswordError`, matches `ErrInvalidInput`). Deviation from the plan: the list is the 10,000 most frequent entries of 12 to 72 bytes from SecLists `xato-net-10-million-passwords-1000000.txt` (MIT licence), because only ~10 entries of the 10k top list are 12 bytes or longer and shorter ones are already refused by the length rule. A bootstrap admin password that now fails the policy stops startup. Test fixtures with passwords containing their own username were changed (`*-admin-password` became `*-owner-secret-phrase`, also in `scripts/smoke.sh`).
+- **Checked:** `go test ./internal/...` and `go test ./test/e2e/...` pass. `make test-postgres`, race, gosec, `test/ha` and `scripts/smoke.sh` not run.
+
 ## 2026-12-21 — Review fixes for generated SSH keys (100.3)
 
 - **Fixed:** a secret store `ErrInvalid` (for example a generated key asked of a secret that is not an SSH credential) is now a 400 `invalid_request`, not an unmapped error. **Tests added:** HTTP handler tests for both `generateKey` routes (owner only, 401 anonymous, credential or `secretVersion` with `generateKey` refused, stale revision, public key and fingerprint returned, no private key in any response, reader sees no public key), and `secretFailure` mapping.

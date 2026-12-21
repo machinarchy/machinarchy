@@ -87,6 +87,10 @@ func (s *authService) SignUp(ctx context.Context, req domain.AuthSignUpRequest) 
 		return nil, fmt.Errorf("%w: username is required and password must be between 12 and 72 bytes", domain.ErrInvalidInput)
 	}
 
+	if err := checkPasswordPolicy(req.Password, req.Username, req.Email); err != nil {
+		return nil, err
+	}
+
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, fmt.Errorf("failed to process password hashing: %w", err)
@@ -261,6 +265,9 @@ func (s *authService) ChangePassword(ctx context.Context, principal domain.Princ
 	user, err := s.userStore.GetUserByUsername(ctx, principal.Username)
 	if err != nil || user.ID != principal.UserID {
 		return domain.ErrInvalidCredentials
+	}
+	if err := checkPasswordPolicy(newPassword, user.Username, user.Email); err != nil {
+		return err
 	}
 	// A wrong current password is a password guess: it counts like a failed
 	// login (S-09).

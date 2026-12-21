@@ -49,8 +49,8 @@ func tamperToken(token string) string {
 // each must be refused with 401 on a protected route, never reach a handler.
 func TestCredentialDenialPaths(t *testing.T) {
 	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
-		c := newEngineServer(t, engine, "denial", "denial-admin-password")
-		owner := login(c, "admin", "denial-admin-password")
+		c := newEngineServer(t, engine, "denial", "denial-owner-secret-phrase")
+		owner := login(c, "admin", "denial-owner-secret-phrase")
 
 		var created struct {
 			ID    int    `json:"id"`
@@ -89,8 +89,8 @@ func TestCredentialDenialPaths(t *testing.T) {
 // and token, and a demoted account loses write access on its existing session.
 func TestSharedInventoryAcrossAccounts(t *testing.T) {
 	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
-		c := newEngineServer(t, engine, "shared", "shared-admin-password")
-		owner := login(c, "admin", "shared-admin-password")
+		c := newEngineServer(t, engine, "shared", "shared-owner-secret-phrase")
+		owner := login(c, "admin", "shared-owner-secret-phrase")
 
 		signup := func(name string) (string, int) {
 			var s struct {
@@ -100,13 +100,13 @@ func TestSharedInventoryAcrossAccounts(t *testing.T) {
 				} `json:"user"`
 			}
 			c.mustJSON(http.MethodPost, "/api/auth/signup", "", map[string]string{"username": name, "email": name + "@example.test",
-				"password": name + "-password-123"}, http.StatusCreated, &s)
+				"password": "quiet-orchard-lantern-47"}, http.StatusCreated, &s)
 			return s.Token, s.User.ID
 		}
 		readerToken, _ := signup("sharedreader")
 		_, opID := signup("sharedoperator")
 		c.mustJSON(http.MethodPut, fmt.Sprintf("/api/v1/members/%d/role", opID), owner, map[string]string{"role": "operator"}, http.StatusOK, nil)
-		operator := login(c, "sharedoperator", "sharedoperator-password-123")
+		operator := login(c, "sharedoperator", "quiet-orchard-lantern-47")
 		var apiTok struct {
 			Token string `json:"token"`
 		}

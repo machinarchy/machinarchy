@@ -48,7 +48,7 @@ func startSessionServerWith(t *testing.T, dbPath string, mutate func(*bootconfig
 		EncryptionSecret: "session-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: dbPath, ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "session-admin-password"},
+		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "session-owner-secret-phrase"},
 	}
 	mutate(&cfg)
 	runtime, err := Open(ctx, cfg)
@@ -104,9 +104,9 @@ func newDBPath(t *testing.T) string {
 // server, so a copied token stops working at once.
 func TestSessionRevocationEndToEnd(t *testing.T) {
 	s := startSessionServer(t, newDBPath(t), sessionKeyA)
-	laptop, _ := s.login("session-admin-password")
+	laptop, _ := s.login("session-owner-secret-phrase")
 	copied := laptop // e.g. stolen from a log
-	phone, _ := s.login("session-admin-password")
+	phone, _ := s.login("session-owner-secret-phrase")
 	if s.me(laptop) != http.StatusOK || s.me(phone) != http.StatusOK {
 		t.Fatal("fresh sessions do not work")
 	}
@@ -134,7 +134,7 @@ func TestSessionRevocationEndToEnd(t *testing.T) {
 	}
 
 	// Revoke one session by ID from another.
-	tablet, _ := s.login("session-admin-password")
+	tablet, _ := s.login("session-owner-secret-phrase")
 	s.client.mustJSON(http.MethodGet, "/api/v1/sessions", phone, nil, http.StatusOK, &sessions)
 	var tabletID string
 	for _, item := range sessions.Items {
@@ -150,7 +150,7 @@ func TestSessionRevocationEndToEnd(t *testing.T) {
 	}
 
 	// Log out everywhere ends every session, the caller's included.
-	other, _ := s.login("session-admin-password")
+	other, _ := s.login("session-owner-secret-phrase")
 	var revoked struct {
 		Revoked int `json:"revoked"`
 	}
@@ -164,8 +164,8 @@ func TestSessionRevocationEndToEnd(t *testing.T) {
 // password; the old password stops working.
 func TestPasswordChangeEndToEnd(t *testing.T) {
 	s := startSessionServer(t, newDBPath(t), sessionKeyA)
-	first, _ := s.login("session-admin-password")
-	second, _ := s.login("session-admin-password")
+	first, _ := s.login("session-owner-secret-phrase")
+	second, _ := s.login("session-owner-secret-phrase")
 	change := func(token, current, next string) int {
 		status, _ := s.client.call(http.MethodPost, "/api/v1/me/password", token,
 			map[string]string{"currentPassword": current, "newPassword": next})
@@ -174,19 +174,19 @@ func TestPasswordChangeEndToEnd(t *testing.T) {
 	if got := change(first, "wrong-password-123", "a-brand-new-password"); got != http.StatusForbidden {
 		t.Fatalf("wrong current password = %d, want 403", got)
 	}
-	if got := change(first, "session-admin-password", "short"); got != http.StatusBadRequest {
+	if got := change(first, "session-owner-secret-phrase", "short"); got != http.StatusBadRequest {
 		t.Fatalf("short new password = %d, want 400", got)
 	}
 	if s.me(first) != http.StatusOK {
 		t.Fatal("a refused change ended the session")
 	}
-	if got := change(first, "session-admin-password", "a-brand-new-password"); got != http.StatusOK {
+	if got := change(first, "session-owner-secret-phrase", "a-brand-new-password"); got != http.StatusOK {
 		t.Fatalf("password change = %d", got)
 	}
 	if s.me(first) != http.StatusUnauthorized || s.me(second) != http.StatusUnauthorized {
 		t.Fatal("a session survived the password change")
 	}
-	if _, status := s.login("session-admin-password"); status != http.StatusUnauthorized {
+	if _, status := s.login("session-owner-secret-phrase"); status != http.StatusUnauthorized {
 		t.Fatalf("the old password still logs in: %d", status)
 	}
 	if token, status := s.login("a-brand-new-password"); status != http.StatusOK || s.me(token) != http.StatusOK {
@@ -200,14 +200,14 @@ func TestPasswordChangeEndToEnd(t *testing.T) {
 func TestSessionKeyRotationEndToEnd(t *testing.T) {
 	dbPath := newDBPath(t)
 	s := startSessionServer(t, dbPath, sessionKeyA)
-	old, _ := s.login("session-admin-password")
+	old, _ := s.login("session-owner-secret-phrase")
 	s.close()
 
 	rotated := startSessionServer(t, dbPath, sessionKeyB, sessionKeyA)
 	if got := rotated.me(old); got != http.StatusOK {
 		t.Fatalf("a session signed with the previous key = %d, want 200 during rotation", got)
 	}
-	fresh, _ := rotated.login("session-admin-password")
+	fresh, _ := rotated.login("session-owner-secret-phrase")
 	rotated.close()
 
 	done := startSessionServer(t, dbPath, sessionKeyB)
@@ -247,12 +247,12 @@ func TestLoginThrottlingEndToEnd(t *testing.T) {
 		}
 	}
 	// The 4th failure started a 1 s backoff: even the right password waits.
-	refused := s.loginFrom("198.51.100.20:5000", "admin", "session-admin-password")
+	refused := s.loginFrom("198.51.100.20:5000", "admin", "session-owner-secret-phrase")
 	if refused.Code != http.StatusTooManyRequests || refused.Header().Get("Retry-After") != "1" {
 		t.Fatalf("login during backoff = %d, Retry-After %q", refused.Code, refused.Header().Get("Retry-After"))
 	}
 	time.Sleep(1100 * time.Millisecond) // the backoff being tested
-	if got := s.loginFrom("198.51.100.20:5000", "admin", "session-admin-password").Code; got != http.StatusOK {
+	if got := s.loginFrom("198.51.100.20:5000", "admin", "session-owner-secret-phrase").Code; got != http.StatusOK {
 		t.Fatalf("login after the backoff = %d", got)
 	}
 	// The success reset the account: a new failure is free again.
@@ -267,11 +267,11 @@ func TestLoginThrottlingEndToEnd(t *testing.T) {
 	if got := s.loginFrom(attacker, "someone-else", "wrong-password-123").Code; got != http.StatusTooManyRequests {
 		t.Fatalf("after 8 failures from one network = %d, want 429", got)
 	}
-	if got := s.loginFrom("203.0.113.9:5000", "admin", "session-admin-password").Code; got != http.StatusOK {
+	if got := s.loginFrom("203.0.113.9:5000", "admin", "session-owner-secret-phrase").Code; got != http.StatusOK {
 		t.Fatalf("another network = %d, want 200", got)
 	}
 
-	token, _ := s.login("session-admin-password")
+	token, _ := s.login("session-owner-secret-phrase")
 	var events []struct {
 		Action  string            `json:"action"`
 		Outcome string            `json:"outcome"`
@@ -313,31 +313,31 @@ func TestLimitsUseTheClientBehindATrustedProxy(t *testing.T) {
 	for i := range 3 {
 		s.viaProxy(proxy, "198.51.100.7", fmt.Sprintf("nobody-%d", i), "wrong-password-123")
 	}
-	if got := s.viaProxy(proxy, "198.51.100.7", "admin", "session-admin-password").Code; got != http.StatusTooManyRequests {
+	if got := s.viaProxy(proxy, "198.51.100.7", "admin", "session-owner-secret-phrase").Code; got != http.StatusTooManyRequests {
 		t.Fatalf("client A after its network limit = %d, want 429", got)
 	}
-	if got := s.viaProxy(proxy, "203.0.113.50", "admin", "session-admin-password").Code; got != http.StatusOK {
+	if got := s.viaProxy(proxy, "203.0.113.50", "admin", "session-owner-secret-phrase").Code; got != http.StatusOK {
 		t.Fatalf("client B through the same proxy = %d, want 200", got)
 	}
 
 	// Rate limiting: client B has used one of its 4 tokens.
 	for range 3 {
-		s.viaProxy(proxy, "203.0.113.50", "admin", "session-admin-password")
+		s.viaProxy(proxy, "203.0.113.50", "admin", "session-owner-secret-phrase")
 	}
-	if got := s.viaProxy(proxy, "203.0.113.50", "admin", "session-admin-password"); got.Code != http.StatusTooManyRequests ||
+	if got := s.viaProxy(proxy, "203.0.113.50", "admin", "session-owner-secret-phrase"); got.Code != http.StatusTooManyRequests ||
 		got.Header().Get("Retry-After") == "" {
 		t.Fatalf("client B past its burst = %d, Retry-After %q", got.Code, got.Header().Get("Retry-After"))
 	}
-	if got := s.viaProxy(proxy, "192.0.2.80", "admin", "session-admin-password").Code; got != http.StatusOK {
+	if got := s.viaProxy(proxy, "192.0.2.80", "admin", "session-owner-secret-phrase").Code; got != http.StatusOK {
 		t.Fatalf("client C through the same proxy = %d, want 200", got)
 	}
 
 	// Not a trusted proxy: the header is ignored, so changing it does not
 	// escape the limit.
 	for i := range 4 {
-		s.viaProxy("192.0.2.200:1", fmt.Sprintf("198.51.100.%d", 100+i), "admin", "session-admin-password")
+		s.viaProxy("192.0.2.200:1", fmt.Sprintf("198.51.100.%d", 100+i), "admin", "session-owner-secret-phrase")
 	}
-	if got := s.viaProxy("192.0.2.200:1", "198.51.100.250", "admin", "session-admin-password").Code; got != http.StatusTooManyRequests {
+	if got := s.viaProxy("192.0.2.200:1", "198.51.100.250", "admin", "session-owner-secret-phrase").Code; got != http.StatusTooManyRequests {
 		t.Fatalf("forged X-Forwarded-For from an untrusted peer = %d, want 429", got)
 	}
 }

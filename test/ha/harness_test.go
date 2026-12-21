@@ -595,7 +595,7 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 		"MACHINARCHY_DATABASE_URL=" + topo.pgURL,
 		"MACHINARCHY_ENCRYPTION_SECRET=" + randomHex(t, 24),
 		"MACHINARCHY_OPERATOR_TOKEN=" + randomHex(t, 24),
-		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=ha-admin-password",
+		"MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=ha-owner-secret-phrase",
 		"MACHINARCHY_SSH_ALLOW_LOOPBACK=true",
 		"MACHINARCHY_SSH_ALLOWED_PORTS=" + strings.Join(ports, ","),
 		"MACHINARCHY_EXECUTION_ENABLED=true",
@@ -681,7 +681,7 @@ func newTopology(t *testing.T, sshServers, hostsPerServer, agentCount int) *topo
 	var login struct {
 		Token string `json:"token"`
 	}
-	owner.must(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "admin", "password": "ha-admin-password"}, &login, http.StatusOK)
+	owner.must(t, http.MethodPost, "/api/auth/login", map[string]string{"username": "admin", "password": "ha-owner-secret-phrase"}, &login, http.StatusOK)
 	owner.token = login.Token
 	topo.owner = owner
 

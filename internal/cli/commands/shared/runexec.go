@@ -441,7 +441,7 @@ func launch(command *cobra.Command, f *cli.Factory, client api.Client, r *RunReq
 	id := op.ID
 	quiet := f.Config().Quiet()
 	if op.Status.State == "PendingApproval" {
-		return reportPendingApproval(command, f, op, quiet)
+		return reportPendingApproval(command, f, client, op, quiet)
 	}
 
 	if quiet {

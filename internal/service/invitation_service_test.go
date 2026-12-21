@@ -182,6 +182,8 @@ func TestAcceptValidatesAndHashesTheToken(t *testing.T) {
 		"empty username":  {"t", " ", "correct horse battery"},
 		"username spaces": {"t", "new bie", "correct horse battery"},
 		"username at":     {"t", "a@b", "correct horse battery"},
+		"common password": {"t", "newbie", "123qweasdzxc"},
+		"has username":    {"t", "newbie", "my newbie phrase"},
 	} {
 		if _, err := svc.Accept(context.Background(), args[0], args[1], args[2]); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Errorf("%s: error = %v, want ErrInvalidInput", name, err)

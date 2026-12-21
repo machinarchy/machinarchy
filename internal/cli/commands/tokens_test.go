@@ -127,7 +127,7 @@ func TestTokensListNeverShowsSecrets(t *testing.T) {
 		}
 	}
 	got := runAuth(t, authRun{config: path}, "tokens")
-	for _, want := range []string{"ID", "NAME", "ROLE", "EXPIRES", "STATE", "active"} {
+	for _, want := range []string{"ID", "NAME", "ROLE", "EXPIRES", "LAST USED", "STATE", "active"} {
 		if !strings.Contains(got.stdout, want) {
 			t.Errorf("the table is missing %q:\n%s", want, got.stdout)
 		}
