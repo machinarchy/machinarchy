@@ -104,4 +104,5 @@ The web UI's components live in [`web/src`](../../web/src), first built in stage
 - [tokens.json](tokens.json): every colour (dark and light), type style, spacing step, radius and shadow, with a usage note for each.
 - [tokens.css](tokens.css): the same tokens as CSS custom properties, generated from `tokens.json`.
 - [assets/](assets/README.md): the logo, lockups, mascot, banner and flag as SVG, with notes on each.
+- `screenshots/`: the Hosts and Approvals pages in both themes, for the README. Take them again when those pages change.
 - [components/](components/README.md): a copy of the design system's component code (Rivet, the empty state, the gear spinner, lamps), to port into `web/src`, not to import.

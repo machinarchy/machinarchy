@@ -10,8 +10,9 @@ import { useRunEvents } from "../live";
 import { Approval, useDecision } from "../run/Approval";
 import { RetryFailed } from "../run/RetryFailed";
 import { RunTargets } from "../run/RunTargets";
+import type { StartCommand } from "../run/command";
 import { useCanRun } from "../run/shared";
-import { hostCounts, runActive, runCancellable, runLook, targetLook } from "../run/states";
+import { hostCounts, runActive, runCancellable, runLook, shortRun, targetLook, taskName } from "../run/states";
 import { ago } from "../status";
 
 export function RunPage() {
@@ -22,9 +23,9 @@ export function RunPage() {
   return (
     <div className="page">
       <nav aria-label="Breadcrumb" className="crumbs small muted">
-        <Link to="/runs">Runs</Link> / <span className="mono">{id}</span>
+        <Link to="/runs">Runs</Link> / <span className="mono" title={id}>{shortRun(id)}</span>
       </nav>
-      <h1 className="title">{runTitle(query.data) ?? <span className="mono">{id}</span>}</h1>
+      <h1 className="title">{runTitle(query.data) ?? <span className="mono">{shortRun(id)}</span>}</h1>
       {query.data ? (
         // Keyed, so nothing of one run shows under another.
         <Follow key={id} initial={query.data} />
@@ -42,10 +43,25 @@ export function RunPage() {
 /** The command in plain words, when the run's spec carries it (a reader's does not). */
 function runTitle(operation?: Operation): string | undefined {
   const argv = operation?.spec?.task?.input?.argv;
-  return argv?.length ? `Run ${argv.join(" ")}` : undefined;
+  if (argv?.length) return `Run ${argv.join(" ")}`;
+  const task = operation?.spec?.task?.name;
+  return task && task !== "exec.run" ? taskName(task) : undefined;
 }
 
 const bad = new Set(["Failed", "TimedOut", "Interrupted", "Lost"]);
+
+/** The same command and limits again; only a program can be repeated here. */
+function again(operation: Operation): StartCommand | undefined {
+  const task = operation.spec?.task;
+  if (!task?.input?.argv?.length) return undefined;
+  const { concurrency = 0 } = operation.spec ?? {};
+  return {
+    argv: task.input.argv,
+    timeoutSeconds: task.timeoutSeconds,
+    detach: task.input.detach ?? false,
+    atOnce: concurrency > 0 && concurrency < operation.status.targets.length ? concurrency : undefined,
+  };
+}
 
 /** One segment per host: green done, red not, grey for the rest. */
 function ResultBar({ targets }: { targets: Operation["status"]["targets"] }) {
@@ -112,6 +128,7 @@ function Follow({ initial }: { initial: Operation }) {
   const retries = useQuery({ queryKey: ["run-retries", initial.id], queryFn: () => api.retries(initial.id) });
   const retryOf = operation.spec?.retryOf;
   const state = runLook(operation.status.state);
+  const repeat = again(operation);
   const held = operation.status.approval?.decision;
   const neverStarted =
     held === "rejected" ? "Rejected: nothing ran." : held === "expired" ? "Nobody decided in time: nothing ran." : "";
@@ -156,8 +173,8 @@ function Follow({ initial }: { initial: Operation }) {
         </div>
         <div className="actions">
           <CopyCli command={`machinarchy run ${operation.id}`} />
-          {canRun && !runActive(operation.status.state) && operation.status.targets.length > 0 && (
-            <button type="button" className="btn" onClick={() => openRun(operation.status.targets.map((t) => t.spec.hostId))}>
+          {canRun && !runActive(operation.status.state) && repeat && operation.status.targets.length > 0 && (
+            <button type="button" className="btn" onClick={() => openRun(operation.status.targets.map((t) => t.spec.hostId), repeat)}>
               Run again
             </button>
           )}

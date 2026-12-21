@@ -36,8 +36,9 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   const task = operation.spec?.task;
   const apply = useApply(operation, canSee);
   const owner = me.role === "owner" && !starter;
-  // Only the starting owner needs to know whether another owner exists.
-  const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: me.role === "owner" && starter, retry: false });
+  // An owner may read who the members are: who asked, and whether another owner exists.
+  const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: me.role === "owner", retry: false });
+  const asker = members.data?.find((member) => member.id === operation.createdBy?.userId)?.username;
   const alone = members.data?.filter((member) => member.role === "owner").length === 1;
   const seen = canSee && !!task && (task.name === APPLY ? apply.complete : !!task.input || task.name !== "exec.run");
   const expires = operation.status.approval?.expiresAt;
@@ -47,7 +48,7 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   return (
     <>
       <p className="small muted">
-        {starter && "Asked by you · "}Targets, {hosts.length} {hosts.length === 1 ? "host" : "hosts"}: <span className="mono">{hosts.join(", ")}</span>
+        {starter ? "Asked by you · " : asker && `Asked by ${visible(asker)} · `}Targets, {hosts.length} {hosts.length === 1 ? "host" : "hosts"}: <span className="mono">{hosts.join(", ")}</span>
         {expires && ` · cancelled if nobody decides by ${new Date(expires).toLocaleString()}`}
       </p>
       {!canSee ? (

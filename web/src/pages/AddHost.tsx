@@ -10,7 +10,7 @@ import { Icon } from "../components/Icon";
 import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
-import type { LampState } from "../status";
+import { explain, type LampState } from "../status";
 
 // The server lets only an owner bind an access profile to a host, and a host
 // without one cannot be reached (the CLI's `hosts add` is owner only too).
@@ -241,13 +241,9 @@ export function ConnectionTest({
             <p>
               <Lamp state={answer.state} label={answer.label} />
             </p>
-            <p className="small muted">
-              <span className="mono">{check.data.reason}</span>
-              {check.data.message ? `: ${check.data.message}` : ""}
-            </p>
+            {!check.data.ready && <p className="small muted">{explain(check.data.reason, check.data.message)}</p>}
             {answer.state === "attention" && (
               <>
-                <p className="small">Compare the fingerprint with the machine's own, then approve it:</p>
                 {me.role === "owner" && check.data.reason === "HostKeyPendingApproval" && (
                   <button
                     type="button"
@@ -312,7 +308,7 @@ export function NewKeyProfile({
   });
   const badUser = /\s/.test(user.trim());
   const ready = user.trim() !== "" && !badUser;
-  const cli = `machinarchy access add ${quote(name)} --how ssh-key --user ${quote(user.trim() || "USER")} --generate-key`;
+  const cli = `machinarchy access add ${user.trim() ? quote(name) : "USER-key"} --how ssh-key --user ${quote(user.trim() || "USER")} --generate-key`;
 
   if (made) {
     return (

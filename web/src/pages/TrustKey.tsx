@@ -7,7 +7,8 @@ import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
-import { quote, useConfirmation } from "../run/shared";
+import { protectedNames, quote, useConfirmation } from "../run/shared";
+import { hostHelp, hostState, keyPending } from "../status";
 
 // How many characters at the end of a fingerprint a person types. The page
 // hides them, so they can only be read on the machine.
@@ -39,7 +40,13 @@ export function TrustKey({ id, onClose }: { id: string; onClose: () => void }) {
     queryKey: ["host", id],
     queryFn: () => api.host(id),
     // The key is recorded when the server first connects, shortly after adding.
-    refetchInterval: (q) => (q.state.data && !q.state.data.status.observedHostKeys?.length ? 2_000 : false),
+    // After the key is trusted, the same read shows when the host is ready.
+    refetchInterval: (q) => {
+      const host = q.state.data;
+      if (!host) return false;
+      const settled = host.spec.accessTarget?.trust?.length ? hostState(host).lamp === "ok" : host.status.observedHostKeys?.length;
+      return settled ? false : 2_000;
+    },
   });
   const host = query.data;
   const name = host?.metadata.name;
@@ -63,7 +70,7 @@ export function TrustKey({ id, onClose }: { id: string; onClose: () => void }) {
 
 function Check({ host, owner, onClose }: { host: Host; owner: boolean; onClose: () => void }) {
   const queries = useQueryClient();
-  const { openRun } = useShell();
+  const { openRun, environments } = useShell();
   const id = host.metadata.id;
   const name = host.metadata.name;
   const observed = host.status.observedHostKeys ?? [];
@@ -94,21 +101,35 @@ function Check({ host, owner, onClose }: { host: Host; owner: boolean; onClose: 
   );
 
   if (trust.isSuccess) {
+    const ready = hostState(host).lamp === "ok";
+    // The old answer stands until the server has tried again.
+    const problem = !keyPending(host) && hostHelp(host);
     return (
       <>
         <p role="status">
-          The key is trusted. Machinarchy is checking <span className="mono">{name}</span> again.
+          {ready ? (
+            <>
+              <span className="mono">{name}</span> is ready.
+            </>
+          ) : problem ? (
+            `The key is trusted, but the host is not ready. ${problem}`
+          ) : (
+            <>
+              The key is trusted. Machinarchy is signing in to <span className="mono">{name}</span>…
+            </>
+          )}
         </p>
         <div className="chips">
           <button
             type="button"
             className="btn btn-primary"
+            disabled={!ready}
             onClick={() => {
               onClose();
-              openRun([id]);
+              openRun([id], { argv: ["uptime"] });
             }}
           >
-            Run a check
+            Run uptime
           </button>
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             Done
@@ -203,7 +224,9 @@ function Check({ host, owner, onClose }: { host: Host; owner: boolean; onClose: 
   const answer = (key: ObservedHostKey) => (typed[key.fingerprint] ?? "").trim();
   const matches = (key: ObservedHostKey) => answer(key) === key.fingerprint.slice(-SUFFIX);
   const ready = reviewed.keys.every(matches);
-  const protectedEnvironment = trust.error && "code" in trust.error && trust.error.code === "protected_environment_confirmation_required";
+  const guarded = protectedNames([host], environments).length > 0;
+  const protectedEnvironment =
+    guarded || (trust.error && "code" in trust.error && trust.error.code === "protected_environment_confirmation_required");
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (ready && !trust.isPending) trust.mutate(reviewed);
@@ -261,7 +284,7 @@ function Check({ host, owner, onClose }: { host: Host; owner: boolean; onClose: 
         </label>
       )}
       <div className="chips">
-        <button type="submit" className="btn btn-primary" disabled={!ready || trust.isPending}>
+        <button type="submit" className="btn btn-primary" disabled={!ready || (guarded && !confirmation.confirm.trim()) || trust.isPending}>
           Trust key
         </button>
         <button type="button" className="btn btn-ghost" onClick={onClose}>

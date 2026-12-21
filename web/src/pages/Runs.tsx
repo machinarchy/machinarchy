@@ -9,7 +9,7 @@ import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { Voice } from "../quiet";
-import { hostCounts, runActive, runLook } from "../run/states";
+import { hostCounts, runActive, runLook, shortRun, taskName } from "../run/states";
 import { ago } from "../status";
 
 const views: Record<string, { name: string; keep: (state: string) => boolean }> = {
@@ -86,10 +86,12 @@ export function Runs() {
               return (
                 <tr key={run.id} className={run.state === "PendingApproval" ? "needs" : undefined}>
                   <td>
-                    <Link className="host-name" to={`/runs/${run.id}`}>
-                      {run.id}
-                    </Link>
-                    <div className="small muted mono">{run.task}</div>
+                    {taskName(run.task)}
+                    <div>
+                      <Link className="run-id small mono" to={`/runs/${run.id}`} title={run.id}>
+                        {shortRun(run.id)}
+                      </Link>
+                    </div>
                   </td>
                   <td>
                     <Lamp state={state.lamp} label={state.label} />

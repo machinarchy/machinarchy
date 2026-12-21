@@ -76,7 +76,7 @@ export function TemplateRun({ templates, ...props }: Props & { templates: RunTem
     <form className="drawer-body" onSubmit={(e) => e.preventDefault()}>
       {picker}
       {!canRun ? (
-        <SubmitBar submit={props.submit} confirmation={props.confirmation} ready={false} hostCount={props.picked.length} onCancel={props.onClose} />
+        <SubmitBar submit={props.submit} confirmation={props.confirmation} ready={false} hosts={props.picked} hostCount={props.picked.length} onCancel={props.onClose} />
       ) : revision.error ? (
         <Failure title="Couldn't load the template" error={revision.error} onRetry={() => void revision.refetch()} />
       ) : (
@@ -214,7 +214,7 @@ function RevisionForm({
 
       <CommandPreview argv={argv} />
 
-      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={count} cli={cli} onCancel={onClose} />
+      <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hosts={useDefault ? defaults : picked} hostCount={count} cli={cli} onCancel={onClose} />
     </form>
   );
 }

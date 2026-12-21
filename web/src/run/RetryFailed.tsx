@@ -145,7 +145,7 @@ function RetryDialog({
         )}
         <Skipped plan={plan} />
         <p className="cli mono">machinarchy run {operation.id} --retry-failed</p>
-        <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hostCount={hosts.length} />
+        <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hosts={hosts} hostCount={hosts.length} />
       </form>
     </Dialog>
   );

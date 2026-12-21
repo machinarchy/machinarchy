@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import { api, type OperationSummary } from "../api";
 import { Rivet } from "../components/Rivet";
 import { Voice } from "../quiet";
-import { runActive } from "../run/states";
+import { hostCounts, runActive } from "../run/states";
 
 // useRuns reads the newest runs for the setup guide. It keeps looking while
 // there is nothing to show yet, as a run may be started beside it.
@@ -22,7 +22,7 @@ export function useRuns(enabled = true) {
 // firstSuccess is the one run that succeeded, while it can still be told that
 // there is only one.
 export function firstSuccess(page?: { items: OperationSummary[] | null; nextCursor?: string }): OperationSummary | undefined {
-  const succeeded = (page?.items ?? []).filter((run) => run.state === "succeeded");
+  const succeeded = (page?.items ?? []).filter((run) => run.state === "Succeeded");
   return !page?.nextCursor && succeeded.length === 1 ? succeeded[0] : undefined;
 }
 
@@ -35,7 +35,7 @@ export function FirstSuccess({ run, onDismiss }: { run: OperationSummary; onDism
         <h2 className="heading">Your first run succeeded</h2>
         <Voice>Welcome to the order.</Voice>
         <p className="small muted">
-          <span className="mono">{run.task}</span> succeeded.
+          {hostCounts(run.targets)}. The output is on the run's page.
         </p>
         <div className="chips">
           <Link className="btn btn-sm" to={`/runs/${run.id}`}>

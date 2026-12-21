@@ -75,7 +75,7 @@ test("search opens the run it found", async () => {
   await userEvent.click(await screen.findByRole("button", { name: /Search or jump to/ }));
   const palette = within(screen.getByRole("dialog", { name: "Search or jump to" }));
   await userEvent.click(await palette.findByText("shell.exec"));
-  expect(await screen.findByText(RUN, { selector: "nav .mono" })).toBeInTheDocument();
+  expect(await screen.findByText("r-0192f3a4", { selector: "nav .mono" })).toBeInTheDocument();
 });
 
 test("search still lists hosts and pages when the run list fails", async () => {

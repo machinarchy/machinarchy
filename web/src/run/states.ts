@@ -48,3 +48,18 @@ export function hostCounts(counts: Record<string, number>): string {
     .map((state) => `${counts[state]} ${targetStates[state].label.toLowerCase()}`)
     .join(" · ");
 }
+
+// Tasks by their work, not by their name in the API.
+const tasks: Record<string, string> = {
+  "exec.run": "Run a program",
+  "system.facts": "Collect host details",
+  "system.packages": "List packages",
+  "service.status": "Check a service",
+  "service.control": "Start or stop a service",
+  "config.observe": "Check a configuration",
+  "config.apply": "Apply a configuration",
+};
+export const taskName = (task: string) => tasks[task] ?? task;
+
+/** The short ID the CLI prints and accepts, such as r-4a957762. */
+export const shortRun = (id: string) => (/^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(id) ? `r-${id.slice(0, 8)}` : id);

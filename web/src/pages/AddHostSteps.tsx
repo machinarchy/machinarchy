@@ -38,12 +38,12 @@ export function AddHostSteps() {
       ) : (
         <>
           <div className="chips" role="group" aria-label="How Machinarchy reaches it">
-            <button type="button" className={how === "ssh" ? "btn btn-primary" : "btn"} aria-pressed={how === "ssh"} onClick={() => setParams({})}>
+            <button type="button" className={how === "ssh" ? "chip on" : "chip"} aria-pressed={how === "ssh"} onClick={() => setParams({})}>
               Over SSH
             </button>
             <button
               type="button"
-              className={how === "agent" ? "btn btn-primary" : "btn"}
+              className={how === "agent" ? "chip on" : "chip"}
               aria-pressed={how === "agent"}
               onClick={() => setParams({ how: "agent" })}
             >

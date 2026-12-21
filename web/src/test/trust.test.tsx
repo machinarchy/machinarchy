@@ -18,7 +18,7 @@ interface Options {
   runs?: unknown[];
 }
 
-const run = { id: "op1", task: "exec.run", state: "succeeded", createdAt: "", targets: { succeeded: 1 } };
+const run = { id: "op1", task: "exec.run", state: "Succeeded", createdAt: "", targets: { Succeeded: 1 } };
 
 // serve is a server with one host, web-14 unless named. It keeps every write.
 function serve({
@@ -218,20 +218,20 @@ test("the guide quotes a host name in the command it offers", async () => {
 });
 
 test.each([
-  ["a later success", [{ state: "succeeded" }, { state: "succeeded" }]],
-  ["a failed run", [{ state: "failed" }]],
+  ["a later success", [{ state: "Succeeded" }, { state: "Succeeded" }]],
+  ["a failed run", [{ state: "Failed" }]],
 ])("the guide after %s does not claim a first run", async (_, states) => {
   serve({ reason: "", runs: states.map((s, i) => ({ ...run, ...s, id: `op${i}` })) });
   mount("/start");
   await screen.findByRole("heading", { name: "Welcome to Machinarchy" });
   expect(await screen.findByText(/Run a read-only check/)).toBeInTheDocument();
-  const done = states[0].state === "succeeded";
+  const done = states[0].state === "Succeeded";
   await vi.waitFor(() => expect(screen.getByText(done ? "3 of 3 done" : "2 of 3 done")).toBeInTheDocument());
   expect(screen.queryByRole("region", { name: "First check passed" })).toBeNull();
 });
 
 test("a run that succeeds after a failed one is marked without leaving the guide", async () => {
-  const runs: unknown[] = [{ ...run, id: "op0", state: "failed" }];
+  const runs: unknown[] = [{ ...run, id: "op0", state: "Failed" }];
   serve({ reason: "", runs, onTrust: () => runs.unshift(run) });
   // The drawer follows the run it started; this test needs no events from it.
   vi.stubGlobal(
@@ -244,9 +244,8 @@ test("a run that succeeds after a failed one is marked without leaving the guide
   const user = userEvent.setup();
   mount("/start");
   await screen.findByText("2 of 3 done");
-  await user.click(screen.getByRole("button", { name: "Run a check" }));
+  await user.click(screen.getByRole("button", { name: "Run uptime" }));
   const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
-  await user.type(await drawer.findByLabelText("Program"), "uptime");
   await user.click(drawer.getByRole("button", { name: "Run on 1 host" }));
   expect(await screen.findByRole("region", { name: "First check passed" })).toBeInTheDocument();
 });

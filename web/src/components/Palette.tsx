@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { api, type Host } from "../api";
-import { runLook } from "../run/states";
+import { runLook, shortRun, taskName } from "../run/states";
 import { hostState } from "../status";
 import { Dialog } from "./Dialog";
 import { Lamp } from "./Lamp";
@@ -39,7 +39,7 @@ export function Palette({ hosts, onClose }: { hosts: Host[]; onClose: () => void
   const found: Found[] = [
     ...hosts.map((h): Found => ({ name: h.metadata.name, to: `/hosts/${h.metadata.id}`, kind: "Host", host: h })),
     ...(runs.data?.items ?? []).map(
-      (r): Found => ({ name: r.task, to: `/runs/${r.id}`, kind: "Run", id: r.id, state: r.state, text: `${r.task} ${r.id} ${r.state}` }),
+      (r): Found => ({ name: taskName(r.task), to: `/runs/${r.id}`, kind: "Run", id: r.id, state: r.state, text: `${taskName(r.task)} ${r.task} r-${r.id} ${r.state}` }),
     ),
     ...pages.map((p): Found => ({ ...p, kind: "Page" })),
   ]
@@ -80,7 +80,7 @@ export function Palette({ hosts, onClose }: { hosts: Host[]; onClose: () => void
               <span>
                 <span className={item.kind === "Host" ? "mono" : ""}>{item.name}</span>
                 {item.host && <HostLabels host={item.host} />}
-                {item.id && <span className="small muted mono"> {item.id.slice(0, 8)}</span>}
+                {item.id && <span className="small muted mono"> {shortRun(item.id)}</span>}
               </span>
               {item.host ? (
                 <Lamp state={hostState(item.host).lamp} label={hostState(item.host).label} />

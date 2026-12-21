@@ -5,13 +5,13 @@ export type LampState = "ok" | "attention" | "danger" | "working" | "idle" | "do
 export interface HostState {
   lamp: LampState;
   label: string;
-  /** A person has to act before Machinarchy can go on. */
+  /** A person can act on it now: every "Needs you" count uses this. */
   needsYou: boolean;
 }
 
 // The reasons of internal/hostaccess/access_checker.go for a host that was not
 // reached.
-const unreachable = new Set(["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "TargetNotAllowed"]);
+const unreachable = new Set(["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "HostNameNotResolved", "TargetNotAllowed"]);
 
 // hostState follows the CLI's reading of the Ready condition
 // (internal/cli/commands/shared/hostsgroup.go), so both name a host alike.
@@ -29,20 +29,55 @@ export function hostState(host: Host): HostState {
     return { lamp: "working", label: "Checking", needsYou: false };
   }
   if (unreachable.has(ready.reason)) {
-    return { lamp: "danger", label: "Can't connect", needsYou: false };
+    return { lamp: "danger", label: "Can't connect", needsYou: true };
   }
   return { lamp: "attention", label: "Needs attention", needsYou: true };
 }
+
+// What a reason of internal/hostaccess means and the one next step. The server
+// is to send these texts itself (plan 107.1); then this list goes.
+const reasons: Record<string, string> = {
+  HostKeyPendingApproval: "It answered for the first time. Compare its key once before Machinarchy signs in.",
+  HostKeyChanged: "It shows a different key than the one you trusted. Nothing runs on it. Ask whoever runs the machine why.",
+  HostKeyNotTrusted: "Its key is not trusted, so Machinarchy did not sign in.",
+  HostKeyRejected: "Its key was not accepted, so Machinarchy did not sign in.",
+  ConnectionRefused: "The connection was refused. Check that SSH is running there and that the port is right.",
+  ConnectionTimedOut: "It did not answer in time. Check the address and the firewall.",
+  ConnectionFailed: "The connection broke before sign-in. Check the address and the firewall.",
+  HostNameNotResolved: "No machine has this name in DNS. Check the address for a typing mistake.",
+  TargetNotAllowed: "This server's rules do not allow SSH to that address or port. Whoever runs the server can allow it.",
+  AuthenticationFailed: "The machine refused the sign-in. Check the user name, and that the public key is installed for that user.",
+  AccessProfileRequired: "It has no way to sign in yet. Give it an access profile.",
+  AccessProfileDisabled: "Its access profile is turned off.",
+  AgentGatewayDisabled: "It uses an agent, and this server does not accept agents yet.",
+  AgentNotEnrolled: "Its agent has not reported in yet. Run the install command on the machine.",
+  AgentDisconnected: "Its agent stopped reporting. Check that the machine is on and the agent is running.",
+};
+
+/** Why, in words, with one next step; the server's own text when there are none. */
+export const explain = (reason: string, message?: string): string => reasons[reason] ?? (message || reason);
+
+/** Why this host is not ready; nothing for a healthy one or one still being checked. */
+export function hostHelp(host: Host): string | undefined {
+  const ready = host.status.conditions?.find((c) => c.type === "Ready");
+  return ready && hostState(host).needsYou ? explain(ready.reason, ready.message) : undefined;
+}
+
+// conditionText keeps the server's detail, but not for a key that waits for a
+// check: that text carries the whole fingerprint, and its end must be read on
+// the machine, not here.
+export const conditionText = (c: { reason: string; message?: string }): string =>
+  c.message && c.reason !== "HostKeyPendingApproval" ? `${c.reason}: ${c.message}` : c.reason;
 
 /** The host waits for a person to compare its first key. */
 export const keyPending = (host: Host) =>
   host.status.conditions?.some((c) => c.type === "Ready" && c.status !== "True" && c.reason === "HostKeyPendingApproval") ?? false;
 
-// Needs you first, then problems, then by name.
+// Needs you first (a check before a problem), then by name.
 export function compareHosts(a: Host, b: Host): number {
   const rank = (h: Host) => {
     const s = hostState(h);
-    return s.needsYou ? 0 : s.lamp === "danger" ? 1 : 2;
+    return !s.needsYou ? 2 : s.lamp === "danger" ? 1 : 0;
   };
   return rank(a) - rank(b) || a.metadata.name.localeCompare(b.metadata.name);
 }

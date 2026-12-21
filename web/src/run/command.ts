@@ -1,0 +1,48 @@
+// A command as a person types it, split into the program and its arguments.
+// Only quotes and backslashes are read, as a shell would group words. Nothing
+// is expanded: no variables, no wildcards, no pipes. The preview shows the
+// result, and the server receives exactly those arguments.
+
+/** What starts a run that is ready to send: "Run again", or the first check. */
+export interface StartCommand {
+  argv: string[];
+  timeoutSeconds?: number;
+  detach?: boolean;
+  /** Hosts at once, only when it was fewer than all. */
+  atOnce?: number;
+}
+
+export function splitCommand(text: string): { words: string[]; open: boolean } {
+  const words: string[] = [];
+  let word: string | undefined;
+  let quote = "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = "";
+      else if (c === "\\" && quote === '"' && /["\\]/.test(text[i + 1] ?? "")) word += text[++i];
+      else word += c;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+      word ??= "";
+    } else if (c === "\\" && i + 1 < text.length) {
+      word = (word ?? "") + text[++i];
+    } else if (/\s/.test(c)) {
+      if (word !== undefined) words.push(word);
+      word = undefined;
+    } else {
+      word = (word ?? "") + c;
+    }
+  }
+  if (word !== undefined) words.push(word);
+  return { words, open: quote !== "" };
+}
+
+// What only a shell would act on, so a person who types it expects one.
+const SHELL = /^(\|\|?|&&?|;|[0-9]?>>?|<)$|;$|^\$[A-Za-z_({]/;
+
+/** The first word that would need a shell to mean what it looks like. */
+export const shellWord = (words: string[]) => words.find((w) => SHELL.test(w));
+
+/** Read-only programs to try first. The server still decides what may run. */
+export const SAFE_COMMANDS = ["uptime", "df -h", "free -m", "uname -a"];

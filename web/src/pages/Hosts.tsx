@@ -11,7 +11,7 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { usePreference } from "../prefs";
 import { Voice } from "../quiet";
-import { ago, compareHosts, hostState, keyPending, labelText, via } from "../status";
+import { ago, compareHosts, hostHelp, hostState, keyPending, labelText, via } from "../status";
 import { AddHostButton } from "./AddHost";
 import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
 import { StartHere } from "./StartHere";
@@ -25,9 +25,6 @@ const views: Record<string, { name: string; keep: (host: Host) => boolean }> = {
   agent: { name: "Agent", keep: (h) => via(h) === "Agent" },
   ssh: { name: "SSH", keep: (h) => via(h) === "SSH" },
 };
-
-// A host needs a fix button when a person must act, or it can't be reached.
-const wantsFix = (host: Host) => hostState(host).needsYou || hostState(host).lamp === "danger";
 
 // Fixes is the panel of hosts that need a person, each with its fix button.
 function Fixes({ hosts }: { hosts: Host[] }) {
@@ -57,7 +54,7 @@ function Fixes({ hosts }: { hosts: Host[] }) {
               <Link className="host-name mono" to={`/hosts/${id}`}>
                 {host.metadata.name}
               </Link>{" "}
-              <span className="small muted">{state.label}</span>
+              <span className="small muted">{hostHelp(host)}</span>
             </span>
             {keyPending(host) ? (
               <>
@@ -160,7 +157,7 @@ export function Hosts() {
       </header>
       {first && <FirstSuccess run={first} onDismiss={() => setGuide("skipped")} />}
 
-      {loaded && !none && <Fixes hosts={hosts.filter(wantsFix).sort(compareHosts)} />}
+      {loaded && !none && <Fixes hosts={hosts.filter((h) => hostState(h).needsYou).sort(compareHosts)} />}
 
       {loaded && !none && (
         <div className="chips">
@@ -176,7 +173,7 @@ export function Hosts() {
             </button>
           ))}
           <span className="grow" />
-          <span className="small muted">Needs you first, then problems, then by name</span>
+          <span className="small muted">Needs you first, then by name</span>
         </div>
       )}
 
@@ -233,7 +230,7 @@ export function Hosts() {
       )}
 
       {loaded && !none && (
-        <table className="card table" aria-label="Hosts">
+        <table className="card table hosts-table" aria-label="Hosts">
           <thead>
             <tr className="label">
               <th className="pick">

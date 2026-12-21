@@ -8,9 +8,9 @@ import { useShell } from "../components/Frame";
 // Owner-only areas. A Reader sees that they exist and who to ask, never their
 // data: nothing here calls an owner-only endpoint (98.2).
 const ownerOnly = [
-  { name: "Members", what: "who can sign in and their roles", cli: "machinarchy users" },
-  { name: "Invitations", what: "pending invitations to join", cli: "machinarchy invitations" },
-  { name: "Secrets", what: "stored credentials; values are never shown", cli: "machinarchy secrets" },
+  { name: "Members", what: "who can sign in and their roles", cli: "machinarchy members" },
+  { name: "Invitations", what: "pending invitations to join", cli: "machinarchy members invites" },
+  { name: "Secrets", what: "stored credentials; values are never shown", cli: "machinarchy secret" },
   { name: "Audit", what: "the record of who changed what", cli: "machinarchy audit" },
 ];
 
@@ -27,7 +27,7 @@ export function SettingsWorkspace() {
         </div>
       </header>
       <section className="card" aria-label="You">
-        <h2 className="heading">You</h2>
+        <h2 className="section-title">You</h2>
         <dl className="facts">
           <dt className="label">Signed in as</dt>
           <dd>{me.username}</dd>

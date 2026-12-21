@@ -66,7 +66,7 @@ function Detail({ workflow }: { workflow: Workflow }) {
       {version.error && <Failure title="Couldn't load the version" error={version.error} onRetry={() => void version.refetch()} />}
       <ol className="card revision-list" aria-label="Stages">
         {stages.map((stage, i) => (
-          <li key={i}>
+          <li key={i} className="stage">
             <span className="label">
               Stage {i + 1}
               {stage.parallel ? " · parallel" : ""}

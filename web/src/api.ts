@@ -682,8 +682,8 @@ export const api = {
   submitRun: (body: unknown) =>
     request<Operation>("/api/v1/managed/operations", { method: "POST", body: JSON.stringify(body) }),
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
-  // Owner only (a session, not a token): used to see whether anyone else could decide a held run.
-  members: () => request<{ role: string }[]>("/api/v1/members"),
+  // Owner only (a session, not a token): who asked for a held run, and whether anyone else could decide it.
+  members: () => request<{ id: number; username: string; role: string }[]>("/api/v1/members"),
   decideRun: (id: string, decision: "approve" | "reject") =>
     request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
   planProvenance: (id: string) => request<Provenance>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/provenance`),

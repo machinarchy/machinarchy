@@ -9,6 +9,8 @@ read [the architecture page](../developer/architecture.md) and [the ADRs](../adr
 - [`phases.md`](phases.md): which pull request and release carried each numbered phase.
 - [`architecture-review-cm.md`](architecture-review-cm.md): the review behind the
   configuration management design.
+- [`ui-review-2026-12-22.md`](ui-review-2026-12-22.md): the review of the web UI,
+  its words and the README, with what was still open.
 - [`changelog-ai/`](changelog-ai/ChangeLogAI.md): the per-change log, updated
   with every change. It holds the last 7 days.
 
