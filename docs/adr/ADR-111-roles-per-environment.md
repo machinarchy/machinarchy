@@ -40,7 +40,15 @@ A run that touches several environments needs the needed role in all of them. Wh
 - The scope is stored by environment ID, so a rename changes nothing.
 - Tokens stay owner-created and never hold the owner role.
 
-### 6. One check, on the server
+### 6. Work that runs without a person present
+
+Assignments, drift enforcement, schedules, rollouts and workflows act on hosts later and have no signed-in principal. The rule is checked when they are saved:
+
+- The person saving needs operator rights in every environment the selector matches at that moment. If one is missing the save is refused and names the environment.
+- Hosts that join the selector later, by label or by a move into another environment, are not re-checked against the saver. A move needs rights in both environments (§4), and whoever changes labels needs inventory write rights; the audit event of the assignment shows the saver.
+- Stored work keeps running after the saver's role is lowered. Lowering a member's role or removing them pauses their assignments, schedules and workflows until an owner or a member with the rights saves them again, so a downgrade is never bypassed by old work.
+
+### 7. One check, on the server
 
 The server answers "what can this principal do in environment X" in one function. Every host list, run, rule resolution and environment-scoped route uses it. The web UI and the CLI add no rule of their own (ADR-102 §3). Role changes and token scopes are audited.
 
@@ -49,6 +57,7 @@ The server answers "what can this principal do in environment X" in one function
 - An operator can be limited to staging and read production, which the single workspace role cannot express.
 - Each environment-scoped read needs the check, so list queries filter by the principal's environments. This is the larger part of the work and the main risk: a missed route leaks hosts. The authorization matrix test gets entries for it.
 - A multi-environment run is refused more often than before for members with environment roles. The message names the environment so the owner can grant it.
+- Work saved earlier keeps its saver, so a downgrade pauses it; this needs a stored saver on each kind and a pause reason shown in the UI and CLI.
 - Not covered: per-resource roles for Configurations, secrets or groups; custom roles; environment roles that take rights away.
 
 ## Alternatives considered

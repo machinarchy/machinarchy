@@ -5,6 +5,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 ## 2026-12-21 — Draft ADR-111: roles per environment (103.2)
 
 - **Added:** `docs/adr/ADR-111-roles-per-environment.md` and its index row (status "Deferred" because the index allows no "Proposed"): same three roles, the higher of workspace and environment role wins, runs need the role in every environment touched, API tokens get an `--env` allow-list, owner/members/secrets/approvals stay workspace-wide. Docs only; nothing implemented. Waits for the owner's acceptance (103.3).
+- **Added to the draft:** §6 for work that runs without a person present (checked when saved, paused when the saver is downgraded or removed).
 - **Checked:** `GOWORK=off go test ./docs/...` pass.
 
 ## 2026-12-21 — Named permissions for owner-only checks (103.1)
