@@ -21,10 +21,12 @@ type fakeTokens struct {
 	principal domain.Principal
 	role      domain.Role
 	revoked   int
+	// environments is what the last Create was asked to limit the token to.
+	environments []domain.TokenEnvironment
 }
 
-func (f *fakeTokens) Create(_ context.Context, p domain.Principal, name string, role domain.Role, _ int) (*domain.IssuedAPIToken, error) {
-	f.principal, f.role = p, role
+func (f *fakeTokens) Create(_ context.Context, p domain.Principal, name string, role domain.Role, _ int, environments ...domain.TokenEnvironment) (*domain.IssuedAPIToken, error) {
+	f.principal, f.role, f.environments = p, role, environments
 	if f.err != nil {
 		return nil, f.err
 	}

@@ -51,3 +51,37 @@ func TestPrincipalEnvironmentRoles(t *testing.T) {
 		t.Error("the error must match ErrPermissionDenied and ErrEnvironmentRoleMissing")
 	}
 }
+
+func TestScopedTokenPrincipal(t *testing.T) {
+	scoped := Principal{UserID: 1, WorkspaceID: 1, Role: RoleOperator, APITokenID: 5,
+		TokenEnvironments: map[int]Role{1: RoleOperator, 2: RoleReader}}
+	if !scoped.Scoped() || !scoped.SeesEnvironment(1) || !scoped.SeesEnvironment(2) || scoped.SeesEnvironment(3) || scoped.SeesEnvironment(0) {
+		t.Error("a scoped token sees exactly its listed environments")
+	}
+	if !scoped.AllowsIn(PermissionRunsExecute, 1) || scoped.AllowsIn(PermissionRunsExecute, 2) || scoped.AllowsIn(PermissionInventoryRead, 3) {
+		t.Error("a scoped token holds its role per listed environment and nothing elsewhere, whatever its own role says")
+	}
+	if got := scoped.MissingEnvironments(PermissionRunsExecute, 1, 2, 3); len(got) != 2 || got[0] != 2 || got[1] != 3 {
+		t.Errorf("MissingEnvironments = %v, want [2 3]", got)
+	}
+	if !scoped.AllowsSomewhere(PermissionRunsExecute) {
+		t.Error("AllowsSomewhere must see the operator environment")
+	}
+	reader := scoped
+	reader.TokenEnvironments = map[int]Role{2: RoleReader}
+	if reader.AllowsSomewhere(PermissionRunsExecute) {
+		t.Error("a token that is a reader everywhere cannot run anywhere, though its role says operator")
+	}
+	// Scoped to nothing (every listed environment was deleted): sees and may do nothing.
+	empty := scoped
+	empty.TokenEnvironments = map[int]Role{}
+	if !empty.Scoped() || empty.SeesEnvironment(1) || empty.AllowsSomewhere(PermissionInventoryRead) {
+		t.Error("an empty scope must not widen to every environment")
+	}
+	// Not scoped, or not a token: everything is visible.
+	open := Principal{UserID: 1, WorkspaceID: 1, Role: RoleOperator, APITokenID: 5}
+	member := Principal{UserID: 1, WorkspaceID: 1, Role: RoleReader, TokenEnvironments: map[int]Role{}}
+	if open.Scoped() || !open.SeesEnvironment(9) || member.Scoped() || !member.SeesEnvironment(9) {
+		t.Error("only an API token with an allow-list is scoped")
+	}
+}

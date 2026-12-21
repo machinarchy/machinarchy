@@ -95,8 +95,8 @@ func authenticateAPIToken(c echo.Context, next echo.HandlerFunc, access domain.A
 
 // EnvironmentRoles adds a signed-in member's environment roles to the
 // principal (ADR-111), so the services can ask what it may do in one
-// environment. Owners hold every role everywhere and API tokens carry no
-// environment roles yet, so neither costs a query. Place it after JWTAuth.
+// environment. Owners hold every role everywhere and API tokens carry their
+// own scope, so neither costs a query. Place it after JWTAuth.
 func EnvironmentRoles(store domain.MemberEnvironmentRoleStore) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
@@ -111,6 +111,42 @@ func EnvironmentRoles(store domain.MemberEnvironmentRoleStore) echo.MiddlewareFu
 			principal.EnvironmentRoles = roles
 			SetPrincipal(c, principal)
 			return next(c)
+		}
+	}
+}
+
+// scopedTokenRoutes are the only routes a token limited to some environments
+// may call (ADR-111 §5). Each one filters or checks by environment in its
+// service. Every other route is refused, so a route that does not know about
+// environments can never leak one: a new route stays closed to scoped tokens
+// until it is added here with its filter and a test.
+var scopedTokenRoutes = map[string]bool{
+	"GET /me":                          true,
+	"GET /environments":                true, // the handler lists only the token's environments
+	"GET /managed/hosts":               true, // the service leaves other environments out
+	"GET /managed/hosts/:id":           true, // another environment answers not found
+	"POST /managed/operations":         true, // needs runs:execute in every environment touched
+	"POST /managed/operations/preview": true,
+}
+
+// ScopedTokenRoutes refuses a token limited to some environments on every
+// route not listed in scopedTokenRoutes. Place it after JWTAuth.
+func ScopedTokenRoutes() echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			principal, ok := Principal(c)
+			if !ok || !principal.Scoped() {
+				return next(c)
+			}
+			route := c.Path()
+			if i := strings.Index(route, "/v1/"); i >= 0 {
+				route = route[i+len("/v1"):]
+			}
+			if scopedTokenRoutes[c.Request().Method+" "+route] {
+				return next(c)
+			}
+			markDenied(c, DeniedScopedToken)
+			return httperr.Status(c, http.StatusForbidden, "this token is limited to some environments and cannot use this route")
 		}
 	}
 }

@@ -92,6 +92,15 @@ func (h *Handler) List(c echo.Context) error {
 	if err != nil {
 		return respondError(c, err)
 	}
+	if principal.Scoped() { // a token limited to some environments sees only those (ADR-111 §5)
+		visible := list[:0:0]
+		for _, environment := range list {
+			if principal.SeesEnvironment(environment.ID) {
+				visible = append(visible, environment)
+			}
+		}
+		list = visible
+	}
 	return c.JSON(http.StatusOK, list)
 }
 

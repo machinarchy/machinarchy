@@ -612,7 +612,14 @@ func (s *HostService) GetHost(ctx context.Context, principal domain.Principal, i
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
-	return s.hosts.GetHost(ctx, principal.WorkspaceID, id)
+	host, err := s.hosts.GetHost(ctx, principal.WorkspaceID, id)
+	if err != nil {
+		return nil, err
+	}
+	if !principal.SeesEnvironment(host.Metadata.EnvironmentID) {
+		return nil, resource.ErrHostNotFound // a token's other environments do not exist for it (ADR-111 §5)
+	}
+	return host, nil
 }
 
 // HostDetail is a Host with the latest facts it reported. Facts is null when

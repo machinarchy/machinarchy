@@ -29,8 +29,26 @@ type HostQuery struct {
 	Limit int
 }
 
-//nolint:gocognit // predates the limit; split when next reworked
+// ListHosts lists Hosts. A token limited to some environments sees only Hosts
+// in them (ADR-111 §5); a page can then hold fewer than limit items and still
+// carry a cursor.
 func (s *HostService) ListHosts(ctx context.Context, principal domain.Principal, query HostQuery) (*resource.Page[resource.Host], error) {
+	page, err := s.listHosts(ctx, principal, query)
+	if err != nil || !principal.Scoped() {
+		return page, err
+	}
+	visible := make([]resource.Host, 0, len(page.Items))
+	for _, host := range page.Items {
+		if principal.SeesEnvironment(host.Metadata.EnvironmentID) {
+			visible = append(visible, host)
+		}
+	}
+	page.Items = visible
+	return page, nil
+}
+
+//nolint:gocognit // predates the limit; split when next reworked
+func (s *HostService) listHosts(ctx context.Context, principal domain.Principal, query HostQuery) (*resource.Page[resource.Host], error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}

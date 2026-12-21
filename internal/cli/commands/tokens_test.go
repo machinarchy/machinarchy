@@ -44,6 +44,43 @@ func TestTokensCreate(t *testing.T) {
 		}
 	})
 
+	t.Run("--env limits the token to environments", func(t *testing.T) {
+		got := runAuth(t, authRun{config: path}, "tokens", "create", "ci-env", "--role", "operator", "--env", "staging", "--env", "Production=Reader", "-q")
+		if got.code != 0 {
+			t.Fatalf("result = %+v", got)
+		}
+		var body struct {
+			Environments []map[string]string `json:"environments"`
+		}
+		create := server.saw("POST", "/api/v1/tokens")
+		if err := json.Unmarshal(create[len(create)-1].Body, &body); err != nil || len(body.Environments) != 2 ||
+			body.Environments[0]["environment"] != "staging" || body.Environments[0]["role"] != "" ||
+			body.Environments[1]["environment"] != "Production" || body.Environments[1]["role"] != "reader" {
+			t.Fatalf("environments = %v, %v", body.Environments, err)
+		}
+	})
+
+	t.Run("a token without --env sends no environments", func(t *testing.T) {
+		runAuth(t, authRun{config: path}, "tokens", "create", "ci-all", "--role", "reader", "-q")
+		create := server.saw("POST", "/api/v1/tokens")
+		if strings.Contains(string(create[len(create)-1].Body), "environments") {
+			t.Fatalf("body = %s", create[len(create)-1].Body)
+		}
+	})
+
+	t.Run("a malformed --env fails before anything is created", func(t *testing.T) {
+		before := len(server.saw("POST", "/api/v1/tokens"))
+		for _, value := range []string{"=reader", "staging=", " "} {
+			got := runAuth(t, authRun{config: path}, "tokens", "create", "ci-bad", "--role", "reader", "--env", value)
+			if got.code != int(clierr.ExitUsage) || !strings.Contains(got.stderr, "is not an environment") {
+				t.Errorf("--env %q = %+v", value, got)
+			}
+		}
+		if len(server.saw("POST", "/api/v1/tokens")) != before {
+			t.Error("a malformed --env must not reach the server")
+		}
+	})
+
 	t.Run("-q prints the token alone", func(t *testing.T) {
 		got := runAuth(t, authRun{config: path}, "tokens", "create", "ci-quiet", "--role", "reader", "-q")
 		if got.code != 0 || !strings.HasPrefix(got.stdout, "mch_pat_ci-quiet-") || strings.Count(got.stdout, "\n") != 1 {

@@ -9858,7 +9858,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires a human workspace owner session. Tokens are limited to operator or reader and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.",
+                "description": "Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10448,6 +10448,13 @@
                 "createdAt": {
                     "type": "string"
                 },
+                "environments": {
+                    "description": "Environments is the token's allow-list (ADR-111 §5). Empty means every\nenvironment. On creation only Environment (the name) and Role are needed:\nthe store fills EnvironmentID, which is what is kept.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.TokenEnvironment"
+                    }
+                },
                 "expiresAt": {
                     "type": "string"
                 },
@@ -10654,6 +10661,13 @@
                 "createdAt": {
                     "type": "string"
                 },
+                "environments": {
+                    "description": "Environments is the token's allow-list (ADR-111 §5). Empty means every\nenvironment. On creation only Environment (the name) and Role are needed:\nthe store fills EnvironmentID, which is what is kept.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.TokenEnvironment"
+                    }
+                },
                 "expiresAt": {
                     "type": "string"
                 },
@@ -10763,6 +10777,30 @@
                 },
                 "selector": {
                     "type": "string"
+                }
+            }
+        },
+        "domain.TokenEnvironment": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string",
+                    "example": "staging"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "role": {
+                    "description": "Role is the token's role in this environment: operator or reader, never\nabove the token's own role.",
+                    "enum": [
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
                 }
             }
         },
@@ -16400,6 +16438,13 @@
         "tokens.CreateRequest": {
             "type": "object",
             "properties": {
+                "environments": {
+                    "description": "Environments limits the token to these environments (ADR-111 §5). Empty\nmeans every environment. Each entry's role defaults to the token's role\nand cannot be above it. Cannot be changed after creation.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.TokenEnvironment"
+                    }
+                },
                 "expiresInHours": {
                     "type": "integer",
                     "example": 720

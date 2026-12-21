@@ -208,3 +208,52 @@ func TestEnvironmentRoleSavedWork(t *testing.T) {
 		t.Fatalf("assignment by a reader = %v", err)
 	}
 }
+
+// A token limited to some environments sees only them and runs only in them
+// (ADR-111 §5); everything else about it answers as if it did not exist.
+func TestScopedTokenHostsAndRuns(t *testing.T) {
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	token := f.operator // a workspace operator token, limited to staging
+	token.APITokenID = 9
+	token.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleOperator}
+
+	page, err := s.ListHosts(ctx, token, HostQuery{})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Metadata.ID != f.stagingHost {
+		t.Fatalf("list = %+v, %v; want only the staging host", page, err)
+	}
+	// A selector cannot bring a hidden host back.
+	page, err = s.ListHosts(ctx, token, HostQuery{Selector: "environment=production"})
+	if err != nil || len(page.Items) != 0 {
+		t.Fatalf("selector list = %+v, %v; want none", page, err)
+	}
+	if _, err = s.GetHostDetail(ctx, token, f.stagingHost); err != nil {
+		t.Fatalf("get in staging = %v", err)
+	}
+	if _, err = s.GetHostDetail(ctx, token, f.productionHost); !errors.Is(err, resource.ErrHostNotFound) {
+		t.Fatalf("get in production = %v, want not found", err)
+	}
+	if _, err = s.SubmitOperation(ctx, token, []resource.ID{f.stagingHost}, run("uptime")); err != nil {
+		t.Fatalf("run in staging = %v", err)
+	}
+	_, err = s.SubmitOperation(ctx, token, []resource.ID{f.productionHost}, run("uptime"))
+	wantMissing(t, "run in production", err, "production")
+	_, err = s.SubmitOperation(ctx, token, []resource.ID{f.stagingHost, f.productionHost}, run("uptime"))
+	wantMissing(t, "run over both", err, "production")
+	_, err = s.SubmitOperationForRule(ctx, token, domain.TargetRule{All: true}, "", run("uptime"))
+	wantMissing(t, "rule over every environment", err, "default", "production")
+
+	// A reader role in staging reads but does not run; a change of host needs the role too.
+	reader := token
+	reader.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleReader}
+	if _, err = s.GetHostDetail(ctx, reader, f.stagingHost); err != nil {
+		t.Fatalf("reader get = %v", err)
+	}
+	if _, err = s.SubmitOperation(ctx, reader, []resource.ID{f.stagingHost}, run("uptime")); !errors.Is(err, domain.ErrPermissionDenied) {
+		t.Fatalf("reader run = %v", err)
+	}
+	if _, err = s.CheckHost(ctx, token, f.productionHost); err == nil {
+		t.Fatal("a scoped token must not check a host of another environment")
+	}
+}

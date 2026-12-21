@@ -103,6 +103,7 @@ func RegisterRoutes(
 		chain = append(chain, repos.DenialAudit.Middleware())
 	}
 	// After the denial auditor, which records what it refuses.
+	chain = append(chain, middleware.ScopedTokenRoutes())
 	chain = append(chain, middleware.SameOrigin(repos.AllowedOrigins, secureCookies))
 	v1 := api.Group("/v1", chain...)
 	auth.RegisterSessionRoutes(v1, authHandler)

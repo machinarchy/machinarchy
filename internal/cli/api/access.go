@@ -18,7 +18,7 @@ type AccessClient interface {
 	// the profile's secret and returns its public key; the profile does not
 	// move (ADR-108 §3).
 	GenerateAccessProfileKey(ctx context.Context, id string, expectedRevision uint64) (*GeneratedAccessKey, error)
-	CreateAPIToken(ctx context.Context, name, role string, expiresInHours int) (*IssuedToken, error)
+	CreateAPIToken(ctx context.Context, name, role string, expiresInHours int, environments ...TokenEnvironment) (*IssuedToken, error)
 	ListAPITokens(ctx context.Context) ([]Token, error)
 	RevokeAPIToken(ctx context.Context, id string) error
 	CreateEnrollmentToken(ctx context.Context, input EnrollmentTokenInput) (*IssuedEnrollmentToken, error)
@@ -57,6 +57,14 @@ type Token struct {
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty" yaml:"expiresAt,omitempty"`
 	RevokedAt  *time.Time `json:"revokedAt,omitempty" yaml:"revokedAt,omitempty"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty" yaml:"lastUsedAt,omitempty"`
+	// Environments is the token's allow-list; empty means every environment.
+	Environments []TokenEnvironment `json:"environments,omitempty" yaml:"environments,omitempty"`
+}
+
+// TokenEnvironment is one environment a token is limited to, with its role there.
+type TokenEnvironment struct {
+	Environment string `json:"environment" yaml:"environment"`
+	Role        string `json:"role,omitempty" yaml:"role,omitempty"`
 }
 
 // IssuedToken is a new API token with its secret, shown once.
@@ -126,9 +134,12 @@ func (c *HTTPClient) DeleteAccessProfile(ctx context.Context, id string) error {
 	return c.request(ctx, http.MethodDelete, managedPath("access-profiles", id), nil, nil)
 }
 
-func (c *HTTPClient) CreateAPIToken(ctx context.Context, name, role string, expiresInHours int) (*IssuedToken, error) {
+func (c *HTTPClient) CreateAPIToken(ctx context.Context, name, role string, expiresInHours int, environments ...TokenEnvironment) (*IssuedToken, error) {
 	var issued IssuedToken
 	body := map[string]any{"name": name, "role": role, "expiresInHours": expiresInHours}
+	if len(environments) > 0 {
+		body["environments"] = environments
+	}
 	if err := c.request(ctx, http.MethodPost, "/api/v1/tokens", body, &issued); err != nil {
 		return nil, err
 	}

@@ -73,12 +73,38 @@ type Principal struct {
 	// only for login sessions of non-owners; API tokens carry none until they
 	// have a scope of their own.
 	EnvironmentRoles map[int]Role `json:"-"`
+	// TokenEnvironments is the scope of an API token made with an environment
+	// allow-list (ADR-111 §5): its role in each listed environment, already
+	// capped by the creator's current role there, keyed by environment ID. Nil
+	// means the token is not scoped. A scoped token has no role in an unlisted
+	// environment, which it must not see.
+	TokenEnvironments map[int]Role `json:"-"`
+}
+
+// Scoped reports whether the principal is an API token limited to a list of
+// environments (ADR-111 §5).
+func (p Principal) Scoped() bool {
+	return p.APITokenID != 0 && p.TokenEnvironments != nil
+}
+
+// SeesEnvironment reports whether an environment is visible to the principal.
+// Everything is visible unless the principal is a scoped token, which sees only
+// the environments in its allow-list (ADR-111 §5).
+func (p Principal) SeesEnvironment(environmentID int) bool {
+	if !p.Scoped() {
+		return true
+	}
+	_, listed := p.TokenEnvironments[environmentID]
+	return listed
 }
 
 // RoleIn is the principal's role in one environment: the higher of the
 // workspace role and the environment role (ADR-111 §2). An API token's role is
 // the same everywhere.
 func (p Principal) RoleIn(environmentID int) Role {
+	if p.Scoped() {
+		return p.TokenEnvironments[environmentID] // "" when unlisted: no access
+	}
 	if p.APITokenID != 0 {
 		return p.Role
 	}
@@ -95,6 +121,14 @@ func (p Principal) AllowsIn(permission Permission, environmentID int) bool {
 // environment. It is the cheap first gate of a call whose environments are
 // only known later; AllowsIn then decides for each of them.
 func (p Principal) AllowsSomewhere(permission Permission) bool {
+	if p.Scoped() {
+		for _, role := range p.TokenEnvironments {
+			if role.Allows(permission) {
+				return true
+			}
+		}
+		return false
+	}
 	if p.Role.Allows(permission) {
 		return true
 	}
@@ -168,6 +202,19 @@ type APIToken struct {
 	RevokedAt   *time.Time  `json:"revokedAt,omitempty"`
 	// LastUsedAt is when the token last authenticated a request, to the minute; nil if never.
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	// Environments is the token's allow-list (ADR-111 §5). Empty means every
+	// environment. On creation only Environment (the name) and Role are needed:
+	// the store fills EnvironmentID, which is what is kept.
+	Environments []TokenEnvironment `json:"environments,omitempty"`
+}
+
+// TokenEnvironment is one entry of an API token's environment allow-list.
+type TokenEnvironment struct {
+	EnvironmentID int    `json:"environmentId,omitempty"`
+	Environment   string `json:"environment" example:"staging"`
+	// Role is the token's role in this environment: operator or reader, never
+	// above the token's own role.
+	Role Role `json:"role" enums:"operator,reader"`
 }
 
 // IssuedAPIToken represents an API token that has been issued to a user, including the token string.
@@ -178,7 +225,9 @@ type IssuedAPIToken struct {
 
 // APITokenService defines the interface for managing API tokens, including creation, listing, and revocation.
 type APITokenService interface {
-	Create(ctx context.Context, principal Principal, name string, role Role, expiresInHours int) (*IssuedAPIToken, error)
+	// Create issues a token. A non-empty environments list limits it to those
+	// environments (ADR-111 §5); the scope cannot be changed afterwards.
+	Create(ctx context.Context, principal Principal, name string, role Role, expiresInHours int, environments ...TokenEnvironment) (*IssuedAPIToken, error)
 	List(ctx context.Context, principal Principal) ([]APIToken, error)
 	Revoke(ctx context.Context, principal Principal, id int) error
 }

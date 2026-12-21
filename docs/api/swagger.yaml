@@ -235,6 +235,14 @@ definitions:
     properties:
       createdAt:
         type: string
+      environments:
+        description: |-
+          Environments is the token's allow-list (ADR-111 §5). Empty means every
+          environment. On creation only Environment (the name) and Role are needed:
+          the store fills EnvironmentID, which is what is kept.
+        items:
+          $ref: '#/definitions/domain.TokenEnvironment'
+        type: array
       expiresAt:
         type: string
       id:
@@ -375,6 +383,14 @@ definitions:
     properties:
       createdAt:
         type: string
+      environments:
+        description: |-
+          Environments is the token's allow-list (ADR-111 §5). Empty means every
+          environment. On creation only Environment (the name) and Role are needed:
+          the store fills EnvironmentID, which is what is kept.
+        items:
+          $ref: '#/definitions/domain.TokenEnvironment'
+        type: array
       expiresAt:
         type: string
       id:
@@ -449,6 +465,23 @@ definitions:
         type: array
       selector:
         type: string
+    type: object
+  domain.TokenEnvironment:
+    properties:
+      environment:
+        example: staging
+        type: string
+      environmentId:
+        type: integer
+      role:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        description: |-
+          Role is the token's role in this environment: operator or reader, never
+          above the token's own role.
+        enum:
+        - operator
+        - reader
     type: object
   domain.UserResponse:
     properties:
@@ -4505,6 +4538,14 @@ definitions:
     type: object
   tokens.CreateRequest:
     properties:
+      environments:
+        description: |-
+          Environments limits the token to these environments (ADR-111 §5). Empty
+          means every environment. Each entry's role defaults to the token's role
+          and cannot be above it. Cannot be changed after creation.
+        items:
+          $ref: '#/definitions/domain.TokenEnvironment'
+        type: array
       expiresInHours:
         example: 720
         type: integer
@@ -11083,8 +11124,9 @@ paths:
       consumes:
       - application/json
       description: Requires a human workspace owner session. Tokens are limited to
-        operator or reader and their effective access cannot exceed the owner's current
-        workspace membership role. Plaintext is returned only in this response.
+        operator or reader, may be limited to a list of environments (fixed after
+        creation), and their effective access cannot exceed the owner's current workspace
+        membership role. Plaintext is returned only in this response.
       parameters:
       - description: Token name, role, and lifetime
         in: body

@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — API token environment scope (103.5)
+
+- **Added:** `tokens create --env NAME[=ROLE]` (repeatable) and `POST /api/v1/tokens` `environments`; migration 51 (`api_token_environments`, `api_tokens.environment_scoped`, both dialects); `domain.TokenEnvironment`, `Principal.TokenEnvironments`, `Scoped`, `SeesEnvironment`; `tokens` shows an `ENVIRONMENTS` column and the `api_token.created` audit event lists them.
+- **Rules (ADR-111 §5):** names resolve to IDs in the create transaction (unknown, repeated, or above the token's role: 400); each role is capped at resolve time by the token's role and the creator's current role there; scope is fixed; a scoped token whose environments were all deleted keeps its flag and sees nothing. `AllowsIn`/`RoleIn`/`AllowsSomewhere` follow the scope; the `requireHostIn` shortcut no longer skips the check for scoped tokens.
+- **Hidden:** environment list and host list/get filter by scope (host list can return a short page with a cursor); a host in another environment answers not found. Runs reaching an unlisted environment are refused naming it (so the name of an environment named by the caller's selector is revealed).
+- **Fail closed (deviation from "hide everywhere"):** middleware `ScopedTokenRoutes` refuses a scoped token on every route except `GET /me`, environments, host list/get, and operation submit/preview (403, denial `scoped_token_route`). Other reads (operations list/get, drift, configuration, groups, events, audit) do not filter by environment yet, so they stay closed until each gets a filter and a test. A scoped token therefore cannot read run results yet.
+- **Tests added:** domain scope rules; store contract (create/resolve/list/audit/refusals/creator cap/deleted environments, upgrade test updated for migration 51); middleware allow-list; service hosts and runs; HTTP end to end through the real router; CLI `--env`.
+- **Docs:** `docs/user/commands.md`, threat model, ADR index row, swagger (`make api-docs`).
+- **Checks:** `go vet ./...`, `go test ./...`, `make test-postgres` (store contract on PostgreSQL 16 incl. migration 51), golangci-lint on store, service, domain, transport, cli and bootstrap: pass. Race detector only on domain, middleware and service scope tests. Not run: full-repo race, e2e, web tests, a separate security review. No web UI change (it has no token screen).
+
 ## 2026-12-21 — Pause work of members whose environment role is lost (103.4c)
 
 - **Changed:** `storedPrincipal` now reads a stored member's environment roles (`ManagedResourceDeps.MemberRoles`, wired to the users store) and judges `permission_lost` with `AllowsSomewhere`; new `actorDirectory.storedMissing` names the environments in which the saver lacks `inventory:write`/`runs:execute`.

@@ -50,7 +50,7 @@ func (s *inventoryScope) requireIn(ctx context.Context, principal domain.Princip
 // requireHostIn needs permission in the environment host id is in, plus extra
 // (a move target). An unknown host is reported as such.
 func (s *inventoryScope) requireHostIn(ctx context.Context, principal domain.Principal, permission domain.Permission, id resource.ID, extra ...int) error {
-	if principal.Role.Allows(permission) {
+	if !principal.Scoped() && principal.Role.Allows(permission) {
 		return nil // an environment role only raises: skip the lookup
 	}
 	host, err := s.hosts.GetHost(ctx, principal.WorkspaceID, id)

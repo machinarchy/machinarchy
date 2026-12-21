@@ -74,3 +74,48 @@ func TestEnvironmentRolesMiddleware(t *testing.T) {
 		t.Errorf("failed lookup = %d, want 500", code)
 	}
 }
+
+func TestScopedTokenRoutes(t *testing.T) {
+	scoped := domain.Principal{UserID: 4, WorkspaceID: 1, Role: domain.RoleOperator, APITokenID: 3, TokenEnvironments: map[int]domain.Role{1: domain.RoleOperator}}
+	open := domain.Principal{UserID: 4, WorkspaceID: 1, Role: domain.RoleOperator, APITokenID: 3}
+	session := domain.Principal{UserID: 4, WorkspaceID: 1, Role: domain.RoleOwner}
+	cases := []struct {
+		principal     domain.Principal
+		method, route string
+		want          int
+	}{
+		{scoped, http.MethodGet, "/api/v1/managed/hosts", http.StatusNoContent},
+		{scoped, http.MethodGet, "/api/v1/managed/hosts/:id", http.StatusNoContent},
+		{scoped, http.MethodGet, "/api/v1/environments", http.StatusNoContent},
+		{scoped, http.MethodPost, "/api/v1/managed/operations", http.StatusNoContent},
+		{scoped, http.MethodPost, "/api/v1/managed/operations/preview", http.StatusNoContent},
+		// Everything that does not filter by environment yet stays closed.
+		{scoped, http.MethodGet, "/api/v1/managed/operations", http.StatusForbidden},
+		{scoped, http.MethodGet, "/api/v1/managed/operations/:id", http.StatusForbidden},
+		{scoped, http.MethodGet, "/api/v1/managed/config-assignments", http.StatusForbidden},
+		{scoped, http.MethodGet, "/api/v1/managed/hosts/events", http.StatusForbidden},
+		{scoped, http.MethodGet, "/api/v1/managed/hosts/:id/drift", http.StatusForbidden},
+		{scoped, http.MethodPost, "/api/v1/managed/hosts", http.StatusForbidden},
+		{scoped, http.MethodGet, "/api/v1/managed/groups", http.StatusForbidden},
+		{scoped, http.MethodGet, "/api/v1/audit", http.StatusForbidden},
+		{scoped, http.MethodGet, "/api/v1/unknown-route", http.StatusForbidden},
+		// A token without an allow-list, and a person, are not limited.
+		{open, http.MethodGet, "/api/v1/managed/groups", http.StatusNoContent},
+		{session, http.MethodGet, "/api/v1/managed/groups", http.StatusNoContent},
+	}
+	for _, tc := range cases {
+		e := echo.New()
+		handler := func(c echo.Context) error { return c.NoContent(http.StatusNoContent) }
+		request := httptest.NewRequest(tc.method, "/", nil)
+		recorder := httptest.NewRecorder()
+		c := e.NewContext(request, recorder)
+		c.SetPath(tc.route)
+		middleware.SetPrincipal(c, tc.principal)
+		if err := middleware.ScopedTokenRoutes()(handler)(c); err != nil {
+			t.Fatal(err)
+		}
+		if recorder.Code != tc.want {
+			t.Errorf("%s %s as %+v = %d, want %d", tc.method, tc.route, tc.principal.TokenEnvironments, recorder.Code, tc.want)
+		}
+	}
+}

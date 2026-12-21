@@ -24,6 +24,10 @@ type CreateRequest struct {
 	Name           string `json:"name" example:"ci-deploy"`
 	Role           string `json:"role" enums:"operator,reader" example:"reader"`
 	ExpiresInHours int    `json:"expiresInHours,omitempty" example:"720"`
+	// Environments limits the token to these environments (ADR-111 §5). Empty
+	// means every environment. Each entry's role defaults to the token's role
+	// and cannot be above it. Cannot be changed after creation.
+	Environments []domain.TokenEnvironment `json:"environments,omitempty"`
 }
 
 // NewHandler creates an API token HTTP handler using the provided token service.
@@ -34,7 +38,7 @@ func NewHandler(service domain.APITokenService) *Handler {
 // Create issues a workspace-scoped API token. The plaintext token is returned
 // once and is not stored by the server.
 // @Summary Create an API token
-// @Description Requires a human workspace owner session. Tokens are limited to operator or reader and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.
+// @Description Requires a human workspace owner session. Tokens are limited to operator or reader, may be limited to a list of environments (fixed after creation), and their effective access cannot exceed the owner's current workspace membership role. Plaintext is returned only in this response.
 // @Tags API tokens
 // @Accept json
 // @Produce json
@@ -56,7 +60,7 @@ func (h *Handler) Create(c echo.Context) error {
 		return jsonbody.Write(c, err, "invalid request body")
 	}
 	token, err := h.service.Create(c.Request().Context(), principal,
-		request.Name, domain.Role(strings.ToLower(strings.TrimSpace(request.Role))), request.ExpiresInHours)
+		request.Name, domain.Role(strings.ToLower(strings.TrimSpace(request.Role))), request.ExpiresInHours, normalizeEnvironments(request.Environments)...)
 	if err != nil {
 		return respondError(c, err)
 	}
@@ -111,6 +115,14 @@ func (h *Handler) Revoke(c echo.Context) error {
 		return respondError(c, err)
 	}
 	return c.JSON(http.StatusOK, map[string]string{"message": "API token revoked"})
+}
+
+// normalizeEnvironments lower-cases the roles so "Operator" is read as operator.
+func normalizeEnvironments(items []domain.TokenEnvironment) []domain.TokenEnvironment {
+	for i := range items {
+		items[i].Role = domain.Role(strings.ToLower(strings.TrimSpace(string(items[i].Role))))
+	}
+	return items
 }
 
 var errorMappings = []httperr.Mapping{
