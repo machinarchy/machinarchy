@@ -72,7 +72,7 @@ func NewRunCommand(f *cli.Factory) *cobra.Command {
 	flags.Uint64Var(&o.TemplateRevision, "revision", 0, "With --template: the revision to run (default the latest)")
 	flags.StringArrayVar(&o.Params, "param", nil, "With --template: a parameter as KEY=VALUE (repeatable)")
 	flags.StringVar(&o.Timeout, "timeout", "", "Time limit per host, like 90s, 15m or 2h (default 60s, at most 24h)")
-	flags.StringVar(&o.Concurrency, "concurrency", "", fmt.Sprintf("Hosts to work on at once, 1 to %d (default %d, or %d when detached)", shared.MaxConcurrency, shared.DefaultAttachedConcurrency, shared.MaxConcurrency))
+	flags.StringVar(&o.Concurrency, "concurrency", "", fmt.Sprintf("Hosts to work on at once, 1 to %d, %d when watched (default %d, or all hosts when detached)", shared.MaxDetachedConcurrency, shared.MaxConcurrency, shared.DefaultAttachedConcurrency))
 	flags.StringVar(&o.IdempotencyKey, "idempotency-key", "", "Name this submit so that sending it again returns the same run")
 	flags.IntVar(&o.Retry, "retry", 0, "The program is safe to run again: try each host up to N times in all, 2 to 5")
 	flags.StringVar(&o.RetryBackoff, "retry-backoff", "", "With --retry: wait before the second try, doubling after, like 30s (default 5s, at most 5m)")

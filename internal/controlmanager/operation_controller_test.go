@@ -372,6 +372,30 @@ func TestExternalTargetIsNotExpired(t *testing.T) {
 	}
 }
 
+// A launched detached target still counts against the concurrency until it is
+// final, so --concurrency 1 never has two hosts running together.
+func TestDetachedConcurrencyCountsUntilFinal(t *testing.T) {
+	e := newDispatchEnv(t, store.EngineSQLite)
+	op := e.submit(3, func(spec *resource.OperationSpec) { spec.Task = resource.ExecTask([]string{"uptime"}, true, 60) })
+	dispatcher := &fakeDispatcher{id: "a"}
+	controller := e.controller(dispatcher)
+	e.step(controller, op)
+	launches := e.stores.Operations.(interface {
+		RecordTargetLaunch(context.Context, domain.WorkspaceID, resource.ID, resource.ID, resource.LaunchHandle) error
+	})
+	first := dispatcher.started[0].Target.HostID
+	if err := launches.RecordTargetLaunch(context.Background(), 1, op.ID, first,
+		resource.LaunchHandle{Endpoint: "h:22", LaunchedAt: time.Now(), Deadline: time.Now().Add(time.Minute), Attempt: 1}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * dispatchTTL)
+	e.step(controller, op)
+	e.step(controller, op)
+	if dispatcher.count() != 1 {
+		t.Fatalf("%d hosts started while the first launch is still running", dispatcher.count())
+	}
+}
+
 func TestCancelDuringDispatch(t *testing.T) {
 	e := newDispatchEnv(t, store.EngineSQLite)
 	op := e.submit(2, nil)

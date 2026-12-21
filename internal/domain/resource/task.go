@@ -33,7 +33,11 @@ const (
 	// a started job is waited for (agent ADR-0012 D8).
 	ServiceApplyTimeoutSeconds = 300
 	MaxRunConcurrency          = 20
-	maxTaskNameLength          = 64
+	// MaxDetachedRunConcurrency is the most hosts a detached run works on at
+	// once: a detached target holds its place until it is final, and a run has
+	// at most MaxOperationTargets hosts.
+	MaxDetachedRunConcurrency = 200
+	maxTaskNameLength         = 64
 	// maxExecInputBytes bounds the JSON of exec.run before it is decoded:
 	// JSON escaping makes it longer than the arguments it holds.
 	maxExecInputBytes = 8 * MaxOperationArgvBytes
@@ -203,6 +207,14 @@ func (t TaskSpec) Detached() bool {
 	return input.Detach
 }
 
+// MaxConcurrency is the most hosts the task may work on at once.
+func (t TaskSpec) MaxConcurrency() int {
+	if t.Detached() {
+		return MaxDetachedRunConcurrency
+	}
+	return MaxRunConcurrency
+}
+
 // EmptyInput says the task was given no input.
 func (t TaskSpec) EmptyInput() bool { return len(t.Input) == 0 || string(t.Input) == "{}" }
 
@@ -366,8 +378,8 @@ func (t TaskSpec) validate(concurrency int, retry *RetrySpec) error {
 		return fmt.Errorf("%w: %s timeout must be 1..%d seconds", ErrInvalidResource, t.Name, maxTimeout)
 	}
 	switch {
-	case definition.Concurrency && (concurrency < 1 || concurrency > MaxRunConcurrency):
-		return fmt.Errorf("%w: %s concurrency must be 1..%d", ErrInvalidResource, t.Name, MaxRunConcurrency)
+	case definition.Concurrency && (concurrency < 1 || concurrency > t.MaxConcurrency()):
+		return fmt.Errorf("%w: %s concurrency must be 1..%d", ErrInvalidResource, t.Name, t.MaxConcurrency())
 	case !definition.Concurrency && concurrency != 0:
 		return fmt.Errorf("%w: %s takes no concurrency", ErrInvalidResource, t.Name)
 	}

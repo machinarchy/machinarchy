@@ -188,7 +188,12 @@ func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal dom
 		concurrency = spec.Concurrency
 	}
 	if concurrency == 0 {
-		concurrency = max(1, min(len(hostIDs), defaultTemplateConcurrency))
+		// A detached run still works on all its hosts together, as before.
+		most := defaultTemplateConcurrency
+		if run.Detach {
+			most = resource.MaxDetachedRunConcurrency
+		}
+		concurrency = max(1, min(len(hostIDs), most))
 	}
 
 	operation, err := s.builder.newOperation(ctx, principal, hostIDs,

@@ -47,7 +47,7 @@ func (o *scheduleFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.StringVar(&o.run.Do, "do", "", "Run this agent capability instead of a program; inputs follow as KEY=VALUE")
 	flags.StringVar(&o.run.InputJSON, "input-json", "", "With --do: the input as a JSON object, for values that are not text")
 	flags.StringVar(&o.run.Timeout, "timeout", "", "Time limit per host, like 90s, 15m or 2h (default 60s, at most 24h)")
-	flags.StringVar(&o.run.Concurrency, "concurrency", "", fmt.Sprintf("Hosts to work on at once, 1 to %d (default %d, or %d when detached)", shared.MaxConcurrency, shared.DefaultAttachedConcurrency, shared.MaxConcurrency))
+	flags.StringVar(&o.run.Concurrency, "concurrency", "", fmt.Sprintf("Hosts to work on at once, 1 to %d, %d when watched (default %d, or all hosts when detached)", shared.MaxDetachedConcurrency, shared.MaxConcurrency, shared.DefaultAttachedConcurrency))
 	flags.BoolVar(&o.run.Detach, "detach", false, "Let the program run on the hosts without a held connection")
 	flags.IntVar(&o.run.Retry, "retry", 0, "The program is safe to run again: try each host up to N times in all, 2 to 5")
 	flags.StringVar(&o.run.RetryBackoff, "retry-backoff", "", "With --retry: wait before the second try, doubling after, like 30s (default 5s, at most 5m)")
@@ -484,7 +484,7 @@ func (o *scheduleFlags) applyWork(command *cobra.Command, spec *api.ScheduleSpec
 	run.Detach = run.Detach || run.TimeoutSeconds > shared.MaxAttachedTimeout
 	if flags.Changed("concurrency") || run.Concurrency == 0 {
 		// Not capped by the hosts of today: a rule may reach more later.
-		run.Concurrency = o.run.ConcurrencyFor(run.Detach, shared.MaxConcurrency, 0)
+		run.Concurrency = o.run.ConcurrencyFor(run.Detach, shared.MaxDetachedConcurrency, 0)
 	}
 	switch {
 	case flags.Changed("retry") && o.noRetry:

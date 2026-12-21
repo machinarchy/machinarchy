@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — `--concurrency` limits running hosts, also for detached runs (105.2b)
+
+- **Fixed:** `count` in `internal/controlmanager/operation_controller.go` counted a detached target only while its lease was live, so `--concurrency 1` started every host almost together. A running detached target (or stored agent command) now holds its place until it is final; a `Lost` or `Interrupted` target is not Running and frees it; a cancel still starts nothing.
+- **Changed:** a detached run takes 1–200 (`resource.MaxDetachedRunConcurrency`, `TaskSpec.MaxConcurrency`); attached stays 1–20. Without a number the CLI, the web UI and run templates use all hosts for a detached run (as before in effect) and 5 for an attached one. CLI `--concurrency` takes 1–200 and clamps to 20 when watched. The web run drawer has a **Hosts at once** field under More options and says "All N hosts at once" or "N hosts at a time". Retry-failed defaults to 200 for a detached run.
+- **Tests:** `TestDetachedConcurrencyCountsUntilFinal` (failed before the fix); `TestRestartWith50RunningTargetsLosesNone` now asks for 50 at once, since it relied on the old behaviour; CLI and template limit tests; web test for the field. **Docs:** execution, commands, ADR-081 table, API matrix, upgrade note.
+- **Checks:** `GOWORK=off go test -race -count=1` on `internal/controlmanager`, `internal/dispatch`, `internal/domain`, `internal/service`, `internal/cli`: pass except `TestDocsExamplesParse` before the next fix (the test root lacked cobra's lazily added `completion` command, which `docs/user/install-and-start.md` uses; `docs_test.go` now calls `InitDefaultCompletionCmd`, and the test passes); `make test-postgres`: pass; `npm --prefix web test` (171) and `tsc --noEmit`: pass; `go test ./docs/`: pass. Not run: `make test-ha` (about 25 minutes; run before the merge, as the plan says), security review.
+
 ## 2026-12-22 — Install and start guide for new CLI users
 
 - **Docs:** new `docs/user/install-and-start.md`: install and verify the CLI, turn on tab completion (zsh, bash, fish), sign in, add a first host, run a first command, common errors, update and remove. Linked from the README, `docs/README.md` and `docs/user/README.md`.

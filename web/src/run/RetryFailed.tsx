@@ -14,7 +14,7 @@ import { runActive } from "./states";
 
 // The CLI's defaults and limits for how many hosts run at once.
 const ATTACHED_CONCURRENCY = 5;
-const DETACHED_CONCURRENCY = 20;
+const DETACHED_CONCURRENCY = 200;
 
 type Target = Operation["status"]["targets"][number];
 

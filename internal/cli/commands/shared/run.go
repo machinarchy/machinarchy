@@ -160,8 +160,8 @@ func (o *RunOptions) Parse(command *cobra.Command, mode string) error {
 	}
 	if flags.Changed("concurrency") {
 		n := 0
-		if _, scanErr := fmt.Sscanf(o.Concurrency, "%d", &n); scanErr != nil || n < 1 || n > MaxConcurrency || fmt.Sprint(n) != strings.TrimSpace(o.Concurrency) {
-			return clierr.Usagef("--concurrency must be 1 to %d", MaxConcurrency)
+		if _, scanErr := fmt.Sscanf(o.Concurrency, "%d", &n); scanErr != nil || n < 1 || n > MaxDetachedConcurrency || fmt.Sprint(n) != strings.TrimSpace(o.Concurrency) {
+			return clierr.Usagef("--concurrency must be 1 to %d (at most %d when you watch the run)", MaxDetachedConcurrency, MaxConcurrency)
 		}
 		o.concurrencyValue = n
 	}
@@ -202,8 +202,9 @@ func (o RunOptions) WatchOptions(f *cli.Factory) WatchOptions {
 }
 
 // concurrencyFor is how many hosts the run works on at once: --concurrency, or
-// what the old run used, or the default for how it is run; never more than
-// there are hosts.
+// what the old run used, or the default for how it is run (all hosts at once
+// when detached); never more than there are hosts, and at most MaxConcurrency
+// when the run is watched.
 func (o RunOptions) ConcurrencyFor(detached bool, hosts, previous int) int {
 	n := o.concurrencyValue
 	switch {
@@ -211,9 +212,12 @@ func (o RunOptions) ConcurrencyFor(detached bool, hosts, previous int) int {
 	case previous > 0:
 		n = previous
 	case detached:
-		n = MaxConcurrency
+		n = MaxDetachedConcurrency
 	default:
 		n = DefaultAttachedConcurrency
+	}
+	if !detached {
+		n = min(n, MaxConcurrency)
 	}
 
 	return max(1, min(n, hosts))

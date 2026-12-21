@@ -365,7 +365,7 @@ func TestRunDetachedAndLong(t *testing.T) {
 	}
 
 	for _, args := range [][]string{
-		{"--timeout", "0s"}, {"--timeout", "25h"}, {"--timeout", "soon"}, {"--concurrency", "0"}, {"--concurrency", "21"},
+		{"--timeout", "0s"}, {"--timeout", "25h"}, {"--timeout", "soon"}, {"--concurrency", "0"}, {"--concurrency", "201"},
 		{"--detach", "--wait-timeout", "1m"}, {"--timeout", "20m", "--wait-timeout", "1m"}, {"--groups", "0"}, {"--groups", "2", "--no-groups"},
 	} {
 		fake := newRunFake(fleet("web", 3, 1)...)

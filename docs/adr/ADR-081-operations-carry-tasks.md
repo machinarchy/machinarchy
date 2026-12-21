@@ -45,7 +45,7 @@ One table in the domain, keyed by task name, holds every per-task rule. Submissi
 | Approval by program list | `argv[0]`, its base name, or `exec.run` | the task name | the task name | the task name |
 | Input limit | argv at most 16 KiB | 16 KiB | 16 KiB | 16 KiB |
 | Timeout: default, maximum | required; attached or detached maximum as today | 60 s, 3600 s | 60 s, 3600 s | 60 s, 3600 s |
-| `concurrency` | required, 1–20 | refused | refused | refused |
+| `concurrency` | required, 1–20 (1–200 when detached; a detached target counts until it is final) | refused | refused | refused |
 | `retry` | attached only | refused | refused | refused |
 | Hidden without `runs:execute` | `argv` | `input` | `input` | `input` |
 

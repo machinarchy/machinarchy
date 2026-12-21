@@ -10,9 +10,12 @@ import { RunProgress } from "./RunProgress";
 import { ATTACHED_MAX_SECONDS, CommandPreview, HostPicker, quote, SubmitBar, useConfirmation, type Submit } from "./shared";
 import { TemplateRun } from "./TemplateRun";
 
-// The CLI's default for a run that is watched, and the most the server takes.
+// The CLI's default for a run that is watched, and the most the server takes
+// for each kind of run. A detached run works on all its hosts at once unless
+// the number says otherwise.
 const ATTACHED_CONCURRENCY = 5;
-const MAX_CONCURRENCY = 20;
+const MAX_ATTACHED_CONCURRENCY = 20;
+const MAX_DETACHED_CONCURRENCY = 200;
 
 export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[]; onClose: () => void }) {
   const { hosts } = useShell();
@@ -22,6 +25,7 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
   const [args, setArgs] = useState<string[]>([]);
   const [timeout, setTimeoutSeconds] = useState(60);
   const [watch, setWatch] = useState(true);
+  const [atOnce, setAtOnce] = useState("");
   const confirmation = useConfirmation();
 
   // A picked host may be outside the environment the list is limited to.
@@ -52,24 +56,29 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
   // Watching needs a detached run: only its output is readable while it runs.
   const detach = watch || timeout > ATTACHED_MAX_SECONDS;
   const argv = [program, ...args];
+  const most = detach ? MAX_DETACHED_CONCURRENCY : MAX_ATTACHED_CONCURRENCY;
+  const chosen = Number(atOnce);
+  const validAtOnce = atOnce === "" || (Number.isInteger(chosen) && chosen >= 1 && chosen <= most);
+  const concurrency = Math.min(picked.length, atOnce !== "" && validAtOnce ? chosen : detach ? MAX_DETACHED_CONCURRENCY : ATTACHED_CONCURRENCY);
   const cli = [
     "machinarchy run --on",
     quote(picked.map((h) => h.metadata.name).join(",") || "HOST"),
     `--timeout ${timeout}s`,
     detach ? "--detach" : "",
+    atOnce !== "" && validAtOnce ? `--concurrency ${chosen}` : "",
     "--",
     ...(program ? argv.map(quote) : ["PROGRAM"]),
   ]
     .filter(Boolean)
     .join(" ");
-  const ready = program !== "" && picked.length > 0;
+  const ready = validAtOnce && program !== "" && picked.length > 0;
 
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (!ready || submit.isPending) return;
     submit.mutate({
       hostIds: picked.map((h: Host) => h.metadata.id),
-      concurrency: Math.min(picked.length, detach ? MAX_CONCURRENCY : ATTACHED_CONCURRENCY),
+      concurrency,
       task: { name: "exec.run", input: { argv, detach }, timeoutSeconds: timeout },
       ...confirmation.body,
     });
@@ -174,6 +183,22 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
                 onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
               />
             </label>
+            <label>
+              Hosts at once
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={most}
+                placeholder={String(Math.max(1, Math.min(picked.length, detach ? MAX_DETACHED_CONCURRENCY : ATTACHED_CONCURRENCY)))}
+                value={atOnce}
+                aria-invalid={!validAtOnce}
+                onChange={(e) => setAtOnce(e.target.value)}
+              />
+            </label>
+            <p className="small muted">
+              {concurrency >= picked.length ? `All ${picked.length} host${picked.length === 1 ? "" : "s"} at once` : `${concurrency} hosts at a time`}
+            </p>
             <label className="check">
               <input type="checkbox" checked={detach} disabled={timeout > ATTACHED_MAX_SECONDS} onChange={(e) => setWatch(e.target.checked)} />
               Show output while it runs

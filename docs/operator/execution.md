@@ -103,7 +103,7 @@ A run with `detach: true` (the CLI's `run --detach`, and any run with a timeout 
 - Short sessions per host install the executor if needed and start the command under a supervisor.
 - The worker's poller then reads the state and output with short sessions, one per target, every 5 s for the first minute, then less often, up to every 30 s.
 - A run may last up to 24 hours (`timeoutSeconds` up to 86400; attached runs keep 900 s).
-- Targets launch `concurrency` at a time, so 200 hosts × a 5-minute command take about 5 minutes.
+- `concurrency` is how many hosts run at once: a launched target counts until it is final, not only while it is being launched, so `--concurrency 1` never has two hosts running together. Without a number a detached run works on all its hosts together (up to 200); how many launches go out at the same moment is bounded by the dispatcher. With `concurrency` 10, 200 hosts × a 5-minute command take about 100 minutes.
 
 The command is started by the uploaded executor, which keeps one owner-only
 directory per target under `<state root>/exec/ops/`, holding `stdout` and

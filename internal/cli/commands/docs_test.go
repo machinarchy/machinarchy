@@ -23,6 +23,8 @@ func TestDocsExamplesParse(t *testing.T) {
 	files = append(files, more...)
 
 	root := cli.NewRootCommand(cli.Options{Groups: commands.DefaultGroups()})
+	// cobra adds `completion` when a command runs; Find does not.
+	root.InitDefaultCompletionCmd()
 	checked := 0
 	for _, file := range files {
 		data, err := os.ReadFile(file)
