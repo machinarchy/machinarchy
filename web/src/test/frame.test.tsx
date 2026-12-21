@@ -138,7 +138,8 @@ test("the search lists hosts with their state and only pages that exist", async 
   expect(palette.getByText("role=web")).toBeInTheDocument();
   expect(palette.getByText("Healthy")).toBeInTheDocument();
   expect(palette.getByRole("button", { name: /Approvals/ })).toBeInTheDocument();
-  for (const hidden of ["Configuration", "Automation", "Settings"]) expect(palette.queryByText(hidden)).toBeNull();
+  // Section headings are not pages; only real routes are listed.
+  for (const hidden of ["Configuration", "Automation"]) expect(palette.queryByText(hidden)).toBeNull();
   await userEvent.type(palette.getByRole("textbox"), "zzz");
   expect(palette.getByText("Nothing matches.")).toBeInTheDocument();
 });

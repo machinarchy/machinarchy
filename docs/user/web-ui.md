@@ -78,7 +78,8 @@ key**, **Test connection**). Below, the list shows how each Host is reached
 (**Agent** or **SSH**), its state and when it was last seen, with the ones that
 need you first; the chips narrow it to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
 (`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
-Host by name. Choose a name to open its page: Agent or SSH, label chips, tiles for system,
+Host, a recent run (by task or ID) or a page by name. A page your role may not open says
+"Your role can't open this" and has no Retry: ask an owner. Choose a name to open its page: Agent or SSH, label chips, tiles for system,
 kernel, CPU, memory, disk and address, and its conditions. **Check now** tests
 the connection again.
 

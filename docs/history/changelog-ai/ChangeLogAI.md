@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — ⌘K finds runs and the new pages; no-permission state (98.4)
+
+- **Implemented:** the search lists the newest 50 runs (task, short ID, state lamp; opens `/runs/:id`) and the Workflows, Templates, Schedules, Groups and Settings pages; a failed run read leaves hosts and pages searchable. A 403 on a page read now shows `NoPermission` ("Your role can't open this", no Retry) instead of the server-problem card; 404 and the server-down splash were already built. `docs/user/web-ui.md` and design-parity rows updated.
+- **Why:** K7 exit check: ⌘K finds hosts, runs and pages.
+- **Checked:** `vitest run` (147), `tsc --noEmit` and `vite build` via `npm run build`. Browser check not run; Go checks not run (web only).
+- **Known limits:** run search covers only the newest 50 runs; no server-side search; the 403 page is not compared with the design.
+
 ## 2026-12-21 — Read Settings › Workspace and › Server in the web UI (98.2, 98.3)
 
 - **Decided (98.2, owner, 2026-12-21):** a Reader sees the workspace facts and locked rows for Members, Invitations, Secrets and Audit ("Owner only"); Server shows the version only; no new endpoints.
