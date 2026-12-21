@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — API token "last used" (102.3)
+
+- **Implemented:** migration 49 adds nullable `api_tokens.last_used_at` (both dialects). `ResolveAPIToken` now records use with one conditional `UPDATE` that writes at most once a minute per token (compared in the database, so it holds across processes); a failed write is logged and does not fail the request. `lastUsedAt` is in the token list API (`domain.APIToken`, swagger) and in `machinarchy tokens` (new `LAST USED` column, `never` when unused); docs updated. The upgrade test that rewinds to the baseline also drops the new column.
+- **Checked:** `go test ./internal/store/... ./internal/cli/... ./internal/transport/... ./internal/domain/...` pass, including a contract test for the first write and the one-minute throttle; `bash scripts/db/test-postgres.sh ./internal/store/` passes. Race, gosec and e2e not run.
+
 ## 2026-12-21 — Refuse guessable passwords (102.2)
 
 - **Implemented:** sign-up, password change, invitation accept and the bootstrap owner now refuse a password that is in an embedded list of the 10,000 most common passwords (case-insensitive), is one repeated character or a straight run (`123456789012`, `abcdefghijkl`), or contains the username or the email's local part (3+ characters). No composition rules (NIST SP 800-63B). The message "This password is too common. Try a longer phrase of a few random words." reaches the user, also on sign-up (new `domain.WeakPasswordError`, matches `ErrInvalidInput`). Deviation from the plan: the list is the 10,000 most frequent entries of 12 to 72 bytes from SecLists `xato-net-10-million-passwords-1000000.txt` (MIT licence), because only ~10 entries of the 10k top list are 12 bytes or longer and shorter ones are already refused by the length rule. A bootstrap admin password that now fails the policy stops startup. Test fixtures with passwords containing their own username were changed (`*-admin-password` became `*-owner-secret-phrase`, also in `scripts/smoke.sh`).

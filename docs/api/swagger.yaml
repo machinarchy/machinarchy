@@ -239,6 +239,10 @@ definitions:
         type: string
       id:
         type: integer
+      lastUsedAt:
+        description: LastUsedAt is when the token last authenticated a request, to
+          the minute; nil if never.
+        type: string
       name:
         type: string
       revokedAt:

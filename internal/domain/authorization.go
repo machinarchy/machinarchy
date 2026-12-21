@@ -110,6 +110,8 @@ type APIToken struct {
 	CreatedAt   time.Time   `json:"createdAt"`
 	ExpiresAt   *time.Time  `json:"expiresAt,omitempty"`
 	RevokedAt   *time.Time  `json:"revokedAt,omitempty"`
+	// LastUsedAt is when the token last authenticated a request, to the minute; nil if never.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 }
 
 // IssuedAPIToken represents an API token that has been issued to a user, including the token string.

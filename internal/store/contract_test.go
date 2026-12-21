@@ -508,6 +508,33 @@ func testAPITokens(t *testing.T, f *fixture) {
 		t.Fatalf("principal = %+v, want bob's operator token", principal)
 	}
 
+	// Use is recorded once, then at most once a minute.
+	used, err := f.stores.Access.ListAPITokens(ctx, bob.ID, 1)
+	if err != nil || len(used) == 0 {
+		t.Fatalf("ListAPITokens() = %v, %v", used, err)
+	}
+	var first *time.Time
+	for _, token := range used {
+		if token.ID == active.ID {
+			first = token.LastUsedAt
+		}
+	}
+	if first == nil || time.Since(*first) > time.Minute {
+		t.Fatalf("lastUsedAt after first use = %v, want about now", first)
+	}
+	if _, err := f.stores.Access.ResolveAPIToken(ctx, active.TokenHash); err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := f.stores.Access.ListAPITokens(ctx, bob.ID, 1); len(again) == 0 || again[len(again)-1].LastUsedAt == nil {
+		t.Fatalf("tokens after second use = %+v", again)
+	} else {
+		for _, token := range again {
+			if token.ID == active.ID && !token.LastUsedAt.Equal(*first) {
+				t.Errorf("lastUsedAt moved within a minute: %v -> %v", first, token.LastUsedAt)
+			}
+		}
+	}
+
 	// A token never exceeds the member's current role.
 	if err := f.stores.Users.UpdateWorkspaceMemberRole(ctx, 1, bob.ID, domain.RoleReader); err != nil {
 		t.Fatal(err)
