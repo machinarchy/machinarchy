@@ -508,3 +508,18 @@ func TestUnknownAccountFailureIsLoggedOncePerWindowWithoutSecrets(t *testing.T) 
 		t.Fatalf("log lacks the client network:\n%s", logs.String())
 	}
 }
+
+func TestChangePasswordRefusesEmailLocalPart(t *testing.T) {
+	users := &memUsers{}
+	auth, _ := newTestAuth(t, users, time.Hour)
+	ctx := context.Background()
+	first, err := auth.SignUp(ctx, domain.AuthSignUpRequest{Username: "alice", Email: "wonderland@example.test", Password: "correct-horse-battery"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = auth.ChangePassword(ctx, principalFor(t, first.Token), "correct-horse-battery", "my-wonderland-phrase")
+	var weak *domain.WeakPasswordError
+	if !errors.As(err, &weak) {
+		t.Fatalf("err = %v, want a weak password error", err)
+	}
+}

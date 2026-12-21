@@ -259,15 +259,15 @@ func (s *authService) ChangePassword(ctx context.Context, principal domain.Princ
 	if !validPassword(newPassword) {
 		return fmt.Errorf("%w: the new password must be between 12 and 72 bytes", domain.ErrInvalidInput)
 	}
-	if err := checkPasswordPolicy(newPassword, principal.Username); err != nil {
-		return err
-	}
 	if newPassword == currentPassword {
 		return fmt.Errorf("%w: the new password must differ from the current one", domain.ErrInvalidInput)
 	}
 	user, err := s.userStore.GetUserByUsername(ctx, principal.Username)
 	if err != nil || user.ID != principal.UserID {
 		return domain.ErrInvalidCredentials
+	}
+	if err := checkPasswordPolicy(newPassword, user.Username, user.Email); err != nil {
+		return err
 	}
 	// A wrong current password is a password guess: it counts like a failed
 	// login (S-09).

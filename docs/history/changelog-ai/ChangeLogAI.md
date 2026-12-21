@@ -4,9 +4,10 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 ## 2026-12-21 — Review fixes for password policy (102.2)
 
+- **Fixed:** password change now also refuses a password containing the email local part (the policy check runs after the account is loaded). Test added. Invitation accept still checks the username only: the invitation's email is read inside the store transaction, so closing it needs a store signature change (not done).
 - **Fixed:** `BootstrapOwner` checks the password policy only when it is about to create the owner, so an upgraded server with an existing owner and an old weak `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` still starts. Test added. Documented the rules in `.env.example` and `docs/user/troubleshooting.md`.
-- **Known limitation:** password change and invitation accept check the username only, not the email (the principal and the accept call do not carry it); sign-up and bootstrap check both.
-- **Checked:** `go build ./...`, `go vet ./internal/service/`, `go test ./internal/service/` pass; postgres, e2e not run.
+- **Known limitation:** invitation accept checks the username only, not the email; sign-up, password change and bootstrap check both.
+- **Checked:** `go build ./...`, `go vet ./internal/service/`, `go test ./internal/service/ ./internal/transport/...` pass; postgres, e2e not run.
 
 ## 2026-12-21 — Backup timer, restore drill and company login in front (102.6)
 
