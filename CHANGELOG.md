@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.46.0](https://github.com/machinarchy/machinarchy/compare/v0.45.0...v0.46.0) (2026-12-21)
+
+
+### Features
+
+* **access:** generate an SSH key for an access profile, with a first-host steps page (100.3–100.4) ([#210](https://github.com/machinarchy/machinarchy/issues/210)) ([8f9ff1d](https://github.com/machinarchy/machinarchy/commit/8f9ff1db6ff81d12689af27efb26feafee02defa))
+
 ## [0.45.0](https://github.com/machinarchy/machinarchy/compare/v0.44.0...v0.45.0) (2026-12-21)
 
 
