@@ -2,6 +2,66 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Review fixes for generated SSH keys (100.3)
+
+- **Fixed:** a secret store `ErrInvalid` (for example a generated key asked of a secret that is not an SSH credential) is now a 400 `invalid_request`, not an unmapped error. **Tests added:** HTTP handler tests for both `generateKey` routes (owner only, 401 anonymous, credential or `secretVersion` with `generateKey` refused, stale revision, public key and fingerprint returned, no private key in any response, reader sees no public key), and `secretFailure` mapping.
+- **Checked:** `go test` of `./internal/service/` and `./internal/transport/http/v1/managedresource/`. `make test-postgres`, race, gosec and e2e not run.
+
+## 2026-12-21 — First-host steps page (100.4, rest)
+
+- **Implemented:** `/hosts/new`, a page of numbered steps for the first host. Over SSH: 1 sign in (generate a key when no access profile exists, ADR-108 §5), 2 name and address, 3 test the connection. With an agent (`?how=agent`): name, the `hosts add NAME --agent` CLI command (the token stays in the CLI), and a lamp once the host reports in. Add host and Install an agent open it when the server has no hosts; with hosts, Add host keeps the short dialog. The Install an agent dialog is removed. Non-owners are told an owner can add hosts. `AddHost.tsx` split into `HostForm`, `useAddedHost` and exported `NewKeyProfile`/`ConnectionTest` shared by dialog and page. Tests: first-host flow (key, host, check, no private key text), agent path sends nothing, reader.
+- **Checked:** `npm --prefix web test` (168), `tsc --noEmit`, `vite build`. Browser check not run.
+- **Not built:** the design's demo hosts, invite step and per-step Skip; rotating a key in the UI.
+
+## 2026-12-21 — Generate an SSH key in the Add host dialog (100.4, partial)
+
+- **Implemented (ADR-108 §5):** when no access profile exists, the Add host dialog lets an owner enter a user name and press Generate key (`POST /managed/access-profiles` with `generateKey`, the body the CLI sends: `ssh`, `private-key`, host key policy `approve`, name `<user>-key`). It then shows the public key, fingerprint and the `authorized_keys` install command with Copy, and Continue returns to the Add host form, whose existing step tests the connection. Non-owners see that an owner can make one. The made profile is held in the dialog so a refetch cannot hide the key. Tests: body equals the CLI's, server error beside the form, space in user name blocked, no private key text in the page. `docs/user/web-ui.md`, design-parity and ADR-108 index note updated.
+- **Checked:** `npm --prefix web test` (165), `tsc --noEmit`, `vite build`. Browser check not run.
+- **Not implemented:** the numbered-steps Add host page (`AddHostSteps*`, agent and no-sign-in steps, entry from Start here / "No hosts yet" / "Install an agent"); rotating a key in the UI. The short dialog remains the only entry.
+
+## 2026-12-21 — Generate an SSH key for an access profile: API and CLI (100.3)
+
+- **Implemented (ADR-108):** `generateKey` on `POST /managed/access-profiles` (owner; ed25519, no passphrase, OS random source; the spec names no credential; refused for password and agent profiles) and on `POST .../rotate-credential` (adds a new secret version and returns its public key; the profile does not move; takes no `secretVersion`). The private key is sealed in a new `ssh-credential` secret and returned by no route; if the profile cannot be created the secret is retired. The public key (comment `machinarchy-<secret ID>`) and SHA-256 fingerprint are stored in new `secret_versions` columns (migration 48, SQLite and PostgreSQL) and appear on the create response, on the owner's profile read for the pinned version and in the secret's version list. New audit event `secret.key_generated` (version and fingerprint). CLI: `access add --generate-key` and `access rotate --generate-key` print the public key, fingerprint and the install command. `secrets.go` split (`write.go`, `sshkey.go`) to stay under the file-size guard.
+- **Checked:** `go test` of `./internal`, `./internal/store/...`, `./internal/secrets/...`, `./internal/service/...`, `./internal/transport/...`, `./internal/bootstrap/...`, `./internal/cli/...` and `make api-docs` (the commit records the PostgreSQL run). Not run for 100.3: full-repo race, e2e, a separate security review.
+- **Not implemented:** the web UI form (100.4). The authz matrix is unchanged because no route was added: both routes were already owner-only, and the service tests cover an operator and an API token.
+- **Limits:** an API token acting for an owner is refused by the secret store; the private key passes through server memory as a Go string until garbage collected.
+
+## 2026-12-21 — Make a plan and Apply from the web UI (99.6)
+
+- **Implemented:** "Make a plan" on the assignment page (`POST /managed/config-assignments/:id/plans`, opens the plan) and "Apply…" on a complete plan with a drifted item (`POST /managed/config-plans/:id/apply` with `{hash}`, plus `confirmEnvironment` typed after the server asks for a protected environment). Owners and operators only; a reader sees a note. The plan page now polls while pending and shows the latest apply; when its runs are `PendingApproval` it says an owner other than the requester decides on Approvals. Batched rollouts (`--batch-size`) stay in the CLI. Tests: the K6 "no write" test is now "only these writes" (a plan, an apply with the plan hash), plus held apply, protected environment and reader cases. `docs/user/web-ui.md`, design-parity and ADR-110 index note updated.
+- **Checked:** `npm test`, `tsc --noEmit`, `vite build`, docs test (see commit); browser check and race/e2e suites not run.
+- **Limits:** no Go change, so the authz matrix is unchanged; an apply that is held is only detected from the pending-approval list.
+
+## 2026-12-21 — Assignment create, change, pause and resume forms (99.5)
+
+- **Implemented:** `web/src/pages/AssignmentForm.tsx`; "New assignment" (Assignments page), "Change" and "Pause" (assignment page) and "Resume" per pause, for owners and operators (disabled with a note for readers). Sends `POST`/`PUT /managed/config-assignments` with the CLI's body (whole definition, `expectedResourceVersion` on change, `expectTargetsHash` from a preview the form requires first) and `POST`/`DELETE .../pauses`. Hosts are entered field by field (selector, names, groups, except, every host) so the UI parses no rule; the server's refusal is shown in the form; the CLI command is shown. Fields the form does not ask about (batch size, local convergence, stored environment confirmation) are sent back as they were. The owner-only approval setting stays in the CLI. `docs/user/web-ui.md` and the ADR-110 index note updated.
+- **Checked:** `npm test` (158), `tsc --noEmit`, `vite build` pass. Browser check, eslint (config not found by the local `npx eslint`), `make fmt` and Go checks not run (no Go change).
+- **Limits:** a protected-environment confirmation or secret revision that the CLI handles with a prompt or an owner login is only what the server answers here; no spec file `.plan/99.5.md` existed, the body was taken from the CLI and the route.
+
+## 2026-12-21 — Configuration create and new-revision form (99.4)
+
+- **Implemented:** `web/src/pages/ConfigForm.tsx`; "New configuration" and "New revision" on the Configurations page for owners and operators (disabled with a note for readers). Sends `POST /managed/configurations` `{name, document}` and `POST .../revisions` `{expectedRevision, document}`, the same bodies as the CLI without `--git`; the server's refusal is shown beside the document (or the name); the CLI command is shown. Only a non-empty check in the UI. New revision is prefilled with the selected revision's document as JSON. Delete not included. `docs/user/web-ui.md`, design-parity row and ADR-110 index note updated.
+- **Checked:** `npm test` (152), `tsc --noEmit`, `vite build` pass. Browser check, `make fmt` and Go checks not run (no Go change).
+- **Limits:** the stored document is canonical JSON, so a revision prefilled from an earlier YAML loses its comments and layout.
+
+## 2026-12-21 — Accept ADR-110 (99.3)
+
+- **Decided (owner, 2026-12-21):** ADR-110 accepted. Added to its Consequences that approval limits a stolen session only where the assignment asks for approval, and that the K8 docs and UI recommend approval for production assignments. Index row set to Accepted; vision K8/D20 text updated.
+- **Not implemented:** no form exists yet (99.4 onward).
+- **Checked:** `GOWORK=off go test ./docs/...` passes.
+
+## 2026-12-21 — Draft ADR-110: web UI editing forms for Configurations and assignments (99.2)
+
+- **Decided (owner, D20, 2026-12-21):** Configurations and assignments first; then schedules, members and invitations; secrets last; access profiles through ADR-108.
+- **Proposed:** ADR-110 (ADR-109 was already the logo ADR): K8 forms write only Configurations, revisions, assignments, pauses, plans and applies, through the existing routes, with no UI-only rules, no secret values, and plan, approval and audit unchanged. Amends ADR-102 §2 (back-link added). Index row and vision D20/K8 text updated. Not accepted yet (99.3); nothing implemented.
+- **Checked:** `GOWORK=off go test ./docs/...` passes. Index row uses status "Deferred" with a "Not yet accepted" note because the index test allows no "Proposed".
+
+## 2026-12-21 — Skip CI on Release Please pull requests
+
+- **Implemented:** the `changes` job in `.github/workflows/ci.yml` now counts `.github/release-please/manifest.*.json` and `CHANGELOG*.md` as untested-only files, so a pull request that changes only those skips build, tests, images and Real systemd Hosts (about 13-15 minutes). Pushes still run everything.
+- **Why:** a release PR changes only the version manifest and changelog; the same code already passed CI on `main`.
+- **Checked:** `git diff` review only. The workflow was not run; the first release PR after this merges confirms it. Nothing in the repository reads the manifests or `CHANGELOG*.md` (searched Go, shell, TS, Makefile, Dockerfiles).
+
 ## 2026-12-21 — Fix file-size cap failure from the config plan list (97.3)
 
 - **Implemented:** moved `ListConfigPlans` (service) to `internal/service/managed_config_plan_list.go` and its handler to `internal/transport/http/v1/managedresource/config_plans.go`. No behavior change; `managed_config_plans.go` is back to 586 lines and `configurations.go` to 625.

@@ -101,8 +101,14 @@ func (s *Store) AppendSecretVersion(ctx context.Context, id string, expected uin
 	return tx.Commit()
 }
 func (s *Store) insertSecretVersion(ctx context.Context, tx *sql.Tx, v domainsecrets.StoredVersion) error {
-	_, err := tx.ExecContext(ctx, s.bind(`INSERT INTO secret_versions(secret_id,workspace_id,version,key_id,data_aad_version,data_aad_key_id,wrapped_dek,ciphertext,created_at,created_by) VALUES(?,?,?,?,?,?,?,?,?,?)`), v.Ref.ID, v.Ref.WorkspaceID, v.Ref.Version, v.Ciphertext.KeyID, v.Ciphertext.AADVersion, v.Ciphertext.DataAADKeyID, v.Ciphertext.WrappedDEK, v.Ciphertext.Value, ts(v.CreatedAt), v.CreatedBy)
-	return err
+	_, err := tx.ExecContext(ctx, s.bind(`INSERT INTO secret_versions(secret_id,workspace_id,version,key_id,data_aad_version,data_aad_key_id,wrapped_dek,ciphertext,created_at,created_by,public_key,fingerprint) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`), v.Ref.ID, v.Ref.WorkspaceID, v.Ref.Version, v.Ciphertext.KeyID, v.Ciphertext.AADVersion, v.Ciphertext.DataAADKeyID, v.Ciphertext.WrappedDEK, v.Ciphertext.Value, ts(v.CreatedAt), v.CreatedBy, v.PublicKey, v.Fingerprint)
+	if err != nil || v.Fingerprint == "" {
+		return err
+	}
+	// A generated key also leaves its own event (ADR-108 §4): the version and
+	// the fingerprint, never the key.
+	return s.audit(ctx, tx, v.CreatedBy, domain.AuditSecretKeyGenerated, domain.AuditTargetSecret, v.Ref.ID,
+		map[string]string{"version": fmt.Sprint(v.Ref.Version), "fingerprint": v.Fingerprint})
 }
 func (s *Store) GetSecret(ctx context.Context, workspaceID domain.WorkspaceID, id string) (domainsecrets.Metadata, error) {
 	var m domainsecrets.Metadata
@@ -178,7 +184,7 @@ func (s *Store) GetSecretVersion(ctx context.Context, ref domainsecrets.Ref) (do
 	return v, nil
 }
 func (s *Store) ListSecretVersions(ctx context.Context, workspaceID domain.WorkspaceID, id string) ([]domainsecrets.Version, error) {
-	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT version,created_at,created_by,retired_at FROM secret_versions WHERE secret_id=? AND workspace_id=? ORDER BY version DESC`), id, workspaceID)
+	rows, err := s.db.QueryContext(ctx, s.bind(`SELECT version,created_at,created_by,retired_at,public_key,fingerprint FROM secret_versions WHERE secret_id=? AND workspace_id=? ORDER BY version DESC`), id, workspaceID)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +196,7 @@ func (s *Store) ListSecretVersions(ctx context.Context, workspaceID domain.Works
 		var created string
 		var retired sql.NullString
 		v.Ref.ID, v.Ref.WorkspaceID = id, workspaceID
-		if err = rows.Scan(&v.Ref.Version, &created, &v.CreatedBy, &retired); err != nil {
+		if err = rows.Scan(&v.Ref.Version, &created, &v.CreatedBy, &retired, &v.PublicKey, &v.Fingerprint); err != nil {
 			return nil, err
 		}
 		//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.

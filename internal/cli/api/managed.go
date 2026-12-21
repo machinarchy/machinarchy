@@ -117,6 +117,9 @@ type AccessProfile struct {
 	Name            string `json:"name" yaml:"name"`
 	Description     string `json:"description,omitempty" yaml:"description,omitempty"`
 	CurrentRevision uint64 `json:"currentRevision" yaml:"currentRevision"`
+	// PublicKey and Fingerprint are set when the server generated the key (ADR-108).
+	PublicKey   string `json:"publicKey,omitempty" yaml:"publicKey,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty" yaml:"fingerprint,omitempty"`
 }
 
 // TargetRule selects hosts: a selector, include/exclude lists, groups, or all.

@@ -45,6 +45,20 @@ Access profiles are made with the CLI, for example:
 machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519
 ```
 
+With no Hosts yet, **Add host** opens a page of numbered steps instead of the
+dialog (`/hosts/new`): choose how to sign in, name the machine, test the
+connection. **Install an agent** opens the same page on **With an agent**,
+which shows the CLI command to add an agent Host and waits for the agent to
+report in. The dialog is for more SSH Hosts later.
+
+With no access profile yet, an owner can make one in the dialog or in step 1: give the user
+name Machinarchy signs in as and press **Generate key**. The server makes an
+ed25519 key and keeps the private half; the page shows only the public key, its
+fingerprint and one command to run on the machine, signed in as that user
+(`machinarchy access add NAME --how ssh-key --user USER --generate-key` does the
+same). Copy the command, run it, then press **Continue to add the host**.
+Machinarchy does not run it. Other people see that an owner can make one.
+
 **Add and test connection** adds the Host, then checks it the way
 `machinarchy hosts check` does and shows the reason, such as `SSHVerified`.
 The check sends no command and trusts no key. A Host whose key is not yet
@@ -157,8 +171,38 @@ decided first, or the request expired, the page says so.
 
 ## Read configurations and assignments
 
-The **Configuration** tab only reads; changing anything is done in the CLI, and
-each page shows the command next to what it describes.
+The **Configuration** tab reads, and an owner or an operator can create a
+configuration and publish a new revision of one, create and change an assignment,
+and pause and resume it, make a plan and apply it (ADR-110); a reader sees those buttons disabled. Everything else here is changed in the CLI, and each page
+shows the command next to what it describes.
+
+- **New configuration** and **New revision** take the document as YAML or JSON
+  text and send what `machinarchy configs create` and `configs publish` send.
+  The server checks the document and shows its answer beside the box. A new
+  revision is refused when someone published since you opened the page. A secret
+  is named in the document, never typed. Nothing changes on a host until an
+  assignment uses the revision and a plan is applied.
+
+- **New assignment** and **Change** (on an assignment's page) pin a revision to
+  hosts: a tag selector, host names, groups, exceptions or every host, and the
+  most hosts it may match. As in the CLI you preview the hosts first; the page
+  sends the hash of what you saw, so a rule that matches other hosts by then is
+  refused. **Change** replaces the whole definition and is refused when someone
+  changed the assignment since you opened it. **Pause** sets a suppression (now,
+  all hosts or one) or a maintenance window with a reason, which is audited;
+  **Resume** ends a pause. The server answers every refusal, and the command
+  that does the same is shown in the form. The owner-only approval of enforcement
+  stays in the CLI, and nothing changes on a host until a plan is applied.
+
+- **Make a plan** (on an assignment's page) observes the hosts and changes none;
+  it opens the plan, which you read while it is pending. **Apply…** (on a
+  complete plan that found a drifted item) asks once with the counts and sends
+  the plan's hash, as `machinarchy assignments apply` does, so it is refused if
+  the hosts changed since. A protected environment asks you to type its name.
+  The approval policy applies as in the CLI: when the runs are held, the page
+  says an owner other than you decides on Approvals, and nothing changes before.
+  Rollouts in batches (`--batch-size`) stay in the CLI. Every plan and apply is
+  audited as from the CLI.
 
 - **Configurations** lists each configuration with its latest revision. Pick one
   to see its items (type, name and what it should be), its revisions (when, and

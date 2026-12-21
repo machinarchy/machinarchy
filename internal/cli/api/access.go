@@ -14,6 +14,10 @@ type AccessClient interface {
 	// RotateAccessProfileCredential pins the profile to another version of its
 	// secret (0 = newest not retired) and returns the new revision (ADR-064).
 	RotateAccessProfileCredential(ctx context.Context, id string, expectedRevision, secretVersion uint64) (*AccessProfileRotation, error)
+	// GenerateAccessProfileKey adds a server-generated key as a new version of
+	// the profile's secret and returns its public key; the profile does not
+	// move (ADR-108 §3).
+	GenerateAccessProfileKey(ctx context.Context, id string, expectedRevision uint64) (*GeneratedAccessKey, error)
 	CreateAPIToken(ctx context.Context, name, role string, expiresInHours int) (*IssuedToken, error)
 	ListAPITokens(ctx context.Context) ([]Token, error)
 	RevokeAPIToken(ctx context.Context, id string) error
@@ -30,6 +34,18 @@ type AccessProfileInput struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description,omitempty"`
 	Spec        map[string]any `json:"spec"`
+	// GenerateKey has the server make the SSH key; Spec then names no
+	// credential (ADR-108).
+	GenerateKey bool `json:"generateKey,omitempty"`
+}
+
+// GeneratedAccessKey is the public half of a key the server generated. The
+// private half is never sent.
+type GeneratedAccessKey struct {
+	PublicKey   string `json:"publicKey" yaml:"publicKey"`
+	Fingerprint string `json:"fingerprint" yaml:"fingerprint"`
+	// SecretVersion is set when the key is a new version of the profile's secret.
+	SecretVersion uint64 `json:"secretVersion,omitempty" yaml:"secretVersion,omitempty"`
 }
 
 // Token is an API token's metadata; the secret is never listed.
@@ -90,6 +106,15 @@ type AccessProfileRotation struct {
 func (c *HTTPClient) RotateAccessProfileCredential(ctx context.Context, id string, expectedRevision, secretVersion uint64) (*AccessProfileRotation, error) {
 	var out AccessProfileRotation
 	body := map[string]any{"expectedRevision": expectedRevision, "secretVersion": secretVersion}
+	if err := c.request(ctx, http.MethodPost, managedPath("access-profiles", id, "rotate-credential"), body, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+func (c *HTTPClient) GenerateAccessProfileKey(ctx context.Context, id string, expectedRevision uint64) (*GeneratedAccessKey, error) {
+	var out GeneratedAccessKey
+	body := map[string]any{"expectedRevision": expectedRevision, "generateKey": true}
 	if err := c.request(ctx, http.MethodPost, managedPath("access-profiles", id, "rotate-credential"), body, &out); err != nil {
 		return nil, err
 	}

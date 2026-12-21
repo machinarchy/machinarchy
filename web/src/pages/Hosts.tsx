@@ -1,9 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, type Host } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
-import { Dialog } from "../components/Dialog";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
@@ -103,30 +102,12 @@ function matches(host: Host, filter: string): boolean {
     });
 }
 
-// The install command carries a one-time token, so the CLI makes it.
-function InstallAgent({ onClose }: { onClose: () => void }) {
-  const { me } = useShell();
-  return (
-    <Dialog label="Install an agent" className="modal" onClose={onClose}>
-      <h2 className="heading">Install an agent</h2>
-      <p className="small muted">
-        For a machine behind a firewall. This command adds the host and prints a one-time token with the command to run on the machine.
-      </p>
-      <CopyCommand command="machinarchy hosts add web-01 --agent" />
-      {me.role !== "owner" && <p className="small muted">An owner can add hosts.</p>}
-      <button type="button" className="btn" onClick={onClose}>
-        Close
-      </button>
-    </Dialog>
-  );
-}
-
 export function Hosts() {
   const { hosts, hostsLoading, hostsLoaded: loaded, hostsError, retryHosts, environment, openRun } = useShell();
   const [guide, setGuide] = usePreference("guide", "on");
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState("");
-  const [installing, setInstalling] = useState(false);
+  const navigate = useNavigate();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const view = views[params.get("view") ?? "all"] ? (params.get("view") ?? "all") : "all";
   const shown = hosts.filter(views[view].keep).filter((h) => matches(h, filter)).sort(compareHosts);
@@ -240,7 +221,7 @@ export function Hosts() {
           </p>
           <div className="chips">
             <AddHostButton primary />
-            <button type="button" className="btn" onClick={() => setInstalling(true)}>
+            <button type="button" className="btn" onClick={() => navigate("/hosts/new?how=agent")}>
               Install an agent
             </button>
             <Link to="/start" className="btn btn-ghost">
@@ -250,7 +231,6 @@ export function Hosts() {
           <CopyCommand command="machinarchy hosts add web-01 10.0.1.1" />
         </EmptyState>
       )}
-      {installing && <InstallAgent onClose={() => setInstalling(false)} />}
 
       {loaded && !none && (
         <table className="card table" aria-label="Hosts">

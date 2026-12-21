@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api";
 import { driftLook, quote, shouldBe } from "../config/format";
 import { Failure } from "../components/Failure";
@@ -8,6 +8,7 @@ import { Lamp } from "../components/Lamp";
 import { Spinner } from "../components/Spinner";
 import { ago } from "../status";
 import { targetsText } from "./Assignments";
+import { ASSIGNMENT_WRITERS_NOTE, AssignmentForm, PauseForm, useCanWriteAssignments } from "./AssignmentForm";
 
 type Filter = "all" | "differs" | "paused";
 
@@ -16,6 +17,18 @@ export function AssignmentPage() {
   const assignment = useQuery({ queryKey: ["assignment", name], queryFn: () => api.assignment(name) });
   const drift = useQuery({ queryKey: ["assignment-drift", name], queryFn: () => api.assignmentDrift(name) });
   const decisions = useQuery({ queryKey: ["policy-decisions", name], queryFn: () => api.policyDecisions(name) });
+  const canWrite = useCanWriteAssignments();
+  const queries = useQueryClient();
+  const [form, setForm] = useState<"edit" | "pause" | null>(null);
+  const resume = useMutation<unknown, Error, string>({
+    mutationFn: (pauseId) => api.resumeAssignment(name, pauseId),
+    onSuccess: () => void queries.invalidateQueries({ queryKey: ["assignment-drift"] }),
+  });
+  const navigate = useNavigate();
+  const plan = useMutation({
+    mutationFn: () => api.planAssignment(name),
+    onSuccess: (made) => void navigate(`/plans/${encodeURIComponent(made.id)}`),
+  });
   const [filter, setFilter] = useState<Filter>("all");
   const [explain, setExplain] = useState<{ host: string; item: string } | null>(null);
   const a = assignment.data;
@@ -48,6 +61,27 @@ export function AssignmentPage() {
           </div>
         </header>
       )}
+      <div className="chips">
+        <button type="button" className="btn" disabled={!canWrite || !a} onClick={() => setForm("edit")}>
+          Change
+        </button>
+        <button type="button" className="btn" disabled={!canWrite || !d} onClick={() => setForm("pause")}>
+          Pause
+        </button>
+        <button type="button" className="btn btn-primary" disabled={!canWrite || !a || plan.isPending} onClick={() => plan.mutate()}>
+          Make a plan
+        </button>
+        {!canWrite && <span className="small muted">{ASSIGNMENT_WRITERS_NOTE}</span>}
+      </div>
+      {plan.error && (
+        <p className="alert" role="alert">
+          {plan.error.message}
+        </p>
+      )}
+      <p className="small muted">A plan only looks at the hosts and changes none. Applying it is a separate step on the plan.</p>
+      <p className="cli mono">machinarchy assignments plan {q}</p>
+      {form === "edit" && a && <AssignmentForm existing={a} onClose={() => setForm(null)} />}
+      {form === "pause" && <PauseForm assignment={name} hosts={hosts} onClose={() => setForm(null)} />}
       <p className="cli mono">machinarchy assignments update {q} --mode {a?.mode === "enforce" ? "detect" : "enforce"}</p>
       {drift.error && <Failure title="Couldn't load the drift" error={drift.error} onRetry={() => void drift.refetch()} />}
       {d?.message && <p className="small muted">{d.message}</p>}
@@ -113,6 +147,11 @@ export function AssignmentPage() {
       )}
       <section aria-label="Pauses">
         <h2 className="label">Pauses</h2>
+        {resume.error && (
+          <p className="alert" role="alert">
+            {resume.error.message}
+          </p>
+        )}
         {d && pauses.length === 0 && <p className="small muted">Nothing is paused.</p>}
         {pauses.length > 0 && (
           <table className="card table">
@@ -133,6 +172,9 @@ export function AssignmentPage() {
                   <td className="small">{new Date(p.endsAt).toLocaleString()}</td>
                   <td className="small">{p.reason}</td>
                   <td>
+                    <button type="button" className="btn btn-sm" disabled={!canWrite || resume.isPending} onClick={() => resume.mutate(p.id)}>
+                      Resume
+                    </button>
                     <code className="cli">machinarchy assignments resume {q} {quote(p.id)}</code>
                   </td>
                 </tr>

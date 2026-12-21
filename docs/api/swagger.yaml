@@ -856,6 +856,11 @@ definitions:
     properties:
       description:
         type: string
+      generateKey:
+        description: |-
+          GenerateKey has the server make the profile's SSH key (ADR-108 §1). The
+          spec then names no credential.
+        type: boolean
       name:
         type: string
       spec:
@@ -865,6 +870,12 @@ definitions:
     properties:
       expectedRevision:
         type: integer
+      generateKey:
+        description: |-
+          GenerateKey adds a generated key as a new secret version and returns its
+          public key; the profile does not move (ADR-108 §3). It takes no
+          secretVersion.
+        type: boolean
       secretVersion:
         description: SecretVersion 0 selects the secret's newest version that is not
           retired.
@@ -3220,6 +3231,31 @@ definitions:
         description: Rewrapped and Remaining count secret versions.
         type: integer
     type: object
+  service.AccessProfileCreated:
+    properties:
+      createdAt:
+        type: string
+      createdBy:
+        type: integer
+      currentRevision:
+        type: integer
+      deletedAt:
+        type: string
+      description:
+        type: string
+      fingerprint:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      publicKey:
+        type: string
+      updatedAt:
+        type: string
+      workspaceId:
+        $ref: '#/definitions/domain.WorkspaceID'
+    type: object
   service.AccessProfileView:
     properties:
       createdAt:
@@ -3232,9 +3268,13 @@ definitions:
         type: string
       description:
         type: string
+      fingerprint:
+        type: string
       id:
         type: string
       name:
+        type: string
+      publicKey:
         type: string
       spec:
         $ref: '#/definitions/resource.AccessProfileSpec'
@@ -5189,7 +5229,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/resource.AccessProfile'
+            $ref: '#/definitions/service.AccessProfileCreated'
         "400":
           description: Bad Request
           schema:
@@ -5355,7 +5395,7 @@ paths:
       - application/json
       responses:
         "201":
-          description: Created
+          description: or service.GeneratedProfileKey when generateKey is set
           schema:
             $ref: '#/definitions/resource.AccessProfileRevision'
         "400":

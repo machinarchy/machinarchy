@@ -1141,7 +1141,7 @@
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/resource.AccessProfile"
+                            "$ref": "#/definitions/service.AccessProfileCreated"
                         }
                     },
                     "400": {
@@ -1399,7 +1399,7 @@
                 ],
                 "responses": {
                     "201": {
-                        "description": "Created",
+                        "description": "or service.GeneratedProfileKey when generateKey is set",
                         "schema": {
                             "$ref": "#/definitions/resource.AccessProfileRevision"
                         }
@@ -11184,6 +11184,10 @@
                 "description": {
                     "type": "string"
                 },
+                "generateKey": {
+                    "description": "GenerateKey has the server make the profile's SSH key (ADR-108 §1). The\nspec then names no credential.",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -11197,6 +11201,10 @@
             "properties": {
                 "expectedRevision": {
                     "type": "integer"
+                },
+                "generateKey": {
+                    "description": "GenerateKey adds a generated key as a new secret version and returns its\npublic key; the profile does not move (ADR-108 §3). It takes no\nsecretVersion.",
+                    "type": "boolean"
                 },
                 "secretVersion": {
                     "description": "SecretVersion 0 selects the secret's newest version that is not retired.",
@@ -14451,6 +14459,44 @@
                 }
             }
         },
+        "service.AccessProfileCreated": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "type": "integer"
+                },
+                "currentRevision": {
+                    "type": "integer"
+                },
+                "deletedAt": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "fingerprint": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "publicKey": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "workspaceId": {
+                    "$ref": "#/definitions/domain.WorkspaceID"
+                }
+            }
+        },
         "service.AccessProfileView": {
             "type": "object",
             "properties": {
@@ -14469,10 +14515,16 @@
                 "description": {
                     "type": "string"
                 },
+                "fingerprint": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "publicKey": {
                     "type": "string"
                 },
                 "spec": {

@@ -71,6 +71,21 @@ export interface AccessProfile {
   description?: string;
 }
 
+/** A profile the server made a key for: only the public half exists here (ADR-108). */
+export interface GeneratedProfile {
+  id: string;
+  name: string;
+  publicKey: string;
+  fingerprint: string;
+}
+
+/** The body the CLI sends for `access add --generate-key` (ADR-108 §1). */
+export interface NewKeyProfile {
+  name: string;
+  spec: { connectorKind: "ssh"; enabled: true; username: string; authenticationMethod: "private-key"; hostKeyPolicy: "approve" };
+  generateKey: true;
+}
+
 export interface HostCheck {
   hostId: string;
   ready: boolean;
@@ -164,6 +179,16 @@ export interface ConfigPlan {
     name: string;
     items: { id: string; type: string; status: string; changes?: ConfigChange[] | null; truncated?: boolean }[] | null;
   }[];
+}
+
+/** The latest apply of a plan: one Operation per Host. */
+export interface ConfigApply {
+  planId: string;
+  rolloutId?: string;
+  state: string;
+  createdAt?: string;
+  createdBy?: { userId?: number; apiTokenId?: number };
+  hosts: { hostId: string; name: string; operationId: string; state: string; errorClass?: string }[] | null;
 }
 
 /** Where an apply Operation comes from. */
@@ -357,10 +382,38 @@ export interface ConfigAssignment {
   maxTargets: number;
   localConvergence?: boolean;
   localIntervalSeconds?: number;
+  localWindowSeconds?: number;
+  maxBatchSize?: number;
+  confirmEnvironment?: string[];
   resourceVersion: number;
   updatedBy: number;
   /** Computed only when one assignment is read. */
   enforcement?: { state: string; message?: string };
+}
+
+/** What the server takes to create (name) or replace (expectedResourceVersion) an assignment. */
+export interface AssignmentBody {
+  name?: string;
+  expectedResourceVersion?: number;
+  configurationId: string;
+  revision: number;
+  mode: string;
+  targets: TargetRule;
+  maxTargets: number;
+  maxBatchSize?: number;
+  confirmEnvironment?: string[];
+  localConvergence?: boolean;
+  localIntervalSeconds?: number;
+  localWindowSeconds?: number;
+  expectTargetsHash: string;
+}
+
+export interface PauseBody {
+  kind: "suppression" | "window";
+  startsAt?: string;
+  endsAt: string;
+  hostId?: string;
+  reason: string;
 }
 
 export interface ConfigurationRevision {
@@ -604,6 +657,8 @@ export const api = {
     list<Host>("/api/v1/managed/hosts", environmentId ? { environment: String(environmentId) } : {}),
   host: (id: string) => request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}`),
   accessProfiles: () => list<AccessProfile>("/api/v1/managed/access-profiles"),
+  createKeyProfile: (body: NewKeyProfile) =>
+    request<GeneratedProfile>("/api/v1/managed/access-profiles", { method: "POST", body: JSON.stringify(body) }),
   createHost: (body: NewHost) => request<Host>("/api/v1/managed/hosts", { method: "POST", body: JSON.stringify(body) }),
   checkHost: (id: string) => request<HostCheck>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/check`, { method: "POST" }),
   // There is no `replace` here: a changed key is only replaced with the CLI.
@@ -636,6 +691,13 @@ export const api = {
     request<Cursor<ConfigPlanSummary>>(`/api/v1/managed/config-plans?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`),
   rollouts: (cursor: string) =>
     request<Cursor<RolloutSummary>>(`/api/v1/managed/config-rollouts?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`),
+  // Observes the matched hosts and changes none; the plan starts pending (ADR-110 §4).
+  planAssignment: (assignment: string) =>
+    request<ConfigPlan>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/plans`, { method: "POST" }),
+  // Names the reviewed plan by its hash, as the CLI does; the server refuses it when the hosts changed since.
+  applyPlan: (id: string, body: { hash: string; confirmEnvironment?: string[] }) =>
+    request<ConfigApply>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/apply`, { method: "POST", body: JSON.stringify(body) }),
+  configApply: (id: string) => request<ConfigApply>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/apply`),
   configPlan: (id: string) => request<ConfigPlan>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}`),
   waitingWorkflowRuns,
   workflowRun: (id: string) => request<WorkflowRun>(`/api/v1/managed/workflow-runs/${encodeURIComponent(id)}`),
@@ -664,9 +726,28 @@ export const api = {
   hostRelationships: () => list<HostRelationship>("/api/v1/managed/host-relationships"),
   configurations: () => list<Configuration>("/api/v1/managed/configurations"),
   configuration: (id: string) => request<Configuration>(`/api/v1/managed/configurations/${encodeURIComponent(id)}`),
+  // The document is sent as the text the person typed, as the CLI sends a file's text (ADR-110 §2).
+  createConfiguration: (name: string, document: string) =>
+    request<Configuration>("/api/v1/managed/configurations", { method: "POST", body: JSON.stringify({ name, document }) }),
+  // Refused with 409 when expectedRevision is no longer the latest.
+  publishConfigurationRevision: (id: string, expectedRevision: number, document: string) =>
+    request<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions`, {
+      method: "POST",
+      body: JSON.stringify({ expectedRevision, document }),
+    }),
   configurationRevisions: (id: string) =>
     list<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions`),
   assignments: () => list<ConfigAssignment>("/api/v1/managed/config-assignments"),
+  // The body is the one the CLI sends: the whole definition and the hash of the previewed hosts (ADR-110 §2).
+  createAssignment: (body: AssignmentBody) =>
+    request<ConfigAssignment>("/api/v1/managed/config-assignments", { method: "POST", body: JSON.stringify(body) }),
+  // Replaces the whole definition; refused with 409 when the assignment changed since it was read.
+  updateAssignment: (id: string, body: AssignmentBody) =>
+    request<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
+  pauseAssignment: (assignment: string, body: PauseBody) =>
+    request<unknown>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/pauses`, { method: "POST", body: JSON.stringify(body) }),
+  resumeAssignment: (assignment: string, pauseId: string) =>
+    request<unknown>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/pauses/${encodeURIComponent(pauseId)}`, { method: "DELETE" }),
   assignmentDrift: (id: string) => request<ConfigDrift>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}/drift`),
   explainItem: (id: string, item: string) =>
     request<ConfigExplanation>(

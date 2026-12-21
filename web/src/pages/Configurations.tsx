@@ -7,11 +7,14 @@ import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { ago } from "../status";
+import { ConfigForm, WRITERS_NOTE, useCanWriteConfigurations } from "./ConfigForm";
 
 type Tab = "items" | "revisions" | "document" | "assigned";
 
 export function Configurations() {
   const { name } = useParams();
+  const canWrite = useCanWriteConfigurations();
+  const [creating, setCreating] = useState(false);
   const list = useQuery({ queryKey: ["configurations"], queryFn: api.configurations });
   const configurations = list.data ?? [];
   const selected = configurations.find((c) => c.name === name) ?? (name ? undefined : configurations[0]);
@@ -23,11 +26,16 @@ export function Configurations() {
           <h1 className="title">Configurations</h1>
           <p className="small muted">How hosts should be set up. Every change is a new revision; nothing touches a host until a plan is applied.</p>
         </div>
+        <div className="chips">
+          <button type="button" className="btn btn-primary" disabled={!canWrite} onClick={() => setCreating(true)}>
+            New configuration
+          </button>
+          {!canWrite && <span className="small muted">{WRITERS_NOTE}</span>}
+        </div>
       </header>
-      <p className="small muted">
-        This page reads configurations; making and changing them is done in the CLI. The command next to each action does the same.
-      </p>
+      <p className="small muted">The command next to each action does the same in the CLI.</p>
       <p className="cli mono">machinarchy configs create NAME --file FILE</p>
+      {creating && <ConfigForm onClose={() => setCreating(false)} />}
       {list.error && <Failure title="Couldn't load configurations" error={list.error} onRetry={() => void list.refetch()} />}
       {list.isPending && (
         <Skeleton>
@@ -38,7 +46,7 @@ export function Configurations() {
       )}
       {list.data && configurations.length === 0 && (
         <EmptyState title="No configurations yet">
-          <p>A configuration says how a host should be set up. Create one in the CLI, then read it here.</p>
+          <p>A configuration says how a host should be set up. Create one with the button above or in the CLI.</p>
         </EmptyState>
       )}
       {name && list.data && !selected && <p className="muted">No configuration is named {name}.</p>}
@@ -60,6 +68,8 @@ export function Configurations() {
 }
 
 function Detail({ configuration }: { configuration: Configuration }) {
+  const canWrite = useCanWriteConfigurations();
+  const [publishing, setPublishing] = useState(false);
   const [tab, setTab] = useState<Tab>("items");
   const [number, setNumber] = useState(configuration.latestRevision);
   const revision = useQuery({
@@ -88,6 +98,19 @@ function Detail({ configuration }: { configuration: Configuration }) {
         {revision.data?.source && <span className="small muted mono"> · from Git {shortCommit(revision.data.source.commit)}</span>}
       </h2>
       <p className="cli mono">machinarchy configs show {quote(configuration.name)}</p>
+      <div className="chips">
+        <button type="button" className="btn" disabled={!canWrite || !revision.data} onClick={() => setPublishing(true)}>
+          New revision
+        </button>
+        {!canWrite && <span className="small muted">{WRITERS_NOTE}</span>}
+      </div>
+      {publishing && revision.data && (
+        <ConfigForm
+          existing={configuration}
+          initialDocument={JSON.stringify(revision.data.document ?? { items: [] }, null, 2)}
+          onClose={() => setPublishing(false)}
+        />
+      )}
       <div className="chips" role="tablist">
         {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={t.id === tab ? "chip on" : "chip"} onClick={() => setTab(t.id)}>
