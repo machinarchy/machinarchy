@@ -247,6 +247,16 @@ func (s *ConfigRolloutService) checkRolloutRun(ctx context.Context, rollout *res
 	if len(set.Matched) > assignment.MaxTargets {
 		return nil, fmt.Sprintf("the rule matches %d hosts, more than maxTargets %d", len(set.Matched), assignment.MaxTargets), nil
 	}
+	matchedIDs := make([]resource.ID, len(set.Matched))
+	for i := range set.Matched {
+		matchedIDs[i] = set.Matched[i].Metadata.ID
+	}
+	if missing, err := s.actors.storedMissing(ctx, principal, matchedIDs, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil || missing != "" {
+		if missing != "" {
+			missing = "whoever started or last resumed the rollout can no longer run it: " + missing
+		}
+		return nil, missing, err
+	}
 	return &rolloutRun{principal: principal, parsed: parsed, matched: set}, "", nil
 }
 

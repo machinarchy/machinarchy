@@ -55,6 +55,9 @@ type ManagedResourceDeps struct {
 	// Identities rebuilds who a schedule, rollout, workflow run or enforce
 	// apply acts for.
 	Identities ScheduleIdentities
+	// MemberRoles gives a stored member's environment roles (ADR-111 §6); nil
+	// means none, so stored work is judged by the workspace role alone.
+	MemberRoles domain.MemberEnvironmentRoleStore
 	// AgentBindings lets acceptance cover which agent serves a Host.
 	AgentBindings AgentBindings
 

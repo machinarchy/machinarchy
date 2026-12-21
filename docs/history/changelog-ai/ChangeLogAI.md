@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Pause work of members whose environment role is lost (103.4c)
+
+- **Changed:** `storedPrincipal` now reads a stored member's environment roles (`ManagedResourceDeps.MemberRoles`, wired to the users store) and judges `permission_lost` with `AllowsSomewhere`; new `actorDirectory.storedMissing` names the environments in which the saver lacks `inventory:write`/`runs:execute`.
+- **Pause:** a firing refused for a missing environment role suspends the schedule (`permission_lost: runs:execute is missing in production`); enforcement holds, catalogs serve nothing, rollouts and workflow runs pause with the same reason. Removed members were already suspended. Reasons already reach the schedules UI and CLI as text.
+- **Deviation:** the web UI has no member list (Settings lists Members as an owner-only CLI page that never asks the server), so nothing was added there; `members` in the CLI already shows `env=role`.
+- **Tests added:** `internal/service/environment_roles_stored_test.go` (schedule suspended naming only the lost environment, another schedule keeps firing, `storedMissing` incl. owner). Enforcement, catalog, rollout and workflow pause paths use the same helper but have no dedicated test yet.
+- **Docs:** `docs/user/commands.md`, threat model, ADR index row.
+- **Checks:** `go test ./internal/...`, `make test-postgres`, `go test ./test/... ./docs/...`, golangci-lint on service and bootstrap: pass. Race detector and web tests not run.
+
 ## 2026-12-21 — Enforce member environment roles (103.4b)
 
 - **Added:** `Principal.EnvironmentRoles`, `RoleIn`, `AllowsIn`, `AllowsSomewhere`, `MissingEnvironments`; `domain.EnvironmentRoleError` (403, names every environment the caller lacks, matches `ErrPermissionDenied`); middleware `EnvironmentRoles` after `JWTAuth` (non-owner sessions only; a failed lookup answers 500); one service check `requireInEnvironments` / `inventoryScope.requireIn` / `requireHostIn`.
