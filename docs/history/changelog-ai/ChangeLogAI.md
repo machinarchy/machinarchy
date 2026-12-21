@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Draft ADR-111: roles per environment (103.2)
+
+- **Added:** `docs/adr/ADR-111-roles-per-environment.md` and its index row (status "Deferred" because the index allows no "Proposed"): same three roles, the higher of workspace and environment role wins, runs need the role in every environment touched, API tokens get an `--env` allow-list, owner/members/secrets/approvals stay workspace-wide. Docs only; nothing implemented. Waits for the owner's acceptance (103.3).
+- **Checked:** `GOWORK=off go test ./docs/...` pass.
+
 ## 2026-12-21 — Named permissions for owner-only checks (103.1)
 
 - **Changed:** seven hard-coded `Role != RoleOwner` checks now ask `Role.Allows` for a named permission: `secrets:manage`, `config-secrets:manage`, `config-policies:manage`, `runs:elevate`, `runtime:manage`, `environments:unprotect`, `access-profiles:manage` (`internal/domain/authorization.go`; sites in `internal/service`, `internal/secrets`, `internal/platform/runtimeconfig`, environments handler). Only owners hold them, so behavior is unchanged; API-token refusals stay. Prepares per-environment roles (phase 103).
@@ -966,7 +971,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 - **Changed:** the 17 repository writes in `internal/domain/resource` that took five or more arguments besides the context (Host, Host Group, Access Profile, Operation target and dispatch, agent lease and result, secret audit) now take a named command struct (`internal/domain/resource/commands.go`), so values of the same type cannot be swapped by position. Service and CLI method signatures are unchanged. No intended behaviour, API or schema change.
 - **Tests:** callers and test fakes pass the new structs; assertions are unchanged.
-- **Checks:** (`GOWORK=off`) `make fmt-check lint smoke`, `go vet ./...`, `make test` (see below), `-race` on the touched packages, and `make test-postgres` (PostgreSQL 15) pass. `test/e2e` could not build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); it passes against a clean export of its HEAD. HA tests not run.
+- **Checks:** (`GOWORK=off`) `make fmt-check lint smoke`, `go vet ./...`, `make test` pass, `-race` on the touched packages, and `make test-postgres` (PostgreSQL 15) pass. `test/e2e` could not build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); it passes against a clean export of its HEAD. HA tests not run.
 
 ## 2026-12-11 — Dispatcher task registry (Phase 61.4)
 

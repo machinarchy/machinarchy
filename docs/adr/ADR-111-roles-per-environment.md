@@ -1,0 +1,59 @@
+# ADR-111: A member or API token can hold a role per environment, on top of the workspace role
+
+**Status:** Proposed 2026-12-21 (Claude, from the 2026-12-17 review; waits for the owner's acceptance)
+**Date:** 2026-12-21
+**Decides:** roadmap phase 103 (roles per environment for members and API tokens)
+**Amends:** none. Accepting it adds environment scope to the role rules of earlier ADRs without changing their text; whether to amend them is decided at acceptance.
+**Builds on:** ADR-066, ADR-075, ADR-092, ADR-102
+
+## Context
+
+- A member has one role for the whole workspace: owner, operator or reader (`internal/domain/authorization.go`). An operator can therefore run on production as freely as on staging.
+- An API token has its own role, capped by the creator's current membership role (`EffectiveRole`); it sees every environment.
+- Hosts belong to exactly one environment (`internal/domain/environment.go`); every workspace has a `default` one.
+- Seven owner-only checks now go through named permissions (`secrets:manage`, `config:manage` family, `runs:elevate`, and others) in `Role.Allows`, so a role can be asked "may you do X" in one place.
+
+## Decision
+
+### 1. Same three roles, no custom roles
+
+Owner, operator and reader keep their meaning. No role is added and none can be edited, as in GitHub's base roles.
+
+### 2. A role per environment, the higher one wins
+
+A member keeps the workspace role as the default for every environment. An owner can add a role for one environment. The effective role in an environment is the higher of the workspace role and the environment role, as GitHub's base permission works. An environment role cannot lower a workspace role.
+
+### 3. Workspace-wide rights stay workspace-wide
+
+Owner status, members and invitations, secrets, access profiles, approvals and runtime settings are not environment-scoped. An environment role of owner is not offered; the highest environment role is operator.
+
+### 4. Runs and moves need the role in every environment touched
+
+A run that touches several environments needs the needed role in all of them. When one is missing the whole run is refused and the answer names the missing environment. Hosts are never silently skipped. Moving a host between environments needs operator rights in both.
+
+### 5. API tokens: an allow-list of environments
+
+- `--env staging` limits a token to that environment. `--env staging=operator --env production=reader` sets a role for each listed environment.
+- A token with no `--env` sees all environments, as today.
+- Unlisted environments are hidden: lists leave them out and a direct request answers as if the environment did not exist.
+- Each environment's role is capped by the creator's current role there. The scope is fixed after creation; a new token changes it.
+- The scope is stored by environment ID, so a rename changes nothing.
+- Tokens stay owner-created and never hold the owner role.
+
+### 6. One check, on the server
+
+The server answers "what can this principal do in environment X" in one function. Every host list, run, rule resolution and environment-scoped route uses it. The web UI and the CLI add no rule of their own (ADR-102 §3). Role changes and token scopes are audited.
+
+## Consequences
+
+- An operator can be limited to staging and read production, which the single workspace role cannot express.
+- Each environment-scoped read needs the check, so list queries filter by the principal's environments. This is the larger part of the work and the main risk: a missed route leaks hosts. The authorization matrix test gets entries for it.
+- A multi-environment run is refused more often than before for members with environment roles. The message names the environment so the owner can grant it.
+- Not covered: per-resource roles for Configurations, secrets or groups; custom roles; environment roles that take rights away.
+
+## Alternatives considered
+
+- **Custom roles with chosen permissions:** more flexible, but the review burden and the risk of a role nobody understands outweigh the gain for the expected team sizes.
+- **One workspace per environment:** workspaces do not share hosts, Configurations or audit, and the shared default workspace is a product decision (`docs/product/status.md`).
+- **Skip hosts the caller may not touch in a multi-environment run:** hides a partial run behind a success; refused instead.
+- **Token scope editable after creation:** a scope change would need its own approval and audit story; a new token is simpler.
