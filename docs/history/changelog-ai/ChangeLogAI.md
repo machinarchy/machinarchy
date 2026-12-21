@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Accept ADR-111: roles per environment (103.3)
+
+- **Changed:** ADR-111 status Proposed → Accepted (owner, 2026-12-21); index row set to Accepted. No earlier ADR is amended. Docs only; nothing implemented yet (103.4 next).
+- **Checked:** `GOWORK=off go test ./docs/...` pass.
+
 ## 2026-12-21 — Draft ADR-111: roles per environment (103.2)
 
 - **Added:** `docs/adr/ADR-111-roles-per-environment.md` and its index row (status "Deferred" because the index allows no "Proposed"): same three roles, the higher of workspace and environment role wins, runs need the role in every environment touched, API tokens get an `--env` allow-list, owner/members/secrets/approvals stay workspace-wide. Docs only; nothing implemented. Waits for the owner's acceptance (103.3).

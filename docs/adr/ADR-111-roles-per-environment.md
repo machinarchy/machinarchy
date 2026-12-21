@@ -1,9 +1,9 @@
 # ADR-111: A member or API token can hold a role per environment, on top of the workspace role
 
-**Status:** Proposed 2026-12-21 (Claude, from the 2026-12-17 review; waits for the owner's acceptance)
+**Status:** Accepted 2026-12-21 (owner; drafted by Claude from the 2026-12-17 review)
 **Date:** 2026-12-21
 **Decides:** roadmap phase 103 (roles per environment for members and API tokens)
-**Amends:** none. Accepting it adds environment scope to the role rules of earlier ADRs without changing their text; whether to amend them is decided at acceptance.
+**Amends:** none. Accepting it adds environment scope to the role rules of earlier ADRs without changing their text; the owner accepted it on that basis, so no earlier ADR is amended.
 **Builds on:** ADR-066, ADR-075, ADR-092, ADR-102
 
 ## Context
