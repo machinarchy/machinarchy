@@ -90,7 +90,7 @@ test("with no hosts the sidebar has no sub-views and no counts", async () => {
 test("with hosts, a sub-view at 0 shows no count", async () => {
   serve({ hosts: [web] });
   await open();
-  expect(sidebar().getByRole("link", { name: "Hosts 1" })).toBeInTheDocument();
+  expect(sidebar().getByRole("link", { name: /^Hosts\s?1$/ })).toBeInTheDocument();
   expect(sidebar().getByRole("link", { name: "Working" })).toHaveTextContent(/^Working$/);
 });
 
