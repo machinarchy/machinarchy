@@ -157,8 +157,17 @@ decided first, or the request expired, the page says so.
 
 ## Read configurations and assignments
 
-The **Configuration** tab only reads; changing anything is done in the CLI, and
-each page shows the command next to what it describes.
+The **Configuration** tab reads, and an owner or an operator can create a
+configuration and publish a new revision of one (ADR-110); a reader sees those
+buttons disabled. Everything else here is changed in the CLI, and each page
+shows the command next to what it describes.
+
+- **New configuration** and **New revision** take the document as YAML or JSON
+  text and send what `machinarchy configs create` and `configs publish` send.
+  The server checks the document and shows its answer beside the box. A new
+  revision is refused when someone published since you opened the page. A secret
+  is named in the document, never typed. Nothing changes on a host until an
+  assignment uses the revision and a plan is applied.
 
 - **Configurations** lists each configuration with its latest revision. Pick one
   to see its items (type, name and what it should be), its revisions (when, and

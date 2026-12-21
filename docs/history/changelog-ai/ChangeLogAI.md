@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Configuration create and new-revision form (99.4)
+
+- **Implemented:** `web/src/pages/ConfigForm.tsx`; "New configuration" and "New revision" on the Configurations page for owners and operators (disabled with a note for readers). Sends `POST /managed/configurations` `{name, document}` and `POST .../revisions` `{expectedRevision, document}`, the same bodies as the CLI without `--git`; the server's refusal is shown beside the document (or the name); the CLI command is shown. Only a non-empty check in the UI. New revision is prefilled with the selected revision's document as JSON. Delete not included. `docs/user/web-ui.md`, design-parity row and ADR-110 index note updated.
+- **Checked:** `npm test` (152), `tsc --noEmit`, `vite build` pass. Browser check, `make fmt` and Go checks not run (no Go change).
+- **Limits:** the stored document is canonical JSON, so a revision prefilled from an earlier YAML loses its comments and layout.
+
 ## 2026-12-21 — Accept ADR-110 (99.3)
 
 - **Decided (owner, 2026-12-21):** ADR-110 accepted. Added to its Consequences that approval limits a stolen session only where the assignment asks for approval, and that the K8 docs and UI recommend approval for production assignments. Index row set to Accepted; vision K8/D20 text updated.

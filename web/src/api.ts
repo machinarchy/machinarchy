@@ -664,6 +664,15 @@ export const api = {
   hostRelationships: () => list<HostRelationship>("/api/v1/managed/host-relationships"),
   configurations: () => list<Configuration>("/api/v1/managed/configurations"),
   configuration: (id: string) => request<Configuration>(`/api/v1/managed/configurations/${encodeURIComponent(id)}`),
+  // The document is sent as the text the person typed, as the CLI sends a file's text (ADR-110 §2).
+  createConfiguration: (name: string, document: string) =>
+    request<Configuration>("/api/v1/managed/configurations", { method: "POST", body: JSON.stringify({ name, document }) }),
+  // Refused with 409 when expectedRevision is no longer the latest.
+  publishConfigurationRevision: (id: string, expectedRevision: number, document: string) =>
+    request<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions`, {
+      method: "POST",
+      body: JSON.stringify({ expectedRevision, document }),
+    }),
   configurationRevisions: (id: string) =>
     list<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions`),
   assignments: () => list<ConfigAssignment>("/api/v1/managed/config-assignments"),

@@ -1,4 +1,4 @@
-// The Configuration section reads only: configurations, revisions, assignments, drift and explain.
+// The Configuration section reads, and an owner or operator may create a configuration and publish a revision (ADR-110).
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -136,7 +136,7 @@ test("a failed drift read is shown, not hidden", async () => {
   expect(await screen.findByText("Couldn't load the drift")).toBeInTheDocument();
 });
 
-test("the Configuration pages send no write", async () => {
+test("the Configuration pages send no write unless a form is submitted", async () => {
   mount("/configurations");
   await screen.findByRole("table", { name: "Items" });
   await userEvent.click(screen.getByRole("tab", { name: /Assigned/ }));
@@ -145,4 +145,101 @@ test("the Configuration pages send no write", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "ssh" }));
   await screen.findByRole("complementary");
   expect(requests.filter((r) => !r.startsWith("GET "))).toEqual([]);
+});
+
+test("a reader sees the form buttons disabled and who can use them", async () => {
+  mount("/configurations");
+  await screen.findByRole("table", { name: "Items" });
+  expect(screen.getByRole("button", { name: "New configuration" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "New revision" })).toBeDisabled();
+  expect(screen.getAllByText(/An owner or an operator can create and change configurations/).length).toBeGreaterThan(0);
+});
+
+const sent: { path: string; body: unknown }[] = [];
+function recordWrites() {
+  sent.length = 0;
+  const read = globalThis.fetch;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      sent.push({ path, body: JSON.parse(String(init.body)) });
+      return new Response(
+        JSON.stringify({
+          id: "c9",
+          name: "motd",
+          latestRevision: 1,
+          createdAt: when,
+        }),
+        { status: 201 },
+      );
+    }
+    return read(path, init);
+  });
+}
+
+test("an operator creates a configuration with the body the CLI sends", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "omar", role: "operator" };
+  recordWrites();
+  mount("/configurations");
+  await screen.findByRole("table", { name: "Items" });
+  await userEvent.click(screen.getByRole("button", { name: "New configuration" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "New configuration" }));
+  await userEvent.type(dialog.getByLabelText(/^Name/), "motd");
+  await userEvent.click(dialog.getByLabelText(/^Document/));
+  await userEvent.paste("items: []");
+  expect(dialog.getByText("machinarchy configs create motd --file FILE")).toBeInTheDocument();
+  await userEvent.click(dialog.getByRole("button", { name: "Create configuration" }));
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  // The CLI sends the same two fields and, without --git, no source or review.
+  expect(sent[0]).toEqual({
+    path: "/api/v1/managed/configurations",
+    body: { name: "motd", document: "items: []" },
+  });
+});
+
+test("an operator publishes a revision against the latest one seen", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "omar", role: "operator" };
+  recordWrites();
+  mount("/configurations/base-hardening");
+  await userEvent.click(await screen.findByRole("button", { name: "New revision" }));
+  const dialog = within(
+    await screen.findByRole("dialog", {
+      name: "New revision of base-hardening",
+    }),
+  );
+  expect(dialog.getByText(/configs publish base-hardening --file FILE --expected-revision 2/)).toBeInTheDocument();
+  await userEvent.click(dialog.getByRole("button", { name: "Publish revision" }));
+  await vi.waitFor(() => expect(sent).toHaveLength(1));
+  expect(sent[0].path).toBe("/api/v1/managed/configurations/c1/revisions");
+  expect(sent[0].body).toMatchObject({ expectedRevision: 2 });
+  expect(Object.keys(sent[0].body as object).sort()).toEqual(["document", "expectedRevision"]);
+});
+
+test("the server's refusal is shown beside the document and nothing is invented", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "omar", role: "operator" };
+  const read = globalThis.fetch;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) =>
+    init?.method === "POST" ? new Response(JSON.stringify({ detail: 'item 3: unknown type "pakage"' }), { status: 400 }) : read(path, init),
+  );
+  mount("/configurations");
+  await screen.findByRole("table", { name: "Items" });
+  await userEvent.click(screen.getByRole("button", { name: "New configuration" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "New configuration" }));
+  await userEvent.type(dialog.getByLabelText(/^Name/), "motd");
+  await userEvent.click(dialog.getByLabelText(/^Document/));
+  await userEvent.paste("bad");
+  await userEvent.click(dialog.getByRole("button", { name: "Create configuration" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent('item 3: unknown type "pakage"');
+  expect(dialog.getByLabelText(/^Document/)).toHaveAttribute("aria-invalid", "true");
+});
+
+test("an empty box is not sent", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "omar", role: "operator" };
+  mount("/configurations");
+  await screen.findByRole("table", { name: "Items" });
+  await userEvent.click(screen.getByRole("button", { name: "New configuration" }));
+  expect(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "Create configuration",
+    }),
+  ).toBeDisabled();
 });
