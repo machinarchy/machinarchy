@@ -436,26 +436,6 @@ func (h *Handler) PlanConfigAssignment(c echo.Context) error {
 	})
 }
 
-// @Summary List config plans
-// @Description Newest first, without Hosts, items or changes: counts only, and whether the plan was applied. Read a plan for its Hosts and items, and its provenance for its applies, older ones included. Needs inventory:read and operations:read.
-// @Tags Managed
-// @Produce json
-// @Security BearerAuth
-// @Param assignmentId query string false "Only the plans of this assignment"
-// @Param cursor query string false "nextCursor of the previous page"
-// @Param limit query int false "Page size, at most 500"
-// @Success 200 {object} resource.Page[resource.ConfigPlanSummary]
-// @Failure 400 {object} httperr.Body
-// @Failure 401 {object} httperr.Body
-// @Failure 403 {object} httperr.Body
-// @Router /api/v1/managed/config-plans [get]
-func (h *Handler) ListConfigPlans(c echo.Context) error {
-	filter := resource.ConfigPlanListFilter{AssignmentID: resource.ID(c.QueryParam("assignmentId")), After: c.QueryParam("cursor")}
-	return call(c, http.StatusOK, queryInt(c, "limit", &filter.Limit), func(ctx context.Context, p domain.Principal) (*resource.Page[resource.ConfigPlanSummary], error) {
-		return h.plans.ListConfigPlans(ctx, p, filter)
-	})
-}
-
 // @Summary Get a config plan
 // @Description Per Host and item statuses and error classes. Changes, messages, fingerprints and the plan hash also need runs:execute. The hash is set once every Host has finished.
 // @Tags Managed

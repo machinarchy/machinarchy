@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Fix file-size cap failure from the config plan list (97.3)
+
+- **Implemented:** moved `ListConfigPlans` (service) to `internal/service/managed_config_plan_list.go` and its handler to `internal/transport/http/v1/managedresource/config_plans.go`. No behavior change; `managed_config_plans.go` is back to 586 lines and `configurations.go` to 625.
+- **Why:** CI "Race tests (rest)" failed `TestNoFileExceedsSizeLimit` (610 > 600 and 645 > cap 625).
+- **Checked:** `go build ./...`, `go vet` of the two packages, `go test` of `internal`, `internal/service`, `internal/transport/http/v1/managedresource`, `internal/bootstrap`. Full race run, lint and `make test-postgres` not run.
+
 ## 2026-12-21 — ⌘K finds runs and the new pages; no-permission state (98.4)
 
 - **Implemented:** the search lists the newest 50 runs (task, short ID, state lamp; opens `/runs/:id`) and the Workflows, Templates, Schedules, Groups and Settings pages; a failed run read leaves hosts and pages searchable. A 403 on a page read now shows `NoPermission` ("Your role can't open this", no Retry) instead of the server-problem card; 404 and the server-down splash were already built. `docs/user/web-ui.md` and design-parity rows updated.
