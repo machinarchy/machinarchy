@@ -145,7 +145,25 @@ func TestScopedTokenEnforcedOverHTTP(t *testing.T) {
 			t.Fatalf("a production host for the token = %d %s, want 404", status, data)
 		}
 		// Routes that know nothing of environments stay closed.
-		for _, path := range []string{"/api/v1/managed/groups", "/api/v1/managed/operations", "/api/v1/managed/config-assignments", "/api/v1/managed/hosts/events"} {
+		for _, path := range []string{"/api/v1/managed/groups", "/api/v1/managed/config-assignments", "/api/v1/managed/hosts/events"} {
+			if status, data := c.call(http.MethodGet, path, token, nil); status != http.StatusForbidden {
+				t.Errorf("GET %s for the token = %d %s, want 403", path, status, data)
+			}
+		}
+		// Runs: the three read routes are open to the token (the service filters them,
+		// see TestScopedTokenReadsRuns; command execution is off in this server, so no
+		// run exists here), and the rest of the run routes stay closed.
+		var runs struct {
+			Items []struct{ ID string } `json:"items"`
+		}
+		c.mustJSON(http.MethodGet, "/api/v1/managed/operations", token, nil, http.StatusOK, &runs)
+		if len(runs.Items) != 0 {
+			t.Fatalf("runs for the token = %+v, want none", runs.Items)
+		}
+		if status, data := c.call(http.MethodGet, "/api/v1/managed/operations/"+productionHost, token, nil); status != http.StatusNotFound {
+			t.Errorf("GET a missing run for the token = %d %s, want 404", status, data)
+		}
+		for _, path := range []string{"/api/v1/managed/operations/" + productionHost + "/export", "/api/v1/managed/operations/" + productionHost + "/events"} {
 			if status, data := c.call(http.MethodGet, path, token, nil); status != http.StatusForbidden {
 				t.Errorf("GET %s for the token = %d %s, want 403", path, status, data)
 			}

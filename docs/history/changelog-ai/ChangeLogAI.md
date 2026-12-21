@@ -2,6 +2,19 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Fix `npm audit` failure in CI (jsdom 31)
+
+- **Changed:** dev dependency `jsdom` ^26.1.0 → ^31.3.0 in `web/package.json` and lockfile; it pulls `parse5` 8.1.1, which fixes the high-severity advisory GHSA-wp8c-jm64-5g84 that failed `make audit-web`. Test-only dependency, not shipped. `web/src/test/frame.test.tsx` matches the "Hosts 1" link name with a regex because the newer jsdom computes the accessible name as "Hosts1".
+- **Checks:** `npm audit --audit-level=high` (0 vulnerabilities), `npm --prefix web test` (170 pass), `npx tsc --noEmit`, `npm run build`: pass. Not run: Go suite, e2e (no Go changes).
+
+## 2026-12-21 — A limited token reads the runs it may see (103.5b)
+
+- **Implemented:** a token limited to some environments can call `GET /managed/operations`, `GET /managed/operations/:id` and `GET /managed/operations/:id/targets/:hostId/output`, so `machinarchy run` waits and prints the result. A run is visible only when every target Host is in a listed environment now; a run with an unlisted Host, a deleted Host or no targets is left out of the list and answers "not found" by ID and output, naming no environment (ADR-111 §5). The list is filled from later pages, so a page is never short while a cursor remains. Arguments and output need `runs:execute` in every environment the run touches; a reader sees states and exit codes only. Cancel, approve, export, events and other routes stay 403.
+- **Changed:** `internal/service/operation_scope.go` (new), `OperationService.scope`, `ListOperations`, `GetOperation`, `TargetOutput`, `scopedTokenRoutes` in `auth.go`; `docs/user/commands.md`, `docs/operator/threat-model.md`, ADR-111 row in `docs/adr/README.md`.
+- **Known limitation:** a scoped list reads each run's targets one by one (bounded by the page size); no index on target environments.
+- **Tests:** `TestScopedTokenReadsRuns` (list, page of one with hidden runs first, get, output, mixed run, reader, empty scope, deleted Host), route matrix in `environment_roles_test.go`, HTTP test `TestScopedTokenEnforcedOverHTTP`.
+- **Checks:** `GOWORK=off go test ./...` (pass after splitting `managed_resources.go` under its size cap), golangci-lint on `internal/service`, `internal/transport`, `internal/bootstrap`: pass; `scripts/db/test-postgres.sh ./internal/service/... ./internal/bootstrap/...`: pass. Not run: race detector, e2e, a separate security review (step 103.7).
+
 ## 2026-12-21 — Scoped tokens: hidden hosts answer not found, full pages (103.5 review fixes)
 
 - **Fixed:** a run or host write by a scoped token on a host in an unlisted environment now answers `host not found` and no longer names the environment (ADR-111 §5); `buildTargets` and `requireHostIn` check `SeesEnvironment` first. A host list for a scoped token is filled from later inventory pages, so a page is never short while a cursor remains. Supersedes the "refused naming it" and "short page" notes of the 103.5 entry below.

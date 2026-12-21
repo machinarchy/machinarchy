@@ -128,6 +128,7 @@ type HostGroupService struct {
 
 // OperationService submits, reads and decides Operations.
 type OperationService struct {
+	scope        *inventoryScope
 	targets      *targetResolver
 	builder      *operationBuilder
 	applyService *ConfigApplyService
@@ -360,6 +361,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	}
 	s.operationBuilder.rules = s.runRules
 	s.operationBuilder.scope = s.inventoryScope
+	s.OperationService.scope = s.inventoryScope
 	s.policyGate.reader = s.configReader
 	s.HostService.targets = s.targetResolver
 	s.HostService.scope = s.inventoryScope

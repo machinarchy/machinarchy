@@ -270,3 +270,103 @@ func TestScopedTokenHostsAndRuns(t *testing.T) {
 		t.Fatalf("write check on a hidden host = %v, want not found", err)
 	}
 }
+
+// A token limited to some environments reads only the runs whose Hosts are all
+// in its environments (ADR-111 §5); every other run is not found, and a list
+// page is never short while a cursor remains.
+func TestScopedTokenReadsRuns(t *testing.T) {
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	token := f.operator
+	token.APITokenID = 9
+	token.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleOperator}
+
+	staged, err := s.SubmitOperation(ctx, f.owner, []resource.ID{f.stagingHost}, run("uptime"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hidden []resource.ID
+	for range 3 { // newer than the staging run, so hidden runs come first
+		op, err := s.SubmitOperation(ctx, f.owner, []resource.ID{f.productionHost}, run("uptime"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hidden = append(hidden, op.ID)
+	}
+	mixed, err := s.SubmitOperation(ctx, f.owner, []resource.ID{f.stagingHost, f.productionHost}, run("uptime"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hidden = append(hidden, mixed.ID)
+
+	page, err := s.ListOperations(ctx, token, resource.OperationListFilter{Limit: 1})
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != staged.ID {
+		t.Fatalf("limit 1 list = %+v, %v; want only the staging run", page, err)
+	}
+	if page, err = s.ListOperations(ctx, token, resource.OperationListFilter{}); err != nil || len(page.Items) != 1 || page.NextCursor != "" {
+		t.Fatalf("list = %+v, %v; want only the staging run", page, err)
+	}
+	got, err := s.GetOperation(ctx, token, staged.ID)
+	if err != nil {
+		t.Fatalf("get in staging = %v", err)
+	}
+	if len(got.Spec.Task.Argv()) == 0 {
+		t.Fatal("an operator token must see the arguments")
+	}
+	if _, err = s.TargetOutput(ctx, token, staged.ID, f.stagingHost, resource.StreamStdout, 0); err != nil {
+		t.Fatalf("output in staging = %v", err)
+	}
+	for _, id := range hidden {
+		if _, err = s.GetOperation(ctx, token, id); !errors.Is(err, resource.ErrOperationNotFound) {
+			t.Fatalf("get of a run touching production = %v, want not found", err)
+		}
+	}
+	// Not found for the output of a hidden run, and of a hidden Host of a mixed run.
+	if _, err = s.TargetOutput(ctx, token, hidden[0], f.productionHost, resource.StreamStdout, 0); !errors.Is(err, resource.ErrOperationNotFound) {
+		t.Fatalf("output of a hidden run = %v, want not found", err)
+	}
+	if _, err = s.TargetOutput(ctx, token, mixed.ID, f.stagingHost, resource.StreamStdout, 0); !errors.Is(err, resource.ErrOperationNotFound) {
+		t.Fatalf("output of a mixed run = %v, want not found", err)
+	}
+
+	// A reader role sees state but no arguments or output.
+	reader := token
+	reader.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleReader}
+	got, err = s.GetOperation(ctx, reader, staged.ID)
+	if err != nil || len(got.Spec.Task.Argv()) != 0 {
+		t.Fatalf("reader get = %+v, %v; want no arguments", got, err)
+	}
+	if _, err = s.TargetOutput(ctx, reader, staged.ID, f.stagingHost, resource.StreamStdout, 0); !errors.Is(err, domain.ErrPermissionDenied) {
+		t.Fatalf("reader output = %v, want permission denied", err)
+	}
+
+	// A token of an unrelated environment list sees nothing at all.
+	none := token
+	none.TokenEnvironments = map[int]domain.Role{}
+	if page, err = s.ListOperations(ctx, none, resource.OperationListFilter{}); err != nil || len(page.Items) != 0 {
+		t.Fatalf("empty scope list = %+v, %v", page, err)
+	}
+
+	// A deleted Host hides its run: it can no longer be placed in an environment.
+	for _, id := range []resource.ID{staged.ID, mixed.ID} { // an active run blocks the deletion
+		if _, err = s.CancelOperation(ctx, f.owner, id); err != nil {
+			t.Fatalf("cancel = %v", err)
+		}
+	}
+	if err = s.DeleteHost(ctx, f.owner, f.stagingHost, mustRevision(t, f, f.stagingHost)); err != nil {
+		t.Fatalf("delete host = %v", err)
+	}
+	if _, err = s.GetOperation(ctx, token, staged.ID); !errors.Is(err, resource.ErrOperationNotFound) {
+		t.Fatalf("get after the Host is deleted = %v, want not found", err)
+	}
+}
+
+func mustRevision(t *testing.T, f *envFixture, id resource.ID) uint64 {
+	t.Helper()
+	host, err := f.service.GetHost(context.Background(), f.owner, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host.Metadata.Revision
+}

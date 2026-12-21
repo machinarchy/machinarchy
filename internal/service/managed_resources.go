@@ -531,7 +531,11 @@ func (s *OperationService) GetOperation(ctx context.Context, principal domain.Pr
 	if err != nil {
 		return nil, err
 	}
-	if !principal.Role.Allows(domain.PermissionRunsExecute) {
+	execute, err := s.mayShowOutput(ctx, principal, op)
+	if err != nil {
+		return nil, err
+	}
+	if !execute {
 		return redactOperation(op), nil
 	}
 	return withoutPlanKey(op), nil
@@ -589,7 +593,7 @@ func (s *OperationService) TargetOutput(ctx context.Context, principal domain.Pr
 	if err := authorizeRead(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
 	}
-	if !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if !principal.Scoped() && !principal.Role.Allows(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	if (stream != resource.StreamStdout && stream != resource.StreamStderr) || from < 0 {
@@ -598,6 +602,13 @@ func (s *OperationService) TargetOutput(ctx context.Context, principal domain.Pr
 	op, err := s.operations.GetOperation(ctx, principal.WorkspaceID, id)
 	if err != nil {
 		return nil, err
+	}
+	if principal.Scoped() {
+		if execute, err := s.mayShowOutput(ctx, principal, op); err != nil {
+			return nil, err
+		} else if !execute {
+			return nil, domain.ErrPermissionDenied
+		}
 	}
 	for _, target := range op.Status.Targets {
 		if target.Spec.HostID == hostID {

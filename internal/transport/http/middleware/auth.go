@@ -121,12 +121,15 @@ func EnvironmentRoles(store domain.MemberEnvironmentRoleStore) echo.MiddlewareFu
 // environments can never leak one: a new route stays closed to scoped tokens
 // until it is added here with its filter and a test.
 var scopedTokenRoutes = map[string]bool{
-	"GET /me":                          true,
-	"GET /environments":                true, // the handler lists only the token's environments
-	"GET /managed/hosts":               true, // the service leaves other environments out
-	"GET /managed/hosts/:id":           true, // another environment answers not found
-	"POST /managed/operations":         true, // needs runs:execute in every environment touched
-	"POST /managed/operations/preview": true,
+	"GET /me":                                            true,
+	"GET /environments":                                  true, // the handler lists only the token's environments
+	"GET /managed/hosts":                                 true, // the service leaves other environments out
+	"GET /managed/hosts/:id":                             true, // another environment answers not found
+	"POST /managed/operations":                           true, // needs runs:execute in every environment touched
+	"POST /managed/operations/preview":                   true,
+	"GET /managed/operations":                            true, // the service lists only runs whose Hosts are all in listed environments
+	"GET /managed/operations/:id":                        true, // another environment answers not found
+	"GET /managed/operations/:id/targets/:hostId/output": true, // as the run it belongs to
 }
 
 // ScopedTokenRoutes refuses a token limited to some environments on every
