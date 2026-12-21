@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router";
 import { api, type ConfigAssignment, type TargetRule } from "../api";
 import { driftLook } from "../config/format";
@@ -7,6 +8,7 @@ import { Failure } from "../components/Failure";
 import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { ago } from "../status";
+import { ASSIGNMENT_WRITERS_NOTE, AssignmentForm, useCanWriteAssignments } from "./AssignmentForm";
 
 // The rule in words, as far as it fits a row.
 export function targetsText(t: TargetRule): string {
@@ -16,6 +18,8 @@ export function targetsText(t: TargetRule): string {
 }
 
 export function Assignments() {
+  const canWrite = useCanWriteAssignments();
+  const [creating, setCreating] = useState(false);
   const list = useQuery({ queryKey: ["assignments"], queryFn: api.assignments });
   const assignments = list.data ?? [];
   return (
@@ -25,8 +29,15 @@ export function Assignments() {
           <h1 className="title">Assignments</h1>
           <p className="small muted">Which configuration revision applies to which hosts, and whether they still match it.</p>
         </div>
+        <div className="chips">
+          <button type="button" className="btn btn-primary" disabled={!canWrite} onClick={() => setCreating(true)}>
+            New assignment
+          </button>
+          {!canWrite && <span className="small muted">{ASSIGNMENT_WRITERS_NOTE}</span>}
+        </div>
       </header>
-      <p className="small muted">This page reads assignments; changing them is done in the CLI.</p>
+      <p className="small muted">The command next to each action does the same in the CLI. Nothing changes on a host until a plan is applied.</p>
+      {creating && <AssignmentForm onClose={() => setCreating(false)} />}
       <p className="cli mono">machinarchy assignments create NAME --configuration NAME --on TARGET --max-targets N</p>
       {list.error && <Failure title="Couldn't load assignments" error={list.error} onRetry={() => void list.refetch()} />}
       {list.isPending && (
@@ -38,7 +49,7 @@ export function Assignments() {
       )}
       {list.data && assignments.length === 0 && (
         <EmptyState title="No assignments yet">
-          <p>An assignment ties a configuration revision to hosts. Create one in the CLI.</p>
+          <p>An assignment ties a configuration revision to hosts. Create one with the button above or in the CLI.</p>
         </EmptyState>
       )}
       {assignments.length > 0 && (

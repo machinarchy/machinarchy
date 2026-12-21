@@ -243,3 +243,121 @@ test("an empty box is not sent", async () => {
     }),
   ).toBeDisabled();
 });
+
+// Assignment forms (ADR-110): the same body the CLI sends, after a preview.
+const writes: { method: string; path: string; body?: unknown }[] = [];
+function recordAssignmentWrites(refuse?: string) {
+  writes.length = 0;
+  const read = globalThis.fetch;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    const method = init?.method ?? "GET";
+    if (path === "/api/v1/managed/operations/preview") {
+      return new Response(JSON.stringify({ hosts: [{ metadata: { id: "1", name: "web-01" } }], unknownIncludes: [], targetsHash: "h1" }));
+    }
+    if (method !== "GET") {
+      writes.push({ method, path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (refuse) return new Response(JSON.stringify({ detail: refuse }), { status: 400 });
+      return new Response(JSON.stringify({ id: "a9", name: "web-motd", configurationId: "c2", revision: 1, targets: {}, maxTargets: 10, resourceVersion: 1, updatedBy: 1 }), { status: 201 });
+    }
+    return read(path, init);
+  });
+}
+
+test("a reader sees the assignment buttons disabled and who can use them", async () => {
+  mount("/assignments/base");
+  await screen.findByRole("heading", { name: /base r2/ });
+  expect(screen.getByRole("button", { name: "Change" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Pause" })).toBeDisabled();
+  expect(screen.getAllByText(/An owner or an operator can create, change and pause assignments/).length).toBeGreaterThan(0);
+});
+
+test("an operator creates an assignment after a preview, with the body the CLI sends", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "omar", role: "operator" };
+  recordAssignmentWrites();
+  mount("/assignments");
+  await userEvent.click(await screen.findByRole("button", { name: "New assignment" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "New assignment" }));
+  await userEvent.type(dialog.getByLabelText(/^Name/), "web-motd");
+  await userEvent.selectOptions(await dialog.findByLabelText("Configuration"), "nginx");
+  await userEvent.type(dialog.getByLabelText("Tag selector"), "tier=web");
+  await userEvent.type(dialog.getByLabelText(/^Most hosts it may match/), "10");
+  // Not saved before the hosts are shown.
+  expect(dialog.getByRole("button", { name: "Create assignment" })).toBeDisabled();
+  await userEvent.click(dialog.getByRole("button", { name: "Preview hosts" }));
+  expect(await dialog.findByText(/Matches 1 host: web-01/)).toBeInTheDocument();
+  expect(dialog.getByText("machinarchy assignments create web-motd --configuration nginx --revision 1 --mode detect --on tier=web --max-targets 10")).toBeInTheDocument();
+  await userEvent.click(dialog.getByRole("button", { name: "Create assignment" }));
+  await vi.waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toEqual({
+    method: "POST",
+    path: "/api/v1/managed/config-assignments",
+    body: { name: "web-motd", configurationId: "c2", revision: 1, mode: "detect", targets: { selector: "tier=web" }, maxTargets: 10, expectTargetsHash: "h1" },
+  });
+});
+
+test("changing the hosts asks for a new preview", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "omar", role: "operator" };
+  recordAssignmentWrites();
+  mount("/assignments");
+  await userEvent.click(await screen.findByRole("button", { name: "New assignment" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "New assignment" }));
+  await userEvent.type(dialog.getByLabelText(/^Name/), "x");
+  await userEvent.selectOptions(await dialog.findByLabelText("Configuration"), "nginx");
+  await userEvent.type(dialog.getByLabelText("Tag selector"), "tier=web");
+  await userEvent.type(dialog.getByLabelText(/^Most hosts it may match/), "2");
+  await userEvent.click(dialog.getByRole("button", { name: "Preview hosts" }));
+  await dialog.findByText(/Matches 1 host/);
+  await userEvent.type(dialog.getByLabelText("Except"), "web-09");
+  expect(dialog.getByText("The hosts changed: preview again.")).toBeInTheDocument();
+  expect(dialog.getByRole("button", { name: "Create assignment" })).toBeDisabled();
+});
+
+test("an operator changes an assignment: the whole definition goes back at its resource version", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "omar", role: "operator" };
+  recordAssignmentWrites();
+  mount("/assignments/base");
+  await userEvent.click(await screen.findByRole("button", { name: "Change" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Change base" }));
+  await userEvent.selectOptions(dialog.getByLabelText("Mode"), "enforce");
+  await userEvent.click(dialog.getByRole("button", { name: "Preview hosts" }));
+  await dialog.findByText(/Matches 1 host/);
+  await userEvent.click(dialog.getByRole("button", { name: "Save assignment" }));
+  await vi.waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]).toEqual({
+    method: "PUT",
+    path: "/api/v1/managed/config-assignments/a1",
+    body: { expectedResourceVersion: 1, configurationId: "c1", revision: 2, mode: "enforce", targets: { all: true }, maxTargets: 10, expectTargetsHash: "h1" },
+  });
+});
+
+test("the server's refusal of an assignment is shown and nothing is invented", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "omar", role: "operator" };
+  recordAssignmentWrites("this matches 12 hosts now, more than maxTargets 10");
+  mount("/assignments/base");
+  await userEvent.click(await screen.findByRole("button", { name: "Change" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Change base" }));
+  await userEvent.click(dialog.getByRole("button", { name: "Preview hosts" }));
+  await dialog.findByText(/Matches 1 host/);
+  await userEvent.click(dialog.getByRole("button", { name: "Save assignment" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("this matches 12 hosts now, more than maxTargets 10");
+});
+
+test("an operator pauses one host and resumes a pause", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "omar", role: "operator" };
+  recordAssignmentWrites();
+  mount("/assignments/base");
+  await userEvent.click(await screen.findByRole("button", { name: "Pause" }));
+  const dialog = within(await screen.findByRole("dialog", { name: "Pause enforcement" }));
+  await userEvent.selectOptions(dialog.getByLabelText("Host"), "web-01");
+  await userEvent.type(dialog.getByLabelText("Until"), "2099-01-01T10:00");
+  await userEvent.type(dialog.getByLabelText(/^Why/), "patching");
+  expect(dialog.getByText("machinarchy assignments pause base --host web-01 --until TIME --reason TEXT")).toBeInTheDocument();
+  await userEvent.click(dialog.getByRole("button", { name: "Pause" }));
+  await vi.waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0].method).toBe("POST");
+  expect(writes[0].path).toBe("/api/v1/managed/config-assignments/base/pauses");
+  expect(writes[0].body).toEqual({ kind: "suppression", endsAt: new Date("2099-01-01T10:00").toISOString(), hostId: "2", reason: "patching" });
+  await userEvent.click(await screen.findByRole("button", { name: "Resume" }));
+  await vi.waitFor(() => expect(writes).toHaveLength(2));
+  expect(writes[1]).toEqual({ method: "DELETE", path: "/api/v1/managed/config-assignments/base/pauses/p-31", body: undefined });
+});

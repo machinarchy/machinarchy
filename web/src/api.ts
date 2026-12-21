@@ -357,10 +357,38 @@ export interface ConfigAssignment {
   maxTargets: number;
   localConvergence?: boolean;
   localIntervalSeconds?: number;
+  localWindowSeconds?: number;
+  maxBatchSize?: number;
+  confirmEnvironment?: string[];
   resourceVersion: number;
   updatedBy: number;
   /** Computed only when one assignment is read. */
   enforcement?: { state: string; message?: string };
+}
+
+/** What the server takes to create (name) or replace (expectedResourceVersion) an assignment. */
+export interface AssignmentBody {
+  name?: string;
+  expectedResourceVersion?: number;
+  configurationId: string;
+  revision: number;
+  mode: string;
+  targets: TargetRule;
+  maxTargets: number;
+  maxBatchSize?: number;
+  confirmEnvironment?: string[];
+  localConvergence?: boolean;
+  localIntervalSeconds?: number;
+  localWindowSeconds?: number;
+  expectTargetsHash: string;
+}
+
+export interface PauseBody {
+  kind: "suppression" | "window";
+  startsAt?: string;
+  endsAt: string;
+  hostId?: string;
+  reason: string;
 }
 
 export interface ConfigurationRevision {
@@ -676,6 +704,16 @@ export const api = {
   configurationRevisions: (id: string) =>
     list<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions`),
   assignments: () => list<ConfigAssignment>("/api/v1/managed/config-assignments"),
+  // The body is the one the CLI sends: the whole definition and the hash of the previewed hosts (ADR-110 §2).
+  createAssignment: (body: AssignmentBody) =>
+    request<ConfigAssignment>("/api/v1/managed/config-assignments", { method: "POST", body: JSON.stringify(body) }),
+  // Replaces the whole definition; refused with 409 when the assignment changed since it was read.
+  updateAssignment: (id: string, body: AssignmentBody) =>
+    request<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
+  pauseAssignment: (assignment: string, body: PauseBody) =>
+    request<unknown>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/pauses`, { method: "POST", body: JSON.stringify(body) }),
+  resumeAssignment: (assignment: string, pauseId: string) =>
+    request<unknown>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/pauses/${encodeURIComponent(pauseId)}`, { method: "DELETE" }),
   assignmentDrift: (id: string) => request<ConfigDrift>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}/drift`),
   explainItem: (id: string, item: string) =>
     request<ConfigExplanation>(

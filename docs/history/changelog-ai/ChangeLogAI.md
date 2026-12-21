@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Assignment create, change, pause and resume forms (99.5)
+
+- **Implemented:** `web/src/pages/AssignmentForm.tsx`; "New assignment" (Assignments page), "Change" and "Pause" (assignment page) and "Resume" per pause, for owners and operators (disabled with a note for readers). Sends `POST`/`PUT /managed/config-assignments` with the CLI's body (whole definition, `expectedResourceVersion` on change, `expectTargetsHash` from a preview the form requires first) and `POST`/`DELETE .../pauses`. Hosts are entered field by field (selector, names, groups, except, every host) so the UI parses no rule; the server's refusal is shown in the form; the CLI command is shown. Fields the form does not ask about (batch size, local convergence, stored environment confirmation) are sent back as they were. The owner-only approval setting stays in the CLI. `docs/user/web-ui.md` and the ADR-110 index note updated.
+- **Checked:** `npm test` (158), `tsc --noEmit`, `vite build` pass. Browser check, eslint (config not found by the local `npx eslint`), `make fmt` and Go checks not run (no Go change).
+- **Limits:** a protected-environment confirmation or secret revision that the CLI handles with a prompt or an owner login is only what the server answers here; no spec file `.plan/99.5.md` existed, the body was taken from the CLI and the route.
+
 ## 2026-12-21 — Configuration create and new-revision form (99.4)
 
 - **Implemented:** `web/src/pages/ConfigForm.tsx`; "New configuration" and "New revision" on the Configurations page for owners and operators (disabled with a note for readers). Sends `POST /managed/configurations` `{name, document}` and `POST .../revisions` `{expectedRevision, document}`, the same bodies as the CLI without `--git`; the server's refusal is shown beside the document (or the name); the CLI command is shown. Only a non-empty check in the UI. New revision is prefilled with the selected revision's document as JSON. Delete not included. `docs/user/web-ui.md`, design-parity row and ADR-110 index note updated.
