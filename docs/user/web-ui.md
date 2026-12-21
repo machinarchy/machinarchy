@@ -159,7 +159,7 @@ decided first, or the request expired, the page says so.
 
 The **Configuration** tab reads, and an owner or an operator can create a
 configuration and publish a new revision of one, create and change an assignment,
-and pause and resume it (ADR-110); a reader sees those buttons disabled. Everything else here is changed in the CLI, and each page
+and pause and resume it, make a plan and apply it (ADR-110); a reader sees those buttons disabled. Everything else here is changed in the CLI, and each page
 shows the command next to what it describes.
 
 - **New configuration** and **New revision** take the document as YAML or JSON
@@ -179,6 +179,16 @@ shows the command next to what it describes.
   **Resume** ends a pause. The server answers every refusal, and the command
   that does the same is shown in the form. The owner-only approval of enforcement
   stays in the CLI, and nothing changes on a host until a plan is applied.
+
+- **Make a plan** (on an assignment's page) observes the hosts and changes none;
+  it opens the plan, which you read while it is pending. **Apply…** (on a
+  complete plan that found a drifted item) asks once with the counts and sends
+  the plan's hash, as `machinarchy assignments apply` does, so it is refused if
+  the hosts changed since. A protected environment asks you to type its name.
+  The approval policy applies as in the CLI: when the runs are held, the page
+  says an owner other than you decides on Approvals, and nothing changes before.
+  Rollouts in batches (`--batch-size`) stay in the CLI. Every plan and apply is
+  audited as from the CLI.
 
 - **Configurations** lists each configuration with its latest revision. Pick one
   to see its items (type, name and what it should be), its revisions (when, and

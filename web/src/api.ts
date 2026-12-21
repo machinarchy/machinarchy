@@ -166,6 +166,16 @@ export interface ConfigPlan {
   }[];
 }
 
+/** The latest apply of a plan: one Operation per Host. */
+export interface ConfigApply {
+  planId: string;
+  rolloutId?: string;
+  state: string;
+  createdAt?: string;
+  createdBy?: { userId?: number; apiTokenId?: number };
+  hosts: { hostId: string; name: string; operationId: string; state: string; errorClass?: string }[] | null;
+}
+
 /** Where an apply Operation comes from. */
 export interface Provenance {
   revision: { number: number };
@@ -664,6 +674,13 @@ export const api = {
     request<Cursor<ConfigPlanSummary>>(`/api/v1/managed/config-plans?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`),
   rollouts: (cursor: string) =>
     request<Cursor<RolloutSummary>>(`/api/v1/managed/config-rollouts?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`),
+  // Observes the matched hosts and changes none; the plan starts pending (ADR-110 §4).
+  planAssignment: (assignment: string) =>
+    request<ConfigPlan>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/plans`, { method: "POST" }),
+  // Names the reviewed plan by its hash, as the CLI does; the server refuses it when the hosts changed since.
+  applyPlan: (id: string, body: { hash: string; confirmEnvironment?: string[] }) =>
+    request<ConfigApply>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/apply`, { method: "POST", body: JSON.stringify(body) }),
+  configApply: (id: string) => request<ConfigApply>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/apply`),
   configPlan: (id: string) => request<ConfigPlan>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}`),
   waitingWorkflowRuns,
   workflowRun: (id: string) => request<WorkflowRun>(`/api/v1/managed/workflow-runs/${encodeURIComponent(id)}`),

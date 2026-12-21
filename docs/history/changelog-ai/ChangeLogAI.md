@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Make a plan and Apply from the web UI (99.6)
+
+- **Implemented:** "Make a plan" on the assignment page (`POST /managed/config-assignments/:id/plans`, opens the plan) and "Apply…" on a complete plan with a drifted item (`POST /managed/config-plans/:id/apply` with `{hash}`, plus `confirmEnvironment` typed after the server asks for a protected environment). Owners and operators only; a reader sees a note. The plan page now polls while pending and shows the latest apply; when its runs are `PendingApproval` it says an owner other than the requester decides on Approvals. Batched rollouts (`--batch-size`) stay in the CLI. Tests: the K6 "no write" test is now "only these writes" (a plan, an apply with the plan hash), plus held apply, protected environment and reader cases. `docs/user/web-ui.md`, design-parity and ADR-110 index note updated.
+- **Checked:** `npm test`, `tsc --noEmit`, `vite build`, docs test (see commit); browser check and race/e2e suites not run.
+- **Limits:** no Go change, so the authz matrix is unchanged; an apply that is held is only detected from the pending-approval list.
+
 ## 2026-12-21 — Assignment create, change, pause and resume forms (99.5)
 
 - **Implemented:** `web/src/pages/AssignmentForm.tsx`; "New assignment" (Assignments page), "Change" and "Pause" (assignment page) and "Resume" per pause, for owners and operators (disabled with a note for readers). Sends `POST`/`PUT /managed/config-assignments` with the CLI's body (whole definition, `expectedResourceVersion` on change, `expectTargetsHash` from a preview the form requires first) and `POST`/`DELETE .../pauses`. Hosts are entered field by field (selector, names, groups, except, every host) so the UI parses no rule; the server's refusal is shown in the form; the CLI command is shown. Fields the form does not ask about (batch size, local convergence, stored environment confirmation) are sent back as they were. The owner-only approval setting stays in the CLI. `docs/user/web-ui.md` and the ADR-110 index note updated.

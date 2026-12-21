@@ -1,4 +1,4 @@
-// Plans, applies and rollouts are read only: lists, a plan, a rollout, and no write.
+// Plans, applies and rollouts read; an owner or operator makes a plan and applies it (ADR-110 §4), and nothing else here writes.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -130,11 +130,73 @@ test("a rollout shows its batches and hosts, with pause and abort as commands", 
   expect(screen.queryByRole("button", { name: /Pause|Abort|Resume/ })).toBeNull();
 });
 
-test("plans and rollouts send no write", async () => {
+test("a reader sees no plan or apply to start, and the pages send no write", async () => {
   mount("/plans");
   await userEvent.click(await screen.findByRole("link", { name: "p-1" }));
   await screen.findByRole("heading", { name: /Plan p-1/ });
   mount("/rollouts/ro-1");
   await screen.findAllByRole("heading", { name: /Rollout ro-1/ });
   expect(requests.filter((r) => !r.startsWith("GET "))).toEqual([]);
+});
+
+test("only these writes: a plan, and an apply naming the plan hash", async () => {
+  replies["/api/v1/me"] = { id: 2, username: "omar", role: "operator" };
+  replies["/api/v1/managed/config-assignments/base"] = { id: "a1", name: "base", configurationId: "c1", revision: 2, mode: "detect", targets: { all: true }, maxTargets: 10, resourceVersion: 1, updatedBy: 1 };
+  replies["/api/v1/managed/config-assignments/base/drift"] = { assignmentId: "a1", name: "base", state: "ok", hosts: [], history: [], pauses: [], suspended: [], local: [] };
+  replies["/api/v1/managed/config-assignments/base/plans"] = { id: "p-1", state: "pending", configurationId: "c1", revision: 2, hosts: [] };
+  replies["/api/v1/managed/config-plans/p-1/apply"] = { planId: "p-1", state: "pending", createdBy: { userId: 2 }, hosts: [{ hostId: "h1", name: "web-01", operationId: "op-1", state: "pending" }] };
+  const bodies: unknown[] = [];
+  const get = globalThis.fetch;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (init?.method === "POST") bodies.push(init.body ? JSON.parse(String(init.body)) : null);
+    return get(path, init);
+  });
+  mount("/assignments/base");
+  await userEvent.click(await screen.findByRole("button", { name: "Make a plan" }));
+  // The new plan is read, and its Apply button offers the counts the CLI asks with.
+  await userEvent.click(await screen.findByRole("button", { name: "Apply…" }));
+  expect(screen.getByText("Change 1 item on 1 host?")).toBeInTheDocument();
+  expect(screen.getAllByText("machinarchy assignments apply p-1").length).toBeGreaterThan(0);
+  await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+  await vi.waitFor(() => expect(requests.filter((r) => r.startsWith("POST "))).toEqual(["POST /api/v1/managed/config-assignments/base/plans", "POST /api/v1/managed/config-plans/p-1/apply"]));
+  expect(bodies).toEqual([null, { hash: "abc" }]);
+  expect(requests.filter((r) => !r.startsWith("GET ") && !r.startsWith("POST "))).toEqual([]);
+});
+
+test("a held apply says who decides and where", async () => {
+  replies["/api/v1/me"] = { id: 2, username: "omar", role: "operator" };
+  replies["/api/v1/managed/config-plans/p-1/provenance"] = { revision: { number: 2 }, plan: { id: "p-1" }, applies: [{ operations: [{ id: "op-1" }] }] };
+  replies["/api/v1/managed/config-plans/p-1/apply"] = { planId: "p-1", state: "pending", createdBy: { userId: 2 }, hosts: [{ hostId: "h1", name: "web-01", operationId: "op-1", state: "pending" }] };
+  replies["/api/v1/managed/operations?limit=100&state=PendingApproval"] = { items: [{ id: "op-1", task: "config.apply", state: "PendingApproval", createdAt: when, targets: {} }] };
+  mount("/plans/p-1");
+  expect(await screen.findByText(/Waiting for approval: an owner other than/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Approvals" })).toBeInTheDocument();
+  expect(screen.getByText(/web-01: waiting for approval/)).toBeInTheDocument();
+});
+
+test("a protected environment asks to be typed, then the apply carries it", async () => {
+  replies["/api/v1/me"] = { id: 2, username: "omar", role: "operator" };
+  const sent: unknown[] = [];
+  const get = globalThis.fetch;
+  vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      sent.push(JSON.parse(String(init.body)));
+      return sent.length === 1
+        ? new Response(JSON.stringify({ code: "protected_environment_confirmation_required", detail: "confirm production" }), { status: 409 })
+        : new Response(JSON.stringify({ planId: "p-1", state: "pending", hosts: [] }), { status: 201 });
+    }
+    return get(path, init);
+  });
+  mount("/plans/p-1");
+  await userEvent.click(await screen.findByRole("button", { name: "Apply…" }));
+  await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+  await userEvent.type(await screen.findByLabelText(/Type the protected environment/), "production");
+  await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+  await vi.waitFor(() => expect(sent).toEqual([{ hash: "abc" }, { hash: "abc", confirmEnvironment: ["production"] }]));
+});
+
+test("a reader cannot make a plan or apply one", async () => {
+  mount("/plans/p-1");
+  expect(await screen.findByText("An owner or an operator can apply a plan.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Apply…" })).toBeDisabled();
 });

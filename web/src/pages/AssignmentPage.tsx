@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api";
 import { driftLook, quote, shouldBe } from "../config/format";
 import { Failure } from "../components/Failure";
@@ -23,6 +23,11 @@ export function AssignmentPage() {
   const resume = useMutation<unknown, Error, string>({
     mutationFn: (pauseId) => api.resumeAssignment(name, pauseId),
     onSuccess: () => void queries.invalidateQueries({ queryKey: ["assignment-drift"] }),
+  });
+  const navigate = useNavigate();
+  const plan = useMutation({
+    mutationFn: () => api.planAssignment(name),
+    onSuccess: (made) => void navigate(`/plans/${encodeURIComponent(made.id)}`),
   });
   const [filter, setFilter] = useState<Filter>("all");
   const [explain, setExplain] = useState<{ host: string; item: string } | null>(null);
@@ -63,8 +68,18 @@ export function AssignmentPage() {
         <button type="button" className="btn" disabled={!canWrite || !d} onClick={() => setForm("pause")}>
           Pause
         </button>
+        <button type="button" className="btn btn-primary" disabled={!canWrite || !a || plan.isPending} onClick={() => plan.mutate()}>
+          Make a plan
+        </button>
         {!canWrite && <span className="small muted">{ASSIGNMENT_WRITERS_NOTE}</span>}
       </div>
+      {plan.error && (
+        <p className="alert" role="alert">
+          {plan.error.message}
+        </p>
+      )}
+      <p className="small muted">A plan only looks at the hosts and changes none. Applying it is a separate step on the plan.</p>
+      <p className="cli mono">machinarchy assignments plan {q}</p>
       {form === "edit" && a && <AssignmentForm existing={a} onClose={() => setForm(null)} />}
       {form === "pause" && <PauseForm assignment={name} hosts={hosts} onClose={() => setForm(null)} />}
       <p className="cli mono">machinarchy assignments update {q} --mode {a?.mode === "enforce" ? "detect" : "enforce"}</p>
