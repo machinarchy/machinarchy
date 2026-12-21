@@ -134,6 +134,8 @@ func connectionErrorClass(err error) resource.ErrorClass {
 		return resource.ErrorClassAuthenticationFailed
 	case errors.Is(err, resource.ErrSSHRefused):
 		return resource.ErrorClassConnectionRefused
+	case errors.Is(err, resource.ErrSSHTimeout):
+		return resource.ErrorClassConnectionTimedOut
 	case errors.Is(err, resource.ErrHostAccessUnavailable):
 		return resource.ErrorClassAccessProfileUnavailable
 	case errors.Is(err, resource.ErrHostAccessCapacity):

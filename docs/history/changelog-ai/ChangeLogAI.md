@@ -11,7 +11,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 ## 2026-12-22 — A run that could not connect keeps the cause (105.2)
 
 - **Implemented:** an attached run that fails before the launch call (executor check, upload, masker) now gets the class of the connection error (`connection_refused`, `authentication_failed`, `host_key_rejected`, `target_not_allowed`, new `connection_timed_out`, else `connection_failed`) instead of `remote_execution_failed`. During the launch call only a refusal that cannot have carried the command is named; a timeout or lost session stays `remote_execution_failed` (it may have run). The original error is logged once at launch with `operation_id` and `host_id`. Retry choices are unchanged. Runbook and upgrade notes updated; `connection_timed_out` also applies to facts and privileged tasks, which share `connectionErrorClass`.
-- **Checks:** `GOWORK=off go test -race ./internal/dispatch/... ./internal/hostaccess/... ./internal/domain/...`: pass (new `attached_errors_test.go`). Not run: `make test-postgres`, e2e, full-repo suite.
+- **Checks:** `GOWORK=off go test -race ./internal/dispatch/... ./internal/hostaccess/... ./internal/domain/...`: pass (new `attached_errors_test.go`); `make test-postgres`: pass. Not run: e2e, full-repo suite, a separate security review.
 
 ## 2026-12-22 — Timeout, DNS failure and closed port get their own reasons (105.1)
 
