@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Warn when a single owner holds a run for approval (102.4)
+
+- **Reproduced (by reading code, no running server):** `decideApproval` refuses the person who started a run (`ErrSelfApproval`) and only owners hold `runs:approve`, so with one owner a held run can never be approved and is cancelled when `MACHINARCHY_RUN_APPROVAL_TTL` runs out. The approval rules are off by default, so this only affects servers that set them. Behavior is unchanged; no server rule was relaxed.
+- **Implemented:** `machinarchy run` (held run) and `machinarchy run ID` print a warning when the caller can list members and exactly one owner exists (`shared.SoleOwnerNote`; silent if the listing is refused, e.g. API token or non-owner). The run page's approval card shows the same warning to the owner who started the run (`GET /api/v1/members`). Documented in `docs/operator/execution.md`. Workflow runs and config rollouts, which have the same self-approval rule, are not covered.
+- **Checked:** `go test ./internal/cli/...` and web `vitest` (170 tests) and `tsc --noEmit` pass. `go test ./docs/...` and `go build ./...` pass. E2E and race not run.
+
 ## 2026-12-21 — API token "last used" (102.3)
 
 - **Implemented:** migration 49 adds nullable `api_tokens.last_used_at` (both dialects). `ResolveAPIToken` now records use with one conditional `UPDATE` that writes at most once a minute per token (compared in the database, so it holds across processes); a failed write is logged and does not fail the request. `lastUsedAt` is in the token list API (`domain.APIToken`, swagger) and in `machinarchy tokens` (new `LAST USED` column, `never` when unused); docs updated. The upgrade test that rewinds to the baseline also drops the new column.

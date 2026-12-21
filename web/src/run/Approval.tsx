@@ -36,6 +36,9 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
   const task = operation.spec?.task;
   const apply = useApply(operation, canSee);
   const owner = me.role === "owner" && !starter;
+  // Only the starting owner needs to know whether another owner exists.
+  const members = useQuery({ queryKey: ["members"], queryFn: api.members, enabled: me.role === "owner" && starter, retry: false });
+  const alone = members.data?.filter((member) => member.role === "owner").length === 1;
   const seen = canSee && !!task && (task.name === APPLY ? apply.complete : !!task.input || task.name !== "exec.run");
   const expires = operation.status.approval?.expiresAt;
   const send = (verb: "approve" | "reject") => decision.mutate({ id: operation.id, decision: verb });
@@ -65,6 +68,11 @@ export function Approval({ operation, decision }: { operation: Operation; decisi
       {!owner && (
         <p className="small muted">
           {starter ? "You started this, so another owner must decide it." : "An owner who didn't start this can approve or reject it."}
+        </p>
+      )}
+      {starter && alone && (
+        <p className="alert" role="alert">
+          This workspace has one owner, so nobody can approve this run and it will be cancelled when the time runs out. Add a second owner (<code>machinarchy members</code>).
         </p>
       )}
       <p className="cli mono">

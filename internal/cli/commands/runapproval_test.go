@@ -117,3 +117,25 @@ func TestHeldCapabilityRunShowsItsInputToTheApprover(t *testing.T) {
 		}
 	}
 }
+
+func TestHeldRunWarnsWhenTheWorkspaceHasOneOwner(t *testing.T) {
+	const note = "this workspace has one owner"
+	one := []api.Member{{ID: 1, Username: "ann", Role: "owner"}, {ID: 2, Username: "bob", Role: "operator"}}
+	two := append([]api.Member{{ID: 3, Username: "cy", Role: "owner"}}, one...)
+	for name, tc := range map[string]struct {
+		members []api.Member
+		warns   bool
+	}{"one owner": {one, true}, "two owners": {two, false}, "members not listable": {nil, false}} {
+		t.Run(name, func(t *testing.T) {
+			fake := approvalFake()
+			fake.members = tc.members
+			got := runCLI(t, fake, runCfg{}, "run", "--on", "tier=web", "--yes", "--", "uptime")
+			if got.code != clierr.ExitApprovalPending {
+				t.Fatalf("exit = %d:\n%s", got.code, got.stderr)
+			}
+			if has := strings.Contains(got.stderr, note); has != tc.warns {
+				t.Errorf("warning present = %v, want %v:\n%s", has, tc.warns, got.stderr)
+			}
+		})
+	}
+}

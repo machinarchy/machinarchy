@@ -61,10 +61,12 @@ type runFake struct {
 	cancels []string
 	// needsApproval makes the server hold new runs for approval; decisions lists approve/reject calls.
 	needsApproval bool
-	decisions     []string
-	decideErr     error
-	cancelScript  func(op api.Operation) []api.Operation
-	outputByHost  map[string]string // "runID/hostID/stream"
+	// members answers ListMembers; nil refuses it, as the server does for a non-owner.
+	members      []api.Member
+	decisions    []string
+	decideErr    error
+	cancelScript func(op api.Operation) []api.Operation
+	outputByHost map[string]string // "runID/hostID/stream"
 }
 
 func newRunFake(hosts ...api.Host) *runFake {
@@ -459,4 +461,12 @@ func (r *runFake) decide(id, verb, state string) (*api.Operation, error) {
 	copyOf := *op
 
 	return &copyOf, nil
+}
+
+func (r *runFake) ListMembers(context.Context) ([]api.Member, error) {
+	if r.members == nil {
+		return nil, &api.Error{Status: 403, Message: "owner only"}
+	}
+
+	return r.members, nil
 }

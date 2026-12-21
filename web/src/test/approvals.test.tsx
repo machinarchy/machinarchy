@@ -480,3 +480,19 @@ test("a refused rollout decision is shown", async () => {
   await userEvent.click(await rolloutButton("Approve rollout"));
   expect(await screen.findByRole("alert")).toHaveTextContent("ro-1: it waits for approval of stage 2, not 1");
 });
+
+test("the owner who started a held run is told when no other owner can decide it", async () => {
+  replies["/api/v1/members"] = [{ role: "owner" }, { role: "operator" }];
+  replies[RUN] = held(exec, 1);
+  replies[LIST] = { items: [{ id: "op-1", task: "exec.run", state: "PendingApproval", createdAt: new Date().toISOString(), createdBy: 1, targets: {} }] };
+  mount();
+  expect(await screen.findByText(/This workspace has one owner, so nobody can approve this run/)).toBeInTheDocument();
+});
+
+test("no warning when a second owner exists", async () => {
+  replies["/api/v1/members"] = [{ role: "owner" }, { role: "owner" }];
+  replies[RUN] = held(exec, 1);
+  mount();
+  expect(await screen.findByText("You started this, so another owner must decide it.")).toBeInTheDocument();
+  expect(screen.queryByText(/has one owner/)).toBeNull();
+});
