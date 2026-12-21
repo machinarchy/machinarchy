@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Review fixes for generated SSH keys (100.3)
+
+- **Fixed:** a secret store `ErrInvalid` (for example a generated key asked of a secret that is not an SSH credential) is now a 400 `invalid_request`, not an unmapped error. **Tests added:** HTTP handler tests for both `generateKey` routes (owner only, 401 anonymous, credential or `secretVersion` with `generateKey` refused, stale revision, public key and fingerprint returned, no private key in any response, reader sees no public key), and `secretFailure` mapping.
+- **Checked:** `go test` of `./internal/service/` and `./internal/transport/http/v1/managedresource/`. `make test-postgres`, race, gosec and e2e not run.
+
 ## 2026-12-21 — First-host steps page (100.4, rest)
 
 - **Implemented:** `/hosts/new`, a page of numbered steps for the first host. Over SSH: 1 sign in (generate a key when no access profile exists, ADR-108 §5), 2 name and address, 3 test the connection. With an agent (`?how=agent`): name, the `hosts add NAME --agent` CLI command (the token stays in the CLI), and a lamp once the host reports in. Add host and Install an agent open it when the server has no hosts; with hosts, Add host keeps the short dialog. The Install an agent dialog is removed. Non-owners are told an owner can add hosts. `AddHost.tsx` split into `HostForm`, `useAddedHost` and exported `NewKeyProfile`/`ConnectionTest` shared by dialog and page. Tests: first-host flow (key, host, check, no private key text), agent path sends nothing, reader.
@@ -17,7 +22,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 ## 2026-12-21 — Generate an SSH key for an access profile: API and CLI (100.3)
 
 - **Implemented (ADR-108):** `generateKey` on `POST /managed/access-profiles` (owner; ed25519, no passphrase, OS random source; the spec names no credential; refused for password and agent profiles) and on `POST .../rotate-credential` (adds a new secret version and returns its public key; the profile does not move; takes no `secretVersion`). The private key is sealed in a new `ssh-credential` secret and returned by no route; if the profile cannot be created the secret is retired. The public key (comment `machinarchy-<secret ID>`) and SHA-256 fingerprint are stored in new `secret_versions` columns (migration 48, SQLite and PostgreSQL) and appear on the create response, on the owner's profile read for the pinned version and in the secret's version list. New audit event `secret.key_generated` (version and fingerprint). CLI: `access add --generate-key` and `access rotate --generate-key` print the public key, fingerprint and the install command. `secrets.go` split (`write.go`, `sshkey.go`) to stay under the file-size guard.
-- **Checked:** `go test` of `./internal`, `./internal/store/...`, `./internal/secrets/...`, `./internal/service/...`, `./internal/transport/...`, `./internal/bootstrap/...`, `./internal/cli/...` and `make api-docs` (see the commit for the full run and PostgreSQL).
+- **Checked:** `go test` of `./internal`, `./internal/store/...`, `./internal/secrets/...`, `./internal/service/...`, `./internal/transport/...`, `./internal/bootstrap/...`, `./internal/cli/...` and `make api-docs` (the commit records the PostgreSQL run). Not run for 100.3: full-repo race, e2e, a separate security review.
 - **Not implemented:** the web UI form (100.4). The authz matrix is unchanged because no route was added: both routes were already owner-only, and the service tests cover an operator and an API token.
 - **Limits:** an API token acting for an owner is refused by the secret store; the private key passes through server memory as a Go string until garbage collected.
 

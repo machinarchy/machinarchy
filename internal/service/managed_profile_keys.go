@@ -62,6 +62,8 @@ func secretFailure(err error) error {
 		return resource.ErrConflict
 	case errors.Is(err, secrets.ErrNotFound):
 		return resource.ErrAccessProfileNotFound
+	case errors.Is(err, secrets.ErrInvalid):
+		return invalidProfile("the profile's secret cannot hold a generated key")
 	}
 	return err
 }

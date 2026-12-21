@@ -176,3 +176,11 @@ func TestGeneratedKeyIsRetiredWhenTheProfileFails(t *testing.T) {
 		t.Fatal("the key of a profile that was never created is still live")
 	}
 }
+
+// TestSecretFailureMapsInvalid: a secret store refusal of the request's shape
+// reaches a client as an invalid request, not an unmapped error.
+func TestSecretFailureMapsInvalid(t *testing.T) {
+	if err := secretFailure(secrets.ErrInvalid); !errors.Is(err, resource.ErrInvalidResource) {
+		t.Fatalf("secretFailure(ErrInvalid) = %v", err)
+	}
+}
