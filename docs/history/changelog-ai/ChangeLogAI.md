@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Accept ADR-110 (99.3)
+
+- **Decided (owner, 2026-12-21):** ADR-110 accepted. Added to its Consequences that approval limits a stolen session only where the assignment asks for approval, and that the K8 docs and UI recommend approval for production assignments. Index row set to Accepted; vision K8/D20 text updated.
+- **Not implemented:** no form exists yet (99.4 onward).
+- **Checked:** `GOWORK=off go test ./docs/...` passes.
+
 ## 2026-12-21 — Draft ADR-110: web UI editing forms for Configurations and assignments (99.2)
 
 - **Decided (owner, D20, 2026-12-21):** Configurations and assignments first; then schedules, members and invitations; secrets last; access profiles through ADR-108.

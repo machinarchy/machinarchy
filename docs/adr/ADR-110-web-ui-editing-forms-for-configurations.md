@@ -1,6 +1,6 @@
 # ADR-110: The web UI edits Configurations and assignments first, through the existing routes and behind plan, approval and audit
 
-**Status:** Proposed 2026-12-21 (Claude, from the owner's D20 decision of the same day)
+**Status:** Accepted 2026-12-21 (owner; drafted by Claude from the owner's D20 decision of the same day)
 **Date:** 2026-12-21
 **Decides:** stage K D20 (which editing forms come first in K8)
 **Amends:** ADR-102 (§2: Configurations, revisions, assignments, plans and applies may be written from the web UI)
@@ -47,7 +47,7 @@ Every form shows the CLI command that does the same, as ADR-102 §3 requires for
 - People who manage Configurations no longer need the CLI for creating, publishing, assigning and applying. Everything else in K1–K7 stays read-only, so the "no page sends a write" tests of K6 change to "only these writes".
 - The server gains no new routes. A rule that is wrong for the UI is wrong for the CLI and is fixed on the server.
 - A form can be ahead of a route's error detail: where a route reports a problem without a field, the UI shows it as one message above the form.
-- Owners and operators can now change desired state from a browser session, so a stolen session can propose changes. Plans, approvals and audit limit this as they do for the CLI and API tokens (ADR-092).
+- Owners and operators can now change desired state from a browser session, so a stolen session can propose changes. Plans, approvals and audit limit this as they do for the CLI and API tokens (ADR-092). They limit it only where an assignment's approval setting asks for approval: with approval off, a hijacked Owner or Operator session can apply at once. The K8 docs and the UI therefore recommend approval for production assignments. Two-factor sign-in for owners (Phase 104) is not built yet.
 
 ## Alternatives considered
 
