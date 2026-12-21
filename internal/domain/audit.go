@@ -168,6 +168,9 @@ const (
 	AuditSecretRotated      = "secret.rotated"       // #nosec G101 -- an action name, not a credential
 	AuditSecretRetired      = "secret.retired"       // #nosec G101 -- an action name, not a credential
 	AuditSecretDEKRewrapped = "secret.dek_rewrapped" // #nosec G101 -- an action name, not a credential
+	// AuditSecretKeyGenerated records an SSH key Machinarchy generated: the
+	// version and the public key's fingerprint, never the key (ADR-108 §4).
+	AuditSecretKeyGenerated = "secret.key_generated" // #nosec G101 -- an action name, not a credential
 	// AuditSecretVersionRetired records one secret version retired (ADR-064).
 	AuditSecretVersionRetired = "secret.version_retired"
 	AuditAPITokenCreated      = "api_token.created"

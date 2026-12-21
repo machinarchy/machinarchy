@@ -259,3 +259,90 @@ func TestAccessRemoveNeedsTheTypedName(t *testing.T) {
 		t.Fatalf("remove = %+v", got)
 	}
 }
+
+const generatedPublicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGeneratedGeneratedGeneratedGeneratedGene machinarchy-sec-9"
+
+// TestAccessAddGenerateKey: the server makes the key, so the CLI posts no
+// secret and no credential, prints only the public half with the install
+// command, and refuses flags that name another credential (ADR-108).
+func TestAccessAddGenerateKey(t *testing.T) {
+	server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "POST /api/v1/managed/access-profiles":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"id":"prof-9","name":"deploy","currentRevision":1,"publicKey":"` + generatedPublicKey + `","fingerprint":"SHA256:abc"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"no route","code":"not_found"}`))
+		}
+	})
+	config := writeConfig(t, server.URL, "tok")
+
+	got := execute(t, nil, "", "--config", config, "access", "add", "deploy", "--how", "ssh-key", "--user", "deploy", "--generate-key")
+	if got.code != 0 {
+		t.Fatalf("add --generate-key = %+v", got)
+	}
+	for _, want := range []string{generatedPublicKey, "SHA256:abc", "authorized_keys", "umask 077"} {
+		if !strings.Contains(got.stdout, want) {
+			t.Fatalf("output lacks %q: %q", want, got.stdout)
+		}
+	}
+	if server.saw("POST", "/api/v1/secrets") {
+		t.Fatal("the CLI uploaded a secret for a generated key")
+	}
+	body := server.body("POST", "/api/v1/managed/access-profiles")
+	if !strings.Contains(body, `"generateKey":true`) || strings.Contains(body, "credential") {
+		t.Fatalf("profile body = %s", body)
+	}
+
+	for _, flags := range [][]string{
+		{"--how", "ssh-key", "--key-file", writeKey(t, testPrivateKey)},
+		{"--how", "ssh-key", "--password-stdin"},
+		{"--how", "ssh-password"},
+		{"--how", "agent"},
+	} {
+		args := append([]string{"--config", config, "access", "add", "other", "--user", "u", "--generate-key"}, flags...)
+		if bad := execute(t, nil, "", args...); bad.code != clierr.ExitUsage {
+			t.Fatalf("add %v = %+v", flags, bad)
+		}
+	}
+}
+
+// TestAccessRotateGenerateKey: a new key is a new version and the entry does
+// not move until the owner pins it.
+func TestAccessRotateGenerateKey(t *testing.T) {
+	rotate := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /api/v1/managed/access-profiles":
+			_, _ = w.Write([]byte(`{"items":[{"id":"prof-2","name":"deploy","currentRevision":2}]}`))
+		case "GET /api/v1/managed/access-profiles/prof-2":
+			_, _ = w.Write([]byte(`{"id":"prof-2","name":"deploy","currentRevision":2,"spec":{"connectorKind":"ssh","username":"deploy","credential":{"id":"sec-1","version":1}}}`))
+		case "POST /api/v1/managed/access-profiles/prof-2/rotate-credential":
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"profileId":"prof-2","secretVersion":2,"publicKey":"` + generatedPublicKey + `","fingerprint":"SHA256:def"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"no route","code":"not_found"}`))
+		}
+	})
+	config := writeConfig(t, rotate.URL, "tok")
+
+	got := execute(t, nil, "", "--config", config, "access", "rotate", "deploy", "--generate-key")
+	if got.code != 0 {
+		t.Fatalf("rotate --generate-key = %+v", got)
+	}
+	for _, want := range []string{"version 2", "still uses its old key", generatedPublicKey, "access rotate deploy --version 2"} {
+		if !strings.Contains(got.stdout, want) {
+			t.Fatalf("output lacks %q: %q", want, got.stdout)
+		}
+	}
+	body := rotate.body("POST", "/api/v1/managed/access-profiles/prof-2/rotate-credential")
+	if !strings.Contains(body, `"generateKey":true`) || !strings.Contains(body, `"expectedRevision":2`) {
+		t.Fatalf("rotate body = %s", body)
+	}
+	if bad := execute(t, nil, "", "--config", config, "access", "rotate", "deploy", "--generate-key", "--version", "1"); bad.code != clierr.ExitUsage {
+		t.Fatalf("--generate-key with --version = %+v", bad)
+	}
+}

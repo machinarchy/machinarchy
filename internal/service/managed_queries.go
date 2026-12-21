@@ -155,6 +155,9 @@ func (s *HostService) SetHostLabels(ctx context.Context, principal domain.Princi
 type AccessProfileView struct {
 	resource.AccessProfile
 	Spec resource.AccessProfileSpec `json:"spec"`
+	// PublicKey and Fingerprint are set when the pinned version is a key the
+	// server generated, and only for an owner (ADR-108 §2).
+	GeneratedPublicKey
 }
 
 func (s *AccessProfileService) GetAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID) (*AccessProfileView, error) {
@@ -172,7 +175,7 @@ func (s *AccessProfileService) GetAccessProfile(ctx context.Context, principal d
 	if err != nil {
 		return nil, err
 	}
-	return &AccessProfileView{AccessProfile: *profile, Spec: revision.Spec}, nil
+	return &AccessProfileView{AccessProfile: *profile, Spec: revision.Spec, GeneratedPublicKey: s.publicKeyOfPinned(ctx, principal, revision.Spec.Credential)}, nil
 }
 
 func (s *AccessProfileService) ListAccessProfiles(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.AccessProfile], error) {

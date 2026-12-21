@@ -79,7 +79,7 @@ func testUpgradeFromBaseline(t *testing.T, f *fixture) {
 		postgresOnly(f, `DROP FUNCTION configuration_revisions_immutable()`),
 		`DROP TABLE managed_host_root_executors`,
 		`DROP INDEX operations_retry_of`, `ALTER TABLE operations DROP COLUMN retry_of`,
-		`ALTER TABLE agent_result_acks DROP COLUMN type`, `ALTER TABLE agent_result_acks DROP COLUMN input`, `ALTER TABLE secret_metadata DROP COLUMN workspace_id`, `ALTER TABLE secret_versions DROP COLUMN workspace_id`, `DELETE FROM schema_migrations WHERE version > 17`} {
+		`ALTER TABLE agent_result_acks DROP COLUMN type`, `ALTER TABLE agent_result_acks DROP COLUMN input`, `ALTER TABLE secret_versions DROP COLUMN public_key`, `ALTER TABLE secret_versions DROP COLUMN fingerprint`, `ALTER TABLE secret_metadata DROP COLUMN workspace_id`, `ALTER TABLE secret_versions DROP COLUMN workspace_id`, `DELETE FROM schema_migrations WHERE version > 17`} {
 		if _, err := f.stores.DB.ExecContext(ctx, statement); err != nil {
 			t.Fatalf("%s: %v", statement, err)
 		}

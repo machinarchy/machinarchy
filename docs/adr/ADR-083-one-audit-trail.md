@@ -28,6 +28,7 @@
    | `secret.version_retired` | `secret` | secret ID | `version` |
    | `secret.retired` | `secret` | secret ID | none |
    | `secret.dek_rewrapped` | `secret` | secret ID | `version`, `old_key_id`, `new_key_id` |
+   | `secret.key_generated` (ADR-108) | `secret` | secret ID | `version`, `fingerprint` (the public key's; never the key) |
 
    - `runtime_config.seeded` is written once, by the process that inserts the first revision, under the entry point `bootstrap`.
    - `restored_from` is the revision a rollback copied, so a rollback is visible without reading the change note.

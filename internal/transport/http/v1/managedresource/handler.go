@@ -5,6 +5,7 @@ package managedresource
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -47,11 +48,18 @@ type profileRequest struct {
 	Name        string                     `json:"name"`
 	Description string                     `json:"description,omitempty"`
 	Spec        resource.AccessProfileSpec `json:"spec"`
+	// GenerateKey has the server make the profile's SSH key (ADR-108 §1). The
+	// spec then names no credential.
+	GenerateKey bool `json:"generateKey,omitempty"`
 }
 type profileRotateRequest struct {
 	ExpectedRevision uint64 `json:"expectedRevision"`
 	// SecretVersion 0 selects the secret's newest version that is not retired.
 	SecretVersion uint64 `json:"secretVersion,omitempty"`
+	// GenerateKey adds a generated key as a new secret version and returns its
+	// public key; the profile does not move (ADR-108 §3). It takes no
+	// secretVersion.
+	GenerateKey bool `json:"generateKey,omitempty"`
 }
 type profileUpdateRequest struct {
 	ExpectedRevision uint64                     `json:"expectedRevision"`
@@ -457,7 +465,7 @@ func (h *Handler) ListProfiles(c echo.Context) error {
 // @Accept json
 // @Security BearerAuth
 // @Param request body profileRequest true "Request"
-// @Success 201 {object} resource.AccessProfile
+// @Success 201 {object} service.AccessProfileCreated
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
@@ -465,8 +473,15 @@ func (h *Handler) ListProfiles(c echo.Context) error {
 // @Router /api/v1/managed/access-profiles [post]
 func (h *Handler) CreateProfile(c echo.Context) error {
 	var request profileRequest
-	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.AccessProfile, error) {
-		return h.profiles.CreateAccessProfile(ctx, p, request.Name, request.Description, request.Spec)
+	return call(c, http.StatusCreated, bind(c, &request), func(ctx context.Context, p domain.Principal) (*service.AccessProfileCreated, error) {
+		if request.GenerateKey {
+			return h.profiles.CreateAccessProfileWithKey(ctx, p, request.Name, request.Description, request.Spec)
+		}
+		profile, err := h.profiles.CreateAccessProfile(ctx, p, request.Name, request.Description, request.Spec)
+		if err != nil {
+			return nil, err
+		}
+		return &service.AccessProfileCreated{AccessProfile: *profile}, nil
 	})
 }
 
@@ -519,7 +534,7 @@ func (h *Handler) UpdateProfile(c echo.Context) error {
 // @Security BearerAuth
 // @Param id path string true "Access Profile ID"
 // @Param request body profileRotateRequest true "Request"
-// @Success 201 {object} resource.AccessProfileRevision
+// @Success 201 {object} resource.AccessProfileRevision "or service.GeneratedProfileKey when generateKey is set"
 // @Failure 400 {object} httperr.Body
 // @Failure 401 {object} httperr.Body
 // @Failure 403 {object} httperr.Body
@@ -529,7 +544,13 @@ func (h *Handler) UpdateProfile(c echo.Context) error {
 func (h *Handler) RotateProfileCredential(c echo.Context) error {
 	var id resource.ID
 	var request profileRotateRequest
-	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (*resource.AccessProfileRevision, error) {
+	return call(c, http.StatusCreated, all(pathID(c, &id), bind(c, &request)), func(ctx context.Context, p domain.Principal) (any, error) {
+		if request.GenerateKey {
+			if request.SecretVersion != 0 {
+				return nil, fmt.Errorf("%w: generateKey takes no secretVersion", resource.ErrInvalidResource)
+			}
+			return h.profiles.GenerateAccessProfileKey(ctx, p, id, request.ExpectedRevision)
+		}
 		return h.profiles.RotateAccessProfileCredential(ctx, p, id, request.ExpectedRevision, request.SecretVersion)
 	})
 }

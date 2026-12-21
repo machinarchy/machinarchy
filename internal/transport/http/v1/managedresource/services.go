@@ -32,6 +32,8 @@ type hostService interface {
 
 type accessProfileService interface {
 	CreateAccessProfile(ctx context.Context, principal domain.Principal, name, description string, spec resource.AccessProfileSpec) (*resource.AccessProfile, error)
+	CreateAccessProfileWithKey(ctx context.Context, principal domain.Principal, name, description string, spec resource.AccessProfileSpec) (*service.AccessProfileCreated, error)
+	GenerateAccessProfileKey(ctx context.Context, principal domain.Principal, id resource.ID, expectedRevision uint64) (*service.GeneratedProfileKey, error)
 	DeleteAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID) error
 	GetAccessProfile(ctx context.Context, principal domain.Principal, id resource.ID) (*service.AccessProfileView, error)
 	ListAccessProfiles(ctx context.Context, principal domain.Principal, after resource.ID, limit int) (*resource.Page[resource.AccessProfile], error)

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Generate an SSH key for an access profile: API and CLI (100.3)
+
+- **Implemented (ADR-108):** `generateKey` on `POST /managed/access-profiles` (owner; ed25519, no passphrase, OS random source; the spec names no credential; refused for password and agent profiles) and on `POST .../rotate-credential` (adds a new secret version and returns its public key; the profile does not move; takes no `secretVersion`). The private key is sealed in a new `ssh-credential` secret and returned by no route; if the profile cannot be created the secret is retired. The public key (comment `machinarchy-<secret ID>`) and SHA-256 fingerprint are stored in new `secret_versions` columns (migration 48, SQLite and PostgreSQL) and appear on the create response, on the owner's profile read for the pinned version and in the secret's version list. New audit event `secret.key_generated` (version and fingerprint). CLI: `access add --generate-key` and `access rotate --generate-key` print the public key, fingerprint and the install command. `secrets.go` split (`write.go`, `sshkey.go`) to stay under the file-size guard.
+- **Checked:** `go test` of `./internal`, `./internal/store/...`, `./internal/secrets/...`, `./internal/service/...`, `./internal/transport/...`, `./internal/bootstrap/...`, `./internal/cli/...` and `make api-docs` (see the commit for the full run and PostgreSQL).
+- **Not implemented:** the web UI form (100.4). The authz matrix is unchanged because no route was added: both routes were already owner-only, and the service tests cover an operator and an API token.
+- **Limits:** an API token acting for an owner is refused by the secret store; the private key passes through server memory as a Go string until garbage collected.
+
 ## 2026-12-21 — Make a plan and Apply from the web UI (99.6)
 
 - **Implemented:** "Make a plan" on the assignment page (`POST /managed/config-assignments/:id/plans`, opens the plan) and "Apply…" on a complete plan with a drifted item (`POST /managed/config-plans/:id/apply` with `{hash}`, plus `confirmEnvironment` typed after the server asks for a protected environment). Owners and operators only; a reader sees a note. The plan page now polls while pending and shows the latest apply; when its runs are `PendingApproval` it says an owner other than the requester decides on Approvals. Batched rollouts (`--batch-size`) stay in the CLI. Tests: the K6 "no write" test is now "only these writes" (a plan, an apply with the plan hash), plus held apply, protected environment and reader cases. `docs/user/web-ui.md`, design-parity and ADR-110 index note updated.

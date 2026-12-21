@@ -49,6 +49,10 @@ type Version struct {
 	CreatedAt time.Time  `json:"createdAt"`
 	CreatedBy int        `json:"createdBy,omitempty"`
 	RetiredAt *time.Time `json:"retiredAt,omitempty"`
+	// PublicKey (an authorized_keys line) and Fingerprint are set only for a
+	// key Machinarchy generated (ADR-108). Neither is secret.
+	PublicKey   string `json:"publicKey,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 type Input struct {
 	Name        string  `json:"name"`
@@ -213,63 +217,6 @@ func New(repo Repository, keys KeyProvider, authorizer ResolutionAuthorizer) (*S
 	return &Service{repo: repo, keys: keys, authorizer: authorizer, random: rand.Reader}, nil
 }
 
-func (s *Service) Create(ctx context.Context, actor domain.Principal, input Input) (Metadata, error) {
-	if err := authorize(actor); err != nil {
-		return Metadata{}, err
-	}
-	if err := validateInput(input); err != nil {
-		return Metadata{}, err
-	}
-	idValue, err := resource.NewResourceID()
-	if err != nil {
-		return Metadata{}, err
-	}
-	id := string(idValue)
-	now := time.Now().UTC()
-	meta := Metadata{ID: id, Name: strings.TrimSpace(input.Name), Description: strings.TrimSpace(input.Description), Purpose: input.Purpose, CurrentVersion: 1, CreatedAt: now, UpdatedAt: now}
-	stored, err := s.encrypt(ctx, Ref{ID: meta.ID, Version: 1, WorkspaceID: actor.WorkspaceID}, actor.UserID, input.Value, input.Purpose, now)
-	if err != nil {
-		return Metadata{}, err
-	}
-	if err = s.repo.CreateSecret(ctx, meta, stored); err != nil {
-		return Metadata{}, err
-	}
-	return meta, nil
-}
-func (s *Service) Rotate(ctx context.Context, actor domain.Principal, id string, expected uint64, input Input) (Metadata, error) {
-	if err := authorize(actor); err != nil {
-		return Metadata{}, err
-	}
-	meta, err := s.repo.GetSecret(ctx, actor.WorkspaceID, id)
-	if err != nil {
-		return Metadata{}, err
-	}
-	if meta.RetiredAt != nil {
-		return Metadata{}, ErrNotFound
-	}
-	if systemPurpose(meta.Purpose) {
-		return Metadata{}, ErrInvalid // rotated through the agent signing-key actions
-	}
-	if expected != meta.CurrentVersion {
-		return Metadata{}, ErrConflict
-	}
-	// A rotation changes only the value; name and purpose stay the secret's.
-	input.Name, input.Purpose = meta.Name, meta.Purpose
-	if err := validateInput(input); err != nil {
-		return Metadata{}, err
-	}
-	now := time.Now().UTC()
-	stored, err := s.encrypt(ctx, Ref{ID: id, Version: expected + 1, WorkspaceID: actor.WorkspaceID}, actor.UserID, input.Value, meta.Purpose, now)
-	if err != nil {
-		return Metadata{}, err
-	}
-	if err = s.repo.AppendSecretVersion(ctx, id, expected, stored); err != nil {
-		return Metadata{}, err
-	}
-	// The returned value is re-read so the DB remains authoritative if a
-	// concurrent rotation won.
-	return s.repo.GetSecret(ctx, actor.WorkspaceID, id)
-}
 func (s *Service) Describe(ctx context.Context, actor domain.Principal, id string) (Metadata, error) {
 	if err := authorize(actor); err != nil {
 		return Metadata{}, err

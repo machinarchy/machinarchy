@@ -211,19 +211,21 @@ func accessHowWords(how string) string {
 
 type accessAddOptions struct {
 	how, user, keyFile, hostKeyPolicy, description string
-	passwordStdin                                  bool
+	passwordStdin, generateKey                     bool
 }
 
 func newAccessAddCommand(f *cli.Factory) *cobra.Command {
 	var o accessAddOptions
 	command := &cobra.Command{
-		Use:   "add NAME [--how ssh-key|ssh-password|agent] [--user USER] [--key-file FILE | --password-stdin]",
+		Use:   "add NAME [--how ssh-key|ssh-password|agent] [--user USER] [--key-file FILE | --password-stdin | --generate-key]",
 		Short: "Add an access entry (owner)",
 		Long: "Adds an access entry. Without flags it asks what it needs. The key or password is typed without echo, read from\n" +
 			"--key-file or from stdin with --password-stdin; it is never a flag value, is stored encrypted on the server\n" +
 			"and is never printed. Host keys: approve (default, you approve each key), tofu (the first key seen is trusted:\n" +
-			"a lab setting, keys only) or pinned (only keys you pin).",
+			"a lab setting, keys only) or pinned (only keys you pin). With --generate-key the server makes an ed25519 key,\n" +
+			"keeps the private half and prints only the public key to install in ~/.ssh/authorized_keys.",
 		Example: "  machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519\n" +
+			"  machinarchy access add deploy-key --how ssh-key --user deploy --generate-key\n" +
 			"  printf '%s' \"$PW\" | machinarchy access add lab --how ssh-password --user ops --password-stdin\n" +
 			"  machinarchy access add agents --how agent",
 		Args: cobra.ExactArgs(1),
@@ -236,6 +238,7 @@ func newAccessAddCommand(f *cli.Factory) *cobra.Command {
 	flags.StringVar(&o.user, "user", "", "SSH login user")
 	flags.StringVar(&o.keyFile, "key-file", "", "File with the SSH private key")
 	flags.BoolVar(&o.passwordStdin, "password-stdin", false, "Read the SSH password from stdin")
+	flags.BoolVar(&o.generateKey, "generate-key", false, "Have the server generate the SSH key and print its public half")
 	flags.StringVar(&o.hostKeyPolicy, "host-key-policy", "", "approve (default), tofu (keys only) or pinned")
 	flags.StringVar(&o.description, "description", "", "What the entry is for")
 
@@ -250,6 +253,9 @@ func runAccessAdd(command *cobra.Command, f *cli.Factory, name string, o accessA
 	how, err := chooseHow(prompter, o.how)
 	if err != nil {
 		return err
+	}
+	if o.generateKey && (how != shared.HowSSHKey || o.keyFile != "" || o.passwordStdin) {
+		return clierr.Usagef("--generate-key goes with --how ssh-key only, and not with --key-file or --password-stdin")
 	}
 	if how == shared.HowAgent {
 		if o.user != "" || o.keyFile != "" || o.passwordStdin || o.hostKeyPolicy != "" {
@@ -266,6 +272,10 @@ func runAccessAdd(command *cobra.Command, f *cli.Factory, name string, o accessA
 	policy, err := shared.ChooseHostKeyPolicy(prompter, o.hostKeyPolicy, how)
 	if err != nil {
 		return err
+	}
+	if o.generateKey {
+		return createAccessWithKey(command, f, name, o.description, map[string]any{
+			"connectorKind": "ssh", "enabled": true, "username": user, "authenticationMethod": "private-key", "hostKeyPolicy": policy})
 	}
 	value, err := readCredential(command, prompter, how, o)
 	if err != nil {
@@ -370,6 +380,39 @@ func createAccessWithSecret(command *cobra.Command, f *cli.Factory, name, descri
 	return shared.AnnounceAccess(command, f, profile)
 }
 
+// createAccessWithKey has the server generate the key, then prints the public
+// half and how to install it (ADR-108 §2). The private half never reaches here.
+func createAccessWithKey(command *cobra.Command, f *cli.Factory, name, description string, spec map[string]any) error {
+	_, access, _, err := shared.AccessClients(command.Context(), f)
+	if err != nil {
+		return err
+	}
+	profile, err := access.CreateAccessProfile(command.Context(), api.AccessProfileInput{Name: name, Description: description, Spec: spec, GenerateKey: true})
+	if err != nil {
+		return fmt.Errorf("add access entry: %w", err)
+	}
+	if err = shared.AnnounceAccess(command, f, profile); err != nil {
+		return err
+	}
+
+	return printPublicKey(command, f, api.GeneratedAccessKey{PublicKey: profile.PublicKey, Fingerprint: profile.Fingerprint}, strings.TrimSpace(fmt.Sprint(spec["username"])))
+}
+
+// printPublicKey shows the authorized_keys line, its fingerprint and the one
+// command that installs it. Machinarchy does not run it (ADR-108 §2).
+func printPublicKey(command *cobra.Command, f *cli.Factory, key api.GeneratedAccessKey, user string) error {
+	if f.Config().Quiet() {
+		_, err := fmt.Fprintln(command.OutOrStdout(), key.PublicKey)
+
+		return err
+	}
+	out := command.OutOrStdout()
+	_, err := fmt.Fprintf(out, "\nPublic key (fingerprint %s):\n  %s\n\nOn each machine, signed in as %s, run:\n  umask 077 && mkdir -p ~/.ssh && echo '%s' >> ~/.ssh/authorized_keys\n",
+		sanitize.Line(key.Fingerprint), sanitize.Line(key.PublicKey), sanitize.Line(user), sanitize.Line(key.PublicKey))
+
+	return err
+}
+
 func createAccess(command *cobra.Command, f *cli.Factory, name, description string, spec map[string]any) error {
 	profile, err := shared.MakeAccess(command, f, name, description, spec)
 	if err != nil {
@@ -412,15 +455,17 @@ func newAccessRemoveCommand(f *cli.Factory) *cobra.Command {
 //nolint:gocognit // predates the limit; split when next reworked
 func newAccessRotateCommand(f *cli.Factory) *cobra.Command {
 	var version uint64
-	var checkAll bool
+	var checkAll, generateKey bool
 	command := &cobra.Command{
-		Use:   "rotate NAME [--version N] [--check-all]",
+		Use:   "rotate NAME [--version N] [--check-all | --generate-key]",
 		Short: "Point an access entry at another version of its key or password (owner)",
 		Long: "Pins the access entry to another version of the secret it already uses (default: the newest; create one with\n" +
 			"'machinarchy secret rotate'). New work uses the new version; runs already queued keep the old one. Afterwards it\n" +
 			"checks one host that uses the entry (--check-all: every host) and exits non-zero if a check fails. A failed check does\n" +
-			"not undo the change: roll back with --version OLD. The old version stays valid until 'machinarchy secret retire-version'.",
-		Example: "  machinarchy access rotate deploy-key\n  machinarchy access rotate deploy-key --version 1 --check-all",
+			"not undo the change: roll back with --version OLD. The old version stays valid until 'machinarchy secret retire-version'.\n" +
+			"--generate-key makes a new key on the server instead and prints its public half; the entry keeps using its old\n" +
+			"key until you install the new one and run 'machinarchy access rotate NAME' to pin it.",
+		Example: "  machinarchy access rotate deploy-key\n  machinarchy access rotate deploy-key --version 1 --check-all\n  machinarchy access rotate deploy-key --generate-key",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			client, access, inventory, err := shared.AccessClients(command.Context(), f)
@@ -434,6 +479,24 @@ func newAccessRotateCommand(f *cli.Factory) *cobra.Command {
 			detail, err := inventory.GetAccessProfile(command.Context(), id)
 			if err != nil {
 				return fmt.Errorf("read access entry: %w", err)
+			}
+			if generateKey {
+				if version != 0 || checkAll {
+					return clierr.Usagef("--generate-key takes no --version or --check-all")
+				}
+				key, genErr := access.GenerateAccessProfileKey(command.Context(), id, detail.CurrentRevision)
+				if genErr != nil {
+					return fmt.Errorf("generate key: %w", genErr)
+				}
+				if _, err = fmt.Fprintf(command.OutOrStdout(), "New key is version %d of the secret. Access entry %s still uses its old key.\n", key.SecretVersion, sanitize.Line(args[0])); err != nil {
+					return err
+				}
+				if err = printPublicKey(command, f, *key, fmt.Sprint(detail.Spec["username"])); err != nil {
+					return err
+				}
+				_, err = fmt.Fprintf(command.OutOrStdout(), "\nAfter installing it, run: machinarchy access rotate %s --version %d\n", sanitize.Line(args[0]), key.SecretVersion)
+
+				return err
 			}
 			rotated, err := access.RotateAccessProfileCredential(command.Context(), id, detail.CurrentRevision, version)
 			if err != nil {
@@ -486,5 +549,6 @@ func newAccessRotateCommand(f *cli.Factory) *cobra.Command {
 	}
 	command.Flags().Uint64Var(&version, "version", 0, "Secret version to use (default: newest not retired)")
 	command.Flags().BoolVar(&checkAll, "check-all", false, "Check every host that uses the entry, not just one")
+	command.Flags().BoolVar(&generateKey, "generate-key", false, "Add a server-generated key as a new version and print its public half")
 	return command
 }
