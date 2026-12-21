@@ -16,6 +16,7 @@ import { Workflows } from "./pages/Workflows";
 import { Templates } from "./pages/Templates";
 import { Schedules } from "./pages/Schedules";
 import { Groups } from "./pages/Groups";
+import { SettingsServer, SettingsWorkspace } from "./pages/Settings";
 import { Policies } from "./pages/Policies";
 import { Configurations } from "./pages/Configurations";
 import { NotFound } from "./pages/NotFound";
@@ -96,6 +97,8 @@ function Session() {
         <Route path="templates" element={<Templates />} />
         <Route path="schedules" element={<Schedules />} />
         <Route path="groups" element={<Groups />} />
+        <Route path="settings" element={<SettingsWorkspace />} />
+        <Route path="settings/server" element={<SettingsServer />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

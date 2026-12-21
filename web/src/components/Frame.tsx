@@ -39,11 +39,11 @@ export function useShell(): Shell {
   return shell;
 }
 
-// Only sections that have pages. Automation and Settings are added with the
-// stage that builds them (K7); an address without a page shows Not found.
-const tabs: { id: "operate" | "configuration"; to: string; name: string; icon: IconName }[] = [
+// Only sections that have pages; an address without a page shows Not found.
+const tabs: { id: "operate" | "configuration" | "settings"; to: string; name: string; icon: IconName }[] = [
   { id: "operate", to: "/hosts", name: "Operate", icon: "operate" },
   { id: "configuration", to: "/configurations", name: "Configuration", icon: "configuration" },
+  { id: "settings", to: "/settings", name: "Settings", icon: "settings" },
 ];
 
 export function Frame({ me }: { me: Me }) {
@@ -79,7 +79,9 @@ export function Frame({ me }: { me: Me }) {
   const waiting = needsYou + held;
   // An address that is no section's (Not found) keeps the Operate sidebar, as the design does.
   const configuration = pathname.startsWith("/configurations") || pathname.startsWith("/assignments") || pathname.startsWith("/policies") || pathname.startsWith("/compliance") || pathname.startsWith("/plans") || pathname.startsWith("/rollouts");
-  const operate = !configuration;
+  const settings = pathname.startsWith("/settings");
+  const operate = !configuration && !settings;
+  const section = configuration ? "configuration" : settings ? "settings" : "operate";
 
   useEffect(() => {
     const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -257,8 +259,8 @@ export function Frame({ me }: { me: Me }) {
               <Link
                 key={tab.to}
                 to={tab.to}
-                className={(tab.id === "configuration") === configuration ? "tab active" : "tab"}
-                aria-current={(tab.id === "configuration") === configuration ? "true" : undefined}
+                className={tab.id === section ? "tab active" : "tab"}
+                aria-current={tab.id === section ? "true" : undefined}
               >
                 <Icon name={tab.icon} />
                 <span>{tab.name}</span>
@@ -350,6 +352,32 @@ export function Frame({ me }: { me: Me }) {
               <NavLink to="/compliance" className={({ isActive }) => sideClass(isActive)} title="Compliance">
                 <Icon name="hosts" />
                 <span className="side-label">Compliance</span>
+              </NavLink>
+              <div className="side-foot">
+                <ServerStatus />
+                <button
+                  type="button"
+                  className="side-item"
+                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
+                  title="Toggle sidebar ( [ )"
+                  onClick={() => setCollapsed(closed ? "open" : "closed")}
+                >
+                  <Icon name={closed ? "expand" : "collapse"} />
+                  <span className="side-label">Collapse</span>
+                  <kbd className="side-label">[</kbd>
+                </button>
+              </div>
+            </nav>
+          )}
+          {settings && (
+            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Settings">
+              <NavLink to="/settings" end className={({ isActive }) => sideClass(isActive)} title="Workspace">
+                <Icon name="settings" />
+                <span className="side-label">Workspace</span>
+              </NavLink>
+              <NavLink to="/settings/server" className={({ isActive }) => sideClass(isActive)} title="Server">
+                <Icon name="operate" />
+                <span className="side-label">Server</span>
               </NavLink>
               <div className="side-foot">
                 <ServerStatus />

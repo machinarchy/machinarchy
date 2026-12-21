@@ -232,6 +232,16 @@ off, because a watched run cannot retry.
 A `reader` sees each template's name, description and revision, but not what it
 runs, and cannot run it.
 
+## Settings
+
+**Settings** has two read-only pages. **Workspace** shows who you are, your role,
+the number of Hosts and the environments. **Members, Invitations, Secrets and
+Audit** are listed as owner-only: an owner sees the CLI command for each, anyone
+else sees who to ask. The page never asks the server for them, and secret values
+are never sent to the browser. **Server** shows the release and whether the
+server is ready; build details, uptime, queue and database state are not shown
+yet. Nothing in Settings changes anything.
+
 ## If a run cannot start
 
 `executor_unavailable` or `detached_unsupported` on an SSH Host means the server

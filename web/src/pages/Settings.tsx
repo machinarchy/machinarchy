@@ -1,0 +1,137 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../api";
+import { Failure } from "../components/Failure";
+import { Lamp } from "../components/Lamp";
+import { Lines, Skeleton } from "../components/Skeleton";
+import { useShell } from "../components/Frame";
+
+// Owner-only areas. A Reader sees that they exist and who to ask, never their
+// data: nothing here calls an owner-only endpoint (98.2).
+const ownerOnly = [
+  { name: "Members", what: "who can sign in and their roles", cli: "machinarchy users" },
+  { name: "Invitations", what: "pending invitations to join", cli: "machinarchy invitations" },
+  { name: "Secrets", what: "stored credentials; values are never shown", cli: "machinarchy secrets" },
+  { name: "Audit", what: "the record of who changed what", cli: "machinarchy audit" },
+];
+
+export function SettingsWorkspace() {
+  const { me, hosts, hostsLoaded } = useShell();
+  const environments = useQuery({ queryKey: ["environments"], queryFn: api.environments });
+  const owner = me.role === "owner";
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1 className="title">Workspace</h1>
+          <p className="small muted">The workspace you are signed in to. This page only reads; changes are made in the CLI.</p>
+        </div>
+      </header>
+      <section className="card" aria-label="You">
+        <h2 className="heading">You</h2>
+        <dl className="facts">
+          <dt className="label">Signed in as</dt>
+          <dd>{me.username}</dd>
+          {me.email && (
+            <>
+              <dt className="label">Email</dt>
+              <dd>{me.email}</dd>
+            </>
+          )}
+          <dt className="label">Role</dt>
+          <dd>{me.role ?? "unknown"}</dd>
+          <dt className="label">Hosts</dt>
+          <dd>{hostsLoaded ? hosts.length : "…"}</dd>
+        </dl>
+      </section>
+      <section aria-label="Environments">
+        <h2 className="heading">Environments</h2>
+        {environments.error && <Failure title="Couldn't load environments" error={environments.error} onRetry={() => void environments.refetch()} />}
+        {environments.isPending && (
+          <Skeleton>
+            <div className="card skel-block">
+              <Lines widths={[40, 60]} />
+            </div>
+          </Skeleton>
+        )}
+        {environments.data && environments.data.length === 0 && <p className="small muted">No environments. Hosts are not split into environments.</p>}
+        {environments.data && environments.data.length > 0 && (
+          <table className="card table" aria-label="Environments">
+            <thead>
+              <tr className="label">
+                <th>Name</th>
+                <th>Protected</th>
+              </tr>
+            </thead>
+            <tbody>
+              {environments.data.map((e) => (
+                <tr key={e.id}>
+                  <td className="host-name">{e.name}</td>
+                  <td>{e.protected ? <Lamp state="attention" label="Protected" /> : <Lamp state="idle" label="Not protected" />}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      <section aria-label="Owner-only areas">
+        <h2 className="heading">Owner only</h2>
+        <table className="card table" aria-label="Owner-only areas">
+          <thead>
+            <tr className="label">
+              <th>Area</th>
+              <th>What it holds</th>
+              <th>{owner ? "In the CLI" : "Access"}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ownerOnly.map((a) => (
+              <tr key={a.name}>
+                <td className="host-name">{a.name}</td>
+                <td className="small">{a.what}</td>
+                <td className="small">{owner ? <span className="mono">{a.cli}</span> : <span className="muted">Owner only. Ask a workspace owner.</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </div>
+  );
+}
+
+export function SettingsServer() {
+  const status = useQuery({
+    queryKey: ["server-status"],
+    queryFn: async () => ({ ready: await api.ready(), version: (await api.version()).version }),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  return (
+    <div className="page">
+      <header className="page-head">
+        <div>
+          <h1 className="title">Server</h1>
+          <p className="small muted">The server this page talks to.</p>
+        </div>
+      </header>
+      {status.isError && <Failure title="Server not reachable" error={status.error} onRetry={() => void status.refetch()} />}
+      {status.isPending && (
+        <Skeleton>
+          <div className="card skel-block">
+            <Lines widths={[40, 60]} />
+          </div>
+        </Skeleton>
+      )}
+      {status.data && (
+        <section className="card" aria-label="Server details">
+          <dl className="facts">
+            <dt className="label">Release</dt>
+            <dd className="mono">{status.data.version}</dd>
+            <dt className="label">Ready</dt>
+            <dd>{status.data.ready ? <Lamp state="ok" label="Ready" /> : <Lamp state="danger" label="Not ready" />}</dd>
+          </dl>
+        </section>
+      )}
+      <p className="small muted">Build details, uptime, queue and database state: not available yet.</p>
+    </div>
+  );
+}

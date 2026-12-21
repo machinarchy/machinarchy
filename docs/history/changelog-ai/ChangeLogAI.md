@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Read Settings › Workspace and › Server in the web UI (98.2, 98.3)
+
+- **Decided (98.2, owner, 2026-12-21):** a Reader sees the workspace facts and locked rows for Members, Invitations, Secrets and Audit ("Owner only"); Server shows the version only; no new endpoints.
+- **Implemented:** Settings tab with `/settings` (you, role, Host count, environments, owner-only rows; an owner sees the CLI command per row) and `/settings/server` (release, ready lamp, rest "not available yet"). No owner-only endpoint is called and no page sends a write (tested, as Reader and as owner). `docs/user/web-ui.md` and the design-parity Sidebar row updated; `app.test.tsx` now expects the Settings tab and `/settings` is no longer Not found.
+- **Why:** K7 read settings.
+- **Checked:** `vitest run`, `tsc --noEmit`, `vite build`. Browser check and the L2 security review not run. Go checks not run (web only).
+- **Known limits:** no access profile list, no member or audit data for owners (CLI only until K8); no design-parity row for the new pages yet.
+
 ## 2026-12-21 — Read workflows, templates, schedules and groups in the web UI (98.1)
 
 - **Implemented:** read-only pages `/workflows` (+ `/workflows/:name`: stages and steps of the latest version as text, recent runs), `/templates`, `/schedules` (timetable, next and last firing, runs as; schedule spec fields a Reader does not get are tolerated), `/groups` (groups with includes resolved to names, host relationships resolved to host names); sidebar entries under Operate; each page shows its CLI command. No page sends a write (tested). `docs/user/web-ui.md` updated.
