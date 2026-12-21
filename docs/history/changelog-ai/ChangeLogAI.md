@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Local Docker stack: env file, SQLite, SSH test servers and agent gateway port
+
+- **Implemented:** `docker-compose.yml` reads `${ENV_FILE:-.env}`, uses SQLite on `./data:/data` (the PostgreSQL settings are commented out), allows private SSH targets on ports 22 and 2222 by default (`MACHINARCHY_SSH_ALLOW_PRIVATE`, `MACHINARCHY_SSH_ALLOWED_PORTS`, overridable), publishes the agent gateway port `127.0.0.1:9090`, and no longer marks `machinarchy-network` external. `deployments/testing/ssh-servers.docker-compose.yml` joins the three SSH servers to `machinarchy-network`, so the monolith container reaches them as `ssh-key:2222` and so on. Both declare the same network name, so the second stack started logs a warning that it already exists.
+- **Why:** hosts could not be added from a monolith running in Docker: container addresses are private and the allowed port was 22 only. This is the owner's local setup, not a production profile.
+- **Checked:** `docker compose config -q` on both files. The stack was not started and no host was added.
+- **Known limits:** the execution and gateway variables only seed a new database; an existing database needs a runtime-config revision. `docs/user/user-full-guide.md` still describes the monolith on the host (loopback), not in Docker.
+
 ## 2026-12-21 — List config plans through the API and CLI (97.3)
 
 - **Implemented:** `GET /api/v1/managed/config-plans` (`assignmentId`, `cursor`, `limit`; newest first, workspace-scoped, 400 on a bad cursor or ID) returning counts of items and Hosts and whether the plan was applied, with no Host, item, change or result; service, domain repository and store (SQLite and PostgreSQL, keyset page, no migration); CLI `assignments plans [NAME]`; authz matrix entry; swagger regenerated; docs and ADR-107 updated.
