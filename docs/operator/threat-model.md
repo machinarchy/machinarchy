@@ -35,7 +35,8 @@ Trust boundaries are the public HTTP listener, authenticated API routes, databas
 4. Require PostgreSQL `sslmode=verify-full` in production, exact CORS origins, TLS termination with trusted configuration, restrictive database/broker credentials, and private network placement.
 5. Apply outbound network policy to every process that dials SSH (Control Manager or monolith, and the API). Permit only intended SSH destinations and block cloud metadata and other sensitive control-plane ranges unless the operator has an explicit need and compensating controls.
 6. Protect SQLite files, PostgreSQL backups, NATS credentials, `/metrics`, Scalar, and telemetry endpoints. Metrics and diagnostics may reveal topology or operational data.
-7. Never send passwords, private keys, passphrases, bearer tokens, or the encryption/JWT secrets in logs, command-line arguments, support bundles, or issue reports.
+7. Until two-factor sign-in exists (Phase 104), keep owner sign-in behind your company login at a reverse proxy: see [deploy](deploy.md#company-login-in-front-of-owner-sign-in). A stolen owner password is otherwise enough to control every host.
+8. Never send passwords, private keys, passphrases, bearer tokens, or the encryption/JWT secrets in logs, command-line arguments, support bundles, or issue reports.
 
 ## Workspace authorization and API tokens
 

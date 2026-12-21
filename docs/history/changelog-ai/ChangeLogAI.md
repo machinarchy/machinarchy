@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Backup timer, restore drill and company login in front (102.6)
+
+- **Docs only:** `docs/operator/maintenance.md` gets a ready script, systemd service and timer, and cron line for the SQLite backup, plus a monthly restore drill. `docs/operator/deploy.md` gets "Company login in front of owner sign-in" (reverse proxy such as oauth2-proxy until two-factor, Phase 104); `docs/operator/threat-model.md` deployment guidance points to it. The examples and the proxy setup were not run or tried against a server.
+- **Checked:** `GOWORK=off go test ./docs/...` passes.
+
 ## 2026-12-21 — Prune ended login sessions of all users periodically (102.5)
 
 - **Implemented:** new job `internal/jobs/sessionprune` (hourly, batches of 500, idempotent across replicas) deletes sessions that expired or were revoked over 7 days ago (`domain.SessionHistory`, the same window `CreateSession` already used for one user's sessions) through the new `domain.SessionPruner` port (`accounts.Store.PruneSessions`). Wired in bootstrap with Prometheus counters `machinarchy_sessions_pruned_total` and `machinarchy_session_prune_failures_total`. No config, schema or API change; the per-login prune stays.

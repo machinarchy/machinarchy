@@ -81,6 +81,47 @@ chmod 600 /backups/machinarchy-*.db
 
 It reads one snapshot, applies the WAL, and is safe with the server running. Restore by stopping the controller, placing the copy at the configured path (mode `0600`, directory `0700`; the store refuses looser permissions), and starting it.
 
+**Scheduled SQLite backup.** Put the commands in a script, then run it from a systemd timer or from cron. Paths, the retention of 14 days and the `machinarchy` user are examples: change them to your setup, and keep the backup directory on a different disk or ship it elsewhere.
+
+```sh
+#!/bin/sh
+# /usr/local/bin/machinarchy-backup
+set -eu
+umask 077
+dest=/backups
+sqlite3 /data/machinarchy.db "VACUUM INTO '$dest/machinarchy-$(date -u +%Y%m%dT%H%M%SZ).db'"
+find "$dest" -name 'machinarchy-*.db' -mtime +14 -delete
+```
+
+```ini
+# /etc/systemd/system/machinarchy-backup.service
+[Unit]
+Description=Machinarchy SQLite backup
+
+[Service]
+Type=oneshot
+User=machinarchy
+ExecStart=/usr/local/bin/machinarchy-backup
+```
+
+```ini
+# /etc/systemd/system/machinarchy-backup.timer
+[Unit]
+Description=Daily Machinarchy SQLite backup
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Enable it with `systemctl enable --now machinarchy-backup.timer`, and read the result with `systemctl status machinarchy-backup.service`. Without systemd, the same script runs from cron (`30 2 * * * machinarchy /usr/local/bin/machinarchy-backup`, as a line in `/etc/cron.d/machinarchy-backup`). Neither one tells you when a backup fails: alert on the age of the newest file (see "Recovery objectives").
+
+**Test a restore once a month.** A backup you have never restored is a guess. Each month, restore the newest copy on a spare machine or into a scratch directory, start a throwaway controller on it with the same key set, and run the "After any restore" list below. Record the date, the backup age, the time it took and the audit head. This is the same drill as the "Restore exercise" below, on your real data; the service objectives table alerts on a drill older than 90 days.
+
 **PostgreSQL.** Either logical dumps (`pg_dump --format=custom`; restore with `pg_restore` into an empty database) or, for a lower RPO, base backups with WAL archiving (point-in-time recovery) as your platform provides. The `pg_dump` major version must be at least the server's. Stop every controller replica before restoring so no old process writes to the restored database, then start one and check readiness before starting the rest.
 
 **After any restore**, run through this list (it is what `TestRestoreExercise` automates):
