@@ -11,6 +11,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
+	"unicode"
 
 	"github.com/labstack/echo/v4"
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -223,6 +225,9 @@ func lookup(c echo.Context, err error, mappings []Mapping) Mapping {
 				if m.Message == "" {
 					m.Message = err.Error()
 				}
+				if m.Target == resource.ErrInvalidResource {
+					m.Message = invalidResourceMessage(c, err, m.Message)
+				}
 				return m
 			}
 		}
@@ -233,4 +238,49 @@ func lookup(c echo.Context, err error, mappings []Mapping) Mapping {
 		"request_id", c.Response().Header().Get(echo.HeaderXRequestID), "method", c.Request().Method,
 		"route", c.Path(), "error", err)
 	return Mapping{Status: http.StatusInternalServerError, Code: CodeInternal, Message: "request failed"}
+}
+
+// maxInvalidResourceMessage bounds the reason shown for an invalid value, so
+// a message that echoes a caller's own text cannot grow without limit.
+const maxInvalidResourceMessage = 300
+
+// invalidResourceMessage says which value is wrong. The domain wraps
+// ErrInvalidResource with a reason it wrote for the caller; that reason is
+// shown. A wrap that also carries another error (a second %w, which may hold
+// a library or database error), or whose reason is empty, long or has control
+// characters, keeps the generic text and is logged with the request ID.
+func invalidResourceMessage(c echo.Context, err error, generic string) string {
+	reason, ok := invalidResourceReason(err)
+	if ok {
+		return reason
+	}
+	slog.WarnContext(c.Request().Context(), "invalid resource reason not shown to the client",
+		"request_id", c.Response().Header().Get(echo.HeaderXRequestID), "method", c.Request().Method,
+		"route", c.Path(), "error", err)
+	return generic
+}
+
+func invalidResourceReason(err error) (string, bool) {
+	for e := err; e != nil; {
+		if _, joined := e.(interface{ Unwrap() []error }); joined {
+			return "", false
+		}
+		e = errors.Unwrap(e)
+	}
+	text := err.Error()
+	marker := resource.ErrInvalidResource.Error() + ": "
+	i := strings.Index(text, marker)
+	if i < 0 {
+		return "", false
+	}
+	reason := text[i+len(marker):]
+	if reason == "" || len(reason) > maxInvalidResourceMessage {
+		return "", false
+	}
+	for _, r := range reason {
+		if unicode.IsControl(r) {
+			return "", false
+		}
+	}
+	return reason, true
 }

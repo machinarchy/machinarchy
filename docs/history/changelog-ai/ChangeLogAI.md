@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — The API says which value is wrong (105.3)
+
+- **Changed:** `httperr` answers a 400 `invalid_request` with the reason the domain wrote (for example "Host trust value is invalid") instead of "invalid resource request" for every `ErrInvalidResource`. The reason is cut from the first `invalid resource: ` on; a wrap that carries a second error, an empty or over 300-byte reason, or a control character keeps the generic text and is logged with the request ID (`invalidResourceMessage`, `internal/transport/http/httperr/httperr.go`).
+- **Review:** all 205 mentions of `ErrInvalidResource` outside tests were read (about 190 wraps). Reasons hold no secret, SQL or path. Some echo a caller's own enum value with `%q` (task name, presence, host key policy, executor state); they are bounded by the 300-byte cap. One exception: `Host.Spec.Validate` wrapped the error of the access profile ID check with a second `%w`; it now says "access profile ID is invalid" and does not wrap it.
+- **Fixed:** `docs/api/swagger.{json,yaml}` lacked `connection_timed_out` and `host_name_not_resolved` from 105.1–105.2 (`TestOpenAPISpecListsEveryErrorClass` failed); regenerated with `make api-docs`.
+- **Tests:** `TestInvalidResourceSaysWhichValueIsWrong` (shown reason, second `%w`, control character, long text, bare error; a marked secret is never repeated); `TestInvalidHostValueNamesTheValue` (`POST /managed/hosts` with an invalid trust value).
+- **Checks:** `GOWORK=off go test` on `internal/transport/...`, `internal/domain/...`, `internal/service/...`, `internal/cli/...`: pass; `go vet` on the touched packages: pass. Race detector, `make test-postgres` and a separate security review not run. No client in `web/src` or `internal/cli` matches the old text.
+- **Limitation:** a wrap that formats another error with `%v` into its text would not be detected; none exists today.
+
 ## 2026-12-22 — `--concurrency` limits running hosts, also for detached runs (105.2b)
 
 - **Fixed:** `count` in `internal/controlmanager/operation_controller.go` counted a detached target only while its lease was live, so `--concurrency 1` started every host almost together. A running detached target (or stored agent command) now holds its place until it is final; a `Lost` or `Interrupted` target is not Running and frees it; a cancel still starts nothing.
