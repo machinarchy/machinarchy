@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Read workflows, templates, schedules and groups in the web UI (98.1)
+
+- **Implemented:** read-only pages `/workflows` (+ `/workflows/:name`: stages and steps of the latest version as text, recent runs), `/templates`, `/schedules` (timetable, next and last firing, runs as; schedule spec fields a Reader does not get are tolerated), `/groups` (groups with includes resolved to names, host relationships resolved to host names); sidebar entries under Operate; each page shows its CLI command. No page sends a write (tested). `docs/user/web-ui.md` updated.
+- **Why:** K7 read automation. Phase 97 marked DONE; phase 98 branch `ai/p98-read-automation` cut from `ai/p97-read-configuration` (not yet in `main`).
+- **Checked:** `vitest run` (141 pass), `tsc --noEmit`, `vite build`. Browser check not run. Go checks not run (web only).
+- **Known limits:** no template revision body (arguments are hidden), no workflow run detail page, no ⌘K entries yet (98.4).
+
 ## 2026-12-21 — Read plans, applies and rollouts in the web UI (97.4)
 
 - **Implemented:** read-only pages `/plans` (paged list from `GET /config-plans`, filter All/Applied/Not applied, assignment names), `/plans/:id` (per host and item statuses and changes as text, impact, applies from the plan provenance, apply command as a CLI line), `/rollouts` (paged list, filters, state lamps) and `/rollouts/:id` (batches with canary and health check state, hosts, pause and abort as CLI lines); sidebar and palette entries. No page sends a write (tested).

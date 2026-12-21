@@ -243,6 +243,51 @@ export interface WorkflowRun {
   hosts: { hostId: string; name: string; batch: number }[];
 }
 
+export interface Workflow {
+  id: string;
+  name: string;
+  latestVersion: number;
+  createdAt: string;
+}
+
+export interface WorkflowRunSummary {
+  id: string;
+  workflowVersion: number;
+  state: string;
+  reason?: string;
+  hosts: number;
+  totalFailures: number;
+  createdByUserId: number;
+  createdAt: string;
+}
+
+export interface Schedule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Hidden from a reader: it can hold arguments. */
+  spec?: { description?: string; timetable?: { cron: string; timeZone?: string }; task?: { name: string } };
+  runsAs?: { userId?: number; apiTokenId?: number };
+  status?: { nextFireAt?: string; suspendedReason?: string; lastFiring?: { scheduledFor: string; outcome: string; reason?: string; operationId?: string } };
+  updatedAt: string;
+}
+
+export interface HostGroup {
+  id: string;
+  name: string;
+  description?: string;
+  selector?: string;
+  includes: string[] | null;
+  updatedAt: string;
+}
+
+export interface HostRelationship {
+  id: string;
+  from: { hostId: string; service?: string };
+  to: { hostId: string; service?: string };
+  createdAt: string;
+}
+
 export interface Rollout {
   id: string;
   assignmentId: string;
@@ -611,6 +656,12 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ stage }),
     }),
+  workflows: () => list<Workflow>("/api/v1/managed/workflows"),
+  workflowRuns: (id: string) =>
+    request<{ items: WorkflowRunSummary[] | null }>(`/api/v1/managed/workflows/${encodeURIComponent(id)}/runs?limit=20`).then((r) => r.items ?? []),
+  schedules: () => list<Schedule>("/api/v1/managed/schedules"),
+  hostGroups: () => list<HostGroup>("/api/v1/managed/groups"),
+  hostRelationships: () => list<HostRelationship>("/api/v1/managed/host-relationships"),
   configurations: () => list<Configuration>("/api/v1/managed/configurations"),
   configuration: (id: string) => request<Configuration>(`/api/v1/managed/configurations/${encodeURIComponent(id)}`),
   configurationRevisions: (id: string) =>

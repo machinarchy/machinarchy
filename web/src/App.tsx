@@ -12,6 +12,10 @@ import { RolloutPage } from "./pages/RolloutPage";
 import { AssignmentPage } from "./pages/AssignmentPage";
 import { Assignments } from "./pages/Assignments";
 import { Compliance } from "./pages/Compliance";
+import { Workflows } from "./pages/Workflows";
+import { Templates } from "./pages/Templates";
+import { Schedules } from "./pages/Schedules";
+import { Groups } from "./pages/Groups";
 import { Policies } from "./pages/Policies";
 import { Configurations } from "./pages/Configurations";
 import { NotFound } from "./pages/NotFound";
@@ -87,6 +91,11 @@ function Session() {
         <Route path="plans/:id" element={<PlanPage />} />
         <Route path="rollouts" element={<Rollouts />} />
         <Route path="rollouts/:id" element={<RolloutPage />} />
+        <Route path="workflows" element={<Workflows />} />
+        <Route path="workflows/:name" element={<Workflows />} />
+        <Route path="templates" element={<Templates />} />
+        <Route path="schedules" element={<Schedules />} />
+        <Route path="groups" element={<Groups />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

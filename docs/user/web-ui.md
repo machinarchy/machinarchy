@@ -178,6 +178,14 @@ each page shows the command next to what it describes.
   and contacts no host; when it says it is incomplete, read the reason before
   trusting the counts. "Show more hosts" reads the next page.
 
+- **Workflows** lists each workflow; pick one to read the stages and steps of
+  its latest version (arguments are left out) and its recent runs.
+- **Templates**, **Schedules** and **Groups** are read-only lists: a template's
+  latest revision, a schedule's timetable, next and last firing, and who it
+  runs as, and groups with their selector and included groups, plus which host
+  depends on which. Creating, changing, enabling and deleting are done in the
+  CLI; each page shows the command.
+
 A reader can see all of it. It needs `inventory:read` and `operations:read`,
 as the CLI does; the page shows no secret value, only references.
 

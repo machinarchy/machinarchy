@@ -293,6 +293,22 @@ export function Frame({ me }: { me: Me }) {
                 {held > 0 && !closed && <span className="count count-attention">{held}</span>}
                 {held > 0 && closed && <span className="side-num" aria-hidden="true">{held}</span>}
               </NavLink>
+              <NavLink to="/workflows" className={({ isActive }) => sideClass(isActive)} title="Workflows">
+                <Icon name="automation" />
+                <span className="side-label">Workflows</span>
+              </NavLink>
+              <NavLink to="/templates" className={({ isActive }) => sideClass(isActive)} title="Templates">
+                <Icon name="runs" />
+                <span className="side-label">Templates</span>
+              </NavLink>
+              <NavLink to="/schedules" className={({ isActive }) => sideClass(isActive)} title="Schedules">
+                <Icon name="automation" />
+                <span className="side-label">Schedules</span>
+              </NavLink>
+              <NavLink to="/groups" className={({ isActive }) => sideClass(isActive)} title="Groups">
+                <Icon name="hosts" />
+                <span className="side-label">Groups</span>
+              </NavLink>
               <div className="side-foot">
                 <ServerStatus />
                 <button
