@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — CI skips Go race tests for web-only pull requests
+
+- **Implemented:** the `changes` job in `.github/workflows/ci.yml` also outputs `web_only`: true when a pull request changes only `web/` (not Go files in it), `docs/user/web-ui.md` and files already on the untested list. Then `test`, `coverage`, `security` and `real-hosts` are skipped; `docs`, `checks` and `images` still run. A failed detection, pushes and any other path run everything. Documented in `.github/WORKFLOWS.md`.
+- **Why:** UI-only pull requests waited on the Go race shards (about 150 s for `bootstrap` alone) and the real-host jobs, which a UI change cannot affect.
+- **Checked:** workflow parses as YAML; the detection script simulated on six file sets (web only, web plus docs, `web/*.go`, web plus Go, docs only, web plus workflow file). Not run on GitHub: first real pull request will show it; `actionlint` not installed.
+- **Known limits:** backend-only skipping of the web tests is not done; an API contract change still runs everything.
+
 ## 2026-12-17 — Browser compare of the screens (101.5)
 
 - **Changed:** `design-parity.md`: Start here is now `differs` (4 steps, demo hosts, cards missing); two findings on Hosts ("Needs you" rows repeat the state and give no reason) and the empty Approvals card. Docs only; no UI code changed.

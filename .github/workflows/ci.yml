@@ -41,6 +41,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       untested_only: ${{ steps.detect.outputs.untested_only }}
+      web_only: ${{ steps.detect.outputs.web_only }}
     steps:
       - name: Checkout the merge commit and its base
         if: github.event_name == 'pull_request'
@@ -59,8 +60,21 @@ jobs:
           # --no-renames lists a moved file's old path too.
           files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
           untested_only=true
-          [ -n "$files" ] || untested_only=false
+          # web_only: nothing but web UI sources (and files untested_only
+          # allows) changed, so the Go race tests, coverage, security and
+          # real-host jobs have nothing new to test. checks and images still
+          # run: the UI is built and embedded in the binary and the images.
+          web_only=true
+          [ -n "$files" ] || { untested_only=false; web_only=false; }
           while IFS= read -r file; do
+            case "$file" in
+              # Go files under web/ (the embed package) are Go changes.
+              web/*.go) web_only=false ;;
+              web/* | docs/user/web-ui.md)
+                untested_only=false
+                continue
+                ;;
+            esac
             case "$file" in
               CONTRIBUTING.md | AGENTS.md) ;;
               .github/*.md | .github/ISSUE_TEMPLATE/*) ;;
@@ -73,18 +87,24 @@ jobs:
               deployments/infra.docker-compose.yml) ;;
               .github/workflows/release.yml) ;;
               .github/workflows/template-docker.yml) ;;
-              *) untested_only=false ;;
+              *)
+                untested_only=false
+                web_only=false
+                ;;
             esac
           done <<<"$files"
           printf '%s\n' "$files"
           echo "untested_only=$untested_only" | tee -a "$GITHUB_OUTPUT"
+          echo "web_only=$web_only" | tee -a "$GITHUB_OUTPUT"
 
   # test runs the link check with the other tests; a pull request that skips
   # test still gets the check (standard library only) here.
   docs:
     name: Documentation links
     needs: changes
-    if: needs.changes.outputs.untested_only == 'true'
+    # Also for web-only pull requests: this is the only job that runs the
+    # docs tests when the Go test shards are skipped.
+    if: needs.changes.outputs.untested_only == 'true' || needs.changes.outputs.web_only == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout machinarchy
@@ -208,6 +228,7 @@ jobs:
     if: >-
       !cancelled() &&
       needs.changes.outputs.untested_only != 'true' &&
+      needs.changes.outputs.web_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
@@ -390,6 +411,7 @@ jobs:
     if: >-
       !cancelled() &&
       needs.changes.outputs.untested_only != 'true' &&
+      needs.changes.outputs.web_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
@@ -580,6 +602,7 @@ jobs:
     if: >-
       !cancelled() &&
       needs.changes.outputs.untested_only != 'true' &&
+      needs.changes.outputs.web_only != 'true' &&
       !(github.event_name == 'push' &&
       startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
     runs-on: ubuntu-24.04
