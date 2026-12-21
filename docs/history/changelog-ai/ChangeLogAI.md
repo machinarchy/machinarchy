@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Generate an SSH key in the Add host dialog (100.4, partial)
+
+- **Implemented (ADR-108 §5):** when no access profile exists, the Add host dialog lets an owner enter a user name and press Generate key (`POST /managed/access-profiles` with `generateKey`, the body the CLI sends: `ssh`, `private-key`, host key policy `approve`, name `<user>-key`). It then shows the public key, fingerprint and the `authorized_keys` install command with Copy, and Continue returns to the Add host form, whose existing step tests the connection. Non-owners see that an owner can make one. The made profile is held in the dialog so a refetch cannot hide the key. Tests: body equals the CLI's, server error beside the form, space in user name blocked, no private key text in the page. `docs/user/web-ui.md`, design-parity and ADR-108 index note updated.
+- **Checked:** `npm --prefix web test` (165), `tsc --noEmit`, `vite build`. Browser check not run.
+- **Not implemented:** the numbered-steps Add host page (`AddHostSteps*`, agent and no-sign-in steps, entry from Start here / "No hosts yet" / "Install an agent"); rotating a key in the UI. The short dialog remains the only entry.
+
 ## 2026-12-21 — Generate an SSH key for an access profile: API and CLI (100.3)
 
 - **Implemented (ADR-108):** `generateKey` on `POST /managed/access-profiles` (owner; ed25519, no passphrase, OS random source; the spec names no credential; refused for password and agent profiles) and on `POST .../rotate-credential` (adds a new secret version and returns its public key; the profile does not move; takes no `secretVersion`). The private key is sealed in a new `ssh-credential` secret and returned by no route; if the profile cannot be created the secret is retired. The public key (comment `machinarchy-<secret ID>`) and SHA-256 fingerprint are stored in new `secret_versions` columns (migration 48, SQLite and PostgreSQL) and appear on the create response, on the owner's profile read for the pinned version and in the secret's version list. New audit event `secret.key_generated` (version and fingerprint). CLI: `access add --generate-key` and `access rotate --generate-key` print the public key, fingerprint and the install command. `secrets.go` split (`write.go`, `sshkey.go`) to stay under the file-size guard.

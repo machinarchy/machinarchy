@@ -71,6 +71,21 @@ export interface AccessProfile {
   description?: string;
 }
 
+/** A profile the server made a key for: only the public half exists here (ADR-108). */
+export interface GeneratedProfile {
+  id: string;
+  name: string;
+  publicKey: string;
+  fingerprint: string;
+}
+
+/** The body the CLI sends for `access add --generate-key` (ADR-108 §1). */
+export interface NewKeyProfile {
+  name: string;
+  spec: { connectorKind: "ssh"; enabled: true; username: string; authenticationMethod: "private-key"; hostKeyPolicy: "approve" };
+  generateKey: true;
+}
+
 export interface HostCheck {
   hostId: string;
   ready: boolean;
@@ -642,6 +657,8 @@ export const api = {
     list<Host>("/api/v1/managed/hosts", environmentId ? { environment: String(environmentId) } : {}),
   host: (id: string) => request<Host>(`/api/v1/managed/hosts/${encodeURIComponent(id)}`),
   accessProfiles: () => list<AccessProfile>("/api/v1/managed/access-profiles"),
+  createKeyProfile: (body: NewKeyProfile) =>
+    request<GeneratedProfile>("/api/v1/managed/access-profiles", { method: "POST", body: JSON.stringify(body) }),
   createHost: (body: NewHost) => request<Host>("/api/v1/managed/hosts", { method: "POST", body: JSON.stringify(body) }),
   checkHost: (id: string) => request<HostCheck>(`/api/v1/managed/hosts/${encodeURIComponent(id)}/check`, { method: "POST" }),
   // There is no `replace` here: a changed key is only replaced with the CLI.

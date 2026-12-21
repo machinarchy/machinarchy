@@ -45,6 +45,14 @@ Access profiles are made with the CLI, for example:
 machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519
 ```
 
+With no access profile yet, an owner can make one in the dialog: give the user
+name Machinarchy signs in as and press **Generate key**. The server makes an
+ed25519 key and keeps the private half; the page shows only the public key, its
+fingerprint and one command to run on the machine, signed in as that user
+(`machinarchy access add NAME --how ssh-key --user USER --generate-key` does the
+same). Copy the command, run it, then press **Continue to add the host**.
+Machinarchy does not run it. Other people see that an owner can make one.
+
 **Add and test connection** adds the Host, then checks it the way
 `machinarchy hosts check` does and shows the reason, such as `SSHVerified`.
 The check sends no command and trusts no key. A Host whose key is not yet

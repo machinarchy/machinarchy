@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { api, type Host, type HostCheck, type NewHost } from "../api";
+import { api, type GeneratedProfile, type Host, type HostCheck, type NewHost } from "../api";
 import { CopyCommand } from "../components/CopyCommand";
 import { Dialog } from "../components/Dialog";
 import { Failure } from "../components/Failure";
@@ -60,6 +60,8 @@ export function AddHost({ onClose }: { onClose: () => void }) {
   const [address, setAddress] = useState("");
   const [picked, setPicked] = useState("");
   const [labelsText, setLabels] = useState("");
+  // Kept here so a refetch of the profiles cannot hide the new key before it is copied.
+  const [made, setMade] = useState<GeneratedProfile | null>(null);
   const check = useMutation({ mutationFn: (id: string) => api.checkHost(id) });
   const create = useMutation({
     mutationFn: (body: NewHost) => api.createHost(body),
@@ -113,14 +115,8 @@ export function AddHost({ onClose }: { onClose: () => void }) {
         <ConnectionTest host={create.data} check={check} onClose={onClose} />
       ) : profiles.isPending ? (
         <Spinner size="sm" label="Loading access profiles…" />
-      ) : profiles.data?.length === 0 ? (
-        <>
-          <p>There is no access profile yet. It says how Machinarchy signs in, and it is made with the CLI:</p>
-          <CopyCommand command="machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519" />
-          <button type="button" className="btn" onClick={() => void profiles.refetch()}>
-            Check again
-          </button>
-        </>
+      ) : made || profiles.data?.length === 0 ? (
+        <NewKeyProfile made={made} onMade={setMade} onContinue={() => void profiles.refetch().then(() => setMade(null))} />
       ) : profiles.error ? (
         <Failure title="Couldn't load access profiles" error={profiles.error} onRetry={() => void profiles.refetch()} />
       ) : (
@@ -251,5 +247,90 @@ function ConnectionTest({
         </button>
       </div>
     </>
+  );
+}
+
+// installCommand is the one command ADR-108 §2 shows, as the CLI prints it.
+export function installCommand(publicKey: string): string {
+  return `umask 077 && mkdir -p ~/.ssh && echo ${quote(publicKey)} >> ~/.ssh/authorized_keys`;
+}
+
+// NewKeyProfile makes an access profile whose key the server generates. The
+// private key stays in the server's secret store; only the public key comes
+// back (ADR-108). Owners only, as the CLI's `access add`.
+function NewKeyProfile({
+  made,
+  onMade,
+  onContinue,
+}: {
+  made: GeneratedProfile | null;
+  onMade: (profile: GeneratedProfile) => void;
+  onContinue: () => void;
+}) {
+  const owner = useShell().me.role === "owner";
+  const [user, setUser] = useState("");
+  const name = `${user.trim()}-key`;
+  const create = useMutation({
+    mutationFn: () =>
+      api.createKeyProfile({
+        name,
+        spec: { connectorKind: "ssh", enabled: true, username: user.trim(), authenticationMethod: "private-key", hostKeyPolicy: "approve" },
+        generateKey: true,
+      }),
+    onSuccess: onMade,
+  });
+  const badUser = /\s/.test(user.trim());
+  const ready = user.trim() !== "" && !badUser;
+  const cli = `machinarchy access add ${quote(name)} --how ssh-key --user ${quote(user.trim() || "USER")} --generate-key`;
+
+  if (made) {
+    return (
+      <>
+        <p>
+          <span className="mono">{made.name}</span> is made. Install its public key on the machine, signed in as{" "}
+          <span className="mono">{user.trim()}</span>:
+        </p>
+        <CopyCommand command={installCommand(made.publicKey)} />
+        <p className="small muted">
+          Fingerprint <span className="mono">{made.fingerprint}</span>. Machinarchy keeps the private key and never shows it.
+        </p>
+        <div className="chips">
+          <button type="button" className="btn btn-primary" onClick={onContinue}>
+            Continue to add the host
+          </button>
+        </div>
+      </>
+    );
+  }
+  if (!owner) return <p>There is no access profile yet. An owner can make one.</p>;
+  return (
+    <form
+      className="modal-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (ready && !create.isPending) create.mutate();
+      }}
+    >
+      <p>There is no access profile yet. It says how Machinarchy signs in. Machinarchy can make the key for you.</p>
+      <label>
+        User name on the machine
+        <input className="field mono" data-autofocus value={user} onChange={(e) => setUser(e.target.value)} />
+        <span className="muted">{badUser ? "A user name has no spaces." : "The account Machinarchy signs in as."}</span>
+      </label>
+      {create.error && (
+        <p className="alert" role="alert">
+          {create.error.message}
+        </p>
+      )}
+      <CopyCommand command={cli} />
+      <div className="chips">
+        <button type="submit" className="btn btn-primary" disabled={!ready || create.isPending}>
+          Generate key
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={onContinue}>
+          Check again
+        </button>
+      </div>
+    </form>
   );
 }

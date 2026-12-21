@@ -7,6 +7,7 @@ import { App } from "../App";
 import { endpoint, parseLabels } from "../pages/AddHost";
 
 const HOSTS = "/api/v1/managed/hosts?limit=100";
+const PUBLIC_KEY = "ssh-ed25519 AAAAC3Nza machinarchy-sec1";
 const PROFILES = "/api/v1/managed/access-profiles?limit=100";
 
 // serve is a server with no hosts until one is posted. It keeps every write.
@@ -15,6 +16,7 @@ function serve({
   profiles = [{ id: "p1", name: "deploy-key" }],
   check = { ready: true, reachable: true, reason: "SSHVerified" } as Record<string, unknown> | number,
   create = 201,
+  keyError = "",
 } = {}) {
   const writes: { path: string; body?: unknown }[] = [];
   const hosts: unknown[] = [];
@@ -24,6 +26,10 @@ function serve({
       writes.push({ path, body: init.body ? JSON.parse(String(init.body)) : undefined });
       if (path.endsWith("/check")) {
         return typeof check === "number" ? json({ error: "a check is already running" }, check) : json(check);
+      }
+      if (path === "/api/v1/managed/access-profiles") {
+        if (keyError) return json({ error: keyError }, 422);
+        return json({ id: "p9", name: "deploy-key", publicKey: PUBLIC_KEY, fingerprint: "SHA256:abc" }, 201);
       }
       if (create !== 201) return json({ error: "a resource with this name already exists" }, create);
       const host = {
@@ -157,6 +163,46 @@ test("with no access profile the CLI command is shown and nothing can be sent", 
   const { dialog } = await openForm();
   expect(await dialog.findByText(/machinarchy access add/)).toBeInTheDocument();
   expect(dialog.queryByRole("button", { name: "Add and test connection" })).toBeNull();
+  expect(writes).toEqual([]);
+});
+
+test("with no access profile an owner generates a key and gets only the public half", async () => {
+  const writes = serve({ profiles: [] });
+  const { user, dialog } = await openForm();
+  await user.type(await dialog.findByLabelText(/^User name/), "deploy");
+  expect(dialog.getByText(/machinarchy access add/)).toHaveTextContent(
+    "machinarchy access add deploy-key --how ssh-key --user deploy --generate-key",
+  );
+  await user.click(dialog.getByRole("button", { name: "Generate key" }));
+  expect(await dialog.findByText(`umask 077 && mkdir -p ~/.ssh && echo '${PUBLIC_KEY}' >> ~/.ssh/authorized_keys`)).toBeInTheDocument();
+  expect(dialog.getByText("SHA256:abc")).toBeInTheDocument();
+  // The same body the CLI sends: no credential, generateKey set.
+  expect(writes).toEqual([
+    {
+      path: "/api/v1/managed/access-profiles",
+      body: {
+        name: "deploy-key",
+        spec: { connectorKind: "ssh", enabled: true, username: "deploy", authenticationMethod: "private-key", hostKeyPolicy: "approve" },
+        generateKey: true,
+      },
+    },
+  ]);
+  expect(document.body.textContent).not.toMatch(/PRIVATE KEY/);
+});
+
+test("a key the server refuses to make shows its error beside the form", async () => {
+  serve({ profiles: [], keyError: "an access profile named deploy-key already exists" });
+  const { user, dialog } = await openForm();
+  await user.type(await dialog.findByLabelText(/^User name/), "deploy");
+  await user.click(dialog.getByRole("button", { name: "Generate key" }));
+  expect(await dialog.findByRole("alert")).toHaveTextContent("already exists");
+});
+
+test("a user name with a space cannot be sent", async () => {
+  const writes = serve({ profiles: [] });
+  const { user, dialog } = await openForm();
+  await user.type(await dialog.findByLabelText(/^User name/), "de ploy");
+  expect(dialog.getByRole("button", { name: "Generate key" })).toBeDisabled();
   expect(writes).toEqual([]);
 });
 
