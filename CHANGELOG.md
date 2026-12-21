@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.47.0](https://github.com/machinarchy/machinarchy/compare/v0.46.0...v0.47.0) (2026-12-21)
+
+
+### Features
+
+* **security:** password policy, token last-used, session pruning and operator hardening (102) ([#212](https://github.com/machinarchy/machinarchy/issues/212)) ([c78f804](https://github.com/machinarchy/machinarchy/commit/c78f804c100ac0f58b7929fa9977f30b2ea5e459))
+
 ## [0.46.0](https://github.com/machinarchy/machinarchy/compare/v0.45.0...v0.46.0) (2026-12-21)
 
 
