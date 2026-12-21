@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.45.0](https://github.com/machinarchy/machinarchy/compare/v0.44.0...v0.45.0) (2026-12-21)
+
+
+### Features
+
+* **web:** read-only console for configurations, policies, plans, automation and settings (97.1–98.4) ([#208](https://github.com/machinarchy/machinarchy/issues/208)) ([7f4106b](https://github.com/machinarchy/machinarchy/commit/7f4106b969c4ff2ec3db35718905d8664a973a44))
+
 ## [0.44.0](https://github.com/machinarchy/machinarchy/compare/v0.43.0...v0.44.0) (2026-12-17)
 
 
