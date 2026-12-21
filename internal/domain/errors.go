@@ -13,6 +13,7 @@ var (
 	ErrAuthenticationFailed = errors.New("ssh authentication rejected: invalid credentials")
 	ErrConnectionTimeout    = errors.New("network timeout reached while dialing target server")
 	ErrConnectionRefused    = errors.New("target machine actively refused the network connection")
+	ErrNameNotResolved      = errors.New("the host name could not be resolved by DNS")
 	ErrServiceBusy          = errors.New("service is at capacity")
 	ErrTargetNotAllowed     = errors.New("target address is not permitted by the network policy")
 	// ErrAuditAnchorStale refuses an audit prune while the external anchor is

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Timeout, DNS failure and closed port get their own reasons (105.1)
+
+- **Implemented:** `hosts check` now reports `ConnectionTimedOut` for a handshake or dial timeout (it was `ConnectionFailed`), the new reason `HostNameNotResolved` when DNS has no such name, and `ConnectionRefused` as before. New `domain.ErrNameNotResolved` and `resource.ErrSSHNameNotResolved`; `classifyNetworkError` and the connector's `classify` map them. The original error is logged as a warning (addresses only, no credentials). Runbook table and the reason-name contract test list the new name (added, none renamed).
+- **Checks:** `GOWORK=off go test` for `pkg/sshclient`, `internal/hostaccess`, `internal/dispatch`, `internal/domain`: pass. Not run: race detector, e2e.
+- **Known limits:** the CLI and web status mapping do not know `HostNameNotResolved` yet (105.5); a run that cannot connect still reports `remote_execution_failed` (105.2).
+
 ## 2026-12-22 — Fix `npm audit` failure in CI (jsdom 31)
 
 - **Changed:** dev dependency `jsdom` ^26.1.0 → ^31.3.0 in `web/package.json` and lockfile; it pulls `parse5` 8.1.1, which fixes the high-severity advisory GHSA-wp8c-jm64-5g84 that failed `make audit-web`. Test-only dependency, not shipped. `web/src/test/frame.test.tsx` matches the "Hosts 1" link name with a regex because the newer jsdom computes the accessible name as "Hosts1".

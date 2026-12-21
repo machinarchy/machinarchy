@@ -346,6 +346,8 @@ func failureReason(err error) string {
 		return "ConnectionTimedOut"
 	case errors.Is(err, ErrRefused):
 		return "ConnectionRefused"
+	case errors.Is(err, ErrNameUnknown):
+		return "HostNameNotResolved"
 	default:
 		return "ConnectionFailed"
 	}

@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"strconv"
 	"strings"
@@ -34,6 +35,7 @@ var (
 	ErrAuth        = resource.ErrSSHAuth
 	ErrTimeout     = resource.ErrSSHTimeout
 	ErrRefused     = resource.ErrSSHRefused
+	ErrNameUnknown = resource.ErrSSHNameNotResolved
 )
 
 // HostConnector contains only the capability reconciliation needs. Tasks run
@@ -199,6 +201,10 @@ func (c *SSHConnector) acquire(ctx context.Context) error {
 func (c *SSHConnector) release() { <-c.slots }
 
 func classify(err error) error {
+	if err != nil && !errors.Is(err, context.Canceled) {
+		// Errors from dialing carry addresses, never credentials.
+		slog.Warn("ssh connection attempt failed", "error", err)
+	}
 	if errors.Is(err, context.Canceled) {
 		return context.Canceled
 	}
@@ -217,6 +223,12 @@ func classify(err error) error {
 	}
 	if errors.Is(err, domain.ErrConnectionRefused) {
 		return ErrRefused
+	}
+	if errors.Is(err, domain.ErrConnectionTimeout) {
+		return ErrTimeout
+	}
+	if errors.Is(err, domain.ErrNameNotResolved) {
+		return ErrNameUnknown
 	}
 	return ErrConnection
 }

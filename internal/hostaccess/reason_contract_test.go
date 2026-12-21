@@ -17,7 +17,7 @@ var publishedReasons = []string{
 	"AgentBindingUnavailable", "AgentConnected", "AgentDisconnected", "AgentGatewayDisabled", "AgentNotEnrolled",
 	"AuthenticationFailed", "ConfigurationPresent", "ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut",
 	"ConnectorAtCapacity", "HostKeyChanged", "HostKeyNotTrusted", "HostKeyPendingApproval", "HostKeyRejected",
-	"HostKeyTrusting", "Reachable", "SSHVerified", "TargetNotAllowed", "AccessNotVerified",
+	"HostKeyTrusting", "HostNameNotResolved", "Reachable", "SSHVerified", "TargetNotAllowed", "AccessNotVerified",
 	// Reported by the Host controller while no probe result stands (ADR-074).
 	"ProbePending", "ProbeOverdue",
 	// The Executor condition of SSH Hosts (ADR-075).
