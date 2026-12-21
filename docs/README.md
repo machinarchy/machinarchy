@@ -8,10 +8,11 @@ Pick the entry point that matches what you are doing. The project itself is intr
 
 ## User
 
-Start with the [CLI guide](user/README.md), or the [full user guide](user/user-full-guide.md) for a hands-on lab with three SSH servers.
+New here? [Install and start](user/install-and-start.md) takes you to a first command on a host. Then read the [CLI guide](user/README.md), or the [full user guide](user/user-full-guide.md) for a hands-on lab with three SSH servers.
 
 | Page | For |
 |---|---|
+| [Install and start](user/install-and-start.md) | installing the CLI, tab completion, signing in, a first host and a first command |
 | [Commands and output](user/commands.md) | what each command does and prints |
 | [Servers and credentials](user/configuration.md) | files, environment variables and precedence |
 | [Scripts and CI](user/ci.md) | using the CLI without a person |

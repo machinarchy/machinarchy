@@ -79,9 +79,8 @@ machinarchy hosts trust ssh-key
 ```
 
 `hosts add` registers the host and waits for the server to see its SSH key.
-`hosts trust` shows that key; you type the first 8 characters of the
-fingerprint after `SHA256:`, compared with the key on the machine. `--yes`
-never answers this. Repeat `hosts trust` for the other two hosts. For a lab only, an access entry created with
+`hosts trust` shows that key; compare it with the key on the machine and type
+`yes` to trust it, or press Enter to skip. `--yes` never answers this. Repeat `hosts trust` for the other two hosts. For a lab only, an access entry created with
 `--host-key-policy tofu` trusts the first key it sees.
 
 ## 6. Run commands

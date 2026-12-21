@@ -2,6 +2,17 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Install and start guide for new CLI users
+
+- **Docs:** new `docs/user/install-and-start.md`: install and verify the CLI, turn on tab completion (zsh, bash, fish), sign in, add a first host, run a first command, common errors, update and remove. Linked from the README, `docs/README.md` and `docs/user/README.md`.
+- **Fixed:** the README and `docs/user/user-full-guide.md` said that trusting a new host key needs part of the fingerprint; the CLI asks for `yes`.
+- **Checks:** `go test ./docs/` on a v0.48.0 checkout with these pages, with Go 1.24 (`go.mod` lowered for the run): pass. Every command in the new page was parsed by the released v0.48.0 CLI. The install block was run on Linux with a scratch install folder, also with a damaged download, which it refused. Tab completion was tried in interactive zsh and bash. Not run: `TestDocsExamplesParse`, the full Go suite, the steps on macOS, fish, adding a host on a real server.
+
+## 2026-12-22 — A run that could not connect keeps the cause (105.2)
+
+- **Implemented:** an attached run that fails before the launch call (executor check, upload, masker) now gets the class of the connection error (`connection_refused`, `authentication_failed`, `host_key_rejected`, `target_not_allowed`, new `connection_timed_out`, else `connection_failed`) instead of `remote_execution_failed`. During the launch call only a refusal that cannot have carried the command is named; a timeout or lost session stays `remote_execution_failed` (it may have run). The original error is logged once at launch with `operation_id` and `host_id`. Retry choices are unchanged. Runbook and upgrade notes updated; `connection_timed_out` also applies to facts and privileged tasks, which share `connectionErrorClass`.
+- **Checks:** `GOWORK=off go test -race ./internal/dispatch/... ./internal/hostaccess/... ./internal/domain/...`: pass (new `attached_errors_test.go`). Not run: `make test-postgres`, e2e, full-repo suite.
+
 ## 2026-12-22 — Timeout, DNS failure and closed port get their own reasons (105.1)
 
 - **Implemented:** `hosts check` now reports `ConnectionTimedOut` for a handshake or dial timeout (it was `ConnectionFailed`), the new reason `HostNameNotResolved` when DNS has no such name, and `ConnectionRefused` as before. New `domain.ErrNameNotResolved` and `resource.ErrSSHNameNotResolved`; `classifyNetworkError` and the connector's `classify` map them. The original error is logged as a warning (addresses only, no credentials). Runbook table and the reason-name contract test list the new name (added, none renamed).

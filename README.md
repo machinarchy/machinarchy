@@ -20,6 +20,8 @@ runs shell-free commands on them as audited Operations, and talks to
 All documentation is listed in the [documentation index](docs/README.md), with
 an entry point for each reader:
 
+- new to the CLI: [Install and start](docs/user/install-and-start.md), from nothing
+  to a first command on a host;
 - using the CLI or API: [user pages](docs/README.md#user);
 - deploying and looking after a server: [operator pages](docs/README.md#operator);
 - changing the code: [developer pages](docs/README.md#developer), with a reading order.
@@ -102,8 +104,9 @@ machinarchy run --on web-01 -- uptime
 
 `login` asks for your email and password (typed without echo). `hosts add`
 waits for the first connection; `hosts trust` shows the SSH host key the server
-saw and asks you to type part of its fingerprint, which you compare with the
-key on the machine. Each command prints the next one to run. Scripts and CI:
+saw. Compare it with the key on the machine and type `yes` to trust it. Each
+command prints the next one to run. The same path step by step, with tab
+completion: [Install and start](docs/user/install-and-start.md). Scripts and CI:
 [docs/user/ci.md](docs/user/ci.md). Coming from the old commands:
 [docs/user/migration.md](docs/user/migration.md).
 
