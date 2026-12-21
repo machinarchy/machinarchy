@@ -228,9 +228,13 @@ test("a reader sees templates, a disabled button and who can use it", async () =
   expect(reads.filter((p) => p.includes("revisions") || p.includes("preview"))).toEqual([]);
 });
 
-test("a host that was not reached is named as such", () => {
-  for (const reason of ["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "TargetNotAllowed"]) {
-    expect(hostState(host("9", "web-09", "False", reason) as unknown as Host).label).toBe("Can't connect");
+test("every reason shows the status the CLI shows", () => {
+  // The same file is read by internal/cli/commands/shared/hostsgroup_test.go.
+  const { reasons } = JSON.parse(readFileSync("../internal/cli/commands/shared/testdata/host-reasons.json", "utf8")) as {
+    reasons: Record<string, { ui: string }>;
+  };
+  for (const [reason, want] of Object.entries(reasons)) {
+    expect(hostState(host("9", "web-09", "False", reason) as unknown as Host).label, reason).toBe(want.ui);
   }
 });
 

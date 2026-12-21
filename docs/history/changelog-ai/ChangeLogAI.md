@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — 105.5 One status per host in the CLI and the web UI
+
+- **Fixed:** `hosts` said "needs attention" for `ConnectionRefused`, `ConnectionTimedOut` and `HostNameNotResolved`, where the web UI says "Can't connect". The CLI now uses the same list of unreachable reasons as `web/src/status.ts`.
+- **Added:** `internal/cli/commands/shared/testdata/host-reasons.json`, one list of reasons with the status each side shows (`AuthenticationFailed` included). `hostsgroup_test.go` and `web/src/test/app.test.tsx` both read it.
+- **Checks:** `GOWORK=off go test ./internal/cli/...`, `go vet` on `shared` and `npm --prefix web test` (189 tests): pass. Not run: web lint (no script), `make test-postgres`.
+
 ## 2026-12-22 — README rewritten for a new reader, and the UI review added
 
 - **Changed:** `README.md` opens with what Machinarchy is for, two screenshots, why, what the browser and the CLI can each do, and what is missing (Linux only, no second factor, no jump hosts, measured at 100 hosts). It now names the web UI and configurations. The settings table, test targets and API routes are folded; no command or setting was dropped.

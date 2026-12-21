@@ -1,0 +1,20 @@
+{
+  "note": "Every Ready reason of a host that is not ready, and the status the CLI and the web UI each show for it. Both are tested against this file (internal/cli/commands/shared/hostsgroup_test.go, web/src/test/app.test.tsx).",
+  "reasons": {
+    "HostKeyPendingApproval": {"cli": "waiting for key approval", "ui": "Waiting for key check"},
+    "HostKeyChanged": {"cli": "key changed", "ui": "Host key changed"},
+    "NotObserved": {"cli": "checking", "ui": "Checking"},
+    "ProbePending": {"cli": "checking", "ui": "Checking"},
+    "ConnectionFailed": {"cli": "cannot connect", "ui": "Can't connect"},
+    "ConnectionRefused": {"cli": "cannot connect", "ui": "Can't connect"},
+    "ConnectionTimedOut": {"cli": "cannot connect", "ui": "Can't connect"},
+    "HostNameNotResolved": {"cli": "cannot connect", "ui": "Can't connect"},
+    "TargetNotAllowed": {"cli": "cannot connect", "ui": "Can't connect"},
+    "AuthenticationFailed": {"cli": "needs attention", "ui": "Needs attention"},
+    "HostKeyNotTrusted": {"cli": "needs attention", "ui": "Needs attention"},
+    "HostKeyRejected": {"cli": "needs attention", "ui": "Needs attention"},
+    "AccessProfileRequired": {"cli": "needs attention", "ui": "Needs attention"},
+    "AccessProfileDisabled": {"cli": "needs attention", "ui": "Needs attention"},
+    "AgentDisconnected": {"cli": "needs attention", "ui": "Needs attention"}
+  }
+}
