@@ -6,7 +6,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 - **Implemented:** `GET /api/v1/managed/config-plans` (`assignmentId`, `cursor`, `limit`; newest first, workspace-scoped, 400 on a bad cursor or ID) returning counts of items and Hosts and whether the plan was applied, with no Host, item, change or result; service, domain repository and store (SQLite and PostgreSQL, keyset page, no migration); CLI `assignments plans [NAME]`; authz matrix entry; swagger regenerated; docs and ADR-107 updated.
 - **Deviation:** no apply list route. The provenance of a plan (`GET /config-plans/{id}/provenance`) already lists every apply of it, older ones included, so ADR-107 and the plan step now say so.
-- **Checked:** `go test` of `internal/service` (new `TestListConfigPlans` on SQLite and PostgreSQL engines), `internal/cli/...`, `internal/bootstrap` (authz matrix), `internal/transport/...`, `internal/store/...`. `make fmt-check lint build` pass. Not run: `make test-postgres` (Docker daemon not running), so the PostgreSQL query is untested.
+- **Checked:** `go test` of `internal/service` (new `TestListConfigPlans` on SQLite and PostgreSQL engines), `internal/cli/...`, `internal/bootstrap` (authz matrix), `internal/transport/...`, `internal/store/...`. `make fmt-check lint build` pass. `make test-postgres` pass, and `TestListConfigPlans` passes on real PostgreSQL.
 
 ## 2026-12-17 — Read-only Policies, decisions and Compliance in the web UI (97.2)
 
