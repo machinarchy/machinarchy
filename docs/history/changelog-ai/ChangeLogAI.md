@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Skip CI on Release Please pull requests
+
+- **Implemented:** the `changes` job in `.github/workflows/ci.yml` now counts `.github/release-please/manifest.*.json` and `CHANGELOG*.md` as untested-only files, so a pull request that changes only those skips build, tests, images and Real systemd Hosts (about 13-15 minutes). Pushes still run everything.
+- **Why:** a release PR changes only the version manifest and changelog; the same code already passed CI on `main`.
+- **Checked:** `git diff` review only. The workflow was not run; the first release PR after this merges confirms it. Nothing in the repository reads the manifests or `CHANGELOG*.md` (searched Go, shell, TS, Makefile, Dockerfiles).
+
 ## 2026-12-21 — Fix file-size cap failure from the config plan list (97.3)
 
 - **Implemented:** moved `ListConfigPlans` (service) to `internal/service/managed_config_plan_list.go` and its handler to `internal/transport/http/v1/managedresource/config_plans.go`. No behavior change; `managed_config_plans.go` is back to 586 lines and `configurations.go` to 625.
