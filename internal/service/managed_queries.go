@@ -246,6 +246,9 @@ func (s *OperationService) ListOperations(ctx context.Context, principal domain.
 	}
 	filter.WorkspaceID = principal.WorkspaceID
 	filter.Limit = resource.PageLimit(filter.Limit)
+	if principal.Scoped() {
+		return s.listVisibleOperations(ctx, principal, filter)
+	}
 	summaries, err := s.operations.ListOperations(ctx, filter)
 	if err != nil {
 		return nil, err
