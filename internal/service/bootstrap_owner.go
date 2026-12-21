@@ -25,9 +25,6 @@ func BootstrapOwner(ctx context.Context, users domain.UserStore, username, email
 	if username == "" || len([]byte(password)) < 12 || len([]byte(password)) > 72 {
 		return false, fmt.Errorf("%w: bootstrap username is required and password must be between 12 and 72 bytes", domain.ErrInvalidInput)
 	}
-	if err := checkPasswordPolicy(password, username, email); err != nil {
-		return false, err
-	}
 
 	// Everything this function writes is attributed to the bootstrap process, not
 	// to the account it creates.
@@ -39,6 +36,11 @@ func BootstrapOwner(ctx context.Context, users domain.UserStore, username, email
 	}
 	if owners > 0 {
 		return false, nil
+	}
+	// Checked only when an account is about to be created: an upgraded server
+	// whose owner exists must still start with an old, weak variable.
+	if err := checkPasswordPolicy(password, username, email); err != nil {
+		return false, err
 	}
 
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)

@@ -123,3 +123,11 @@ func TestBootstrapOwnerRefusesGuessablePasswords(t *testing.T) {
 		}
 	}
 }
+
+func TestBootstrapOwnerSkipsPolicyWhenOwnerExists(t *testing.T) {
+	users := &bootstrapFakeUsers{owners: 1}
+	created, err := BootstrapOwner(context.Background(), users, "admin", "admin@example.test", "123qweasdzxc")
+	if created || err != nil {
+		t.Fatalf("created=%v err=%v, want a quiet no-op", created, err)
+	}
+}

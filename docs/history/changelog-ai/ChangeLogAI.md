@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Review fixes for password policy (102.2)
+
+- **Fixed:** `BootstrapOwner` checks the password policy only when it is about to create the owner, so an upgraded server with an existing owner and an old weak `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` still starts. Test added. Documented the rules in `.env.example` and `docs/user/troubleshooting.md`.
+- **Known limitation:** password change and invitation accept check the username only, not the email (the principal and the accept call do not carry it); sign-up and bootstrap check both.
+- **Checked:** `go build ./...`, `go vet ./internal/service/`, `go test ./internal/service/` pass; postgres, e2e not run.
+
 ## 2026-12-21 — Backup timer, restore drill and company login in front (102.6)
 
 - **Docs only:** `docs/operator/maintenance.md` gets a ready script, systemd service and timer, and cron line for the SQLite backup, plus a monthly restore drill. `docs/operator/deploy.md` gets "Company login in front of owner sign-in" (reverse proxy such as oauth2-proxy until two-factor, Phase 104); `docs/operator/threat-model.md` deployment guidance points to it. The examples and the proxy setup were not run or tried against a server.
