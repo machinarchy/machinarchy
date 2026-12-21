@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.48.0](https://github.com/machinarchy/machinarchy/compare/v0.47.0...v0.48.0) (2026-12-21)
+
+
+### Features
+
+* **authz:** roles per environment for members and API tokens (ADR-111) ([#214](https://github.com/machinarchy/machinarchy/issues/214)) ([f3807b4](https://github.com/machinarchy/machinarchy/commit/f3807b4593d7c75573124da4c49e25a4f07814ac))
+
 ## [0.47.0](https://github.com/machinarchy/machinarchy/compare/v0.46.0...v0.47.0) (2026-12-21)
 
 
