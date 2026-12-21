@@ -12,6 +12,8 @@ const pages = [
   { name: "Approvals", to: "/approvals" },
   { name: "Configurations", to: "/configurations" },
   { name: "Assignments", to: "/assignments" },
+  { name: "Plans and applies", to: "/plans" },
+  { name: "Rollouts", to: "/rollouts" },
   { name: "Policies", to: "/policies" },
   { name: "Compliance", to: "/compliance" },
 ];

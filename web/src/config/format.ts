@@ -37,3 +37,24 @@ export function driftLook(state: string): { lamp: LampState; label: string } {
 export const quote = (value: string) => (/^[\w./:@%+=-]+$/.test(value) ? value : `'${value.replaceAll("'", "'\\''")}'`);
 
 export const shortCommit = (commit: string) => commit.slice(0, 7);
+
+// How a rollout state reads. Unknown states read as they are named.
+export function rolloutLook(state: string | undefined, released?: number): { lamp: LampState; label: string } {
+  switch (state) {
+    case "pending_approval":
+      return { lamp: "attention", label: "Needs approval" };
+    case "running":
+      return { lamp: "working", label: released ? `Running · batch ${released}` : "Running" };
+    case "paused":
+      return { lamp: "attention", label: "Paused" };
+    case "completed":
+      return { lamp: "ok", label: "Done" };
+    case "aborted":
+      return { lamp: "idle", label: "Aborted" };
+  }
+  return { lamp: "idle", label: state ?? "Unknown" };
+}
+
+// Who asked: the server names a user by number only.
+export const whoIs = (actor?: { userId?: number; apiTokenId?: number }) =>
+  actor?.userId ? `user ${actor.userId}` : actor?.apiTokenId ? `token ${actor.apiTokenId}` : "unknown";

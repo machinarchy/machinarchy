@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Read plans, applies and rollouts in the web UI (97.4)
+
+- **Implemented:** read-only pages `/plans` (paged list from `GET /config-plans`, filter All/Applied/Not applied, assignment names), `/plans/:id` (per host and item statuses and changes as text, impact, applies from the plan provenance, apply command as a CLI line), `/rollouts` (paged list, filters, state lamps) and `/rollouts/:id` (batches with canary and health check state, hosts, pause and abort as CLI lines); sidebar and palette entries. No page sends a write (tested).
+- **Why:** K6 exit: the Configuration section is readable end to end.
+- **Checked:** `vitest run` (137 pass), `tsc --noEmit`, `vite build`. Browser check not run. Go checks not run (web only).
+- **Known limits:** the plan list has no "waiting" filter or state beyond applied (the list carries none); the rollouts list shows counts, not batch bars (the summary has no batches); no diff view of file content.
+
 ## 2026-12-21 — Local Docker stack: env file, SQLite, SSH test servers and agent gateway port
 
 - **Implemented:** `docker-compose.yml` reads `${ENV_FILE:-.env}`, uses SQLite on `./data:/data` (the PostgreSQL settings are commented out), allows private SSH targets on ports 22 and 2222 by default (`MACHINARCHY_SSH_ALLOW_PRIVATE`, `MACHINARCHY_SSH_ALLOWED_PORTS`, overridable), publishes the agent gateway port `127.0.0.1:9090`, and no longer marks `machinarchy-network` external. `deployments/testing/ssh-servers.docker-compose.yml` joins the three SSH servers to `machinarchy-network`, so the monolith container reaches them as `ssh-key:2222` and so on. Both declare the same network name, so the second stack started logs a warning that it already exists.

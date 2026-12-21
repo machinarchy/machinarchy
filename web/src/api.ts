@@ -155,6 +155,10 @@ export interface ConfigPlan {
   configurationId: string;
   revision: number;
   hash?: string;
+  createdAt?: string;
+  createdBy?: { userId?: number; apiTokenId?: number };
+  /** Hosts that depend on a host of the plan; blocks nothing. */
+  impact?: { relationships: { id: string; from: { hostId: string; name: string }; to: { hostId: string; name: string }; distance: number }[]; truncated?: boolean };
   hosts: {
     hostId: string;
     name: string;
@@ -166,7 +170,9 @@ export interface ConfigPlan {
 export interface Provenance {
   revision: { number: number };
   plan: { id: string };
-  applies: { operations: { id: string }[] }[] | null;
+  applies:
+    | { createdAt?: string; createdBy?: { userId?: number }; rolloutId?: string; operations: { id: string; state?: string }[] }[]
+    | null;
 }
 
 export interface Operation {
@@ -252,8 +258,18 @@ export interface Rollout {
   twoStages?: boolean;
   /** Set once the second stage is asked for. */
   secondApproval?: { expiresAt: string };
-  batches: { number: number; succeeded: number; failed: number }[];
-  hosts: { hostId: string; name: string; batch: number }[];
+  reason?: string;
+  releasedBatch?: number;
+  totalFailures?: number;
+  createdAt?: string;
+  batches: { number: number; state?: string; hosts?: number; succeeded: number; failed: number; gate?: RolloutGate }[];
+  hosts: { hostId: string; name: string; batch: number; state?: string; errorClass?: string }[];
+}
+
+export interface RolloutGate {
+  state?: string;
+  checks?: { kind?: string; state?: string; message?: string }[];
+  [key: string]: unknown;
 }
 
 export interface RolloutSummary {
@@ -261,7 +277,30 @@ export interface RolloutSummary {
   createdAt: string;
   /** Whoever started or last resumed it. */
   actor?: { userId?: number };
+  assignmentId?: string;
+  planId?: string;
+  state?: string;
+  reason?: string;
+  hosts?: number;
+  releasedBatch?: number;
+  totalFailures?: number;
+  canarySize?: number;
 }
+
+/** A plan in a list: counts, no hosts, items or changes. */
+export interface ConfigPlanSummary {
+  id: string;
+  assignmentId: string;
+  configurationId: string;
+  revision: number;
+  createdAt: string;
+  createdBy?: { userId?: number };
+  items: number;
+  hosts: number;
+  applied: boolean;
+}
+
+export type Cursor<T> = { items: T[] | null; nextCursor?: string };
 
 export interface ConfigAssignment {
   id: string;
@@ -545,7 +584,13 @@ export const api = {
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
   decideRun: (id: string, decision: "approve" | "reject") =>
     request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
+  planProvenance: (id: string) => request<Provenance>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/provenance`),
   provenance: (id: string) => request<Provenance>(`/api/v1/managed/operations/${encodeURIComponent(id)}/provenance`),
+  // One page at a time, newest first: a workspace keeps many plans and rollouts.
+  configPlans: (cursor: string) =>
+    request<Cursor<ConfigPlanSummary>>(`/api/v1/managed/config-plans?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`),
+  rollouts: (cursor: string) =>
+    request<Cursor<RolloutSummary>>(`/api/v1/managed/config-rollouts?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`),
   configPlan: (id: string) => request<ConfigPlan>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}`),
   waitingWorkflowRuns,
   workflowRun: (id: string) => request<WorkflowRun>(`/api/v1/managed/workflow-runs/${encodeURIComponent(id)}`),

@@ -5,6 +5,10 @@ import { api, ApiError } from "./api";
 import { Frame } from "./components/Frame";
 import { Spinner } from "./components/Spinner";
 import { Approvals } from "./pages/Approvals";
+import { Plans } from "./pages/Plans";
+import { PlanPage } from "./pages/PlanPage";
+import { Rollouts } from "./pages/Rollouts";
+import { RolloutPage } from "./pages/RolloutPage";
 import { AssignmentPage } from "./pages/AssignmentPage";
 import { Assignments } from "./pages/Assignments";
 import { Compliance } from "./pages/Compliance";
@@ -79,6 +83,10 @@ function Session() {
         <Route path="compliance" element={<Compliance />} />
         <Route path="assignments" element={<Assignments />} />
         <Route path="assignments/:name" element={<AssignmentPage />} />
+        <Route path="plans" element={<Plans />} />
+        <Route path="plans/:id" element={<PlanPage />} />
+        <Route path="rollouts" element={<Rollouts />} />
+        <Route path="rollouts/:id" element={<RolloutPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
