@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Prune ended login sessions of all users periodically (102.5)
+
+- **Implemented:** new job `internal/jobs/sessionprune` (hourly, batches of 500, idempotent across replicas) deletes sessions that expired or were revoked over 7 days ago (`domain.SessionHistory`, the same window `CreateSession` already used for one user's sessions) through the new `domain.SessionPruner` port (`accounts.Store.PruneSessions`). Wired in bootstrap with Prometheus counters `machinarchy_sessions_pruned_total` and `machinarchy_session_prune_failures_total`. No config, schema or API change; the per-login prune stays.
+- **Also:** the retention/prune job construction moved from `runtime.go` (at its size cap) into `internal/bootstrap/session_prune.go`; two bootstrap tests now expect the always-on prune worker.
+- **Checked:** `go build ./...`, `go vet`, `go test` for `internal`, `internal/jobs/...`, `internal/store/...`, `internal/bootstrap`, `internal/domain/...` pass; store contract suite incl. the new prune test passes on SQLite and PostgreSQL 16 (throwaway container); race on `sessionprune` and `bootstrap`; `go test ./docs/...`. Full suite and e2e not run.
+
 ## 2026-12-21 — Warn when a single owner holds a run for approval (102.4)
 
 - **Reproduced (by reading code, no running server):** `decideApproval` refuses the person who started a run (`ErrSelfApproval`) and only owners hold `runs:approve`, so with one owner a held run can never be approved and is cancelled when `MACHINARCHY_RUN_APPROVAL_TTL` runs out. The approval rules are off by default, so this only affects servers that set them. Behavior is unchanged; no server rule was relaxed.

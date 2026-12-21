@@ -48,9 +48,11 @@ func TestControlManagerRunsTheScheduler(t *testing.T) {
 	if err := engine.Register(runtime.scheduler, runtime.scheduler.Settings()); !errors.Is(err, controlmanager.ErrDuplicateController) {
 		t.Fatalf("registering the scheduler again = %v", err)
 	}
-	// The only loop the Control Manager adds beside the engine is the prober.
-	if _, loops := any(runtime.scheduler).(workerLifecycle); loops || len(runtime.backgroundWorkers()) != 1 ||
-		runtime.backgroundWorkers()[0] != workerLifecycle(runtime.prober) {
+	// The only loops the Control Manager adds beside the engine are the prober
+	// and the session prune.
+	if _, loops := any(runtime.scheduler).(workerLifecycle); loops || len(runtime.backgroundWorkers()) != 2 ||
+		runtime.backgroundWorkers()[0] != workerLifecycle(runtime.prober) ||
+		runtime.backgroundWorkers()[1] != workerLifecycle(runtime.sessionPruner) {
 		t.Fatalf("workers = %v", runtime.backgroundWorkers())
 	}
 	if keys, err := runtime.scheduler.List(ctx, controlmanager.ResourceKey{Kind: runtime.scheduler.Kind()}, 10); err != nil || len(keys) != 0 {

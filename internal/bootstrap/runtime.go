@@ -34,6 +34,7 @@ import (
 	job "github.com/machinarchy/machinarchy/internal/jobs/auditanchor"
 	"github.com/machinarchy/machinarchy/internal/jobs/factshistory"
 	"github.com/machinarchy/machinarchy/internal/jobs/outputretention"
+	"github.com/machinarchy/machinarchy/internal/jobs/sessionprune"
 	"github.com/machinarchy/machinarchy/internal/platform/bootconfig"
 	"github.com/machinarchy/machinarchy/internal/platform/runtimeconfig"
 	"github.com/machinarchy/machinarchy/internal/platform/sessionkey"
@@ -79,6 +80,8 @@ type Runtime struct {
 	outputSweeper *outputretention.Sweeper
 	// factsHistorySweeper prunes old fact history; nil when retention is off.
 	factsHistorySweeper *factshistory.Sweeper
+	// sessionPruner deletes long-ended login sessions of all users.
+	sessionPruner *sessionprune.Sweeper
 	// factsRefresher asks Hosts for their facts again; nil when off.
 	factsRefresher *controlmanager.FactsRefresher
 	// packagesRefresher does the same for package inventories; nil when off.
@@ -275,17 +278,9 @@ func newConfigurationRuntime(ctx context.Context, stores *store.Stores, cfg boot
 		cancel()
 		return nil, errors.Join(err, wrapCloseError("close datastore after audit anchor failure", stores.Close()))
 	}
-	if cfg.RunOutputRetention > 0 {
-		if runtime.outputSweeper, err = outputretention.New(stores.Operations, cfg.RunOutputRetention, metrics, componentLogger("output-retention")); err != nil {
-			cancel()
-			return nil, errors.Join(err, wrapCloseError("close datastore after retention failure", stores.Close()))
-		}
-	}
-	if cfg.FactsHistoryRetention > 0 {
-		if runtime.factsHistorySweeper, err = factshistory.New(stores.Operations, cfg.FactsHistoryRetention, metrics, componentLogger("facts-history")); err != nil {
-			cancel()
-			return nil, errors.Join(err, wrapCloseError("close datastore after fact history failure", stores.Close()))
-		}
+	if err = runtime.newSweepers(cfg, stores, metrics); err != nil {
+		cancel()
+		return nil, errors.Join(err, wrapCloseError("close datastore after sweeper failure", stores.Close()))
 	}
 	if cfg.FactsRefreshInterval > 0 {
 		if gateway == nil && !cfg.FactsRefreshSSH {

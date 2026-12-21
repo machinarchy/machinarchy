@@ -13,11 +13,14 @@ import (
 	"github.com/machinarchy/machinarchy/internal/store/sqldialect"
 )
 
-var _ domain.SessionStore = (*Store)(nil)
+var (
+	_ domain.SessionStore  = (*Store)(nil)
+	_ domain.SessionPruner = (*Store)(nil)
+)
 
 // sessionHistory is how long ended sessions are kept before a new login of
-// the same user removes them.
-const sessionHistory = 7 * 24 * time.Hour
+// the same user, or the periodic prune, removes them.
+const sessionHistory = domain.SessionHistory
 
 // CreateSession implements domain.SessionStore.
 func (s *Store) CreateSession(ctx context.Context, session domain.Session) error {
@@ -59,6 +62,26 @@ func (s *Store) CreateSession(ctx context.Context, session domain.Session) error
 		return fmt.Errorf("commit session: %w", err)
 	}
 	return nil
+}
+
+// PruneSessions implements domain.SessionPruner: one bounded delete, so a
+// first run over a large backlog never holds the database for long.
+func (s *Store) PruneSessions(ctx context.Context, cutoff time.Time, limit int) (int, error) {
+	if limit <= 0 {
+		return 0, fmt.Errorf("%w: prune limit must be positive", domain.ErrInvalidInput)
+	}
+	ns := cutoff.UnixNano()
+	result, err := s.db.ExecContext(ctx, s.bind(`DELETE FROM user_sessions WHERE id IN (
+		SELECT id FROM user_sessions
+		WHERE expires_at_ns < ? OR (revoked_at_ns > 0 AND revoked_at_ns < ?) LIMIT ?)`), ns, ns, limit)
+	if err != nil {
+		return 0, fmt.Errorf("prune sessions: %w", err)
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("count pruned sessions: %w", err)
+	}
+	return int(n), nil
 }
 
 // GetSessionRole implements domain.SessionStore: one query per request, the

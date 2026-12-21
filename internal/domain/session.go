@@ -66,6 +66,18 @@ type SessionStore interface {
 	ChangePassword(ctx context.Context, userID int, passwordHash string, now time.Time) (int, error)
 }
 
+// SessionPruner removes login sessions that ended long ago, for every user.
+// The store implements it next to SessionStore.
+type SessionPruner interface {
+	// PruneSessions deletes up to limit sessions that expired, or were
+	// revoked, before cutoff, and returns how many it deleted.
+	PruneSessions(ctx context.Context, cutoff time.Time, limit int) (int, error)
+}
+
+// SessionHistory is how long ended sessions are kept (for the session list
+// and audit trail) before they are deleted.
+const SessionHistory = 7 * 24 * time.Hour
+
 // NewSessionID returns 128 random bits, hex encoded.
 func NewSessionID() (string, error) {
 	var raw [16]byte

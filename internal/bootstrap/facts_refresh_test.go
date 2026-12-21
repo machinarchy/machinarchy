@@ -68,7 +68,9 @@ func TestFactsRefreshIsOffUnlessConfigured(t *testing.T) {
 					t.Errorf("close runtime: %v", err)
 				}
 			}()
-			if runtime.factsRefresher != nil || len(runtime.backgroundWorkers()) != 0 {
+			// Only the always-on session prune runs.
+			if runtime.factsRefresher != nil || len(runtime.backgroundWorkers()) != 1 ||
+				runtime.backgroundWorkers()[0] != workerLifecycle(runtime.sessionPruner) {
 				t.Fatalf("workers = %v", runtime.backgroundWorkers())
 			}
 			// The datastore supports the refresh when it is on.
