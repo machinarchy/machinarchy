@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — 105.6 Error hints name commands that exist
+
+- **Fixed:** the "name already exists" hint pointed at `machinarchy get`, which does not exist; it now says `machinarchy hosts`. The "command not allowed" hint named `PUT /api/v1/runtime-config`; it now names `machinarchy runtime-config get` and `publish`.
+- **Added:** `internal/cli/commands/hints_test.go` takes every command quoted in an API error hint and resolves it against the real command tree. Its first run caught `hosts list` (also not a command).
+- **Checks:** `GOWORK=off go test ./internal/cli/...`: pass. Not run: full suite, race.
+
 ## 2026-12-22 — 105.5 One status per host in the CLI and the web UI
 
 - **Fixed:** `hosts` said "needs attention" for `ConnectionRefused`, `ConnectionTimedOut` and `HostNameNotResolved`, where the web UI says "Can't connect". The CLI now uses the same list of unreachable reasons as `web/src/status.ts`.
