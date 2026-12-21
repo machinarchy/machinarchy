@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — A damaged or passphrase-protected SSH key is refused when saved (105.4)
+
+- **Changed:** the secret store checks a value saved for an `ssh-credential` secret (create and rotate) when it holds `PRIVATE KEY`: `ssh.ParseRawPrivateKey` must read it. A key with a passphrase gives `ErrKeyPassphrase`; a damaged, cut-off or unsupported one gives `ErrKeyUnreadable`. Both wrap `ErrInvalid` and carry fixed texts (the first points to `--generate-key` and to removing the passphrase from a copy); `internal/secrets/sshkey.go`, `write.go`. The secret handler answers 400 `invalid_request` with that text (`internal/transport/http/v1/secret/handler.go`). The key and the parser's own error are never repeated. Passwords, and other purposes, are not checked.
+- **Why:** nothing passes a passphrase to the SSH client, so such a key was stored and only failed later as "could not connect".
+- **Tests:** `TestSSHCredentialRefusesUnusableKeys` (passphrase, damaged, truncated, rotate, password and other purposes accepted, no key material in the error); `TestSecretAPIRefusesUnusableSSHKey`. Three existing tests used fake key bodies and now use generated keys.
+- **Checks:** `GOWORK=off go test` on `internal/secrets/...`, `internal/transport/...`, `internal/bootstrap/...`, `internal/service/...`, `internal/cli/...`: pass. Race detector and a separate security review not run.
+- **Limitation:** the CLI does not check the key file itself; `ReadKeyFile` sends it and shows the server's message. Keys saved before this change are not re-checked.
+
 ## 2026-12-22 — The API says which value is wrong (105.3)
 
 - **Changed:** `httperr` answers a 400 `invalid_request` with the reason the domain wrote (for example "Host trust value is invalid") instead of "invalid resource request" for every `ErrInvalidResource`. The reason is cut from the first `invalid resource: ` on; a wrap that carries a second error, an empty or over 300-byte reason, or a control character keeps the generic text and is logged with the request ID (`invalidResourceMessage`, `internal/transport/http/httperr/httperr.go`).

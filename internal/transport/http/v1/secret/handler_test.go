@@ -3,7 +3,10 @@ package secret
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +18,7 @@ import (
 	"github.com/machinarchy/machinarchy/internal/transport/http/middleware"
 
 	"github.com/labstack/echo/v4"
+	"golang.org/x/crypto/ssh"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/secrets"
@@ -64,7 +68,20 @@ func do(e *echo.Echo, method, path, body string) *httptest.ResponseRecorder {
 	return recorder
 }
 
-const value = "-----BEGIN OPENSSH PRIVATE KEY-----\nTOP-SECRET-MATERIAL\n-----END OPENSSH PRIVATE KEY-----\n"
+// value is a real key, which the store requires; its second line is key body.
+var value = func() string {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	block, err := ssh.MarshalPrivateKey(priv, "test")
+	if err != nil {
+		panic(err)
+	}
+	return string(pem.EncodeToMemory(block))
+}()
+
+func keyBody() string { return strings.Split(value, "\n")[1] }
 
 // The Secret Store API is write-only: no response ever carries a value.
 func TestSecretAPIIsWriteOnly(t *testing.T) {
@@ -98,7 +115,7 @@ func TestSecretAPIIsWriteOnly(t *testing.T) {
 		{http.MethodGet, "/api/v1/secrets", "", http.StatusOK},
 		{http.MethodGet, "/api/v1/secrets/" + meta.ID, "", http.StatusOK},
 		{http.MethodGet, "/api/v1/secrets/" + meta.ID + "/versions", "", http.StatusOK},
-		{http.MethodPost, "/api/v1/secrets/" + meta.ID + "/rotate", `{"expectedVersion":1,"value":` + mustJSON(value+"v2") + `}`, http.StatusCreated},
+		{http.MethodPost, "/api/v1/secrets/" + meta.ID + "/rotate", `{"expectedVersion":1,"value":` + mustJSON(value) + `}`, http.StatusCreated},
 		{http.MethodPost, "/api/v1/secrets/" + meta.ID + "/rotate", `{"expectedVersion":1,"value":"stale"}`, http.StatusConflict},
 		{http.MethodPost, "/api/v1/secrets/" + meta.ID + "/rotate", `{"value":"no precondition"}`, http.StatusBadRequest},
 		{http.MethodPost, "/api/v1/secrets/" + meta.ID + "/rotate", `{`, http.StatusBadRequest},
@@ -121,7 +138,7 @@ func TestSecretAPIIsWriteOnly(t *testing.T) {
 		t.Fatalf("after delete: %d %s, want the metadata with retiredAt", retired.Code, retired.Body)
 	}
 	for _, body := range responses {
-		if strings.Contains(body, "TOP-SECRET-MATERIAL") || strings.Contains(body, "PRIVATE KEY") {
+		if strings.Contains(body, keyBody()) || strings.Contains(body, "PRIVATE KEY") {
 			t.Fatalf("a response carried secret material: %s", body)
 		}
 	}
@@ -205,5 +222,36 @@ func TestRewrapCoversOperationData(t *testing.T) {
 	data.fail = true
 	if got := (do(e, http.MethodPost, "/api/v1/secrets/rewrap", `{"oldKeyId":"k1","batchSize":10}`)); got.Code != http.StatusServiceUnavailable {
 		t.Fatalf("failed Operation data rewrap = %d", got.Code)
+	}
+}
+
+// TestSecretAPIRefusesUnusableSSHKey: the answer says why a key was refused
+// and does not repeat it.
+func TestSecretAPIRefusesUnusableSSHKey(t *testing.T) {
+	e, _ := newRouter(t, domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner})
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := ssh.MarshalPrivateKeyWithPassphrase(priv, "c", []byte("marker-pass-4410"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encrypted := string(pem.EncodeToMemory(block))
+	cases := map[string]struct{ value, want string }{
+		"passphrase": {encrypted, "has a passphrase"},
+		"damaged":    {"-----BEGIN OPENSSH PRIVATE KEY-----\nmarker-body-7781\n-----END OPENSSH PRIVATE KEY-----\n", "cannot be read"},
+	}
+	for name, tc := range cases {
+		got := do(e, http.MethodPost, "/api/v1/secrets", `{"name":"k","purpose":"ssh-credential","value":`+mustJSON(tc.value)+`}`)
+		body := got.Body.String()
+		if got.Code != http.StatusBadRequest || !strings.Contains(body, tc.want) || !strings.Contains(body, `"invalid_request"`) {
+			t.Fatalf("%s = %d %s", name, got.Code, body)
+		}
+		for _, leak := range []string{"marker-pass-4410", "marker-body-7781", "BEGIN OPENSSH"} {
+			if strings.Contains(body, leak) {
+				t.Fatalf("%s: answer repeats the key: %s", name, body)
+			}
+		}
 	}
 }

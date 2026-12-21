@@ -3,7 +3,10 @@ package bootstrap
 import (
 	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
@@ -300,7 +305,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		Version uint64 `json:"version"`
 	}
 	c.mustJSON(http.MethodPost, "/api/v1/secrets", owner.token, map[string]string{"name": "matrix-key", "purpose": "ssh-credential",
-		"value": "-----BEGIN OPENSSH PRIVATE KEY-----\nmatrix\n-----END OPENSSH PRIVATE KEY-----\n"}, http.StatusCreated, &secret)
+		"value": matrixKey(c.t)}, http.StatusCreated, &secret)
 	if secret.Version == 0 {
 		secret.Version = 1
 	}
@@ -476,4 +481,18 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 			}
 		}
 	}
+}
+
+// matrixKey is a real private key: the secret store refuses one it cannot read.
+func matrixKey(t *testing.T) string {
+	t.Helper()
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := ssh.MarshalPrivateKey(priv, "matrix")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(block))
 }
