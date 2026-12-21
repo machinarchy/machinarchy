@@ -17,9 +17,12 @@ function serve({
   check = { ready: true, reachable: true, reason: "SSHVerified" } as Record<string, unknown> | number,
   create = 201,
   keyError = "",
+  existing = true,
 } = {}) {
   const writes: { path: string; body?: unknown }[] = [];
-  const hosts: unknown[] = [];
+  const hosts: unknown[] = existing
+    ? [{ metadata: { id: "h0", name: "old-01", createdAt: "", updatedAt: "" }, spec: {}, status: { phase: "Ready" } }]
+    : [];
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
     if (init?.method === "POST") {
@@ -29,6 +32,7 @@ function serve({
       }
       if (path === "/api/v1/managed/access-profiles") {
         if (keyError) return json({ error: keyError }, 422);
+        profiles = [...profiles, { id: "p9", name: "deploy-key" }];
         return json({ id: "p9", name: "deploy-key", publicKey: PUBLIC_KEY, fingerprint: "SHA256:abc" }, 201);
       }
       if (create !== 201) return json({ error: "a resource with this name already exists" }, create);
@@ -82,7 +86,7 @@ test("an address gets the SSH port only when it names none", () => {
 });
 
 test("a new server opens on the guide, and skipping it leaves the empty list", async () => {
-  serve();
+  serve({ existing: false });
   const user = userEvent.setup();
   mount();
   expect(await screen.findByRole("heading", { name: "Welcome to Machinarchy" })).toBeInTheDocument();
@@ -256,4 +260,46 @@ test("the Hosts page lists who needs you with a fix, says how each is reached an
   await userEvent.setup().click(screen.getByRole("button", { name: /^Agent/ }));
   expect(within(screen.getByRole("table", { name: "Hosts" })).queryByText("web-09")).toBeNull();
   expect(within(screen.getByRole("table", { name: "Hosts" })).getByText("db-primary")).toBeInTheDocument();
+});
+
+// The first host gets the page of steps; more hosts use the short dialog.
+test("with no hosts, Add host opens the steps page and an owner makes a key, adds the host and tests it", async () => {
+  const writes = serve({ existing: false, profiles: [] });
+  const user = userEvent.setup();
+  mount();
+  await user.click(await screen.findByRole("button", { name: "Skip the guide" }));
+  await user.click((await screen.findAllByRole("button", { name: "Add host" }))[0]);
+  const steps = within(await screen.findByRole("list", { name: "Steps" }));
+  await user.type(steps.getByLabelText(/^User name/), "deploy");
+  await user.click(steps.getByRole("button", { name: "Generate key" }));
+  expect(await steps.findByText(/authorized_keys/)).toBeInTheDocument();
+  await user.click(steps.getByRole("button", { name: "Continue to add the host" }));
+  await user.type(await steps.findByLabelText(/^Name/), "web-01");
+  await user.type(steps.getByLabelText(/^Address/), "10.0.1.1");
+  await user.click(steps.getByRole("button", { name: "Add the host" }));
+  expect(await steps.findByText("Signed in. The host is ready.")).toBeInTheDocument();
+  expect(writes.map((w) => w.path)).toEqual([
+    "/api/v1/managed/access-profiles",
+    "/api/v1/managed/hosts",
+    "/api/v1/managed/hosts/h1/check",
+  ]);
+  expect(document.body.textContent).not.toMatch(/PRIVATE KEY/);
+});
+
+test("the agent path shows the CLI command and sends nothing", async () => {
+  const writes = serve({ existing: false });
+  const user = userEvent.setup();
+  mount("/hosts/new?how=agent");
+  const steps = within(await screen.findByRole("list", { name: "Steps" }));
+  await user.type(steps.getByLabelText(/^Name/), "edge-01");
+  expect(steps.getByText("machinarchy hosts add edge-01 --agent")).toBeInTheDocument();
+  expect(steps.getByText("The host appears here once the agent reports in.")).toBeInTheDocument();
+  expect(writes).toEqual([]);
+});
+
+test("a reader on the steps page is told an owner can add hosts", async () => {
+  serve({ role: "reader", existing: false });
+  mount("/hosts/new");
+  expect(await screen.findByText("An owner can add hosts.")).toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "Steps" })).toBeNull();
 });

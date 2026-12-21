@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Route, Routes } from "react-router";
 import { api, ApiError } from "./api";
 import { Frame } from "./components/Frame";
+import { AddHostSteps } from "./pages/AddHostSteps";
 import { Spinner } from "./components/Spinner";
 import { Approvals } from "./pages/Approvals";
 import { Plans } from "./pages/Plans";
@@ -77,6 +78,7 @@ function Session() {
         <Route index element={<Navigate to="/hosts" replace />} />
         <Route path="start" element={<StartHere />} />
         <Route path="hosts" element={<Hosts />} />
+        <Route path="hosts/new" element={<AddHostSteps />} />
         <Route path="hosts/:id" element={<HostDetail />} />
         <Route path="runs" element={<Runs />} />
         <Route path="runs/:id" element={<RunPage />} />

@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — First-host steps page (100.4, rest)
+
+- **Implemented:** `/hosts/new`, a page of numbered steps for the first host. Over SSH: 1 sign in (generate a key when no access profile exists, ADR-108 §5), 2 name and address, 3 test the connection. With an agent (`?how=agent`): name, the `hosts add NAME --agent` CLI command (the token stays in the CLI), and a lamp once the host reports in. Add host and Install an agent open it when the server has no hosts; with hosts, Add host keeps the short dialog. The Install an agent dialog is removed. Non-owners are told an owner can add hosts. `AddHost.tsx` split into `HostForm`, `useAddedHost` and exported `NewKeyProfile`/`ConnectionTest` shared by dialog and page. Tests: first-host flow (key, host, check, no private key text), agent path sends nothing, reader.
+- **Checked:** `npm --prefix web test` (168), `tsc --noEmit`, `vite build`. Browser check not run.
+- **Not built:** the design's demo hosts, invite step and per-step Skip; rotating a key in the UI.
+
 ## 2026-12-21 — Generate an SSH key in the Add host dialog (100.4, partial)
 
 - **Implemented (ADR-108 §5):** when no access profile exists, the Add host dialog lets an owner enter a user name and press Generate key (`POST /managed/access-profiles` with `generateKey`, the body the CLI sends: `ssh`, `private-key`, host key policy `approve`, name `<user>-key`). It then shows the public key, fingerprint and the `authorized_keys` install command with Copy, and Continue returns to the Add host form, whose existing step tests the connection. Non-owners see that an owner can make one. The made profile is held in the dialog so a refetch cannot hide the key. Tests: body equals the CLI's, server error beside the form, space in user name blocked, no private key text in the page. `docs/user/web-ui.md`, design-parity and ADR-108 index note updated.

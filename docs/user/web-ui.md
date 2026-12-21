@@ -45,7 +45,13 @@ Access profiles are made with the CLI, for example:
 machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519
 ```
 
-With no access profile yet, an owner can make one in the dialog: give the user
+With no Hosts yet, **Add host** opens a page of numbered steps instead of the
+dialog (`/hosts/new`): choose how to sign in, name the machine, test the
+connection. **Install an agent** opens the same page on **With an agent**,
+which shows the CLI command to add an agent Host and waits for the agent to
+report in. The dialog is for more SSH Hosts later.
+
+With no access profile yet, an owner can make one in the dialog or in step 1: give the user
 name Machinarchy signs in as and press **Generate key**. The server makes an
 ed25519 key and keeps the private half; the page shows only the public key, its
 fingerprint and one command to run on the machine, signed in as that user

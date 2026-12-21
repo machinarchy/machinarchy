@@ -68,8 +68,9 @@ test("the empty state has one primary button, an agent command and the CLI comma
   expect(card.getByText("machinarchy hosts add web-01 10.0.1.1")).toBeInTheDocument();
   expect(card.getByRole("button", { name: "Copy" })).toBeInTheDocument();
   await user.click(card.getByRole("button", { name: "Install an agent" }));
-  const dialog = within(screen.getByRole("dialog", { name: "Install an agent" }));
-  expect(dialog.getByText("machinarchy hosts add web-01 --agent")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "Add your first host" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "With an agent" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByText("machinarchy hosts add NAME --agent")).toBeInTheDocument();
 });
 
 test("a reader is told once who can add a host", async () => {
