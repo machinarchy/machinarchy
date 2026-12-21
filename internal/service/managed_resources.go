@@ -146,7 +146,7 @@ func (s *inventoryScope) resolveEnvironment(ctx context.Context, workspaceID dom
 
 // CreateHostInEnvironment creates a host in environmentID (0 = default).
 func (s *HostService) CreateHostInEnvironment(ctx context.Context, principal domain.Principal, environmentID int, name string, labels map[string]string, spec resource.HostSpec) (*resource.Host, error) {
-	if err := authorizeManagedHost(principal); err != nil {
+	if err := authorizeHostWrite(principal); err != nil {
 		return nil, err
 	}
 	// Binding a host to an Access Profile decides where an owner-provisioned
@@ -158,6 +158,9 @@ func (s *HostService) CreateHostInEnvironment(ctx context.Context, principal dom
 	}
 	environmentID, err := s.scope.resolveEnvironment(ctx, principal.WorkspaceID, environmentID)
 	if err != nil {
+		return nil, err
+	}
+	if err = s.scope.requireIn(ctx, principal, domain.PermissionInventoryWrite, environmentID); err != nil {
 		return nil, err
 	}
 	host, err := resource.NewHost(principal.WorkspaceID, environmentID, name, labels, spec, time.Now().UTC())
@@ -184,7 +187,7 @@ func (s *HostService) UpdateHost(ctx context.Context, principal domain.Principal
 // between them leaves the host moved with its old spec; the caller sees the
 // error and retries against the new revision.
 func (s *HostService) UpdateHostInEnvironment(ctx context.Context, principal domain.Principal, id resource.ID, revision, generation uint64, environmentID int, spec resource.HostSpec) error {
-	if err := authorizeManagedHost(principal); err != nil {
+	if err := authorizeHostWrite(principal); err != nil {
 		return err
 	}
 	target := 0
@@ -193,6 +196,14 @@ func (s *HostService) UpdateHostInEnvironment(ctx context.Context, principal dom
 		if target, err = s.scope.resolveEnvironment(ctx, principal.WorkspaceID, environmentID); err != nil {
 			return err
 		}
+	}
+	// A move needs the role in both environments (ADR-111 §4).
+	var moveTo []int
+	if target != 0 {
+		moveTo = append(moveTo, target)
+	}
+	if err := s.scope.requireHostIn(ctx, principal, domain.PermissionInventoryWrite, id, moveTo...); err != nil {
+		return err
 	}
 	if err := s.scope.guardHost(ctx, principal.WorkspaceID, id, target); err != nil {
 		return err
@@ -382,7 +393,7 @@ func (s *OperationService) SubmitOperation(ctx context.Context, principal domain
 // newOperation checks a submission and builds the Operation, held for
 // approval when the policy asks for it, without storing it.
 func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Principal, hostIDs []resource.ID, request TaskRequest) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	task, err := request.Task.Normalized()
@@ -408,7 +419,7 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 	if definition.Elevation && !principal.Role.Allows(domain.PermissionRunsElevate) {
 		return nil, domain.ErrPermissionDenied
 	}
-	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, definition.Connectors...)
+	targets, err := s.operationTargetsFor(ctx, principal, hostIDs, definition.Connectors...)
 	if err != nil {
 		return nil, err
 	}
@@ -438,52 +449,6 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 // controller creates.
 func errInternalTask(name string) error {
 	return fmt.Errorf("%w: %s cannot be submitted", resource.ErrInvalidResource, name)
-}
-
-// operationTargets snapshots the hosts and their current Access Profile
-// revisions; every host must use one of the given connectors, the first of
-// which decides what a refusal says.
-func (s *operationBuilder) operationTargets(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []resource.ID, connectors ...resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
-	targets := make([]resource.OperationTargetSpec, 0, len(hostIDs))
-	environmentIDs := make([]int, 0, len(hostIDs))
-	for _, id := range hostIDs {
-		host, err := s.hosts.GetHost(ctx, workspaceID, id)
-		if err != nil {
-			return nil, err
-		}
-		environmentIDs = append(environmentIDs, host.Metadata.EnvironmentID)
-		if host.Spec.Presence != resource.PresenceManaged || host.Spec.AccessProfileID == "" {
-			return nil, resource.ErrInvalidResource
-		}
-		profile, err := s.profiles.GetAccessProfile(ctx, workspaceID, host.Spec.AccessProfileID)
-		// A storage failure is not a refusal: a scheduled firing retries it.
-		if err != nil && !errors.Is(err, resource.ErrAccessProfileNotFound) {
-			return nil, err
-		}
-		if err != nil || profile.DeletedAt != nil {
-			return nil, resource.ErrAccessProfileNotFound
-		}
-		revision, err := s.profiles.GetAccessProfileRevision(ctx, workspaceID, profile.ID, profile.CurrentRevision)
-		if err != nil && !errors.Is(err, resource.ErrAccessProfileNotFound) {
-			return nil, err
-		}
-		if err != nil || !revision.Spec.Enabled {
-			return nil, resource.ErrInvalidResource
-		}
-		if !slices.Contains(connectors, revision.Spec.Connector) {
-			if connectors[0] == resource.ConnectorAgent {
-				return nil, fmt.Errorf("%w: host %s uses the %s connector; capabilities need an agent host", domain.ErrInvalidInput, host.Metadata.Name, revision.Spec.Connector)
-			}
-			return nil, fmt.Errorf("%w: host %s uses the %s connector; run a capability on it instead", domain.ErrInvalidInput, host.Metadata.Name, revision.Spec.Connector)
-		}
-		targets = append(targets, resource.OperationTargetSpec{HostID: host.Metadata.ID, HostGeneration: host.Metadata.Generation, DisplayName: host.Metadata.Name,
-			AccessProfileID: profile.ID, AccessProfileRevision: profile.CurrentRevision})
-	}
-	// Checked once the host set is known to be valid.
-	if err := s.scope.guardEnvironments(ctx, workspaceID, environmentIDs...); err != nil {
-		return nil, err
-	}
-	return targets, nil
 }
 
 // elevateTargets replaces each target's Access Profile with the one the task
@@ -526,11 +491,20 @@ func (s *OperationService) SubmitOperationForRule(ctx context.Context, principal
 }
 
 func (s *targetResolver) ruleHosts(ctx context.Context, principal domain.Principal, rule domain.TargetRule, expectTargetsHash string) ([]resource.ID, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	set, err := s.resolveTargets(ctx, principal.WorkspaceID, rule)
 	if err != nil {
+		return nil, err
+	}
+	// The whole rule is refused when one matched host is out of reach, naming
+	// its environment; a host is never silently left out of a run.
+	matchedEnvironments := make([]int, len(set.Matched))
+	for i, host := range set.Matched {
+		matchedEnvironments[i] = host.Metadata.EnvironmentID
+	}
+	if err = requireInEnvironments(ctx, s.environments, principal, domain.PermissionRunsExecute, matchedEnvironments...); err != nil {
 		return nil, err
 	}
 	if expectTargetsHash != "" && expectTargetsHash != set.TargetsHash {
@@ -853,6 +827,8 @@ func (s *HostService) TrustHostKeys(ctx context.Context, principal domain.Princi
 	return nil, resource.ErrConflict
 }
 
+// authorizeManagedHost needs inventory write in the whole workspace: what
+// groups and host relationships need, which no environment role grants.
 func authorizeManagedHost(principal domain.Principal) error {
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionInventoryWrite) {
 		return domain.ErrPermissionDenied

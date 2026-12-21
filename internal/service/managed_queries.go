@@ -114,7 +114,10 @@ func (s *HostService) ListHosts(ctx context.Context, principal domain.Principal,
 }
 
 func (s *HostService) DeleteHost(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64) error {
-	if err := authorizeManagedHost(principal); err != nil {
+	if err := authorizeHostWrite(principal); err != nil {
+		return err
+	}
+	if err := s.scope.requireHostIn(ctx, principal, domain.PermissionInventoryWrite, id); err != nil {
 		return err
 	}
 	if err := s.scope.guardHost(ctx, principal.WorkspaceID, id); err != nil {
@@ -126,7 +129,10 @@ func (s *HostService) DeleteHost(ctx context.Context, principal domain.Principal
 // SetHostLabels replaces a Host's labels. Labels never change where a
 // credential is presented, so inventory:write is sufficient.
 func (s *HostService) SetHostLabels(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64, labels map[string]string) (*resource.Host, error) {
-	if err := authorizeManagedHost(principal); err != nil {
+	if err := authorizeHostWrite(principal); err != nil {
+		return nil, err
+	}
+	if err := s.scope.requireHostIn(ctx, principal, domain.PermissionInventoryWrite, id); err != nil {
 		return nil, err
 	}
 	host, err := s.hosts.GetHost(ctx, principal.WorkspaceID, id)

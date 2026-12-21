@@ -53,6 +53,20 @@ func (s *configReader) authorizeConfigurations(principal domain.Principal, permi
 	return nil
 }
 
+// authorizeAssignmentSave is authorizeConfigurations for saving an assignment:
+// inventory write and runs:execute in at least one environment. checkAssignment
+// then needs both in every environment the rule matches (ADR-111 §6).
+func (s *configReader) authorizeAssignmentSave(principal domain.Principal) error {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 ||
+		!principal.AllowsSomewhere(domain.PermissionInventoryWrite) || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
+		return domain.ErrPermissionDenied
+	}
+	if s.configurations == nil {
+		return errNoConfigurations
+	}
+	return nil
+}
+
 func authorizeSecretConfiguration(principal domain.Principal) error {
 	if !principal.Role.Allows(domain.PermissionConfigSecretsManage) || principal.APITokenID != 0 {
 		return ErrSecretConfigurationOwnerRequired
@@ -342,6 +356,13 @@ func (s *ConfigAssignmentService) checkAssignment(ctx context.Context, principal
 	for i := range set.Matched {
 		environments[i] = set.Matched[i].Metadata.EnvironmentID
 	}
+	// Who saves needs operator rights in every environment the rule matches
+	// now; hosts that join later are not re-checked (ADR-111 §6).
+	for _, permission := range []domain.Permission{domain.PermissionInventoryWrite, domain.PermissionRunsExecute} {
+		if err := s.scope.requireIn(ctx, principal, permission, environments...); err != nil {
+			return nil, err
+		}
+	}
 	// Only the assignment's stored confirmation counts.
 	if err := s.scope.guardEnvironments(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal.WorkspaceID, environments...); err != nil {
 		return nil, err
@@ -408,7 +429,7 @@ func (s *configReader) hostBindingAndConnector(ctx context.Context, host *resour
 // references requires it.
 func (s *ConfigAssignmentService) CreateConfigAssignment(ctx context.Context, principal domain.Principal, name string,
 	spec resource.ConfigAssignmentSpec, expectTargetsHash string) (*resource.ConfigAssignment, error) {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+	if err := s.reader.authorizeAssignmentSave(principal); err != nil {
 		return nil, err
 	}
 	assignment, err := resource.NewConfigAssignment(principal.WorkspaceID, name, spec, principal.UserID, time.Now().UTC())
@@ -433,7 +454,7 @@ func (s *ConfigAssignmentService) CreateConfigAssignment(ctx context.Context, pr
 // the Hosts again.
 func (s *ConfigAssignmentService) UpdateConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64,
 	spec resource.ConfigAssignmentSpec, expectTargetsHash string) (*resource.ConfigAssignment, error) {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+	if err := s.reader.authorizeAssignmentSave(principal); err != nil {
 		return nil, err
 	}
 	if err := spec.Validate(); err != nil {

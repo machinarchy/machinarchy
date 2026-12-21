@@ -2,6 +2,16 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Enforce member environment roles (103.4b)
+
+- **Added:** `Principal.EnvironmentRoles`, `RoleIn`, `AllowsIn`, `AllowsSomewhere`, `MissingEnvironments`; `domain.EnvironmentRoleError` (403, names every environment the caller lacks, matches `ErrPermissionDenied`); middleware `EnvironmentRoles` after `JWTAuth` (non-owner sessions only; a failed lookup answers 500); one service check `requireInEnvironments` / `inventoryScope.requireIn` / `requireHostIn`.
+- **Enforced:** host create, update, move (role in both environments), labels, delete, check, batch create (per item `forbidden`); runs, run templates and target rules (every matched host's environment, whole run refused, hosts never skipped, checked before the host state); saving schedules, Configuration assignments (every environment the rule matches now) and starting workflow runs. First gates of those calls now ask "runs/inventory write somewhere"; the per-environment check decides.
+- **Unchanged on purpose:** groups, relationships, config plans/apply/rollout/promotion/pauses, run output, owner-only rights (secrets, profiles, elevation, approvals) keep the workspace role; API tokens carry no environment roles (103.5). Host lists are not filtered: every member reads every environment at the workspace reader floor, so there is nothing to hide until token scopes.
+- **Known limitation:** a schedule saved by a member whose run right comes only from an environment role is refused when it fires (`permission_lost`), because firing rebuilds the principal from the workspace role; stored saver and pause (103.4c) come next. `domain.Principal` now holds a map, so it can no longer be compared with `==` (one test changed to `reflect.DeepEqual`).
+- **Tests added:** domain, middleware, service (hosts, batch, runs, rules, schedules, assignments, tokens, reader role) and an HTTP test on the wired server on each engine.
+- **Docs:** members section of `docs/user/commands.md`, threat model, ADR index row.
+- **Checked:** `go test ./...` pass; `make test-postgres` pass (includes the new HTTP test on PostgreSQL); golangci-lint on domain, service, transport, bootstrap 0 issues; race on domain, service, transport/http and bootstrap pass; `GOWORK=off go test ./docs/...` pass. A separate security review, e2e and full-repo race not run; self-review of the diff only.
+
 ## 2026-12-21 — Member environment roles: storage, API, CLI, audit (103.4a)
 
 - **Added:** migration 50 (`member_environment_roles`, both dialects, cascades with the membership and the environment); `domain.RoleInEnvironment` (higher of workspace and environment role) and `MemberEnvironmentRoleStore`; store methods with an audit event `member.environment_role_changed`; `PUT`/`DELETE /api/v1/members/{id}/environments/{environmentId}/role` (owner, human session only); `members` list shows `environmentRoles`; CLI `members env USER ENVIRONMENT operator|reader|none`; docs, regenerated OpenAPI, authz matrix entries.

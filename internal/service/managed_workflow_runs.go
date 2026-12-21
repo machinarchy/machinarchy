@@ -37,8 +37,13 @@ func workflowRunRefused(format string, args ...any) error {
 // nothing: the Control Manager starts the steps.
 func (s *WorkflowRunService) StartWorkflowRun(ctx context.Context, principal domain.Principal, ref string,
 	settings resource.WorkflowRunSettings) (*resource.WorkflowRun, error) {
-	if err := s.authorizeWorkflowRuns(principal, domain.PermissionRunsExecute); err != nil {
+	// Runs:execute in at least one environment; operationTargetsFor then
+	// needs it in the environment of every Host of the run (ADR-111 §4, §6).
+	if err := s.authorizeWorkflowRuns(principal, domain.PermissionOperationsRead); err != nil {
 		return nil, err
+	}
+	if !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
+		return nil, domain.ErrPermissionDenied
 	}
 	workflow, err := s.workflows.GetWorkflow(ctx, principal.WorkspaceID, ref)
 	if err != nil {
@@ -80,7 +85,7 @@ func (s *WorkflowRunService) StartWorkflowRun(ctx context.Context, principal dom
 	if len(connectors) == 0 {
 		return nil, fmt.Errorf("%w: no connector can run every step of this workflow", domain.ErrInvalidInput)
 	}
-	targets, err := s.builder.operationTargets(ctx, principal.WorkspaceID, ids, connectors...)
+	targets, err := s.builder.operationTargetsFor(ctx, principal, ids, connectors...)
 	if err != nil {
 		return nil, err
 	}

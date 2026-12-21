@@ -93,6 +93,28 @@ func authenticateAPIToken(c echo.Context, next echo.HandlerFunc, access domain.A
 	return next(c)
 }
 
+// EnvironmentRoles adds a signed-in member's environment roles to the
+// principal (ADR-111), so the services can ask what it may do in one
+// environment. Owners hold every role everywhere and API tokens carry no
+// environment roles yet, so neither costs a query. Place it after JWTAuth.
+func EnvironmentRoles(store domain.MemberEnvironmentRoleStore) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			principal, ok := Principal(c)
+			if !ok || store == nil || principal.APITokenID != 0 || principal.Role == domain.RoleOwner {
+				return next(c)
+			}
+			roles, err := store.MemberEnvironmentRoles(c.Request().Context(), principal.WorkspaceID, principal.UserID)
+			if err != nil {
+				return httperr.Status(c, http.StatusInternalServerError, "unable to validate authorization")
+			}
+			principal.EnvironmentRoles = roles
+			SetPrincipal(c, principal)
+			return next(c)
+		}
+	}
+}
+
 // RequirePermission returns middleware that enforces the specified permission
 // for the authenticated principal.
 // It rejects requests from principals that lack the required permission.

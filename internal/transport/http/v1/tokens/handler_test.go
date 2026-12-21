@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -64,7 +65,7 @@ func TestTokenEndpoints(t *testing.T) {
 	service := &fakeTokens{}
 	created := call(service, &owner, http.MethodPost, "/api/v1/tokens", `{"name":"ci","role":" Operator "}`)
 	if created.Code != http.StatusCreated || !strings.Contains(created.Body.String(), "mch_pat_secret") ||
-		service.role != domain.RoleOperator || service.principal != owner {
+		service.role != domain.RoleOperator || !reflect.DeepEqual(service.principal, owner) {
 		t.Fatalf("create = %d %s (role %q)", created.Code, created.Body, service.role)
 	}
 	listed := call(service, &owner, http.MethodGet, "/api/v1/tokens", "")

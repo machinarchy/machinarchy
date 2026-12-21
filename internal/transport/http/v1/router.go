@@ -93,7 +93,12 @@ func RegisterRoutes(
 
 	// Everything else needs a valid session or API token.
 	chain := []echo.MiddlewareFunc{
-		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, secureCookies, repos.Access, repos.Sessions, repos.TokenAudit), middleware.AuditActor()}
+		middleware.JWTAuth(repos.SessionKeys, repos.SessionTTL, secureCookies, repos.Access, repos.Sessions, repos.TokenAudit)}
+	if repos.Users != nil {
+		// Before AuditActor and the denial auditor, which read the principal.
+		chain = append(chain, middleware.EnvironmentRoles(repos.Users))
+	}
+	chain = append(chain, middleware.AuditActor())
 	if repos.DenialAudit != nil {
 		chain = append(chain, repos.DenialAudit.Middleware())
 	}

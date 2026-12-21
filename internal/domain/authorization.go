@@ -68,6 +68,45 @@ type Principal struct {
 	Username    string      `json:"-"`
 	// SessionID is set for a login session (not for API tokens).
 	SessionID string `json:"-"`
+	// EnvironmentRoles are a signed-in member's roles in single environments,
+	// keyed by environment ID (ADR-111). Only the HTTP middleware fills it, and
+	// only for login sessions of non-owners; API tokens carry none until they
+	// have a scope of their own.
+	EnvironmentRoles map[int]Role `json:"-"`
+}
+
+// RoleIn is the principal's role in one environment: the higher of the
+// workspace role and the environment role (ADR-111 §2). An API token's role is
+// the same everywhere.
+func (p Principal) RoleIn(environmentID int) Role {
+	if p.APITokenID != 0 {
+		return p.Role
+	}
+	return RoleInEnvironment(p.Role, p.EnvironmentRoles, environmentID)
+}
+
+// AllowsIn reports whether the principal holds permission in one environment.
+// This is the one check every environment-scoped rule uses (ADR-111 §7).
+func (p Principal) AllowsIn(permission Permission, environmentID int) bool {
+	return p.RoleIn(environmentID).Allows(permission)
+}
+
+// AllowsSomewhere reports whether permission is held in at least one
+// environment. It is the cheap first gate of a call whose environments are
+// only known later; AllowsIn then decides for each of them.
+func (p Principal) AllowsSomewhere(permission Permission) bool {
+	if p.Role.Allows(permission) {
+		return true
+	}
+	if p.APITokenID != 0 {
+		return false
+	}
+	for _, role := range p.EnvironmentRoles {
+		if role.Allows(permission) {
+			return true
+		}
+	}
+	return false
 }
 
 // Allows checks if the principal has the specified permission.

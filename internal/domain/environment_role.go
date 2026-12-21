@@ -3,6 +3,8 @@ package domain
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 )
 
 // ErrEnvironmentRoleInvalid: an environment role must be operator or reader, and
@@ -68,4 +70,38 @@ type MemberEnvironmentRoleStore interface {
 	// MemberEnvironmentRoles returns a member's environment roles keyed by
 	// environment ID: the input of RoleInEnvironment.
 	MemberEnvironmentRoles(ctx context.Context, workspaceID WorkspaceID, userID int) (map[int]Role, error)
+}
+
+// ErrEnvironmentRoleMissing: the caller lacks the role a call needs in an
+// environment it touches (answered 403, naming the environment).
+var ErrEnvironmentRoleMissing = errors.New("permission denied in environment")
+
+// EnvironmentRoleError names the environments in which the caller lacks the
+// needed permission. A call touching several refuses as a whole (ADR-111 §4).
+type EnvironmentRoleError struct {
+	Names      []string
+	Permission Permission
+}
+
+func (e *EnvironmentRoleError) Error() string {
+	return ErrEnvironmentRoleMissing.Error() + ": " + strings.Join(e.Names, ", ")
+}
+
+// Is makes the error match ErrEnvironmentRoleMissing and ErrPermissionDenied.
+func (e *EnvironmentRoleError) Is(target error) bool {
+	return target == ErrEnvironmentRoleMissing || target == ErrPermissionDenied
+}
+
+// MissingEnvironments returns the IDs among environmentIDs, sorted and without
+// repeats, in which the principal lacks permission. An ID of 0 (a host with no
+// environment) is judged by the workspace role alone.
+func (p Principal) MissingEnvironments(permission Permission, environmentIDs ...int) []int {
+	var missing []int
+	for _, id := range environmentIDs {
+		if !p.AllowsIn(permission, id) && !slices.Contains(missing, id) {
+			missing = append(missing, id)
+		}
+	}
+	slices.Sort(missing)
+	return missing
 }

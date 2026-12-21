@@ -1,0 +1,210 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// envFixture has a staging and a production environment, one managed host in
+// each, and a workspace reader who is operator in staging only (ADR-111).
+type envFixture struct {
+	*managedFixture
+	staging, production *domain.Environment
+	stagingHost         resource.ID
+	productionHost      resource.ID
+	member              domain.Principal
+}
+
+func newEnvFixture(t *testing.T) *envFixture {
+	t.Helper()
+	ctx := context.Background()
+	f := &envFixture{managedFixture: newManagedFixture(t)}
+	defaultHost := approvalHosts(t, f.managedFixture, 1)[0]
+	current, err := f.service.GetHost(ctx, f.owner, defaultHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"staging", "production"} {
+		environment := &domain.Environment{WorkspaceID: f.owner.WorkspaceID, Name: name}
+		if err = f.stores.Environments.CreateEnvironment(ctx, environment); err != nil {
+			t.Fatal(err)
+		}
+		host, err := f.service.CreateHostInEnvironment(ctx, f.owner, environment.ID, name+"-1", nil, current.Spec)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if name == "staging" {
+			f.staging, f.stagingHost = environment, host.Metadata.ID
+		} else {
+			f.production, f.productionHost = environment, host.Metadata.ID
+		}
+	}
+	f.member = f.reader
+	f.member.EnvironmentRoles = map[int]domain.Role{f.staging.ID: domain.RoleOperator}
+	return f
+}
+
+// wantMissing checks that err refuses naming exactly the given environments.
+func wantMissing(t *testing.T, what string, err error, names ...string) {
+	t.Helper()
+	var denied *domain.EnvironmentRoleError
+	if !errors.As(err, &denied) || !errors.Is(err, domain.ErrPermissionDenied) || len(denied.Names) != len(names) {
+		t.Fatalf("%s = %v, want a refusal naming %v", what, err, names)
+	}
+	for i, name := range names {
+		if denied.Names[i] != name {
+			t.Fatalf("%s names %v, want %v", what, denied.Names, names)
+		}
+	}
+}
+
+func TestEnvironmentRoleHostChanges(t *testing.T) {
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	spec := resource.HostSpec{Presence: resource.PresenceManaged, AccessTarget: resource.HostAccessTarget{Endpoint: "192.0.2.20:22"}}
+
+	if _, err := s.CreateHostInEnvironment(ctx, f.member, f.staging.ID, "new-staging", nil, spec); err != nil {
+		t.Fatalf("create in the environment with a role = %v", err)
+	}
+	_, err := s.CreateHostInEnvironment(ctx, f.member, f.production.ID, "new-production", nil, spec)
+	wantMissing(t, "create in production", err, "production")
+	// The default environment is reached through the workspace role alone.
+	_, err = s.CreateHostInEnvironment(ctx, f.member, 0, "new-default", nil, spec)
+	wantMissing(t, "create in default", err, "default")
+	if _, err = s.CreateHostInEnvironment(ctx, f.reader, f.staging.ID, "x", nil, spec); !errors.Is(err, domain.ErrPermissionDenied) {
+		t.Fatalf("a reader without the role = %v", err)
+	}
+
+	staged, err := s.GetHost(ctx, f.owner, f.stagingHost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.UpdateHost(ctx, f.member, f.stagingHost, staged.Metadata.Revision, staged.Metadata.Generation, staged.Spec); err != nil {
+		t.Fatalf("update in staging = %v", err)
+	}
+	prod, _ := s.GetHost(ctx, f.owner, f.productionHost)
+	wantMissing(t, "update in production", s.UpdateHost(ctx, f.member, f.productionHost, prod.Metadata.Revision, prod.Metadata.Generation, prod.Spec), "production")
+	wantMissing(t, "label in production", second(s.SetHostLabels(ctx, f.member, f.productionHost, prod.Metadata.Revision, map[string]string{"a": "b"})), "production")
+	wantMissing(t, "delete in production", s.DeleteHost(ctx, f.member, f.productionHost, prod.Metadata.Revision), "production")
+	staged, _ = s.GetHost(ctx, f.owner, f.stagingHost)
+	if _, err = s.SetHostLabels(ctx, f.member, f.stagingHost, staged.Metadata.Revision, map[string]string{"a": "b"}); err != nil {
+		t.Fatalf("label in staging = %v", err)
+	}
+
+	// A move needs the role in both environments; nothing moves when it is refused.
+	staged, _ = s.GetHost(ctx, f.owner, f.stagingHost)
+	wantMissing(t, "move to production", s.UpdateHostInEnvironment(ctx, f.member, f.stagingHost, staged.Metadata.Revision, staged.Metadata.Generation, f.production.ID, staged.Spec), "production")
+	wantMissing(t, "move out of production", s.UpdateHostInEnvironment(ctx, f.member, f.productionHost, prod.Metadata.Revision, prod.Metadata.Generation, f.staging.ID, prod.Spec), "production")
+	if after, _ := s.GetHost(ctx, f.owner, f.stagingHost); after.Metadata.EnvironmentID != f.staging.ID {
+		t.Fatalf("a refused move changed the environment to %d", after.Metadata.EnvironmentID)
+	}
+	if err = s.DeleteHost(ctx, f.member, f.stagingHost, staged.Metadata.Revision); err != nil {
+		t.Fatalf("delete in staging = %v", err)
+	}
+
+	// A role in production as well makes the move possible.
+	both := f.member
+	both.EnvironmentRoles = map[int]domain.Role{f.staging.ID: domain.RoleOperator, f.production.ID: domain.RoleOperator}
+	if err = s.UpdateHostInEnvironment(ctx, both, f.productionHost, prod.Metadata.Revision, prod.Metadata.Generation, f.staging.ID, prod.Spec); err != nil {
+		t.Fatalf("move with both roles = %v", err)
+	}
+}
+
+func TestEnvironmentRoleBatchCreate(t *testing.T) {
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	spec := resource.HostSpec{Presence: resource.PresenceManaged, AccessTarget: resource.HostAccessTarget{Endpoint: "192.0.2.21:22"}}
+	result, err := f.service.CreateHostsBatch(ctx, f.member, []HostCreate{
+		{Name: "b-staging", EnvironmentID: f.staging.ID, Spec: spec},
+		{Name: "b-production", EnvironmentID: f.production.ID, Spec: spec},
+	}, false)
+	if err != nil || result.Created != 1 || result.Results[0].Status != BatchCreated ||
+		result.Results[1].Status != BatchForbidden || result.Results[1].Error != "permission denied in environment: production" {
+		t.Fatalf("batch = %+v, %v", result, err)
+	}
+}
+
+func TestEnvironmentRoleRuns(t *testing.T) {
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+
+	if _, err := s.SubmitOperation(ctx, f.member, []resource.ID{f.stagingHost}, run("uptime")); err != nil {
+		t.Fatalf("run in staging = %v", err)
+	}
+	queued := len(queuedIDs(t, f.managedFixture))
+	_, err := s.SubmitOperation(ctx, f.member, []resource.ID{f.stagingHost, f.productionHost}, run("uptime"))
+	wantMissing(t, "run over staging and production", err, "production")
+	if len(queuedIDs(t, f.managedFixture)) != queued {
+		t.Fatal("a refused run must not queue anything")
+	}
+	_, err = s.SubmitOperation(ctx, f.member, []resource.ID{f.productionHost}, run("uptime"))
+	wantMissing(t, "run in production", err, "production")
+
+	// A rule is refused as a whole; the host of the other environment is not skipped.
+	_, err = s.SubmitOperationForRule(ctx, f.member, domain.TargetRule{All: true}, "", run("uptime"))
+	wantMissing(t, "rule over every environment", err, "default", "production")
+	if _, err = s.SubmitOperationForRule(ctx, f.member, domain.TargetRule{Selector: "environment=staging"}, "", run("uptime")); err != nil {
+		t.Fatalf("rule over staging = %v", err)
+	}
+
+	if _, err = s.SubmitOperation(ctx, f.reader, []resource.ID{f.stagingHost}, run("uptime")); !errors.Is(err, domain.ErrPermissionDenied) {
+		t.Fatalf("a reader without a role = %v", err)
+	}
+	// A reader environment role never raises anything.
+	readerOnly := f.reader
+	readerOnly.EnvironmentRoles = map[int]domain.Role{f.staging.ID: domain.RoleReader}
+	if _, err = s.SubmitOperation(ctx, readerOnly, []resource.ID{f.stagingHost}, run("uptime")); !errors.Is(err, domain.ErrPermissionDenied) {
+		t.Fatalf("a reader role in staging = %v", err)
+	}
+	// An API token never takes environment roles.
+	token := f.member
+	token.APITokenID = 9
+	if _, err = s.SubmitOperation(ctx, token, []resource.ID{f.stagingHost}, run("uptime")); !errors.Is(err, domain.ErrPermissionDenied) {
+		t.Fatalf("token run = %v", err)
+	}
+	// A workspace operator is unaffected.
+	if _, err = s.SubmitOperation(ctx, f.operator, []resource.ID{f.stagingHost, f.productionHost}, run("uptime")); err != nil {
+		t.Fatalf("workspace operator = %v", err)
+	}
+}
+
+func TestEnvironmentRoleSavedWork(t *testing.T) {
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+
+	stagingRule := domain.TargetRule{Selector: "environment=staging"}
+	spec := scheduleSpec([]string{"echo", "hi"})
+	spec.Targets, spec.MaxTargets = &stagingRule, 5
+	if _, err := s.CreateSchedule(ctx, f.member, "staging-nightly", spec, ""); err != nil {
+		t.Fatalf("schedule over staging = %v", err)
+	}
+	allRule := domain.TargetRule{All: true}
+	spec.Targets = &allRule
+	_, err := s.CreateSchedule(ctx, f.member, "all-nightly", spec, "")
+	wantMissing(t, "schedule over every environment", err, "default", "production")
+	_, err = s.CreateSchedule(ctx, f.member, "prod-nightly", scheduleSpec([]string{"echo", "hi"}, f.productionHost), "")
+	wantMissing(t, "schedule on a production host", err, "production")
+
+	configuration, err := s.CreateConfiguration(ctx, f.operator, "motd", fileDocument("motd"), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assignment := detect(configuration.ID, 1, 5)
+	assignment.Targets = stagingRule
+	if _, err = s.CreateConfigAssignment(ctx, f.member, "staging-motd", assignment, ""); err != nil {
+		t.Fatalf("assignment over staging = %v", err)
+	}
+	assignment.Targets = domain.TargetRule{All: true}
+	_, err = s.CreateConfigAssignment(ctx, f.member, "all-motd", assignment, "")
+	wantMissing(t, "assignment over every environment", err, "default", "production")
+	if _, err = s.CreateConfigAssignment(ctx, f.reader, "reader-motd", assignment, ""); !errors.Is(err, domain.ErrPermissionDenied) {
+		t.Fatalf("assignment by a reader = %v", err)
+	}
+}

@@ -59,7 +59,7 @@ type BatchHostsResult struct {
 // gets the checks of a single create, so a profile-bound host still needs the
 // owner. It never runs commands, probes the host or trusts host keys.
 func (s *HostService) CreateHostsBatch(ctx context.Context, principal domain.Principal, hosts []HostCreate, validateOnly bool) (*BatchHostsResult, error) {
-	if err := authorizeManagedHost(principal); err != nil {
+	if err := authorizeHostWrite(principal); err != nil {
 		return nil, err
 	}
 	if len(hosts) == 0 || len(hosts) > MaxHostBatch {
@@ -108,6 +108,15 @@ func (s *HostService) batchOne(ctx context.Context, principal domain.Principal, 
 	environmentID, err := s.scope.resolveEnvironment(ctx, principal.WorkspaceID, item.EnvironmentID)
 	if err != nil {
 		out.Status, out.Error = BatchInvalid, "unknown environment"
+		return
+	}
+	if err = s.scope.requireIn(ctx, principal, domain.PermissionInventoryWrite, environmentID); err != nil {
+		var denied *domain.EnvironmentRoleError
+		if !errors.As(err, &denied) {
+			out.Status, out.Error = BatchError, shortError(err)
+			return
+		}
+		out.Status, out.Error = BatchForbidden, denied.Error()
 		return
 	}
 	host, err := resource.NewHost(principal.WorkspaceID, environmentID, item.Name, item.Labels, item.Spec, time.Now().UTC())

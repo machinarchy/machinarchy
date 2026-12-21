@@ -138,6 +138,9 @@ func Map(target error, status int, message string) Mapping {
 // common maps errors shared by every API surface. Their messages are fixed
 // so internal details never leak.
 var common = []Mapping{
+	// Before ErrPermissionDenied, which it also is: the message names the
+	// environments the caller lacks a role in (ADR-111 §4).
+	{domain.ErrEnvironmentRoleMissing, http.StatusForbidden, CodePermissionDenied, ""},
 	{domain.ErrPermissionDenied, http.StatusForbidden, CodePermissionDenied, "permission denied"},
 	// The message names the program and the allowed patterns, never the
 	// arguments (domain.ExecutionPolicy.Check).

@@ -141,7 +141,7 @@ func (s *RunTemplateService) GetRunTemplateRevision(ctx context.Context, princip
 // SubmitFromTemplate builds a run from a stored revision and submits it as any
 // run: the template grants nothing (ADR-106 §2).
 func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal domain.Principal, request TemplateRunRequest) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	run := request.Template
