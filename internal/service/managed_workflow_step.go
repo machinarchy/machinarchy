@@ -234,6 +234,15 @@ func (s *WorkflowStepService) advanceWorkflowRun(ctx context.Context, run *resou
 	if reason != "" {
 		return pause("whoever created or last resumed the run can no longer run it: " + reason)
 	}
+	hostIDs := make([]resource.ID, len(run.Hosts))
+	for i := range run.Hosts {
+		hostIDs[i] = run.Hosts[i].Target.HostID
+	}
+	if missing, err := s.actors.storedMissing(ctx, principal, hostIDs, domain.PermissionRunsExecute); err != nil {
+		return nil, nil, false, err
+	} else if missing != "" {
+		return pause("whoever created or last resumed the run can no longer run it: " + missing)
+	}
 	if reason, err := s.workflowApprovalReason(ctx, run, document); err != nil {
 		return nil, nil, false, err
 	} else if reason != "" {

@@ -70,7 +70,7 @@ type idempotency struct {
 // otherwise. A failed submit does not use the key up.
 func (s *OperationService) SubmitIdempotent(ctx context.Context, principal domain.Principal, key string, request SubmitRequest,
 	submit func(context.Context) (*resource.Operation, error)) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	if !resource.ValidIdempotencyKey(key) {

@@ -13,6 +13,10 @@ type MembersClient interface {
 	ListMembers(ctx context.Context) ([]Member, error)
 	SetMemberRole(ctx context.Context, id int, role string) (*Member, error)
 	RemoveMember(ctx context.Context, id int) error
+	// SetMemberEnvironmentRole gives a member operator or reader in one environment.
+	SetMemberEnvironmentRole(ctx context.Context, id, environmentID int, role string) (*Member, error)
+	// ClearMemberEnvironmentRole removes a member's role in one environment.
+	ClearMemberEnvironmentRole(ctx context.Context, id, environmentID int) (*Member, error)
 	// InviteMember emails an invitation. The answer is the same when the
 	// address already has an account.
 	InviteMember(ctx context.Context, email, role string) (*InviteResult, error)
@@ -34,6 +38,15 @@ type Member struct {
 	Email     string    `json:"email,omitempty" yaml:"email,omitempty"`
 	Role      string    `json:"role" yaml:"role"`
 	CreatedAt time.Time `json:"createdAt" yaml:"createdAt"`
+	// EnvironmentRoles are roles in single environments, on top of Role.
+	EnvironmentRoles []MemberEnvironmentRole `json:"environmentRoles,omitempty" yaml:"environmentRoles,omitempty"`
+}
+
+// MemberEnvironmentRole is a member's role in one environment.
+type MemberEnvironmentRole struct {
+	EnvironmentID int    `json:"environmentId" yaml:"environmentId"`
+	Environment   string `json:"environment" yaml:"environment"`
+	Role          string `json:"role" yaml:"role"`
 }
 
 func (c *HTTPClient) ListMembers(ctx context.Context) ([]Member, error) {
@@ -50,6 +63,28 @@ func (c *HTTPClient) SetMemberRole(ctx context.Context, id int, role string) (*M
 	}
 
 	return &member, nil
+}
+
+func (c *HTTPClient) SetMemberEnvironmentRole(ctx context.Context, id, environmentID int, role string) (*Member, error) {
+	var member Member
+	if err := c.request(ctx, http.MethodPut, memberEnvironmentPath(id, environmentID), map[string]string{"role": role}, &member); err != nil {
+		return nil, err
+	}
+
+	return &member, nil
+}
+
+func (c *HTTPClient) ClearMemberEnvironmentRole(ctx context.Context, id, environmentID int) (*Member, error) {
+	var member Member
+	if err := c.request(ctx, http.MethodDelete, memberEnvironmentPath(id, environmentID), nil, &member); err != nil {
+		return nil, err
+	}
+
+	return &member, nil
+}
+
+func memberEnvironmentPath(id, environmentID int) string {
+	return "/api/v1/members/" + strconv.Itoa(id) + "/environments/" + strconv.Itoa(environmentID) + "/role"
 }
 
 func (c *HTTPClient) RemoveMember(ctx context.Context, id int) error {

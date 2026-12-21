@@ -213,6 +213,8 @@ var contractTests = []struct {
 	{"member roles", testMemberRoles},
 	{"concurrent demotion keeps an owner", testConcurrentDemotion},
 	{"member removal", testMemberRemoval},
+	{"member environment roles", testMemberEnvironmentRoles},
+	{"API token environments", testAPITokenEnvironments},
 	{"invitations", testInvitations},
 	{"added members", testAddMember},
 	{"invitation limit and concurrency", testInvitationLimitAndConcurrency},

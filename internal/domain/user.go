@@ -70,4 +70,5 @@ type UserStore interface {
 	ListWorkspaceMembers(ctx context.Context, workspaceID WorkspaceID) ([]WorkspaceMember, error)
 	// CountWorkspaceOwners returns how many members hold the owner role.
 	CountWorkspaceOwners(ctx context.Context, workspaceID WorkspaceID) (int, error)
+	MemberEnvironmentRoleStore
 }

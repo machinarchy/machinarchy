@@ -16,9 +16,11 @@ import (
 var errNoSchedules = fmt.Errorf("%w: this server stores no schedules", domain.ErrInvalidInput)
 
 // scheduleWriter authorizes a write before anything else, so a caller without
-// permission learns nothing about schedules.
+// permission learns nothing about schedules. runs:execute is needed in at
+// least one environment here and in every environment the schedule's hosts are
+// in when it is checked (ADR-111 §6).
 func (s *ScheduleService) scheduleWriter(principal domain.Principal) error {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return domain.ErrPermissionDenied
 	}
 	if s.schedules == nil {
@@ -67,7 +69,7 @@ func (s *ScheduleService) checkSchedule(ctx context.Context, principal domain.Pr
 		}
 	}
 	// Only the schedule's stored confirmation counts, as at a firing.
-	targets, err := s.builder.operationTargets(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal.WorkspaceID, ids, definition.Connectors...)
+	targets, err := s.builder.operationTargetsFor(domain.WithConfirmedEnvironments(ctx, spec.ConfirmEnvironment), principal, ids, definition.Connectors...)
 	if err != nil {
 		return err
 	}

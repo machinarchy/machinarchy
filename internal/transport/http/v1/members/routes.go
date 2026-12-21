@@ -14,4 +14,6 @@ func RegisterRoutes(v1 *echo.Group, h *Handler) {
 	g.GET("", h.List)
 	g.PUT("/:id/role", h.SetRole)
 	g.DELETE("/:id", h.Remove)
+	g.PUT("/:id/environments/:environmentId/role", h.SetEnvironmentRole)
+	g.DELETE("/:id/environments/:environmentId/role", h.ClearEnvironmentRole)
 }

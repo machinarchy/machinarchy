@@ -303,6 +303,14 @@ func init() {
 	register(Message{ID: "member.role_changed", Kind: KindSuccess,
 		Primary: "{user} is now {role}.",
 		Next:    "machinarchy members"})
+	register(Message{ID: "member.environment_role_set", Kind: KindSuccess,
+		Primary: "{user} is now {role} in {environment}.",
+		Why:     "The higher of this and their workspace role applies there.",
+		Next:    "machinarchy members"})
+	register(Message{ID: "member.environment_role_cleared", Kind: KindSuccess,
+		Primary: "{user} has no separate role in {environment}.",
+		Why:     "Their workspace role applies there.",
+		Next:    "machinarchy members"})
 	register(Message{ID: "member.removed", Kind: KindSuccess,
 		Primary: "{user} no longer has access.",
 		Why:     "Their API tokens were deleted. Their account is kept.",

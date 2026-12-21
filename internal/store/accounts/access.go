@@ -40,12 +40,13 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 	}
 	var principal domain.Principal
 	var tokenRole, memberRole string
-	err := s.db.QueryRowContext(ctx, s.bind(`SELECT t.id, t.user_id, t.workspace_id, t.role, u.username, m.role
+	var scoped bool
+	err := s.db.QueryRowContext(ctx, s.bind(`SELECT t.id, t.user_id, t.workspace_id, t.role, u.username, m.role, t.environment_scoped
 		FROM api_tokens AS t
 		JOIN users AS u ON u.id = t.user_id
 		JOIN workspace_memberships AS m ON m.user_id = t.user_id AND m.workspace_id = t.workspace_id
 		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ?`), tokenHash, sqldialect.Time(time.Now())).
-		Scan(&principal.APITokenID, &principal.UserID, &principal.WorkspaceID, &tokenRole, &principal.Username, &memberRole)
+		Scan(&principal.APITokenID, &principal.UserID, &principal.WorkspaceID, &tokenRole, &principal.Username, &memberRole, &scoped)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, domain.ErrAPITokenNotFound
 	}
@@ -55,6 +56,13 @@ func (s *Store) ResolveAPIToken(ctx context.Context, tokenHash string) (*domain.
 	principal.Role = domain.EffectiveRole(domain.Role(tokenRole), domain.Role(memberRole))
 	if !domain.ValidRole(principal.Role) {
 		return nil, domain.ErrAPITokenNotFound
+	}
+	if scoped {
+		scope, err := s.tokenScope(ctx, principal.APITokenID, principal.WorkspaceID, principal.UserID, domain.Role(memberRole), principal.Role)
+		if err != nil {
+			return nil, err
+		}
+		principal.TokenEnvironments = scope
 	}
 	s.touchAPIToken(ctx, principal.APITokenID)
 	return &principal, nil
@@ -115,6 +123,14 @@ func (s *Store) ListAPITokens(ctx context.Context, userID int, workspaceID domai
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate API tokens: %w", err)
 	}
+	scopes, err := s.tokenEnvironmentRows(ctx, `JOIN api_tokens ON api_tokens.id = api_token_environments.token_id
+		WHERE api_tokens.user_id = ? AND api_tokens.workspace_id = ?`, userID, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range tokens {
+		tokens[i].Environments = scopes[tokens[i].ID]
+	}
 	return tokens, nil
 }
 
@@ -133,20 +149,38 @@ func (s *Store) CreateAPIToken(ctx context.Context, token *domain.APIToken) erro
 		return fmt.Errorf("begin create API token transaction: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "create API token")
-	id, err := insertID(ctx, tx, s.bind(`INSERT INTO api_tokens (user_id, workspace_id, name, role, token_hash, created_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`), token.UserID, token.WorkspaceID, token.Name, string(token.Role), token.TokenHash,
-		sqldialect.Time(token.CreatedAt), sqldialect.Time(*token.ExpiresAt))
+	scope, err := s.resolveTokenScope(ctx, tx, token)
+	if err != nil {
+		return err
+	}
+	id, err := insertID(ctx, tx, s.bind(`INSERT INTO api_tokens (user_id, workspace_id, name, role, token_hash, created_at, expires_at, environment_scoped)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`), token.UserID, token.WorkspaceID, token.Name, string(token.Role), token.TokenHash,
+		sqldialect.Time(token.CreatedAt), sqldialect.Time(*token.ExpiresAt), len(scope) > 0)
 	if err != nil {
 		if sqldialect.IsUniqueViolation(err) {
 			return fmt.Errorf("%w: %w", domain.ErrAPITokenAlreadyExists, err)
 		}
 		return fmt.Errorf("insert API token: %w", err)
 	}
+	for _, grant := range scope {
+		if _, err := tx.ExecContext(ctx, s.bind(`INSERT INTO api_token_environments (token_id, environment_id, role) VALUES (?, ?, ?)`),
+			id, grant.EnvironmentID, string(grant.Role)); err != nil {
+			return fmt.Errorf("insert API token environment: %w", err)
+		}
+	}
+	details := map[string]string{"name": token.Name, "role": string(token.Role),
+		"expires_at": token.ExpiresAt.UTC().Format(time.RFC3339)}
+	if len(scope) > 0 {
+		parts := make([]string, len(scope))
+		for i, grant := range scope {
+			parts[i] = grant.Environment + "=" + string(grant.Role)
+		}
+		details["environments"] = strings.Join(parts, ",")
+	}
 	if err := s.appendAudit(ctx, tx, domain.AuditEvent{
 		WorkspaceID: token.WorkspaceID, Action: domain.AuditAPITokenCreated,
 		TargetType: domain.AuditTargetAPIToken, TargetID: fmt.Sprint(id),
-		Details: map[string]string{"name": token.Name, "role": string(token.Role),
-			"expires_at": token.ExpiresAt.UTC().Format(time.RFC3339)},
+		Details: details,
 	}); err != nil {
 		return err
 	}
@@ -154,6 +188,7 @@ func (s *Store) CreateAPIToken(ctx context.Context, token *domain.APIToken) erro
 		return fmt.Errorf("commit create API token transaction: %w", err)
 	}
 	token.ID = id
+	token.Environments = scope
 	return nil
 }
 

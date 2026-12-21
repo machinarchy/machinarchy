@@ -92,6 +92,15 @@ func (h *Handler) List(c echo.Context) error {
 	if err != nil {
 		return respondError(c, err)
 	}
+	if principal.Scoped() { // a token limited to some environments sees only those (ADR-111 §5)
+		visible := list[:0:0]
+		for _, environment := range list {
+			if principal.SeesEnvironment(environment.ID) {
+				visible = append(visible, environment)
+			}
+		}
+		list = visible
+	}
 	return c.JSON(http.StatusOK, list)
 }
 
@@ -133,7 +142,7 @@ func (h *Handler) Update(c echo.Context) error {
 	if body.Protected != nil {
 		protected = *body.Protected
 	}
-	if current.Protected && !protected && principal.Role != domain.RoleOwner {
+	if current.Protected && !protected && !principal.Role.Allows(domain.PermissionEnvironmentsUnprotect) {
 		return respondError(c, domain.ErrEnvironmentUnprotectOwnerOnly)
 	}
 	env := &domain.Environment{ID: id, WorkspaceID: principal.WorkspaceID, Name: strings.TrimSpace(body.Name), Description: strings.TrimSpace(body.Description), Protected: protected}

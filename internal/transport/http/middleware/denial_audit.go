@@ -15,7 +15,10 @@ import (
 const (
 	DeniedOwnerOnly    = "owner_only"
 	DeniedHumanSession = "human_session_required"
-	DeniedCrossOrigin  = "cross_origin"
+	// DeniedScopedToken: a token limited to some environments called a route
+	// that does not filter by environment yet (ADR-111 §5).
+	DeniedScopedToken = "scoped_token_route" //nolint:gosec // a rule name, not a credential
+	DeniedCrossOrigin = "cross_origin"
 
 	deniedKey = "authz_denied"
 	// DefaultDenialWindow is how long identical denials collapse into one event.

@@ -176,6 +176,14 @@ func (s *ConfigCatalogService) catalogHosts(ctx context.Context, assignment *res
 			suppressed = append(suppressed, a.HostID)
 		}
 	}
+	matchedIDs := make([]resource.ID, len(set.Matched))
+	for i := range set.Matched {
+		matchedIDs[i] = set.Matched[i].Metadata.ID
+	}
+	// An editor whose role no longer covers every matched environment serves nothing (ADR-111 §6).
+	if missing, err := s.actors.storedMissing(ctx, principal, matchedIDs, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil || missing != "" {
+		return nil, nil, nil, err
+	}
 	var hostIDs []resource.ID
 	for i := range set.Matched {
 		id := set.Matched[i].Metadata.ID

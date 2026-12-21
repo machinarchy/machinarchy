@@ -30,7 +30,7 @@ func NewMembersCommand(f *cli.Factory) *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE:    listMembers(f),
 	}
-	command.AddCommand(newMembersRoleCommand(f), newMembersRemoveCommand(f),
+	command.AddCommand(newMembersRoleCommand(f), newMembersEnvironmentRoleCommand(f), newMembersRemoveCommand(f),
 		newMembersInviteCommand(f), newMembersInvitesCommand(f), newMembersRevokeCommand(f),
 		newMembersAddCommand(f), newMembersLinkCommand(f))
 	shared.MarkOwner(command)
@@ -67,11 +67,21 @@ func listMembers(f *cli.Factory) func(*cobra.Command, []string) error {
 		for _, m := range members {
 			ids = append(ids, strconv.Itoa(m.ID))
 			rows = append(rows, []string{strconv.Itoa(m.ID), sanitize.Line(m.Username), sanitize.Line(m.Email), m.Role,
-				m.CreatedAt.Local().Format("2006-01-02")})
+				environmentRoles(m), m.CreatedAt.Local().Format("2006-01-02")})
 		}
 
-		return shared.PrintList(command, f, members, ids, []string{"ID", "USER", "EMAIL", "ROLE", "SINCE"}, rows)
+		return shared.PrintList(command, f, members, ids, []string{"ID", "USER", "EMAIL", "ROLE", "ENVIRONMENTS", "SINCE"}, rows)
 	}
+}
+
+// environmentRoles renders a member's per-environment roles as "name=role, ...".
+func environmentRoles(m api.Member) string {
+	parts := make([]string, 0, len(m.EnvironmentRoles))
+	for _, r := range m.EnvironmentRoles {
+		parts = append(parts, sanitize.Line(r.Environment)+"="+r.Role)
+	}
+
+	return strings.Join(parts, ", ")
 }
 
 // findMember picks one member by username or numeric ID.
@@ -124,6 +134,67 @@ func newMembersRoleCommand(f *cli.Factory) *cobra.Command {
 			}
 
 			return shared.PrintMessage(command, f, msg.Get("member.role_changed").With(msg.Vars{"user": sanitize.Line(member.Username), "role": role}))
+		},
+	}
+}
+
+func newMembersEnvironmentRoleCommand(f *cli.Factory) *cobra.Command {
+	return &cobra.Command{
+		Use:   "env USER ENVIRONMENT operator|reader|none",
+		Short: "Give a member a role in one environment",
+		Long: "Adds a role for one environment on top of the workspace role: the higher of the two applies there, so it can\n" +
+			"raise what a member may do (a reader can be an operator in staging) but never lowers it. 'none' removes it.\n" +
+			"Owners hold every role everywhere and take none. USER is a username or an ID; ENVIRONMENT is its name.",
+		Example: "  machinarchy members env alice staging operator\n  machinarchy members env alice staging none",
+		Args:    cobra.ExactArgs(3),
+		RunE: func(command *cobra.Command, args []string) error {
+			role := strings.ToLower(strings.TrimSpace(args[2]))
+			if role != "reader" && role != "operator" && role != "none" {
+				return clierr.Detailed(clierr.ExitUsage, fmt.Errorf("%q is not an environment role", sanitize.Line(args[2])),
+					"use operator, reader or none", "machinarchy members env "+args[0]+" "+args[1]+" operator")
+			}
+			client, err := membersClient(command, f)
+			if err != nil {
+				return err
+			}
+			members, err := client.ListMembers(command.Context())
+			if err != nil {
+				return fmt.Errorf("list members: %w", err)
+			}
+			member, err := findMember(members, args[0])
+			if err != nil {
+				return err
+			}
+			environments, err := f.NewAPIClient(command.Context())
+			if err != nil {
+				return err
+			}
+			list, err := environments.ListEnvironments(command.Context())
+			if err != nil {
+				return fmt.Errorf("list environments: %w", err)
+			}
+			var environment *api.Environment
+			for i := range list {
+				if strings.EqualFold(list[i].Name, strings.TrimSpace(args[1])) {
+					environment = &list[i]
+				}
+			}
+			if environment == nil {
+				return clierr.Detailed(clierr.ExitNotFound, fmt.Errorf("there is no environment %q", sanitize.Line(args[1])), "", "machinarchy envs")
+			}
+			vars := msg.Vars{"user": sanitize.Line(member.Username), "role": role, "environment": sanitize.Line(environment.Name)}
+			if role == "none" {
+				if _, err := client.ClearMemberEnvironmentRole(command.Context(), member.ID, environment.ID); err != nil {
+					return fmt.Errorf("clear environment role: %w", err)
+				}
+
+				return shared.PrintMessage(command, f, msg.Get("member.environment_role_cleared").With(vars))
+			}
+			if _, err := client.SetMemberEnvironmentRole(command.Context(), member.ID, environment.ID, role); err != nil {
+				return fmt.Errorf("set environment role: %w", err)
+			}
+
+			return shared.PrintMessage(command, f, msg.Get("member.environment_role_set").With(vars))
 		},
 	}
 }

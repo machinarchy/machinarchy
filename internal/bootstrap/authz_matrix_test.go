@@ -53,6 +53,7 @@ var matrix = map[string]access{
 
 	"GET /api/v1/tokens": ownerHuman, "POST /api/v1/tokens": ownerHuman, "DELETE /api/v1/tokens/{id}": ownerHuman,
 	"GET /api/v1/members": ownerHuman, "PUT /api/v1/members/{id}/role": ownerHuman, "DELETE /api/v1/members/{id}": ownerHuman,
+	"PUT /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman, "DELETE /api/v1/members/{id}/environments/{environmentId}/role": ownerHuman,
 	"GET /api/v1/members/invitations": ownerHuman, "POST /api/v1/members/invitations": ownerHuman,
 	"DELETE /api/v1/members/invitations/{id}": ownerHuman,
 	"POST /api/v1/members":                    ownerHuman, "POST /api/v1/members/{id}/link": ownerHuman,
@@ -361,7 +362,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 				path = strings.Replace(path, "{revision}", id, 1)
 			}
 		}
-		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{version}", "1", "{number}", "1", "{hostId}", host.Metadata.ID).Replace(path)
+		return strings.NewReplacer("{id}", "missing", "{revision}", "1", "{version}", "1", "{number}", "1", "{hostId}", host.Metadata.ID, "{environmentId}", "1").Replace(path)
 	}
 	// Bodies that pass validation where it is cheap, so a 400 cannot mask a
 	// missing authorization check.
@@ -392,9 +393,10 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 		"POST /api/v1/managed/run-templates/{id}/revisions": map[string]any{"expectedRevision": 1, "spec": map[string]any{"program": "uptime"}},
 		"POST /api/v1/managed/workflows": map[string]any{"name": "matrix-workflow",
 			"document": "apiVersion: machinarchy.io/workflow/v1\nstages:\n  - steps:\n      - {id: ok, kind: approval}\n"},
-		"POST /api/v1/managed/access-profiles":  map[string]any{"name": "matrix-other", "spec": profileSpec},
-		"POST /api/v1/agents/enrollment-tokens": map[string]any{},
-		"PUT /api/v1/members/{id}/role":         map[string]string{"role": "operator"},
+		"POST /api/v1/managed/access-profiles":                       map[string]any{"name": "matrix-other", "spec": profileSpec},
+		"POST /api/v1/agents/enrollment-tokens":                      map[string]any{},
+		"PUT /api/v1/members/{id}/role":                              map[string]string{"role": "operator"},
+		"PUT /api/v1/members/{id}/environments/{environmentId}/role": map[string]string{"role": "reader"},
 		// Authorized callers reach validation (400): no password changes.
 		"POST /api/v1/me/password": map[string]string{"currentPassword": "x", "newPassword": "short"},
 	}

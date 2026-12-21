@@ -22,6 +22,7 @@ const (
 	apiTokenPrefix          = "mch_pat_"
 	defaultAPITokenLifetime = 30 * 24 * time.Hour
 	maxAPITokenLifetime     = 365 * 24 * time.Hour
+	maxTokenEnvironments    = 50
 )
 
 type apiTokenService struct {
@@ -39,7 +40,7 @@ func NewAPITokenService(store domain.AccessStore) (domain.APITokenService, error
 	return &apiTokenService{store: store, now: time.Now}, nil
 }
 
-func (s *apiTokenService) Create(ctx context.Context, principal domain.Principal, name string, role domain.Role, expiresInHours int) (*domain.IssuedAPIToken, error) {
+func (s *apiTokenService) Create(ctx context.Context, principal domain.Principal, name string, role domain.Role, expiresInHours int, environments ...domain.TokenEnvironment) (*domain.IssuedAPIToken, error) {
 	if ctx == nil {
 		return nil, errors.New("API token context is required")
 	}
@@ -56,6 +57,18 @@ func (s *apiTokenService) Create(ctx context.Context, principal domain.Principal
 	}
 	if expiresInHours < 0 || expiresInHours > int(maxAPITokenLifetime/time.Hour) {
 		return nil, fmt.Errorf("%w: token lifetime must be 0 (default) or between 1 hour and 365 days", domain.ErrInvalidInput)
+	}
+	if len(environments) > maxTokenEnvironments {
+		return nil, fmt.Errorf("%w: a token can list at most %d environments", domain.ErrInvalidInput, maxTokenEnvironments)
+	}
+	scope := make([]domain.TokenEnvironment, len(environments))
+	for i, item := range environments {
+		item.Environment = strings.TrimSpace(item.Environment)
+		item.EnvironmentID = 0 // names only: the store resolves them (stored by ID)
+		if item.Environment == "" {
+			return nil, fmt.Errorf("%w: an environment name is required", domain.ErrInvalidInput)
+		}
+		scope[i] = item
 	}
 	lifetime := defaultAPITokenLifetime
 	if expiresInHours > 0 {
@@ -78,6 +91,8 @@ func (s *apiTokenService) Create(ctx context.Context, principal domain.Principal
 		TokenHash:   hex.EncodeToString(hash[:]),
 		CreatedAt:   created,
 		ExpiresAt:   &expires,
+		// The store checks the names and roles and keeps them by ID.
+		Environments: scope,
 	}
 	if err := s.store.CreateAPIToken(ctx, token); err != nil {
 		return nil, fmt.Errorf("create API token: %w", err)

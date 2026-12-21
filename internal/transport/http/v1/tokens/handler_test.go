@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -20,10 +21,12 @@ type fakeTokens struct {
 	principal domain.Principal
 	role      domain.Role
 	revoked   int
+	// environments is what the last Create was asked to limit the token to.
+	environments []domain.TokenEnvironment
 }
 
-func (f *fakeTokens) Create(_ context.Context, p domain.Principal, name string, role domain.Role, _ int) (*domain.IssuedAPIToken, error) {
-	f.principal, f.role = p, role
+func (f *fakeTokens) Create(_ context.Context, p domain.Principal, name string, role domain.Role, _ int, environments ...domain.TokenEnvironment) (*domain.IssuedAPIToken, error) {
+	f.principal, f.role, f.environments = p, role, environments
 	if f.err != nil {
 		return nil, f.err
 	}
@@ -64,7 +67,7 @@ func TestTokenEndpoints(t *testing.T) {
 	service := &fakeTokens{}
 	created := call(service, &owner, http.MethodPost, "/api/v1/tokens", `{"name":"ci","role":" Operator "}`)
 	if created.Code != http.StatusCreated || !strings.Contains(created.Body.String(), "mch_pat_secret") ||
-		service.role != domain.RoleOperator || service.principal != owner {
+		service.role != domain.RoleOperator || !reflect.DeepEqual(service.principal, owner) {
 		t.Fatalf("create = %d %s (role %q)", created.Code, created.Body, service.role)
 	}
 	listed := call(service, &owner, http.MethodGet, "/api/v1/tokens", "")

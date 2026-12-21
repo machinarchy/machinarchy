@@ -39,6 +39,23 @@ const (
 	PermissionRunsExecute    Permission = "runs:execute"
 	// PermissionRunsApprove decides runs that wait for approval (ADR-066). Owners only.
 	PermissionRunsApprove Permission = "runs:approve"
+	// The permissions below are held by owners only today. They name the
+	// hard-coded owner checks so a later change can grant them per environment.
+
+	// PermissionSecretsManage reads secret metadata and uses secret references.
+	PermissionSecretsManage Permission = "secrets:manage"
+	// PermissionConfigSecretsManage writes Configurations that reference secrets.
+	PermissionConfigSecretsManage Permission = "config-secrets:manage" //nolint:gosec // a permission name, not a credential
+	// PermissionConfigPoliciesManage writes Config Policies.
+	PermissionConfigPoliciesManage Permission = "config-policies:manage"
+	// PermissionRunsElevate starts runs that need elevated (root) privileges.
+	PermissionRunsElevate Permission = "runs:elevate"
+	// PermissionRuntimeManage changes runtime settings.
+	PermissionRuntimeManage Permission = "runtime:manage"
+	// PermissionEnvironmentsUnprotect removes protection from an environment.
+	PermissionEnvironmentsUnprotect Permission = "environments:unprotect"
+	// PermissionAccessProfilesManage writes access profiles and generates keys.
+	PermissionAccessProfilesManage Permission = "access-profiles:manage"
 )
 
 // Principal is the authenticated identity attached to an API request. API
@@ -51,6 +68,79 @@ type Principal struct {
 	Username    string      `json:"-"`
 	// SessionID is set for a login session (not for API tokens).
 	SessionID string `json:"-"`
+	// EnvironmentRoles are a signed-in member's roles in single environments,
+	// keyed by environment ID (ADR-111). Only the HTTP middleware fills it, and
+	// only for login sessions of non-owners; API tokens carry none until they
+	// have a scope of their own.
+	EnvironmentRoles map[int]Role `json:"-"`
+	// TokenEnvironments is the scope of an API token made with an environment
+	// allow-list (ADR-111 §5): its role in each listed environment, already
+	// capped by the creator's current role there, keyed by environment ID. Nil
+	// means the token is not scoped. A scoped token has no role in an unlisted
+	// environment, which it must not see.
+	TokenEnvironments map[int]Role `json:"-"`
+}
+
+// Scoped reports whether the principal is an API token limited to a list of
+// environments (ADR-111 §5).
+func (p Principal) Scoped() bool {
+	return p.APITokenID != 0 && p.TokenEnvironments != nil
+}
+
+// SeesEnvironment reports whether an environment is visible to the principal.
+// Everything is visible unless the principal is a scoped token, which sees only
+// the environments in its allow-list (ADR-111 §5).
+func (p Principal) SeesEnvironment(environmentID int) bool {
+	if !p.Scoped() {
+		return true
+	}
+	_, listed := p.TokenEnvironments[environmentID]
+	return listed
+}
+
+// RoleIn is the principal's role in one environment: the higher of the
+// workspace role and the environment role (ADR-111 §2). An API token's role is
+// the same everywhere.
+func (p Principal) RoleIn(environmentID int) Role {
+	if p.Scoped() {
+		return p.TokenEnvironments[environmentID] // "" when unlisted: no access
+	}
+	if p.APITokenID != 0 {
+		return p.Role
+	}
+	return RoleInEnvironment(p.Role, p.EnvironmentRoles, environmentID)
+}
+
+// AllowsIn reports whether the principal holds permission in one environment.
+// This is the one check every environment-scoped rule uses (ADR-111 §7).
+func (p Principal) AllowsIn(permission Permission, environmentID int) bool {
+	return p.RoleIn(environmentID).Allows(permission)
+}
+
+// AllowsSomewhere reports whether permission is held in at least one
+// environment. It is the cheap first gate of a call whose environments are
+// only known later; AllowsIn then decides for each of them.
+func (p Principal) AllowsSomewhere(permission Permission) bool {
+	if p.Scoped() {
+		for _, role := range p.TokenEnvironments {
+			if role.Allows(permission) {
+				return true
+			}
+		}
+		return false
+	}
+	if p.Role.Allows(permission) {
+		return true
+	}
+	if p.APITokenID != 0 {
+		return false
+	}
+	for _, role := range p.EnvironmentRoles {
+		if role.Allows(permission) {
+			return true
+		}
+	}
+	return false
 }
 
 // Allows checks if the principal has the specified permission.
@@ -112,6 +202,19 @@ type APIToken struct {
 	RevokedAt   *time.Time  `json:"revokedAt,omitempty"`
 	// LastUsedAt is when the token last authenticated a request, to the minute; nil if never.
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	// Environments is the token's allow-list (ADR-111 §5). Empty means every
+	// environment. On creation only Environment (the name) and Role are needed:
+	// the store fills EnvironmentID, which is what is kept.
+	Environments []TokenEnvironment `json:"environments,omitempty"`
+}
+
+// TokenEnvironment is one entry of an API token's environment allow-list.
+type TokenEnvironment struct {
+	EnvironmentID int    `json:"environmentId,omitempty"`
+	Environment   string `json:"environment" example:"staging"`
+	// Role is the token's role in this environment: operator or reader, never
+	// above the token's own role.
+	Role Role `json:"role" enums:"operator,reader"`
 }
 
 // IssuedAPIToken represents an API token that has been issued to a user, including the token string.
@@ -122,7 +225,9 @@ type IssuedAPIToken struct {
 
 // APITokenService defines the interface for managing API tokens, including creation, listing, and revocation.
 type APITokenService interface {
-	Create(ctx context.Context, principal Principal, name string, role Role, expiresInHours int) (*IssuedAPIToken, error)
+	// Create issues a token. A non-empty environments list limits it to those
+	// environments (ADR-111 §5); the scope cannot be changed afterwards.
+	Create(ctx context.Context, principal Principal, name string, role Role, expiresInHours int, environments ...TokenEnvironment) (*IssuedAPIToken, error)
 	List(ctx context.Context, principal Principal) ([]APIToken, error)
 	Revoke(ctx context.Context, principal Principal, id int) error
 }
@@ -134,6 +239,9 @@ type WorkspaceMember struct {
 	Email     string    `json:"email,omitempty"`
 	Role      Role      `json:"role" enums:"owner,operator,reader"`
 	CreatedAt time.Time `json:"createdAt"`
+	// EnvironmentRoles are the member's roles in single environments; the higher of
+	// one and Role applies there (ADR-111). Owners have none.
+	EnvironmentRoles []MemberEnvironmentRole `json:"environmentRoles"`
 }
 
 // MemberService lets workspace owners inspect and change member roles. Only
@@ -148,4 +256,10 @@ type MemberService interface {
 	// when the member is the only owner. An owner may remove themselves while
 	// another owner remains.
 	Remove(ctx context.Context, principal Principal, userID int) error
+	// SetEnvironmentRole gives a member operator or reader in one environment, on
+	// top of the workspace role. It returns ErrUserNotFound, ErrEnvironmentNotFound
+	// and ErrEnvironmentRoleInvalid (an invalid role, or the member is an owner).
+	SetEnvironmentRole(ctx context.Context, principal Principal, userID, environmentID int, role Role) (*WorkspaceMember, error)
+	// ClearEnvironmentRole removes a member's role in one environment.
+	ClearEnvironmentRole(ctx context.Context, principal Principal, userID, environmentID int) (*WorkspaceMember, error)
 }

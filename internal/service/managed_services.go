@@ -78,7 +78,10 @@ type operationBuilder struct {
 
 // actorDirectory rebuilds who a stored actor is now.
 type actorDirectory struct {
-	identities ScheduleIdentities // set where schedules fire
+	identities   ScheduleIdentities                // set where schedules fire
+	memberRoles  domain.MemberEnvironmentRoleStore // nil: no environment roles
+	environments EnvironmentNames
+	hosts        resource.HostStore
 }
 
 // configReader is the read side of Configurations that the config services share.
@@ -332,7 +335,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 		targetResolver:           &targetResolver{environments: deps.Environments, facts: deps.Hosts, groups: deps.Hosts, hosts: deps.Hosts, packages: deps.Hosts},
 		inventoryScope:           &inventoryScope{environments: deps.Environments, hosts: deps.Hosts},
 		operationBuilder:         &operationBuilder{hosts: deps.Hosts, profiles: deps.Profiles},
-		actorDirectory:           &actorDirectory{identities: deps.Identities},
+		actorDirectory:           &actorDirectory{identities: deps.Identities, memberRoles: deps.MemberRoles, environments: deps.Environments, hosts: deps.Hosts},
 		configReader:             &configReader{agentBindings: deps.AgentBindings, configurations: deps.Hosts, operations: deps.Operations, profiles: deps.Profiles},
 		policyGate:               &policyGate{configPolicies: deps.Hosts, configurations: deps.Hosts, hosts: deps.Hosts},
 		HostService:              &HostService{checker: deps.HostChecker, factHistory: deps.Hosts, hosts: deps.Hosts, inventory: deps.Hosts, profiles: deps.Profiles, relationships: deps.Hosts, targetPolicy: deps.TargetPolicy},

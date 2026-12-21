@@ -64,11 +64,41 @@ func listTokens(f *cli.Factory) func(*cobra.Command, []string) error {
 		for _, t := range tokens {
 			ids = append(ids, strconv.Itoa(t.ID))
 			rows = append(rows, []string{strconv.Itoa(t.ID), t.Name, t.Role, t.CreatedAt.Local().Format("2006-01-02"),
-				expiryText(t.ExpiresAt), lastUsedText(t.LastUsedAt), tokenState(t, now)})
+				expiryText(t.ExpiresAt), lastUsedText(t.LastUsedAt), environmentsText(t.Environments), tokenState(t, now)})
 		}
 
-		return shared.PrintList(command, f, tokens, ids, []string{"ID", "NAME", "ROLE", "CREATED", "EXPIRES", "LAST USED", "STATE"}, rows)
+		return shared.PrintList(command, f, tokens, ids, []string{"ID", "NAME", "ROLE", "CREATED", "EXPIRES", "LAST USED", "ENVIRONMENTS", "STATE"}, rows)
 	}
+}
+
+// environmentsText shows what a token is limited to: "all" or "staging=operator, production=reader".
+func environmentsText(items []api.TokenEnvironment) string {
+	if len(items) == 0 {
+		return "all"
+	}
+	parts := make([]string, len(items))
+	for i, item := range items {
+		parts[i] = sanitize.Line(item.Environment) + "=" + item.Role
+	}
+
+	return strings.Join(parts, ", ")
+}
+
+// parseEnvironments reads --env values: "staging" (the token's role there) or
+// "staging=operator". The server checks the names and roles.
+func parseEnvironments(values []string) ([]api.TokenEnvironment, error) {
+	items := make([]api.TokenEnvironment, 0, len(values))
+	for _, value := range values {
+		name, role, _ := strings.Cut(value, "=")
+		name, role = strings.TrimSpace(name), strings.ToLower(strings.TrimSpace(role))
+		if name == "" || (strings.Contains(value, "=") && role == "") {
+			return nil, clierr.Detailed(clierr.ExitUsage, fmt.Errorf("%q is not an environment", value),
+				"use --env NAME or --env NAME=operator|reader", "machinarchy tokens create ci --role operator --env staging")
+		}
+		items = append(items, api.TokenEnvironment{Environment: name, Role: role})
+	}
+
+	return items, nil
 }
 
 func lastUsedText(at *time.Time) string {
@@ -99,13 +129,19 @@ func expiryText(t *time.Time) string {
 
 func newTokensCreateCommand(f *cli.Factory) *cobra.Command {
 	var role, expires, file string
+	var envs []string
 	command := &cobra.Command{
-		Use:   "create NAME --role reader|operator [--expires 90d] [--out FILE]",
+		Use:   "create NAME --role reader|operator [--env NAME[=ROLE]]... [--expires 90d] [--out FILE]",
 		Short: "Create an API token (shown once)",
 		Long: "Creates an API token. The token is printed once and cannot be shown again. With -q it is printed alone, to pipe\n" +
-			"into another command; with --out it is written to a private file instead of the terminal.",
+			"into another command; with --out it is written to a private file instead of the terminal.\n\n" +
+			"With --env the token is limited to those environments and cannot see or touch any other. Give --env more than once\n" +
+			"for several, and NAME=reader or NAME=operator for a role in one of them (it cannot be above --role). Without --env\n" +
+			"the token reaches every environment. The scope cannot be changed later: create a new token. Until more routes\n" +
+			"respect environments, a limited token can list Hosts and environments and run on its environments only.",
 		Example: "  machinarchy tokens create ci-deploy --role operator --expires 90d\n" +
-			"  machinarchy tokens create ci-read --role reader --out ci-read.token",
+			"  machinarchy tokens create ci-read --role reader --out ci-read.token\n" +
+			"  machinarchy tokens create ci-staging --role operator --env staging --env production=reader",
 		Args: cobra.ExactArgs(1),
 		RunE: func(command *cobra.Command, args []string) error {
 			if role != "reader" && role != "operator" {
@@ -113,6 +149,10 @@ func newTokensCreateCommand(f *cli.Factory) *cobra.Command {
 					"a token can never be an owner", "machinarchy tokens create "+args[0]+" --role operator")
 			}
 			hours, err := parseLifetime(expires)
+			if err != nil {
+				return err
+			}
+			scope, err := parseEnvironments(envs)
 			if err != nil {
 				return err
 			}
@@ -134,7 +174,7 @@ func newTokensCreateCommand(f *cli.Factory) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			issued, err := access.CreateAPIToken(command.Context(), name, role, hours)
+			issued, err := access.CreateAPIToken(command.Context(), name, role, hours, scope...)
 			if err != nil {
 				return fmt.Errorf("create token: %w", err)
 			}
@@ -144,6 +184,7 @@ func newTokensCreateCommand(f *cli.Factory) *cobra.Command {
 	}
 	command.Flags().StringVar(&role, "role", "", "reader or operator")
 	command.Flags().StringVar(&expires, "expires", fmt.Sprintf("%dd", defaultTokenDays), "How long the token lasts, for example 90d or 720h (at most 365d)")
+	command.Flags().StringArrayVar(&envs, "env", nil, "Limit the token to this environment, NAME or NAME=operator|reader (repeatable)")
 	command.Flags().StringVar(&file, "out", "", "Write the token to this file (mode 0600; an existing file is never overwritten)")
 
 	return command

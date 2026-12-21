@@ -2,6 +2,66 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Scoped tokens: hidden hosts answer not found, full pages (103.5 review fixes)
+
+- **Fixed:** a run or host write by a scoped token on a host in an unlisted environment now answers `host not found` and no longer names the environment (ADR-111 §5); `buildTargets` and `requireHostIn` check `SeesEnvironment` first. A host list for a scoped token is filled from later inventory pages, so a page is never short while a cursor remains. Supersedes the "refused naming it" and "short page" notes of the 103.5 entry below.
+- **Tests:** `TestScopedTokenHostsAndRuns` now asserts not found without the environment name, a page of one with hidden hosts first, and the write check on a hidden host.
+- **Checks:** `go test ./internal/... ./test/... ./docs/...`, golangci-lint on `internal/service`: pass. Not run: `make test-postgres`, race.
+
+## 2026-12-21 — API token environment scope (103.5)
+
+- **Added:** `tokens create --env NAME[=ROLE]` (repeatable) and `POST /api/v1/tokens` `environments`; migration 51 (`api_token_environments`, `api_tokens.environment_scoped`, both dialects); `domain.TokenEnvironment`, `Principal.TokenEnvironments`, `Scoped`, `SeesEnvironment`; `tokens` shows an `ENVIRONMENTS` column and the `api_token.created` audit event lists them.
+- **Rules (ADR-111 §5):** names resolve to IDs in the create transaction (unknown, repeated, or above the token's role: 400); each role is capped at resolve time by the token's role and the creator's current role there; scope is fixed; a scoped token whose environments were all deleted keeps its flag and sees nothing. `AllowsIn`/`RoleIn`/`AllowsSomewhere` follow the scope; the `requireHostIn` shortcut no longer skips the check for scoped tokens.
+- **Hidden:** environment list and host list/get filter by scope (host list can return a short page with a cursor); a host in another environment answers not found. Runs reaching an unlisted environment are refused naming it (so the name of an environment named by the caller's selector is revealed).
+- **Fail closed (deviation from "hide everywhere"):** middleware `ScopedTokenRoutes` refuses a scoped token on every route except `GET /me`, environments, host list/get, and operation submit/preview (403, denial `scoped_token_route`). Other reads (operations list/get, drift, configuration, groups, events, audit) do not filter by environment yet, so they stay closed until each gets a filter and a test. A scoped token therefore cannot read run results yet.
+- **Tests added:** domain scope rules; store contract (create/resolve/list/audit/refusals/creator cap/deleted environments, upgrade test updated for migration 51); middleware allow-list; service hosts and runs; HTTP end to end through the real router; CLI `--env`.
+- **Docs:** `docs/user/commands.md`, threat model, ADR index row, swagger (`make api-docs`).
+- **Checks:** `go vet ./...`, `go test ./...`, `make test-postgres` (store contract on PostgreSQL 16 incl. migration 51), golangci-lint on store, service, domain, transport, cli and bootstrap: pass. Race detector only on domain, middleware and service scope tests. Not run: full-repo race, e2e, web tests, a separate security review. No web UI change (it has no token screen).
+
+## 2026-12-21 — Pause work of members whose environment role is lost (103.4c)
+
+- **Changed:** `storedPrincipal` now reads a stored member's environment roles (`ManagedResourceDeps.MemberRoles`, wired to the users store) and judges `permission_lost` with `AllowsSomewhere`; new `actorDirectory.storedMissing` names the environments in which the saver lacks `inventory:write`/`runs:execute`.
+- **Pause:** a firing refused for a missing environment role suspends the schedule (`permission_lost: runs:execute is missing in production`); enforcement holds, catalogs serve nothing, rollouts and workflow runs pause with the same reason. Removed members were already suspended. Reasons already reach the schedules UI and CLI as text.
+- **Deviation:** the web UI has no member list (Settings lists Members as an owner-only CLI page that never asks the server), so nothing was added there; `members` in the CLI already shows `env=role`.
+- **Tests added:** `internal/service/environment_roles_stored_test.go` (schedule suspended naming only the lost environment, another schedule keeps firing, `storedMissing` incl. owner). Enforcement, catalog, rollout and workflow pause paths use the same helper but have no dedicated test yet.
+- **Docs:** `docs/user/commands.md`, threat model, ADR index row.
+- **Checks:** `go test ./internal/...`, `make test-postgres`, `go test ./test/... ./docs/...`, golangci-lint on service and bootstrap: pass. Race detector and web tests not run.
+
+## 2026-12-21 — Enforce member environment roles (103.4b)
+
+- **Added:** `Principal.EnvironmentRoles`, `RoleIn`, `AllowsIn`, `AllowsSomewhere`, `MissingEnvironments`; `domain.EnvironmentRoleError` (403, names every environment the caller lacks, matches `ErrPermissionDenied`); middleware `EnvironmentRoles` after `JWTAuth` (non-owner sessions only; a failed lookup answers 500); one service check `requireInEnvironments` / `inventoryScope.requireIn` / `requireHostIn`.
+- **Enforced:** host create, update, move (role in both environments), labels, delete, check, batch create (per item `forbidden`); runs, run templates and target rules (every matched host's environment, whole run refused, hosts never skipped, checked before the host state); saving schedules, Configuration assignments (every environment the rule matches now) and starting workflow runs. First gates of those calls now ask "runs/inventory write somewhere"; the per-environment check decides.
+- **Unchanged on purpose:** groups, relationships, config plans/apply/rollout/promotion/pauses, run output, owner-only rights (secrets, profiles, elevation, approvals) keep the workspace role; API tokens carry no environment roles (103.5). Host lists are not filtered: every member reads every environment at the workspace reader floor, so there is nothing to hide until token scopes.
+- **Known limitation:** a schedule saved by a member whose run right comes only from an environment role is refused when it fires (`permission_lost`), because firing rebuilds the principal from the workspace role; stored saver and pause (103.4c) come next. `domain.Principal` now holds a map, so it can no longer be compared with `==` (one test changed to `reflect.DeepEqual`).
+- **Tests added:** domain, middleware, service (hosts, batch, runs, rules, schedules, assignments, tokens, reader role) and an HTTP test on the wired server on each engine.
+- **Docs:** members section of `docs/user/commands.md`, threat model, ADR index row.
+- **Checked:** `go test ./...` pass; `make test-postgres` pass (includes the new HTTP test on PostgreSQL); golangci-lint on domain, service, transport, bootstrap 0 issues; race on domain, service, transport/http and bootstrap pass; `GOWORK=off go test ./docs/...` pass. A separate security review, e2e and full-repo race not run; self-review of the diff only.
+
+## 2026-12-21 — Member environment roles: storage, API, CLI, audit (103.4a)
+
+- **Added:** migration 50 (`member_environment_roles`, both dialects, cascades with the membership and the environment); `domain.RoleInEnvironment` (higher of workspace and environment role) and `MemberEnvironmentRoleStore`; store methods with an audit event `member.environment_role_changed`; `PUT`/`DELETE /api/v1/members/{id}/environments/{environmentId}/role` (owner, human session only); `members` list shows `environmentRoles`; CLI `members env USER ENVIRONMENT operator|reader|none`; docs, regenerated OpenAPI, authz matrix entries.
+- **Rules:** only `operator` or `reader` can be set; owners take none; an environment role never lowers the workspace role; setting the same role again records nothing.
+- **Not done (next sub-steps):** nothing is enforced yet: host lists, runs, rule resolution and moves still use the workspace role only. API-token `--env` scope and pausing work after a downgrade (ADR-111 §5, §6) are later steps.
+- **Also:** `//nolint:gosec` on the `config-secrets:manage` permission name (lint false positive from 103.1).
+- **Checked:** `go test ./...` pass (after fixing the content-type test for the new path parameter); `make test-postgres` pass; golangci-lint on touched packages 0 issues; race on service, accounts store, members handler and the member store contract pass; `GOWORK=off go test ./docs/...` pass. Full-repo race, e2e and a separate security review not run.
+
+## 2026-12-21 — Accept ADR-111: roles per environment (103.3)
+
+- **Changed:** ADR-111 status Proposed → Accepted (owner, 2026-12-21); index row set to Accepted. No earlier ADR is amended. Docs only; nothing implemented yet (103.4 next).
+- **Checked:** `GOWORK=off go test ./docs/...` pass.
+
+## 2026-12-21 — Draft ADR-111: roles per environment (103.2)
+
+- **Added:** `docs/adr/ADR-111-roles-per-environment.md` and its index row (status "Deferred" because the index allows no "Proposed"): same three roles, the higher of workspace and environment role wins, runs need the role in every environment touched, API tokens get an `--env` allow-list, owner/members/secrets/approvals stay workspace-wide. Docs only; nothing implemented. Waits for the owner's acceptance (103.3).
+- **Added to the draft:** §6 for work that runs without a person present (checked when saved, paused when the saver is downgraded or removed).
+- **Checked:** `GOWORK=off go test ./docs/...` pass.
+
+## 2026-12-21 — Named permissions for owner-only checks (103.1)
+
+- **Changed:** seven hard-coded `Role != RoleOwner` checks now ask `Role.Allows` for a named permission: `secrets:manage`, `config-secrets:manage`, `config-policies:manage`, `runs:elevate`, `runtime:manage`, `environments:unprotect`, `access-profiles:manage` (`internal/domain/authorization.go`; sites in `internal/service`, `internal/secrets`, `internal/platform/runtimeconfig`, environments handler). Only owners hold them, so behavior is unchanged; API-token refusals stay. Prepares per-environment roles (phase 103).
+- **Not changed:** the `RequireOwner` route middleware, invitation role checks and store counts of owners.
+- **Checked:** `go build ./...`, `go vet` on touched packages, `go test` for domain, service, secrets, platform, transport, bootstrap (authz matrix unchanged) and `make test-postgres` pass; full-repo race and e2e not run.
+
 ## 2026-12-21 — Review fixes for password policy (102.2)
 
 - **Fixed:** password change now also refuses a password containing the email local part (the policy check runs after the account is loaded). Test added. Invitation accept still checks the username only: the invitation's email is read inside the store transaction, so closing it needs a store signature change (not done).
@@ -960,7 +1020,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 - **Changed:** the 17 repository writes in `internal/domain/resource` that took five or more arguments besides the context (Host, Host Group, Access Profile, Operation target and dispatch, agent lease and result, secret audit) now take a named command struct (`internal/domain/resource/commands.go`), so values of the same type cannot be swapped by position. Service and CLI method signatures are unchanged. No intended behaviour, API or schema change.
 - **Tests:** callers and test fakes pass the new structs; assertions are unchanged.
-- **Checks:** (`GOWORK=off`) `make fmt-check lint smoke`, `go vet ./...`, `make test` (see below), `-race` on the touched packages, and `make test-postgres` (PostgreSQL 15) pass. `test/e2e` could not build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); it passes against a clean export of its HEAD. HA tests not run.
+- **Checks:** (`GOWORK=off`) `make fmt-check lint smoke`, `go vet ./...`, `make test` pass, `-race` on the touched packages, and `make test-postgres` (PostgreSQL 15) pass. `test/e2e` could not build the sibling `machinarchy-agent` checkout (uncommitted `go.mod`/`go.sum`); it passes against a clean export of its HEAD. HA tests not run.
 
 ## 2026-12-11 — Dispatcher task registry (Phase 61.4)
 

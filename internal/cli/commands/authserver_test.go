@@ -68,7 +68,12 @@ type fakeMember struct {
 	ID       int
 	Username string
 	Role     string
+	// EnvRoles maps an environment ID to the member's role there.
+	EnvRoles map[int]string
 }
+
+// fakeEnvironments are the environments the fake server knows (IDs 1 and 2).
+var fakeEnvironments = map[int]string{1: "default", 2: "staging"}
 
 type issued struct {
 	ID      int
@@ -304,6 +309,8 @@ func (s *authServer) v1(_ http.ResponseWriter, r *http.Request, secret string, b
 		s.listTokens(reply)
 	case strings.HasPrefix(r.URL.Path, "/api/v1/tokens/") && r.Method == http.MethodDelete:
 		s.revokeToken(strings.TrimPrefix(r.URL.Path, "/api/v1/tokens/"), reply)
+	case r.URL.Path == "/api/v1/environments" && r.Method == http.MethodGet:
+		reply(200, `[{"id":1,"name":"default","description":""},{"id":2,"name":"staging","description":""}]`)
 	case strings.HasPrefix(r.URL.Path, "/api/v1/members"):
 		s.membersRoute(r, body, reply)
 	case strings.HasPrefix(r.URL.Path, "/api/v1/audit"):
@@ -374,7 +381,7 @@ func (s *authServer) membersRoute(r *http.Request, body []byte, reply func(int, 
 	if rest == "" && r.Method == http.MethodGet {
 		var items []string
 		for _, m := range s.members {
-			items = append(items, fmt.Sprintf(`{"id":%d,"username":%q,"role":%q,"createdAt":%q}`, m.ID, m.Username, m.Role, time.Now().UTC().Format(time.RFC3339)))
+			items = append(items, fmt.Sprintf(`{"id":%d,"username":%q,"role":%q,"createdAt":%q,"environmentRoles":%s}`, m.ID, m.Username, m.Role, time.Now().UTC().Format(time.RFC3339), envRolesJSON(m)))
 		}
 		reply(200, "["+strings.Join(items, ",")+"]")
 
@@ -397,6 +404,29 @@ func (s *authServer) membersRoute(r *http.Request, body []byte, reply func(int, 
 			}
 			s.members[i].Role = request.Role
 			reply(200, fmt.Sprintf(`{"id":%d,"username":%q,"role":%q,"createdAt":%q}`, m.ID, m.Username, request.Role, time.Now().UTC().Format(time.RFC3339)))
+		case strings.HasPrefix(action, "environments/") && strings.HasSuffix(action, "/role"):
+			environmentID, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(action, "environments/"), "/role"))
+			if fakeEnvironments[environmentID] == "" {
+				reply(404, `{"error":"environment not found"}`)
+
+				return
+			}
+			if r.Method == http.MethodPut {
+				var request struct{ Role string }
+				_ = json.Unmarshal(body, &request)
+				if m.Role == "owner" || (request.Role != "operator" && request.Role != "reader") {
+					reply(400, `{"error":"an environment role must be operator or reader, and an owner needs none"}`)
+
+					return
+				}
+				if s.members[i].EnvRoles == nil {
+					s.members[i].EnvRoles = map[int]string{}
+				}
+				s.members[i].EnvRoles[environmentID] = request.Role
+			} else {
+				delete(s.members[i].EnvRoles, environmentID)
+			}
+			reply(200, fmt.Sprintf(`{"id":%d,"username":%q,"role":%q,"createdAt":%q,"environmentRoles":%s}`, m.ID, m.Username, m.Role, time.Now().UTC().Format(time.RFC3339), envRolesJSON(s.members[i])))
 		case action == "link" && r.Method == http.MethodPost:
 			if m.Role == "owner" || s.accounts[m.Username] != "" || m.ID < 100 {
 				reply(409, `{"error":"the account is already active; a new link is only for accounts that have not been activated"}`)
@@ -659,4 +689,16 @@ func (s *authServer) inviteList() []fakeInvite {
 	defer s.mu.Unlock()
 
 	return append([]fakeInvite(nil), s.invites...)
+}
+
+// envRolesJSON renders a fake member's environment roles like the server does.
+func envRolesJSON(m fakeMember) string {
+	items := []string{}
+	for _, id := range []int{1, 2} {
+		if role := m.EnvRoles[id]; role != "" {
+			items = append(items, fmt.Sprintf(`{"environmentId":%d,"environment":%q,"role":%q}`, id, fakeEnvironments[id], role))
+		}
+	}
+
+	return "[" + strings.Join(items, ",") + "]"
 }

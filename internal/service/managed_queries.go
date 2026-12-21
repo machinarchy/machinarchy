@@ -29,8 +29,39 @@ type HostQuery struct {
 	Limit int
 }
 
-//nolint:gocognit // predates the limit; split when next reworked
+// ListHosts lists Hosts. A token limited to some environments sees only Hosts
+// in them (ADR-111 §5). Its page is filled from later pages of the inventory,
+// so an empty page never hides more results behind a cursor.
 func (s *HostService) ListHosts(ctx context.Context, principal domain.Principal, query HostQuery) (*resource.Page[resource.Host], error) {
+	page, err := s.listHosts(ctx, principal, query)
+	if err != nil || !principal.Scoped() {
+		return page, err
+	}
+	limit := resource.PageLimit(query.Limit)
+	out := &resource.Page[resource.Host]{Items: []resource.Host{}}
+	for {
+		for _, host := range page.Items {
+			if principal.SeesEnvironment(host.Metadata.EnvironmentID) {
+				out.Items = append(out.Items, host)
+			}
+		}
+		if len(out.Items) >= limit {
+			out.Items = out.Items[:limit]
+			out.NextCursor = string(out.Items[limit-1].Metadata.ID)
+			return out, nil
+		}
+		if page.NextCursor == "" {
+			return out, nil
+		}
+		query.After = resource.ID(page.NextCursor)
+		if page, err = s.listHosts(ctx, principal, query); err != nil {
+			return nil, err
+		}
+	}
+}
+
+//nolint:gocognit // predates the limit; split when next reworked
+func (s *HostService) listHosts(ctx context.Context, principal domain.Principal, query HostQuery) (*resource.Page[resource.Host], error) {
 	if err := authorizeRead(principal, domain.PermissionInventoryRead); err != nil {
 		return nil, err
 	}
@@ -114,7 +145,10 @@ func (s *HostService) ListHosts(ctx context.Context, principal domain.Principal,
 }
 
 func (s *HostService) DeleteHost(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64) error {
-	if err := authorizeManagedHost(principal); err != nil {
+	if err := authorizeHostWrite(principal); err != nil {
+		return err
+	}
+	if err := s.scope.requireHostIn(ctx, principal, domain.PermissionInventoryWrite, id); err != nil {
 		return err
 	}
 	if err := s.scope.guardHost(ctx, principal.WorkspaceID, id); err != nil {
@@ -126,7 +160,10 @@ func (s *HostService) DeleteHost(ctx context.Context, principal domain.Principal
 // SetHostLabels replaces a Host's labels. Labels never change where a
 // credential is presented, so inventory:write is sufficient.
 func (s *HostService) SetHostLabels(ctx context.Context, principal domain.Principal, id resource.ID, revision uint64, labels map[string]string) (*resource.Host, error) {
-	if err := authorizeManagedHost(principal); err != nil {
+	if err := authorizeHostWrite(principal); err != nil {
+		return nil, err
+	}
+	if err := s.scope.requireHostIn(ctx, principal, domain.PermissionInventoryWrite, id); err != nil {
 		return nil, err
 	}
 	host, err := s.hosts.GetHost(ctx, principal.WorkspaceID, id)

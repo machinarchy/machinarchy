@@ -219,6 +219,12 @@ func (s *ConfigEnforcementService) EnforceConfigCheck(ctx context.Context, check
 	for id := range changes {
 		ids = append(ids, id)
 	}
+	// The editor's role must still cover every environment acted on (ADR-111 §6).
+	if missing, err := s.actors.storedMissing(ctx, principal, ids, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+		return nil, err
+	} else if missing != "" {
+		return finish(resource.EnforceHeld, "the assignment's last editor can no longer run it: "+missing, nil, cleared)
+	}
 	blocked, decision, reason, err := s.gate.skipBlockedHosts(ctx, resource.ConfigPolicyPathEnforce, principal, plan, assignment, parsed, ids)
 	if err != nil {
 		return nil, err

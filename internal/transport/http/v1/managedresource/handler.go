@@ -625,7 +625,7 @@ func (h *Handler) SubmitOperation(c echo.Context) error {
 	return call(c, http.StatusAccepted, bind(c, &request), func(ctx context.Context, p domain.Principal) (*resource.Operation, error) {
 		ctx = domain.WithConfirmedEnvironments(ctx, request.ConfirmEnvironment)
 		// Permission first: a reader learns nothing about the request's shape.
-		if !p.Role.Allows(domain.PermissionRunsExecute) {
+		if !p.AllowsSomewhere(domain.PermissionRunsExecute) {
 			return nil, domain.ErrPermissionDenied
 		}
 		keys := c.Request().Header.Values(idempotencyHeader)

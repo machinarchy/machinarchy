@@ -42,7 +42,10 @@ type HostCheck struct {
 // nothing. Callers need inventory write, because a check opens an outbound
 // SSH connection.
 func (s *HostService) CheckHost(ctx context.Context, principal domain.Principal, id resource.ID) (*HostCheck, error) {
-	if err := authorizeManagedHost(principal); err != nil {
+	if err := authorizeHostWrite(principal); err != nil {
+		return nil, err
+	}
+	if err := s.scope.requireHostIn(ctx, principal, domain.PermissionInventoryWrite, id); err != nil {
 		return nil, err
 	}
 	if s.checker == nil {
