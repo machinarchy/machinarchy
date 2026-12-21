@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -25,6 +26,21 @@ type ConfigPlan struct {
 	ConfigPolicies *ConfigPlanPolicies `json:"configPolicies,omitempty" yaml:"configPolicies,omitempty"`
 	// Impact is nil from a server that keeps no host relationships.
 	Impact *ConfigPlanImpact `json:"impact,omitempty" yaml:"impact,omitempty"`
+}
+
+// ConfigPlanSummary is a plan in a list: counts, no Hosts, items or changes.
+type ConfigPlanSummary struct {
+	ID                string    `json:"id" yaml:"id"`
+	AssignmentID      string    `json:"assignmentId" yaml:"assignmentId"`
+	AssignmentVersion uint64    `json:"assignmentVersion" yaml:"assignmentVersion"`
+	ConfigurationID   string    `json:"configurationId" yaml:"configurationId"`
+	Revision          uint64    `json:"revision" yaml:"revision"`
+	DocumentSHA256    string    `json:"documentSha256" yaml:"documentSha256"`
+	CreatedAt         time.Time `json:"createdAt" yaml:"createdAt"`
+	CreatedBy         PlanActor `json:"createdBy" yaml:"createdBy"`
+	Items             int       `json:"items" yaml:"items"`
+	Hosts             int       `json:"hosts" yaml:"hosts"`
+	Applied           bool      `json:"applied" yaml:"applied"`
 }
 
 // ConfigPlanImpact lists the declared host relationships that lead to a host the
@@ -136,4 +152,21 @@ func (c *HTTPClient) GetConfigPlan(ctx context.Context, id string) (*ConfigPlan,
 		return nil, err
 	}
 	return &plan, nil
+}
+
+func (c *HTTPClient) ListConfigPlans(ctx context.Context, assignment, cursor string) (Page[ConfigPlanSummary], error) {
+	query := url.Values{}
+	if assignment != "" {
+		query.Set("assignmentId", assignment)
+	}
+	if cursor != "" {
+		query.Set("cursor", cursor)
+	}
+	path := managedPath("config-plans")
+	if len(query) > 0 {
+		path += "?" + query.Encode()
+	}
+	var page Page[ConfigPlanSummary]
+	err := c.get(ctx, path, &page)
+	return page, err
 }

@@ -24,7 +24,7 @@ A list needs the permissions its single read needs and covers only the caller's 
 
 ### 3. Rollouts first
 
-`GET /api/v1/managed/config-rollouts` takes `state`, `cursor` and `limit`; the CLI command is `assignments rollout list [--state STATE]`. A summary counts the Hosts and names none, and carries the approval records that say which stage waits. The plan and apply lists follow this shape.
+`GET /api/v1/managed/config-rollouts` takes `state`, `cursor` and `limit`; the CLI command is `assignments rollout list [--state STATE]`. A summary counts the Hosts and names none, and carries the approval records that say which stage waits. The plan list follows this shape (97.3): `GET /api/v1/managed/config-plans` takes `assignmentId`, `cursor` and `limit`, returns counts and whether the plan was applied, and the CLI command is `assignments plans [NAME]`. Applies need no list route of their own: the provenance of a plan already lists every apply of it, older ones included, with Operations, Hosts and approval decisions.
 
 ## Consequences
 

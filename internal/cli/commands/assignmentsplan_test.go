@@ -152,3 +152,32 @@ func TestAssignmentsPlan(t *testing.T) {
 		})
 	}
 }
+
+func TestAssignmentsPlans(t *testing.T) {
+	summary := `{"id":"p1","assignmentId":"a1` + hostile + `","assignmentVersion":3,"configurationId":"` + motdID + `","revision":2,` +
+		`"documentSha256":"bb","createdAt":"2026-12-02T10:00:00Z","createdBy":{"userId":7},"items":2,"hosts":3,"applied":true}`
+	server := newAPIServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v1/managed/config-assignments/web-motd":
+			jsonReply(http.StatusOK, webAssignment)(w, r)
+		case r.URL.Query().Get("assignmentId") != "a1":
+			jsonReply(http.StatusNotFound, `{"error":{"code":"not_found"}}`)(w, r)
+		case r.URL.Query().Get("cursor") == "":
+			jsonReply(http.StatusOK, `{"items":[`+summary+`],"nextCursor":"more"}`)(w, r)
+		default:
+			jsonReply(http.StatusOK, `{"items":[`+strings.Replace(summary, `"p1"`, `"second-page"`, 1)+`]}`)(w, r)
+		}
+	})
+	config := writeConfig(t, server.URL, "tok")
+
+	result := execute(t, nil, "", "--config", config, "assignments", "plans", "web-motd")
+	if result.code != 0 || !strings.Contains(result.stdout, "p1") || !strings.Contains(result.stdout, "second-page") ||
+		!strings.Contains(result.stdout, "yes") || strings.Contains(result.stdout, hostile) {
+		t.Fatalf("exit %d:\n%s%s", result.code, result.stdout, result.stderr)
+	}
+	// Without the route, as on an older server.
+	result = execute(t, nil, "", "--config", config, "assignments", "plans")
+	if result.code == 0 || !strings.Contains(result.stderr, "cannot list plans") {
+		t.Fatalf("exit %d:\n%s%s", result.code, result.stdout, result.stderr)
+	}
+}

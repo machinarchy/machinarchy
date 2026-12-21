@@ -232,6 +232,9 @@ type ConfigurationRepository interface {
 	GetConfigPlanByApplyOperation(ctx context.Context, workspaceID domain.WorkspaceID, operationID ID) (*ConfigPlan, error)
 	// ListConfigPlans returns the plans of an assignment, newest first.
 	ListConfigPlans(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID ID, limit int) ([]ConfigPlan, error)
+	// ListConfigPlanSummaries returns one page of plan summaries, newest first.
+	// A bad cursor is ErrInvalidResource.
+	ListConfigPlanSummaries(ctx context.Context, filter ConfigPlanListFilter) ([]ConfigPlanSummary, error)
 	// GetLatestConfigHostApply returns the ID of the newest apply Operation of
 	// an assignment that targets the Host, or ErrConfigApplyNotFound.
 	GetLatestConfigHostApply(ctx context.Context, workspaceID domain.WorkspaceID, assignmentID, hostID ID) (ID, error)

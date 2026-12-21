@@ -105,6 +105,7 @@ type configAssignmentService interface {
 }
 
 type configPlanService interface {
+	ListConfigPlans(ctx context.Context, principal domain.Principal, filter resource.ConfigPlanListFilter) (*resource.Page[resource.ConfigPlanSummary], error)
 	GetConfigPlan(ctx context.Context, principal domain.Principal, id resource.ID) (*service.ConfigPlanView, error)
 	PlanConfigAssignment(ctx context.Context, principal domain.Principal, ref string) (*service.ConfigPlanView, error)
 }

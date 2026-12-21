@@ -146,7 +146,7 @@ func NewAssignmentsCommand(f *cli.Factory) *cobra.Command {
 		},
 	}
 	command.AddCommand(newAssignmentShowCommand(f), newAssignmentCreateCommand(f), newAssignmentUpdateCommand(f),
-		newAssignmentDeleteCommand(f), newAssignmentPlanCommand(f), newAssignmentApplyCommand(f), shared.NewAssignmentDriftCommand(f),
+		newAssignmentDeleteCommand(f), newAssignmentPlanCommand(f), newAssignmentPlansCommand(f), newAssignmentApplyCommand(f), shared.NewAssignmentDriftCommand(f),
 		newAssignmentApproveCommand(f), newAssignmentPauseCommand(f), newAssignmentResumeCommand(f), newAssignmentRolloutCommand(f),
 		newAssignmentDecisionsCommand(f), newAssignmentPromoteCommand(f), newAssignmentRollbackCommand(f))
 	shared.CompleteChildren(command, shared.CompleteAssignmentNames(f), "show", "update", "promote", "rollback", "delete", "plan", "drift", "approve", "pause", "resume", "decisions")
