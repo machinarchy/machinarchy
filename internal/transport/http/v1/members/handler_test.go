@@ -20,6 +20,8 @@ type fakeService struct {
 	removed                    bool
 	gotRole                    domain.Role
 	gotID                      int
+	gotEnvironment             int
+	cleared                    bool
 	gotPrincipal               domain.Principal
 }
 
@@ -42,6 +44,23 @@ func (f *fakeService) SetRole(_ context.Context, p domain.Principal, id int, rol
 func (f *fakeService) Remove(_ context.Context, p domain.Principal, id int) error {
 	f.gotPrincipal, f.gotID, f.removed = p, id, f.removeErr == nil
 	return f.removeErr
+}
+
+func (f *fakeService) SetEnvironmentRole(_ context.Context, p domain.Principal, id, environmentID int, role domain.Role) (*domain.WorkspaceMember, error) {
+	f.gotPrincipal, f.gotID, f.gotRole, f.gotEnvironment = p, id, role, environmentID
+	if f.setErr != nil {
+		return nil, f.setErr
+	}
+	return &domain.WorkspaceMember{UserID: id, Role: domain.RoleReader,
+		EnvironmentRoles: []domain.MemberEnvironmentRole{{EnvironmentID: environmentID, Environment: "staging", Role: role}}}, nil
+}
+
+func (f *fakeService) ClearEnvironmentRole(_ context.Context, p domain.Principal, id, environmentID int) (*domain.WorkspaceMember, error) {
+	f.gotPrincipal, f.gotID, f.gotEnvironment, f.cleared = p, id, environmentID, true
+	if f.setErr != nil {
+		return nil, f.setErr
+	}
+	return &domain.WorkspaceMember{UserID: id, Role: domain.RoleReader}, nil
 }
 
 // newRouter mounts the real routes behind the same guards the v1 router uses,
@@ -183,6 +202,67 @@ func TestRemoveGuardAndErrorMapping(t *testing.T) {
 			}
 			if tc.status == http.StatusInternalServerError && strings.Contains(rec.Body.String(), "deadline") {
 				t.Error("unexpected errors must not leak internal details")
+			}
+		})
+	}
+}
+
+func TestEnvironmentRoleRoutes(t *testing.T) {
+	svc := &fakeService{}
+	e := newRouter(svc, owner)
+
+	rec := do(e, http.MethodPut, "/members/5/environments/3/role", `{"role":" Operator "}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT status = %d, body %s", rec.Code, rec.Body.String())
+	}
+	if svc.gotID != 5 || svc.gotEnvironment != 3 || svc.gotRole != domain.RoleOperator {
+		t.Errorf("service got id=%d env=%d role=%q, want 5/3/operator", svc.gotID, svc.gotEnvironment, svc.gotRole)
+	}
+	if !strings.Contains(rec.Body.String(), `"environmentRoles"`) {
+		t.Errorf("body lacks environmentRoles: %s", rec.Body.String())
+	}
+	if rec := do(e, http.MethodDelete, "/members/5/environments/3/role", ""); rec.Code != http.StatusOK || !svc.cleared {
+		t.Errorf("DELETE status = %d, cleared = %v", rec.Code, svc.cleared)
+	}
+}
+
+func TestEnvironmentRoleErrorsAndGuards(t *testing.T) {
+	tests := []struct {
+		name   string
+		err    error
+		path   string
+		body   string
+		status int
+	}{
+		{"bad user", nil, "/members/x/environments/3/role", `{"role":"reader"}`, http.StatusBadRequest},
+		{"bad environment", nil, "/members/2/environments/0/role", `{"role":"reader"}`, http.StatusBadRequest},
+		{"bad json", nil, "/members/2/environments/3/role", `{`, http.StatusBadRequest},
+		{"owner or bad role", domain.ErrEnvironmentRoleInvalid, "/members/2/environments/3/role", `{"role":"owner"}`, http.StatusBadRequest},
+		{"no member", domain.ErrUserNotFound, "/members/2/environments/3/role", `{"role":"reader"}`, http.StatusNotFound},
+		{"no environment", domain.ErrEnvironmentNotFound, "/members/2/environments/3/role", `{"role":"reader"}`, http.StatusNotFound},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if rec := do(newRouter(&fakeService{setErr: tc.err}, owner), http.MethodPut, tc.path, tc.body); rec.Code != tc.status {
+				t.Errorf("status = %d, want %d, body %s", rec.Code, tc.status, rec.Body.String())
+			}
+		})
+	}
+	for name, principal := range map[string]domain.Principal{
+		"operator":  {UserID: 2, WorkspaceID: 7, Role: domain.RoleOperator},
+		"api token": {UserID: 1, WorkspaceID: 7, Role: domain.RoleOwner, APITokenID: 5},
+	} {
+		t.Run("guard "+name, func(t *testing.T) {
+			svc := &fakeService{}
+			e := newRouter(svc, principal)
+			if rec := do(e, http.MethodPut, "/members/2/environments/3/role", `{"role":"operator"}`); rec.Code != http.StatusForbidden {
+				t.Errorf("PUT status = %d, want 403", rec.Code)
+			}
+			if rec := do(e, http.MethodDelete, "/members/2/environments/3/role", ""); rec.Code != http.StatusForbidden {
+				t.Errorf("DELETE status = %d, want 403", rec.Code)
+			}
+			if svc.gotID != 0 {
+				t.Error("a rejected caller must never reach the service")
 			}
 		})
 	}

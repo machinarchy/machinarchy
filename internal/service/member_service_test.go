@@ -19,6 +19,9 @@ type memberFakeUsers struct {
 		userID      int
 	}
 	updateCalls int
+	envSets     [][3]any
+	envClears   [][2]int
+	envErr      error
 	lastUpdate  struct {
 		workspaceID domain.WorkspaceID
 		userID      int
@@ -42,6 +45,16 @@ func (f *memberFakeUsers) RemoveWorkspaceMember(_ context.Context, workspaceID d
 	f.removeCalls++
 	f.lastRemove.workspaceID, f.lastRemove.userID = workspaceID, userID
 	return f.removeErr
+}
+
+func (f *memberFakeUsers) SetMemberEnvironmentRole(_ context.Context, _ domain.WorkspaceID, userID, environmentID int, role domain.Role) error {
+	f.envSets = append(f.envSets, [3]any{userID, environmentID, role})
+	return f.envErr
+}
+
+func (f *memberFakeUsers) ClearMemberEnvironmentRole(_ context.Context, _ domain.WorkspaceID, userID, environmentID int) error {
+	f.envClears = append(f.envClears, [2]int{userID, environmentID})
+	return f.envErr
 }
 
 func newMemberFake() *memberFakeUsers {
@@ -205,4 +218,59 @@ func TestMemberServiceRemove(t *testing.T) {
 			t.Errorf("err = %v, want ErrUserNotFound", err)
 		}
 	})
+}
+
+func TestSetEnvironmentRole(t *testing.T) {
+	owner := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
+	svc := func(f *memberFakeUsers) domain.MemberService {
+		s, err := NewMemberService(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	ctx := context.Background()
+
+	f := newMemberFake()
+	if _, err := svc(f).SetEnvironmentRole(ctx, owner, 2, 9, domain.RoleOperator); err != nil || len(f.envSets) != 1 {
+		t.Fatalf("set for a reader: err = %v, sets = %v", err, f.envSets)
+	}
+	for name, call := range map[string]func(domain.MemberService) error{
+		"owner target": func(s domain.MemberService) error {
+			_, err := s.SetEnvironmentRole(ctx, owner, 1, 9, domain.RoleOperator)
+			return err
+		},
+		"owner role": func(s domain.MemberService) error {
+			_, err := s.SetEnvironmentRole(ctx, owner, 2, 9, domain.RoleOwner)
+			return err
+		},
+		"bad role": func(s domain.MemberService) error {
+			_, err := s.SetEnvironmentRole(ctx, owner, 2, 9, "root")
+			return err
+		},
+	} {
+		g := newMemberFake()
+		if err := call(svc(g)); !errors.Is(err, domain.ErrEnvironmentRoleInvalid) || len(g.envSets) != 0 {
+			t.Errorf("%s: err = %v, sets = %d; want ErrEnvironmentRoleInvalid and no write", name, err, len(g.envSets))
+		}
+	}
+	g := newMemberFake()
+	if _, err := svc(g).SetEnvironmentRole(ctx, owner, 99, 9, domain.RoleReader); !errors.Is(err, domain.ErrUserNotFound) {
+		t.Errorf("unknown member: err = %v", err)
+	}
+	operator := domain.Principal{UserID: 2, WorkspaceID: 1, Role: domain.RoleOperator}
+	token := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner, APITokenID: 4}
+	for name, p := range map[string]domain.Principal{"operator": operator, "api token": token} {
+		h := newMemberFake()
+		if _, err := svc(h).SetEnvironmentRole(ctx, p, 2, 9, domain.RoleOperator); !errors.Is(err, domain.ErrPermissionDenied) {
+			t.Errorf("%s set: err = %v, want ErrPermissionDenied", name, err)
+		}
+		if _, err := svc(h).ClearEnvironmentRole(ctx, p, 2, 9); !errors.Is(err, domain.ErrPermissionDenied) || len(h.envSets)+len(h.envClears) != 0 {
+			t.Errorf("%s clear: err = %v, want ErrPermissionDenied and no write", name, err)
+		}
+	}
+	k := newMemberFake()
+	if _, err := svc(k).ClearEnvironmentRole(ctx, owner, 2, 9); err != nil || len(k.envClears) != 1 {
+		t.Errorf("clear: err = %v, clears = %v", err, k.envClears)
+	}
 }

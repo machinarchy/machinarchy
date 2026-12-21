@@ -117,7 +117,90 @@ func (h *Handler) Remove(c echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// SetEnvironmentRoleRequest is the body of an environment role change.
+type SetEnvironmentRoleRequest struct {
+	Role string `json:"role" enums:"operator,reader" example:"operator"`
+}
+
+// SetEnvironmentRole gives a member a role in one environment.
+// @Summary Set a member's role in one environment
+// @Description Requires a human workspace owner session. The effective role in that environment is the higher of the workspace role and this one (ADR-111); it never lowers the workspace role. Owners take none. Recorded in the audit trail.
+// @Tags Members
+// @Accept json
+// @Produce json
+// @Security BearerAuth
+// @Param id path int true "User ID"
+// @Param environmentId path int true "Environment ID"
+// @Param request body SetEnvironmentRoleRequest true "operator or reader"
+// @Success 200 {object} domain.WorkspaceMember
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/members/{id}/environments/{environmentId}/role [put]
+func (h *Handler) SetEnvironmentRole(c echo.Context) error {
+	principal, ok := middleware.Principal(c)
+	if !ok {
+		return httperr.Unauthorized(c)
+	}
+	id, environmentID, ok := ids(c)
+	if !ok {
+		return httperr.Status(c, http.StatusBadRequest, "invalid user or environment ID")
+	}
+	var request SetEnvironmentRoleRequest
+	if err := jsonbody.Decode(c, &request); err != nil {
+		return jsonbody.Write(c, err, "invalid request body")
+	}
+	member, err := h.service.SetEnvironmentRole(c.Request().Context(), principal, id, environmentID,
+		domain.Role(strings.ToLower(strings.TrimSpace(request.Role))))
+	if err != nil {
+		return respondError(c, err)
+	}
+	return c.JSON(http.StatusOK, member)
+}
+
+// ClearEnvironmentRole removes a member's role in one environment.
+// @Summary Remove a member's role in one environment
+// @Description Requires a human workspace owner session. The member keeps the workspace role. Removing a role that is not set changes nothing.
+// @Tags Members
+// @Produce json
+// @Security BearerAuth
+// @Param id path int true "User ID"
+// @Param environmentId path int true "Environment ID"
+// @Success 200 {object} domain.WorkspaceMember
+// @Failure 400 {object} httperr.Body
+// @Failure 401 {object} httperr.Body
+// @Failure 403 {object} httperr.Body
+// @Failure 404 {object} httperr.Body
+// @Router /api/v1/members/{id}/environments/{environmentId}/role [delete]
+func (h *Handler) ClearEnvironmentRole(c echo.Context) error {
+	principal, ok := middleware.Principal(c)
+	if !ok {
+		return httperr.Unauthorized(c)
+	}
+	id, environmentID, ok := ids(c)
+	if !ok {
+		return httperr.Status(c, http.StatusBadRequest, "invalid user or environment ID")
+	}
+	member, err := h.service.ClearEnvironmentRole(c.Request().Context(), principal, id, environmentID)
+	if err != nil {
+		return respondError(c, err)
+	}
+	return c.JSON(http.StatusOK, member)
+}
+
+func ids(c echo.Context) (userID, environmentID int, ok bool) {
+	userID, err := strconv.Atoi(c.Param("id"))
+	if err != nil || userID <= 0 {
+		return 0, 0, false
+	}
+	environmentID, err = strconv.Atoi(c.Param("environmentId"))
+	return userID, environmentID, err == nil && environmentID > 0
+}
+
 var errorMappings = []httperr.Mapping{
+	httperr.Map(domain.ErrEnvironmentRoleInvalid, http.StatusBadRequest, ""),
+	httperr.Map(domain.ErrEnvironmentNotFound, http.StatusNotFound, "environment not found"),
 	httperr.Map(domain.ErrInvalidInput, http.StatusBadRequest, "role must be owner, operator, or reader"),
 	httperr.Map(domain.ErrUserNotFound, http.StatusNotFound, "member not found"),
 	httperr.Map(domain.ErrLastOwner, http.StatusConflict, "a workspace must keep at least one owner"),

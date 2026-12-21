@@ -45,7 +45,7 @@ const (
 	// PermissionSecretsManage reads secret metadata and uses secret references.
 	PermissionSecretsManage Permission = "secrets:manage"
 	// PermissionConfigSecretsManage writes Configurations that reference secrets.
-	PermissionConfigSecretsManage Permission = "config-secrets:manage"
+	PermissionConfigSecretsManage Permission = "config-secrets:manage" //nolint:gosec // a permission name, not a credential
 	// PermissionConfigPoliciesManage writes Config Policies.
 	PermissionConfigPoliciesManage Permission = "config-policies:manage"
 	// PermissionRunsElevate starts runs that need elevated (root) privileges.
@@ -151,6 +151,9 @@ type WorkspaceMember struct {
 	Email     string    `json:"email,omitempty"`
 	Role      Role      `json:"role" enums:"owner,operator,reader"`
 	CreatedAt time.Time `json:"createdAt"`
+	// EnvironmentRoles are the member's roles in single environments; the higher of
+	// one and Role applies there (ADR-111). Owners have none.
+	EnvironmentRoles []MemberEnvironmentRole `json:"environmentRoles"`
 }
 
 // MemberService lets workspace owners inspect and change member roles. Only
@@ -165,4 +168,10 @@ type MemberService interface {
 	// when the member is the only owner. An owner may remove themselves while
 	// another owner remains.
 	Remove(ctx context.Context, principal Principal, userID int) error
+	// SetEnvironmentRole gives a member operator or reader in one environment, on
+	// top of the workspace role. It returns ErrUserNotFound, ErrEnvironmentNotFound
+	// and ErrEnvironmentRoleInvalid (an invalid role, or the member is an owner).
+	SetEnvironmentRole(ctx context.Context, principal Principal, userID, environmentID int, role Role) (*WorkspaceMember, error)
+	// ClearEnvironmentRole removes a member's role in one environment.
+	ClearEnvironmentRole(ctx context.Context, principal Principal, userID, environmentID int) (*WorkspaceMember, error)
 }

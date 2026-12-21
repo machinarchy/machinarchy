@@ -116,3 +116,59 @@ func (s *memberService) Remove(ctx context.Context, principal domain.Principal, 
 	)
 	return nil
 }
+
+func (s *memberService) SetEnvironmentRole(ctx context.Context, principal domain.Principal, userID, environmentID int, role domain.Role) (*domain.WorkspaceMember, error) {
+	if ctx == nil {
+		return nil, errors.New("member environment role context is required")
+	}
+	if err := authorizeMemberAdmin(principal); err != nil {
+		return nil, err
+	}
+	if userID <= 0 || environmentID <= 0 {
+		return nil, fmt.Errorf("%w: user and environment IDs must be positive", domain.ErrInvalidInput)
+	}
+	if !domain.ValidEnvironmentRole(role) {
+		return nil, domain.ErrEnvironmentRoleInvalid
+	}
+	member, err := s.member(ctx, principal.WorkspaceID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if member.Role == domain.RoleOwner {
+		return nil, domain.ErrEnvironmentRoleInvalid // owners hold every role everywhere
+	}
+	if err := s.users.SetMemberEnvironmentRole(ctx, principal.WorkspaceID, userID, environmentID, role); err != nil {
+		return nil, err
+	}
+	return s.member(ctx, principal.WorkspaceID, userID)
+}
+
+func (s *memberService) ClearEnvironmentRole(ctx context.Context, principal domain.Principal, userID, environmentID int) (*domain.WorkspaceMember, error) {
+	if ctx == nil {
+		return nil, errors.New("member environment role context is required")
+	}
+	if err := authorizeMemberAdmin(principal); err != nil {
+		return nil, err
+	}
+	if userID <= 0 || environmentID <= 0 {
+		return nil, fmt.Errorf("%w: user and environment IDs must be positive", domain.ErrInvalidInput)
+	}
+	if err := s.users.ClearMemberEnvironmentRole(ctx, principal.WorkspaceID, userID, environmentID); err != nil {
+		return nil, err
+	}
+	return s.member(ctx, principal.WorkspaceID, userID)
+}
+
+// member returns one member of the workspace, or ErrUserNotFound.
+func (s *memberService) member(ctx context.Context, workspaceID domain.WorkspaceID, userID int) (*domain.WorkspaceMember, error) {
+	members, err := s.users.ListWorkspaceMembers(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range members {
+		if members[i].UserID == userID {
+			return &members[i], nil
+		}
+	}
+	return nil, domain.ErrUserNotFound
+}

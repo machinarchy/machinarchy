@@ -8554,6 +8554,146 @@
                 }
             }
         },
+        "/api/v1/members/{id}/environments/{environmentId}/role": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires a human workspace owner session. The effective role in that environment is the higher of the workspace role and this one (ADR-111); it never lowers the workspace role. Owners take none. Recorded in the audit trail.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Members"
+                ],
+                "summary": "Set a member's role in one environment",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "User ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Environment ID",
+                        "name": "environmentId",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "operator or reader",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/members.SetEnvironmentRoleRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/domain.WorkspaceMember"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires a human workspace owner session. The member keeps the workspace role. Removing a role that is not set changes nothing.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Members"
+                ],
+                "summary": "Remove a member's role in one environment",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "User ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Environment ID",
+                        "name": "environmentId",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/domain.WorkspaceMember"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/members/{id}/link": {
             "post": {
                 "security": [
@@ -10520,6 +10660,10 @@
                 "id": {
                     "type": "integer"
                 },
+                "lastUsedAt": {
+                    "description": "LastUsedAt is when the token last authenticated a request, to the minute; nil if never.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -10531,6 +10675,28 @@
                 },
                 "token": {
                     "type": "string"
+                }
+            }
+        },
+        "domain.MemberEnvironmentRole": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "environmentId": {
+                    "type": "integer"
+                },
+                "role": {
+                    "enum": [
+                        "operator",
+                        "reader"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/domain.Role"
+                        }
+                    ]
                 }
             }
         },
@@ -10631,6 +10797,13 @@
                 },
                 "email": {
                     "type": "string"
+                },
+                "environmentRoles": {
+                    "description": "EnvironmentRoles are the member's roles in single environments; the higher of\none and Role applies there (ADR-111). Owners have none.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/domain.MemberEnvironmentRole"
+                    }
                 },
                 "id": {
                     "type": "integer"
@@ -11595,6 +11768,19 @@
                 },
                 "username": {
                     "type": "string"
+                }
+            }
+        },
+        "members.SetEnvironmentRoleRequest": {
+            "type": "object",
+            "properties": {
+                "role": {
+                    "type": "string",
+                    "enum": [
+                        "operator",
+                        "reader"
+                    ],
+                    "example": "operator"
                 }
             }
         },

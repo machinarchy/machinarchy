@@ -55,6 +55,37 @@ func TestMembersRoleChange(t *testing.T) {
 	}
 }
 
+func TestMembersEnvironmentRole(t *testing.T) {
+	server, path := memberServer(t)
+
+	got := runAuth(t, authRun{config: path}, "members", "env", "bob", "staging", "operator")
+	if got.code != 0 || !strings.Contains(got.stdout, "bob is now operator in staging.") {
+		t.Fatalf("set = %+v", got)
+	}
+	if server.memberList()[2].EnvRoles[2] != "operator" {
+		t.Fatalf("members = %+v", server.memberList())
+	}
+	if list := runAuth(t, authRun{config: path}, "members"); !strings.Contains(list.stdout, "staging=operator") {
+		t.Fatalf("list does not show the environment role: %+v", list)
+	}
+	if cleared := runAuth(t, authRun{config: path}, "members", "env", "bob", "STAGING", "none"); cleared.code != 0 ||
+		!strings.Contains(cleared.stdout, "bob has no separate role in staging.") || len(server.memberList()[2].EnvRoles) != 0 {
+		t.Fatalf("clear = %+v", cleared)
+	}
+	if bad := runAuth(t, authRun{config: path}, "members", "env", "bob", "staging", "owner"); bad.code != clierr.ExitUsage {
+		t.Fatalf("owner is not an environment role: %+v", bad)
+	}
+	if unknown := runAuth(t, authRun{config: path}, "members", "env", "bob", "nowhere", "reader"); unknown.code != clierr.ExitNotFound {
+		t.Fatalf("an unknown environment must be not found: %+v", unknown)
+	}
+	if nobody := runAuth(t, authRun{config: path}, "members", "env", "nobody", "staging", "reader"); nobody.code != clierr.ExitNotFound {
+		t.Fatalf("an unknown member must be not found: %+v", nobody)
+	}
+	if owner := runAuth(t, authRun{config: path}, "members", "env", "maxim", "staging", "reader"); owner.code == 0 {
+		t.Fatalf("an owner takes no environment role: %+v", owner)
+	}
+}
+
 func TestMembersRemove(t *testing.T) {
 	server, path := memberServer(t)
 

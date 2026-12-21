@@ -379,6 +379,10 @@ definitions:
         type: string
       id:
         type: integer
+      lastUsedAt:
+        description: LastUsedAt is when the token last authenticated a request, to
+          the minute; nil if never.
+        type: string
       name:
         type: string
       revokedAt:
@@ -387,6 +391,19 @@ definitions:
         $ref: '#/definitions/domain.Role'
       token:
         type: string
+    type: object
+  domain.MemberEnvironmentRole:
+    properties:
+      environment:
+        type: string
+      environmentId:
+        type: integer
+      role:
+        allOf:
+        - $ref: '#/definitions/domain.Role'
+        enum:
+        - operator
+        - reader
     type: object
   domain.Role:
     enum:
@@ -454,6 +471,13 @@ definitions:
         type: string
       email:
         type: string
+      environmentRoles:
+        description: |-
+          EnvironmentRoles are the member's roles in single environments; the higher of
+          one and Role applies there (ADR-111). Owners have none.
+        items:
+          $ref: '#/definitions/domain.MemberEnvironmentRole'
+        type: array
       id:
         type: integer
       role:
@@ -1148,6 +1172,15 @@ definitions:
       token:
         type: string
       username:
+        type: string
+    type: object
+  members.SetEnvironmentRoleRequest:
+    properties:
+      role:
+        enum:
+        - operator
+        - reader
+        example: operator
         type: string
     type: object
   members.SetRoleRequest:
@@ -10082,6 +10115,101 @@ paths:
       security:
       - BearerAuth: []
       summary: Remove a workspace member
+      tags:
+      - Members
+  /api/v1/members/{id}/environments/{environmentId}/role:
+    delete:
+      description: Requires a human workspace owner session. The member keeps the
+        workspace role. Removing a role that is not set changes nothing.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Environment ID
+        in: path
+        name: environmentId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.WorkspaceMember'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Remove a member's role in one environment
+      tags:
+      - Members
+    put:
+      consumes:
+      - application/json
+      description: Requires a human workspace owner session. The effective role in
+        that environment is the higher of the workspace role and this one (ADR-111);
+        it never lowers the workspace role. Owners take none. Recorded in the audit
+        trail.
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Environment ID
+        in: path
+        name: environmentId
+        required: true
+        type: integer
+      - description: operator or reader
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/members.SetEnvironmentRoleRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/domain.WorkspaceMember'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httperr.Body'
+      security:
+      - BearerAuth: []
+      summary: Set a member's role in one environment
       tags:
       - Members
   /api/v1/members/{id}/link:

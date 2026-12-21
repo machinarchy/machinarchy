@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Member environment roles: storage, API, CLI, audit (103.4a)
+
+- **Added:** migration 50 (`member_environment_roles`, both dialects, cascades with the membership and the environment); `domain.RoleInEnvironment` (higher of workspace and environment role) and `MemberEnvironmentRoleStore`; store methods with an audit event `member.environment_role_changed`; `PUT`/`DELETE /api/v1/members/{id}/environments/{environmentId}/role` (owner, human session only); `members` list shows `environmentRoles`; CLI `members env USER ENVIRONMENT operator|reader|none`; docs, regenerated OpenAPI, authz matrix entries.
+- **Rules:** only `operator` or `reader` can be set; owners take none; an environment role never lowers the workspace role; setting the same role again records nothing.
+- **Not done (next sub-steps):** nothing is enforced yet: host lists, runs, rule resolution and moves still use the workspace role only. API-token `--env` scope and pausing work after a downgrade (ADR-111 §5, §6) are later steps.
+- **Also:** `//nolint:gosec` on the `config-secrets:manage` permission name (lint false positive from 103.1).
+- **Checked:** `go test ./...` pass (after fixing the content-type test for the new path parameter); `make test-postgres` pass; golangci-lint on touched packages 0 issues; race on service, accounts store, members handler and the member store contract pass; `GOWORK=off go test ./docs/...` pass. Full-repo race, e2e and a separate security review not run.
+
 ## 2026-12-21 — Accept ADR-111: roles per environment (103.3)
 
 - **Changed:** ADR-111 status Proposed → Accepted (owner, 2026-12-21); index row set to Accepted. No earlier ADR is amended. Docs only; nothing implemented yet (103.4 next).

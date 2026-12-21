@@ -285,6 +285,16 @@ func (s *Store) ListWorkspaceMembers(ctx context.Context, workspaceID domain.Wor
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate workspace members: %w", err)
 	}
+	roles, err := s.memberEnvironmentRoleRows(ctx, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range members {
+		members[i].EnvironmentRoles = roles[members[i].UserID]
+		if members[i].EnvironmentRoles == nil {
+			members[i].EnvironmentRoles = []domain.MemberEnvironmentRole{}
+		}
+	}
 	return members, nil
 }
 

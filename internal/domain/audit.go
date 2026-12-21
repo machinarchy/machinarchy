@@ -21,11 +21,13 @@ const (
 	AuditEnvironmentProtection = "environment.protection_changed"
 	AuditMemberRoleChanged     = "member.role_changed"
 	AuditMemberRemoved         = "member.removed"
-	AuditMemberInvited         = "member.invited"
-	AuditMemberInviteRevoked   = "member.invite_revoked"
-	AuditMemberJoined          = "member.joined"
-	AuditMemberAdded           = "member.added"
-	AuditMemberLinkReissued    = "member.link_reissued"
+	// AuditMemberEnvironmentRoleChanged records a member's role in one environment set or cleared (ADR-111).
+	AuditMemberEnvironmentRoleChanged = "member.environment_role_changed"
+	AuditMemberInvited                = "member.invited"
+	AuditMemberInviteRevoked          = "member.invite_revoked"
+	AuditMemberJoined                 = "member.joined"
+	AuditMemberAdded                  = "member.added"
+	AuditMemberLinkReissued           = "member.link_reissued"
 	// AuditPruned records an owner removing old events behind a checkpoint
 	// (ADR-061); it is the first event after the checkpoint.
 	AuditPruned              = "audit.pruned"

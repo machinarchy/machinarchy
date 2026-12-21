@@ -47,7 +47,7 @@ func TestEveryRouteWithABodyAcceptsOnlyJSON(t *testing.T) {
 		if strings.HasPrefix(path, "/api/v1/environments/") || strings.HasPrefix(path, "/api/v1/members/") {
 			value = "1"
 		}
-		target := strings.ReplaceAll(path, "{id}", value)
+		target := strings.ReplaceAll(strings.ReplaceAll(path, "{id}", value), "{environmentId}", "1")
 		for method, operation := range operations {
 			hasBody := false
 			for _, parameter := range operation.Parameters {

@@ -382,7 +382,7 @@ func TestCommandTreeKeepsEveryExistingCommand(t *testing.T) {
 		"run":            nil,
 		"config":         {"path", "show"},
 		"tokens":         {"create", "revoke"},
-		"members":        {"add", "invite", "invites", "link", "remove", "revoke", "role"},
+		"members":        {"add", "env", "invite", "invites", "link", "remove", "revoke", "role"},
 		"audit":          {"export", "prune", "verify"},
 		"logout":         nil,
 		"whoami":         nil,
