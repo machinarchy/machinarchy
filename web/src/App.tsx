@@ -5,6 +5,20 @@ import { api, ApiError } from "./api";
 import { Frame } from "./components/Frame";
 import { Spinner } from "./components/Spinner";
 import { Approvals } from "./pages/Approvals";
+import { Plans } from "./pages/Plans";
+import { PlanPage } from "./pages/PlanPage";
+import { Rollouts } from "./pages/Rollouts";
+import { RolloutPage } from "./pages/RolloutPage";
+import { AssignmentPage } from "./pages/AssignmentPage";
+import { Assignments } from "./pages/Assignments";
+import { Compliance } from "./pages/Compliance";
+import { Workflows } from "./pages/Workflows";
+import { Templates } from "./pages/Templates";
+import { Schedules } from "./pages/Schedules";
+import { Groups } from "./pages/Groups";
+import { SettingsServer, SettingsWorkspace } from "./pages/Settings";
+import { Policies } from "./pages/Policies";
+import { Configurations } from "./pages/Configurations";
 import { NotFound } from "./pages/NotFound";
 import { HostDetail } from "./pages/HostDetail";
 import { Hosts } from "./pages/Hosts";
@@ -67,6 +81,24 @@ function Session() {
         <Route path="runs" element={<Runs />} />
         <Route path="runs/:id" element={<RunPage />} />
         <Route path="approvals" element={<Approvals />} />
+        <Route path="configurations" element={<Configurations />} />
+        <Route path="configurations/:name" element={<Configurations />} />
+        <Route path="policies" element={<Policies />} />
+        <Route path="policies/:name" element={<Policies />} />
+        <Route path="compliance" element={<Compliance />} />
+        <Route path="assignments" element={<Assignments />} />
+        <Route path="assignments/:name" element={<AssignmentPage />} />
+        <Route path="plans" element={<Plans />} />
+        <Route path="plans/:id" element={<PlanPage />} />
+        <Route path="rollouts" element={<Rollouts />} />
+        <Route path="rollouts/:id" element={<RolloutPage />} />
+        <Route path="workflows" element={<Workflows />} />
+        <Route path="workflows/:name" element={<Workflows />} />
+        <Route path="templates" element={<Templates />} />
+        <Route path="schedules" element={<Schedules />} />
+        <Route path="groups" element={<Groups />} />
+        <Route path="settings" element={<SettingsWorkspace />} />
+        <Route path="settings/server" element={<SettingsServer />} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

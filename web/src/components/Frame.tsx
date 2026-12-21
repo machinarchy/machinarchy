@@ -39,9 +39,12 @@ export function useShell(): Shell {
   return shell;
 }
 
-// Only sections that have pages. Configuration, Automation and Settings are added
-// with the stage that builds them (K6, K7); an address without a page shows Not found.
-const tabs: { to: string; name: string; icon: IconName }[] = [{ to: "/hosts", name: "Operate", icon: "operate" }];
+// Only sections that have pages; an address without a page shows Not found.
+const tabs: { id: "operate" | "configuration" | "settings"; to: string; name: string; icon: IconName }[] = [
+  { id: "operate", to: "/hosts", name: "Operate", icon: "operate" },
+  { id: "configuration", to: "/configurations", name: "Configuration", icon: "configuration" },
+  { id: "settings", to: "/settings", name: "Settings", icon: "settings" },
+];
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
@@ -74,8 +77,11 @@ export function Frame({ me }: { me: Me }) {
   const keyChecks = list.filter((h) => hostState(h).needsYou);
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
-  // The only section so far, so Not found keeps its sidebar, as the design does.
-  const operate = true;
+  // An address that is no section's (Not found) keeps the Operate sidebar, as the design does.
+  const configuration = pathname.startsWith("/configurations") || pathname.startsWith("/assignments") || pathname.startsWith("/policies") || pathname.startsWith("/compliance") || pathname.startsWith("/plans") || pathname.startsWith("/rollouts");
+  const settings = pathname.startsWith("/settings");
+  const operate = !configuration && !settings;
+  const section = configuration ? "configuration" : settings ? "settings" : "operate";
 
   useEffect(() => {
     const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -250,7 +256,12 @@ export function Frame({ me }: { me: Me }) {
           </div>
           <nav className="tabs" aria-label="Sections">
             {tabs.map((tab) => (
-              <Link key={tab.to} to={tab.to} className="tab active" aria-current="true">
+              <Link
+                key={tab.to}
+                to={tab.to}
+                className={tab.id === section ? "tab active" : "tab"}
+                aria-current={tab.id === section ? "true" : undefined}
+              >
                 <Icon name={tab.icon} />
                 <span>{tab.name}</span>
               </Link>
@@ -283,6 +294,90 @@ export function Frame({ me }: { me: Me }) {
                 <span className="side-label">Approvals</span>
                 {held > 0 && !closed && <span className="count count-attention">{held}</span>}
                 {held > 0 && closed && <span className="side-num" aria-hidden="true">{held}</span>}
+              </NavLink>
+              <NavLink to="/workflows" className={({ isActive }) => sideClass(isActive)} title="Workflows">
+                <Icon name="automation" />
+                <span className="side-label">Workflows</span>
+              </NavLink>
+              <NavLink to="/templates" className={({ isActive }) => sideClass(isActive)} title="Templates">
+                <Icon name="runs" />
+                <span className="side-label">Templates</span>
+              </NavLink>
+              <NavLink to="/schedules" className={({ isActive }) => sideClass(isActive)} title="Schedules">
+                <Icon name="automation" />
+                <span className="side-label">Schedules</span>
+              </NavLink>
+              <NavLink to="/groups" className={({ isActive }) => sideClass(isActive)} title="Groups">
+                <Icon name="hosts" />
+                <span className="side-label">Groups</span>
+              </NavLink>
+              <div className="side-foot">
+                <ServerStatus />
+                <button
+                  type="button"
+                  className="side-item"
+                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
+                  title="Toggle sidebar ( [ )"
+                  onClick={() => setCollapsed(closed ? "open" : "closed")}
+                >
+                  <Icon name={closed ? "expand" : "collapse"} />
+                  <span className="side-label">Collapse</span>
+                  <kbd className="side-label">[</kbd>
+                </button>
+              </div>
+            </nav>
+          )}
+          {configuration && (
+            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Configuration">
+              <NavLink to="/configurations" className={({ isActive }) => sideClass(isActive)} title="Configurations">
+                <Icon name="configuration" />
+                <span className="side-label">Configurations</span>
+              </NavLink>
+              <NavLink to="/assignments" className={({ isActive }) => sideClass(isActive)} title="Assignments">
+                <Icon name="automation" />
+                <span className="side-label">Assignments</span>
+              </NavLink>
+              <NavLink to="/plans" className={({ isActive }) => sideClass(isActive)} title="Plans and applies">
+                <Icon name="runs" />
+                <span className="side-label">Plans</span>
+              </NavLink>
+              <NavLink to="/rollouts" className={({ isActive }) => sideClass(isActive)} title="Rollouts">
+                <Icon name="runs" />
+                <span className="side-label">Rollouts</span>
+              </NavLink>
+              <NavLink to="/policies" className={({ isActive }) => sideClass(isActive)} title="Policies">
+                <Icon name="approvals" />
+                <span className="side-label">Policies</span>
+              </NavLink>
+              <NavLink to="/compliance" className={({ isActive }) => sideClass(isActive)} title="Compliance">
+                <Icon name="hosts" />
+                <span className="side-label">Compliance</span>
+              </NavLink>
+              <div className="side-foot">
+                <ServerStatus />
+                <button
+                  type="button"
+                  className="side-item"
+                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
+                  title="Toggle sidebar ( [ )"
+                  onClick={() => setCollapsed(closed ? "open" : "closed")}
+                >
+                  <Icon name={closed ? "expand" : "collapse"} />
+                  <span className="side-label">Collapse</span>
+                  <kbd className="side-label">[</kbd>
+                </button>
+              </div>
+            </nav>
+          )}
+          {settings && (
+            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Settings">
+              <NavLink to="/settings" end className={({ isActive }) => sideClass(isActive)} title="Workspace">
+                <Icon name="settings" />
+                <span className="side-label">Workspace</span>
+              </NavLink>
+              <NavLink to="/settings/server" className={({ isActive }) => sideClass(isActive)} title="Server">
+                <Icon name="operate" />
+                <span className="side-label">Server</span>
               </NavLink>
               <div className="side-foot">
                 <ServerStatus />

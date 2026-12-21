@@ -436,3 +436,71 @@ func writePlanImpact(out io.Writer, impact *api.ConfigPlanImpact) {
 		shared.WriteLine(out, "  The list is incomplete: it stops at a distance or entry limit.")
 	}
 }
+
+func newAssignmentPlansCommand(f *cli.Factory) *cobra.Command {
+	return &cobra.Command{
+		Use:   "plans [NAME]",
+		Short: "List plans, newest first",
+		Long: "List plans, newest first, of one assignment or of all. A plan is listed with how many items and hosts it\n" +
+			"covers and whether it was applied; read one with `assignments plan --id`. Changes nothing.",
+		Example: "  machinarchy assignments plans\n  machinarchy assignments plans web-motd",
+		Args:    cobra.MaximumNArgs(1),
+		RunE:    func(command *cobra.Command, args []string) error { return listPlans(command, f, args) },
+	}
+}
+
+func listPlans(command *cobra.Command, f *cli.Factory, args []string) error {
+	printer, err := f.Printer(command.OutOrStdout(), output.FormatTable)
+	if err != nil {
+		return err
+	}
+	_, configurations, err := shared.ConfigurationClient(command, f)
+	if err != nil {
+		return err
+	}
+	ctx := command.Context()
+	var assignment string
+	if len(args) == 1 {
+		found, err := findAssignment(ctx, configurations, args[0])
+		if err != nil {
+			return err
+		}
+		assignment = found.ID
+	}
+	plans, err := shared.Collect(func(cursor string) (api.Page[api.ConfigPlanSummary], error) {
+		return configurations.ListConfigPlans(ctx, assignment, cursor)
+	})
+	if shared.NotFound(err) {
+		return clierr.Newf(clierr.ExitNotFound, "upgrade the server", "this server cannot list plans (it may predate the list)")
+	}
+	if err != nil {
+		return fmt.Errorf("list plans: %w", err)
+	}
+	if f.Config().Quiet() {
+		ids := make([]string, len(plans))
+		for i, plan := range plans {
+			ids[i] = sanitize.Line(plan.ID)
+		}
+
+		return printer.IDs(ids)
+	}
+	if printer.Format() != output.FormatTable {
+		return printer.Document(plans)
+	}
+	if len(plans) == 0 {
+		shared.WriteLine(command.OutOrStdout(), "No plans.")
+
+		return nil
+	}
+	rows := make([][]string, len(plans))
+	for i, plan := range plans {
+		applied := "no"
+		if plan.Applied {
+			applied = "yes"
+		}
+		rows[i] = []string{sanitize.Line(plan.ID), sanitize.Line(plan.AssignmentID), fmt.Sprint(plan.Revision),
+			fmt.Sprint(plan.Items), fmt.Sprint(plan.Hosts), applied, shared.ScheduleTime(plan.CreatedAt)}
+	}
+
+	return printer.Table([]string{"PLAN", "ASSIGNMENT", "REVISION", "ITEMS", "HOSTS", "APPLIED", "CREATED"}, rows)
+}

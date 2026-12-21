@@ -72,3 +72,33 @@ type ConfigPlanConflict struct {
 	AssignmentName string `json:"assignmentName"`
 	OtherItemID    string `json:"otherItemId"`
 }
+
+// ConfigPlanListFilter selects plans of one workspace, newest first. Zero
+// values mean "no filter".
+type ConfigPlanListFilter struct {
+	WorkspaceID  domain.WorkspaceID
+	AssignmentID ID
+	// After is the nextCursor of the previous page.
+	After string
+	Limit int
+}
+
+// ConfigPlanSummary is a plan in a list. It names no Host, item or result: read
+// the plan for them, and its provenance for its applies.
+type ConfigPlanSummary struct {
+	ID                ID        `json:"id"`
+	AssignmentID      ID        `json:"assignmentId"`
+	AssignmentVersion uint64    `json:"assignmentVersion"`
+	ConfigurationID   ID        `json:"configurationId"`
+	Revision          uint64    `json:"revision"`
+	DocumentSHA256    string    `json:"documentSha256"`
+	CreatedAt         time.Time `json:"createdAt"`
+	CreatedBy         ActorRef  `json:"createdBy"`
+	// Items and Hosts count what the plan covers.
+	Items int `json:"items"`
+	Hosts int `json:"hosts"`
+	// Applied is true once the plan has been applied, whatever the outcome.
+	Applied bool `json:"applied"`
+	// Cursor resumes a listing after this plan.
+	Cursor string `json:"-"`
+}

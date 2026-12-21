@@ -155,6 +155,10 @@ export interface ConfigPlan {
   configurationId: string;
   revision: number;
   hash?: string;
+  createdAt?: string;
+  createdBy?: { userId?: number; apiTokenId?: number };
+  /** Hosts that depend on a host of the plan; blocks nothing. */
+  impact?: { relationships: { id: string; from: { hostId: string; name: string }; to: { hostId: string; name: string }; distance: number }[]; truncated?: boolean };
   hosts: {
     hostId: string;
     name: string;
@@ -166,7 +170,9 @@ export interface ConfigPlan {
 export interface Provenance {
   revision: { number: number };
   plan: { id: string };
-  applies: { operations: { id: string }[] }[] | null;
+  applies:
+    | { createdAt?: string; createdBy?: { userId?: number }; rolloutId?: string; operations: { id: string; state?: string }[] }[]
+    | null;
 }
 
 export interface Operation {
@@ -237,6 +243,51 @@ export interface WorkflowRun {
   hosts: { hostId: string; name: string; batch: number }[];
 }
 
+export interface Workflow {
+  id: string;
+  name: string;
+  latestVersion: number;
+  createdAt: string;
+}
+
+export interface WorkflowRunSummary {
+  id: string;
+  workflowVersion: number;
+  state: string;
+  reason?: string;
+  hosts: number;
+  totalFailures: number;
+  createdByUserId: number;
+  createdAt: string;
+}
+
+export interface Schedule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Hidden from a reader: it can hold arguments. */
+  spec?: { description?: string; timetable?: { cron: string; timeZone?: string }; task?: { name: string } };
+  runsAs?: { userId?: number; apiTokenId?: number };
+  status?: { nextFireAt?: string; suspendedReason?: string; lastFiring?: { scheduledFor: string; outcome: string; reason?: string; operationId?: string } };
+  updatedAt: string;
+}
+
+export interface HostGroup {
+  id: string;
+  name: string;
+  description?: string;
+  selector?: string;
+  includes: string[] | null;
+  updatedAt: string;
+}
+
+export interface HostRelationship {
+  id: string;
+  from: { hostId: string; service?: string };
+  to: { hostId: string; service?: string };
+  createdAt: string;
+}
+
 export interface Rollout {
   id: string;
   assignmentId: string;
@@ -252,8 +303,18 @@ export interface Rollout {
   twoStages?: boolean;
   /** Set once the second stage is asked for. */
   secondApproval?: { expiresAt: string };
-  batches: { number: number; succeeded: number; failed: number }[];
-  hosts: { hostId: string; name: string; batch: number }[];
+  reason?: string;
+  releasedBatch?: number;
+  totalFailures?: number;
+  createdAt?: string;
+  batches: { number: number; state?: string; hosts?: number; succeeded: number; failed: number; gate?: RolloutGate }[];
+  hosts: { hostId: string; name: string; batch: number; state?: string; errorClass?: string }[];
+}
+
+export interface RolloutGate {
+  state?: string;
+  checks?: { kind?: string; state?: string; message?: string }[];
+  [key: string]: unknown;
 }
 
 export interface RolloutSummary {
@@ -261,7 +322,30 @@ export interface RolloutSummary {
   createdAt: string;
   /** Whoever started or last resumed it. */
   actor?: { userId?: number };
+  assignmentId?: string;
+  planId?: string;
+  state?: string;
+  reason?: string;
+  hosts?: number;
+  releasedBatch?: number;
+  totalFailures?: number;
+  canarySize?: number;
 }
+
+/** A plan in a list: counts, no hosts, items or changes. */
+export interface ConfigPlanSummary {
+  id: string;
+  assignmentId: string;
+  configurationId: string;
+  revision: number;
+  createdAt: string;
+  createdBy?: { userId?: number };
+  items: number;
+  hosts: number;
+  applied: boolean;
+}
+
+export type Cursor<T> = { items: T[] | null; nextCursor?: string };
 
 export interface ConfigAssignment {
   id: string;
@@ -280,7 +364,112 @@ export interface ConfigAssignment {
 }
 
 export interface ConfigurationRevision {
+  number?: number;
+  sha256?: string;
+  createdAt?: string;
+  createdBy?: number;
+  source?: { repository: string; commit: string; path: string };
+  review?: { url: string; approvers: string[] };
+  /** The canonical document; the revisions list leaves it out. */
   document?: { items: ConfigTaskItem[] };
+}
+
+export interface Configuration {
+  id: string;
+  name: string;
+  latestRevision: number;
+  createdAt: string;
+}
+
+/** The drift of one assignment, as the server classifies it (statuses and classes only). */
+export interface ConfigDrift {
+  assignmentId: string;
+  name: string;
+  state: string;
+  checkedAt?: string;
+  message?: string;
+  hosts: { hostId: string; name: string; state: string; errorClass?: string; driftedItems?: string[] }[] | null;
+  history: { id: string; startedAt: string; outcome: string; message?: string }[] | null;
+  suspended: { hostId: string; itemId: string; attempts: number; since: string; reason: string }[] | null;
+  pauses: { id: string; kind: string; hostId?: string; startsAt: string; endsAt: string; reason: string }[] | null;
+  local: { hostId: string; delivery: string; notConvergingLocally: boolean; catalogSuspended: boolean }[] | null;
+}
+
+export interface ConfigExplanation {
+  entries: {
+    hostId: string;
+    hostName: string;
+    assignment: { name: string; mode: string };
+    revision: { number: number };
+    matched: boolean;
+    desired: ConfigTaskItem[] | null;
+    lastPlan?: { host: { items?: { id: string; status: string; changes?: { property: string; from?: unknown; to?: unknown }[] }[] } };
+    reasons: { source: string; itemId?: string; class: string; message?: string; blockedBy?: string[] }[] | null;
+  }[];
+}
+
+export interface ConfigPolicy {
+  id: string;
+  name: string;
+  latestRevision: number;
+  createdAt: string;
+}
+
+export interface ConfigPolicyRevision {
+  policyId: string;
+  number: number;
+  mode?: string;
+  /** The rules; the revisions list leaves them out. */
+  document?: unknown;
+  sha256: string;
+  createdAt: string;
+}
+
+export interface ConfigPolicyDecision {
+  id: string;
+  assignmentVersion: number;
+  planId?: string;
+  path: string;
+  outcome: string;
+  decidedAt: string;
+  policies: { policyId: string; name: string; revision: number; notEvaluated?: boolean }[] | null;
+  violations: { name: string; revision: number; ruleId: string; check: string; itemId?: string }[] | null;
+  totalViolations: number;
+  hosts: { hostId: string; name: string; blocked: boolean }[] | null;
+}
+
+export interface CompliancePack {
+  name: string;
+  title: string;
+  warnings?: string[];
+  checks: { id: string; title: string; doesNotProve: string }[];
+}
+
+export interface ComplianceEvidence {
+  itemId: string;
+  status: string;
+  reason?: string;
+  errorClass?: string;
+  assignmentName?: string;
+  revision?: number;
+  observedAt?: string;
+}
+
+export interface ComplianceReport {
+  pack: string;
+  generatedAt: string;
+  incomplete: boolean;
+  incompleteReasons?: string[];
+  environments: { environmentId: number; name?: string; hosts: number; checks: { checkId: string; pass: number; fail: number; unknown: number }[] }[] | null;
+  hosts:
+    | {
+        hostId: string;
+        name: string;
+        environment?: string;
+        checks: { checkId: string; title: string; doesNotProve: string; result: string; reason?: string; items: ComplianceEvidence[] | null }[];
+      }[]
+    | null;
+  nextCursor?: string;
 }
 
 /** What a bounded walk over a list found; truncated says it did not see all. */
@@ -440,7 +629,13 @@ export const api = {
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
   decideRun: (id: string, decision: "approve" | "reject") =>
     request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/${decision}`, { method: "POST" }),
+  planProvenance: (id: string) => request<Provenance>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}/provenance`),
   provenance: (id: string) => request<Provenance>(`/api/v1/managed/operations/${encodeURIComponent(id)}/provenance`),
+  // One page at a time, newest first: a workspace keeps many plans and rollouts.
+  configPlans: (cursor: string) =>
+    request<Cursor<ConfigPlanSummary>>(`/api/v1/managed/config-plans?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`),
+  rollouts: (cursor: string) =>
+    request<Cursor<RolloutSummary>>(`/api/v1/managed/config-rollouts?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`),
   configPlan: (id: string) => request<ConfigPlan>(`/api/v1/managed/config-plans/${encodeURIComponent(id)}`),
   waitingWorkflowRuns,
   workflowRun: (id: string) => request<WorkflowRun>(`/api/v1/managed/workflow-runs/${encodeURIComponent(id)}`),
@@ -461,6 +656,22 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ stage }),
     }),
+  workflows: () => list<Workflow>("/api/v1/managed/workflows"),
+  workflowRuns: (id: string) =>
+    request<{ items: WorkflowRunSummary[] | null }>(`/api/v1/managed/workflows/${encodeURIComponent(id)}/runs?limit=20`).then((r) => r.items ?? []),
+  schedules: () => list<Schedule>("/api/v1/managed/schedules"),
+  hostGroups: () => list<HostGroup>("/api/v1/managed/groups"),
+  hostRelationships: () => list<HostRelationship>("/api/v1/managed/host-relationships"),
+  configurations: () => list<Configuration>("/api/v1/managed/configurations"),
+  configuration: (id: string) => request<Configuration>(`/api/v1/managed/configurations/${encodeURIComponent(id)}`),
+  configurationRevisions: (id: string) =>
+    list<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions`),
+  assignments: () => list<ConfigAssignment>("/api/v1/managed/config-assignments"),
+  assignmentDrift: (id: string) => request<ConfigDrift>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}/drift`),
+  explainItem: (id: string, item: string) =>
+    request<ConfigExplanation>(
+      `/api/v1/managed/config-assignments/${encodeURIComponent(id)}/items/${encodeURIComponent(item)}/explain`,
+    ),
   assignment: (id: string) => request<ConfigAssignment>(`/api/v1/managed/config-assignments/${encodeURIComponent(id)}`),
   configurationRevision: (id: string, number: number) =>
     request<ConfigurationRevision>(`/api/v1/managed/configurations/${encodeURIComponent(id)}/revisions/${number}`),
@@ -470,6 +681,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ expectedResourceVersion }),
     }),
+  configPolicies: () => list<ConfigPolicy>("/api/v1/managed/config-policies"),
+  configPolicyRevisions: (id: string) =>
+    list<ConfigPolicyRevision>(`/api/v1/managed/config-policies/${encodeURIComponent(id)}/revisions`),
+  configPolicyRevision: (id: string, number: number) =>
+    request<ConfigPolicyRevision>(`/api/v1/managed/config-policies/${encodeURIComponent(id)}/revisions/${number}`),
+  // Newest first; the server keeps the latest 100 per assignment.
+  policyDecisions: (assignment: string) =>
+    request<ConfigPolicyDecision[] | null>(`/api/v1/managed/config-assignments/${encodeURIComponent(assignment)}/decisions`),
+  compliancePacks: () => request<{ items: CompliancePack[] | null }>("/api/v1/managed/compliance-packs"),
+  // One page of hosts at a time; the report is computed when read and contacts no host.
+  complianceReport: (pack: string, cursor: string) =>
+    request<ComplianceReport>(`/api/v1/managed/compliance-report?${new URLSearchParams(cursor ? { pack, limit: "50", cursor } : { pack, limit: "50" })}`),
   cancelRun: (id: string) =>
     request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
 };

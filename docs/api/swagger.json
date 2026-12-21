@@ -2519,6 +2519,69 @@
                 }
             }
         },
+        "/api/v1/managed/config-plans": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Newest first, without Hosts, items or changes: counts only, and whether the plan was applied. Read a plan for its Hosts and items, and its provenance for its applies, older ones included. Needs inventory:read and operations:read.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Managed"
+                ],
+                "summary": "List config plans",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Only the plans of this assignment",
+                        "name": "assignmentId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "nextCursor of the previous page",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size, at most 500",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/resource.Page-resource_ConfigPlanSummary"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/httperr.Body"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/managed/config-plans/{id}": {
             "get": {
                 "security": [
@@ -11935,6 +11998,46 @@
                 }
             }
         },
+        "resource.ConfigPlanSummary": {
+            "type": "object",
+            "properties": {
+                "applied": {
+                    "description": "Applied is true once the plan has been applied, whatever the outcome.",
+                    "type": "boolean"
+                },
+                "assignmentId": {
+                    "type": "string"
+                },
+                "assignmentVersion": {
+                    "type": "integer"
+                },
+                "configurationId": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "createdBy": {
+                    "$ref": "#/definitions/resource.ActorRef"
+                },
+                "documentSha256": {
+                    "type": "string"
+                },
+                "hosts": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "items": {
+                    "description": "Items and Hosts count what the plan covers.",
+                    "type": "integer"
+                },
+                "revision": {
+                    "type": "integer"
+                }
+            }
+        },
         "resource.ConfigPolicy": {
             "type": "object",
             "properties": {
@@ -13421,6 +13524,20 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/resource.ConfigAssignment"
+                    }
+                },
+                "nextCursor": {
+                    "type": "string"
+                }
+            }
+        },
+        "resource.Page-resource_ConfigPlanSummary": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/resource.ConfigPlanSummary"
                     }
                 },
                 "nextCursor": {

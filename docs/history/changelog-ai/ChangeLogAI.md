@@ -2,6 +2,66 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Fix file-size cap failure from the config plan list (97.3)
+
+- **Implemented:** moved `ListConfigPlans` (service) to `internal/service/managed_config_plan_list.go` and its handler to `internal/transport/http/v1/managedresource/config_plans.go`. No behavior change; `managed_config_plans.go` is back to 586 lines and `configurations.go` to 625.
+- **Why:** CI "Race tests (rest)" failed `TestNoFileExceedsSizeLimit` (610 > 600 and 645 > cap 625).
+- **Checked:** `go build ./...`, `go vet` of the two packages, `go test` of `internal`, `internal/service`, `internal/transport/http/v1/managedresource`, `internal/bootstrap`. Full race run, lint and `make test-postgres` not run.
+
+## 2026-12-21 — ⌘K finds runs and the new pages; no-permission state (98.4)
+
+- **Implemented:** the search lists the newest 50 runs (task, short ID, state lamp; opens `/runs/:id`) and the Workflows, Templates, Schedules, Groups and Settings pages; a failed run read leaves hosts and pages searchable. A 403 on a page read now shows `NoPermission` ("Your role can't open this", no Retry) instead of the server-problem card; 404 and the server-down splash were already built. `docs/user/web-ui.md` and design-parity rows updated.
+- **Why:** K7 exit check: ⌘K finds hosts, runs and pages.
+- **Checked:** `vitest run` (147), `tsc --noEmit` and `vite build` via `npm run build`. Browser check not run; Go checks not run (web only).
+- **Known limits:** run search covers only the newest 50 runs; no server-side search; the 403 page is not compared with the design.
+
+## 2026-12-21 — Read Settings › Workspace and › Server in the web UI (98.2, 98.3)
+
+- **Decided (98.2, owner, 2026-12-21):** a Reader sees the workspace facts and locked rows for Members, Invitations, Secrets and Audit ("Owner only"); Server shows the version only; no new endpoints.
+- **Implemented:** Settings tab with `/settings` (you, role, Host count, environments, owner-only rows; an owner sees the CLI command per row) and `/settings/server` (release, ready lamp, rest "not available yet"). No owner-only endpoint is called and no page sends a write (tested, as Reader and as owner). `docs/user/web-ui.md` and the design-parity Sidebar row updated; `app.test.tsx` now expects the Settings tab and `/settings` is no longer Not found.
+- **Why:** K7 read settings.
+- **Checked:** `vitest run`, `tsc --noEmit`, `vite build`. Browser check and the L2 security review not run. Go checks not run (web only).
+- **Known limits:** no access profile list, no member or audit data for owners (CLI only until K8); no design-parity row for the new pages yet.
+
+## 2026-12-21 — Read workflows, templates, schedules and groups in the web UI (98.1)
+
+- **Implemented:** read-only pages `/workflows` (+ `/workflows/:name`: stages and steps of the latest version as text, recent runs), `/templates`, `/schedules` (timetable, next and last firing, runs as; schedule spec fields a Reader does not get are tolerated), `/groups` (groups with includes resolved to names, host relationships resolved to host names); sidebar entries under Operate; each page shows its CLI command. No page sends a write (tested). `docs/user/web-ui.md` updated.
+- **Why:** K7 read automation. Phase 97 marked DONE; phase 98 branch `ai/p98-read-automation` cut from `ai/p97-read-configuration` (not yet in `main`).
+- **Checked:** `vitest run` (141 pass), `tsc --noEmit`, `vite build`. Browser check not run. Go checks not run (web only).
+- **Known limits:** no template revision body (arguments are hidden), no workflow run detail page, no ⌘K entries yet (98.4).
+
+## 2026-12-21 — Read plans, applies and rollouts in the web UI (97.4)
+
+- **Implemented:** read-only pages `/plans` (paged list from `GET /config-plans`, filter All/Applied/Not applied, assignment names), `/plans/:id` (per host and item statuses and changes as text, impact, applies from the plan provenance, apply command as a CLI line), `/rollouts` (paged list, filters, state lamps) and `/rollouts/:id` (batches with canary and health check state, hosts, pause and abort as CLI lines); sidebar and palette entries. No page sends a write (tested).
+- **Why:** K6 exit: the Configuration section is readable end to end.
+- **Checked:** `vitest run` (137 pass), `tsc --noEmit`, `vite build`. Browser check not run. Go checks not run (web only).
+- **Known limits:** the plan list has no "waiting" filter or state beyond applied (the list carries none); the rollouts list shows counts, not batch bars (the summary has no batches); no diff view of file content.
+
+## 2026-12-21 — Local Docker stack: env file, SQLite, SSH test servers and agent gateway port
+
+- **Implemented:** `docker-compose.yml` reads `${ENV_FILE:-.env}`, uses SQLite on `./data:/data` (the PostgreSQL settings are commented out), allows private SSH targets on ports 22 and 2222 by default (`MACHINARCHY_SSH_ALLOW_PRIVATE`, `MACHINARCHY_SSH_ALLOWED_PORTS`, overridable), publishes the agent gateway port `127.0.0.1:9090`, and no longer marks `machinarchy-network` external. `deployments/testing/ssh-servers.docker-compose.yml` joins the three SSH servers to `machinarchy-network`, so the monolith container reaches them as `ssh-key:2222` and so on. Both declare the same network name, so the second stack started logs a warning that it already exists.
+- **Why:** hosts could not be added from a monolith running in Docker: container addresses are private and the allowed port was 22 only. This is the owner's local setup, not a production profile.
+- **Checked:** `docker compose config -q` on both files. The stack was not started and no host was added.
+- **Known limits:** the execution and gateway variables only seed a new database; an existing database needs a runtime-config revision. `docs/user/user-full-guide.md` still describes the monolith on the host (loopback), not in Docker.
+
+## 2026-12-21 — List config plans through the API and CLI (97.3)
+
+- **Implemented:** `GET /api/v1/managed/config-plans` (`assignmentId`, `cursor`, `limit`; newest first, workspace-scoped, 400 on a bad cursor or ID) returning counts of items and Hosts and whether the plan was applied, with no Host, item, change or result; service, domain repository and store (SQLite and PostgreSQL, keyset page, no migration); CLI `assignments plans [NAME]`; authz matrix entry; swagger regenerated; docs and ADR-107 updated.
+- **Deviation:** no apply list route. The provenance of a plan (`GET /config-plans/{id}/provenance`) already lists every apply of it, older ones included, so ADR-107 and the plan step now say so.
+- **Checked:** `go test` of `internal/service` (new `TestListConfigPlans` on SQLite and PostgreSQL engines), `internal/cli/...`, `internal/bootstrap` (authz matrix), `internal/transport/...`, `internal/store/...`. `make fmt-check lint build` pass. `make test-postgres` pass, and `TestListConfigPlans` passes on real PostgreSQL.
+
+## 2026-12-17 — Read-only Policies, decisions and Compliance in the web UI (97.2)
+
+- **Implemented:** pages `Policies` (rules per revision, revisions), `Compliance` (baseline picker, per-environment counts, per-host results, incomplete notice, paged), a "Policy decisions" table on `AssignmentPage`, sidebar entries and palette pages; API reads in `web/src/api.ts`. All GET; a test checks no write is sent. Docs: `docs/user/web-ui.md`, `design-parity.md` row (`differs`).
+- **Limits:** looked at in a browser (mock API, light theme) but not compared with the design file; no policy test or pack document view (CLI only).
+- **Checked:** `vitest run` (131 pass), `vite build` (Node 24); browser run against a mock API (Policies, Compliance, assignment decisions). Not run: Go tests (no Go change).
+
+## 2026-12-17 — Read-only Configurations and Assignments in the web UI (97.1)
+
+- **Implemented:** a Configuration tab and sidebar (`Frame.tsx`), pages `Configurations` (items, revisions, document, assigned), `Assignments` and `AssignmentPage` (drift per host, explain of a differing item, pauses with the resume command, stopped items), their API reads in `web/src/api.ts` (`/configurations`, revisions, `/config-assignments`, `/drift`, `/items/:item/explain`), palette entries, styles. No write is sent: a test asserts every request is a GET. File content and reasons are shown as text. No server change.
+- **Limits:** differs from the design in the ways `design-parity.md` lists (no revision diff, no host counts, "Document" is JSON, not YAML); compared in a browser at 97.1 close (see `design-parity.md`).
+- **Checked:** `tsc --noEmit`, `vitest run` (126 pass), `vite build`; browser run at 1280 px against a mock API (Configurations, Assignment page, Explain), light theme only, no real server. Not run: Go tests (no Go change), PostgreSQL.
+
 ## 2026-12-17 — Browser compare of the screens (101.5)
 
 - **Changed:** `design-parity.md`: Start here is now `differs` (4 steps, demo hosts, cards missing); two findings on Hosts ("Needs you" rows repeat the state and give no reason) and the empty Approvals card. Docs only; no UI code changed.

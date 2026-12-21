@@ -378,6 +378,7 @@ machinarchy assignments update web-motd --accept           # owner: accept chang
 machinarchy assignments delete web-motd
 machinarchy assignments plan web-motd                      # observe the hosts; changes none
 machinarchy assignments plan --id PLAN-ID                  # read it again
+machinarchy assignments plans web-motd                     # list its plans
 machinarchy assignments apply PLAN-ID                      # change the hosts as the plan showed
 machinarchy assignments apply PLAN-ID --status             # read the latest apply of the plan
 machinarchy assignments apply PLAN-ID --batch-size 10      # roll it out 10 hosts at a time
@@ -413,7 +414,7 @@ machinarchy configs publish motd --file web/motd.yaml --git --review-url https:/
 
 ### Planning an assignment
 
-`machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`.
+`machinarchy assignments plan NAME` runs `config.observe` on the hosts the assignment matches now, changes none of them, waits and shows each item on each host. It needs `inventory:write` and `runs:execute`. `--id PLAN-ID` reads a plan again (`inventory:read` and `operations:read`). `--wait-timeout 2m` stops waiting; `-o json|yaml` prints the plan, `-q` its ID. The API is `POST /api/v1/managed/config-assignments/{id or name}/plans` and `GET /api/v1/managed/config-plans/{id}`. `machinarchy assignments plans [NAME]` lists plans, newest first, with how many items and hosts each covers and whether it was applied (`inventory:read`, `operations:read`); the API is `GET /api/v1/managed/config-plans` (`assignmentId`, `cursor`, `limit`; counts only, no hosts, items or changes). The applies of a plan, older ones included, are in its provenance (`machinarchy trace plan PLAN-ID`).
 
 ### Plan impact
 

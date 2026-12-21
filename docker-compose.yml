@@ -6,6 +6,8 @@ name: machinarchy-apps
 
 services:
   monolith:
+    env_file:
+      - ${ENV_FILE:-.env}
     build:
       context: .
       dockerfile: Dockerfile
@@ -14,12 +16,22 @@ services:
         MACHINARCHY_COMMAND: monolith
     ports:
       - "127.0.0.1:8080:8080"
+      # Agent gateway (gRPC) for agents running on this machine, outside Docker.
+      # Needs MACHINARCHY_AGENT_GATEWAY_GRPC_ADDR=:9090 in the env file.
+      - "127.0.0.1:9090:9090"
     environment:
       # Local stack only: plain HTTP and a non-TLS PostgreSQL connection.
       MACHINARCHY_ENVIRONMENT: development
       MACHINARCHY_LISTEN_ADDR: ":8080"
-      MACHINARCHY_DATABASE_ENGINE: postgres
-      MACHINARCHY_DATABASE_URL: postgres://machinarchy:${POSTGRES_PASSWORD:-machinarchy_dev_only}@postgres:5432/machinarchy_dev?sslmode=disable
+      # MACHINARCHY_DATABASE_ENGINE: postgres
+      # MACHINARCHY_DATABASE_URL: postgres://machinarchy:${POSTGRES_PASSWORD:-machinarchy_dev_only}@postgres:5432/machinarchy_dev?sslmode=disable
+      # Dev only: SSH test servers (deployments/testing) are private container
+      # addresses on machinarchy-network, which the SSH policy denies by
+      # default. Override from the shell or .env if needed.
+      MACHINARCHY_SSH_ALLOW_PRIVATE: ${MACHINARCHY_SSH_ALLOW_PRIVATE:-true}
+      MACHINARCHY_SSH_ALLOWED_PORTS: ${MACHINARCHY_SSH_ALLOWED_PORTS:-22,2222}
+    volumes:
+      - ./data:/data
     restart: unless-stopped
     # Must exceed MACHINARCHY_SHUTDOWN_TIMEOUT (default 25s); Docker's 10s
     # default would SIGKILL the process mid-drain.
@@ -40,4 +52,4 @@ services:
 networks:
   machinarchy-network:
     name: machinarchy-network
-    external: true
+    # external: true

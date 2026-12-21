@@ -1,10 +1,13 @@
 import type { ReactNode } from "react";
 import { ApiError } from "../api";
 import { Lamp } from "./Lamp";
+import { NoPermission } from "./NoPermission";
 
 // A part of a page that did not load: what happened, what to check and Retry.
 // Plain on purpose, with no Rivet and no friendly lines.
 export function Failure({ title, error, onRetry, children }: { title: string; error: Error; onRetry: () => void; children?: ReactNode }) {
+  // The server answered and said no: a different case from a server problem, and Retry cannot change it.
+  if (error instanceof ApiError && error.status === 403) return <NoPermission what={title} message={error.message} />;
   return (
     <section className="card failure" role="alert">
       <p>

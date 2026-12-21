@@ -78,7 +78,8 @@ key**, **Test connection**). Below, the list shows how each Host is reached
 (**Agent** or **SSH**), its state and when it was last seen, with the ones that
 need you first; the chips narrow it to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
 (`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
-Host by name. Choose a name to open its page: Agent or SSH, label chips, tiles for system,
+Host, a recent run (by task or ID) or a page by name. A page your role may not open says
+"Your role can't open this" and has no Retry: ask an owner. Choose a name to open its page: Agent or SSH, label chips, tiles for system,
 kernel, CPU, memory, disk and address, and its conditions. **Check now** tests
 the connection again.
 
@@ -154,6 +155,41 @@ the buttons disabled. **Approve** stays disabled while the changes are loading,
 and when the plan no longer holds them: reject and plan again. If someone else
 decided first, or the request expired, the page says so.
 
+## Read configurations and assignments
+
+The **Configuration** tab only reads; changing anything is done in the CLI, and
+each page shows the command next to what it describes.
+
+- **Configurations** lists each configuration with its latest revision. Pick one
+  to see its items (type, name and what it should be), its revisions (when, and
+  the Git commit and reviewers when the publisher gave them), the canonical
+  document, and the assignments that use it. A revision never changes.
+- **Assignments** lists each assignment with its revision, mode, hosts and the
+  state of its latest drift check. Open one to see each host (matches, differs,
+  could not check), click an item that differs to see what it should be and what
+  a plan found, and read its pauses with the `machinarchy assignments resume`
+  command for each. Items that enforcement gave up on are listed with why.
+
+- **Policies** lists each config policy; pick one to read the rules of a
+  revision and its mode, and the list of revisions. An assignment's page also
+  lists the policy decisions made for it (allowed or blocked, by which rule, and
+  which hosts were blocked).
+- **Compliance** shows a built-in baseline's report: pass, fail or unknown per
+  host and check, with counts per environment. It is computed when you open it
+  and contacts no host; when it says it is incomplete, read the reason before
+  trusting the counts. "Show more hosts" reads the next page.
+
+- **Workflows** lists each workflow; pick one to read the stages and steps of
+  its latest version (arguments are left out) and its recent runs.
+- **Templates**, **Schedules** and **Groups** are read-only lists: a template's
+  latest revision, a schedule's timetable, next and last firing, and who it
+  runs as, and groups with their selector and included groups, plus which host
+  depends on which. Creating, changing, enabling and deleting are done in the
+  CLI; each page shows the command.
+
+A reader can see all of it. It needs `inventory:read` and `operations:read`,
+as the CLI does; the page shows no secret value, only references.
+
 ## Follow a run
 
 **Runs** in the sidebar lists the workspace's runs, newest first, with how many
@@ -196,6 +232,16 @@ off, because a watched run cannot retry.
 
 A `reader` sees each template's name, description and revision, but not what it
 runs, and cannot run it.
+
+## Settings
+
+**Settings** has two read-only pages. **Workspace** shows who you are, your role,
+the number of Hosts and the environments. **Members, Invitations, Secrets and
+Audit** are listed as owner-only: an owner sees the CLI command for each, anyone
+else sees who to ask. The page never asks the server for them, and secret values
+are never sent to the browser. **Server** shows the release and whether the
+server is ready; build details, uptime, queue and database state are not shown
+yet. Nothing in Settings changes anything.
 
 ## If a run cannot start
 

@@ -50,6 +50,9 @@ type ConfigurationClient interface {
 	// PlanConfigAssignment and GetConfigPlan observe hosts and read what was
 	// found (ADR-078).
 	PlanConfigAssignment(ctx context.Context, assignment string) (*ConfigPlan, error)
+	// ListConfigPlans pages through plans, newest first; an empty assignment
+	// is every assignment.
+	ListConfigPlans(ctx context.Context, assignment, cursor string) (Page[ConfigPlanSummary], error)
 	GetConfigPlan(ctx context.Context, id string) (*ConfigPlan, error)
 	// GetConfigAssignmentDrift and GetHostDrift read what the periodic drift
 	// checks found (vision F1).
