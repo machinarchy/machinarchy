@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Scoped tokens: hidden hosts answer not found, full pages (103.5 review fixes)
+
+- **Fixed:** a run or host write by a scoped token on a host in an unlisted environment now answers `host not found` and no longer names the environment (ADR-111 §5); `buildTargets` and `requireHostIn` check `SeesEnvironment` first. A host list for a scoped token is filled from later inventory pages, so a page is never short while a cursor remains. Supersedes the "refused naming it" and "short page" notes of the 103.5 entry below.
+- **Tests:** `TestScopedTokenHostsAndRuns` now asserts not found without the environment name, a page of one with hidden hosts first, and the write check on a hidden host.
+- **Checks:** `go test ./internal/... ./test/... ./docs/...`, golangci-lint on `internal/service`: pass. Not run: `make test-postgres`, race.
+
 ## 2026-12-21 — API token environment scope (103.5)
 
 - **Added:** `tokens create --env NAME[=ROLE]` (repeatable) and `POST /api/v1/tokens` `environments`; migration 51 (`api_token_environments`, `api_tokens.environment_scoped`, both dialects); `domain.TokenEnvironment`, `Principal.TokenEnvironments`, `Scoped`, `SeesEnvironment`; `tokens` shows an `ENVIRONMENTS` column and the `api_token.created` audit event lists them.

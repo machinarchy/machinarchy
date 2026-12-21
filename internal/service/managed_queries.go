@@ -30,21 +30,34 @@ type HostQuery struct {
 }
 
 // ListHosts lists Hosts. A token limited to some environments sees only Hosts
-// in them (ADR-111 §5); a page can then hold fewer than limit items and still
-// carry a cursor.
+// in them (ADR-111 §5). Its page is filled from later pages of the inventory,
+// so an empty page never hides more results behind a cursor.
 func (s *HostService) ListHosts(ctx context.Context, principal domain.Principal, query HostQuery) (*resource.Page[resource.Host], error) {
 	page, err := s.listHosts(ctx, principal, query)
 	if err != nil || !principal.Scoped() {
 		return page, err
 	}
-	visible := make([]resource.Host, 0, len(page.Items))
-	for _, host := range page.Items {
-		if principal.SeesEnvironment(host.Metadata.EnvironmentID) {
-			visible = append(visible, host)
+	limit := resource.PageLimit(query.Limit)
+	out := &resource.Page[resource.Host]{Items: []resource.Host{}}
+	for {
+		for _, host := range page.Items {
+			if principal.SeesEnvironment(host.Metadata.EnvironmentID) {
+				out.Items = append(out.Items, host)
+			}
+		}
+		if len(out.Items) >= limit {
+			out.Items = out.Items[:limit]
+			out.NextCursor = string(out.Items[limit-1].Metadata.ID)
+			return out, nil
+		}
+		if page.NextCursor == "" {
+			return out, nil
+		}
+		query.After = resource.ID(page.NextCursor)
+		if page, err = s.listHosts(ctx, principal, query); err != nil {
+			return nil, err
 		}
 	}
-	page.Items = visible
-	return page, nil
 }
 
 //nolint:gocognit // predates the limit; split when next reworked

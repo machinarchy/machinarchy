@@ -26,15 +26,9 @@ func (s *operationBuilder) operationTargetsFor(ctx context.Context, principal do
 
 func (s *operationBuilder) buildTargets(ctx context.Context, caller *domain.Principal, workspaceID domain.WorkspaceID, hostIDs []resource.ID, connectors []resource.ConnectorKind) ([]resource.OperationTargetSpec, error) {
 	targets := make([]resource.OperationTargetSpec, 0, len(hostIDs))
-	environmentIDs := make([]int, 0, len(hostIDs))
-	found := make([]*resource.Host, 0, len(hostIDs))
-	for _, id := range hostIDs {
-		host, err := s.hosts.GetHost(ctx, workspaceID, id)
-		if err != nil {
-			return nil, err
-		}
-		environmentIDs = append(environmentIDs, host.Metadata.EnvironmentID)
-		found = append(found, host)
+	found, environmentIDs, err := s.readTargetHosts(ctx, caller, workspaceID, hostIDs)
+	if err != nil {
+		return nil, err
 	}
 	// Before the hosts' own state is judged: who may run comes first.
 	if caller != nil {
@@ -85,4 +79,23 @@ func authorizeHostWrite(principal domain.Principal) error {
 		return domain.ErrPermissionDenied
 	}
 	return nil
+}
+
+// readTargetHosts loads the hosts of a run. A scoped token's other
+// environments do not exist for it (ADR-111 §5), so such a host is not found.
+func (s *operationBuilder) readTargetHosts(ctx context.Context, caller *domain.Principal, workspaceID domain.WorkspaceID, hostIDs []resource.ID) ([]*resource.Host, []int, error) {
+	found := make([]*resource.Host, 0, len(hostIDs))
+	environmentIDs := make([]int, 0, len(hostIDs))
+	for _, id := range hostIDs {
+		host, err := s.hosts.GetHost(ctx, workspaceID, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		if caller != nil && !caller.SeesEnvironment(host.Metadata.EnvironmentID) {
+			return nil, nil, resource.ErrHostNotFound
+		}
+		environmentIDs = append(environmentIDs, host.Metadata.EnvironmentID)
+		found = append(found, host)
+	}
+	return found, environmentIDs, nil
 }

@@ -57,5 +57,8 @@ func (s *inventoryScope) requireHostIn(ctx context.Context, principal domain.Pri
 	if err != nil {
 		return err
 	}
+	if !principal.SeesEnvironment(host.Metadata.EnvironmentID) {
+		return resource.ErrHostNotFound
+	}
 	return s.requireIn(ctx, principal, permission, append(extra, host.Metadata.EnvironmentID)...)
 }

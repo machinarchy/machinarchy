@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -238,9 +239,18 @@ func TestScopedTokenHostsAndRuns(t *testing.T) {
 		t.Fatalf("run in staging = %v", err)
 	}
 	_, err = s.SubmitOperation(ctx, token, []resource.ID{f.productionHost}, run("uptime"))
-	wantMissing(t, "run in production", err, "production")
+	if !errors.Is(err, resource.ErrHostNotFound) || strings.Contains(err.Error(), "production") {
+		t.Fatalf("run in production = %v, want a plain not found that names nothing", err)
+	}
 	_, err = s.SubmitOperation(ctx, token, []resource.ID{f.stagingHost, f.productionHost}, run("uptime"))
-	wantMissing(t, "run over both", err, "production")
+	if !errors.Is(err, resource.ErrHostNotFound) {
+		t.Fatalf("run over both = %v, want not found", err)
+	}
+	// A page of one is still filled from later pages when hidden hosts come first.
+	page, err = s.ListHosts(ctx, token, HostQuery{Limit: 1})
+	if err != nil || len(page.Items) != 1 || page.Items[0].Metadata.ID != f.stagingHost {
+		t.Fatalf("limit 1 list = %+v, %v; want the staging host", page, err)
+	}
 	_, err = s.SubmitOperationForRule(ctx, token, domain.TargetRule{All: true}, "", run("uptime"))
 	wantMissing(t, "rule over every environment", err, "default", "production")
 
@@ -255,5 +265,8 @@ func TestScopedTokenHostsAndRuns(t *testing.T) {
 	}
 	if _, err = s.CheckHost(ctx, token, f.productionHost); err == nil {
 		t.Fatal("a scoped token must not check a host of another environment")
+	}
+	if err = s.requireHostIn(ctx, token, domain.PermissionInventoryWrite, f.productionHost); !errors.Is(err, resource.ErrHostNotFound) {
+		t.Fatalf("write check on a hidden host = %v, want not found", err)
 	}
 }
