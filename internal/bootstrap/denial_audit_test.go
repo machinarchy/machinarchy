@@ -30,7 +30,7 @@ func TestAuthzDenialsAreAuditedEndToEnd(t *testing.T) {
 		EncryptionSecret: "denial-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "d.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "denial-admin-password"},
+		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "denial-owner-secret-phrase"},
 	}
 	runtime, err := Open(ctx, cfg)
 	if err != nil {
@@ -47,9 +47,9 @@ func TestAuthzDenialsAreAuditedEndToEnd(t *testing.T) {
 	var owner, reader struct {
 		Token string `json:"token"`
 	}
-	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "denial-admin-password"}, http.StatusOK, &owner)
+	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "denial-owner-secret-phrase"}, http.StatusOK, &owner)
 	c.mustJSON(http.MethodPost, "/api/auth/signup", "", map[string]string{"username": "denyreader", "email": "dr@example.test",
-		"password": "denyreader-password-123"}, http.StatusCreated, &reader)
+		"password": "quiet-orchard-lantern-47"}, http.StatusCreated, &reader)
 
 	denied := func() []domain.AuditEvent {
 		var events []domain.AuditEvent

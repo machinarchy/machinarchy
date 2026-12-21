@@ -34,7 +34,7 @@ func TestAuditAnchorEndToEnd(t *testing.T) {
 		EncryptionSecret: "anchor-encryption-secret-0123456789abcdef",
 		ShutdownTimeout:  10 * time.Second,
 		Database:         bootconfig.DatabaseConfig{Engine: bootconfig.SQLite, Path: filepath.Join(dir, "a.db"), ConnectTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1},
-		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "anchor-admin-password"},
+		BootstrapAdmin:   bootconfig.BootstrapAdminConfig{Username: "admin", Email: "admin@example.test", Password: "anchor-owner-secret-phrase"},
 		AuditAnchor:      bootconfig.AuditAnchorConfig{Sink: bootconfig.AuditAnchorFile, File: anchorFile, Interval: time.Minute, Required: true},
 	}
 	runtime, err := Open(ctx, cfg)
@@ -55,8 +55,8 @@ func TestAuditAnchorEndToEnd(t *testing.T) {
 	var owner struct {
 		Token string `json:"token"`
 	}
-	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "anchor-admin-password"}, http.StatusOK, &owner)
-	c.call(http.MethodPost, "/api/auth/signup", "", map[string]string{"username": "anchorgrow", "email": "ag@example.test", "password": "anchorgrow-password-1"})
+	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "anchor-owner-secret-phrase"}, http.StatusOK, &owner)
+	c.call(http.MethodPost, "/api/auth/signup", "", map[string]string{"username": "anchorgrow", "email": "ag@example.test", "password": "quiet-orchard-lantern-47"})
 
 	// A required anchor that never ran holds back the owner's prune.
 	prune := map[string]any{"beforeId": 2, "archiveHeadHash": strings.Repeat("a", 64), "archiveCount": 1}

@@ -15,11 +15,11 @@ import (
 // session as the browser sends it: another origin cannot write with it, and
 // the refusal is audited. The same session as a bearer token needs no Origin.
 func TestCookieWritesMustBeSameOrigin(t *testing.T) {
-	c := newEngineServer(t, bootconfig.SQLite, "csrf", "csrf-admin-password")
+	c := newEngineServer(t, bootconfig.SQLite, "csrf", "csrf-owner-secret-phrase")
 	var session struct {
 		Token string `json:"token"`
 	}
-	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "csrf-admin-password"}, http.StatusOK, &session)
+	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "csrf-owner-secret-phrase"}, http.StatusOK, &session)
 
 	sent := 0
 	withCookie := func(method, origin string) int {

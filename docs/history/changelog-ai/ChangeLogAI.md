@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Refuse guessable passwords (102.2)
+
+- **Implemented:** sign-up, password change, invitation accept and the bootstrap owner now refuse a password that is in an embedded list of the 10,000 most common passwords (case-insensitive), is one repeated character or a straight run (`123456789012`, `abcdefghijkl`), or contains the username or the email's local part (3+ characters). No composition rules (NIST SP 800-63B). The message "This password is too common. Try a longer phrase of a few random words." reaches the user, also on sign-up (new `domain.WeakPasswordError`, matches `ErrInvalidInput`). Deviation from the plan: the list is the 10,000 most frequent entries of 12 to 72 bytes from SecLists `xato-net-10-million-passwords-1000000.txt` (MIT licence), because only ~10 entries of the 10k top list are 12 bytes or longer and shorter ones are already refused by the length rule. A bootstrap admin password that now fails the policy stops startup. Test fixtures with passwords containing their own username were changed (`*-admin-password` became `*-owner-secret-phrase`, also in `scripts/smoke.sh`).
+- **Checked:** `go test ./internal/...` and `go test ./test/e2e/...` pass. `make test-postgres`, race, gosec, `test/ha` and `scripts/smoke.sh` not run.
+
 ## 2026-12-21 — Review fixes for generated SSH keys (100.3)
 
 - **Fixed:** a secret store `ErrInvalid` (for example a generated key asked of a secret that is not an SSH credential) is now a 400 `invalid_request`, not an unmapped error. **Tests added:** HTTP handler tests for both `generateKey` routes (owner only, 401 anonymous, credential or `secretVersion` with `generateKey` refused, stale revision, public key and fingerprint returned, no private key in any response, reader sees no public key), and `secretFailure` mapping.

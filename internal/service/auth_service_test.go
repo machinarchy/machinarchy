@@ -204,6 +204,11 @@ func TestSignUp(t *testing.T) {
 		"no username":        {Username: " ", Password: "correct-horse-battery"},
 		"short password":     {Username: "bob", Password: "elevenbytes"},
 		"over bcrypt's 72 B": {Username: "bob", Password: strings.Repeat("p", 73)},
+		"too common":         {Username: "bob", Password: "123qweasdzxc"},
+		"repeated":           {Username: "bob", Password: strings.Repeat("a", 14)},
+		"sequence":           {Username: "bob", Password: "abcdefghijkl"},
+		"has username":       {Username: "bobby", Password: "my-bobby-phrase-1"},
+		"has email":          {Username: "bob", Email: "robert@example.test", Password: "my-robert-phrase-1"},
 	} {
 		if _, err := auth.SignUp(ctx, request); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Errorf("%s: %v, want ErrInvalidInput", name, err)
@@ -396,6 +401,8 @@ func TestChangePassword(t *testing.T) {
 		"too short":      {"correct-horse-battery", "short", domain.ErrInvalidInput},
 		"too long":       {"correct-horse-battery", strings.Repeat("x", 73), domain.ErrInvalidInput},
 		"same as before": {"correct-horse-battery", "correct-horse-battery", domain.ErrInvalidInput},
+		"too common":     {"correct-horse-battery", "1q2w3e4r5t6y", domain.ErrInvalidInput},
+		"has username":   {"correct-horse-battery", "alice-in-wonderland", domain.ErrInvalidInput},
 	} {
 		if err := auth.ChangePassword(ctx, me, tc.current, tc.next); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", name, err, tc.want)

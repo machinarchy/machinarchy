@@ -157,6 +157,9 @@ func (s *invitationService) Accept(ctx context.Context, token, username, passwor
 	if !validUsername(username) || !validPassword(password) {
 		return nil, fmt.Errorf("%w: username is required (no spaces or @) and password must be between 12 and 72 bytes", domain.ErrInvalidInput)
 	}
+	if err := checkPasswordPolicy(password, username); err != nil {
+		return nil, err
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, fmt.Errorf("hash password: %w", err)

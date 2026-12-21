@@ -87,6 +87,10 @@ func (s *authService) SignUp(ctx context.Context, req domain.AuthSignUpRequest) 
 		return nil, fmt.Errorf("%w: username is required and password must be between 12 and 72 bytes", domain.ErrInvalidInput)
 	}
 
+	if err := checkPasswordPolicy(req.Password, req.Username, req.Email); err != nil {
+		return nil, err
+	}
+
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
 		return nil, fmt.Errorf("failed to process password hashing: %w", err)
@@ -254,6 +258,9 @@ func (s *authService) ChangePassword(ctx context.Context, principal domain.Princ
 	}
 	if !validPassword(newPassword) {
 		return fmt.Errorf("%w: the new password must be between 12 and 72 bytes", domain.ErrInvalidInput)
+	}
+	if err := checkPasswordPolicy(newPassword, principal.Username); err != nil {
+		return err
 	}
 	if newPassword == currentPassword {
 		return fmt.Errorf("%w: the new password must differ from the current one", domain.ErrInvalidInput)

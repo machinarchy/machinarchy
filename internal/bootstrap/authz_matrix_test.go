@@ -239,7 +239,7 @@ func (c apiClient) mustJSON(method, path, token string, body any, want int, out 
 // checks every documented route against every kind of principal.
 func TestRouteAuthorizationMatrix(t *testing.T) {
 	forEachEngine(t, func(t *testing.T, engine bootconfig.DatabaseEngine) {
-		c := newEngineServer(t, engine, "matrix", "matrix-admin-password")
+		c := newEngineServer(t, engine, "matrix", "matrix-owner-secret-phrase")
 		runRouteAuthorizationMatrix(t, c)
 	})
 }
@@ -251,7 +251,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 			ID int `json:"id"`
 		} `json:"user"`
 	}
-	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "matrix-admin-password"}, http.StatusOK, &session)
+	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "matrix-owner-secret-phrase"}, http.StatusOK, &session)
 	owner := principal{name: "owner", token: session.Token, role: domain.RoleOwner}
 	signup := func(name string) (string, int) {
 		var created struct {
@@ -261,7 +261,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 			} `json:"user"`
 		}
 		c.mustJSON(http.MethodPost, "/api/auth/signup", "", map[string]string{"username": name, "email": name + "@example.test",
-			"password": name + "-password-123"}, http.StatusCreated, &created)
+			"password": "quiet-orchard-lantern-47"}, http.StatusCreated, &created)
 		return created.Token, created.User.ID
 	}
 	readerToken, _ := signup("matrixreader")
@@ -270,7 +270,7 @@ func runRouteAuthorizationMatrix(t *testing.T, c apiClient) {
 	// keeps its operator for the routes that run after it.
 	_, removableID := signup("matrixremovable")
 	c.mustJSON(http.MethodPut, fmt.Sprintf("/api/v1/members/%d/role", operatorID), owner.token, map[string]string{"role": "operator"}, http.StatusOK, nil)
-	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "matrixoperator", "password": "matrixoperator-password-123"}, http.StatusOK, &session)
+	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "matrixoperator", "password": "quiet-orchard-lantern-47"}, http.StatusOK, &session)
 	operator := principal{name: "operator", token: session.Token, role: domain.RoleOperator}
 	reader := principal{name: "reader", token: readerToken, role: domain.RoleReader}
 	apiToken := func(role string) string {

@@ -17,11 +17,11 @@ import (
 // takes a body the content types a browser can post cross-site without a
 // preflight. Every one must be refused before it is read.
 func TestEveryRouteWithABodyAcceptsOnlyJSON(t *testing.T) {
-	c := newEngineServer(t, bootconfig.SQLite, "content-type", "content-type-admin-password")
+	c := newEngineServer(t, bootconfig.SQLite, "content-type", "content-type-owner-secret-phrase")
 	var session struct {
 		Token string `json:"token"`
 	}
-	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "content-type-admin-password"}, http.StatusOK, &session)
+	c.mustJSON(http.MethodPost, "/api/auth/login", "", map[string]string{"username": "admin", "password": "content-type-owner-secret-phrase"}, http.StatusOK, &session)
 
 	recorder := httptest.NewRecorder()
 	docs.SpecHandler().ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/openapi.json", nil))

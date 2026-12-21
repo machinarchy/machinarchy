@@ -164,6 +164,10 @@ func (h *Handler) SignUp(c echo.Context) error {
 		if errors.Is(err, domain.ErrUserAlreadyExists) {
 			return httperr.Status(c, http.StatusConflict, "Username or email is already registered")
 		}
+		var weak *domain.WeakPasswordError
+		if errors.As(err, &weak) {
+			return httperr.Status(c, http.StatusBadRequest, weak.Message)
+		}
 		if errors.Is(err, domain.ErrInvalidInput) {
 			return httperr.Status(c, http.StatusBadRequest, "Invalid account details")
 		}
