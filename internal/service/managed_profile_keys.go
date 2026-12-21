@@ -146,7 +146,7 @@ func (s *AccessProfileService) GenerateAccessProfileKey(ctx context.Context, pri
 // publicKeyOfPinned is the public key stored with the secret version a
 // profile spec pins, or none when the version holds an uploaded key.
 func (s *AccessProfileService) publicKeyOfPinned(ctx context.Context, principal domain.Principal, ref resource.SecretReference) GeneratedPublicKey {
-	if s.secretReader == nil || ref.ID == "" || principal.Role != domain.RoleOwner {
+	if s.secretReader == nil || ref.ID == "" || !principal.Role.Allows(domain.PermissionSecretsManage) {
 		return GeneratedPublicKey{}
 	}
 	versions, err := s.secretReader.Versions(ctx, principal, ref.ID)

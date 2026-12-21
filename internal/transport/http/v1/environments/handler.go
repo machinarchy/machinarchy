@@ -133,7 +133,7 @@ func (h *Handler) Update(c echo.Context) error {
 	if body.Protected != nil {
 		protected = *body.Protected
 	}
-	if current.Protected && !protected && principal.Role != domain.RoleOwner {
+	if current.Protected && !protected && !principal.Role.Allows(domain.PermissionEnvironmentsUnprotect) {
 		return respondError(c, domain.ErrEnvironmentUnprotectOwnerOnly)
 	}
 	env := &domain.Environment{ID: id, WorkspaceID: principal.WorkspaceID, Name: strings.TrimSpace(body.Name), Description: strings.TrimSpace(body.Description), Protected: protected}

@@ -64,3 +64,21 @@ func TestPrincipalIsNotSerialized(t *testing.T) {
 		t.Fatalf("marshaled Principal = %s, want %s", got, want)
 	}
 }
+
+func TestOwnerOnlyPermissionsStayOwnerOnly(t *testing.T) {
+	owned := []Permission{
+		PermissionSecretsManage, PermissionConfigSecretsManage, PermissionConfigPoliciesManage,
+		PermissionRunsElevate, PermissionRuntimeManage, PermissionEnvironmentsUnprotect,
+		PermissionAccessProfilesManage,
+	}
+	for _, permission := range owned {
+		if !RoleOwner.Allows(permission) {
+			t.Errorf("owner must allow %s", permission)
+		}
+		for _, role := range []Role{RoleOperator, RoleReader, Role("unknown")} {
+			if role.Allows(permission) {
+				t.Errorf("%s must not allow %s", role, permission)
+			}
+		}
+	}
+}

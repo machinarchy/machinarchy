@@ -506,7 +506,7 @@ func wipe(value []byte) {
 }
 
 func authorize(p domain.Principal) error {
-	if p.UserID <= 0 || p.WorkspaceID <= 0 || p.Role != domain.RoleOwner || p.APITokenID != 0 {
+	if p.UserID <= 0 || p.WorkspaceID <= 0 || !p.Role.Allows(domain.PermissionSecretsManage) || p.APITokenID != 0 {
 		return ErrUnauthorized
 	}
 	return nil

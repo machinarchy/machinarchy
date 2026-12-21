@@ -405,7 +405,7 @@ func (s *operationBuilder) newOperation(ctx context.Context, principal domain.Pr
 	if err = task.CheckPolicy(s.rules.policy()); err != nil {
 		return nil, err
 	}
-	if definition.Elevation && principal.Role != domain.RoleOwner {
+	if definition.Elevation && !principal.Role.Allows(domain.PermissionRunsElevate) {
 		return nil, domain.ErrPermissionDenied
 	}
 	targets, err := s.operationTargets(ctx, principal.WorkspaceID, hostIDs, definition.Connectors...)
@@ -860,7 +860,7 @@ func authorizeManagedHost(principal domain.Principal) error {
 	return nil
 }
 func authorizeProfileOwner(principal domain.Principal) error {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || principal.Role != domain.RoleOwner {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionAccessProfilesManage) {
 		return ErrAccessProfileOwnerRequired
 	}
 	return nil

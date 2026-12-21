@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-21 — Named permissions for owner-only checks (103.1)
+
+- **Changed:** seven hard-coded `Role != RoleOwner` checks now ask `Role.Allows` for a named permission: `secrets:manage`, `config-secrets:manage`, `config-policies:manage`, `runs:elevate`, `runtime:manage`, `environments:unprotect`, `access-profiles:manage` (`internal/domain/authorization.go`; sites in `internal/service`, `internal/secrets`, `internal/platform/runtimeconfig`, environments handler). Only owners hold them, so behavior is unchanged; API-token refusals stay. Prepares per-environment roles (phase 103).
+- **Not changed:** the `RequireOwner` route middleware, invitation role checks and store counts of owners.
+- **Checked:** `go build ./...`, `go vet` on touched packages, `go test` for domain, service, secrets, platform, transport, bootstrap (authz matrix unchanged) and `make test-postgres` pass; full-repo race and e2e not run.
+
 ## 2026-12-21 — Review fixes for password policy (102.2)
 
 - **Fixed:** password change now also refuses a password containing the email local part (the policy check runs after the account is loaded). Test added. Invitation accept still checks the username only: the invitation's email is read inside the store transaction, so closing it needs a store signature change (not done).

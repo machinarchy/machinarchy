@@ -39,6 +39,23 @@ const (
 	PermissionRunsExecute    Permission = "runs:execute"
 	// PermissionRunsApprove decides runs that wait for approval (ADR-066). Owners only.
 	PermissionRunsApprove Permission = "runs:approve"
+	// The permissions below are held by owners only today. They name the
+	// hard-coded owner checks so a later change can grant them per environment.
+
+	// PermissionSecretsManage reads secret metadata and uses secret references.
+	PermissionSecretsManage Permission = "secrets:manage"
+	// PermissionConfigSecretsManage writes Configurations that reference secrets.
+	PermissionConfigSecretsManage Permission = "config-secrets:manage"
+	// PermissionConfigPoliciesManage writes Config Policies.
+	PermissionConfigPoliciesManage Permission = "config-policies:manage"
+	// PermissionRunsElevate starts runs that need elevated (root) privileges.
+	PermissionRunsElevate Permission = "runs:elevate"
+	// PermissionRuntimeManage changes runtime settings.
+	PermissionRuntimeManage Permission = "runtime:manage"
+	// PermissionEnvironmentsUnprotect removes protection from an environment.
+	PermissionEnvironmentsUnprotect Permission = "environments:unprotect"
+	// PermissionAccessProfilesManage writes access profiles and generates keys.
+	PermissionAccessProfilesManage Permission = "access-profiles:manage"
 )
 
 // Principal is the authenticated identity attached to an API request. API

@@ -34,7 +34,7 @@ func (s *ConfigPolicyService) authorizeConfigPolicyWrite(principal domain.Princi
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 {
 		return domain.ErrPermissionDenied
 	}
-	if principal.Role != domain.RoleOwner || principal.APITokenID != 0 {
+	if !principal.Role.Allows(domain.PermissionConfigPoliciesManage) || principal.APITokenID != 0 {
 		return errConfigPolicyOwnerRequired
 	}
 	if s.configPolicies == nil {

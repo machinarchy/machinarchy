@@ -138,7 +138,7 @@ func (s *Service) Watch(ctx context.Context, interval time.Duration) error {
 	return s.snapshots.Run(ctx, interval)
 }
 func authorize(p domain.Principal) error {
-	if p.UserID <= 0 || p.Role != domain.RoleOwner || p.APITokenID != 0 {
+	if p.UserID <= 0 || !p.Role.Allows(domain.PermissionRuntimeManage) || p.APITokenID != 0 {
 		return domain.ErrPermissionDenied
 	}
 	return nil

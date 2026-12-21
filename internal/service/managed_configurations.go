@@ -54,7 +54,7 @@ func (s *configReader) authorizeConfigurations(principal domain.Principal, permi
 }
 
 func authorizeSecretConfiguration(principal domain.Principal) error {
-	if principal.Role != domain.RoleOwner || principal.APITokenID != 0 {
+	if !principal.Role.Allows(domain.PermissionConfigSecretsManage) || principal.APITokenID != 0 {
 		return ErrSecretConfigurationOwnerRequired
 	}
 	return nil
