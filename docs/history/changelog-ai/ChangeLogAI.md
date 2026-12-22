@@ -94,7 +94,7 @@ One commit each; this entry grows with them.
 
 - **Changed:** `invalidResourceMessage` (`internal/transport/http/httperr/httperr.go`) logs a reason it does not show at Debug, not Warn, since a caller can trigger it with every request; the request ID is still logged.
 - **Changed:** the guard `TestInvalidResourceIsNotFormattedWithAnotherError` also flags `e`, `cause`, `inner`, fields such as `x.Err` and calls such as `x.Err()` or `errors.Unwrap(x)` formatted next to `ErrInvalidResource`. A scratch file with such a call made it fail (then removed). **Limit:** still by name, not by type.
-- **Checks:** `go test ./internal/transport/http/httperr/`: pass. Not run: full suite, race, lint.
+- **Checks:** `GOWORK=off go test ./internal/transport/http/httperr/`: pass; `gofmt -l` on the package: clean. Not run: full suite, race, lint.
 
 ## 2026-12-22 — ADR index checked against the code
 

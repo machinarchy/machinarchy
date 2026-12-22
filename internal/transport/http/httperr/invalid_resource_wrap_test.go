@@ -102,13 +102,29 @@ func mentionsInvalidResource(e ast.Expr) bool {
 	return false
 }
 
-// looksLikeError matches plain identifiers named like errors (err, runErr,
-// writeError). A call such as err.Error() is text and is not checked.
+// looksLikeError matches arguments that are probably errors: identifiers named
+// like errors (err, runErr, writeError, e, cause, inner), fields such as
+// x.Err or x.Cause, and calls such as x.Err() or errors.Unwrap(x). A call to
+// .Error() is text and is not checked. This is by name, not by type.
 func looksLikeError(e ast.Expr) bool {
-	id, ok := e.(*ast.Ident)
-	if !ok {
-		return false
+	switch v := e.(type) {
+	case *ast.Ident:
+		n := v.Name
+		switch n {
+		case "err", "e", "cause", "inner", "unwrapped":
+			return true
+		}
+		return strings.HasSuffix(n, "Err") || strings.HasSuffix(n, "err") || strings.HasSuffix(n, "Error")
+	case *ast.SelectorExpr:
+		return isErrorName(v.Sel.Name)
+	case *ast.CallExpr:
+		if s, ok := v.Fun.(*ast.SelectorExpr); ok {
+			return isErrorName(s.Sel.Name) || s.Sel.Name == "Unwrap" || s.Sel.Name == "Join"
+		}
 	}
-	n := id.Name
-	return n == "err" || strings.HasSuffix(n, "Err") || strings.HasSuffix(n, "err") || strings.HasSuffix(n, "Error")
+	return false
+}
+
+func isErrorName(n string) bool {
+	return n == "Err" || n == "Cause" || n == "Unwrap"
 }
