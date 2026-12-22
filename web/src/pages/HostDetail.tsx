@@ -7,7 +7,7 @@ import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { quote } from "../run/shared";
-import { ago, hostState, keyPending, via } from "../status";
+import { ago, conditionText, hostHelp, hostState, keyPending, via } from "../status";
 
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 const used = (c?: Capacity) => (c && c.totalBytes ? `${Math.round((1 - c.availableBytes / c.totalBytes) * 100)}% of ${gib(c.totalBytes)}` : undefined);
@@ -114,11 +114,11 @@ export function HostDetail() {
       ) : (
         state.needsYou && (
           <p className="card needs note">
-            This host is waiting for you. The reason is under Conditions.
+            {hostHelp(host)}
             {state.label === "Host key changed" && (
               <>
                 {" "}
-                Ask whoever runs the machine before you run <code>machinarchy hosts trust {quote(host.metadata.name)} --replace</code>.
+                When you know the new key is right, run <code>machinarchy hosts trust {quote(host.metadata.name)} --replace</code>.
               </>
             )}
           </p>
@@ -139,8 +139,7 @@ export function HostDetail() {
             <li key={c.type}>
               <strong>{c.type}</strong> <span className="mono small">{c.status}</span>
               <span className="muted small">
-                {c.reason}
-                {c.message ? `: ${c.message}` : ""}
+                {conditionText(c)}
               </span>
             </li>
           ))}

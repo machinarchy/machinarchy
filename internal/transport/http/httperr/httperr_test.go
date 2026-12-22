@@ -88,3 +88,37 @@ func TestUnexpectedErrorsAreLogged(t *testing.T) {
 		}
 	}
 }
+
+// TestInvalidResourceSaysWhichValueIsWrong: the reason the domain wrote is
+// shown; a wrap that carries another error, a control character or too much
+// text keeps the generic message and never repeats the cause.
+func TestInvalidResourceSaysWhichValueIsWrong(t *testing.T) {
+	const secret = "s3cr3t-marker-value"
+	e := echo.New()
+	e.HTTPErrorHandler = Handler
+	cases := map[string]error{
+		"/trust":   fmt.Errorf("create host: %w: Host trust value is invalid", resource.ErrInvalidResource),
+		"/joined":  fmt.Errorf("%w: access profile ID: %w", resource.ErrInvalidResource, errors.New("pq: password="+secret)),
+		"/control": fmt.Errorf("%w: bad\nvalue %s", resource.ErrInvalidResource, secret),
+		"/long":    fmt.Errorf("%w: %s", resource.ErrInvalidResource, strings.Repeat(secret, 40)),
+		"/bare":    resource.ErrInvalidResource,
+	}
+	for path, err := range cases {
+		e.GET(path, func(c echo.Context) error { return FromError(c, err) })
+	}
+	for path, want := range map[string]string{
+		"/trust":   "Host trust value is invalid",
+		"/joined":  "invalid resource request",
+		"/control": "invalid resource request",
+		"/long":    "invalid resource request",
+		"/bare":    "invalid resource request",
+	} {
+		status, body := serve(t, e, http.MethodGet, path)
+		if status != http.StatusBadRequest || body.Code != CodeInvalidRequest || body.Error != want {
+			t.Errorf("%s = %d %+v, want 400 invalid_request %q", path, status, body, want)
+		}
+		if strings.Contains(body.Error, secret) {
+			t.Errorf("%s repeats the secret: %q", path, body.Error)
+		}
+	}
+}

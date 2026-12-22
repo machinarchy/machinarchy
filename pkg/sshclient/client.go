@@ -351,6 +351,10 @@ func classifyNetworkError(ctx context.Context, err error) error {
 	if errors.Is(err, syscall.ECONNREFUSED) {
 		return domain.ErrConnectionRefused
 	}
+	var dnsErr *net.DNSError
+	if errors.As(err, &dnsErr) && dnsErr.IsNotFound {
+		return domain.ErrNameNotResolved
+	}
 	var netErr net.Error
 	if errors.As(err, &netErr) && netErr.Timeout() {
 		return domain.ErrConnectionTimeout

@@ -5,9 +5,10 @@ The server serves the web UI at the same address as the API, for example
 source includes it only after the UI is built (see [Getting
 Started](../developer/getting-started.md#build-the-web-ui)).
 
-This is the first version of the UI: adding a Host, the Hosts list and one
-Host's page, running a program, following runs and approving them. Configuration,
-Automation and Settings have no pages yet; use the [CLI](README.md) for those.
+In the UI you add Hosts, run programs and follow them, approve waiting changes,
+and work with configurations, assignments and plans. Workflows, templates,
+schedules, groups, policies and settings can be read there and are changed with
+the [CLI](README.md).
 
 ## Sign in
 
@@ -74,7 +75,9 @@ connection test, in the setup guide, or on the Host's page), run the shown
 of the fingerprint it prints. The page hides those characters of the key the
 server saw, so they come from the machine. **Trust key** is off until they match; a Host that
 presents several keys needs each one checked, because they are trusted
-together. A protected environment also asks for its name. If the key differs,
+together. No page shows the hidden characters. A protected environment also asks
+for its name. When the key is trusted the dialog waits for the sign-in and then
+offers **Run uptime**. If the key differs,
 press **The key doesn't match**: nothing is trusted.
 
 A key that changed after it was trusted is never accepted in the browser. The
@@ -87,8 +90,9 @@ until you press **Got it**.
 ## Find a Host
 
 The **Hosts** page opens with a **Needs you** panel: one row for each Host that
-waits for a key check or can't be reached, with its fix button (**Check the
-key**, **Test connection**). Below, the list shows how each Host is reached
+waits for a key check or can't be reached, with the reason in words and its fix
+button (**Check the key**, **Test connection**). The same Hosts are counted in
+the sidebar, in the **Needs you** chip and on the bell. Below, the list shows how each Host is reached
 (**Agent** or **SSH**), its state and when it was last seen, with the ones that
 need you first; the chips narrow it to a state, Agent or SSH. Filter by part of a name (`web`) or by a label
 (`role=web`), pick an environment at the top, or press ⌘K (Ctrl+K) to jump to a
@@ -108,8 +112,11 @@ not press Run.
 1. Press **Run**, or select Hosts in the list, or press **Run a template** on
    a Host's page.
 2. Choose **Program** if the panel opened on **Template** (see [below](#run-from-a-template)).
-   Enter the program, for example `uptime`. Put each argument in its own box: no
-   shell reads them, so quotes and `|` stay as typed.
+   Type a whole command, for example `df -h /var`, or press one of the safe ones
+   shown. It is split at spaces; quotes keep words together. No shell reads it,
+   so `|`, `>` and `$HOME` are plain text and the panel says so. An argument can
+   also have its own box, where everything stays as typed. **Exactly what will
+   run** shows each argument.
 3. Set the time limit per Host, then press **Run on N hosts**.
 
 The panel shows each Host's state, exit code and output, and **Cancel run**
@@ -119,7 +126,8 @@ stops a run that has not finished. The panel also shows the matching
 - **Show output while it runs** (on by default) makes the run
   [detached](../operator/execution.md#detached-execution). It is always on for a
   time limit over 15 minutes.
-- A run on a protected environment asks you to type the environment's name.
+- A run on a protected environment names it and asks you to type its name before
+  you can press Run.
 - A run that needs a second person waits; another owner approves it with
   `machinarchy run ID --approve` (see [run
   approval](../operator/execution.md#run-approval)).
@@ -159,8 +167,9 @@ The page reads at most 50 workflows, the newest 100 runs of each, and 50 enforce
 assignments, and says so when it did not check everything; use
 `machinarchy workflows runs NAME` or `machinarchy assignments show NAME` then.
 
-The bell at the top counts waiting approvals together with Hosts that need you,
-such as a key to check. It opens a menu that lists what waits, with a link to
+The bell at the top counts the approvals that wait for you together with Hosts
+that need you, such as a key to check. Runs and rollouts you started yourself are
+not counted: they wait for someone else. It opens a menu that lists what waits, with a link to
 each Host and to **Approvals**. The frame and
 **Approvals** fit a phone's screen, so a second owner can decide from one.
 
@@ -240,7 +249,9 @@ as the CLI does; the page shows no secret value, only references.
 Hosts are in each state; **Show older runs** reads further back. Choose a run to
 open its page (the panel's **Open the run page** does the same): each Host has
 its own state, exit code and output, updated while the run goes on, and **Cancel
-run** stops one that has not finished. The server keeps a bounded part of each
+run** stops one that has not finished. **Run again** on a finished run of a
+program opens the panel with the same Hosts, command, time limit and Hosts at
+once; a run from a template is repeated as its command. The server keeps a bounded part of each
 output and clears old output; the page says when part is missing.
 
 A `reader` sees runs, states and exit codes, but no output.

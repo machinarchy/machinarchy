@@ -13,6 +13,7 @@ var (
 	ErrSSHAuth               = errors.New("ssh authentication failed")
 	ErrSSHTimeout            = errors.New("ssh operation timed out")
 	ErrSSHRefused            = errors.New("ssh connection refused")
+	ErrSSHNameNotResolved    = errors.New("ssh host name not resolved")
 )
 
 var (

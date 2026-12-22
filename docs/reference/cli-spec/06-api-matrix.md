@@ -44,7 +44,7 @@ Roles: **any** = reader, operator or owner; **runs** = may execute runs (operato
 | `access show` | get profile | `GET /api/v1/managed/access-profiles/{id}` | any | yes | - |
 | `access remove` | delete profile | `DELETE /api/v1/managed/access-profiles/{id}` | owner | yes (refused while hosts use it) | - |
 | `run` (preview) | preview targets | `POST /api/v1/managed/operations/preview` (`targets`) | runs | yes (returns hosts, excluded, unknown includes/excludes, `targetsHash`) | - |
-| `run -- PROG` | submit operation | `POST /api/v1/managed/operations` (`targets`, `expectTargetsHash`, `run{argv,timeoutSeconds,concurrency,detach}`) | runs | yes; max 200 targets, concurrency 1-20 | C-05, C-12 |
+| `run -- PROG` | submit operation | `POST /api/v1/managed/operations` (`targets`, `expectTargetsHash`, `run{argv,timeoutSeconds,concurrency,detach}`) | runs | yes; max 200 targets, concurrency 1-20 (1-200 detached) | C-05, C-12 |
 | `run --do CAP` | submit operation | same, with `capability{name,input,timeoutSeconds}` | runs | yes | C-08 (catalog) |
 | `run` (list) | list operations | `GET /api/v1/managed/operations` (`state`, `host`, `retryOf`, `createdAfter`, `createdBefore`, `cursor`, `limit`) | any (`operations:read`) | yes (summaries: `id`, `kind`, `state`, `targets` counts, times; no argv or output) | C-10 |
 | `run ID` | get operation | `GET /api/v1/managed/operations/{id}` | any; readers do not see argv/output | yes (all targets inline) | C-06 for large runs |
@@ -71,7 +71,7 @@ Roles: **any** = reader, operator or owner; **runs** = may execute runs (operato
 | Session expiry is reported by `GET /api/v1/sessions` | swagger `domain.Session.expiresAt` |
 | A host cannot be given an environment through the API | `managedresource/handler.go:28-37` (`hostRequest`, `hostUpdateRequest` have no environment); `service/managed_resources.go:57` passes 0 |
 | No `protected` attribute exists on environments | swagger `domain.Environment` has `id`, `name`, `description`, `createdAt` only |
-| An operation holds at most 200 targets; concurrency 1-20 | `domain/resource/operation.go:68,294` |
+| An operation holds at most 200 targets; concurrency 1-20, 1-200 detached | `domain/resource/task.go` |
 | No idempotency key is accepted on submit | no `Idempotency-Key` in swagger or handlers (ADR-033 mentions the idea) |
 | Host-key policies `tofu`, `approve`, `pinned`, `ca`; `tofu` only with key auth | `domain/resource/hostkeys.go`, `docs/operator/execution.md` |
 | Host conditions `Ready`, `Reachable`, `Configured`; reasons seen in code: `NotObserved`, `ConnectionFailed`, `TargetNotAllowed`, `AccessNotVerified`, `ConnectorUnavailable`, `HostKeyPendingApproval` | `domain/resource/host.go:116-118`, `hostaccess`, `commands/trust.go:51`. `HostKeyChanged` appears in `docs/operator/execution.md`. **The complete reason list is not documented in the contract** (C-15). |

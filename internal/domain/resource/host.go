@@ -169,8 +169,8 @@ func (s HostSpec) Validate() error {
 		return fmt.Errorf("%w: unknown desired presence %q", ErrInvalidResource, s.Presence)
 	}
 	if s.AccessProfileID != "" {
-		if err := s.AccessProfileID.Validate(); err != nil {
-			return fmt.Errorf("%w: access profile ID: %w", ErrInvalidResource, err)
+		if s.AccessProfileID.Validate() != nil {
+			return fmt.Errorf("%w: access profile ID is invalid", ErrInvalidResource)
 		}
 	}
 	if len(s.AccessTarget.Endpoint) > 512 || len(s.AccessTarget.Trust) > 8 {

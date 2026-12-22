@@ -91,7 +91,9 @@ was started unless stated.
 | `executor_bad_signature`, `_wrong_target`, `_replayed`, `_unknown_task`, `_unsupported_version`, `_invalid_request`, `_unsupported_platform` | The executor refused the request; check the controller and executor versions and report it |
 | `executor_no_reply` | (`system.facts`) the session ended without a reply |
 | `facts_collection_failed` | The executor ran but could not collect facts |
-| `remote_execution_failed` | A command run: the connection or executor failed. The command may or may not have run |
+| `connection_timed_out`, `connection_failed` | A command run could not connect (or upload the executor) before anything was sent: nothing ran. A host name that DNS cannot resolve is `connection_failed` on a run; `hosts check` names it `HostNameNotResolved` |
+| `authentication_failed`, `connection_refused`, `host_key_rejected`, `target_not_allowed` | A command run was refused at the connection; these have their own class before and during the launch. Nothing ran |
+| `remote_execution_failed` | A command run lost its session during the launch, with a timeout or other error. The command may or may not have run |
 
 ## Privileged task errors
 
@@ -132,8 +134,8 @@ same on SSH and agent hosts. Nothing was run unless stated.
 
 - `TimedOut` / `timeout`: the command exceeded `timeoutSeconds`.
 - `Failed` with an exit code: the program ran and failed; read stdout/stderr.
-- `Failed` / `remote_execution_failed`: SSH connection or authentication
-  failed. Check the host's `Ready` condition (`hosts`), its endpoint and
+- `Failed` / `connection_timed_out`, `connection_failed`, `authentication_failed`, `connection_refused`, `host_key_rejected`: SSH could not connect or log in; nothing ran.
+  `remote_execution_failed` means the session was lost while the command was starting, so it may have run. Check the host's `Ready` condition (`hosts`), its endpoint and
   trusted key, and the Access Profile's secret version.
 - `Failed` / `access_profile_unavailable`: the profile or its pinned revision
   was deleted or disabled after submission.
@@ -199,7 +201,7 @@ fingerprints in the message.
 | `AccessNotVerified` | initial state before the first check | none; wait for the first reconcile |
 | `Reachable`, `ConfigurationPresent` | the host answered; its configuration is present (`Reachable` and `Configured` conditions) | none |
 | `AuthenticationFailed` | SSH login refused | `machinarchy access rotate NAME`, or roll back with `--version OLD` |
-| `ConnectionRefused`, `ConnectionTimedOut`, `ConnectionFailed` | nothing listening, no answer in time, or another network error | check the host and the network path |
+| `ConnectionRefused`, `ConnectionTimedOut`, `HostNameNotResolved`, `ConnectionFailed` | nothing listening, no answer in time, the name is not in DNS, or another network error | check the port, the network path, or the spelling of the address |
 | `ConnectorAtCapacity`, `AccessUnavailable` | the SSH capacity limit is full, or the endpoint is malformed | retry later, or fix the endpoint |
 | `AgentGatewayDisabled`, `AgentNotEnrolled`, `AgentBindingUnavailable`, `AgentDisconnected`, `AgentConnected` | agent hosts only | see the agent runbook section |
 

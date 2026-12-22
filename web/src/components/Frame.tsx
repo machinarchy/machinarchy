@@ -7,7 +7,9 @@ import { AddHost } from "../pages/AddHost";
 import { TrustKey } from "../pages/TrustKey";
 import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
+import type { StartCommand } from "../run/command";
 import { RunDrawer } from "../run/RunDrawer";
+import { taskName } from "../run/states";
 import { useWaiting } from "../run/waiting";
 import { hostState } from "../status";
 import { EnvironmentPicker } from "./EnvironmentPicker";
@@ -24,8 +26,9 @@ export interface Shell {
   hostsError: Error | null;
   retryHosts: () => void;
   environment?: Environment;
-  /** Opens the Run drawer with these host IDs picked. */
-  openRun: (hostIds: string[]) => void;
+  environments: Environment[];
+  /** Opens the Run drawer with these host IDs picked, and a command filled in. */
+  openRun: (hostIds: string[], command?: StartCommand) => void;
   openAddHost: () => void;
   /** Opens the host key check. */
   openTrust: (hostId: string) => void;
@@ -52,7 +55,7 @@ export function Frame({ me }: { me: Me }) {
   const [environmentId, setEnvironmentId] = usePreference("environment", "");
   const [collapsed, setCollapsed] = usePreference("sidebar", "open");
   const [theme, setTheme] = usePreference("theme", "system");
-  const [run, setRun] = useState<string[] | null>(null);
+  const [run, setRun] = useState<{ hostIds: string[]; command?: StartCommand } | null>(null);
   const [palette, setPalette] = useState(false);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<"account" | "environment" | "bell" | null>(null);
@@ -72,8 +75,9 @@ export function Frame({ me }: { me: Me }) {
   const states = list.map(hostState);
   const needsYou = states.filter((s) => s.needsYou).length;
   // Shared with the Approvals page.
-  const waitingNow = useWaiting();
-  const held = waitingNow.count;
+  const waitingNow = useWaiting(me.id);
+  const held = waitingNow.forYou;
+  const heldRuns = waitingNow.runsForYou;
   const keyChecks = list.filter((h) => hostState(h).needsYou);
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
@@ -131,7 +135,8 @@ export function Frame({ me }: { me: Me }) {
     hostsError: hosts.error,
     retryHosts: () => void hosts.refetch(),
     environment,
-    openRun: setRun,
+    environments: environments.data ?? [],
+    openRun: (hostIds, command) => setRun({ hostIds, command }),
     openAddHost: () => setAdding(true),
     openTrust: setTrusting,
   };
@@ -165,7 +170,7 @@ export function Frame({ me }: { me: Me }) {
                 <kbd>⌘K</kbd>
               </button>
             </div>
-            <button type="button" className="btn run-button" onClick={() => setRun([])}>
+            <button type="button" className="btn run-button" onClick={() => setRun({ hostIds: [] })}>
               <span className="run-icon">
                 <Icon name="play" size={14} filled />
               </span>
@@ -188,18 +193,18 @@ export function Frame({ me }: { me: Me }) {
                     Needs you {waiting > 0 && <span className="count count-attention">{waiting}</span>}
                   </h2>
                   {waiting === 0 && <p className="small muted">Nothing is waiting for you.</p>}
-                  {(waitingNow.runs.data ?? []).map((r) => (
+                  {heldRuns.map((r) => (
                     <Link key={r.id} to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
                       <span className="small attention-text">Approval</span>
-                      <span>{r.task}</span>
+                      <span>{taskName(r.task)}</span>
                     </Link>
                   ))}
-                  {held - (waitingNow.runs.data?.length ?? 0) > 0 && (
+                  {held - heldRuns.length > 0 && (
                     <Link to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
                       <span className="small attention-text">Approval</span>
                       <span>
-                        {held - (waitingNow.runs.data?.length ?? 0)} more{" "}
-                        {held - (waitingNow.runs.data?.length ?? 0) === 1 ? "change waits" : "changes wait"} for a second person
+                        {held - heldRuns.length} more{" "}
+                        {held - heldRuns.length === 1 ? "change waits" : "changes wait"} for a second person
                       </span>
                     </Link>
                   )}
@@ -399,7 +404,7 @@ export function Frame({ me }: { me: Me }) {
             <Outlet />
           </main>
         </div>
-        {run && <RunDrawer initialHostIds={run} onClose={() => setRun(null)} />}
+        {run && <RunDrawer initialHostIds={run.hostIds} command={run.command} onClose={() => setRun(null)} />}
         {adding && <AddHost onClose={() => setAdding(false)} />}
         {trusting && <TrustKey id={trusting} onClose={() => setTrusting(null)} />}
         {palette && <Palette hosts={list} onClose={() => setPalette(false)} />}

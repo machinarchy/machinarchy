@@ -28,6 +28,8 @@ const (
 	DefaultRunTimeout = 60
 	// maxConcurrency is the most hosts a run works on at once.
 	MaxConcurrency = 20
+	// MaxDetachedConcurrency is the most hosts a detached run works on at once.
+	MaxDetachedConcurrency = 200
 	// defaultAttachedConcurrency is the default fan-out of a run that is watched.
 	DefaultAttachedConcurrency = 5
 	// maxRunTargets is the most hosts one run can target (the controller's

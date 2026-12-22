@@ -10,6 +10,7 @@ import { Voice } from "../quiet";
 import { Approval, useDecision, visible } from "../run/Approval";
 import { EnforcementApproval, useEnforcementApproval } from "../run/EnforcementApproval";
 import { RolloutApproval, useRolloutDecision, type RolloutDecision } from "../run/RolloutApproval";
+import { shortRun, taskName } from "../run/states";
 import { useWaiting } from "../run/waiting";
 import { useWorkflowDecision, WorkflowApproval, type WorkflowDecision } from "../run/WorkflowApproval";
 import { ago, hostState } from "../status";
@@ -21,14 +22,13 @@ export function Approvals() {
   const rolloutDecision = useRolloutDecision();
   // The bell leads here, so the hosts it also counted are named.
   const hosts = useShell().hosts.filter((h) => hostState(h).needsYou).length;
-  const { runs, rollouts, workflows, enforcement, count } = useWaiting();
   const { me } = useShell();
+  const { runs, rollouts, workflows, enforcement, count, forYou } = useWaiting(me.id);
   const [view, setView] = useState<"waiting" | "mine">("waiting");
   // Runs and rollouts you started wait for someone else; the other kinds list no requester.
   const mineRuns = runs.data?.filter((r) => r.createdBy?.userId === me.id) ?? [];
   const mineRollouts = rollouts.data?.filter((r) => r.actor?.userId === me.id) ?? [];
   const mine = mineRuns.length + mineRollouts.length;
-  const forYou = count - mine;
   const showMine = view === "mine";
   const lists = [runs, rollouts, workflows, enforcement];
   const complete = lists.every((q) => q.data) && !workflows.data?.truncated && !enforcement.data?.truncated;
@@ -117,11 +117,12 @@ export function Approvals() {
           <section key={run.id} className="card note approval" aria-label={`Run ${run.id}`}>
             <p className="approval-label small">Run · your request</p>
             <p>
-              <Link to={`/runs/${run.id}`} className="mono">
-                {run.id}
+              {taskName(run.task)}{" "}
+              <Link to={`/runs/${run.id}`} className="small mono" title={run.id}>
+                {shortRun(run.id)}
               </Link>{" "}
               <span className="small muted">
-                {run.task} · asked {ago(run.createdAt)}
+                · asked {ago(run.createdAt)}
               </span>
             </p>
             <p className="small muted">Waiting for someone else to approve it.</p>
@@ -141,11 +142,12 @@ export function Approvals() {
         <section key={run.id} className="card needs note approval" aria-label={`Run ${run.id}`}>
           <p className="approval-label small">Run · waiting for you</p>
           <p>
-            <Link to={`/runs/${run.id}`} className="mono">
-              {run.id}
+            {taskName(run.task)}{" "}
+            <Link to={`/runs/${run.id}`} className="small mono" title={run.id}>
+              {shortRun(run.id)}
             </Link>{" "}
             <span className="small muted">
-              {run.task} · asked {ago(run.createdAt)}
+              · asked {ago(run.createdAt)}
             </span>
           </p>
           <Held id={run.id} decision={decision} />

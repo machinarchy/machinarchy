@@ -91,14 +91,14 @@ test("a new server opens on the guide, and skipping it leaves the empty list", a
   mount();
   expect(await screen.findByRole("heading", { name: "Welcome to Machinarchy" })).toBeInTheDocument();
   expect(screen.getByText("0 of 3 done")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Run a check" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Run uptime" })).toBeDisabled();
   await user.click(screen.getByRole("button", { name: "Skip the guide" }));
   expect(await screen.findByRole("heading", { name: "No hosts yet" })).toBeInTheDocument();
   await user.click(screen.getByRole("link", { name: "Show the setup guide" }));
   expect(await screen.findByRole("heading", { name: "Welcome to Machinarchy" })).toBeInTheDocument();
 });
 
-test("an owner adds a host and sees the check's Ready reason", async () => {
+test("an owner adds a host and sees in words that it is ready", async () => {
   const writes = serve();
   const { user, dialog } = await openForm();
   await user.type(await dialog.findByLabelText(/^Name/), "web-01");
@@ -109,7 +109,6 @@ test("an owner adds a host and sees the check's Ready reason", async () => {
   );
   await user.click(dialog.getByRole("button", { name: "Add and test connection" }));
   expect(await dialog.findByText("Signed in. The host is ready.")).toBeInTheDocument();
-  expect(dialog.getByText("SSHVerified")).toBeInTheDocument();
   expect(writes).toEqual([
     {
       path: "/api/v1/managed/hosts",

@@ -14,7 +14,7 @@ import { runActive } from "./states";
 
 // The CLI's defaults and limits for how many hosts run at once.
 const ATTACHED_CONCURRENCY = 5;
-const DETACHED_CONCURRENCY = 20;
+const DETACHED_CONCURRENCY = 200;
 
 type Target = Operation["status"]["targets"][number];
 
@@ -145,7 +145,7 @@ function RetryDialog({
         )}
         <Skipped plan={plan} />
         <p className="cli mono">machinarchy run {operation.id} --retry-failed</p>
-        <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hostCount={hosts.length} />
+        <SubmitBar submit={submit} confirmation={confirmation} ready={!!task && hosts.length > 0} hosts={hosts} hostCount={hosts.length} />
       </form>
     </Dialog>
   );

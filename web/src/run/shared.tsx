@@ -2,7 +2,7 @@
 // the button with what can stop it.
 import type { UseMutationResult } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, type Host, type Operation } from "../api";
+import { ApiError, type Environment, type Host, type Operation } from "../api";
 import { useShell } from "../components/Frame";
 import { Lamp } from "../components/Lamp";
 import { hostState, via } from "../status";
@@ -109,6 +109,12 @@ export function useConfirmation() {
   return { confirm, setConfirm, body };
 }
 
+/** The protected environments among these hosts: the server asks for each name. */
+export function protectedNames(hosts: Host[], environments: Environment[]): string[] {
+  const used = new Set(hosts.map((h) => h.metadata.environmentId));
+  return environments.filter((e) => e.protected && used.has(e.id)).map((e) => e.name);
+}
+
 function CopyCliCommand({ command }: { command: string }) {
   const [result, setResult] = useState("");
   // The clipboard exists only over HTTPS or on localhost.
@@ -135,6 +141,7 @@ export function SubmitBar({
   submit,
   confirmation,
   ready,
+  hosts,
   hostCount,
   cli,
   onCancel,
@@ -142,13 +149,17 @@ export function SubmitBar({
   submit: Submit;
   confirmation: ReturnType<typeof useConfirmation>;
   ready: boolean;
+  // The hosts it goes to, to name a protected environment before the server has to.
+  hosts: Host[];
   hostCount: number;
   // The same run as a CLI line, to copy; without it the footer has no copy button.
   cli?: string;
   onCancel?: () => void;
 }) {
   const canRun = useCanRun();
-  const needsConfirmation = submit.error instanceof ApiError && submit.error.code === PROTECTED;
+  const { environments } = useShell();
+  const guarded = protectedNames(hosts, environments);
+  const needsConfirmation = guarded.length > 0 || (submit.error instanceof ApiError && submit.error.code === PROTECTED);
   return (
     <>
       {submit.error && (
@@ -156,21 +167,29 @@ export function SubmitBar({
           {submit.error.message}
         </p>
       )}
-      {needsConfirmation && (
-        <label>
-          Type the protected environment's name to confirm
-          <input className="field mono" value={confirmation.confirm} onChange={(e) => confirmation.setConfirm(e.target.value)} />
-        </label>
-      )}
       {!canRun && <p className="small muted">Your role can look but not run. An operator or owner can.</p>}
       <footer className="drawer-foot">
+        {needsConfirmation && (
+          <div className="confirm">
+            {guarded.length > 0 && (
+              <p className="small">
+                <strong>{guarded.join(" and ")}</strong> {guarded.length === 1 ? "is a protected environment" : "are protected environments"}
+                {guarded.length > 1 && ": type the names with a comma between them"}.
+              </p>
+            )}
+            <label>
+              Type the protected environment's name to confirm
+              <input className="field mono" value={confirmation.confirm} onChange={(e) => confirmation.setConfirm(e.target.value)} />
+            </label>
+          </div>
+        )}
         {cli && <CopyCliCommand command={cli} />}
         {onCancel && (
           <button type="button" className="btn btn-ghost" onClick={onCancel}>
             Cancel
           </button>
         )}
-        <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || submit.isPending}>
+        <button type="submit" className="btn btn-primary" disabled={!canRun || !ready || (guarded.length > 0 && !confirmation.confirm.trim()) || submit.isPending}>
           Run on {hostCount} {hostCount === 1 ? "host" : "hosts"}
         </button>
       </footer>

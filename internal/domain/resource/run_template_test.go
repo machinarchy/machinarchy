@@ -65,7 +65,7 @@ func TestNewRunTemplateRefusesBadSpecs(t *testing.T) {
 			s.Args = append(param(RunTemplateParam{Name: "a", Type: "word"}), param(RunTemplateParam{Name: "a", Type: "word"})...)
 		},
 		"timeout":     func(s *RunTemplateSpec) { s.TimeoutSeconds = MaxDetachedTimeoutSeconds + 1 },
-		"concurrency": func(s *RunTemplateSpec) { s.Concurrency = MaxRunConcurrency + 1 },
+		"concurrency": func(s *RunTemplateSpec) { s.Concurrency = MaxDetachedRunConcurrency + 1 },
 		"retry":       func(s *RunTemplateSpec) { s.Retry = &RetrySpec{MaxAttempts: 1, BackoffSeconds: 1} },
 		"description": func(s *RunTemplateSpec) { s.Description = strings.Repeat("a", MaxRunTemplateDescriptionBytes+1) },
 	} {

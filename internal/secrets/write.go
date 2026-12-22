@@ -27,6 +27,11 @@ func (s *Service) create(ctx context.Context, actor domain.Principal, id string,
 	if err := validateInput(input); err != nil {
 		return Metadata{}, Version{}, err
 	}
+	if input.Purpose == PurposeSSHCredential {
+		if err := checkSSHKey(input.Value); err != nil {
+			return Metadata{}, Version{}, err
+		}
+	}
 	now := time.Now().UTC()
 	meta := Metadata{ID: id, Name: strings.TrimSpace(input.Name), Description: strings.TrimSpace(input.Description), Purpose: input.Purpose, CurrentVersion: 1, CreatedAt: now, UpdatedAt: now}
 	stored, err := s.encrypt(ctx, Ref{ID: meta.ID, Version: 1, WorkspaceID: actor.WorkspaceID}, actor.UserID, input.Value, input.Purpose, now)
@@ -75,6 +80,11 @@ func (s *Service) rotate(ctx context.Context, actor domain.Principal, id string,
 	input.Name, input.Purpose = meta.Name, meta.Purpose
 	if err := validateInput(input); err != nil {
 		return Metadata{}, Version{}, err
+	}
+	if meta.Purpose == PurposeSSHCredential {
+		if err := checkSSHKey(input.Value); err != nil {
+			return Metadata{}, Version{}, err
+		}
 	}
 	now := time.Now().UTC()
 	stored, err := s.encrypt(ctx, Ref{ID: id, Version: expected + 1, WorkspaceID: actor.WorkspaceID}, actor.UserID, input.Value, meta.Purpose, now)

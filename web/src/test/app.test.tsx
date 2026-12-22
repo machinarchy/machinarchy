@@ -103,6 +103,22 @@ test("the run drawer sends each box as one argument and shows a refusal", async 
   });
 });
 
+test("the run drawer limits how many hosts run at once, also for a detached run", async () => {
+  await open();
+  const boxes = screen.getAllByRole("checkbox", { name: /^Select / });
+  await userEvent.click(boxes[0]);
+  await userEvent.click(boxes[1]);
+  await userEvent.click(screen.getByRole("button", { name: "Run on 2 hosts" }));
+  const drawer = within(screen.getByRole("dialog", { name: "Run on hosts" }));
+  await userEvent.type(await drawer.findByLabelText("Program"), "uptime");
+  expect(drawer.getByText("All 2 hosts at once")).toBeInTheDocument();
+  await userEvent.type(drawer.getByLabelText("Hosts at once"), "1");
+  expect(drawer.getByText("1 hosts at a time")).toBeInTheDocument();
+  await userEvent.click(drawer.getByRole("button", { name: "Run on 2 hosts" }));
+  await drawer.findByRole("alert");
+  expect(posted).toMatchObject({ concurrency: 1, task: { input: { detach: true } } });
+});
+
 test("a reader can look at the run drawer but not run", async () => {
   vi.stubGlobal("fetch", async (path: string) =>
     new Response(JSON.stringify(path === "/api/v1/me" ? { id: 2, username: "rui", role: "reader" } : (replies[path] ?? {}))),
@@ -212,9 +228,13 @@ test("a reader sees templates, a disabled button and who can use it", async () =
   expect(reads.filter((p) => p.includes("revisions") || p.includes("preview"))).toEqual([]);
 });
 
-test("a host that was not reached is named as such", () => {
-  for (const reason of ["ConnectionFailed", "ConnectionRefused", "ConnectionTimedOut", "TargetNotAllowed"]) {
-    expect(hostState(host("9", "web-09", "False", reason) as unknown as Host).label).toBe("Can't connect");
+test("every reason shows the status the CLI shows", () => {
+  // The same file is read by internal/cli/commands/shared/hostsgroup_test.go.
+  const { reasons } = JSON.parse(readFileSync("../internal/cli/commands/shared/testdata/host-reasons.json", "utf8")) as {
+    reasons: Record<string, { ui: string }>;
+  };
+  for (const [reason, want] of Object.entries(reasons)) {
+    expect(hostState(host("9", "web-09", "False", reason) as unknown as Host).label, reason).toBe(want.ui);
   }
 });
 

@@ -259,6 +259,9 @@ var errorMappings = []httperr.Mapping{
 	httperr.Map(secrets.ErrNotFound, http.StatusNotFound, "secret not found"),
 	httperr.Map(secrets.ErrVersionPinned, http.StatusConflict, "secret version is still pinned"),
 	httperr.Map(secrets.ErrConflict, http.StatusConflict, "secret version conflict"),
+	// Before ErrInvalid, which they also are: fixed texts that repeat no key.
+	httperr.Map(secrets.ErrKeyPassphrase, http.StatusBadRequest, secrets.ErrKeyPassphrase.Error()),
+	httperr.Map(secrets.ErrKeyUnreadable, http.StatusBadRequest, secrets.ErrKeyUnreadable.Error()),
 	httperr.Map(secrets.ErrInvalid, http.StatusBadRequest, "invalid secret request"),
 	httperr.Map(secrets.ErrKeyUnavailable, http.StatusServiceUnavailable, "configured secret key is unavailable"),
 }

@@ -1,0 +1,195 @@
+# Install and start
+
+From nothing to your first command on a host, in five steps. For macOS and
+Linux. You need no knowledge of Machinarchy.
+
+**Have these ready:**
+
+- the address of your Machinarchy server, and your email or username and password.
+  Adding a host needs an owner account.
+- one machine you can reach over SSH: its address, a login user and a private
+  key without a passphrase, or a password.
+
+No server yet? Start one with [Getting started](../developer/getting-started.md),
+then come back here.
+
+## 1. Install the CLI
+
+Copy the whole block. It picks the right file for your computer and checks it
+before installing.
+
+```sh
+os=$(uname -s | tr '[:upper:]' '[:lower:]')
+arch=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+file=machinarchy-$os-$arch
+url=https://github.com/machinarchy/machinarchy/releases/latest/download
+
+curl -fsSLO "$url/$file"
+curl -fsSLO "$url/checksums.txt"
+grep "  $file\$" checksums.txt | shasum -a 256 -c - &&
+  sudo mkdir -p /usr/local/bin &&
+  sudo install -m 0755 "$file" /usr/local/bin/machinarchy
+```
+
+You should see `OK` after the file name. If you see `FAILED`, nothing is
+installed: delete the file and download it again.
+
+Check that it works:
+
+```sh
+machinarchy version
+```
+
+To check who built the file as well, see [Install the CLI](../../README.md#install-the-cli).
+
+## 2. Turn on Tab
+
+With Tab you type a few letters and the CLI finishes the command, host name or
+tag. Set it up once for your shell.
+
+**zsh** (the default on a Mac):
+
+```sh
+cat >> ~/.zshrc <<'EOF'
+autoload -Uz compinit && compinit
+source <(machinarchy completion zsh)
+EOF
+```
+
+If you use Oh My Zsh, leave out the `autoload` line: it does that for you.
+
+**bash** (needs the `bash-completion` package):
+
+```sh
+echo 'source <(machinarchy completion bash)' >> ~/.bashrc
+```
+
+**fish**:
+
+```sh
+mkdir -p ~/.config/fish/completions
+machinarchy completion fish > ~/.config/fish/completions/machinarchy.fish
+```
+
+Open a new terminal, type `machinarchy ho` and press Tab. It becomes
+`machinarchy hosts`. Host names and tags work after you sign in.
+
+## 3. Sign in
+
+Use your own server address:
+
+```sh
+machinarchy login https://machinarchy.example.com
+```
+
+It asks a few questions. Press Enter to accept the answer in brackets.
+
+| Question | Answer |
+|---|---|
+| Name for this server | a short name, such as `company` |
+| How do you want to sign in? | `1`, email and password |
+| Stay signed in on this computer? | `Y` on your own computer, `n` on a shared one |
+
+Your password is not shown while you type.
+
+## 4. Add your first host
+
+```sh
+machinarchy hosts add
+```
+
+| Question | Answer |
+|---|---|
+| Name for this machine | any name without spaces, such as `web-01` |
+| Address | `10.0.0.5`, or `10.0.0.5:2222` if SSH uses another port |
+| How should Machinarchy sign in? | `1` for an SSH key, `2` for a password |
+| Login user | the user you use with `ssh` |
+| Private key file | the path to your key, such as `~/.ssh/id_ed25519` |
+| Send it? | `Y`. The server stores the key encrypted |
+| Approve new SSH host keys yourself? | `1`, recommended |
+
+Type `back` to change the previous answer. A mistyped name, address or key path
+stops the questions. Nothing was saved, so run the command again.
+
+**Then check that it is really your machine.** The CLI shows a fingerprint that
+starts with `SHA256:`. On the machine itself, run:
+
+```sh
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+If it matches the `ssh-ed25519` line, type `yes`. If it does not match, press
+Enter and ask whoever runs the machine. You can approve it later:
+
+```sh
+machinarchy hosts trust web-01
+```
+
+## 5. Run your first command
+
+```sh
+machinarchy run --on web-01 -- uptime
+```
+
+You see which hosts it will reach. Type `y` to run it. This is a good result:
+
+```text
+✔ 1 of 1 hosts succeeded
+```
+
+Everything after `--` is the command that runs on the host.
+
+## Everyday commands
+
+| I want to | Command |
+|---|---|
+| See if anything needs me | `machinarchy` |
+| List my hosts | `machinarchy hosts` |
+| See what is wrong with one host | `machinarchy hosts show web-01` |
+| Test the connection again | `machinarchy hosts check web-01` |
+| Tag a host | `machinarchy hosts tag web-01 tier=web` |
+| Run on every host with a tag | `machinarchy run --on tier=web -- uptime` |
+| See recent runs | `machinarchy run` |
+| Get help on any command | `machinarchy hosts --help` |
+
+**Using environments?** `hosts` lists every environment, but `run` looks only in
+`default` until you choose one:
+
+```sh
+machinarchy envs
+machinarchy envs use production
+```
+
+## If something goes wrong
+
+| You see | Do this |
+|---|---|
+| `command not found: machinarchy` | Open a new terminal. If it stays, check that `/usr/local/bin` is in your `PATH` |
+| `command not found: compdef` | Add `autoload -Uz compinit && compinit` above the `source` line in `~/.zshrc` |
+| Tab offers no host names | Sign in first. When the server cannot be reached, Tab stays silent |
+| `waiting for key approval` | `machinarchy hosts trust web-01` |
+| `cannot connect` | `machinarchy hosts show web-01` gives the reason. Private addresses such as `10.0.0.5` are blocked until the [server settings](../operator/settings.md) allow them |
+| `no hosts match`, or `is not in env "default"` | Choose the environment: add `--env production` to the command |
+| `execution is disabled on this server` | Running commands is off by default. Ask whoever runs the server to allow your program ([settings](../operator/settings.md#execution-policy)) |
+| `executor_unavailable` | The server was built from source and needs [one more download](../developer/getting-started.md#run-programs-on-ssh-hosts) |
+
+More in [Troubleshooting](troubleshooting.md).
+
+## Update or remove
+
+**Update:** repeat step 1. Your servers and sign-ins stay.
+
+**Remove:** sign out, then delete the program.
+
+```sh
+machinarchy logout
+sudo rm /usr/local/bin/machinarchy
+```
+
+Then delete the Tab lines from `~/.zshrc` or `~/.bashrc`.
+
+## Next
+
+- [Full user guide](user-full-guide.md): a practice lab with three SSH servers
+- [Commands and output](commands.md): every command in detail
+- [Scripts and CI](ci.md): use the CLI without a person

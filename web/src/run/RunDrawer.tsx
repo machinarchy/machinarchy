@@ -6,22 +6,36 @@ import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
 import { Icon } from "../components/Icon";
 import { Spinner } from "../components/Spinner";
+import { SAFE_COMMANDS, shellWord, splitCommand, type StartCommand } from "./command";
 import { RunProgress } from "./RunProgress";
 import { ATTACHED_MAX_SECONDS, CommandPreview, HostPicker, quote, SubmitBar, useConfirmation, type Submit } from "./shared";
 import { TemplateRun } from "./TemplateRun";
 
-// The CLI's default for a run that is watched, and the most the server takes.
+// The CLI's default for a run that is watched, and the most the server takes
+// for each kind of run. A detached run works on all its hosts at once unless
+// the number says otherwise.
 const ATTACHED_CONCURRENCY = 5;
-const MAX_CONCURRENCY = 20;
+const MAX_ATTACHED_CONCURRENCY = 20;
+const MAX_DETACHED_CONCURRENCY = 200;
 
-export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[]; onClose: () => void }) {
+export function RunDrawer({
+  initialHostIds,
+  command,
+  onClose,
+}: {
+  initialHostIds: string[];
+  /** Opens ready to run this, as "Run again" does. */
+  command?: StartCommand;
+  onClose: () => void;
+}) {
   const { hosts } = useShell();
   const [hostIds, setHostIds] = useState(initialHostIds);
-  const [chosenTab, setTab] = useState<"template" | "program">();
-  const [program, setProgram] = useState("");
-  const [args, setArgs] = useState<string[]>([]);
-  const [timeout, setTimeoutSeconds] = useState(60);
-  const [watch, setWatch] = useState(true);
+  const [chosenTab, setTab] = useState<"template" | "program" | undefined>(command && "program");
+  const [program, setProgram] = useState(command ? quote(command.argv[0]) : "");
+  const [args, setArgs] = useState<string[]>(command?.argv.slice(1) ?? []);
+  const [timeout, setTimeoutSeconds] = useState(command?.timeoutSeconds ?? 60);
+  const [watch, setWatch] = useState(command?.detach ?? true);
+  const [atOnce, setAtOnce] = useState(command?.atOnce ? String(command.atOnce) : "");
   const confirmation = useConfirmation();
 
   // A picked host may be outside the environment the list is limited to.
@@ -51,25 +65,33 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
 
   // Watching needs a detached run: only its output is readable while it runs.
   const detach = watch || timeout > ATTACHED_MAX_SECONDS;
-  const argv = [program, ...args];
+  // A whole command may be typed in the first box; each box after it is one argument as typed.
+  const typed = splitCommand(program);
+  const argv = typed.words.length > 0 ? [...typed.words, ...args] : [];
+  const plain = shellWord(typed.words);
+  const most = detach ? MAX_DETACHED_CONCURRENCY : MAX_ATTACHED_CONCURRENCY;
+  const chosen = Number(atOnce);
+  const validAtOnce = atOnce === "" || (Number.isInteger(chosen) && chosen >= 1 && chosen <= most);
+  const concurrency = Math.min(picked.length, atOnce !== "" && validAtOnce ? chosen : detach ? MAX_DETACHED_CONCURRENCY : ATTACHED_CONCURRENCY);
   const cli = [
     "machinarchy run --on",
     quote(picked.map((h) => h.metadata.name).join(",") || "HOST"),
     `--timeout ${timeout}s`,
     detach ? "--detach" : "",
+    atOnce !== "" && validAtOnce ? `--concurrency ${chosen}` : "",
     "--",
-    ...(program ? argv.map(quote) : ["PROGRAM"]),
+    ...(argv.length > 0 ? argv.map(quote) : ["PROGRAM"]),
   ]
     .filter(Boolean)
     .join(" ");
-  const ready = program !== "" && picked.length > 0;
+  const ready = validAtOnce && !!argv[0] && !typed.open && picked.length > 0;
 
   const send = (event: FormEvent) => {
     event.preventDefault();
     if (!ready || submit.isPending) return;
     submit.mutate({
       hostIds: picked.map((h: Host) => h.metadata.id),
-      concurrency: Math.min(picked.length, detach ? MAX_CONCURRENCY : ATTACHED_CONCURRENCY),
+      concurrency,
       task: { name: "exec.run", input: { argv, detach }, timeoutSeconds: timeout },
       ...confirmation.body,
     });
@@ -132,9 +154,33 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
               onChange={(e) => setProgram(e.target.value)}
             />
           </label>
+          <p className="small muted">
+            Type a whole command, such as <span className="mono">df -h /var</span>. Safe ones to try:
+          </p>
+          <div className="chips">
+            {SAFE_COMMANDS.map((safe) => (
+              <button
+                key={safe}
+                type="button"
+                className={args.length === 0 && program === safe ? "chip on mono" : "chip mono"}
+                onClick={() => {
+                  setProgram(safe);
+                  setArgs([]);
+                }}
+              >
+                {safe}
+              </button>
+            ))}
+          </div>
+          {typed.open && <p className="small attention-text">A quote is still open. Close it, or remove it.</p>}
+          {plain && !typed.open && (
+            <p className="small attention-text">
+              No shell runs here, so <span className="mono">{plain}</span> is passed on as plain text. Run one program at a time.
+            </p>
+          )}
 
           <fieldset>
-            <legend>Arguments</legend>
+            <legend>More arguments</legend>
             <p className="small muted">One box is one argument. No shell reads them, so quotes and | stay as typed.</p>
             {args.map((arg, i) => (
               <div className="argument" key={i}>
@@ -174,6 +220,22 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
                 onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
               />
             </label>
+            <label>
+              Hosts at once
+              <input
+                className="field"
+                type="number"
+                min={1}
+                max={most}
+                placeholder={String(Math.max(1, Math.min(picked.length, detach ? MAX_DETACHED_CONCURRENCY : ATTACHED_CONCURRENCY)))}
+                value={atOnce}
+                aria-invalid={!validAtOnce}
+                onChange={(e) => setAtOnce(e.target.value)}
+              />
+            </label>
+            <p className="small muted">
+              {concurrency >= picked.length ? `All ${picked.length} host${picked.length === 1 ? "" : "s"} at once` : `${concurrency} hosts at a time`}
+            </p>
             <label className="check">
               <input type="checkbox" checked={detach} disabled={timeout > ATTACHED_MAX_SECONDS} onChange={(e) => setWatch(e.target.checked)} />
               Show output while it runs
@@ -181,9 +243,9 @@ export function RunDrawer({ initialHostIds, onClose }: { initialHostIds: string[
           </details>
 
           <p className="small muted">Exactly what will run</p>
-          <CommandPreview argv={program ? argv : []} />
+          <CommandPreview argv={argv} />
 
-          <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hostCount={picked.length} cli={cli} onCancel={onClose} />
+          <SubmitBar submit={submit} confirmation={confirmation} ready={ready} hosts={picked} hostCount={picked.length} cli={cli} onCancel={onClose} />
         </form>
       )}
     </Dialog>

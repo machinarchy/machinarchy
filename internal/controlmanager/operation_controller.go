@@ -179,7 +179,9 @@ func count(state resource.DispatchState, now time.Time) targetCount {
 			n.pending++
 		case resource.TargetRunning:
 			n.running++
-			if target.LeaseExpiresAt.After(now) {
+			// A detached launch or stored agent command holds its place until
+			// it is final, not only while the dispatcher's lease is live.
+			if target.External || target.LeaseExpiresAt.After(now) {
 				n.inFlight++
 			}
 		case resource.TargetInterrupted:

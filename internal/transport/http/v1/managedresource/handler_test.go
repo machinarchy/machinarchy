@@ -546,3 +546,19 @@ func TestTargetsByPackages(t *testing.T) {
 		t.Fatalf("run targets = %s", run.raw)
 	}
 }
+
+// A refused value says which value it is, and the answer never repeats a
+// secret that came with the request.
+func TestInvalidHostValueNamesTheValue(t *testing.T) {
+	f := newAPI(t)
+	const secret = "s3cr3t-marker-value"
+	body := map[string]any{"name": "bad-trust-" + secret, "spec": map[string]any{
+		"accessTarget": map[string]any{"endpoint": "192.0.2.9:22", "trust": []string{"  "}}}}
+	got := f.expect(f.do(domain.RoleOperator, http.MethodPost, "/managed/hosts", body), http.StatusBadRequest, "invalid trust value")
+	if got.body["code"] != "invalid_request" || !strings.Contains(fmt.Sprint(got.body["error"]), "trust value is invalid") {
+		t.Fatalf("body = %s, want a message that names the trust value", got.raw)
+	}
+	if strings.Contains(got.raw, secret) {
+		t.Fatalf("answer repeats the secret: %s", got.raw)
+	}
+}

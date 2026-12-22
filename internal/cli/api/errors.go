@@ -95,7 +95,8 @@ func (e *Error) advice() (why, next string) {
 	case e.Status == http.StatusForbidden && e.Fields["code"] == "execution_not_allowed":
 		return "The server's execution policy does not allow this command.",
 			"An owner can add a matching entry, such as \"systemctl is-active {unit}\",\n" +
-				"to operations.allowedPrograms with PUT /api/v1/runtime-config."
+				"to operations.allowedPrograms: read the settings with 'machinarchy runtime-config get', then publish the change with\n" +
+				"'machinarchy runtime-config publish'."
 	case e.Status == http.StatusForbidden:
 		return "The credential is valid but is not permitted to do this.",
 			"Commands that manage runtime configuration or secrets need a human owner session; API tokens (mch_pat_...) are refused for them."
@@ -107,7 +108,7 @@ func (e *Error) advice() (why, next string) {
 			"Type the environment's name when asked, or pass --confirm-env NAME (repeat it for each protected environment)."
 	case e.Status == http.StatusConflict && e.Fields["code"] == "already_exists":
 		return "A resource with that name already exists.",
-			"Choose another name, or look at it with 'machinarchy get'."
+			"Choose another name, or look at the existing ones with 'machinarchy hosts'."
 	case e.Status == http.StatusConflict, e.Status == http.StatusPreconditionFailed:
 		return "The resource changed or a precondition failed.",
 			"Read the current state and retry with an up-to-date revision."

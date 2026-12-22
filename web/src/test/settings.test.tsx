@@ -49,7 +49,7 @@ test("a Reader sees owner-only areas locked and no owner-only call is made", asy
   expect(table.textContent).toContain("Members");
   expect(table.textContent).toContain("Secrets");
   expect(screen.getAllByText(/Owner only\. Ask a workspace owner\./)).toHaveLength(4);
-  expect(table.textContent).not.toContain("machinarchy secrets");
+  expect(table.textContent).not.toContain("machinarchy secret");
   expect(requests.filter((r) => forbidden.test(r))).toEqual([]);
   expect(requests.filter((r) => !r.startsWith("GET "))).toEqual([]);
 });
@@ -57,7 +57,9 @@ test("a Reader sees owner-only areas locked and no owner-only call is made", asy
 test("an owner sees the CLI command for each area, still without calling it", async () => {
   replies["/api/v1/me"] = { id: 1, username: "olga", role: "owner" };
   mount("/settings");
-  expect(await screen.findByText("machinarchy secrets")).toBeTruthy();
+  for (const command of ["machinarchy members", "machinarchy members invites", "machinarchy secret", "machinarchy audit"]) {
+    expect(await screen.findByText(command)).toBeTruthy();
+  }
   expect(requests.filter((r) => forbidden.test(r))).toEqual([]);
 });
 

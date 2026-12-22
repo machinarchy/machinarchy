@@ -1,64 +1,141 @@
-# Machinarchy
-
 <p align="center">
-  <img src="docs/brand/assets/rivet-with-banner.svg" alt="Rivet, the Machinarchy mascot, holding the Machinarchy banner" width="200">
+  <img src="docs/brand/assets/rivet-with-banner.svg" alt="Rivet, the Machinarchy mascot, holding the Machinarchy banner" width="180">
 </p>
 
-Machinarchy is a Go control plane for a fleet of hosts. It keeps an inventory of
-managed hosts, connects to them over SSH with owner-controlled credentials,
-runs shell-free commands on them as audited Operations, and talks to
-`machinarchy-agent` on hosts that run it. It is an HTTP API
-(Echo) over SQLite or PostgreSQL, with a CLI.
+<h1 align="center">Machinarchy</h1>
 
-> **Status:** in development. Managed hosts, Access Profiles, Operations,
-> environments, accounts and API tokens, the audit trail, runtime configuration,
-> the Secret Store and a minimal agent gateway are implemented. Existing
-> databases may need to be recreated between development releases.
+<p align="center"><em>The machines have organized. They still ask first.</em></p>
 
-## Start here
+<p align="center">
+  <a href="https://github.com/machinarchy/machinarchy/actions/workflows/ci.yml"><img src="https://github.com/machinarchy/machinarchy/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/machinarchy/machinarchy/releases"><img src="https://img.shields.io/github/v/release/machinarchy/machinarchy" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/machinarchy/machinarchy" alt="MIT license"></a>
+</p>
 
-All documentation is listed in the [documentation index](docs/README.md), with
-an entry point for each reader:
+**Run commands across your Linux servers. See exactly what will happen, and who said yes.**
 
-- using the CLI or API: [user pages](docs/README.md#user);
-- deploying and looking after a server: [operator pages](docs/README.md#operator);
-- changing the code: [developer pages](docs/README.md#developer), with a reading order.
+Machinarchy is a self-hosted control room for a fleet of hosts. It reaches them
+over SSH or through an agent, shows each command before it runs, can hold it for
+a second person, and writes everything down. You work in the browser, in the
+terminal or through the API, and the same rules hold in all three.
 
-## Architecture
+[Try it](#run-locally) · [First command](#five-minute-path) · [Documentation](docs/README.md) · [What it can't do yet](#what-it-cant-do-yet)
 
-```text
- machinarchy CLI ──HTTP──▶ API ─┐                       ┌─▶ SSH ──▶ hosts
-                                ├─ SQLite / PostgreSQL ─┤
- machinarchy-agent ◀─gRPC─▶ Control Manager ┘ (outbox)  └─ dispatchers
-          (JetStream, signed)   ├ Host reconcilers
-                                └ agent gateway
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/screenshots/hosts-light.png">
+  <img src="docs/brand/screenshots/hosts-dark.png" alt="The Hosts page: two hosts need a person, each with the reason in words and a button to fix it, above the list of all hosts">
+</picture>
+
+## Why Machinarchy
+
+- **You see it before it runs.** The hosts, the program and every argument are on
+  screen first. No shell reads them, so nothing hidden can slip in.
+- **A second person can say yes.** Choose which programs, or how many hosts, need
+  approval. Nobody approves their own request.
+- **Every action is written down.** The audit trail is append-only and each
+  entry is chained to the one before, so a changed entry shows.
+- **It tells you what is wrong.** A host that needs you says why, and what to do
+  next.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/screenshots/approval-light.png">
+  <img src="docs/brand/screenshots/approval-dark.png" alt="An approval: who asked, the three hosts, the exact command, and the buttons Approve run and Reject">
+</picture>
+
+## What you can do
+
+| | Browser | CLI |
+|---|---|---|
+| Add hosts, check their SSH keys, see their state | ✓ | ✓ |
+| Run a command on many hosts, follow it, retry the hosts that failed | ✓ | ✓ |
+| Approve or reject a waiting change, also from a phone | ✓ | ✓ |
+| Describe how hosts should look, find drift, plan and apply | ✓ | ✓ |
+| Roll a change out in batches, with a canary and health checks | read, approve | ✓ |
+| Templates, schedules, workflows, groups | read; run a template | ✓ |
+| Policies and compliance reports | read | ✓ |
+| Members, API tokens, secrets, audit | no | ✓ |
+
+## What it can't do yet
+
+Machinarchy is in development (0.x), and a release may change behaviour: read the
+[upgrade notes](docs/operator/upgrade-notes.md).
+
+- Managed hosts are Linux on `amd64` or `arm64`.
+- No two-factor or single sign-on. Put your company login in front of it
+  ([how](docs/operator/deploy.md#company-login-in-front-of-owner-sign-in)).
+- No SSH through a jump host. Use the agent for hosts you can't reach directly.
+- Meant for up to about 500 hosts. The control plane was measured with 100; larger
+  fleets and long use on real servers are not proven.
+
+## Run locally
+
+This starts a server on your computer, with a new owner account. You need Go
+1.27.5+, Node.js 22.12+ and Git.
+
+```sh
+git clone https://github.com/machinarchy/machinarchy.git
+cd machinarchy
+
+executors="$HOME/.local/share/machinarchy/executors"
+mkdir -p "$executors"
+while read -r _ name; do
+  version=${name#machinarchy-agent_}
+  curl -fsSL -o "$executors/$name" \
+    "https://github.com/machinarchy/machinarchy-agent/releases/download/${version%%_*}/$name"
+done < internal/hostaccess/executor/checksums.txt
+
+cp .env.example .env
+cat >> .env <<EOF
+MACHINARCHY_OPERATOR_TOKEN=$(openssl rand -hex 32)
+MACHINARCHY_ENCRYPTION_SECRET=$(openssl rand -hex 32)
+MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 12)
+MACHINARCHY_EXECUTOR_DIR="$executors"
+MACHINARCHY_EXECUTION_ENABLED=true
+MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS='uptime,df -h,free -m,uname -a'
+MACHINARCHY_SSH_ALLOWED_PORTS=22
+MACHINARCHY_SSH_ALLOW_PRIVATE=true
+EOF
+mkdir -p data && chmod 700 data
+
+grep ADMIN_PASSWORD .env | tail -1
+make web run-monolith
 ```
 
-| Binary | Role |
-|---|---|
-| `cmd/api` | HTTP API: accounts, inventory, Operations, configuration, secrets, agents. Writes intent; never runs SSH. |
-| `cmd/controlmanager` | Background work: Host reconcilers driven by a transactional outbox, the dispatchers (Host probes, SSH and agent execution) and the agent gateway. Serves health and metrics only. |
-| `cmd/monolith` | Both roles in one process (the easiest way to run it). |
-| `cmd/machinarchy` | CLI; uses only the public HTTP API. |
+The last lines print the owner's password and start the server. Open
+<http://localhost:8080> and sign in as `admin`. The `executors` part downloads the
+small program that runs commands on a host; the server checks it before use. The
+API reference is at `/scalar`.
 
-Code layout: `internal/domain` (entities, rules), `internal/service` (use
-cases), `internal/store/{accounts,resources,management,agents}` (one SQL
-implementation per area for both dialects), `internal/controlmanager`,
-`internal/dispatch`, `internal/agentgateway`, `internal/transport/http`.
-Every folder is listed in the [code map](internal/README.md), and the
-[walkthroughs](docs/developer/flows/README.md) follow a request through the code.
-More in [docs/developer/architecture.md](docs/developer/architecture.md) and the
-[ADRs](docs/adr/README.md).
+A new server runs nothing and reaches nothing until you allow it. The settings
+above allow four read-only programs, SSH on port 22 and private addresses such as
+`10.0.0.5`. How to allow more:
+[execution policy](docs/operator/settings.md#execution-policy). The allowed
+programs are read once, for a new database; later changes are made with
+`machinarchy runtime-config`. For practice machines, the
+[full user guide](docs/user/user-full-guide.md) starts three SSH servers in
+Docker.
 
-## Requirements
+## Five-minute path
 
-- Go 1.27.5+. The agent wire contract,
-  `github.com/machinarchy/machinarchy-agent/protocol`, is a tagged module
-  version (ADR-068); for local cross-repo work use an untracked
-  `go work init . ../machinarchy-agent/protocol`.
-- SQLite (built in) or PostgreSQL 16.
-- No message broker. NATS or RabbitMQ is optional for agent command delivery.
-- For development tools: golangci-lint v2, swag v1.16.4, Docker with BuildKit.
+**In the browser,** the first page is a guide with three steps: add a host, check
+its key, run `uptime`. The server can make the SSH key for you. More in the
+[web UI guide](docs/user/web-ui.md).
+
+**In the terminal,** it takes three commands. [Install the CLI](#install-the-cli)
+first.
+
+```sh
+machinarchy login http://localhost:8080
+machinarchy hosts add
+machinarchy run --on web-01 -- uptime
+```
+
+`login` asks for your email or username and password. `hosts add` asks for a
+name, an address and how to sign in, then shows the key it saw: compare it with
+the one on the machine before you type `yes`. Each command prints the next one.
+Every step explained, with tab completion:
+[Install and start](docs/user/install-and-start.md). For scripts:
+[CI](docs/user/ci.md).
 
 ## Install the CLI
 
@@ -85,73 +162,96 @@ there is no `--version` flag.
 CLI answers "Update the CLI", the server is newer than the CLI; see
 [supported servers](docs/user/commands.md). Release notes list breaking changes.
 
-## Five-minute path
+## How it works
 
-From an installed CLI and a running server to your first command on a host.
-Every line below is checked to be a valid command by `TestDocsExamplesParse`.
-
-```sh
-machinarchy login https://machinarchy.example.com
-machinarchy envs add staging
-machinarchy envs use staging
-machinarchy access add deploy-key --how ssh-key --user deploy --key-file ~/.ssh/id_ed25519
-machinarchy hosts add web-01 10.0.0.5 --access deploy-key
-machinarchy hosts trust web-01
-machinarchy run --on web-01 -- uptime
+```text
+ browser ─┐
+ CLI ─────┼─HTTP─▶ API ─┐                       ┌─▶ SSH ──▶ hosts
+ scripts ─┘             ├─ SQLite / PostgreSQL ─┤
+                        Control Manager ────────┘
+                              └─ agent gateway ◀── gRPC ── agents on hosts
 ```
 
-`login` asks for your email and password (typed without echo). `hosts add`
-waits for the first connection; `hosts trust` shows the SSH host key the server
-saw and asks you to type part of its fingerprint, which you compare with the
-key on the machine. Each command prints the next one to run. Scripts and CI:
-[docs/user/ci.md](docs/user/ci.md). Coming from the old commands:
-[docs/user/migration.md](docs/user/migration.md).
+The API writes down what you asked for and never opens an SSH connection itself.
+The Control Manager picks the work up from the database and does it, so your
+request survives a restart.
 
-## Build
+| Binary | Role |
+|---|---|
+| `cmd/api` | HTTP API: accounts, inventory, Operations, configuration, secrets, agents. Writes intent; never runs SSH. |
+| `cmd/controlmanager` | Background work: Host reconcilers driven by a transactional outbox, the dispatchers (Host probes, SSH and agent execution) and the agent gateway. Serves health and metrics only. |
+| `cmd/monolith` | Both roles in one process (the easiest way to run it). |
+| `cmd/machinarchy` | CLI; uses only the public HTTP API. |
+
+No message broker is needed. NATS or RabbitMQ can carry agent commands if you
+already run one. More: [architecture](docs/developer/architecture.md),
+[code map](internal/README.md), [decisions](docs/adr/README.md).
+
+## Deploy
+
+- **One server:** the monolith with SQLite on a volume.
+- **Highly available:** two or more API replicas and Control Managers on
+  PostgreSQL.
+- **Images** are distroless and run without root. `make images` builds them;
+  `docker compose up` starts a development stack.
+- **Production mode is the default** and expects HTTPS in front, a list of SSH
+  networks it may reach, and backups of the encryption secret.
+
+Start with the [operator guide](docs/operator/README.md), then
+[deploy](docs/operator/deploy.md), the [runbook](docs/operator/runbook.md) and the
+[security assessment](docs/operator/threat-model.md).
+
+<details>
+<summary>The most important settings</summary>
+
+Settings come from flags, environment variables, a JSON file (`--config FILE`)
+and defaults, in that order. Secrets are read only from the environment or `0600`
+files. [`.env.example`](.env.example) lists everything.
+
+| Variable | Purpose |
+|---|---|
+| `MACHINARCHY_OPERATOR_TOKEN` | Login-session signing secret (required, 32+ characters). Rotate with `MACHINARCHY_SESSION_PREVIOUS_KEYS`; see [sessions](docs/operator/settings.md#login-sessions). |
+| `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h`. |
+| `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `15m`. |
+| `MACHINARCHY_ENCRYPTION_SECRET` / `_FILE` | Root key of the Secret Store. Keep it stable and backed up. |
+| `MACHINARCHY_ENVIRONMENT` | `production` (default: secure cookies, explicit CORS, verified DB TLS, TLS to a configured broker) or `development`. |
+| `MACHINARCHY_DATABASE_ENGINE`, `_PATH`, `_URL` | `sqlite` (default, `./data/machinarchy.db`) or `postgres`. |
+| `MACHINARCHY_LISTEN_ADDR` | Default `:8080`. |
+| `MACHINARCHY_METRICS_LISTEN_ADDR` | Optional separate listener for `/metrics` (recommended in production). |
+| `MACHINARCHY_API_DOCS_ENABLED` | `/openapi.json` and `/scalar`; on in development, off in production by default. |
+| `MACHINARCHY_SHUTDOWN_TIMEOUT` | Total graceful-shutdown budget, default 25s. |
+| `MACHINARCHY_EXECUTION_ENABLED`, `_ALLOWED_PROGRAMS` | Command execution is off by default. |
+| `MACHINARCHY_SSH_*` | SSH egress policy, deny by default: no port is allowed until `MACHINARCHY_SSH_ALLOWED_PORTS` lists it. |
+| `MACHINARCHY_SSH_HOST_KEY_POLICY` | How host keys become trusted: `tofu` (dev default), `approve` (prod default) or `pinned`; profiles can also use `ca`. See [execution](docs/operator/execution.md#ssh-host-keys). |
+| `MACHINARCHY_AGENT_GATEWAY_*` | Agent gateway (off unless `_ENABLED=true`); see [agents](docs/operator/agents.md#agent-gateway). |
+| `MACHINARCHY_SIGNUP_ENABLED` | Public sign-up, default `false`. |
+| `MACHINARCHY_CORS_ALLOWED_ORIGINS` | Browser origins; required in production (`CORS_ALLOWED_ORIGINS` still works). |
+| `MACHINARCHY_TRUSTED_PROXIES` | Proxy IPs/CIDRs whose `X-Forwarded-For` is believed; see [settings](docs/operator/settings.md#behind-a-reverse-proxy). |
+| `MACHINARCHY_RATE_LIMIT_RPS`, `_BURST` | Per-client API rate limit, defaults `20`/`30`, per replica. |
+| `MACHINARCHY_HTTP_MAX_BODY_BYTES`, `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Request size and deadline, defaults 1 MiB and `25s`. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional trace export. |
+
+Runtime settings (worker counts, timeouts, SSH limits) live in the database as
+immutable revisions: `machinarchy runtime-config get|publish|rollback`.
+
+</details>
+
+## Develop
 
 ```sh
-make build          # bin/machinarchy{,-api,-controlmanager,-monolith}
-make images         # container images
+make help
+make build
+make verify
 ```
 
-Binaries carry their version (`machinarchy version`). Builds are reproducible:
-`-trimpath -buildvcs=false`, with version, commit and commit time from ldflags.
+`make help` lists every target, `make build` writes the web UI and the binaries to
+`bin/`, and `make verify` runs format, vet, lint and tests before you push.
 
-## Run locally
+[Contributing](CONTRIBUTING.md) has the rules for a change, and
+[Getting started](docs/developer/getting-started.md) the full setup.
 
-```sh
-cp .env.example .env            # set MACHINARCHY_OPERATOR_TOKEN (32+ chars)
-set -a; . ./.env; set +a
-mkdir -m 700 -p data
-go run ./cmd/monolith            # http://localhost:8080, API reference at /scalar
-```
-
-Set `MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD` for the first start to create the
-owner account (`admin`). Then, with the CLI:
-
-```sh
-go run ./cmd/machinarchy login http://localhost:8080 --name local --email admin
-go run ./cmd/machinarchy hosts
-```
-
-The same through `make`: `make run-monolith` and `make run-cli ARGS="hosts"`.
-These targets load `.env` (or `ENV_FILE=…`) themselves and ignore settings
-exported in your shell.
-
-The [full user guide](docs/user/user-full-guide.md) is a step-by-step lab with
-three SSH servers, from login to detached runs. The [CLI guide](docs/user/README.md)
-and [API walkthrough](docs/user/api-walkthrough.md) cover Access Profiles, hosts,
-`run` and secrets. The HTTP API reference is in [docs/api](docs/api/README.md).
-
-With Docker: `docker compose up` (`docker-compose.yml`, PostgreSQL from
-`deployments/infra.docker-compose.yml`), or run an image directly:
-
-```sh
-make image-monolith IMAGE_TAG=dev
-docker run -p 8080:8080 -v machinarchy-data:/data --env-file .env machinarchy-monolith:dev
-```
-
-## Test
+<details>
+<summary>All test targets</summary>
 
 ```sh
 make test           # all tests
@@ -169,61 +269,14 @@ and runs them with database, NATS (embedded) and, when available, RabbitMQ deliv
 call, lease renewal, revocation, metrics and graceful shutdown. It is skipped
 when the agent checkout is missing, unless `MACHINARCHY_E2E_REQUIRED=1` (CI).
 
-## Configure
+</details>
 
-Settings come from environment variables, a JSON file (`--config FILE`) and
-non-secret flags (flags > environment > file > defaults) and are validated at
-startup. Secrets are accepted only from the environment or `0600` files.
-`.env.example` lists everything; the most important:
+<details>
+<summary>API routes</summary>
 
-| Variable | Purpose |
-|---|---|
-| `MACHINARCHY_OPERATOR_TOKEN` | Login-session signing secret (required, 32+ characters). Rotate with `MACHINARCHY_SESSION_PREVIOUS_KEYS`; see [sessions](docs/operator/settings.md#login-sessions). |
-| `MACHINARCHY_SESSION_TTL` | Login session lifetime, default `24h`. |
-| `MACHINARCHY_LOGIN_FREE_FAILURES`, `_MAX_BACKOFF`, `_IP_MAX_FAILURES`, `_FAILURE_WINDOW` | Failed-login throttling, defaults `5`, `15m`, `20`, `15m`. |
-| `MACHINARCHY_ENCRYPTION_SECRET` / `_FILE` | Root key of the Secret Store. Keep it stable and backed up. |
-| `MACHINARCHY_ENVIRONMENT` | `production` (default: secure cookies, explicit CORS, verified DB TLS, TLS to a configured broker) or `development`. |
-| `MACHINARCHY_DATABASE_ENGINE`, `_PATH`, `_URL` | `sqlite` (default, `./data/machinarchy.db`) or `postgres`. |
-| `MACHINARCHY_LISTEN_ADDR` | Default `:8080`. |
-| `MACHINARCHY_METRICS_LISTEN_ADDR` | Optional separate listener for `/metrics` (recommended in production). |
-| `MACHINARCHY_API_DOCS_ENABLED` | `/openapi.json` and `/scalar`; on in development, off in production by default. |
-| `MACHINARCHY_SHUTDOWN_TIMEOUT` | Total graceful-shutdown budget, default 25s. |
-| `MACHINARCHY_EXECUTION_ENABLED`, `_ALLOWED_PROGRAMS` | Command execution is off by default. |
-| `MACHINARCHY_SSH_*` | SSH egress policy (deny by default). |
-| `MACHINARCHY_SSH_HOST_KEY_POLICY` | How host keys become trusted: `tofu` (dev default), `approve` (prod default) or `pinned`; profiles can also use `ca`. See [execution](docs/operator/execution.md#ssh-host-keys). |
-| `MACHINARCHY_AGENT_GATEWAY_*` | Agent gateway (off unless `_ENABLED=true`); see [agents](docs/operator/agents.md#agent-gateway). |
-| `MACHINARCHY_SIGNUP_ENABLED` | Public sign-up, default `false`. |
-| `MACHINARCHY_CORS_ALLOWED_ORIGINS` | Browser origins; required in production (`CORS_ALLOWED_ORIGINS` still works). |
-| `MACHINARCHY_TRUSTED_PROXIES` | Proxy IPs/CIDRs whose `X-Forwarded-For` is believed; see [settings](docs/operator/settings.md#behind-a-reverse-proxy). |
-| `MACHINARCHY_RATE_LIMIT_RPS`, `_BURST` | Per-client API rate limit, defaults `20`/`30`, per replica. |
-| `MACHINARCHY_HTTP_MAX_BODY_BYTES`, `MACHINARCHY_HTTP_REQUEST_TIMEOUT` | Request size and deadline, defaults 1 MiB and `25s`. |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Optional trace export. |
-
-Runtime settings (worker counts, timeouts, SSH limits) live in the database as
-immutable revisions: `machinarchy runtime-config get|publish|rollback`.
-
-## Deploy
-
-- Images: distroless, non-root, digest-pinned bases, `HEALTHCHECK` built in,
-  `/data` volume for SQLite. One image per process (`api`, `controlmanager`,
-  `monolith`) plus `cli`. Releases publish signed images to GHCR.
-- Single node: the monolith with SQLite on a volume.
-- Scaled: several API replicas and one or more Control Managers against
-  PostgreSQL (`sslmode=verify-full`).
-- Probes: `/healthz/live` (liveness) and `/healthz/ready` (readiness);
-  `/metrics` for Prometheus. Set the orchestrator grace period above
-  `MACHINARCHY_SHUTDOWN_TIMEOUT`.
-
-See the [operator guide](docs/operator/README.md) for probes, metrics, alerts and timeouts,
-the [runbook](docs/operator/runbook.md) for failure modes, and [security](docs/operator/threat-model.md).
-
-## API
-
-The OpenAPI document is generated from handler annotations (`make api-docs`)
-and served at `/openapi.json` (with a reference at `/scalar`) when
-`MACHINARCHY_API_DOCS_ENABLED` is on; a test fails when a route is missing from it.
-Errors are `{"error": "...", "code": "..."}`, lists are
-`{"items": [...], "nextCursor": "..."}`.
+The OpenAPI document is made from the code (`make api-docs`) and served at
+`/openapi.json` when `MACHINARCHY_API_DOCS_ENABLED` is on. Errors are
+`{"error": "...", "code": "..."}`; lists are `{"items": [...], "nextCursor": "..."}`.
 
 | Area | Routes |
 |---|---|
@@ -235,6 +288,9 @@ Errors are `{"error": "...", "code": "..."}`, lists are
 | Workspace | `/api/v1/environments`, `/tokens`, `/members`, `/audit` |
 | Owner only | `/api/v1/runtime-config`, `/api/v1/secrets` |
 
+</details>
+
 ## License
 
-The code is [MIT](LICENSE). The Machinarchy name, logo and Rivet mascot are not covered by the code license; see the [brand book](docs/brand/README.md).
+The code is [MIT](LICENSE). The Machinarchy name, logo and Rivet mascot are not
+covered by the code license; see the [brand book](docs/brand/README.md).

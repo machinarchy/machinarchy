@@ -29,6 +29,14 @@ var (
 		"status": true, "environment": true, "connection": true}
 )
 
+// unreachable lists the reasons of internal/hostaccess for a host that was not
+// reached. web/src/status.ts holds the same list; both are tested against
+// testdata/host-reasons.json.
+var unreachable = map[string]bool{
+	"ConnectionFailed": true, "ConnectionRefused": true, "ConnectionTimedOut": true,
+	"HostNameNotResolved": true, "TargetNotAllowed": true,
+}
+
 // hostReadiness maps a host's conditions and phase to a plain status and the
 // raw reason of its Ready condition.
 func HostReadiness(host api.Host) (status, reason string) {
@@ -51,7 +59,7 @@ func HostReadiness(host api.Host) (status, reason string) {
 		return StatusKeyChange, reason
 	case host.Status.Phase == "Pending" || reason == "NotObserved" || reason == "ProbePending":
 		return StatusChecking, reason
-	case reason == "ConnectionFailed" || reason == "TargetNotAllowed":
+	case unreachable[reason]:
 		return StatusNoConnect, reason
 	default:
 		return StatusAttention, reason

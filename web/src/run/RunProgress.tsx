@@ -2,20 +2,25 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "react-router";
 import { api, type Operation } from "../api";
 import { useRunEvents } from "../live";
+import { Lamp } from "../components/Lamp";
 import { RunTargets } from "./RunTargets";
-import { runCancellable } from "./states";
+import { runCancellable, runLook, shortRun } from "./states";
 
 export function RunProgress({ initial, onAgain, onLeave }: { initial: Operation; onAgain: () => void; onLeave: () => void }) {
   const progress = useRunEvents(initial.id);
   const operation = progress.operation ?? initial;
   const cancel = useMutation({ mutationFn: () => api.cancelRun(initial.id) });
+  const state = runLook(operation.status.state);
   const waiting = operation.status.state === "PendingApproval";
   const active = runCancellable(operation.status.state);
 
   return (
     <div className="drawer-body">
       <p>
-        Run <span className="mono">{operation.id}</span>: <strong>{operation.status.state}</strong>
+        <Lamp state={state.lamp} label={state.label} />{" "}
+        <span className="small muted mono" title={operation.id}>
+          {shortRun(operation.id)}
+        </span>
       </p>
       <Link to={`/runs/${operation.id}`} className="small" onClick={onLeave}>
         Open the run page

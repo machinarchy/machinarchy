@@ -179,8 +179,8 @@ func (s RunTemplateSpec) validate() error {
 	if s.TimeoutSeconds < 1 || s.TimeoutSeconds > MaxDetachedTimeoutSeconds {
 		return invalidRunTemplate("timeoutSeconds must be 1 to %d", MaxDetachedTimeoutSeconds)
 	}
-	if s.Concurrency < 0 || s.Concurrency > MaxRunConcurrency {
-		return invalidRunTemplate("concurrency must be 0 to %d", MaxRunConcurrency)
+	if s.Concurrency < 0 || s.Concurrency > MaxDetachedRunConcurrency {
+		return invalidRunTemplate("concurrency must be 0 to %d", MaxDetachedRunConcurrency)
 	}
 	if r := s.Retry; r != nil && (r.MaxAttempts < MinRetryAttempts || r.MaxAttempts > MaxRetryAttempts ||
 		r.BackoffSeconds < minRetryBackoffSecs || r.BackoffSeconds > MaxRetryBackoffSecs) {

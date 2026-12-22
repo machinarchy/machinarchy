@@ -51,7 +51,7 @@ export function EnvironmentPicker({
         onClick={() => onOpen(!open)}
       >
         <span className={shown?.protected ? "dot dot-protected" : "dot"} aria-hidden="true" />
-        {name}
+        <span className="env-name">{name}</span>
         <Icon name="chevron" size={12} />
       </button>
       {open && (

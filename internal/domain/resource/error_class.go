@@ -24,10 +24,13 @@ const (
 	ErrorClassConnectorAtCapacity      ErrorClass = "connector_at_capacity"
 
 	// Reaching the Host over SSH.
-	ErrorClassHostKeyRejected       ErrorClass = "host_key_rejected"
-	ErrorClassAuthenticationFailed  ErrorClass = "authentication_failed"
-	ErrorClassConnectionRefused     ErrorClass = "connection_refused"
-	ErrorClassConnectionFailed      ErrorClass = "connection_failed"
+	ErrorClassHostKeyRejected      ErrorClass = "host_key_rejected"
+	ErrorClassAuthenticationFailed ErrorClass = "authentication_failed"
+	ErrorClassConnectionRefused    ErrorClass = "connection_refused"
+	ErrorClassConnectionFailed     ErrorClass = "connection_failed"
+	// ErrorClassConnectionTimedOut: the Host did not answer in time before
+	// anything was sent. A timeout during the launch is remote_execution_failed.
+	ErrorClassConnectionTimedOut    ErrorClass = "connection_timed_out"
 	ErrorClassRemoteExecutionFailed ErrorClass = "remote_execution_failed"
 
 	// The executor on an SSH Host.

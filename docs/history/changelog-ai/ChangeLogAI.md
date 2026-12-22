@@ -2,6 +2,90 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — CI fix: lint on the invalid-resource check (105.3)
+
+- **Fixed:** `errorlint` rejected `m.Target == resource.ErrInvalidResource` in `lookup` (`internal/transport/http/httperr/httperr.go`); it now uses `errors.Is`. Same result for a sentinel target.
+- **Checks:** `golangci-lint run ./...` and `go test ./internal/transport/http/...`: pass.
+
+## 2026-12-22 — CI fix: a Postgres worker test asks for all hosts at once (105.2b)
+
+- **Fixed:** `TestTwoWorkersOnPostgresRunEachCommandOnce` (`internal/dispatch/detached_test.go`) submitted 50 detached targets with concurrency 5 and waited for 10 running at once. Since 105.2b a running detached target holds its place, so at most 5 ran and the test timed out in CI (race job). It now asks for 50 at once, like `TestRestartWith50RunningTargetsLosesNone`. The test checks two workers run each command once; the product code is unchanged.
+- **Checks:** `bash scripts/db/test-postgres.sh -race -count=1 -run 'TestTwoWorkersOnPostgres|TestRestartWith50' ./internal/dispatch`: pass. Not run: the rest of the race suite.
+
+## 2026-12-22 — Review fix: DNS failure on a run is documented
+
+- **Docs:** `docs/operator/runbook.md` says a host name DNS cannot resolve is `connection_failed` on a run, and `HostNameNotResolved` only in `hosts check`. **Known limit:** no `host_name_not_resolved` run class yet; adding one is a public-contract change and was not made here.
+- **Checks:** none run (docs only).
+
+## 2026-12-22 — 105.6 Error hints name commands that exist
+
+- **Fixed:** the "name already exists" hint pointed at `machinarchy get`, which does not exist; it now says `machinarchy hosts`. The "command not allowed" hint named `PUT /api/v1/runtime-config`; it now names `machinarchy runtime-config get` and `publish`.
+- **Added:** `internal/cli/commands/hints_test.go` takes every command quoted in an API error hint and resolves it against the real command tree. Its first run caught `hosts list` (also not a command).
+- **Checks:** `GOWORK=off go test ./internal/cli/...`: pass. Not run: full suite, race.
+
+## 2026-12-22 — 105.5 One status per host in the CLI and the web UI
+
+- **Fixed:** `hosts` said "needs attention" for `ConnectionRefused`, `ConnectionTimedOut` and `HostNameNotResolved`, where the web UI says "Can't connect". The CLI now uses the same list of unreachable reasons as `web/src/status.ts`.
+- **Added:** `internal/cli/commands/shared/testdata/host-reasons.json`, one list of reasons with the status each side shows (`AuthenticationFailed` included). `hostsgroup_test.go` and `web/src/test/app.test.tsx` both read it.
+- **Checks:** `GOWORK=off go test ./internal/cli/...`, `go vet` on `shared` and `npm --prefix web test` (189 tests): pass. Not run: web lint (no script), `make test-postgres`.
+
+## 2026-12-22 — README rewritten for a new reader, and the UI review added
+
+- **Changed:** `README.md` opens with what Machinarchy is for, two screenshots, why, what the browser and the CLI can each do, and what is missing (Linux only, no second factor, no jump hosts, measured at 100 hosts). It now names the web UI and configurations. The settings table, test targets and API routes are folded; no command or setting was dropped.
+- **Fixed:** "Run locally" could not reach a first run: it never enabled execution, set `MACHINARCHY_EXECUTOR_DIR` or allowed an SSH port (a new server allows none, not even 22). The five-minute path is three commands instead of seven. This does the README part of 108.1 and 113.1.
+- **Added:** `docs/brand/screenshots/` (four PNG files, about 510 KB together); `docs/history/ui-review-2026-12-22.md`, with what is still open and two findings (a repeated access name answers 500 after `access remove`; no SSH port is allowed by default).
+- **Checks:** the "Run locally" block was run as written from a fresh clone on Linux (the clone came from a local copy), then `login`, `hosts add` and `run --on web-01 -- uptime` against that server and a real SSH server: pass. `go test ./docs/` and `TestDocsExamplesParse`: pass. Not run: the block on macOS, `docker compose up`, `make images`.
+
+## 2026-12-22 — Web UI: review fixes, and a shorter way from sign-in to a first run
+
+- **Fixed (from the owner's UI review):** the connection test and the Host page printed the whole host-key fingerprint, whose last 8 characters the key check asks a person to read on the machine (`conditionText`, `explain` in `web/src/status.ts`); **Run again** opened the first template instead of the same command; "Your first run succeeded" never showed and the guide stayed at 2 of 3, because the code compared with `succeeded` and the API sends `Succeeded` (the test fixtures had the wrong case too); Settings named three commands that do not exist; `--space-5` and `--muted` are not tokens, so list and detail touched on Configurations, Policies and Workflows; a protected environment was named only after the server refused the run; pages scrolled sideways at 390 px; the bell number was hard to read in the light theme.
+- **Changed:** a Host that can't connect now counts as needing you in the panel, chip, sidebar and bell (`hostState`); runs and rollouts you started no longer count as waiting for you. `HostNameNotResolved` reads "Can't connect". **Run again** is shown only for a run of a program, and repeats a templated run as its command, without the template's name.
+- **Added:** the Program box takes a whole command and splits it (quotes and backslashes only, nothing is expanded; `web/src/run/command.ts`), says when a character would need a shell, and offers `uptime`, `df -h`, `free -m`, `uname -a`; the guide and the key check open the panel with `uptime` filled in; the key check waits until the Host is ready; Host reasons in words with a next step; an owner sees who asked for a held run; short run IDs as in the CLI.
+- **Known limits:** the reason texts live in the web UI until 107.1 sends them from the server, and the CLI does not use them; the Runs list still cannot show the command, who started it or how long it took (list API); a safe command the server does not allow is refused only when sent (108.5). A key that changed still shows its fingerprints, since it is replaced only in the CLI.
+- **Checks:** the new tests (`web/src/test/firstrun.test.tsx`, corrected `trust.test.tsx`) failed before the change; `vitest run` (189) and `tsc --noEmit`: pass; `npm run build`: pass; `go test ./docs/`: pass. In Chrome against a real monolith with SSH hosts on Linux: from sign-in to the output of `uptime` in 8 clicks and 4 fields on an empty server, a run on a protected environment and Run again, all pages at 1280 px (dark, light) and at 390 px without sideways scrolling.
+- **Not run:** Go suite, race detector, e2e (no Go change), a security review, a test with a new person.
+
+## 2026-12-22 — A damaged or passphrase-protected SSH key is refused when saved (105.4)
+
+- **Changed:** the secret store checks a value saved for an `ssh-credential` secret (create and rotate) when it holds `PRIVATE KEY`: `ssh.ParseRawPrivateKey` must read it. A key with a passphrase gives `ErrKeyPassphrase`; a damaged, cut-off or unsupported one gives `ErrKeyUnreadable`. Both wrap `ErrInvalid` and carry fixed texts (the first points to `--generate-key` and to removing the passphrase from a copy); `internal/secrets/sshkey.go`, `write.go`. The secret handler answers 400 `invalid_request` with that text (`internal/transport/http/v1/secret/handler.go`). The key and the parser's own error are never repeated. Passwords, and other purposes, are not checked.
+- **Why:** nothing passes a passphrase to the SSH client, so such a key was stored and only failed later as "could not connect".
+- **Tests:** `TestSSHCredentialRefusesUnusableKeys` (passphrase, damaged, truncated, rotate, password and other purposes accepted, no key material in the error); `TestSecretAPIRefusesUnusableSSHKey`. Three existing tests used fake key bodies and now use generated keys.
+- **Checks:** `GOWORK=off go test` on `internal/secrets/...`, `internal/transport/...`, `internal/bootstrap/...`, `internal/service/...`, `internal/cli/...`: pass. Race detector and a separate security review not run.
+- **Limitation:** the CLI does not check the key file itself; `ReadKeyFile` sends it and shows the server's message. Keys saved before this change are not re-checked.
+
+## 2026-12-22 — The API says which value is wrong (105.3)
+
+- **Changed:** `httperr` answers a 400 `invalid_request` with the reason the domain wrote (for example "Host trust value is invalid") instead of "invalid resource request" for every `ErrInvalidResource`. The reason is cut from the first `invalid resource: ` on; a wrap that carries a second error, an empty or over 300-byte reason, or a control character keeps the generic text and is logged with the request ID (`invalidResourceMessage`, `internal/transport/http/httperr/httperr.go`).
+- **Review:** all 205 mentions of `ErrInvalidResource` outside tests were read (about 190 wraps). Reasons hold no secret, SQL or path. Some echo a caller's own enum value with `%q` (task name, presence, host key policy, executor state); they are bounded by the 300-byte cap. One exception: `Host.Spec.Validate` wrapped the error of the access profile ID check with a second `%w`; it now says "access profile ID is invalid" and does not wrap it.
+- **Fixed:** `docs/api/swagger.{json,yaml}` lacked `connection_timed_out` and `host_name_not_resolved` from 105.1–105.2 (`TestOpenAPISpecListsEveryErrorClass` failed); regenerated with `make api-docs`.
+- **Tests:** `TestInvalidResourceSaysWhichValueIsWrong` (shown reason, second `%w`, control character, long text, bare error; a marked secret is never repeated); `TestInvalidHostValueNamesTheValue` (`POST /managed/hosts` with an invalid trust value).
+- **Checks:** `GOWORK=off go test` on `internal/transport/...`, `internal/domain/...`, `internal/service/...`, `internal/cli/...`: pass; `go vet` on the touched packages: pass. Race detector, `make test-postgres` and a separate security review not run. No client in `web/src` or `internal/cli` matches the old text.
+- **Limitation:** a wrap that formats another error with `%v` into its text would not be detected; none exists today.
+
+## 2026-12-22 — `--concurrency` limits running hosts, also for detached runs (105.2b)
+
+- **Fixed:** `count` in `internal/controlmanager/operation_controller.go` counted a detached target only while its lease was live, so `--concurrency 1` started every host almost together. A running detached target (or stored agent command) now holds its place until it is final; a `Lost` or `Interrupted` target is not Running and frees it; a cancel still starts nothing.
+- **Changed:** a detached run takes 1–200 (`resource.MaxDetachedRunConcurrency`, `TaskSpec.MaxConcurrency`); attached stays 1–20. Without a number the CLI, the web UI and run templates use all hosts for a detached run (as before in effect) and 5 for an attached one. CLI `--concurrency` takes 1–200 and clamps to 20 when watched. The web run drawer has a **Hosts at once** field under More options and says "All N hosts at once" or "N hosts at a time". Retry-failed defaults to 200 for a detached run.
+- **Tests:** `TestDetachedConcurrencyCountsUntilFinal` (failed before the fix); `TestRestartWith50RunningTargetsLosesNone` now asks for 50 at once, since it relied on the old behaviour; CLI and template limit tests; web test for the field. **Docs:** execution, commands, ADR-081 table, API matrix, upgrade note.
+- **Checks:** `GOWORK=off go test -race -count=1` on `internal/controlmanager`, `internal/dispatch`, `internal/domain`, `internal/service`, `internal/cli`: pass except `TestDocsExamplesParse` before the next fix (the test root lacked cobra's lazily added `completion` command, which `docs/user/install-and-start.md` uses; `docs_test.go` now calls `InitDefaultCompletionCmd`, and the test passes); `make test-postgres`: pass; `npm --prefix web test` (171) and `tsc --noEmit`: pass; `go test ./docs/`: pass. Not run: `make test-ha` (about 25 minutes; run before the merge, as the plan says), security review.
+
+## 2026-12-22 — Install and start guide for new CLI users
+
+- **Docs:** new `docs/user/install-and-start.md`: install and verify the CLI, turn on tab completion (zsh, bash, fish), sign in, add a first host, run a first command, common errors, update and remove. Linked from the README, `docs/README.md` and `docs/user/README.md`.
+- **Fixed:** the README and `docs/user/user-full-guide.md` said that trusting a new host key needs part of the fingerprint; the CLI asks for `yes`.
+- **Checks:** `go test ./docs/` on a v0.48.0 checkout with these pages, with Go 1.24 (`go.mod` lowered for the run): pass. Every command in the new page was parsed by the released v0.48.0 CLI. The install block was run on Linux with a scratch install folder, also with a damaged download, which it refused. Tab completion was tried in interactive zsh and bash. Not run: `TestDocsExamplesParse`, the full Go suite, the steps on macOS, fish, adding a host on a real server.
+
+## 2026-12-22 — A run that could not connect keeps the cause (105.2)
+
+- **Implemented:** an attached run that fails before the launch call (executor check, upload, masker) now gets the class of the connection error (`connection_refused`, `authentication_failed`, `host_key_rejected`, `target_not_allowed`, new `connection_timed_out`, else `connection_failed`) instead of `remote_execution_failed`. During the launch call only a refusal that cannot have carried the command is named; a timeout or lost session stays `remote_execution_failed` (it may have run). The original error is logged once at launch with `operation_id` and `host_id`. Retry choices are unchanged. Runbook and upgrade notes updated; `connection_timed_out` also applies to facts and privileged tasks, which share `connectionErrorClass`.
+- **Checks:** `GOWORK=off go test -race ./internal/dispatch/... ./internal/hostaccess/... ./internal/domain/...`: pass (new `attached_errors_test.go`); `make test-postgres`: pass. Not run: e2e, full-repo suite, a separate security review.
+
+## 2026-12-22 — Timeout, DNS failure and closed port get their own reasons (105.1)
+
+- **Implemented:** `hosts check` now reports `ConnectionTimedOut` for a handshake or dial timeout (it was `ConnectionFailed`), the new reason `HostNameNotResolved` when DNS has no such name, and `ConnectionRefused` as before. New `domain.ErrNameNotResolved` and `resource.ErrSSHNameNotResolved`; `classifyNetworkError` and the connector's `classify` map them. The original error is logged as a warning (addresses only, no credentials). Runbook table and the reason-name contract test list the new name (added, none renamed).
+- **Checks:** `GOWORK=off go test` for `pkg/sshclient`, `internal/hostaccess`, `internal/dispatch`, `internal/domain`: pass. Not run: race detector, e2e.
+- **Known limits:** the CLI and web status mapping do not know `HostNameNotResolved` yet (105.5); a run that cannot connect still reports `remote_execution_failed` (105.2).
+
 ## 2026-12-22 — Fix `npm audit` failure in CI (jsdom 31)
 
 - **Changed:** dev dependency `jsdom` ^26.1.0 → ^31.3.0 in `web/package.json` and lockfile; it pulls `parse5` 8.1.1, which fixes the high-severity advisory GHSA-wp8c-jm64-5g84 that failed `make audit-web`. Test-only dependency, not shipped. `web/src/test/frame.test.tsx` matches the "Hosts 1" link name with a regex because the newer jsdom computes the accessible name as "Hosts1".

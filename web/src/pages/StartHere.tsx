@@ -17,7 +17,7 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
   const [guide, setGuide] = usePreference("guide", "on");
   const runs = useRuns();
   const first = guide === "on" ? firstSuccess(runs.data) : undefined;
-  const succeeded = runs.data?.items?.some((run) => run.state === "succeeded") ?? false;
+  const succeeded = runs.data?.items?.some((run) => run.state === "Succeeded") ?? false;
 
   const ready = hosts.filter((h) => hostState(h).lamp === "ok");
   const waiting = hosts.find(keyPending);
@@ -87,7 +87,7 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
             <div>
               {title(2, "Run a read-only check")}
               <p className="small muted">
-                Try <span className="mono">uptime</span>: it reads how long the machine has run and its load.
+                <span className="mono">uptime</span> reads how long the machine has run and its load. You see it before it runs.
               </p>
             </div>
             <div className="chips">
@@ -95,9 +95,9 @@ export function StartHere({ onSkip }: { onSkip?: () => void }) {
                 type="button"
                 className="btn"
                 disabled={!canRun || ready.length === 0}
-                onClick={() => openRun(ready.map((h) => h.metadata.id))}
+                onClick={() => openRun(ready.map((h) => h.metadata.id), { argv: ["uptime"] })}
               >
-                Run a check
+                Run uptime
               </button>
               {!canRun && <span className="small muted">An operator or owner can run.</span>}
             </div>

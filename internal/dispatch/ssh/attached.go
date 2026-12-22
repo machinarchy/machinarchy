@@ -140,20 +140,30 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	timedOutResult := func(retryable bool) (resource.TargetState, *resource.TargetResult, bool) {
 		return resource.TargetTimedOut, &resource.TargetResult{ErrorClass: resource.ErrorClassTimeout}, retryable
 	}
-	lost := func(err error) (resource.TargetState, *resource.TargetResult, bool) {
+	// lost classifies a connection failure. launched says the launch call may
+	// have carried the program: then only a refusal that cannot have carried it
+	// is named, and anything else stays remote_execution_failed.
+	lost := func(err error, launched bool) (resource.TargetState, *resource.TargetResult, bool) {
 		if class := executorErrorClass(err); class != "" {
 			// Only an unfinished upload may go better next time.
 			return failed(class, errors.Is(err, resource.ErrExecutorInstall))
 		}
 		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, targetSpec.HostID, err)
-		return failed(resource.ErrorClassRemoteExecutionFailed, transientFailure(err))
+		class := resource.ErrorClassRemoteExecutionFailed
+		if named := connectionErrorClass(err); !launched || (refusedBeforeSending(err) && named != resource.ErrorClassConnectionFailed) {
+			class = named
+		}
+		if launched {
+			a.sink.Logger.Warn("run could not be completed on the host", "operation_id", key.ID, "host_id", targetSpec.HostID, "error", err)
+		}
+		return failed(class, transientFailure(err))
 	}
 	// The upload has its own bound and is not part of the task's timeout.
 	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
 		if ctx.Err() != nil {
 			return "", nil, false
 		}
-		return lost(err)
+		return lost(err, false)
 	}
 	// Nothing starts for a run cancelled during the upload; the caller records
 	// the cancel.
@@ -183,7 +193,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 		if ctx.Err() != nil {
 			return "", nil, false
 		}
-		return lost(err)
+		return lost(err, false)
 	}
 	defer masker.Wipe()
 	started := time.Now()
@@ -198,7 +208,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 	case runErr != nil && errors.Is(commandCtx.Err(), context.DeadlineExceeded):
 		return timedOutResult(!neverRetried(runErr))
 	case runErr != nil:
-		return lost(runErr)
+		return lost(runErr, true)
 	case reply.Refusal != nil:
 		return failed(refusalClass(reply.Refusal), reply.Refusal.Code == agentv1.RefusalBusy)
 	case reply.TimedOut:
