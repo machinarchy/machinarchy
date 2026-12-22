@@ -26,6 +26,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/time/rate"
@@ -360,6 +361,9 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 	defer s.logger.Info("agent stream closed", "agent_id", agentID)
 
 	// 2. Acknowledgements arrive on the same stream.
+	// An acknowledgement counts only when it names the command sent last, so
+	// one that arrives late cannot settle the next command.
+	var sent atomic.Pointer[string]
 	acks := make(chan struct{}, 1)
 	go func() {
 		defer cancel()
@@ -370,6 +374,9 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 			}
 			if len(in.data) == 0 || len(in.data) > maxAckBytes {
 				return // a malformed acknowledgement ends the stream
+			}
+			if want := sent.Load(); want == nil || string(in.data) != *want {
+				continue
 			}
 			select {
 			case acks <- struct{}{}:
@@ -400,6 +407,8 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 		case <-acks:
 		default:
 		}
+		id := delivery.CommandID
+		sent.Store(&id)
 		if err := stream.SendMsg(&frame{data: delivery.Payload}); err != nil {
 			delivery.Nack()
 			return err
