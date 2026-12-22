@@ -45,7 +45,7 @@ func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.IntVar(&o.maxTargets, "max-targets", 0, "Refuse the assignment when it matches more hosts than this, 1 to 200")
 	flags.IntVar(&o.maxBatchSize, "max-batch-size", 0, "Change at most this many hosts at once, in an apply or in each rollout batch (detect mode; 0 removes the limit)")
 	flags.BoolVar(&o.localConvergence, "local-convergence", false, "Let each agent re-apply a signed catalog of this enforce assignment on its own (--local-convergence=false turns it off)")
-	flags.DurationVar(&o.localInterval, "local-interval", 0, "How often an agent re-applies its catalog, 5m to 24h (default 15m)")
+	flags.DurationVar(&o.localInterval, "local-interval", 0, "How often an agent re-applies its catalog, 5m to 2h (default 15m)")
 	flags.DurationVar(&o.localWindow, "local-window", 0, "How long each catalog stays valid, at least twice the interval, at most 4h (default 1h)")
 	shared.RegisterGroupFlagCompletion(command, f, "group")
 }

@@ -2,9 +2,19 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Stale interval help and ADR-036 note
+
+- **Fixed:** `assignments create/update --help` gave the range of `--local-interval` as 5m to 24h; it is 5m to 2h. The ADR-036 index row no longer says that environment changes are not audited. Found by the review of phase 120.
+- **Checks:** `go test ./internal/cli/... ./docs/... ./internal`, `make lint`.
+
 ## 2026-12-22 — An agent that enrols again is audited
 
 - **Fixed:** a known agent key enrolling again replaced the stored host name, version, OS, architecture and capabilities with no audit event of its own. It now writes `agent.re_enrolled` in the same transaction (new and previous host name, version, enrolment used); a retried request writes none. Found by the security review of phase 120. Affects `internal/store/agents`, `internal/domain` and `docs/operator/agents.md`.
+
+## 2026-12-22 — The package install cut affects only agents before 0.13.4
+
+- **Changed:** `docs/operator/agents.md` and `runbook.md` limit the 5 min 15 s cut to agents older than 0.13.4, which gives a forwarded task the time it was signed for, and say to upgrade or raise the limit.
+- **Checks:** none run (two sentences of operator docs).
 
 ## 2026-12-22 — Two misleading CLI messages
 
