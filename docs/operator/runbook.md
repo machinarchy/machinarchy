@@ -126,7 +126,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 | `outcome_unknown` | The connection ended during the root step; run again |
 | `audit_failed` | The audit event could not be written; nothing changed |
 | `approval_missing` | No second person approved the run; nothing changed |
-| `outcome_unknown` | No reply: the task may or may not have run. Check the host before repeating it |
+| `outcome_unknown` | No reply: the task may or may not have run. Check the host before repeating it. A package install through an agent is reported this way after 5 min 15 s and goes on as root: [raise the agent's limit](agents.md#capability-operations) |
 
 ## A target is TimedOut or Failed
 

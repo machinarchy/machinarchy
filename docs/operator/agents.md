@@ -258,7 +258,7 @@ targets, whose final state then comes from the agent.
 | `succeeded` | `Succeeded`, with the agent's output |
 | `failed`, `rejected` | `Failed`; the error class is the agent's code |
 | `timed_out` / `cancelled` | `TimedOut` / `Cancelled` |
-| `unknown` | `Interrupted` (`outcome_unknown`): the agent cannot tell whether it ran; never retried |
+| `unknown` | `Interrupted` (`outcome_unknown`): the agent cannot tell whether it ran; never retried. An agent stops waiting for a package install after 5 min 15 s, although the controller allows 15 min, and the install goes on as root. On hosts that install packages through the agent, set `MACHINARCHY_AGENT_OPERATION_TIMEOUT=1h` in `/etc/machinarchy-agent/agent.env` and restart the agent; this also raises the limit for the other operations it runs |
 | no result by lifetime + timeout + 2 min | `Lost` (`no_result`) |
 | any result after the host was rebound or the agent revoked | `Interrupted` (`stale_assignment`): no output or facts are stored |
 

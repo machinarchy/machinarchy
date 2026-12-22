@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Agent package install limit documented (120.9c)
+
+- **Docs:** `agents.md` and `runbook.md` say that an agent stops waiting for a package install after 5 min 15 s while the install goes on, and to set `MACHINARCHY_AGENT_OPERATION_TIMEOUT=1h` on such hosts. No behaviour change; the agent fix is not released.
+- **Checked:** `GOWORK=off go test ./docs/...`.
+
 ## 2026-12-22 — Lint findings of this branch fixed (120)
 
 - **Changed:** no behaviour. `Anchorer.pass` returns its error last; the environment matrix test names every switch case and leaves unused parameters unnamed. These findings came with 120.5 and 120.8f.
