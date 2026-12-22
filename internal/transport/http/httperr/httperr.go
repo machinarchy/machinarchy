@@ -225,7 +225,7 @@ func lookup(c echo.Context, err error, mappings []Mapping) Mapping {
 				if m.Message == "" {
 					m.Message = err.Error()
 				}
-				if m.Target == resource.ErrInvalidResource {
+				if errors.Is(m.Target, resource.ErrInvalidResource) {
 					m.Message = invalidResourceMessage(c, err, m.Message)
 				}
 				return m

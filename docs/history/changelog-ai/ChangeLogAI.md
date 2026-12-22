@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — CI fix: lint on the invalid-resource check (105.3)
+
+- **Fixed:** `errorlint` rejected `m.Target == resource.ErrInvalidResource` in `lookup` (`internal/transport/http/httperr/httperr.go`); it now uses `errors.Is`. Same result for a sentinel target.
+- **Checks:** `golangci-lint run ./...` and `go test ./internal/transport/http/...`: pass.
+
 ## 2026-12-22 — CI fix: a Postgres worker test asks for all hosts at once (105.2b)
 
 - **Fixed:** `TestTwoWorkersOnPostgresRunEachCommandOnce` (`internal/dispatch/detached_test.go`) submitted 50 detached targets with concurrency 5 and waited for 10 running at once. Since 105.2b a running detached target holds its place, so at most 5 ran and the test timed out in CI (race job). It now asks for 50 at once, like `TestRestartWith50RunningTargetsLosesNone`. The test checks two workers run each command once; the product code is unchanged.
