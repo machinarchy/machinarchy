@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — CI finds problems before a release does (118.2)
+
+- **CLI:** every pull request builds it for Linux and macOS, amd64 and arm64 (`make build-cli-cross`); before, the macOS and ARM builds ran first after the release existed.
+
 ## 2026-12-23 — The README opens with a demo
 
 - **README:** a 24-second recording of the web UI replaces the Hosts screenshot at the top: pick three hosts, see the exact command, a second person approves, the result of each host. Someone who asked their system for less motion still gets the screenshot.

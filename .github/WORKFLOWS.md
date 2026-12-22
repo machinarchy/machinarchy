@@ -40,7 +40,8 @@ beside `machinarchy/`.
 ## Workflow behavior
 
 - `ci.yml` runs for pushes to `main`, `beta` and `alpha` and for pull requests:
-  - `checks`: tidy, gofmt, vet, build, `make smoke`, and golangci-lint
+  - `checks`: tidy, gofmt, vet, build, `make build-cli-cross` (the
+    CLI for every released platform), `make smoke`, and golangci-lint
     (v2.15.0, includes gosec rules).
   - `test`: `make coverage` (race detector, PostgreSQL contract suites,
     OpenAPI route coverage and the real agent end-to-end test, which must not

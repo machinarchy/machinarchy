@@ -177,6 +177,9 @@ jobs:
       - name: Build
         run: make build
 
+      - name: CLI builds for every released platform
+        run: make build-cli-cross
+
       - name: CLI smoke test against a fresh monolith
         run: make smoke
 
