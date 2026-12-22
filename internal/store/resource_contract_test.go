@@ -32,6 +32,7 @@ func TestManagedResourceContract(t *testing.T) {
 			t.Run("transaction rollback", func(t *testing.T) { testResourceRollback(t, newFixture(t, engine)) })
 			t.Run("outbox atomicity", func(t *testing.T) { testOutboxAtomicity(t, newFixture(t, engine)) })
 			t.Run("outbox retry and crash recovery", func(t *testing.T) { testOutboxRecovery(t, newFixture(t, engine)) })
+			t.Run("outbox refuses an event with an out-of-range schema version", func(t *testing.T) { testOutboxSchemaVersionRange(t, newFixture(t, engine)) })
 			t.Run("resource lease fencing", func(t *testing.T) { testResourceLease(t, newFixture(t, engine)) })
 		})
 	}
@@ -469,6 +470,27 @@ func testOutboxRecovery(t *testing.T, f *fixture) {
 	pruned, err := f.stores.Outbox.Prune(ctx, now.Add(8*24*time.Hour))
 	if err != nil || pruned != 3 {
 		t.Fatalf("pruned delivered events = %d, %v", pruned, err)
+	}
+}
+
+// The schema version of a stored event is checked after it is read: a value
+// that does not fit uint16 must not be cut down to another version.
+func testOutboxSchemaVersionRange(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	workspaceID := f.newWorkspace(t, "outbox-range-workspace")
+	now := time.Now().UTC()
+	host, err := resource.NewHost(workspaceID, 0, "range-host", nil, resource.HostSpec{}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.stores.ResourceHosts.CreateHost(ctx, host); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.stores.DB.ExecContext(ctx, `UPDATE outbox_events SET schema_version = 65537`); err != nil {
+		t.Fatal(err)
+	}
+	if claimed, err := f.stores.Outbox.Claim(ctx, eventing.ConsumerControlManager, "manager-a", now.Add(time.Second), 10*time.Second, 10); err == nil {
+		t.Fatalf("claimed %d events with schema version 65537 and no error", len(claimed))
 	}
 }
 
