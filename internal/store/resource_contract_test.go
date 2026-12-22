@@ -476,6 +476,9 @@ func testOutboxRecovery(t *testing.T, f *fixture) {
 // The schema version of a stored event is checked after it is read: a value
 // that does not fit uint16 must not be cut down to another version.
 func testOutboxSchemaVersionRange(t *testing.T, f *fixture) {
+	if f.engine == "postgres" {
+		t.Skip("the column is SMALLINT: PostgreSQL cannot store a value over 32767")
+	}
 	ctx := context.Background()
 	workspaceID := f.newWorkspace(t, "outbox-range-workspace")
 	now := time.Now().UTC()
