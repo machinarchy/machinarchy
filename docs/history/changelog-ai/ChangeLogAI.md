@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Findings of the phase 120 review
+
+- **Fixed:** a person can stop, change or delete work that their own API token started or saved, also where they hold no role any more (ADR-112 §2, §3); before, only the same token counted. A token limited to environments still stands only for itself. Affects cancelling runs, schedules and assignments (`internal/service`).
+- **Fixed:** when the hosts of saved work cannot be read, the answer is that error, not "permission denied".
+- **Fixed:** a late agent acknowledgement can no longer settle the next command in the moment it is sent (`internal/transport/grpc`). No test: the window cannot be hit on purpose.
+- **Tests:** the outbox clean-up test waits for the loop to start instead of sleeping 30 ms.
+- **Checks:** `go test ./...`, `make test-race`, `make test-postgres`, `make lint`. Not run: `make test-ha`.
+
 ## 2026-12-22 — Stale interval help and ADR-036 note
 
 - **Fixed:** `assignments create/update --help` gave the range of `--local-interval` as 5m to 24h; it is 5m to 2h. The ADR-036 index row no longer says that environment changes are not audited. Found by the review of phase 120.

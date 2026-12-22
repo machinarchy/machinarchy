@@ -452,9 +452,14 @@ func (s *ConfigAssignmentService) CreateConfigAssignment(ctx context.Context, pr
 // requireStoredAssignment is requireStoredWork for a stored assignment: by the
 // hosts its rule matches today, not by a new definition.
 func (s *ConfigAssignmentService) requireStoredAssignment(ctx context.Context, principal domain.Principal, assignment *resource.ConfigAssignment) error {
-	environments := s.targets.ruleEnvironments(ctx, principal.WorkspaceID, assignment.Targets)
-	return s.actors.requireStoredWork(ctx, principal, assignment.UpdatedBy, assignment.UpdatedByTokenID, environments,
-		domain.PermissionInventoryWrite, domain.PermissionRunsExecute)
+	if sameActor(principal, assignment.UpdatedBy, assignment.UpdatedByTokenID) {
+		return nil
+	}
+	environments, err := s.targets.ruleEnvironments(ctx, principal.WorkspaceID, assignment.Targets)
+	if err != nil {
+		return err
+	}
+	return s.actors.requireStoredWork(ctx, principal, environments, domain.PermissionInventoryWrite, domain.PermissionRunsExecute)
 }
 
 // UpdateConfigAssignment replaces the spec and makes the caller the last

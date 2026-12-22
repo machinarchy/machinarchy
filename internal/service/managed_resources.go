@@ -633,7 +633,7 @@ func (s *OperationService) CancelOperation(ctx context.Context, principal domain
 		for i, target := range op.Spec.Targets {
 			hostIDs[i] = target.HostID
 		}
-		started := op.CreatedBy.UserID == principal.UserID && op.CreatedBy.APITokenID == principal.APITokenID
+		started := sameActor(principal, op.CreatedBy.UserID, op.CreatedBy.APITokenID)
 		if err = requireStopWork(ctx, s.scope.environments, s.scope.hosts, principal, started, hostIDs, domain.PermissionRunsExecute); err != nil {
 			return nil, err
 		}

@@ -64,17 +64,22 @@ func (s *inventoryScope) requireHostIn(ctx context.Context, principal domain.Pri
 	return s.requireIn(ctx, principal, permission, append(extra, host.Metadata.EnvironmentID)...)
 }
 
+// sameActor reports whether principal is the person who saved or started
+// something (ADR-112 §2, §3), also when they did it with an API token and are
+// signed in now: their own token's work is theirs to stop. A token limited to
+// some environments stands only for itself.
+func sameActor(principal domain.Principal, userID, tokenID int) bool {
+	return principal.UserID == userID && (!principal.Scoped() || principal.APITokenID == tokenID)
+}
+
 // requireStoredWork is the check for changing or stopping saved work (a
-// schedule, an assignment) by what it acts on today (ADR-112 §2). Whoever saved
-// it last may, while they hold the rights somewhere (the caller's first check);
-// anyone else needs permissions in every environment of environmentIDs, the
-// stored targets as they resolve now. With none (the rule matches nothing, or
-// cannot be read) only the saver and the workspace role count.
-func (s *actorDirectory) requireStoredWork(ctx context.Context, principal domain.Principal, savedByUser, savedByToken int,
+// schedule, an assignment) by what it acts on today (ADR-112 §2), for anyone but
+// its last saver (sameActor), who may while they hold the rights somewhere. They
+// need permissions in every environment of environmentIDs, the stored targets as
+// they resolve now. With none (the rule matches nothing, or cannot be resolved)
+// only the workspace role counts.
+func (s *actorDirectory) requireStoredWork(ctx context.Context, principal domain.Principal,
 	environmentIDs []int, permissions ...domain.Permission) error {
-	if principal.UserID == savedByUser && principal.APITokenID == savedByToken {
-		return nil
-	}
 	for _, permission := range permissions {
 		if len(environmentIDs) == 0 {
 			if !principal.Role.Allows(permission) {
@@ -113,17 +118,21 @@ func (s *actorDirectory) hostEnvironments(ctx context.Context, workspaceID domai
 }
 
 // ruleEnvironments lists the environments of the hosts rule matches now, over
-// every host. A rule that cannot be resolved (a deleted group) has none.
-func (s *targetResolver) ruleEnvironments(ctx context.Context, workspaceID domain.WorkspaceID, rule domain.TargetRule) []int {
+// every host. A rule that cannot be resolved (a deleted group) has none; a
+// failed read is an error.
+func (s *targetResolver) ruleEnvironments(ctx context.Context, workspaceID domain.WorkspaceID, rule domain.TargetRule) ([]int, error) {
 	set, err := s.resolveTargets(ctx, workspaceID, rule)
+	if errors.Is(err, domain.ErrInvalidInput) {
+		return nil, nil
+	}
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	out := make([]int, len(set.Matched))
 	for i := range set.Matched {
 		out[i] = set.Matched[i].Metadata.EnvironmentID
 	}
-	return out
+	return out, nil
 }
 
 // requireStopWork is the check for stopping or resuming a run by the hosts it
