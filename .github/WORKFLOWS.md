@@ -115,6 +115,14 @@ beside `machinarchy/`.
   that digest, signs it with Cosign keyless signing, and only then adds the tags.
   An image with a finding stays untagged in the registry.
 
+## The weekly security run
+
+`weekly.yml` runs on Mondays (and by hand, "Run workflow"): `make vuln` on
+`main`, and Trivy on the `latest` api, controlmanager and monolith images
+(critical and high). A failure opens an issue titled "Weekly security run
+failed", or comments on the open one; watch the repository's issues to get it,
+and close it once fixed.
+
 ## Release channels
 
 The branch you merge into decides what is released:

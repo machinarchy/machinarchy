@@ -6,6 +6,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 - **CLI:** every pull request builds it for Linux and macOS, amd64 and arm64 (`make build-cli-cross`); before, the macOS and ARM builds ran first after the release existed.
 - **Time limits:** every job has `timeout-minutes`; a stuck job could run for 6 hours.
+- **Weekly:** `weekly.yml` runs `make vuln` and Trivy on the published `latest` images; a failure opens an issue. Schedules run only from `main`, so it starts after the merge.
 
 ## 2026-12-23 — The README opens with a demo
 
