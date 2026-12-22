@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Lint findings of this branch fixed (120)
+
+- **Changed:** no behaviour. `Anchorer.pass` returns its error last; the environment matrix test names every switch case and leaves unused parameters unnamed. These findings came with 120.5 and 120.8f.
+- **Checked:** `make lint`, `go test` for `internal/service` and `internal/jobs/auditanchor`.
+
 ## 2026-12-22 — The offline window is at most 4 h (120.9b)
 
 - **Changed (breaking):** an assignment with `localConvergence` takes a window of at most 4 h and an interval of at most 2 h (before: 24 h each) (ADR-095 §3, vision D17 (b)). A stored assignment above it is still read, its next catalogs last at most 4 h, and any change to it is refused until both values fit. A catalog already on a Host keeps its expiry. The agent's own 24 h limit is unchanged.

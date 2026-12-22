@@ -94,7 +94,7 @@ func (a *Anchorer) Start(ctx context.Context) error {
 // shown as healthy.
 func (a *Anchorer) Once(ctx context.Context) error {
 	now := a.now()
-	first, lag := a.pass(ctx, now)
+	lag, first := a.pass(ctx, now)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if first == nil {
@@ -109,11 +109,11 @@ func (a *Anchorer) Once(ctx context.Context) error {
 	return first
 }
 
-func (a *Anchorer) pass(ctx context.Context, now time.Time) (first error, lag time.Duration) {
+func (a *Anchorer) pass(ctx context.Context, now time.Time) (lag time.Duration, first error) {
 	heads, err := a.store.AuditHeads(ctx)
 	if err != nil {
 		a.failures.Inc()
-		return fmt.Errorf("read audit heads: %w", err), 0
+		return 0, fmt.Errorf("read audit heads: %w", err)
 	}
 	for _, head := range heads {
 		last, err := a.store.LastAnchor(ctx, head.WorkspaceID)
@@ -151,7 +151,7 @@ func (a *Anchorer) pass(ctx context.Context, now time.Time) (first error, lag ti
 		}
 		a.anchors.Inc()
 	}
-	return first, lag
+	return lag, first
 }
 
 // Guard refuses audit prunes while anchors are stale (MACHINARCHY_AUDIT_ANCHOR_REQUIRED).

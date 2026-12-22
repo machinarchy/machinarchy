@@ -111,6 +111,7 @@ func (f *envFixture) hostsIn(scope envScope) []resource.ID {
 		return []resource.ID{f.stagingHost}
 	case inProduction:
 		return []resource.ID{f.productionHost}
+	case inBoth:
 	}
 	return []resource.ID{f.stagingHost, f.productionHost}
 }
@@ -121,6 +122,7 @@ func (f *envFixture) ruleIn(scope envScope) domain.TargetRule {
 		return domain.TargetRule{Selector: "environment=staging"}
 	case inProduction:
 		return domain.TargetRule{Selector: "environment=production"}
+	case inBoth:
 	}
 	return domain.TargetRule{Selector: "environment in (staging,production)"}
 }
@@ -218,23 +220,23 @@ func envRows() []envRow {
 	return []envRow{
 		// Hosts
 		{name: "host.get", scopes: hostScopes, want: reads,
-			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				host, err := f.service.GetHostDetail(ctx, who, f.hostIn(scope))
 				return asJSON(host), err
 			}},
 		{name: "host.list", scopes: []envScope{inBoth}, want: seesNothingOfProduction,
-			act: func(t *testing.T, f *envFixture, who domain.Principal, _ envScope) (string, error) {
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, _ envScope) (string, error) {
 				page, err := f.service.ListHosts(ctx, who, HostQuery{})
 				return asJSON(page), err
 			}},
 		{name: "host.create", scopes: hostScopes, want: changes,
-			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				spec := newHostSpec()
 				host, err := f.service.CreateHostInEnvironment(ctx, who, f.environmentIn(scope), "new-host", nil, spec)
 				return asJSON(host), err
 			}},
 		{name: "host.batch", scopes: hostScopes, want: changes,
-			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				spec := newHostSpec()
 				result, err := f.service.CreateHostsBatch(ctx, who, []HostCreate{{Name: "batch-host", EnvironmentID: f.environmentIn(scope), Spec: spec}}, false)
 				if err == nil && result.Results[0].Status == BatchForbidden {
@@ -274,7 +276,7 @@ func envRows() []envRow {
 				return "", f.service.DeleteHost(ctx, who, f.hostIn(scope), revision)
 			}},
 		{name: "host.check", scopes: hostScopes, want: changes, benign: []error{ErrHostCheckUnavailable},
-			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				check, err := f.service.CheckHost(ctx, who, f.hostIn(scope))
 				return asJSON(check), err
 			}},
@@ -286,7 +288,7 @@ func envRows() []envRow {
 			}
 			return changes(caller, scope)
 		},
-			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				op, err := f.service.SubmitOperation(ctx, who, f.hostsIn(scope), run("uptime"))
 				return asJSON(op), err
 			}},
@@ -296,12 +298,12 @@ func envRows() []envRow {
 			}
 			return changes(caller, scope)
 		},
-			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				op, err := f.service.SubmitOperationForRule(ctx, who, f.ruleIn(scope), "", run("uptime"))
 				return asJSON(op), err
 			}},
 		{name: "run.preview", scopes: allScopes, want: seesNothingOfProduction,
-			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				set, err := f.service.PreviewTargets(ctx, who, f.ruleIn(scope))
 				return asJSON(set), err
 			}},
@@ -376,7 +378,7 @@ func envRows() []envRow {
 
 		// Saved work
 		{name: "schedule.create", scopes: allScopes, want: changes,
-			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+			act: func(_ *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
 				schedule, err := f.service.CreateSchedule(ctx, who, "new", scheduleSpec([]string{"echo", "hi"}, f.hostsIn(scope)...), "")
 				return asJSON(schedule), err
 			}},
