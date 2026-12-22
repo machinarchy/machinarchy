@@ -380,7 +380,9 @@ func (e *Engine) enqueue(key ResourceKey) Admission {
 func (e *Engine) dispatchLoop(ctx context.Context) {
 	ticker := time.NewTicker(e.cfg.OutboxPollInterval)
 	defer ticker.Stop()
-	nextPrune := e.now().Add(24 * time.Hour)
+	// The first pass is soon after the start, so a server restarted daily
+	// still cleans up; later passes run once a day.
+	nextPrune := e.now().Add(time.Minute)
 	for {
 		if err := e.dispatchBatch(ctx); err != nil && !errors.Is(err, context.Canceled) {
 			e.deps.Logger.Warn("outbox dispatch failed", "error_class", errorClass(err), "error", err)

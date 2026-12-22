@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Small faults from the review (120.8)
+
+One commit each; this entry grows with them.
+
+- **Fixed:** the outbox clean-up first ran 24 h after a start, so never on a server restarted daily; it now runs one minute after the start, then daily (`dispatchLoop`). Test `TestDispatchLoopPrunesSoonAfterStart`.
+
 ## 2026-12-22 — Environments and access profiles leave a true audit trail (120.7)
 
 - **Fixed:** `CreateEnvironment` and `DeleteEnvironment` now write `environment.created` / `environment.deleted` in the same transaction as the change; the delete names the environment and counts the member roles and token scopes that went with it (`ON DELETE CASCADE`). A failed audit write leaves everything as it was. A Host created between the count and the delete makes the delete answer `ErrEnvironmentInUse` (409), not 500 (`sqldialect.IsForeignKeyViolation`).
