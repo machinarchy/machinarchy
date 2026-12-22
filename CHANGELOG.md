@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.0](https://github.com/machinarchy/machinarchy/compare/v0.48.0...v0.49.0) (2026-12-21)
+
+
+### Features
+
+* **authz:** let a limited token read the runs it may see (103.5b) ([#216](https://github.com/machinarchy/machinarchy/issues/216)) ([0d55f9a](https://github.com/machinarchy/machinarchy/commit/0d55f9a77f9a362592fea8515d024456b21cb172))
+
 ## [0.48.0](https://github.com/machinarchy/machinarchy/compare/v0.47.0...v0.48.0) (2026-12-21)
 
 
