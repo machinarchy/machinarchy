@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — CI fix: a Postgres worker test asks for all hosts at once (105.2b)
+
+- **Fixed:** `TestTwoWorkersOnPostgresRunEachCommandOnce` (`internal/dispatch/detached_test.go`) submitted 50 detached targets with concurrency 5 and waited for 10 running at once. Since 105.2b a running detached target holds its place, so at most 5 ran and the test timed out in CI (race job). It now asks for 50 at once, like `TestRestartWith50RunningTargetsLosesNone`. The test checks two workers run each command once; the product code is unchanged.
+- **Checks:** `bash scripts/db/test-postgres.sh -race -count=1 -run 'TestTwoWorkersOnPostgres|TestRestartWith50' ./internal/dispatch`: pass. Not run: the rest of the race suite.
+
 ## 2026-12-22 — Review fix: DNS failure on a run is documented
 
 - **Docs:** `docs/operator/runbook.md` says a host name DNS cannot resolve is `connection_failed` on a run, and `HostNameNotResolved` only in `hosts check`. **Known limit:** no `host_name_not_resolved` run class yet; adding one is a public-contract change and was not made here.

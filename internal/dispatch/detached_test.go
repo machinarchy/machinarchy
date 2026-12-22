@@ -658,7 +658,7 @@ func TestTwoWorkersOnPostgresRunEachCommandOnce(t *testing.T) {
 	stopFirst := e.stop
 	e.start(nil)
 	log := filepath.Join(e.home, "runs.log")
-	id := e.submit(e.hosts(50), 600, 5, "sh", "-c", "echo run >> "+log+"; sleep 3; echo done")
+	id := e.submit(e.hosts(50), 600, 50, "sh", "-c", "echo run >> "+log+"; sleep 3; echo done")
 	e.waitFor("some targets running", 90*time.Second, func(op *resource.Operation) bool {
 		return targetStates(op)[resource.TargetRunning] >= 10
 	}, id)
