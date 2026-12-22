@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — The bell says why and what to do (122.2)
+
+- **Web:** the bell panel has two groups, Hosts and Approvals, each with "See all N" and at most five rows: a lamp, a title, a short reason (hosts) or when it was asked, and one button. An owner gets **Check the key**; others only open the host. A list that failed to load, or was not fully checked, is said in the panel and never shown as "Nothing is waiting for you". Esc gives the focus back to the bell. New `components/Bell.tsx`; `visible` moved to `web/src/visible.ts`.
+- **Limits:** approval rows name the kind and number of hosts, not the command or person (waits for 119.1). The short reasons are in `status.ts` until the server sends them (107.3).
+- **Docs:** `docs/user/web-ui.md` and the design-parity row.
+- **Checked:** `npm test` (195 tests) and `npm run build` in `web/`, `GOWORK=off go test ./docs/...`; in a browser against a local server with a closed port, a bad DNS name, a first key and a waiting run: dark theme at desktop width, light theme at 375 px. A screen reader was not tried.
+
 ## 2026-12-22 — The account menu looks as designed (122.1)
 
 - **Web:** the account menu shows the initial, name and role; the theme is three parts (System, Light, Dark) and Quiet mode a switch with its hint; Setup guide and Sign out are lines with icons. Esc gives the focus back to the round button. New `Segmented` and `Switch` components, ported from the design system. Stored theme and Quiet mode values are unchanged.

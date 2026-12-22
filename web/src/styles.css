@@ -78,10 +78,17 @@ input.mx-switch-track::before { content: ""; position: absolute; top: 2px; left:
 input.mx-switch-track:checked { background: var(--select); border-color: var(--select); }
 input.mx-switch-track:checked::before { background: var(--ground); transform: translateX(16px); }
 
-.bell-menu { width: 320px; gap: var(--space-2); }
-.bell-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-size: 14px; font-weight: 600; }
-.bell-item { display: flex; flex-direction: column; gap: 2px; padding: var(--space-2) var(--space-3); border-left: 2px solid var(--attention); color: var(--ink); text-decoration: none; }
-.bell-item:hover { background: var(--select-soft); }
+.bell-menu { width: 440px; max-height: calc(100vh - 80px); overflow-y: auto; gap: 0; padding: 0; }
+.bell-title { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: 14px var(--space-4); font-size: 15px; line-height: 20px; font-weight: 600; }
+.bell-group { flex: none; }
+.bell-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4) 6px; border-top: 1px solid var(--line); }
+.bell-group-head h3 { margin: 0; font-weight: 600; }
+.bell-row { display: flex; align-items: center; gap: var(--space-3); padding: 9px var(--space-4); border-top: 1px solid var(--line); }
+.bell-row.needs { box-shadow: inset 3px 0 0 var(--attention); }
+.bell-row .btn { text-decoration: none; }
+.bell-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.bell-name { font-size: 14px; line-height: 20px; font-weight: 500; }
+.bell-note { margin: 0; padding: var(--space-2) var(--space-4); border-top: 1px solid var(--line); }
 .attention-text { color: var(--attention-text); }
 
 .env-pill { gap: 6px; }
@@ -284,6 +291,8 @@ main { flex: 1; min-width: 0; }
   /* The page itself never scrolls sideways: the environment's name is cut
      short, and a table that is still too wide scrolls inside its own frame. */
   .menu-slot:has(> .env-pill) { flex: 0 1 auto; min-width: 0; }
+  /* The bell is not at the edge, so its panel is placed by the screen. */
+  .bell-menu { position: fixed; top: 52px; left: var(--space-3); right: var(--space-3); width: auto; }
   .env-pill { max-width: 100%; white-space: nowrap; }
   .env-pill > .env-name { overflow: hidden; text-overflow: ellipsis; }
   .table { display: block; overflow-x: auto; }

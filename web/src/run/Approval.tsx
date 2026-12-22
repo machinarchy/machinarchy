@@ -6,6 +6,7 @@ import { useShell } from "../components/Frame";
 import { Failure } from "../components/Failure";
 import { Spinner } from "../components/Spinner";
 import { quote } from "./shared";
+import { visible } from "../visible";
 
 const APPLY = "config.apply";
 
@@ -23,11 +24,8 @@ export function useDecision(): Decision {
   });
 }
 
-// visible spells out control and formatting characters, which could make the
-// text look like something other than what would run.
-export function visible(text: string): string {
-  return text.replace(/(?![\n\t])[\p{Cc}\p{Cf}\u2028\u2029]/gu, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
-}
+// Kept here for the other approval views.
+export { visible };
 
 export function Approval({ operation, decision }: { operation: Operation; decision: Decision }) {
   const { me } = useShell();

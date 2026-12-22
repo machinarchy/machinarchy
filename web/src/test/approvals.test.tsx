@@ -225,10 +225,71 @@ test("the bell counts held runs with hosts waiting for a key check, and leads to
   mount("/hosts");
   await userEvent.click(await screen.findByRole("button", { name: "Needs you: 2 waiting" }));
   const menu = within(await screen.findByRole("region", { name: "Notifications" }));
-  expect(menu.getByRole("link", { name: /web-14/ })).toHaveAttribute("href", "/hosts/2");
-  await userEvent.click(menu.getByRole("link", { name: "See all approvals" }));
+  expect(menu.getByRole("button", { name: "Check the key of web-14" })).toBeInTheDocument();
+  expect(menu.getByRole("link", { name: "See all 1 host" })).toHaveAttribute("href", "/hosts?view=needs");
+  await userEvent.click(menu.getByRole("link", { name: "See all 1 approval" }));
   expect(await screen.findByRole("region", { name: "Run op-1" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "1 host also needs you" })).toHaveAttribute("href", "/hosts?view=needs");
+});
+
+const HOSTS = "/api/v1/managed/hosts?limit=100";
+const host = (name: string, reason: string, id = name) => ({
+  metadata: { id, name, generation: 1, createdAt: "", updatedAt: "" },
+  spec: {},
+  status: { phase: "Ready", conditions: [{ type: "Ready", status: "False", reason }], lastObservedAt: new Date().toISOString() },
+});
+
+async function openBell(label: string) {
+  await userEvent.click(await screen.findByRole("button", { name: label }));
+  return within(await screen.findByRole("region", { name: "Notifications" }));
+}
+
+test("a row of the bell says why, and only an owner is offered the key check", async () => {
+  replies["/api/v1/me"] = { id: 1, username: "maria", role: "operator" };
+  replies[HOSTS] = { items: [host("web-14", "HostKeyPendingApproval"), host("web\u202e09", "ConnectionRefused", "9")] };
+  replies[LIST] = {
+    items: [{ id: "op-1", task: "exec.run", state: "PendingApproval", createdAt: new Date().toISOString(), targets: { Pending: 3 } }],
+  };
+  mount("/hosts");
+  const menu = await openBell("Needs you: 3 waiting");
+  expect(menu.getByText("First SSH key, compare it once")).toBeInTheDocument();
+  expect(menu.getByRole("link", { name: "Open web-14" })).toHaveAttribute("href", "/hosts/web-14");
+  expect(menu.queryByRole("button", { name: /Check the key/ })).toBeNull();
+  expect(menu.getByText("Refused the connection · just now")).toBeInTheDocument();
+  // A character that could reorder the name is spelled out.
+  expect(menu.getByText("web\\u{202e}09")).toBeInTheDocument();
+  expect(menu.getByText("Run a program on 3 hosts")).toBeInTheDocument();
+  expect(menu.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/approvals");
+});
+
+test("a group of the bell shows five rows and says how many there are", async () => {
+  replies[LIST] = { items: [] };
+  replies[HOSTS] = { items: Array.from({ length: 7 }, (_, i) => host(`web-0${i}`, "ConnectionRefused")) };
+  mount("/hosts");
+  const menu = await openBell("Needs you: 7 waiting");
+  expect(menu.getAllByRole("link", { name: /See how to fix it/ })).toHaveLength(5);
+  expect(menu.getByRole("link", { name: "See all 7 hosts" })).toHaveTextContent("See all 7");
+  expect(menu.queryByRole("region", { name: "Approvals" })).toBeNull();
+});
+
+test("an empty bell says so, and Escape gives the focus back", async () => {
+  replies[LIST] = { items: [] };
+  mount("/hosts");
+  const menu = await openBell("Needs you: nothing waiting");
+  expect(await menu.findByText("Nothing is waiting for you")).toBeInTheDocument();
+  expect(menu.queryByRole("region")).toBeNull();
+  await userEvent.keyboard("{Escape}");
+  expect(screen.queryByRole("region", { name: "Notifications" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Needs you: nothing waiting" })).toHaveFocus();
+});
+
+test("a list that failed to load is said in the bell, never that nothing waits", async () => {
+  delete replies[LIST];
+  mount("/hosts");
+  const menu = await openBell("Needs you: nothing waiting");
+  expect(await menu.findByRole("alert")).toHaveTextContent("Couldn't load runs");
+  expect(menu.getByRole("button", { name: "Retry runs" })).toBeInTheDocument();
+  expect(menu.queryByText("Nothing is waiting for you")).toBeNull();
 });
 
 test("approving takes the run off the bell", async () => {

@@ -9,9 +9,9 @@ import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
 import type { StartCommand } from "../run/command";
 import { RunDrawer } from "../run/RunDrawer";
-import { taskName } from "../run/states";
 import { useWaiting } from "../run/waiting";
 import { hostState } from "../status";
+import { Bell } from "./Bell";
 import { EnvironmentPicker } from "./EnvironmentPicker";
 import { Icon, type IconName } from "./Icon";
 import { Palette } from "./Palette";
@@ -76,6 +76,7 @@ export function Frame({ me }: { me: Me }) {
   const [trusting, setTrusting] = useState<string | null>(null);
   const [quiet, setQuiet] = useQuiet();
   const accountButton = useRef<HTMLButtonElement>(null);
+  const bellButton = useRef<HTMLButtonElement>(null);
 
   const environments = useQuery({
     queryKey: ["environments"],
@@ -92,8 +93,6 @@ export function Frame({ me }: { me: Me }) {
   // Shared with the Approvals page.
   const waitingNow = useWaiting(me.id);
   const held = waitingNow.forYou;
-  const heldRuns = waitingNow.runsForYou;
-  const keyChecks = list.filter((h) => hostState(h).needsYou);
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
   // An address that is no section's (Not found) keeps the Operate sidebar, as the design does.
@@ -135,6 +134,7 @@ export function Frame({ me }: { me: Me }) {
       if (e.key !== "Escape") return;
       setMenu(null);
       if (menu === "account") accountButton.current?.focus();
+      if (menu === "bell") bellButton.current?.focus();
     };
     window.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
@@ -196,6 +196,7 @@ export function Frame({ me }: { me: Me }) {
             <div className="menu-slot">
               <button
                 type="button"
+                ref={bellButton}
                 className="icon-button"
                 aria-label={waiting ? `Needs you: ${waiting} waiting` : "Needs you: nothing waiting"}
                 aria-expanded={menu === "bell"}
@@ -205,36 +206,7 @@ export function Frame({ me }: { me: Me }) {
                 {waiting > 0 && <span className="badge">{waiting}</span>}
               </button>
               {menu === "bell" && (
-                <div className="menu bell-menu" role="region" aria-label="Notifications">
-                  <h2 className="bell-title">
-                    Needs you {waiting > 0 && <span className="count count-attention">{waiting}</span>}
-                  </h2>
-                  {waiting === 0 && <p className="small muted">Nothing is waiting for you.</p>}
-                  {heldRuns.map((r) => (
-                    <Link key={r.id} to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
-                      <span className="small attention-text">Approval</span>
-                      <span>{taskName(r.task)}</span>
-                    </Link>
-                  ))}
-                  {held - heldRuns.length > 0 && (
-                    <Link to="/approvals" className="bell-item" onClick={() => setMenu(null)}>
-                      <span className="small attention-text">Approval</span>
-                      <span>
-                        {held - heldRuns.length} more{" "}
-                        {held - heldRuns.length === 1 ? "change waits" : "changes wait"} for a second person
-                      </span>
-                    </Link>
-                  )}
-                  {keyChecks.map((h) => (
-                    <Link key={h.metadata.id} to={`/hosts/${h.metadata.id}`} className="bell-item" onClick={() => setMenu(null)}>
-                      <span className="small attention-text">{hostState(h).label}</span>
-                      <span className="mono">{h.metadata.name}</span>
-                    </Link>
-                  ))}
-                  <Link to="/approvals" className="small" onClick={() => setMenu(null)}>
-                    See all approvals
-                  </Link>
-                </div>
+                <Bell me={me} hosts={list} hostsQuery={hosts} waiting={waitingNow} onTrust={setTrusting} onClose={() => setMenu(null)} />
               )}
             </div>
             <div className="menu-slot">
