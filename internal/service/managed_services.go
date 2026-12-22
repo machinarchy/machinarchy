@@ -157,6 +157,7 @@ type ConfigAssignmentService struct {
 	targets              *targetResolver
 	scope                *inventoryScope
 	reader               *configReader
+	actors               *actorDirectory
 	configurationService *ConfigurationService
 	planService          *ConfigPlanService
 	enforcementService   *ConfigEnforcementService
@@ -377,6 +378,7 @@ func compose(deps ManagedResourceDeps) *ManagedResourceService {
 	s.ConfigAssignmentService.targets = s.targetResolver
 	s.ConfigAssignmentService.scope = s.inventoryScope
 	s.ConfigAssignmentService.reader = s.configReader
+	s.ConfigAssignmentService.actors = s.actorDirectory
 	s.configurationService = s.ConfigurationService
 	s.ConfigAssignmentService.planService = s.ConfigPlanService
 	s.ConfigAssignmentService.enforcementService = s.ConfigEnforcementService

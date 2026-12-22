@@ -449,6 +449,14 @@ func (s *ConfigAssignmentService) CreateConfigAssignment(ctx context.Context, pr
 	return assignment, nil
 }
 
+// requireStoredAssignment is requireStoredWork for a stored assignment: by the
+// hosts its rule matches today, not by a new definition.
+func (s *ConfigAssignmentService) requireStoredAssignment(ctx context.Context, principal domain.Principal, assignment *resource.ConfigAssignment) error {
+	environments := s.targets.ruleEnvironments(ctx, principal.WorkspaceID, assignment.Targets)
+	return s.actors.requireStoredWork(ctx, principal, assignment.UpdatedBy, assignment.UpdatedByTokenID, environments,
+		domain.PermissionInventoryWrite, domain.PermissionRunsExecute)
+}
+
 // UpdateConfigAssignment replaces the spec and makes the caller the last
 // editor. For a revision with secret references it is also how an owner accepts
 // the Hosts again.
@@ -470,6 +478,9 @@ func (s *ConfigAssignmentService) UpdateConfigAssignment(ctx context.Context, pr
 	if assignment.ResourceVersion != expected {
 		return nil, resource.ErrConflict
 	}
+	if err := s.requireStoredAssignment(ctx, principal, assignment); err != nil {
+		return nil, err
+	}
 	replacesSecrets, err := s.reader.hasSecrets(ctx, principal.WorkspaceID, assignment.ConfigurationID, assignment.Revision)
 	if err != nil {
 		return nil, err
@@ -487,9 +498,17 @@ func (s *ConfigAssignmentService) UpdateConfigAssignment(ctx context.Context, pr
 }
 
 // DeleteConfigAssignment removes an assignment. It changes no Host and takes
-// access away, so it needs no owner.
+// access away, so it needs no owner; it needs the rights where the rule acts
+// today, or to be who saved it last.
 func (s *ConfigAssignmentService) DeleteConfigAssignment(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {
-	if err := s.reader.authorizeConfigurations(principal, domain.PermissionInventoryWrite, domain.PermissionRunsExecute); err != nil {
+	if err := s.reader.authorizeAssignmentSave(principal); err != nil {
+		return err
+	}
+	assignment, err := s.configurations.GetConfigAssignment(ctx, principal.WorkspaceID, string(id))
+	if err != nil {
+		return err
+	}
+	if err := s.requireStoredAssignment(ctx, principal, assignment); err != nil {
 		return err
 	}
 	return s.configurations.DeleteConfigAssignment(ctx, principal.WorkspaceID, id, expected)

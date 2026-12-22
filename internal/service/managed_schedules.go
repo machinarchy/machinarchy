@@ -132,6 +132,21 @@ func (s *ScheduleService) scheduleAt(ctx context.Context, principal domain.Princ
 	return schedule, nil
 }
 
+// requireStoredSchedule is requireStoredWork for a stored schedule: by the
+// hosts or rule it acts on today, not by a new definition.
+func (s *ScheduleService) requireStoredSchedule(ctx context.Context, principal domain.Principal, schedule *resource.Schedule) error {
+	var environments []int
+	if schedule.Spec.Targets != nil {
+		environments = s.targets.ruleEnvironments(ctx, principal.WorkspaceID, *schedule.Spec.Targets)
+	} else {
+		var err error
+		if environments, err = s.actors.hostEnvironments(ctx, principal.WorkspaceID, schedule.Spec.HostIDs); err != nil {
+			return err
+		}
+	}
+	return s.actors.requireStoredWork(ctx, principal, schedule.RunsAs.UserID, schedule.RunsAs.APITokenID, environments, domain.PermissionRunsExecute)
+}
+
 // UpdateSchedule replaces the definition and makes the caller the principal.
 // A disabled or suspended schedule stays so.
 func (s *ScheduleService) UpdateSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64,
@@ -144,6 +159,9 @@ func (s *ScheduleService) UpdateSchedule(ctx context.Context, principal domain.P
 	}
 	schedule, err := s.scheduleAt(ctx, principal, id, expected)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireStoredSchedule(ctx, principal, schedule); err != nil {
 		return nil, err
 	}
 	now := s.rules.now()
@@ -181,6 +199,9 @@ func (s *ScheduleService) EnableSchedule(ctx context.Context, principal domain.P
 	if err != nil {
 		return nil, err
 	}
+	if err := s.requireStoredSchedule(ctx, principal, schedule); err != nil {
+		return nil, err
+	}
 	spec := schedule.Spec
 	spec.ConfirmEnvironment = slices.Clone(confirmEnvironment)
 	if err := spec.Normalize(); err != nil {
@@ -203,7 +224,8 @@ func (s *ScheduleService) EnableSchedule(ctx context.Context, principal domain.P
 	return schedule, nil
 }
 
-// DisableSchedule stops a schedule. It checks nothing but permission, so it
+// DisableSchedule stops a schedule. It checks permission only (by what the
+// schedule acts on today), so it
 // works on a schedule that could no longer be created, and keeps the
 // principal.
 func (s *ScheduleService) DisableSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) (*resource.Schedule, error) {
@@ -212,6 +234,9 @@ func (s *ScheduleService) DisableSchedule(ctx context.Context, principal domain.
 	}
 	schedule, err := s.scheduleAt(ctx, principal, id, expected)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireStoredSchedule(ctx, principal, schedule); err != nil {
 		return nil, err
 	}
 	schedule.Enabled, schedule.Status.NextFireAt = false, nil
@@ -224,6 +249,13 @@ func (s *ScheduleService) DisableSchedule(ctx context.Context, principal domain.
 
 func (s *ScheduleService) DeleteSchedule(ctx context.Context, principal domain.Principal, id resource.ID, expected uint64) error {
 	if err := s.scheduleWriter(principal); err != nil {
+		return err
+	}
+	schedule, err := s.schedules.GetSchedule(ctx, principal.WorkspaceID, string(id))
+	if err != nil {
+		return err
+	}
+	if err := s.requireStoredSchedule(ctx, principal, schedule); err != nil {
 		return err
 	}
 	return s.schedules.DeleteSchedule(ctx, principal.WorkspaceID, id, expected)

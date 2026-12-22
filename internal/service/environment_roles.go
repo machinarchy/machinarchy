@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
@@ -61,4 +62,66 @@ func (s *inventoryScope) requireHostIn(ctx context.Context, principal domain.Pri
 		return resource.ErrHostNotFound
 	}
 	return s.requireIn(ctx, principal, permission, append(extra, host.Metadata.EnvironmentID)...)
+}
+
+// requireStoredWork is the check for changing or stopping saved work (a
+// schedule, an assignment) by what it acts on today (ADR-112 §2). Whoever saved
+// it last may, while they hold the rights somewhere (the caller's first check);
+// anyone else needs permissions in every environment of environmentIDs, the
+// stored targets as they resolve now. With none (the rule matches nothing, or
+// cannot be read) only the saver and the workspace role count.
+func (s *actorDirectory) requireStoredWork(ctx context.Context, principal domain.Principal, savedByUser, savedByToken int,
+	environmentIDs []int, permissions ...domain.Permission) error {
+	if principal.UserID == savedByUser && principal.APITokenID == savedByToken {
+		return nil
+	}
+	for _, permission := range permissions {
+		if len(environmentIDs) == 0 {
+			if !principal.Role.Allows(permission) {
+				return domain.ErrPermissionDenied
+			}
+			continue
+		}
+		var environments EnvironmentNames
+		if s != nil {
+			environments = s.environments
+		}
+		if err := requireInEnvironments(ctx, environments, principal, permission, environmentIDs...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// hostEnvironments lists the environments of the hosts that still exist.
+func (s *actorDirectory) hostEnvironments(ctx context.Context, workspaceID domain.WorkspaceID, hostIDs []resource.ID) ([]int, error) {
+	if s.hosts == nil {
+		return nil, nil
+	}
+	out := make([]int, 0, len(hostIDs))
+	for _, id := range hostIDs {
+		host, err := s.hosts.GetHost(ctx, workspaceID, id)
+		if errors.Is(err, resource.ErrHostNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, host.Metadata.EnvironmentID)
+	}
+	return out, nil
+}
+
+// ruleEnvironments lists the environments of the hosts rule matches now, over
+// every host. A rule that cannot be resolved (a deleted group) has none.
+func (s *targetResolver) ruleEnvironments(ctx context.Context, workspaceID domain.WorkspaceID, rule domain.TargetRule) []int {
+	set, err := s.resolveTargets(ctx, workspaceID, rule)
+	if err != nil {
+		return nil
+	}
+	out := make([]int, len(set.Matched))
+	for i := range set.Matched {
+		out[i] = set.Matched[i].Metadata.EnvironmentID
+	}
+	return out
 }
