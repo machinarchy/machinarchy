@@ -36,7 +36,7 @@
 
 The window an offline Host keeps enforcing is the assignment's `localWindowSeconds`: 1 h by default, up to 4 h (vision D17 (b), owner 2026-12-22), because a withdrawal or revocation reaches an offline Host only at expiry. The interval is therefore at most 2 h. The agent's own limit stays 24 h.
 
-The controller refuses a new or changed assignment above the ceiling. An assignment saved with a longer window before the ceiling is still read, and each catalog signed for it lasts at most 4 h. A catalog already on a Host keeps the expiry it was signed with.
+The controller refuses a new or changed assignment above the ceiling. An assignment saved with a longer window or interval before the ceiling is still read, and each catalog signed for it lasts at most 4 h and re-applies at most every 2 h. A catalog already on a Host keeps the expiry it was signed with.
 
 ## Consequences
 

@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — The interval of an old assignment is limited with its window (120.9b)
+
+- **Fixed:** a catalog for an assignment saved before the 4 h ceiling lasted 4 h but kept an interval of up to 24 h, so an offline agent could let it expire before its next run. The signed interval (and so the run timeout) is now at most 2 h; the stored assignment is unchanged. `upgrade-notes.md` and ADR-095 §3 say so.
+- **Checks:** the extended `TestCatalogOfAnAssignmentStoredAboveTheCeiling` failed without the change and passes with it; `GOWORK=off go test ./...`, `golangci-lint` on new code: pass. Not run: the separate security review, `make test-ha`.
+
 ## 2026-12-22 — Upgrade notes for the limited-token and saved-work rules (120)
 
 - **Docs:** `upgrade-notes.md` says that a limited token's target rule now runs on its own environments instead of being refused (120.2), and that some members can no longer change saved work (120.3). The phase 120 rows name 0.49.1 as the last release.

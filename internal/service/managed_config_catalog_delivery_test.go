@@ -213,6 +213,16 @@ func TestCatalogOfAnAssignmentStoredAboveTheCeiling(t *testing.T) {
 		if got := sent.ExpiresAt.Sub(sent.IssuedAt); got != resource.MaxLocalWindow {
 			t.Fatalf("catalog lasts %s", got)
 		}
+		// The interval is limited too: a catalog lasts at least two of them.
+		if got := sent.Interval(); got != resource.MaxLocalInterval {
+			t.Fatalf("catalog interval = %s", got)
+		}
+		// The next pass keeps that catalog instead of signing it again.
+		syncAt(t, f, assignment, now.Add(time.Minute))
+		kept, err := f.service.ConfigCatalogService.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, resource.ID(sent.HostID))
+		if err != nil || kept.Revision != sent.Revision {
+			t.Fatalf("catalog after the next pass = %+v, %v", kept, err)
+		}
 		if _, err := f.service.UpdateConfigAssignment(ctx, f.operator, stored.ID, stored.ResourceVersion, stored.ConfigAssignmentSpec, ""); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Fatalf("a change above the ceiling = %v", err)
 		}
