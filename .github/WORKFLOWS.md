@@ -138,19 +138,16 @@ The alpha and beta pre-release channels were removed until someone needs them;
 to bring them back, revert the commit "ci: remove the alpha and beta release
 channels" and create both branches from `main`.
 
-**Set up once:** protect `main` (one required, up-to-date check, `ci-gate`, which needs
-`changes`, `docs`, `checks`, `test`, `coverage`, `security` and `images`; no
-force pushes). Never
-require a job that runs only on a push (`ha`, release, image publish, scan, sign)
-or only on some pull requests: it would never report and block every pull
-request. A job added to the pull request checks goes into `needs` of `ci-gate`.
-Release merges rely on this check. The
-`manifest.stable.json` file records the last released version and
-starts empty: the first release is `0.0.1` (`initial-version`),
-so the first tag is `v0.0.1`. After
-that the commit types decide (below 1.0, a breaking change raises the minor). Not yet exercised: the workflows have never run on
-GitHub (AUDIT/10 Phase 10), so the first release should be
-watched.
+**Set up once:** protect `main` (one required, up-to-date check, `ci-gate`,
+which needs `changes`, `docs`, `checks`, `test`, `coverage`, `security`,
+`images` and `real-hosts`; no force pushes). Never require a job that runs only
+on a push (`ha`, release, image publish, scan, sign) or only on some pull
+requests: it would never report and block every pull request. A job added to the
+pull request checks goes into `needs` of `ci-gate`. Release merges rely on this
+check.
+
+`.github/release-please/manifest.stable.json` records the last released
+version; Release Please writes it.
 
 ## A release that failed
 
@@ -184,10 +181,8 @@ required. Verify a published image against the identity of the calling
 workflow, not the reusable workflow file; the expected certificate identity
 should be reviewed against the actual workflow run before enforcement.
 
-## Before the first release
+## Builds and dependencies
 
-- Release Please creates `CHANGELOG.md` with
-  the first release PR; nothing needs to exist beforehand.
 - Release builds are pure Go (`CGO_ENABLED=0`; the SQLite driver is
   `modernc.org/sqlite`) and set the version through
   `internal/platform/buildinfo` (`Version`, `Commit`, `BuildTime`).

@@ -18,7 +18,17 @@ body:
     id: control-plane-version
     attributes:
       label: Control Plane Version / Commit Hash
-      placeholder: e.g., v0.0.1, v0.0.1-beta.1 (pre-releases are -alpha.N and -beta.N) or main@abc1234
+      placeholder: e.g., v0.49.1 (the output of "machinarchy version") or main@abc1234
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How is the host connected?
+      options:
+        - SSH
+        - Agent
+        - Both, or not about one host
     validations:
       required: true
   - type: dropdown

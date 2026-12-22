@@ -10,6 +10,8 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Agent:** CI builds the agent from the pinned commit of v0.13.4, not from its `main`; the variable `MACHINARCHY_AGENT_REF` is no longer read.
 - **Workflow check:** `make lint-workflows` (actionlint v1.7.12, zizmor 1.33.1) runs in `checks`; `.github/zizmor.yml` keeps GitHub's 3-day Dependabot wait. A change to the release workflows now runs every check, so that it is linted.
 - **Channels:** the alpha and beta release channels are gone; only `main` releases. The remote `beta` branches were not touched.
+- **Docs:** `WORKFLOWS.md` no longer says the workflows never ran or that the manifests start empty, and lists `real-hosts` under `ci-gate`; the bug report asks whether the host uses SSH or the agent.
+- **Checks:** `make build-cli-cross` and `make lint-workflows` pass, `GOWORK=off go test ./docs/...` passes. Not run: the workflows on GitHub (the accept points need one pull request).
 
 ## 2026-12-23 — The README opens with a demo
 
