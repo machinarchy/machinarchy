@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Pictures for GitHub, and the avatar is the logo
+
+- **Brand:** three ready-made pictures in `docs/brand/assets/`: `github-avatar.png`, `github-social-preview.png` and `poster.png`. The GitHub avatar is now the small mark instead of Rivet, because it stays readable at 20 px and matches the favicon. The brand book and the assets README say so.
+- **Sources:** `docs/brand/assets/source/` holds an SVG for each of them, and for the banner and icons of the organization page, with the fonts inside and a note on how to make the PNG again.
+- **Checked:** the pictures were looked at, the avatar also at small sizes; each SVG was rendered and compared with its picture (two icons differ only in how round the corners are). The Chrome command was not tried on a Mac. Docs tests not run. No code changed.
+
 ## 2026-12-22 — The bell says why and what to do (122.2)
 
 - **Web:** the bell panel has two groups, Hosts and Approvals, each with "See all N" and at most five rows: a lamp, a title, a short reason (hosts) or when it was asked, and one button. An owner gets **Check the key**; others only open the host. A list that failed to load, or was not fully checked, is said in the panel and never shown as "Nothing is waiting for you". Esc gives the focus back to the bell. New `components/Bell.tsx`; `visible` moved to `web/src/visible.ts`.
