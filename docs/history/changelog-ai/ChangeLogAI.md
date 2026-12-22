@@ -13,6 +13,7 @@ One commit each; this entry grows with them.
 - **Fixed:** `Claim` in the outbox store checked the event's schema version before reading the row (always 0), so a value over 65535 was cut to another version; it now checks after `Scan`. Test: store contract `outbox refuses an event with an out-of-range schema version`.
 - **Fixed:** the audit anchor lag gauge stayed 0 when the sink never worked (no anchor to count from) and ignored failed reads and saves. `auditanchor.Head` gets `FirstEventAt` (oldest event of the workspace); with no anchor the lag counts from it, a failed save counts too, and a pass that fails (including an unreadable store) keeps the lag growing from the first failure until a clean pass. Tests: three in `internal/jobs/auditanchor`, the store contract for `FirstEventAt`.
 - **Fixed:** an acknowledgement that came late counted for the next command on the gRPC stream (any non-empty message settled whatever was in flight). `agentgateway.Delivery` now carries `CommandID`, and the stream counts only an acknowledgement that names the command sent last (the agent already sends the ID). Test `TestAcknowledgementOfAnotherCommandDoesNotSettleTheOneSent`.
+- **Fixed:** `Idempotency-Key` could not be sent from an allowed other origin (the CORS preflight did not list it); it is now in `AllowHeaders`. Test `TestCORSPreflightAllowsTheIdempotencyKeyHeader`.
 
 ## 2026-12-22 — Environments and access profiles leave a true audit trail (120.7)
 
