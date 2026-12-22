@@ -90,6 +90,18 @@ One commit each; this entry grows with them.
 - **Changed:** `run --all` with a limited token runs on its own environments instead of being refused (upgrade note). Shared `resolveTargets` is unchanged for drift, plans and schedules. Files: `internal/service/managed_queries.go`, `managed_resources.go`, `operation_idempotency.go`, tests in `environment_roles_test.go`, `docs/user/commands.md`, `docs/operator/threat-model.md`.
 - **Checks:** `go test ./internal/service/... ./internal/transport/... ./internal/bootstrap/...` and `golangci-lint run ./internal/service/...`: pass. Not run: the separate security review, the swagger text (no mention found to change), `make test-postgres`.
 
+## 2026-12-22 — Review fixes for 105.3 and 105.9
+
+- **Changed:** `invalidResourceMessage` (`internal/transport/http/httperr/httperr.go`) logs a reason it does not show at Debug, not Warn, since a caller can trigger it with every request; the request ID is still logged.
+- **Changed:** the guard `TestInvalidResourceIsNotFormattedWithAnotherError` also flags `e`, `cause`, `inner`, fields such as `x.Err` and calls such as `x.Err()` or `errors.Unwrap(x)` formatted next to `ErrInvalidResource`. A scratch file with such a call made it fail (then removed). **Limit:** still by name, not by type.
+- **Checks:** `go test ./internal/transport/http/httperr/`: pass. Not run: full suite, race, lint.
+
+## 2026-12-22 — ADR index checked against the code
+
+- **Fixed:** index rows that called shipped things missing: ADR-022 (run output retention), 025, 031 (Operations on agent Hosts), 036 (audit of refused requests and failed logins), 039 (client certificates of agents), 094, 107 and 109. ADR-025, 031, 094, 107 and 109 are now "Implemented". ADR-041 says more exactly what is not built: a fresh sign-in and a second person before the execution policy is widened. ADR-067 lists D6 and D8 as decided instead of open.
+- **How:** every path, setting and code name in the 112 ADRs was looked up in the repository; the "Partially implemented", "Accepted" and "Deferred" rows were read, and the corrected ones checked in the code. The other decisions were not compared with the code line by line.
+- **Checks:** `GOWORK=off go test ./docs/...`: pass. Not run: anything else (docs only).
+
 ## 2026-12-22 — ADR-112 accepted, and ADR and operator texts corrected
 
 - **Added (accepted by the owner, not implemented yet):** `docs/adr/ADR-112-environment-roles-and-existing-work.md` settles what ADR-111 left open: who may change or stop existing work, what a limited token is told about other environments, and that hosts that join later are checked each time.
