@@ -32,8 +32,12 @@ that run or build the real agent (`test` for the end-to-end test, `ha` and
 `images`) check out `<owner>/machinarchy-agent` to `machinarchy-agent/`
 beside `machinarchy/`.
 
-- Repository variable `MACHINARCHY_AGENT_REF` (optional): agent branch, tag or
-  SHA those jobs use. Defaults to `main`.
+- `AGENT_REF` in `ci.yml` is the agent commit those jobs use, with its release
+  tag beside it. To raise it, take the commit of the newer tag
+  (`git ls-remote https://github.com/<owner>/machinarchy-agent refs/tags/vX.Y.Z`),
+  change both in a pull request of its own and let its checks run; `ha` runs only
+  after the merge, so try `make test-ha` against that tag first. The repository
+  variable `MACHINARCHY_AGENT_REF` is no longer read.
 - Secret `AGENT_REPO_TOKEN` (needed only if the agent repository is private):
   a fine-grained token with Contents: Read on `machinarchy-agent`.
 

@@ -24,9 +24,11 @@ env:
   # machinarchy imports github.com/machinarchy/machinarchy-agent/protocol as a
   # tagged module version (ADR-068), so it builds alone. Only the jobs that run
   # or build the real agent (e2e, agent image) also check out machinarchy-agent;
-  # set MACHINARCHY_AGENT_REF to pin that revision and AGENT_REPO_TOKEN if the
-  # agent repository is private.
-  AGENT_REF: ${{ vars.MACHINARCHY_AGENT_REF || 'main' }}
+  # set AGENT_REPO_TOKEN if the agent repository is private.
+  # The agent those jobs use, pinned so that a change there cannot turn a run
+  # here red or green. Raise it by hand (.github/WORKFLOWS.md, "The agent
+  # repository").
+  AGENT_REF: 5ce70b63a4e93929c3abfc33ff58a3082bdfa74d # v0.13.4
 
 jobs:
   # Pull requests that change only files these jobs never use skip checks, test,
