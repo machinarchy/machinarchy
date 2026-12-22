@@ -72,3 +72,39 @@ func runContract(t *testing.T, independentConsumer bool) {
 		return h
 	})
 }
+
+// An agent that connects while the bus is still starting must be told it is
+// unavailable, and must not read the connection the bus is still setting up:
+// run with -race.
+func TestEnsureAgentDuringStartIsUnavailableNotARace(t *testing.T) {
+	server, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: t.TempDir(), NoLog: true, NoSigs: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	go server.Start()
+	if !server.ReadyForConnections(10 * time.Second) {
+		t.Fatal("NATS did not start")
+	}
+	t.Cleanup(server.Shutdown)
+	b, err := natsbus.New(natsbus.Config{URL: server.ClientURL()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() { served <- b.Serve(ctx) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for !b.Ready() {
+		// Readiness only turns on while serving, so a success means it was on.
+		if err := b.EnsureAgent(ctx, "agent-0123456789abcdef"); err == nil && !b.Ready() {
+			t.Fatal("EnsureAgent succeeded before the bus was ready")
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the bus did not become ready")
+		}
+	}
+	cancel()
+	if err := <-served; err != nil {
+		t.Fatal(err)
+	}
+}
