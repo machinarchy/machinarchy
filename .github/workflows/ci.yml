@@ -2,9 +2,7 @@ name: CI
 
 on:
   push:
-    # main is the stable channel; beta and alpha publish pre-releases
-    # (.github/WORKFLOWS.md, "Release channels").
-    branches: [main, beta, alpha]
+    branches: [main]
   pull_request:
 
 # Default-deny; jobs grant only what they need.
@@ -75,7 +73,7 @@ jobs:
               docs/operator/observability.md | docs/operator/maintenance.md) ;;
               deployments/infra.docker-compose.yml) ;;
               .github/release-please/manifest.*.json) ;;
-              CHANGELOG.md | CHANGELOG.beta.md | CHANGELOG.alpha.md) ;;
+              CHANGELOG.md) ;;
               *) untested_only=false ;;
             esac
           done <<<"$files"
@@ -456,7 +454,7 @@ jobs:
   ha:
     name: HA scenarios (PostgreSQL, two replicas, ${{ matrix.engine }} delivery)
     # About 25 minutes of scenarios, one job per delivery engine (about 9), so
-    # not on pull requests: they run once the change is on main, beta or alpha.
+    # not on pull requests: they run once the change is on main.
     # Run `make test-ha` locally to check before merging.
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
@@ -671,7 +669,7 @@ jobs:
       !cancelled() && !failure() &&
       !contains(needs.*.result, 'cancelled') &&
       github.event_name == 'push' &&
-      contains(fromJSON('["refs/heads/main","refs/heads/beta","refs/heads/alpha"]'), github.ref)
+      github.ref == 'refs/heads/main'
     needs: [checks, test, coverage, security, images, ha, real-hosts]
     uses: ./.github/workflows/release.yml
     permissions:

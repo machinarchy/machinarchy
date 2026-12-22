@@ -43,7 +43,7 @@ beside `machinarchy/`.
 
 ## Workflow behavior
 
-- `ci.yml` runs for pushes to `main`, `beta` and `alpha` and for pull requests:
+- `ci.yml` runs for pushes to `main` and for pull requests:
   - `checks`: tidy, gofmt, vet, build, `make lint-workflows`
     (actionlint and zizmor, `.github/zizmor.yml`), `make build-cli-cross` (the
     CLI for every released platform), `make smoke`, and golangci-lint
@@ -93,13 +93,13 @@ beside `machinarchy/`.
     `docs/README.md` does not lead to). Otherwise `test` runs it.
   - `images`: runs beside `test`; builds the api, controlmanager, monolith,
     CLI and agent images; the monolith must turn healthy and exit 0 on `docker stop`.
-  - On `main`, `beta` and `alpha`, after those checks and `ha`: Release Please
-    for that branch's channel (see "Release channels"), then one scanned, signed
+  - On `main`, after those checks and `ha`: Release Please (see "Releases"),
+    then one scanned, signed
     and tagged image per server process. An image that fails does not stop the
     other two.
 - Go caches: `checks`, `test` and `security` each keep the module and build
-  caches under `go-v1-<job>-...` keys (`actions/cache`). Every push to `main`,
-  `beta` or `alpha` saves them (for `test`, the `rest` shard does); pull
+  caches under `go-v1-<job>-...` keys (`actions/cache`). Every push to `main`
+  saves them (for `test`, the `rest` shard does); pull
   requests, `coverage` and `ha` only restore, falling back to the
   newest older cache when `go.sum` changed. Raise `v1` in `ci.yml` to start
   clean, for example if the module cache has grown too large.
@@ -127,67 +127,29 @@ beside `machinarchy/`.
 failed", or comments on the open one; watch the repository's issues to get it,
 and close it once fixed.
 
-## Release channels
+## Releases
 
-The branch you merge into decides what is released:
+A merge into `main` is what gets released: `v1.3.0`, marked as the latest
+release, with the image tags `1.3.0`, `1.3`, `latest` and `main`. Release Please
+computes the version from the Conventional Commits (`feat:` → minor, `fix:` →
+patch, `!` or `BREAKING CHANGE` → major, or minor while below 1.0).
 
-| Branch | Channel | Version example | GitHub Release | Docker tags |
-|---|---|---|---|---|
-| `main` | stable | `v1.3.0` | latest release | `1.3.0`, `1.3`, `latest`, `main` |
-| `beta` | beta | `v1.3.0-beta.1`, `-beta.2` … | marked pre-release | `1.3.0-beta.1`, `beta` |
-| `alpha` | alpha | `v1.3.0-alpha.1`, `-alpha.2` … | marked pre-release | `1.3.0-alpha.1`, `alpha` |
+The alpha and beta pre-release channels were removed until someone needs them;
+to bring them back, revert the commit "ci: remove the alpha and beta release
+channels" and create both branches from `main`.
 
-**How the suffix is added.** Release Please computes the next version from the
-Conventional Commits on the branch (`feat:` → minor, `fix:` → patch, `!` or
-`BREAKING CHANGE` → major, or minor while below 1.0). On `beta` and `alpha` its
-`prerelease` versioning appends `-beta.N` / `-alpha.N`: the first release of
-a new version ends in `.1`, and further releases of the same version raise only
-`N`. The suffix is never typed by hand and never edited in a file.
-
-**Flow of a change:**
-
-1. Merge feature PRs (squash, Conventional Commit title) into `alpha`.
-2. Release Please opens a PR "chore(alpha): release 1.3.0-alpha.1". Merging it
-   creates the tag, a pre-release with the four CLI binaries, `checksums.txt`
-   and provenance attestations, and the three server images.
-3. To promote, merge `alpha` into `beta` with a merge commit (not squash, so
-   the commit history Release Please reads stays intact), then `beta` into
-   `main`. Each branch then makes its own release PR: `1.3.0-beta.1`, then
-   `1.3.0`.
-4. Fixes found in a beta are committed to `beta` and merged back to `alpha`.
-
-**What stays separate per channel**, so that merging one branch into the next
-never conflicts: `.github/release-please/config.<channel>.json`,
-`manifest.<channel>.json` (the last released version) and the changelog
-(`CHANGELOG.md` for stable, `CHANGELOG.beta.md`, `CHANGELOG.alpha.md`).
-
-**Rules enforced by the workflows:**
-
-- A pre-release never gets `latest` or a `major.minor` image tag, so installs
-  that follow `latest` or `1.3` never receive one.
-- The release job refuses a tag whose suffix does not match its branch (a
-  `-beta.N` tag from `main`, or a stable tag from `alpha`).
-- Pre-release notes start with a warning that the build is not for production.
-
-**Using a pre-release:** download the asset from the pre-release page (the
-CLI), or pull the exact tag (`ghcr.io/<owner>/machinarchy-monolith:1.3.0-beta.1`)
-or the channel tag (`:beta`). Pin the exact tag anywhere that matters. Stored
-data may change between alphas; the README already warns that databases may
-need to be recreated during development.
-
-**Set up once:** create the branches `beta` and `alpha` from `main`, protect
-all three like `main` (one required, up-to-date check, `ci-gate`, which needs
+**Set up once:** protect `main` (one required, up-to-date check, `ci-gate`, which needs
 `changes`, `docs`, `checks`, `test`, `coverage`, `security` and `images`; no
 force pushes). Never
 require a job that runs only on a push (`ha`, release, image publish, scan, sign)
 or only on some pull requests: it would never report and block every pull
 request. A job added to the pull request checks goes into `needs` of `ci-gate`.
 Release merges rely on this check. The
-`manifest.*.json` files record the last released version of that channel and
-start empty: the first release of every channel is `0.0.1` (`initial-version`),
-so the first tags are `v0.0.1-alpha.1`, `v0.0.1-beta.1` and `v0.0.1`. After
+`manifest.stable.json` file records the last released version and
+starts empty: the first release is `0.0.1` (`initial-version`),
+so the first tag is `v0.0.1`. After
 that the commit types decide (below 1.0, a breaking change raises the minor). Not yet exercised: the workflows have never run on
-GitHub (AUDIT/10 Phase 10), so the first release of each channel should be
+GitHub (AUDIT/10 Phase 10), so the first release should be
 watched.
 
 ## A release that failed
@@ -224,7 +186,7 @@ should be reviewed against the actual workflow run before enforcement.
 
 ## Before the first release
 
-- Release Please creates `CHANGELOG.md` (and the `.beta` / `.alpha` ones) with
+- Release Please creates `CHANGELOG.md` with
   the first release PR; nothing needs to exist beforehand.
 - Release builds are pure Go (`CGO_ENABLED=0`; the SQLite driver is
   `modernc.org/sqlite`) and set the version through

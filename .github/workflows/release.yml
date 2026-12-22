@@ -50,25 +50,6 @@ jobs:
     outputs:
       release_tag: ${{ steps.pending.outputs.release_tag || '' }}
     steps:
-      # The branch decides the release channel: main is stable, beta and
-      # alpha publish pre-releases (v1.3.0-beta.1, v1.3.0-alpha.1). Each
-      # channel has its own config, manifest and changelog file so the
-      # branches never conflict when one is merged into the next.
-      - name: Select the release channel
-        id: channel
-        env:
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          case "$BRANCH" in
-            main)  channel=stable ;;
-            beta)  channel=beta ;;
-            alpha) channel=alpha ;;
-            *) echo "::error::Branch '$BRANCH' has no release channel (main, beta or alpha)."; exit 1 ;;
-          esac
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
-          echo "::notice::Release channel: $channel (branch $BRANCH)"
-
       - name: Create a read-only release App token
         id: read_token
         if: ${{ !inputs.dry_run }}
@@ -96,7 +77,6 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.read_token.outputs.token }}
           BRANCH: ${{ github.ref_name }}
-          CHANNEL: ${{ steps.channel.outputs.channel }}
         shell: bash
         run: |
           set -euo pipefail
@@ -116,9 +96,9 @@ jobs:
             releasing=true
           done
           if [[ "$releasing" == "true" ]]; then
-            version="$(jq -er '."."' "machinarchy/.github/release-please/manifest.$CHANNEL.json")"
+            version="$(jq -er '."."' "machinarchy/.github/release-please/manifest.stable.json")"
             [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || {
-              echo "::error::Unexpected version in manifest.$CHANNEL.json: $version"
+              echo "::error::Unexpected version in manifest.stable.json: $version"
               exit 1
             }
             echo "release_tag=v$version" >> "$GITHUB_OUTPUT"
@@ -208,25 +188,6 @@ jobs:
           echo "::notice::dry_run=true: Release Please was not executed."
           echo "No release PR, tag, GitHub Release, or asset will be created or changed."
 
-      # The branch decides the release channel: main is stable, beta and
-      # alpha publish pre-releases (v1.3.0-beta.1, v1.3.0-alpha.1). Each
-      # channel has its own config, manifest and changelog file so the
-      # branches never conflict when one is merged into the next.
-      - name: Select the release channel
-        id: channel
-        env:
-          BRANCH: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          case "$BRANCH" in
-            main)  channel=stable ;;
-            beta)  channel=beta ;;
-            alpha) channel=alpha ;;
-            *) echo "::error::Branch '$BRANCH' has no release channel (main, beta or alpha)."; exit 1 ;;
-          esac
-          echo "channel=$channel" >> "$GITHUB_OUTPUT"
-          echo "::notice::Release channel: $channel (branch $BRANCH)"
-
       # GitHub signs commits an App makes through the API, so release pull
       # requests satisfy the verified-signature rule. A personal token does not.
       - name: Create the release App token
@@ -246,8 +207,8 @@ jobs:
         uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
         with:
           token: ${{ steps.app_token.outputs.token }}
-          config-file: .github/release-please/config.${{ steps.channel.outputs.channel }}.json
-          manifest-file: .github/release-please/manifest.${{ steps.channel.outputs.channel }}.json
+          config-file: .github/release-please/config.stable.json
+          manifest-file: .github/release-please/manifest.stable.json
           target-branch: ${{ github.ref_name }}
           # Do not set skip-github-release: true. We need Release Please to
           # create the GitHub Release before the asset job can upload binaries.
@@ -272,13 +233,12 @@ jobs:
         env:
           RELEASE_TAG: ${{ needs.release.outputs.new_release_tag }}
           RELEASE_SHA: ${{ needs.release.outputs.release_sha }}
-          BRANCH: ${{ github.ref_name }}
           BUILT_TAG: ${{ needs.prepare.outputs.release_tag }}
         run: |
           set -euo pipefail
           [[ -n "$RELEASE_TAG" ]] || { echo "Missing Release Please tag output." >&2; exit 1; }
           [[ -n "$RELEASE_SHA" ]] || { echo "Missing Release Please SHA output." >&2; exit 1; }
-          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$ ]] || {
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
             echo "Unexpected release tag: $RELEASE_TAG" >&2
             exit 1
           }
@@ -290,12 +250,6 @@ jobs:
             echo "The binaries were built for '$BUILT_TAG', not for $RELEASE_TAG." >&2
             exit 1
           }
-          # The tag's suffix must match the branch it was released from.
-          case "$BRANCH" in
-            main)  [[ "$RELEASE_TAG" != *-* ]] || { echo "Stable branch released a pre-release tag: $RELEASE_TAG" >&2; exit 1; } ;;
-            beta)  [[ "$RELEASE_TAG" == *-beta.* ]] || { echo "Branch beta must release -beta.N tags, got $RELEASE_TAG" >&2; exit 1; } ;;
-            alpha) [[ "$RELEASE_TAG" == *-alpha.* ]] || { echo "Branch alpha must release -alpha.N tags, got $RELEASE_TAG" >&2; exit 1; } ;;
-          esac
 
       - name: Download the binaries built before the release
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -370,10 +324,6 @@ jobs:
           sed -i "s|@REPOSITORY@|${REPOSITORY}|g" CUSTOM_RELEASE_NOTES.md
 
           {
-            case "$RELEASE_TAG" in
-              *-alpha.*) printf '\n> **Alpha pre-release.** Unstable: interfaces and stored data may change without notice. Not for production.\n' ;;
-              *-beta.*)  printf '\n> **Beta pre-release.** Feature-complete for the next stable version, but still being tested. Not recommended for production.\n' ;;
-            esac
             printf '\nRelease: %s\n\n' "$RELEASE_TAG"
             printf '%s\n' '### Direct download links'
             for asset in \

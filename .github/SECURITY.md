@@ -8,7 +8,6 @@ the next stable version.
 | Version | Supported |
 |---|---|
 | Latest stable release (`main`) | Yes |
-| Pre-releases (`-beta.N`, `-alpha.N`) | No: upgrade to the next release of that channel or to stable |
 | Older stable releases | No, unless explicitly listed here |
 
 ## Reporting a Vulnerability
