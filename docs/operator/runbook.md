@@ -108,7 +108,7 @@ same on SSH and agent hosts. Nothing was run unless stated.
 | `bad_signature` | The service's `trusted-keys` lacks the controller's current key |
 | `wrong_target` | The service's `host-id` is not this host's ID |
 | `expired`, `clock_skew`, `replayed` | The host's clock is wrong, or the request was seen before |
-| `agent_version_unsupported` | The agent is older than 0.4.0; upgrade it |
+| `agent_version_unsupported` | The agent is too old for the task: privileged tasks need 0.4.0, configurations 0.6.0, and 0.7.0 when they hold secret references. Upgrade it; the server learns the new version when the agent renews its lease |
 | `execution_failed` | The service ran the task and it failed (the state of the host is whatever the task left) |
 
 `executor.prepare` ([preparing an SSH host](execution.md#preparing-an-ssh-host)):

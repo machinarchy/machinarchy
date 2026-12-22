@@ -4,6 +4,7 @@
 **Date:** 2026-12-21
 **Decides:** roadmap phase 103 (roles per environment for members and API tokens)
 **Amends:** none. Accepting it adds environment scope to the role rules of earlier ADRs without changing their text; the owner accepted it on that basis, so no earlier ADR is amended.
+**Amended by:** [ADR-112](ADR-112-environment-roles-and-existing-work.md) (2026-12-22): §4, §5 and §6, existing work, limited tokens and hosts that join later
 **Builds on:** ADR-066, ADR-075, ADR-092, ADR-102
 
 ## Context
@@ -66,3 +67,8 @@ The server answers "what can this principal do in environment X" in one function
 - **One workspace per environment:** workspaces do not share hosts, Configurations or audit, and the shared default workspace is a product decision (`docs/product/status.md`).
 - **Skip hosts the caller may not touch in a multi-environment run:** hides a partial run behind a success; refused instead.
 - **Token scope editable after creation:** a scope change would need its own approval and audit story; a new token is simpler.
+
+## Implementation notes
+
+- 2026-12-22: the code is stricter than the second point of §6. Each time stored work acts, the saver's roles must cover every host matched then; otherwise a schedule is suspended and a rollout or workflow run is paused. ADR-112 §4 makes this the rule.
+- 2026-12-22: §4 and §5 disagree on naming a missing environment to a limited token, and §6 does not say who may change or stop saved work. ADR-112 answers both (implemented 2026-12-22, roadmap 120.2–120.5).

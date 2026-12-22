@@ -90,6 +90,13 @@ One commit each; this entry grows with them.
 - **Changed:** `run --all` with a limited token runs on its own environments instead of being refused (upgrade note). Shared `resolveTargets` is unchanged for drift, plans and schedules. Files: `internal/service/managed_queries.go`, `managed_resources.go`, `operation_idempotency.go`, tests in `environment_roles_test.go`, `docs/user/commands.md`, `docs/operator/threat-model.md`.
 - **Checks:** `go test ./internal/service/... ./internal/transport/... ./internal/bootstrap/...` and `golangci-lint run ./internal/service/...`: pass. Not run: the separate security review, the swagger text (no mention found to change), `make test-postgres`.
 
+## 2026-12-22 — ADR-112 accepted, and ADR and operator texts corrected
+
+- **Added (accepted by the owner, not implemented yet):** `docs/adr/ADR-112-environment-roles-and-existing-work.md` settles what ADR-111 left open: who may change or stop existing work, what a limited token is told about other environments, and that hosts that join later are checked each time.
+- **Changed:** ADR-111 links to it and has implementation notes; its index row says "Partially implemented". ADR-098, 099 and 100 said "Proposed" although they record the owner's decisions D14, D15 and D16; their status lines now say "Accepted 2026-12-11". The owner accepted ADR-095, 096 and 097 on 2026-12-22, ADR-095 with vision D17 (b): the controller will allow an offline window of at most 4 h (24 h today; not implemented yet). `docs/product/product-vision.md` marks D14 to D17 as decided. The ADR index explains how a draft is listed.
+- **Fixed:** `docs/operator/threat-model.md` said that no API or CLI creates workflows and did not name the environment limits of tokens. `docs/operator/runbook.md` said that upgrading an agent clears `agent_version_unsupported`; the server keeps the version of the first enrollment, so the agent must also be enrolled again. **Known limit:** the server does not learn an upgraded agent's version yet.
+- **Checks:** `GOWORK=off go test ./docs/...`: pass. Not run: anything else (docs only).
+
 ## 2026-12-22 — 105.9 Review leftovers
 
 - **Changed:** `classify` in `internal/hostaccess/connector.go` logs a failed dial at Debug, not Warn; the failure is already shown on the run and the host status.
