@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Three files split to fit their size limits (120)
+
+- **Changed:** no behaviour. Run reads moved from `managed_resources.go` to `operation_read.go`, the periodic rescan from `engine.go` to `resync.go`, and the drift, provenance and explain handlers from `configurations.go` to `config_explain.go`, which takes `configurations.go` off the oversized list. `TestNoFileExceedsSizeLimit` failed on this branch before.
+- **Checked:** build, `go test` for `internal/...` and `docs/...`, race for the three packages, lint, `make api-docs` with no change.
+
 ## 2026-12-22 — A retry no longer reveals a hidden run (120.2)
 
 - **Fixed:** `retryOf` naming a run that a limited token cannot see is answered like a run that does not exist. Before, the error text told whether it had finished and whether a guessed command matched it. Found by the security review of this branch.

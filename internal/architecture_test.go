@@ -377,17 +377,16 @@ const maxFileLines = 600
 // current length. The list only shrinks: split a file below the limit and
 // delete its entry. Never add a file or raise a cap.
 var oversizedFiles = map[string]int{
-	"bootstrap/runtime.go":                                967,
-	"cli/commands/account/login.go":                       762,
-	"cli/commands/assignments/assignments.go":             619,
-	"cli/commands/hosts/hostsadd.go":                      792,
-	"cli/commands/hosts/hostsgroup.go":                    671,
-	"cli/commands/schedules/schedules.go":                 843,
-	"cli/profile/config.go":                               607,
-	"controlmanager/engine.go":                            806,
-	"service/managed_resources.go":                        894,
-	"transport/http/v1/managedresource/configurations.go": 625,
-	"transport/http/v1/managedresource/handler.go":        824,
+	"bootstrap/runtime.go":                         967,
+	"cli/commands/account/login.go":                762,
+	"cli/commands/assignments/assignments.go":      619,
+	"cli/commands/hosts/hostsadd.go":               792,
+	"cli/commands/hosts/hostsgroup.go":             671,
+	"cli/commands/schedules/schedules.go":          843,
+	"cli/profile/config.go":                        607,
+	"controlmanager/engine.go":                     806,
+	"service/managed_resources.go":                 894,
+	"transport/http/v1/managedresource/handler.go": 824,
 }
 
 // TestNoFileExceedsSizeLimit keeps files readable: a non-test Go file over
