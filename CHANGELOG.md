@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.49.1](https://github.com/machinarchy/machinarchy/compare/v0.49.0...v0.49.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **errors:** tell connection failures, invalid values and bad SSH keys apart (105) ([#218](https://github.com/machinarchy/machinarchy/issues/218)) ([81580e9](https://github.com/machinarchy/machinarchy/commit/81580e9c31fb007171caa3920a1004cd98e07072))
+
 ## [0.49.0](https://github.com/machinarchy/machinarchy/compare/v0.48.0...v0.49.0) (2026-12-21)
 
 
