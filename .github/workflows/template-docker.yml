@@ -128,7 +128,7 @@ jobs:
   docker-build-push:
     name: Docker build${{ inputs.docker_push && ' and push' || '' }}
     needs: pre-flight
-    # !cancelled() && here and below: the caller skips its checks on a release merge.
+    # !cancelled() && here and below: a skipped job further up must not skip these.
     if: >-
       ${{
         !cancelled() &&
@@ -191,8 +191,9 @@ jobs:
             type=ref,event=branch
             type=sha,prefix=sha-
 
-      # docker_push=false builds and validates the image but does not push or
-      # load a multi-platform manifest into the runner's local Docker image store.
+      # docker_push=true pushes by digest, without any tag: the tags are added
+      # by sign-image, after the scan and the signature. docker_push=false only
+      # builds.
       - name: Build Docker image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -201,8 +202,7 @@ jobs:
           file: machinarchy/${{ inputs.dockerfile_path }}
           target: server
           platforms: ${{ inputs.platforms }}
-          push: ${{ inputs.docker_push }}
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: ${{ inputs.docker_push && format('type=image,name={0},push-by-digest=true,name-canonical=true,push=true', needs.pre-flight.outputs.image_ref) || 'type=cacheonly' }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ inputs.version }}
@@ -215,7 +215,7 @@ jobs:
           sbom: ${{ inputs.docker_push }}
 
   security-scan:
-    name: Scan published image by digest
+    name: Scan pushed image by digest
     needs: docker-build-push
     if: ${{ !cancelled() && inputs.docker_push && needs.docker-build-push.result == 'success' }}
     runs-on: ubuntu-24.04
@@ -240,7 +240,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
 
-      - name: Scan the exact published digest with Trivy
+      - name: Scan the exact pushed digest with Trivy
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ needs.docker-build-push.outputs.image_ref }}@${{ needs.docker-build-push.outputs.image_digest }}
@@ -260,7 +260,7 @@ jobs:
           sarif_file: trivy-results.sarif
 
   sign-image:
-    name: Sign published image digest with Cosign
+    name: Sign and tag image digest
     needs:
       - docker-build-push
       - security-scan
@@ -308,6 +308,23 @@ jobs:
             exit 1
           }
           cosign sign --yes "${IMAGE_REF}@${IMAGE_DIGEST}"
+
+      # Last: a version tag or latest only ever points to a scanned and signed
+      # image. Tagging a digest copies nothing and keeps the digest.
+      - name: Tag the scanned and signed image
+        shell: bash
+        env:
+          IMAGE_REF: ${{ needs.docker-build-push.outputs.image_ref }}
+          IMAGE_DIGEST: ${{ needs.docker-build-push.outputs.image_digest }}
+          IMAGE_TAGS: ${{ needs.docker-build-push.outputs.image_tags }}
+        run: |
+          set -euo pipefail
+          args=()
+          while IFS= read -r tag; do
+            [[ -z "$tag" ]] || args+=(--tag "$tag")
+          done <<<"$IMAGE_TAGS"
+          [[ ${#args[@]} -gt 0 ]] || { echo "::error::No image tags to add."; exit 1; }
+          docker buildx imagetools create "${args[@]}" "${IMAGE_REF}@${IMAGE_DIGEST}"
 
       - name: Write container release summary
         env:

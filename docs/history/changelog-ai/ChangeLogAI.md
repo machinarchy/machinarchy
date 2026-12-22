@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Only a tested commit is released (118.1)
+
+- **CI:** the release commit now runs every check, `ha` included; before, neither the release pull request nor its merge tested it (about 25 minutes more per release).
+- **Release:** a new `prepare` job stops the run when the merged release pull request is not the commit the run tested, and builds, checksums and attests the CLI binaries before the tag and release exist.
+- **Images:** pushed by digest, scanned and signed, then tagged; one failing image no longer cancels the other two.
+- **Notes:** the copied `gh attestation verify` command now names the repository. `.github/WORKFLOWS.md` says what happens, and what to do when a release fails.
+- **Checks:** actionlint passes; zizmor (offline) reports only two low `self-repository` findings that were there before; guard script tried with a fake `gh`; `go test ./docs/...`. Not run: the workflows on GitHub (the owner watches the first release, 118.3), the failed-release recovery, image tagging against a registry.
+
 ## 2026-12-22 — The bell has words for every reason (122.2 review)
 
 - **Web:** seven host reasons had no short text, so a bell row said only "Needs attention" (for example a missing access profile). `status.ts` now has one for each.

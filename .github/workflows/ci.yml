@@ -104,19 +104,16 @@ jobs:
       - name: Check Markdown links
         run: go test ./docs/
 
-  # checks, test, coverage, security and images run on a Release Please pull
-  # request and are skipped when it is merged (a push whose commit is
-  # "chore(<branch>): release"): the merge changes nothing the pull request did
-  # not test.
+  # Every push runs every check, the merge of a Release Please pull request too:
+  # that pull request changes only the changelog and the manifest, so the
+  # release commit is tested here and nowhere else.
   checks:
     name: Build, vet, lint, smoke
     needs: changes
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -210,9 +207,7 @@ jobs:
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -392,9 +387,7 @@ jobs:
     # !cancelled(): a failed detection runs the job instead of skipping it.
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -426,7 +419,7 @@ jobs:
             go-v1-security-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}
+        run: go install golang.org/x/vuln/cmd/govulncheck@"${GOVULNCHECK_VERSION}"
 
       # Fails on called vulnerabilities unless a reviewed, unexpired entry in
       # scripts/security/govulncheck-allowlist.txt accepts one with no fix.
@@ -450,10 +443,7 @@ jobs:
     # About 25 minutes of scenarios, one job per delivery engine (about 9), so
     # not on pull requests: they run once the change is on main, beta or alpha.
     # Run `make test-ha` locally to check before merging.
-    # The release commit is skipped too: its code was tested on the push before.
-    if: >-
-      github.event_name == 'push' &&
-      !startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name))
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -509,9 +499,7 @@ jobs:
     needs: changes
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout machinarchy
@@ -582,9 +570,7 @@ jobs:
     needs: changes
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true' &&
-      !(github.event_name == 'push' &&
-      startsWith(github.event.head_commit.message, format('chore({0}): release', github.ref_name)))
+      needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -659,11 +645,11 @@ jobs:
 
   orchestrate-release:
     name: Evaluate and create semantic release
-    # The checks are skipped on a release merge, and a skipped need would skip
-    # this job too without the status functions.
+    # The status functions let a skipped need pass; no check is skipped on a
+    # push today.
     # A check that was cancelled on its own (not a failure()) must still block.
     # ha is a need (D11): a release waits for the HA scenarios of the same
-    # commit. On the release commit itself ha is skipped, which passes.
+    # commit.
     if: >-
       !cancelled() && !failure() &&
       !contains(needs.*.result, 'cancelled') &&
@@ -692,6 +678,8 @@ jobs:
         needs.orchestrate-release.outputs.new_release_published == 'true'
       }}
     strategy:
+      # One image with a finding must not stop the other two.
+      fail-fast: false
       matrix:
         command: [api, controlmanager, monolith]
     uses: ./.github/workflows/template-docker.yml

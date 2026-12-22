@@ -59,19 +59,19 @@ beside `machinarchy/`.
     step; `make gosec` stays for local use with a gosec built by the current
     Go.
   - `ha`: `make test-ha`, one job per delivery engine (`HA_ENGINES=database`,
-    `nats`, `rabbitmq`), on pushes only, not on pull requests or the release
-    commit. It gates releases: the release job needs it, so a push whose HA
+    `nats`, `rabbitmq`), on pushes only, not on pull requests. It gates releases: the release job needs it, so a push whose HA
     scenarios fail or are cancelled creates no release (about 25 minutes
-    later than without it). On a release commit `ha` is skipped, which passes.
+    later than without it).
   - `real-hosts` (D12): `test/systemd/run.sh` and the root-executor end-to-end test
     (`MACHINARCHY_E2E_ROOT_EXECUTOR=1`) against privileged systemd containers
     on the runner; it checks out `machinarchy-agent`. It runs once on SQLite and
     once on PostgreSQL 16 (the systemd script only on SQLite, it uses no
     database). Both legs gate `ci-gate` and releases. Containers share the runner's kernel and
     use a stock `sshd`, so they prove neither kernel behavior nor `sshd` hardening.
-  - Release Please pull requests run the checks; merging one (a push whose
-    commit is `chore(<branch>): release …`) skips them and only releases.
-    This relies on required, up-to-date status checks. Tags trigger nothing.
+  - A Release Please pull request changes only the changelog and the version
+    manifest, so `changes` skips the checks on it. Merging it runs every check,
+    `ha` included, on the release commit, and only then releases (about 25
+    minutes). Tags trigger nothing.
   - `changes`: on a pull request that changes only files these jobs never use,
     `checks`, `test`, `coverage`, `security`, `images` and `real-hosts` are
     skipped. The list: `deployments/infra.docker-compose.yml`,
@@ -88,21 +88,31 @@ beside `machinarchy/`.
     `docs/README.md` does not lead to). Otherwise `test` runs it.
   - `images`: runs beside `test`; builds the api, controlmanager, monolith,
     CLI and agent images; the monolith must turn healthy and exit 0 on `docker stop`.
-  - On `main`, `beta` and `alpha`, after those checks and `ha` (or at once on a release merge): Release Please for that
-    branch's channel (see "Release channels"), then one published, scanned and
-    signed image per server process.
+  - On `main`, `beta` and `alpha`, after those checks and `ha`: Release Please
+    for that branch's channel (see "Release channels"), then one scanned, signed
+    and tagged image per server process. An image that fails does not stop the
+    other two.
 - Go caches: `checks`, `test` and `security` each keep the module and build
   caches under `go-v1-<job>-...` keys (`actions/cache`). Every push to `main`,
   `beta` or `alpha` saves them (for `test`, the `rest` shard does); pull
   requests, `coverage` and `ha` only restore, falling back to the
   newest older cache when `go.sum` changed. Raise `v1` in `ci.yml` to start
   clean, for example if the module cache has grown too large.
-- `release.yml` is reusable and runs Release Please after the CI checks pass.
+- `release.yml` is reusable and runs after the CI checks pass, in three jobs:
+  - `prepare`: finds the merged release pull request labelled
+    `autorelease: pending`. It stops the run if that pull request's merge commit
+    is not the commit the run tested. Otherwise, when this commit is a release,
+    it builds, checksums and attests the four CLI binaries.
+  - `release`: Release Please opens or updates the release pull request, or
+    creates the tag and the GitHub Release.
+  - `publish-assets`: edits the release notes and uploads the binaries.
+
   `dry_run: true` skips Release Please and all release mutations.
 - `template-docker.yml` always builds unless `[docker skip]` is present in the
   commit message or PR title. With `docker_push: false`, it does not push, scan,
-  or sign. With `docker_push: true`, it pushes, scans by immutable digest, and
-  signs that digest with Cosign keyless signing.
+  sign or tag. With `docker_push: true`, it pushes by digest without a tag, scans
+  that digest, signs it with Cosign keyless signing, and only then adds the tags.
+  An image with a finding stays untagged in the registry.
 
 ## Release channels
 
@@ -166,6 +176,24 @@ so the first tags are `v0.0.1-alpha.1`, `v0.0.1-beta.1` and `v0.0.1`. After
 that the commit types decide (below 1.0, a breaking change raises the minor). Not yet exercised: the workflows have never run on
 GitHub (AUDIT/10 Phase 10), so the first release of each channel should be
 watched.
+
+## A release that failed
+
+Merging a release pull request can end without a release. The pull request then
+keeps its label `autorelease: pending`.
+
+- **The failure was not in the code** (a flaky test, a registry outage): use
+  "Re-run failed jobs" on the run of the release commit.
+- **The code is broken**: merge the fix. The run of the fix then stops in
+  `prepare`, because Release Please would tag the broken commit. Replace the
+  label of the broken release pull request with `autorelease: tagged` and re-run
+  the failed job. That version is never published; Release Please proposes the
+  next one. This has not been tried yet: check the version and the changelog of
+  that next release pull request before merging it.
+
+Do not push to the branch between merging a release pull request and the end of
+its run: the later run stops in `prepare`, and if the release run is replaced in
+the queue, re-run it.
 
 ## Release Please expectations
 
