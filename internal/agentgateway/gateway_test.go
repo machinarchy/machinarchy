@@ -129,6 +129,9 @@ func (s *memStore) RenewAgentLease(_ context.Context, cmd resource.RenewAgentLea
 		return resource.ErrAgentRevoked
 	}
 	agent.LeaseID, agent.LeaseExpiresAt, agent.LastSeenAt = cmd.LeaseID, cmd.ExpiresAt, cmd.Now
+	if cmd.AgentVersion != "" {
+		agent.AgentVersion = cmd.AgentVersion
+	}
 	return nil
 }
 
@@ -251,8 +254,14 @@ func (f *fixture) register(agent ed25519.PrivateKey, token, requestID string) *a
 // renew returns nil when the gateway gives no answer.
 func (f *fixture) renew(agent ed25519.PrivateKey, agentID string) *agentv1.RenewResponse {
 	f.t.Helper()
+	return f.renewAs(agent, agentID, "1.0.0")
+}
+
+// renewAs renews as an agent of the given version.
+func (f *fixture) renewAs(agent ed25519.PrivateKey, agentID, version string) *agentv1.RenewResponse {
+	f.t.Helper()
 	raw, err := agentv1.Seal(agent, agentv1.KindRenewRequest, &agentv1.RenewRequest{ProtocolVersion: agentv1.ProtocolVersion,
-		RequestID: "renew-1", AgentID: agentID, LeaseID: "lease-x", AgentVersion: "1.0.0", SentAt: time.Now().UTC()})
+		RequestID: "renew-1", AgentID: agentID, LeaseID: "lease-x", AgentVersion: version, SentAt: time.Now().UTC()})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -265,6 +274,31 @@ func (f *fixture) renew(agent ed25519.PrivateKey, agentID string) *agentv1.Renew
 		f.t.Fatalf("controller reply does not verify: %v", err)
 	}
 	return &response
+}
+
+// An upgraded agent keeps its identity and renews: the server must learn the
+// new version, because tasks are refused by it. An invalid or empty version never
+// passes the protocol's validation; the store keeps its version for "".
+func TestRenewalStoresTheAgentVersion(t *testing.T) {
+	f := newFixture(t)
+	agent := key(2)
+	first := f.register(agent, enrollmentToken, "req-1")
+	if first.Error != nil {
+		t.Fatalf("registration = %+v", first)
+	}
+	version := func() string {
+		got, err := f.store.GetAgent(context.Background(), first.AgentID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.AgentVersion
+	}
+	if renewed := f.renewAs(agent, first.AgentID, "0.7.0"); renewed == nil || renewed.Error != nil {
+		t.Fatalf("renewal = %+v", renewed)
+	}
+	if got := version(); got != "0.7.0" {
+		t.Fatalf("version after a renewal = %q, want 0.7.0", got)
+	}
 }
 
 func TestEnrollmentAndLeases(t *testing.T) {

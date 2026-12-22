@@ -42,7 +42,9 @@ is refused. Unset, production with a served listener means `required` and
 development means `optional` (ADR-100). Agents from 0.2.0 present one over TLS;
 `required` locks out older agents. Before relying on the production default:
 
-1. Upgrade the controller, then every agent.
+1. Upgrade the controller, then every agent. An upgraded agent keeps its key and
+   renews its lease; the controller stores the version it reports at that renewal,
+   so `agent_version_unsupported` clears without a new enrolment.
 2. Check `GET /api/v1/agents`: every agent that is not revoked must show
    `"clientCertificate": true` (the state of its last registration or lease
    renewal). `machinarchy_agent_gateway_client_certificates_total` counts calls

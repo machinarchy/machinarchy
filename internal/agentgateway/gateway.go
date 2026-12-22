@@ -335,6 +335,8 @@ func (g *Gateway) handleRenew(ctx context.Context, data []byte, cert ClientCert)
 			ExpiresAt:  lease.ExpiresAt,
 			Now:        now,
 			ClientCert: cert.Presented,
+
+			AgentVersion: request.AgentVersion,
 		})
 	}
 	switch {

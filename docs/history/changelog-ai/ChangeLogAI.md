@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — The server knows the version of an upgraded agent (120.6)
+
+- **Fixed:** a lease renewal now stores the `agent_version` it carries (one statement with the lease; no version keeps the stored one), so upgrading an agent clears `agent_version_unsupported` without a new enrolment. A known key enrolling again now stores request ID, host name, version, OS, architecture and capabilities, so a re-enrolment whose answer was lost can be retried with the same token. `RenewAgentLeaseCommand` gets `AgentVersion`; `handleRenew` passes it. A used token still enrols nobody else and a revoked key is still refused. The agent keeps its key and only renews when upgraded (checked in `../machinarchy-agent`).
+- **Tests:** store contract `agent upgrade` (version after renewal, kept for "", facts after re-enrolment, retried re-enrolment, no token refused, revoked refused) on SQLite and PostgreSQL; gateway test for the renewal path. The protocol already refuses an invalid or empty version.
+- **Docs:** `docs/operator/agents.md` upgrade steps. The runbook had no re-enrolment workaround to remove.
+- **Checks:** `go test -race` for `internal/agentgateway`, `internal/store/...`, `internal/dispatch/...`, `internal/domain/...`; `make test-postgres`: pass. Not run: security review.
+
 ## 2026-12-22 — A test that fails when a route forgets the environment check (120.5)
 
 - **Added (tests only):** `internal/service/environment_roles_matrix_test.go` runs one table of 30 rows (hosts, runs, replays, saved schedules and assignments, workflow runs) with four callers (a reader who is operator in staging only, a token limited to staging, a workspace operator, an owner) on an object in staging, one in production and one in both; each row says allowed, refused naming `production`, permission denied, or not found, and for the token no answer or error may contain `production`, the production host's ID or its address. `internal/bootstrap/environment_matrix_test.go` gives every managed route rows or a written reason: a route without either fails, a route a limited token can reach needs rows, and a change that needs the workspace role must refuse the staging-only member with 403.

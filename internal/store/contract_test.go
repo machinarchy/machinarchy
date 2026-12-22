@@ -239,6 +239,7 @@ var contractTests = []struct {
 	{"migrations are idempotent", testMigrationsIdempotent},
 	{"host package inventory is replaced whole", testHostPackages},
 	{"agents", testAgents},
+	{"agent upgrade", testAgentUpgrade},
 	{"host groups", testHostGroups},
 	{"host relationships", testHostRelationships},
 	{"concurrent host relationship writes keep the per-Host limit", testHostRelationshipLimitRace},
@@ -1053,5 +1054,83 @@ func testAgents(t *testing.T, f *fixture) {
 	}
 	if registrations["agent-1"] != "token/"+token.ID || registrations["agent-shared"] != "shared_token/" {
 		t.Fatalf("registration audit details = %v", registrations)
+	}
+}
+
+// testAgentUpgrade covers what the server keeps when an agent is upgraded: a
+// renewal stores the version it carries, and a known key enrolling again
+// stores the new facts and its request ID, so a lost answer can be retried.
+func testAgentUpgrade(t *testing.T, f *fixture) {
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	owner := f.member(t, "upgrade-owner", domain.RoleOwner)
+	key := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{21}, 32)).Public().(ed25519.PublicKey)
+	agent := func(id, version string, capabilities ...string) resource.Agent {
+		return resource.Agent{ID: id, Hostname: "web-01", AgentVersion: version, OS: "linux", Architecture: "amd64",
+			Capabilities: capabilities, PublicKey: key, LeaseID: "lease-1", LeaseExpiresAt: now.Add(time.Minute),
+			RegisteredAt: now, LastSeenAt: now}
+	}
+	enrol := func() resource.Enrollment {
+		secret, token, err := resource.NewEnrollmentToken("", time.Hour, owner.ID, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.stores.Agents.CreateEnrollmentToken(ctx, token); err != nil {
+			t.Fatal(err)
+		}
+		return resource.Enrollment{TokenHash: resource.HashEnrollmentToken(secret), Hostname: "web-01"}
+	}
+	renew := func(version string) {
+		t.Helper()
+		if err := f.stores.Agents.RenewAgentLease(ctx, resource.RenewAgentLeaseCommand{AgentID: "agent-up", LeaseID: "lease-r",
+			ExpiresAt: now.Add(2 * time.Minute), Now: now.Add(time.Second), AgentVersion: version}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored := func() *resource.Agent {
+		t.Helper()
+		got, err := f.stores.Agents.GetAgent(ctx, "agent-up")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if _, err := f.stores.Agents.RegisterAgent(ctx, agent("agent-up", "0.5.0", "runtime.info"), "req-1", enrol()); err != nil {
+		t.Fatal(err)
+	}
+
+	renew("0.7.0")
+	if got := stored().AgentVersion; got != "0.7.0" {
+		t.Fatalf("version after a renewal = %q, want 0.7.0", got)
+	}
+	renew("")
+	if got := stored().AgentVersion; got != "0.7.0" {
+		t.Fatalf("a renewal with no version changed it to %q", got)
+	}
+
+	// Enrolling the same key again stores the new facts and the request ID.
+	again := agent("agent-other", "0.8.0", "runtime.info", "config.apply")
+	again.OS, again.Architecture, again.Hostname = "darwin", "arm64", "web-02"
+	re, err := f.stores.Agents.RegisterAgent(ctx, again, "req-2", enrol())
+	if err != nil || re.ID != "agent-up" {
+		t.Fatalf("re-enrolment = %+v, %v; want the same agent", re, err)
+	}
+	got := stored()
+	if got.AgentVersion != "0.8.0" || got.OS != "darwin" || got.Architecture != "arm64" || got.Hostname != "web-02" ||
+		len(got.Capabilities) != 2 || got.Capabilities[1] != "config.apply" {
+		t.Fatalf("agent after a re-enrolment = %+v", got)
+	}
+	retry, err := f.stores.Agents.RegisterAgent(ctx, again, "req-2", resource.Enrollment{})
+	if err != nil || retry.ID != "agent-up" || retry.AgentVersion != "0.8.0" {
+		t.Fatalf("a retried re-enrolment = %+v, %v; want the same agent", retry, err)
+	}
+	if _, err := f.stores.Agents.RegisterAgent(ctx, again, "req-3", resource.Enrollment{}); !errors.Is(err, resource.ErrEnrollmentRejected) {
+		t.Fatalf("a re-enrolment without a token = %v, want ErrEnrollmentRejected", err)
+	}
+	if err := f.stores.Agents.RevokeAgent(ctx, "agent-up", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.stores.Agents.RegisterAgent(ctx, again, "req-4", enrol()); !errors.Is(err, resource.ErrAgentRevoked) {
+		t.Fatalf("a revoked key enrolling again = %v, want ErrAgentRevoked", err)
 	}
 }
