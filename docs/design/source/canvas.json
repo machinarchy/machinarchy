@@ -40,6 +40,10 @@
     {
       "id": "calm",
       "name": "Calm moments"
+    },
+    {
+      "id": "next",
+      "name": "Next"
     }
   ],
   "boards": {
@@ -662,6 +666,82 @@
       "expand": "fill",
       "is_interactive": true,
       "page": "flows"
+    },
+    "HostProblem.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1240,
+      "title": "A host that needs help (112.1, 107.3)",
+      "page": "next",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "RunPicker.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 1280,
+      "h": 1080,
+      "title": "Run drawer, picking hosts (107.3c)",
+      "page": "next",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "HostsSelectAll.dc.html": {
+      "x": 2720,
+      "y": 0,
+      "w": 1280,
+      "h": 1080,
+      "title": "Hosts, select all",
+      "page": "next",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Home.dc.html": {
+      "x": 0,
+      "y": 1700,
+      "w": 1280,
+      "h": 1120,
+      "title": "Home (119.5)",
+      "page": "next",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "HomeCalm.dc.html": {
+      "x": 1360,
+      "y": 1700,
+      "w": 1280,
+      "h": 1040,
+      "title": "Home on a good day (119.5)",
+      "page": "next",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "SidebarHome.dc.html": {
+      "x": 2720,
+      "y": 1700,
+      "w": 240,
+      "h": 936,
+      "title": "Sidebar with Home (119.5)",
+      "page": "next"
+    },
+    "AccountMenu.dc.html": {
+      "x": 5440,
+      "y": 0,
+      "w": 1280,
+      "h": 1040,
+      "title": "Account menu (avatar)",
+      "page": "flows",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "InboxEmpty.dc.html": {
+      "x": 6800,
+      "y": 0,
+      "w": 488,
+      "h": 176,
+      "title": "Needs you, nothing waiting",
+      "page": "flows"
     }
   },
   "order": [
@@ -730,7 +810,15 @@
     "SchedulesRO.dc.html",
     "AddHostSteps.dc.html",
     "AddHostStepsAgent.dc.html",
-    "AddHostStepsNewKey.dc.html"
+    "AddHostStepsNewKey.dc.html",
+    "HostProblem.dc.html",
+    "RunPicker.dc.html",
+    "HostsSelectAll.dc.html",
+    "Home.dc.html",
+    "HomeCalm.dc.html",
+    "SidebarHome.dc.html",
+    "AccountMenu.dc.html",
+    "InboxEmpty.dc.html"
   ],
   "notes": {
     "title": {
@@ -812,6 +900,22 @@
       "kind": "title1",
       "maxW": 5400,
       "page": "runs2"
+    },
+    "next-title-1": {
+      "x": 0,
+      "y": -300,
+      "text": "Next \u00b7 a host with a problem, and picking hosts",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "next"
+    },
+    "next-title-2": {
+      "x": 0,
+      "y": 1400,
+      "text": "Next \u00b7 Home, once its ADR is accepted (119.3)",
+      "kind": "title1",
+      "maxW": 4000,
+      "page": "next"
     }
   },
   "designSystems": [
@@ -819,8 +923,8 @@
       "title": "Machinarchy",
       "namespace": "machinarchy",
       "artifact": "https://claude.ai/artifact/DQAo91zYcGseD1iQaZs88Y",
-      "version": "1797288964-de0a",
-      "copiedAt": "2026-12-14T23:16:00Z"
+      "version": "1797971663-6531",
+      "copiedAt": "2026-12-22T20:35:00Z"
     }
   ]
 }

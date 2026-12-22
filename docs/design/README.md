@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-17, design version `1797515628-3a3c`, 66 screens, with the Ordered anarchy logo (ADR-109).
+- **Exported:** 2026-12-22, design version `1797971750-05a4`, 74 screens. New: the six on the page "Next", the account menu and the empty bell. Changed since 2026-12-17: the bell, and a select-all box in the head of the Hosts table on the ten screens that show it.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -30,6 +30,15 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 - Screens marked **(K6)** or **(K7)** are the read-only Configuration and Automation pages of the first release: every action that writes is shown as a dashed chip with its CLI command to copy, never as a button. Build those.
 - The older Configuration and Automation screens without a mark (Configurations, Assignments and drift, Plan, Rollout, Policies and compliance, Workflow run, Schedules, Groups) show the editing buttons of a later stage (K8). Use them for layout and words, not for which buttons exist, until the plan says K8.
 - **Add a host has two forms.** The step page (`AddHostSteps`, `AddHostStepsNewKey`, `AddHostStepsAgent`) is for the first host, for the agent, and when no access profile exists yet (100.4, ADR-108): the first-visit guide, "No hosts yet" and "Install an agent" open it. The short dialog (`AddHost`) is for adding more SSH hosts once a sign-in exists: the Hosts page's "Add host" opens it.
+- **The page "Next" holds planned screens; the app has none of them yet.** Build each with its step in `.plan/PLAN.md`:
+  - `HostProblem`: 112.1 and 107.3. The row of five connection steps is 107.4; leave it out until that step.
+  - `RunPicker`: 107.3c. Finding hosts by tag is 119.9. A locked host shows the same reason and next step as its host page.
+  - `HostsSelectAll`: 119.9. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
+  - `Home`, `HomeCalm`, `SidebarHome`: 119.5, after the ADR of 119.3 is accepted. Until then they are drafts, and `Sidebar` stays as it is.
+- **The account menu and the bell** (`AccountMenu`: 122.1; `Inbox`, `InboxEmpty`: 122.2).
+  - The controls come from [`docs/brand/components/`](../brand/components/README.md): `Menu`, `Segmented` for the theme, `Switch` for Quiet mode.
+  - Leave out "Your account" in the menu until that page exists.
+  - The command and the person's name in the approval rows wait for 119.1, because the list does not send them yet; until then a row names the kind of run and the number of hosts. A row opens the place where the thing is fixed; nothing is approved from the bell, because the exact command is not in sight there.
 - Settings pages wait for decision 98.2 in the plan; they may change.
 
 ## Screens
@@ -59,6 +68,8 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Run drawer, Program tab | [RunProgram.png](screens/RunProgram.png) | [RunProgram.dc.html](source/RunProgram.dc.html) | 1280×1040 |
 | Search or jump (⌘K) | [Palette.png](screens/Palette.png) | [Palette.dc.html](source/Palette.dc.html) | 1280×1040 |
 | Needs you (bell) | [Inbox.png](screens/Inbox.png) | [Inbox.dc.html](source/Inbox.dc.html) | 1280×1040 |
+| Needs you, nothing waiting | [InboxEmpty.png](screens/InboxEmpty.png) | [InboxEmpty.dc.html](source/InboxEmpty.dc.html) | 488×176 |
+| Account menu (avatar) | [AccountMenu.png](screens/AccountMenu.png) | [AccountMenu.dc.html](source/AccountMenu.dc.html) | 1280×1040 |
 | Approve on a phone | [PhoneApprove.png](screens/PhoneApprove.png) | [PhoneApprove.dc.html](source/PhoneApprove.dc.html) | 390×844 |
 | Database unreachable | [ServerProblem.png](screens/ServerProblem.png) | [ServerProblem.dc.html](source/ServerProblem.dc.html) | 1280×1040 |
 | Page not found | [NotFound.png](screens/NotFound.png) | [NotFound.dc.html](source/NotFound.dc.html) | 1280×1040 |
@@ -139,3 +150,16 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Runs, nothing yet | [RunsEmpty.png](screens/RunsEmpty.png) | [RunsEmpty.dc.html](source/RunsEmpty.dc.html) | 1280×1040 |
 | Approvals, nothing waiting | [ApprovalsEmpty.png](screens/ApprovalsEmpty.png) | [ApprovalsEmpty.dc.html](source/ApprovalsEmpty.dc.html) | 1280×1040 |
 | Configurations, nothing yet | [ConfigsEmpty.png](screens/ConfigsEmpty.png) | [ConfigsEmpty.dc.html](source/ConfigsEmpty.dc.html) | 1280×1040 |
+
+### Next
+
+Planned screens, not built yet.
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| A host that needs help (112.1, 107.3) | [HostProblem.png](screens/HostProblem.png) | [HostProblem.dc.html](source/HostProblem.dc.html) | 1280×1240 |
+| Run drawer, picking hosts (107.3c) | [RunPicker.png](screens/RunPicker.png) | [RunPicker.dc.html](source/RunPicker.dc.html) | 1280×1080 |
+| Hosts, select all | [HostsSelectAll.png](screens/HostsSelectAll.png) | [HostsSelectAll.dc.html](source/HostsSelectAll.dc.html) | 1280×1080 |
+| Home (119.5) | [Home.png](screens/Home.png) | [Home.dc.html](source/Home.dc.html) | 1280×1120 |
+| Home on a good day (119.5) | [HomeCalm.png](screens/HomeCalm.png) | [HomeCalm.dc.html](source/HomeCalm.dc.html) | 1280×1040 |
+| Sidebar with Home (119.5) | [SidebarHome.png](screens/SidebarHome.png) | [SidebarHome.dc.html](source/SidebarHome.dc.html) | 240×936 |

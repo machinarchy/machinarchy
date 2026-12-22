@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Needs you, nothing waiting</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;background:var(--ground)}
+a{color:var(--accent-text)}a:hover{color:var(--ink)}
+input,select,button{font:inherit}
+.card{border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface)}
+.muted{color:var(--ink-muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line-strong);border-radius:var(--radius-pill);background:transparent;color:var(--ink);font-size:13px;cursor:pointer}
+.chip-on{background:var(--select-soft);border-color:var(--select);color:var(--ink)}
+.field{height:36px;box-sizing:border-box;padding:0 var(--space-3);border:1px solid var(--line-strong);border-radius:var(--radius-md);background:var(--ground);color:var(--ink);font-size:14px;width:100%}
+.mono{font-family:var(--font-mono)}
+.needs{box-shadow:inset 3px 0 0 var(--attention)}
+.picked{box-shadow:inset 3px 0 0 var(--select)}
+.hint{display:inline-flex;width:16px;height:16px;border-radius:999px;border:1px solid var(--line-strong);color:var(--ink-muted);font-size:10px;font-weight:700;align-items:center;justify-content:center;vertical-align:1px}
+
+</style>
+</helmet>
+<div style="box-sizing: border-box; width: 100%; min-height: 176px; padding: var(--space-6); background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
+<section role="region" aria-label="Needs you" class="mx-float" style="overflow: hidden">
+<div style="display: flex; align-items: center; gap: var(--space-2); padding: 14px var(--space-4)"><h2 style="margin: 0; font-size: 15px; line-height: 20px; font-weight: 600">Needs you</h2></div>
+<div style="display: flex; align-items: center; gap: var(--space-3); padding: 14px var(--space-4) var(--space-4); border-top: 1px solid var(--line)">
+<span class="mx-lamp mx-lamp-ok" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>
+<div><div style="font-size: 14px; line-height: 20px">Nothing is waiting for you</div><div class="small muted">Hosts and approvals that need a person show up here.</div></div>
+</div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":488,"height":176}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

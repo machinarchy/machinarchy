@@ -2,6 +2,18 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Everyday controls, a new account menu and bell, select all in the design
+
+- **Design system:** thirteen controls added, with notes and a copy in `docs/brand/components/`: Checkbox, Switch, Field, Select, Segmented, Table, Chip, Tabs, Dialog, Drawer, Popover, Menu, Notice. The ten older ones did not change.
+- **Design:** `docs/design/` is version `1797971750-05a4`, 74 screens. The account menu is drawn for the first time, and the bell again: hosts and approvals apart, each row with its reason and one button. "Mark all seen", "Earlier" and approving from the bell are gone, because the API has nothing for the first two and the exact command is not in sight for the third. The Hosts table has a select-all box in its head.
+- **Checked:** the controls were looked at in both themes; the theme choice, Quiet mode and the select-all boxes were tried. No code in `web/` changed. Docs tests not run.
+
+## 2026-12-22 — Six planned screens added to the design export
+
+- **Design:** `docs/design/` is exported again (version `1797971131-004f`, 72 screens). New on the page "Next": a host that needs help (112.1, 107.3), picking hosts in the Run drawer (107.3c), Hosts with a select-all box, and drafts of Home and its sidebar (119.5). The other 66 screens did not change. Its README says which step builds which screen.
+- **Decision:** Home is a page of its own, "Needs you" moves there from Hosts, and one quiet line names the drift (owner, 2026-12-22; `.plan/119.3.md`). The ADR is still to be written.
+- **Checked:** each new screen was looked at, and the controls of the picker and the select-all box were tried. Docs tests not run.
+
 ## 2026-12-22 — Late acknowledgements, and a test that no longer depends on timing
 
 - **Fixed:** a late agent acknowledgement can no longer settle the next command in the moment it is sent (`internal/transport/grpc`). No test: the window cannot be hit on purpose.

@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Section sidebar with Home</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.side a{color:var(--ink-muted);text-decoration:none}
+.side a:hover{color:var(--ink);background:var(--surface-raised)}
+.side .mx-eyes{padding:2px 3px}
+.side .mx-eye{width:6px;height:6px}
+</style>
+</helmet>
+<nav class="side" aria-label="{{label}}" style="{{navStyle}}">
+
+
+<sc-for list="{{entries}}" as="e" hint-placeholder-count="6">
+<sc-if value="{{e.head}}" hint-placeholder-val="{{false}}">
+<span style="{{e.headStyle}}">{{e.headText}}</span>
+</sc-if>
+<sc-if value="{{e.href}}" hint-placeholder-val="{{true}}">
+<a href="{{e.href}}" title="{{e.title}}" style="{{e.style}}">
+<span style="position: relative; display: flex; flex: none">
+<sc-if value="{{e.icon}}" hint-placeholder-val="{{true}}"><span aria-hidden="true" style="{{e.icon}}"></span></sc-if>
+<sc-if value="{{e.lamp}}" hint-placeholder-val="{{false}}"><span class="{{e.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span></sc-if>
+<sc-if value="{{e.badge}}" hint-placeholder-val="{{false}}"><span style="{{e.badge}}">{{e.badgeText}}</span></sc-if>
+</span>
+<span style="{{e.labelStyle}}">{{e.label}}</span>
+<sc-if value="{{e.lock}}" hint-placeholder-val="{{false}}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-label="Owners only"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg></sc-if>
+<sc-if value="{{e.count}}" hint-placeholder-val="{{false}}"><span style="{{e.countStyle}}">{{e.count}}</span></sc-if>
+</a>
+</sc-if>
+</sc-for>
+
+<div style="{{footStyle}}">
+<a href="Settings.dc.html" title="{{serverText}}" style="{{footItem}}">
+<span class="{{serverLamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>
+<span style="{{footLabel}}">{{serverText}}</span>
+</a>
+<a href="{{toggleHref}}" title="{{toggleTitle}}" style="{{footItem}}">
+<span aria-hidden="true" style="{{toggleIcon}}"></span>
+<span style="{{footLabel}}">Collapse</span>
+<kbd style="{{kbdStyle}}">[</kbd>
+</a>
+</div>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"section":{"editor":"enum","options":["operate","config","automation","settings","account"],"default":"operate"},"active":{"editor":"text","default":"home"},"calm":{"editor":"boolean","default":false},"collapsed":{"editor":"boolean","default":false},"server":{"editor":"enum","options":["ok","down"],"default":"ok"},"$preview":{"width":240,"height":936}}'>
+// Line icons, 24×24, drawn as a mask so they take the text colour
+const P = {
+  operate: 'M4 6h16v5H4zM4 13h16v5H4zM8 8.5h.01M8 15.5h.01',
+  config: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
+  automation: 'M5 5h5v5H5zM14 14h5v5h-5zM10 7.5h4v9',
+  settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1',
+  account: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6',
+  home: 'M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-6h4v6',
+  hosts: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01',
+  runs: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM10 8.5l5 3.5-5 3.5z',
+  approvals: 'M6 21V4M6 4h11l-3 4 3 4H6',
+  configs: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
+  assignments: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+  rollouts: 'M4 19h4v-4h4v-4h4V7h4',
+  compliance: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
+  workflows: 'M5 5h5v5H5zM14 14h5v5h-5zM10 7.5h4v9',
+  schedules: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2',
+  templates: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+  groups: 'M7 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM17 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 20a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  environments: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
+  members: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 0 1 0 7.5M22 21c0-3-2-5-5-5.5',
+  access: 'M15 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM10.8 13.2L3 21M6 18l2 2',
+  policies: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  audit: 'M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 8h5M9 12h5',
+  general: 'M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1M15 4v4M9 10v4M17 16v4',
+  agents: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
+  programs: 'M4 5h16v14H4zM8 10l3 2-3 2M13 15h4',
+  webhooks: 'M5 12h9M10 7l5 5-5 5M19 5v14',
+  ai: 'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM19 16l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z',
+  sessions: 'M3 5h18v11H3zM8 20h8M12 16v4',
+  tokens: 'M15 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM10.8 13.2L3 21M6 18l2 2',
+  guide: 'M4 6h2M4 12h2M4 18h2M9 6h11M9 12h11M9 18h11',
+  collapse: 'M15 6l-6 6 6 6M20 4v16',
+  expand: 'M9 6l6 6-6 6M4 4v16',
+};
+const icon = (name, size, colour) => {
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="' + P[name] + '"/></svg>';
+  const url = "url('data:image/svg+xml," + encodeURIComponent(svg) + "')";
+  return 'display: block; flex: none; width: ' + size + 'px; height: ' + size + 'px; background: ' + (colour || 'currentColor') + '; -webkit-mask: ' + url + ' center / contain no-repeat; mask: ' + url + ' center / contain no-repeat;';
+};
+
+class Component extends DCLogic {
+  renderVals() {
+    const section = this.props.section ?? 'operate';
+    const raw = this.props.active ?? 'home';
+    const good = this.props.calm === true || this.props.calm === 'true'; // a good day: nothing to count
+    const calm = raw === 'approvals-none'; // nothing waiting: no yellow count
+    const active = calm ? 'approvals' : raw;
+    const narrow = this.props.collapsed === true || this.props.collapsed === 'true';
+
+    // the shapes every row shares
+    const row = narrow
+      ? 'position: relative; display: flex; align-items: center; justify-content: center; height: 36px; border-radius: 6px;'
+      : 'position: relative; display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 6px; font-size: 14px; font-weight: 500;';
+    const lit = ' background: var(--surface-raised); color: var(--ink); box-shadow: inset 3px 0 0 var(--select), inset 0 0 0 1px var(--line);';
+    const sub = 'display: flex; align-items: center; gap: 10px; padding: 4px 10px 4px 34px; border-radius: 6px; font-size: 13px;';
+    const pill = 'display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; background: var(--surface-raised); color: var(--ink-muted); border: 1px solid var(--line);';
+    const pillY = 'display: inline-block; min-width: 18px; padding: 0 6px; border-radius: 999px; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; background: var(--attention-soft); color: var(--attention-text);';
+    // badges on the icon: a coloured dot, or (collapsed) the yellow number
+    const dotBadge = (c) => 'position: absolute; top: -2px; right: -3px; width: 7px; height: 7px; border-radius: 999px; background: var(' + c + '); box-shadow: 0 0 0 2px var(--ground);';
+    const numBadge = 'position: absolute; top: -7px; right: -11px; min-width: 15px; height: 15px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--attention); color: #1a1406; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; box-shadow: 0 0 0 2px var(--ground);';
+    const labelStyle = narrow ? 'position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);' : 'flex-grow: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;';
+
+    const L = (id, label, href, ic, o = {}) => {
+      const on = id === active;
+      let badge = false, badgeText = '';
+      if (o.dot) badge = dotBadge(o.dot);
+      if (narrow && o.y && o.count) { badge = numBadge; badgeText = o.count; }
+      else if (narrow && o.needs) badge = dotBadge('--attention');
+      return {
+        head: false, href, label, labelStyle, lamp: false, lock: !narrow && !!o.lock,
+        title: label + (o.count ? ' · ' + o.count : ''),
+        icon: icon(ic, 18, on ? 'var(--select)' : 'currentColor'),
+        badge, badgeText,
+        count: !narrow && o.count ? o.count : false, countStyle: o.y ? pillY : pill,
+        style: row + (on ? lit : ''),
+      };
+    };
+    // sub-views (Needs you, Working…) show as Rivet's lamps; collapsed, they live in the Hosts badge
+    const V = (label, href, state, count) => narrow ? null : ({
+      head: false, href, label, labelStyle, icon: false, badge: false, badgeText: '', lock: false,
+      lamp: 'mx-lamp mx-lamp-' + state, title: label + ' · ' + count,
+      count, countStyle: pill, style: sub,
+    });
+    const H = (t) => ({ head: true, headText: narrow ? '' : t, href: false,
+      headStyle: narrow ? 'display: block; height: 1px; margin: 10px 8px; background: var(--line);'
+        : 'font-family: var(--font-mono); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-muted); padding: 16px 10px 4px' });
+
+    const S = {
+      operate: { label: 'Operate', e: [
+        L('home', 'Home', 'Home.dc.html', 'home'),
+        L('hosts', 'Hosts', 'Main.dc.html', 'hosts', good ? { count: '14' } : { count: '14', needs: 1 }),
+        good ? null : V('Needs you', 'Main.dc.html', 'attention', '2'),
+        good ? null : V('Unreachable', 'Main.dc.html', 'danger', '1'),
+        good ? null : V('Working', 'Main.dc.html', 'working', '1'),
+        L('runs', 'Runs', 'Runs.dc.html', 'runs'),
+        L('approvals', 'Approvals', 'Approvals.dc.html', 'approvals', calm || good ? {} : { count: '2', y: 1 }),
+      ] },
+      config: { label: 'Configuration', e: [
+        L('configs', 'Configurations', 'Configs.dc.html', 'configs'),
+        L('assignments', 'Assignments', 'Assignments.dc.html', 'assignments', { count: '3', y: 1 }),
+        L('rollouts', 'Rollouts', 'Rollout.dc.html', 'rollouts'),
+        L('compliance', 'Compliance', 'Compliance.dc.html', 'compliance'),
+      ] },
+      automation: { label: 'Automation', e: [
+        L('workflows', 'Workflows', 'Workflows.dc.html', 'workflows'),
+        L('schedules', 'Schedules', 'Schedules.dc.html', 'schedules'),
+        L('templates', 'Templates', 'Run.dc.html', 'templates'),
+        L('groups', 'Groups', 'Groups.dc.html', 'groups'),
+      ] },
+      settings: { label: 'Settings', e: [
+        H('Workspace'),
+        L('environments', 'Environments', 'Settings.dc.html', 'environments'),
+        L('members', 'Members', 'Members.dc.html', 'members'),
+        L('access', 'SSH access and secrets', 'Access.dc.html', 'access', { dot: '--attention' }),
+        L('policies', 'Policies', 'Compliance.dc.html', 'policies'),
+        L('audit', 'Audit log', 'Audit.dc.html', 'audit'),
+        H('Server'),
+        L('settings', 'General', 'Settings.dc.html', 'general', { lock: 1 }),
+        L('agents', 'Agents', 'Agents.dc.html', 'agents', { dot: '--danger', lock: 1 }),
+        L('programs', 'Allowed programs', 'Settings.dc.html', 'programs', { lock: 1 }),
+        L('webhooks', 'Webhooks', 'Settings.dc.html', 'webhooks', { lock: 1 }),
+        L('ai', 'AI assistants', 'Settings.dc.html', 'ai', { lock: 1 }),
+      ] },
+      account: { label: 'Your account', e: [
+        L('account', 'Profile and password', 'Account.dc.html', 'account'),
+        L('sessions', 'Where you are signed in', 'Account.dc.html', 'sessions'),
+        L('tokens', 'Your API tokens', 'Account.dc.html', 'tokens'),
+        L('guide', 'Setup guide', 'FirstSuccess.dc.html', 'guide'),
+      ] },
+      // A brand-new server: nothing to count yet
+      fresh: { label: 'Operate', e: [
+        L('fresh', 'Hosts', 'FirstRun.dc.html', 'hosts'),
+        L('runs', 'Runs', 'Runs.dc.html', 'runs'),
+        L('approvals', 'Approvals', 'Approvals.dc.html', 'approvals'),
+      ] },
+    };
+    const key = active === 'fresh' ? 'fresh' : (S[section] ? section : 'operate');
+    const s = S[key];
+    const plateKey = key === 'fresh' ? 'operate' : key;
+
+    // the section plate: a small stamped-metal label with two rivets
+    const rivet = 'width: 4px; height: 4px; border-radius: 999px; background: var(--line-strong); box-shadow: inset 0 -1px 0 rgba(0,0,0,.35); flex: none;';
+    const plateStyle = 'display: flex; align-items: center; gap: 8px; height: 32px; margin: 0 0 14px; padding: 0 ' + (narrow ? '0' : '8px') + '; justify-content: ' + (narrow ? 'center' : 'flex-start') + '; border: 1px solid var(--line); border-radius: 4px; background: linear-gradient(180deg, var(--surface-raised), var(--surface)); color: var(--ink);';
+    const hide = 'display: none;';
+
+    return {
+      label: s.label,
+      entries: s.e.filter(Boolean),
+      navStyle: 'box-sizing: border-box; height: 936px; position: sticky; top: 0; width: 100%; padding: 24px ' + (narrow ? '8px' : '12px') + ' 16px; display: flex; flex-direction: column; gap: 2px; background: var(--ground); border-right: 1px solid var(--line); font-family: var(--font-sans); color: var(--ink);',
+      plateStyle,
+      rivetL: narrow ? hide : rivet,
+      rivetR: narrow ? hide : rivet + ' margin-left: auto;',
+      plateIcon: icon(plateKey, 16, 'var(--steel)'),
+      plateText: narrow ? 'position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);' : 'font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;',
+      footStyle: 'margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px;',
+      footItem: 'display: flex; align-items: center; gap: 10px; ' + (narrow ? 'justify-content: center; height: 32px;' : 'padding: 6px 10px;') + ' border-radius: 6px; font-size: 13px;',
+      footLabel: narrow ? 'position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);' : 'flex-grow: 1;',
+      kbdStyle: narrow ? hide : 'font-family: var(--font-mono); font-size: 11px; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: 4px; color: var(--ink-muted);',
+      serverLamp: this.props.server === 'down' ? 'mx-lamp mx-lamp-danger' : 'mx-lamp mx-lamp-ok',
+      serverText: this.props.server === 'down' ? 'Database unreachable' : 'Server ok · v0.38.3',
+      toggleIcon: icon(narrow ? 'expand' : 'collapse', 16),
+      toggleHref: narrow ? 'Main.dc.html' : 'MainCollapsed.dc.html',
+      toggleTitle: narrow ? 'Expand the sidebar  [' : 'Collapse the sidebar  [',
+    };
+  }
+}
+</script>
+</body>
+</html>
