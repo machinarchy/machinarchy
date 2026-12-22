@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — The offline window is at most 4 h (120.9b)
+
+- **Changed (breaking):** an assignment with `localConvergence` takes a window of at most 4 h and an interval of at most 2 h (before: 24 h each) (ADR-095 §3, vision D17 (b)). A stored assignment above it is still read, its next catalogs last at most 4 h, and any change to it is refused until both values fit. A catalog already on a Host keeps its expiry. The agent's own 24 h limit is unchanged.
+- **Docs:** ADR-095 and its index row, `commands.md`, `observability.md`, upgrade note, CLI help, API description.
+- **Checked:** focused Go tests for domain, service, transport, store and assignments packages; `make api-docs`, docs tests, `make test-postgres` and the catalog service tests on PostgreSQL. `make lint` fails on 12 older findings in `environment_roles_matrix_test.go` and `auditanchor/job.go`, none in files changed here.
+
 ## 2026-12-22 — ADR status lines match the index (120.9)
 
 - **Fixed:** ADR-095 to 100 said "Proposed" in their own status line while the index lists them as Implemented or Partially implemented. 095–097 now say Accepted (owner, roadmap 120.1); 098–100 say Accepted (the owner confirmed D14–D16 in roadmap 87). Docs only.

@@ -420,7 +420,8 @@ last editor, rebuilt from storage each time; if that member left, lost
   Times are absolute UTC instants: there is no recurrence or time zone.
 - Agent-local convergence (F4, `localConvergence`; migrations `000027` to
   `000029`): the controller signs a short-lived catalog per Host, which the
-  agent re-applies until it expires, also while offline. A pause or suspension
+  agent re-applies until it expires (at most 4 h after it was signed), also while
+  offline. A pause or suspension
   sends `catalog.remove`; an offline Host runs its catalog until it expires.
   The drift API (field `local`) and `assignments drift` show per Host the
   catalog's delivery state, `notConvergingLocally`, the last local run, and

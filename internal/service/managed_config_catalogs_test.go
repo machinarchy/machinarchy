@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -196,12 +198,14 @@ func TestLocalConvergenceNeedsEnforce(t *testing.T) {
 		"detect mode":      func(*resource.ConfigAssignmentSpec) {},
 		"interval too low": func(s *resource.ConfigAssignmentSpec) { s.Mode, s.LocalIntervalSeconds = resource.ModeEnforce, 60 },
 		"interval too high": func(s *resource.ConfigAssignmentSpec) {
-			s.Mode, s.LocalIntervalSeconds = resource.ModeEnforce, 25*3600
+			s.Mode, s.LocalIntervalSeconds = resource.ModeEnforce, 2*3600+1
 		},
 		"window under two intervals": func(s *resource.ConfigAssignmentSpec) {
 			s.Mode, s.LocalIntervalSeconds, s.LocalWindowSeconds = resource.ModeEnforce, 900, 1000
 		},
-		"window over a day": func(s *resource.ConfigAssignmentSpec) { s.Mode, s.LocalWindowSeconds = resource.ModeEnforce, 25*3600 },
+		"window over 4h": func(s *resource.ConfigAssignmentSpec) {
+			s.Mode, s.LocalWindowSeconds = resource.ModeEnforce, 4*3600+1
+		},
 		"tuning without the flag": func(s *resource.ConfigAssignmentSpec) {
 			s.Mode, s.LocalConvergence, s.LocalWindowSeconds = resource.ModeEnforce, false, 3600
 		},
@@ -216,6 +220,16 @@ func TestLocalConvergenceNeedsEnforce(t *testing.T) {
 	ok.Mode = resource.ModeEnforce
 	if err := ok.Validate(); err != nil || ok.LocalIntervalSeconds != 900 || ok.LocalWindowSeconds != 3600 {
 		t.Fatalf("valid = %+v, %v", ok, err)
+	}
+	longest := spec
+	longest.Mode, longest.LocalIntervalSeconds = resource.ModeEnforce, 2*3600
+	if err := longest.Validate(); err != nil || longest.LocalWindowSeconds != 4*3600 {
+		t.Fatalf("longest = %+v, %v", longest, err)
+	}
+	over := spec
+	over.Mode, over.LocalWindowSeconds = resource.ModeEnforce, 24*3600
+	if err := over.Validate(); !errors.Is(err, domain.ErrInvalidInput) || !strings.Contains(err.Error(), "14400") {
+		t.Fatalf("refusal = %v", err)
 	}
 }
 

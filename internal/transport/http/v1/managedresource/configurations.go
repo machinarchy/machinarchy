@@ -56,7 +56,8 @@ type assignmentDefinition struct {
 	ExpectTargetsHash  string                    `json:"expectTargetsHash,omitempty"`
 	ConfirmEnvironment domain.ConfirmEnvironment `json:"confirmEnvironment,omitempty"`
 	// LocalConvergence lets agents re-apply a signed catalog of an enforce
-	// assignment on their own; the interval and window are in seconds.
+	// assignment on their own. The interval (300 to 7200) and window (twice the
+	// interval to 14400) are in seconds.
 	LocalConvergence     bool `json:"localConvergence,omitempty"`
 	LocalIntervalSeconds int  `json:"localIntervalSeconds,omitempty"`
 	LocalWindowSeconds   int  `json:"localWindowSeconds,omitempty"`

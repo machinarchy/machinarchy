@@ -46,7 +46,7 @@ func (o *assignmentFlags) register(command *cobra.Command, f *cli.Factory) {
 	flags.IntVar(&o.maxBatchSize, "max-batch-size", 0, "Change at most this many hosts at once, in an apply or in each rollout batch (detect mode; 0 removes the limit)")
 	flags.BoolVar(&o.localConvergence, "local-convergence", false, "Let each agent re-apply a signed catalog of this enforce assignment on its own (--local-convergence=false turns it off)")
 	flags.DurationVar(&o.localInterval, "local-interval", 0, "How often an agent re-applies its catalog, 5m to 24h (default 15m)")
-	flags.DurationVar(&o.localWindow, "local-window", 0, "How long each catalog stays valid, at least twice the interval, at most 24h (default 1h)")
+	flags.DurationVar(&o.localWindow, "local-window", 0, "How long each catalog stays valid, at least twice the interval, at most 4h (default 1h)")
 	shared.RegisterGroupFlagCompletion(command, f, "group")
 }
 
@@ -89,10 +89,10 @@ func (o *assignmentFlags) check(command *cobra.Command) error {
 		return clierr.Usagef("--max-targets must be 1 to %d", shared.MaxRunTargets)
 	case flags.Changed("max-batch-size") && (o.maxBatchSize < 0 || o.maxBatchSize > shared.MaxRunTargets):
 		return clierr.Usagef("--max-batch-size must be 0 (no limit) to %d", shared.MaxRunTargets)
-	case flags.Changed("local-interval") && (o.localInterval < 5*time.Minute || o.localInterval > 24*time.Hour):
-		return clierr.Usagef("--local-interval must be 5m to 24h")
-	case flags.Changed("local-window") && (o.localWindow <= 0 || o.localWindow > 24*time.Hour):
-		return clierr.Usagef("--local-window must be at most 24h")
+	case flags.Changed("local-interval") && (o.localInterval < 5*time.Minute || o.localInterval > 2*time.Hour):
+		return clierr.Usagef("--local-interval must be 5m to 2h")
+	case flags.Changed("local-window") && (o.localWindow <= 0 || o.localWindow > 4*time.Hour):
+		return clierr.Usagef("--local-window must be at most 4h")
 	}
 
 	return nil

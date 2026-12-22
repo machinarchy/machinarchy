@@ -298,7 +298,8 @@ func (s *ConfigCatalogService) issueCatalog(ctx context.Context, assignment *res
 	if err != nil {
 		return false, err
 	}
-	window := time.Duration(assignment.LocalWindowSeconds) * time.Second
+	// An assignment stored before the ceiling may hold a longer window.
+	window := min(time.Duration(assignment.LocalWindowSeconds)*time.Second, resource.MaxLocalWindow)
 	interval := time.Duration(assignment.LocalIntervalSeconds) * time.Second
 	previous, err := s.catalogs.GetConfigCatalog(ctx, assignment.WorkspaceID, assignment.ID, hostID)
 	switch {

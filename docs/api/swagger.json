@@ -10911,7 +10911,7 @@
                     "type": "string"
                 },
                 "localConvergence": {
-                    "description": "LocalConvergence lets agents re-apply a signed catalog of an enforce\nassignment on their own; the interval and window are in seconds.",
+                    "description": "LocalConvergence lets agents re-apply a signed catalog of an enforce\nassignment on their own. The interval (300 to 7200) and window (twice the\ninterval to 14400) are in seconds.",
                     "type": "boolean"
                 },
                 "localIntervalSeconds": {
@@ -10962,7 +10962,7 @@
                     "type": "integer"
                 },
                 "localConvergence": {
-                    "description": "LocalConvergence lets agents re-apply a signed catalog of an enforce\nassignment on their own; the interval and window are in seconds.",
+                    "description": "LocalConvergence lets agents re-apply a signed catalog of an enforce\nassignment on their own. The interval (300 to 7200) and window (twice the\ninterval to 14400) are in seconds.",
                     "type": "boolean"
                 },
                 "localIntervalSeconds": {

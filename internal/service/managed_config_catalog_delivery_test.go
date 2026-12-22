@@ -3,11 +3,14 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"testing"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 	"github.com/machinarchy/machinarchy-agent/protocol/configv1"
@@ -183,6 +186,35 @@ func TestCatalogIsRemovedFromASuspendedHost(t *testing.T) {
 			if (c.HostID == suspended) != (c.Delivery == resource.CatalogRemoving) {
 				t.Fatalf("catalog of %s is %s", c.HostID, c.Delivery)
 			}
+		}
+	})
+}
+
+func TestCatalogOfAnAssignmentStoredAboveTheCeiling(t *testing.T) {
+	onEngines(t, func(t *testing.T, f *managedFixture) {
+		ctx := context.Background()
+		key := catalogFixture(t, f, 1)
+		assignment := localAssignment(t, f, nil)
+		// Saved before the ceiling: interval 6h, window 24h.
+		if _, err := f.stores.DB.ExecContext(ctx, `UPDATE config_assignments SET local_interval_seconds=21600, local_window_seconds=86400`); err != nil {
+			t.Fatal(err)
+		}
+		stored, err := f.service.GetConfigAssignment(ctx, f.operator, string(assignment.ID))
+		if err != nil || stored.LocalWindowSeconds != 86400 {
+			t.Fatalf("stored = %+v, %v", stored, err)
+		}
+		now := time.Now().UTC().Truncate(time.Second)
+		syncAt(t, f, assignment, now)
+		commands := queued(t, f, now)
+		if len(commands) != 1 {
+			t.Fatalf("commands = %+v", commands)
+		}
+		sent := openCatalog(t, key, &resource.ConfigCatalog{Envelope: commands[0].Input})
+		if got := sent.ExpiresAt.Sub(sent.IssuedAt); got != resource.MaxLocalWindow {
+			t.Fatalf("catalog lasts %s", got)
+		}
+		if _, err := f.service.UpdateConfigAssignment(ctx, f.operator, stored.ID, stored.ResourceVersion, stored.ConfigAssignmentSpec, ""); !errors.Is(err, domain.ErrInvalidInput) {
+			t.Fatalf("a change above the ceiling = %v", err)
 		}
 	})
 }
