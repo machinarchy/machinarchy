@@ -39,6 +39,9 @@ func BootstrapOwner(ctx context.Context, users domain.UserStore, username, email
 	}
 	// Checked only when an account is about to be created: an upgraded server
 	// whose owner exists must still start with an old, weak variable.
+	if !validUsername(username) {
+		return false, fmt.Errorf("%w: bootstrap username must be at most 64 characters, without spaces or @", domain.ErrInvalidInput)
+	}
 	if err := checkPasswordPolicy(password, username, email); err != nil {
 		return false, err
 	}

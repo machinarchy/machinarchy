@@ -85,9 +85,11 @@ func TestBootstrapOwnerIsNoOpWhenOwnerExists(t *testing.T) {
 
 func TestBootstrapOwnerRejectsWeakInput(t *testing.T) {
 	for name, tc := range map[string]struct{ user, pass string }{
-		"short password": {"admin", "short"},
-		"long password":  {"admin", string(make([]byte, 73))},
-		"empty username": {"  ", bootstrapTestPassword},
+		"short password":    {"admin", "short"},
+		"long password":     {"admin", string(make([]byte, 73))},
+		"empty username":    {"  ", bootstrapTestPassword},
+		"space in username": {"my admin", bootstrapTestPassword},
+		"at in username":    {"admin@example.test", bootstrapTestPassword},
 	} {
 		t.Run(name, func(t *testing.T) {
 			users := &bootstrapFakeUsers{}
@@ -98,6 +100,15 @@ func TestBootstrapOwnerRejectsWeakInput(t *testing.T) {
 				t.Fatal("no account may be created from invalid input")
 			}
 		})
+	}
+}
+
+// An upgraded server whose owner exists must still start, even when its
+// bootstrap username would not be accepted for a new account.
+func TestBootstrapOwnerChecksUsernameOnlyWhenCreating(t *testing.T) {
+	users := &bootstrapFakeUsers{owners: 1}
+	if created, err := BootstrapOwner(context.Background(), users, "old admin@example.test", "", bootstrapTestPassword); err != nil || created {
+		t.Fatalf("BootstrapOwner() = %v, %v; want a no-op", created, err)
 	}
 }
 

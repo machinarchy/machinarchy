@@ -202,6 +202,9 @@ func TestSignUp(t *testing.T) {
 
 	for name, request := range map[string]domain.AuthSignUpRequest{
 		"no username":        {Username: " ", Password: "correct-horse-battery"},
+		"space in username":  {Username: "bob smith", Password: "correct-horse-battery"},
+		"at in username":     {Username: "bob@example.test", Password: "correct-horse-battery"},
+		"username too long":  {Username: strings.Repeat("u", 65), Password: "correct-horse-battery"},
 		"short password":     {Username: "bob", Password: "elevenbytes"},
 		"over bcrypt's 72 B": {Username: "bob", Password: strings.Repeat("p", 73)},
 		"too common":         {Username: "bob", Password: "123qweasdzxc"},
