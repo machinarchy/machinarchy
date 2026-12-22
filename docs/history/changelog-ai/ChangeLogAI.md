@@ -8,6 +8,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **`real-hosts`:** a pull request that changes only `web/`, `internal/cli/`, `cmd/machinarchy/`, Markdown or other files that cannot matter to a Host skips it; pushes always run it. A test fails if anything else starts to import the CLI.
 - **`real-hosts` build:** it restores `test`'s Go caches as `ha` does, and `test/systemd/run.sh` builds only the Dockerfile's `executors` stage, not the whole server image.
 - **Service tests:** all 239 tests of `internal/service` run in parallel; each already had its own database. Three race runs took 443 s before and 177 s after on the owner's machine (SQLite), and passed on PostgreSQL 16. `internal/store` and `internal/bootstrap` are unchanged: their jobs were not the slowest.
+- **Fuzz and coverage:** a pull request fuzzes each target for 5 s instead of 15 s; `weekly.yml` now fuzzes each for 60 s. The coverage report runs on pushes only; it gates nothing and ran after the slowest test shard.
 
 ## 2026-12-23 — CI finds problems before a release does (118.2)
 

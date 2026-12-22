@@ -55,12 +55,13 @@ beside `machinarchy/`.
     `internal/dispatch`) and `rest` (every other package, new ones included).
     The package lists are `SERVICE_SHARD_PACKAGES` and `STORE_SHARD_PACKAGES`
     in `ci.yml`; move packages there if one shard becomes much slower.
-  - `coverage`: after all shards pass, joins their profiles into the
+  - `coverage`: on pushes only, after all shards pass, joins their profiles into the
     `machinarchy-coverage` artifact and prints the total.
   - `security`: govulncheck v1.9.0 through `make vuln` (fails on called
     vulnerabilities unless a reviewed, unexpired entry in
     `scripts/security/govulncheck-allowlist.txt` accepts one with no fix; the
-    list is empty) and a 15s run of each fuzz target. gosec runs inside
+    list is empty) and a short run of each fuzz target (5s on a pull request,
+    15s on a push; the weekly run takes 60s). gosec runs inside
     golangci-lint (`make lint`, same rules), so there is no separate gosec
     step; `make gosec` stays for local use with a gosec built by the current
     Go.
@@ -126,7 +127,7 @@ beside `machinarchy/`.
 ## The weekly security run
 
 `weekly.yml` runs on Mondays (and by hand, "Run workflow"): `make vuln` on
-`main`, and Trivy on the `latest` api, controlmanager and monolith images
+`main`, 60s of each fuzz target (`make fuzz`), and Trivy on the `latest` api, controlmanager and monolith images
 (critical and high). A failure opens an issue titled "Weekly security run
 failed", or comments on the open one; watch the repository's issues to get it,
 and close it once fixed.

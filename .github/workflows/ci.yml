@@ -358,8 +358,10 @@ jobs:
   coverage:
     name: Coverage report
     needs: test
-    # Without !cancelled() a failed change detection would skip this job.
-    if: ${{ !cancelled() && needs.test.result == 'success' }}
+    # It gates nothing and starts only after the slowest shard, so a pull
+    # request does not wait for it. Without !cancelled() a failed change
+    # detection would skip this job.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.test.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     defaults:
@@ -456,8 +458,11 @@ jobs:
       - name: govulncheck
         run: make vuln
 
+      # weekly.yml fuzzes each target longer.
       - name: Fuzz parsers (short)
-        run: make fuzz FUZZTIME=15s
+        env:
+          FUZZTIME: ${{ github.event_name == 'pull_request' && '5s' || '15s' }}
+        run: make fuzz FUZZTIME="$FUZZTIME"
 
       - name: Save Go caches
         if: github.event_name == 'push' && steps.gocache.outputs.cache-hit != 'true'
