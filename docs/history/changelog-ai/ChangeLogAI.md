@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Review blockers of phase 120 fixed
+
+- **Fixed:** the gRPC stream ignored the agent's `discarded` acknowledgement (since 120.8), so a command the agent could not authenticate was sent again up to the send limit. It settles the command in flight again.
+- **Restored:** four phase 105 commits that the squash merge of that phase left out (ADR-112 and the ADR index corrections, the 105.9 log level and wrap guard), cherry-picked onto this branch. The statements they made stale (ADR-112, the 4 h ceiling and the agent version "not implemented") now match the code.
+- **Checked:** the new ack test failed before the fix; see the commit for the checks run.
+
 ## 2026-12-22 — Three files split to fit their size limits (120)
 
 - **Changed:** no behaviour. Run reads moved from `managed_resources.go` to `operation_read.go`, the periodic rescan from `engine.go` to `resync.go`, and the drift, provenance and explain handlers from `configurations.go` to `config_explain.go`, which takes `configurations.go` off the oversized list. `TestNoFileExceedsSizeLimit` failed on this branch before.

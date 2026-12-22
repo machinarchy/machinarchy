@@ -55,6 +55,10 @@ const (
 	maxAckBytes           = 128
 )
 
+// discardedAck is what an agent sends for a command it cannot authenticate, or
+// whose ID is empty or too long to send back: it settles the command sent.
+const discardedAck = "discarded"
+
 // Config tunes the service. Zero values use the defaults above.
 type Config struct {
 	Gateway *agentgateway.Gateway
@@ -362,7 +366,8 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 
 	// 2. Acknowledgements arrive on the same stream.
 	// An acknowledgement counts only when it names the command sent last, so
-	// one that arrives late cannot settle the next command.
+	// one that arrives late cannot settle the next command. discardedAck names
+	// none and settles the command sent.
 	var sent atomic.Pointer[string]
 	acks := make(chan struct{}, 1)
 	go func() {
@@ -375,7 +380,7 @@ func (s *Server) commands(stream grpc.ServerStream) error {
 			if len(in.data) == 0 || len(in.data) > maxAckBytes {
 				return // a malformed acknowledgement ends the stream
 			}
-			if want := sent.Load(); want == nil || string(in.data) != *want {
+			if want := sent.Load(); want == nil || (string(in.data) != *want && string(in.data) != discardedAck) {
 				continue
 			}
 			select {
