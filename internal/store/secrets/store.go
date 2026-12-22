@@ -121,14 +121,8 @@ func (s *Store) GetSecret(ctx context.Context, workspaceID domain.WorkspaceID, i
 	if err != nil {
 		return m, err
 	}
-	//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-	m.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
-	//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-	m.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updated)
-	if retired.Valid {
-		//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-		t, _ := time.Parse(time.RFC3339Nano, retired.String)
-		m.RetiredAt = &t
+	if err = metadataTimes(&m, created, updated, retired); err != nil {
+		return m, err
 	}
 	return m, nil
 }
@@ -149,14 +143,8 @@ func (s *Store) ListSecrets(ctx context.Context, workspaceID domain.WorkspaceID,
 		if err = rows.Scan(&m.ID, &m.Name, &m.Description, &m.Purpose, &m.CurrentVersion, &created, &updated, &retired); err != nil {
 			return nil, err
 		}
-		//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-		m.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
-		//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-		m.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updated)
-		if retired.Valid {
-			//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-			t, _ := time.Parse(time.RFC3339Nano, retired.String)
-			m.RetiredAt = &t
+		if err = metadataTimes(&m, created, updated, retired); err != nil {
+			return nil, err
 		}
 		out = append(out, m)
 	}
@@ -173,14 +161,10 @@ func (s *Store) GetSecretVersion(ctx context.Context, ref domainsecrets.Ref) (do
 	if err != nil {
 		return v, err
 	}
-	//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-	v.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
-	v.Ref.WorkspaceID = ref.WorkspaceID
-	if retired.Valid {
-		//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-		t, _ := time.Parse(time.RFC3339Nano, retired.String)
-		v.RetiredAt = &t
+	if v.CreatedAt, v.RetiredAt, err = versionTimes(created, retired); err != nil {
+		return v, err
 	}
+	v.Ref.WorkspaceID = ref.WorkspaceID
 	return v, nil
 }
 func (s *Store) ListSecretVersions(ctx context.Context, workspaceID domain.WorkspaceID, id string) ([]domainsecrets.Version, error) {
@@ -199,12 +183,8 @@ func (s *Store) ListSecretVersions(ctx context.Context, workspaceID domain.Works
 		if err = rows.Scan(&v.Ref.Version, &created, &v.CreatedBy, &retired, &v.PublicKey, &v.Fingerprint); err != nil {
 			return nil, err
 		}
-		//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-		v.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
-		if retired.Valid {
-			//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-			t, _ := time.Parse(time.RFC3339Nano, retired.String)
-			v.RetiredAt = &t
+		if v.CreatedAt, v.RetiredAt, err = versionTimes(created, retired); err != nil {
+			return nil, err
 		}
 		out = append(out, v)
 	}
@@ -315,4 +295,26 @@ func (s *Store) CountVersionsByKey(ctx context.Context, keyID string) (int64, er
 	var count int64
 	err := s.db.QueryRowContext(ctx, s.bind(`SELECT COUNT(*) FROM secret_versions WHERE key_id=?`), keyID).Scan(&count)
 	return count, err
+}
+
+// stamped reads a stored time; a damaged one is an error, never year 1.
+func stamped(text string) (time.Time, error) { return sqldialect.ParseTime(text) }
+
+func metadataTimes(m *domainsecrets.Metadata, created, updated string, retired sql.NullString) (err error) {
+	if m.CreatedAt, err = stamped(created); err != nil {
+		return err
+	}
+	if m.UpdatedAt, err = stamped(updated); err != nil {
+		return err
+	}
+	m.RetiredAt, err = sqldialect.ParseNullTime(retired)
+	return err
+}
+
+func versionTimes(created string, retired sql.NullString) (createdAt time.Time, retiredAt *time.Time, err error) {
+	if createdAt, err = stamped(created); err != nil {
+		return time.Time{}, nil, err
+	}
+	retiredAt, err = sqldialect.ParseNullTime(retired)
+	return createdAt, retiredAt, err
 }

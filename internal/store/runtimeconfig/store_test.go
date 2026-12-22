@@ -226,3 +226,33 @@ func TestProcessStatusUsesFreshHeartbeat(t *testing.T) {
 		t.Fatalf("process statuses=%v err=%v", rows, err)
 	}
 }
+
+// A stored time that cannot be read is an error, not the year 1.
+func TestDamagedStoredTimeIsAnError(t *testing.T) {
+	ctx := context.Background()
+	f := openFixture(t, filepath.Join(t.TempDir(), "damaged.db"))
+	defer f.db.Close()
+	svc, _ := newConfigService(t, f.repo, "process-a")
+	if err := svc.Bootstrap(ctx, rc.Defaults()); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := f.repo.RecordProcessStatus(ctx, rc.ProcessStatus{ProcessID: "p1", Role: "api", Heartbeat: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`UPDATE runtime_config_process_status SET last_success='not a time', heartbeat='zzz'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.repo.ProcessStatuses(ctx, now.Add(-time.Minute)); err == nil {
+		t.Error("ProcessStatuses read a damaged time")
+	}
+	if _, err := f.db.Exec(`UPDATE runtime_config_revisions SET created_at='not a time'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.repo.Current(ctx); err == nil {
+		t.Error("Current read a damaged time")
+	}
+	if _, err := f.repo.ListRevisions(ctx, 10, 0); err == nil {
+		t.Error("ListRevisions read a damaged time")
+	}
+}

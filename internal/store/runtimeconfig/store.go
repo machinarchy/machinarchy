@@ -251,12 +251,11 @@ func (s *Store) ProcessStatuses(ctx context.Context, since time.Time) ([]rc.Proc
 		if err = rows.Scan(&v.ProcessID, &v.Role, &v.AppliedRevision, &v.AttemptedRevision, &success, &v.LastErrorClass, &heartbeat, &v.StartedRevision); err != nil {
 			return nil, err
 		}
-		//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-		v.Heartbeat, _ = time.Parse(time.RFC3339Nano, heartbeat)
-		if success.Valid {
-			//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-			t, _ := time.Parse(time.RFC3339Nano, success.String)
-			v.LastSuccess = &t
+		if v.Heartbeat, err = sqldialect.ParseTime(heartbeat); err != nil {
+			return nil, err
+		}
+		if v.LastSuccess, err = sqldialect.ParseNullTime(success); err != nil {
+			return nil, err
 		}
 		out = append(out, v)
 	}
@@ -282,8 +281,10 @@ func scanRevision(row scanner, r *rc.Revision) error {
 	if err := json.Unmarshal([]byte(doc), &r.Config); err != nil {
 		return fmt.Errorf("decode runtime configuration revision %d: %w", r.Revision, err)
 	}
-	//nolint:errcheck // Timestamp is generated internally in RFC3339Nano format.
-	r.CreatedAt, _ = time.Parse(time.RFC3339Nano, created)
+	var err error
+	if r.CreatedAt, err = sqldialect.ParseTime(created); err != nil {
+		return fmt.Errorf("runtime configuration revision %d: %w", r.Revision, err)
+	}
 	return nil
 }
 
