@@ -164,6 +164,13 @@ CLI answers "Update the CLI", the server is newer than the CLI; see
 
 ## How it works
 
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/assets/how-it-works-light.png">
+  <img src="docs/brand/assets/how-it-works-dark.png" alt="A run in four steps: you ask in the browser, the terminal or through the API; you see the exact command and every host; someone else says yes when your rules ask for it; it runs over SSH or through an agent. Every action is written down.">
+</picture>
+
+The parts behind it:
+
 ```text
  browser ─┐
  CLI ─────┼─HTTP─▶ API ─┐                       ┌─▶ SSH ──▶ hosts

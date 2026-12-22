@@ -10,7 +10,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 ## 2026-12-22 — A picture of how a run works, for the README
 
-- **Picture:** the four steps of a run (you ask, you see it first, someone says yes, it runs; every action is written down), made for the "How it works" section. `README.md` does not show it yet.
+- **Picture:** the four steps of a run (you ask, you see it first, someone says yes, it runs; every action is written down), at the top of "How it works" in `README.md`. The diagram of the parts stays below it.
 - **Brand:** `how-it-works-dark.png` and `how-it-works-light.png` in `docs/brand/assets/`, with their source in `source/how-it-works.html`.
 - **Checked:** the wording against the code: the audit trail records who asked, who approved and that the run ended, not a count of hosts, so the picture says only that. Looked at in both themes at README width and at phone width, where the small text is hard to read. Docs tests not run. No code changed.
 
