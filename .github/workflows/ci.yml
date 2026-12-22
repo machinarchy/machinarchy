@@ -40,6 +40,7 @@ jobs:
   changes:
     name: Detect changes CI does not test
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       untested_only: ${{ steps.detect.outputs.untested_only }}
     steps:
@@ -89,6 +90,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.untested_only == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - name: Checkout machinarchy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,6 +117,7 @@ jobs:
       !cancelled() &&
       needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: machinarchy
@@ -212,6 +215,7 @@ jobs:
       !cancelled() &&
       needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -336,6 +340,7 @@ jobs:
     # Without !cancelled() a failed change detection would skip this job.
     if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: machinarchy
@@ -392,6 +397,7 @@ jobs:
       !cancelled() &&
       needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: machinarchy
@@ -504,6 +510,7 @@ jobs:
       !cancelled() &&
       needs.changes.outputs.untested_only != 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Checkout machinarchy
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -638,6 +645,7 @@ jobs:
     if: always()
     needs: [changes, docs, checks, test, coverage, security, images, real-hosts]
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Fail if a needed job failed or was cancelled
         env:

@@ -39,6 +39,7 @@ jobs:
   prepare:
     name: Build release binaries before the release exists
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     # The attestation step signs with the job's OIDC token and stores the
     # attestation, so it needs id-token and attestations write; the caller
     # (ci.yml) must grant the same, a reusable workflow cannot exceed it.
@@ -189,6 +190,7 @@ jobs:
     name: Evaluate and create release with Release Please
     needs: prepare
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     # Write operations use the release App's token. Keep the automatically
     # generated GITHUB_TOKEN read-only.
     permissions:
@@ -253,6 +255,7 @@ jobs:
   publish-assets:
     name: Upload release binaries and notes
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     needs: [prepare, release]
     if: >-
       ${{

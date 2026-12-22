@@ -5,6 +5,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 ## 2026-12-23 — CI finds problems before a release does (118.2)
 
 - **CLI:** every pull request builds it for Linux and macOS, amd64 and arm64 (`make build-cli-cross`); before, the macOS and ARM builds ran first after the release existed.
+- **Time limits:** every job has `timeout-minutes`; a stuck job could run for 6 hours.
 
 ## 2026-12-23 — The README opens with a demo
 
