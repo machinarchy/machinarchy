@@ -91,7 +91,7 @@ was started unless stated.
 | `executor_bad_signature`, `_wrong_target`, `_replayed`, `_unknown_task`, `_unsupported_version`, `_invalid_request`, `_unsupported_platform` | The executor refused the request; check the controller and executor versions and report it |
 | `executor_no_reply` | (`system.facts`) the session ended without a reply |
 | `facts_collection_failed` | The executor ran but could not collect facts |
-| `connection_timed_out`, `connection_failed` | A command run could not connect (or upload the executor) before anything was sent: nothing ran |
+| `connection_timed_out`, `connection_failed` | A command run could not connect (or upload the executor) before anything was sent: nothing ran. A host name that DNS cannot resolve is `connection_failed` on a run; `hosts check` names it `HostNameNotResolved` |
 | `authentication_failed`, `connection_refused`, `host_key_rejected`, `target_not_allowed` | A command run was refused at the connection; these have their own class before and during the launch. Nothing ran |
 | `remote_execution_failed` | A command run lost its session during the launch, with a timeout or other error. The command may or may not have run |
 

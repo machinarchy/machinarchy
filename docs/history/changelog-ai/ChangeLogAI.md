@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Review fix: DNS failure on a run is documented
+
+- **Docs:** `docs/operator/runbook.md` says a host name DNS cannot resolve is `connection_failed` on a run, and `HostNameNotResolved` only in `hosts check`. **Known limit:** no `host_name_not_resolved` run class yet; adding one is a public-contract change and was not made here.
+- **Checks:** none run (docs only).
+
 ## 2026-12-22 — 105.6 Error hints name commands that exist
 
 - **Fixed:** the "name already exists" hint pointed at `machinarchy get`, which does not exist; it now says `machinarchy hosts`. The "command not allowed" hint named `PUT /api/v1/runtime-config`; it now names `machinarchy runtime-config get` and `publish`.
