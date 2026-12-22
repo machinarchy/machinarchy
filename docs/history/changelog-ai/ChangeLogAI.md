@@ -90,6 +90,13 @@ One commit each; this entry grows with them.
 - **Changed:** `run --all` with a limited token runs on its own environments instead of being refused (upgrade note). Shared `resolveTargets` is unchanged for drift, plans and schedules. Files: `internal/service/managed_queries.go`, `managed_resources.go`, `operation_idempotency.go`, tests in `environment_roles_test.go`, `docs/user/commands.md`, `docs/operator/threat-model.md`.
 - **Checks:** `go test ./internal/service/... ./internal/transport/... ./internal/bootstrap/...` and `golangci-lint run ./internal/service/...`: pass. Not run: the separate security review, the swagger text (no mention found to change), `make test-postgres`.
 
+## 2026-12-22 — 105.9 Review leftovers
+
+- **Changed:** `classify` in `internal/hostaccess/connector.go` logs a failed dial at Debug, not Warn; the failure is already shown on the run and the host status.
+- **Added:** `internal/transport/http/httperr/invalid_resource_wrap_test.go` scans non-test Go files under `internal/` and fails when a `fmt.Errorf` that carries `ErrInvalidResource` formats an error-named value through `%v`, `%s` or `%q`, since the text after `ErrInvalidResource` is shown to callers. A deliberate violation made it fail (then undone). **Limit:** it matches names (`err`, `xxxErr`), not types.
+- **Checked, no change:** ADR-081 says concurrency 1–20 and 1–200 detached, matching `MaxRunConcurrency` and `MaxDetachedRunConcurrency`; the README row states no limit.
+- **Checks:** `go test ./internal/transport/http/httperr/ ./internal/hostaccess/`: pass. Not run: full suite, lint.
+
 ## 2026-12-22 — CI fix: lint on the invalid-resource check (105.3)
 
 - **Fixed:** `errorlint` rejected `m.Target == resource.ErrInvalidResource` in `lookup` (`internal/transport/http/httperr/httperr.go`); it now uses `errors.Is`. Same result for a sentinel target.
@@ -1706,7 +1713,6 @@ One commit each; this entry grows with them.
 - **Audit:** `config_assignment.rollout_batch_released`, `rollout_paused`, `rollout_aborted`, `rollout_completed`, by `rollout-controller`.
 - **Not implemented:** there is no API or CLI, so nothing can start, approve, resume or abort a rollout yet (73.5); reading the apply of a rolled-out plan still shows only its latest batch.
 - **Checks (GOWORK=off):** `make fmt`, `make fmt-check vet lint`, `make coverage` (full suite with race detector, e2e included), `make test-postgres POSTGRES_IMAGE=postgres:15-alpine`, the rollout and apply service tests on PostgreSQL 15, `make vuln` and `make smoke` pass. `make test-ha` not run.
-
 
 ## 2026-12-10 — Rollout state is stored (Phase 73.3)
 
