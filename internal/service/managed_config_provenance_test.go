@@ -13,6 +13,7 @@ import (
 )
 
 func TestConfigProvenance(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -120,6 +121,7 @@ func TestConfigProvenance(t *testing.T) {
 // Deleting the assignment and its Configuration keeps what was applied
 // traceable, and only that.
 func TestConfigProvenanceSurvivesDeletion(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service

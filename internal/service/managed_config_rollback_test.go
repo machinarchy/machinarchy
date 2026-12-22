@@ -76,6 +76,7 @@ func itemIDs(input configv1.TaskInput) []string {
 }
 
 func TestConfigRollbackIsANormalPlan(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		approvalHosts(t, f, 2)
@@ -141,6 +142,7 @@ func TestConfigRollbackIsANormalPlan(t *testing.T) {
 // Moving back during a rollout ends it: no further batch gets the newer
 // revision, and the rollback can then be applied to every Host.
 func TestConfigRollbackAbortsARollout(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setDependency(t, f.service, "identities", f.stores.Access)

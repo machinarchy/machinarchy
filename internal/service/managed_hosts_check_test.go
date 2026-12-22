@@ -37,6 +37,7 @@ func checkHostFixture(t *testing.T) (*managedFixture, resource.ID) {
 }
 
 func TestCheckHostAuthorizationAndAvailability(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, id := checkHostFixture(t)
 	if _, err := f.service.CheckHost(ctx, f.owner, id); !errors.Is(err, ErrHostCheckUnavailable) {
@@ -60,6 +61,7 @@ func TestCheckHostAuthorizationAndAvailability(t *testing.T) {
 // A check reports what the verifier saw and never writes: a verifier that
 // asks to pin keys (tofu) is ignored.
 func TestCheckHostReportsAndWritesNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, id := checkHostFixture(t)
 	f.service.checker = &fakeChecker{observation: resource.HostObservation{
@@ -92,6 +94,7 @@ func TestCheckHostReportsAndWritesNothing(t *testing.T) {
 // A second check of the same Host while one runs is refused, so repeated
 // requests cannot pile up connections; after it ends, checks work again.
 func TestCheckHostRefusesAConcurrentCheckOfTheSameHost(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f, id := checkHostFixture(t)
 	checker := &fakeChecker{started: make(chan struct{}), release: make(chan struct{})}

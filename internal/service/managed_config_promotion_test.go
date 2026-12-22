@@ -11,6 +11,7 @@ import (
 
 // Every promotion and rollback is a plan with an audit trail (ADR-094 §5).
 func TestConfigPromotionAndRollbackArePlansWithAnAuditTrail(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service

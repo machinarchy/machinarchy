@@ -30,6 +30,7 @@ func requireProtected(t *testing.T, err error, names ...string) {
 // Guarded calls on hosts in a protected environment need the exact name, for
 // every principal, however the targets are chosen.
 func TestProtectedEnvironmentsAreEnforcedByTheServer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service

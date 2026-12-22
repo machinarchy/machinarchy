@@ -86,6 +86,7 @@ func applyConfig(t *testing.T, f *managedFixture, principal domain.Principal, pl
 }
 
 func TestConfigApplyResults(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -167,6 +168,7 @@ func TestConfigApplyResults(t *testing.T) {
 }
 
 func TestConfigApply(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -263,6 +265,7 @@ func TestConfigApply(t *testing.T) {
 }
 
 func TestConfigApplyRefusesWhatChanged(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -303,6 +306,7 @@ func TestConfigApplyRefusesWhatChanged(t *testing.T) {
 }
 
 func TestConfigApplyApproval(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service

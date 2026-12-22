@@ -116,6 +116,7 @@ func wantResult(t *testing.T, report *ComplianceReport, host resource.ID, check,
 }
 
 func TestComplianceReport(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		hosts := approvalHosts(t, f, 5)
@@ -238,6 +239,7 @@ func TestComplianceReport(t *testing.T) {
 }
 
 func TestComplianceResultsNeverPassWhenIncomplete(t *testing.T) {
+	t.Parallel()
 	pack := basePack(t)
 	now := time.Now()
 	source := &complianceSource{assignment: resource.ConfigAssignment{Name: "base"}, items: map[string]string{"no-telnetd": "t"},
@@ -258,6 +260,7 @@ func TestComplianceResultsNeverPassWhenIncomplete(t *testing.T) {
 }
 
 func TestComplianceReportBoundsAssignments(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	ctx := context.Background()
 	host := approvalHosts(t, f, 1)[0]

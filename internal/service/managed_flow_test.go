@@ -90,6 +90,7 @@ func setRunApproval(s *ManagedResourceService, policy domain.RunApprovalPolicy) 
 }
 
 func TestManagedResourceFlow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service
@@ -254,6 +255,7 @@ func TestManagedResourceFlow(t *testing.T) {
 // Moving a Host to another endpoint drops the keys trusted for the old one,
 // unless the owner sends new trust explicitly.
 func TestEndpointChangeClearsHostKeyTrust(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	secret, err := f.secrets.Create(ctx, f.owner, secrets.Input{Name: "k", Purpose: secrets.PurposeSSHCredential, Value: "key"})

@@ -18,6 +18,7 @@ func configPolicyDocument(limit int) []byte {
 // A revision keeps its mode beside the document, and one stored before modes
 // existed only reports (ADR-092 §1, §7).
 func TestConfigPolicyMode(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -43,6 +44,7 @@ func TestConfigPolicyMode(t *testing.T) {
 }
 
 func TestConfigPolicyRevisions(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service

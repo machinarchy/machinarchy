@@ -12,6 +12,7 @@ import (
 
 // The status of a run says, for each stage, step and Host, what happened.
 func TestWorkflowRunStatusByStageStepAndHost(t *testing.T) {
+	t.Parallel()
 	const document = `apiVersion: machinarchy.io/workflow/v1
 stages:
   - steps:
@@ -66,6 +67,7 @@ stages:
 }
 
 func TestWorkflowRunHistoryIsNewestFirstAndPaged(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		first := newRun(t, f, twoSteps, 2, 2, 1)

@@ -488,6 +488,7 @@ func (o envOutcome) String() string {
 }
 
 func TestEnvironmentRolesMatrix(t *testing.T) {
+	t.Parallel()
 	names := map[string]bool{}
 	for _, row := range envRows() {
 		if names[row.name] {

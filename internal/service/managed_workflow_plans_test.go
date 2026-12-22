@@ -58,6 +58,7 @@ func finishCheck(t *testing.T, f *managedFixture, items ...configv1.ItemResult) 
 }
 
 func TestWorkflowRunAppliesThePlanAndChecksIt(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -109,6 +110,7 @@ func TestWorkflowRunAppliesThePlanAndChecksIt(t *testing.T) {
 }
 
 func TestWorkflowRunFailedHealthCheckStopsTheRun(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -132,6 +134,7 @@ func TestWorkflowRunFailedHealthCheckStopsTheRun(t *testing.T) {
 }
 
 func TestWorkflowRunPlanRules(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		settings, assignment := plannedWorkflow(t, f, 2, 2)

@@ -21,6 +21,7 @@ func sshProfileSpec() resource.AccessProfileSpec {
 // TestGeneratedKeyProfile covers ADR-108: a generated key is owned by the
 // secret store, only the public half is returned, and every misuse is refused.
 func TestGeneratedKeyProfile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 
@@ -140,6 +141,7 @@ func TestGeneratedKeyProfile(t *testing.T) {
 // an uploaded key can still get a generated version (a person may replace it),
 // but an agent profile has nothing to rotate.
 func TestGenerateKeyRefusesAgentProfile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	agent, err := f.service.CreateAccessProfile(ctx, f.owner, "agent", "", resource.AccessProfileSpec{Connector: resource.ConnectorAgent, Enabled: true})
@@ -160,6 +162,7 @@ func (allowResolution) AuthorizeSecretResolution(context.Context, secrets.Resolu
 // TestGeneratedKeyIsRetiredWhenTheProfileFails: nothing keeps a generated key
 // whose profile was never created (ADR-108 §1).
 func TestGeneratedKeyIsRetiredWhenTheProfileFails(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	// The host CA is checked after the key exists, so this fails late.
@@ -180,6 +183,7 @@ func TestGeneratedKeyIsRetiredWhenTheProfileFails(t *testing.T) {
 // TestSecretFailureMapsInvalid: a secret store refusal of the request's shape
 // reaches a client as an invalid request, not an unmapped error.
 func TestSecretFailureMapsInvalid(t *testing.T) {
+	t.Parallel()
 	if err := secretFailure(secrets.ErrInvalid); !errors.Is(err, resource.ErrInvalidResource) {
 		t.Fatalf("secretFailure(ErrInvalid) = %v", err)
 	}

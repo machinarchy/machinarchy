@@ -38,6 +38,7 @@ func tokenOf(principal domain.Principal) domain.Principal {
 }
 
 func TestConfigurationAccess(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -128,6 +129,7 @@ func TestConfigurationAccess(t *testing.T) {
 }
 
 func TestConfigurationProtectedEnvironment(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		ids := approvalHosts(t, f, 1)
@@ -163,6 +165,7 @@ func TestConfigurationProtectedEnvironment(t *testing.T) {
 }
 
 func TestConfigurationSecretReferences(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -260,6 +263,7 @@ func TestConfigurationSecretReferences(t *testing.T) {
 // An accepted agent Host is planned, and its secrets are allowed only while its
 // agent binding is the accepted one.
 func TestConfigPlanSecretsOnAgentHosts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service
@@ -327,6 +331,7 @@ func (b *boundAgent) HostAgent(context.Context, domain.WorkspaceID, string) (*re
 }
 
 func TestHostBinding(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	profile, err := f.service.CreateAccessProfile(ctx, f.owner, "agents", "", resource.AccessProfileSpec{Connector: resource.ConnectorAgent, Enabled: true})

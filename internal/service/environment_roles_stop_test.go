@@ -12,6 +12,7 @@ import (
 // Whoever started a run can stop it; anyone else needs rights where it acts
 // now (ADR-112 §3).
 func TestStarterCancelsTheirOwnOperation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -53,6 +54,7 @@ func TestStarterCancelsTheirOwnOperation(t *testing.T) {
 }
 
 func TestStarterPausesAbortsAndNeedsRightsToResume(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service

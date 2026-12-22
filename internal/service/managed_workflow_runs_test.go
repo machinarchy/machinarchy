@@ -98,6 +98,7 @@ func finishStep(t *testing.T, f *managedFixture, failed ...resource.ID) *resourc
 }
 
 func TestWorkflowRunTakesBatchesThroughStepsInOrder(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		now := time.Now()
 		id := newRun(t, f, twoSteps, 3, 2, 1).ID
@@ -131,6 +132,7 @@ func TestWorkflowRunTakesBatchesThroughStepsInOrder(t *testing.T) {
 
 // A failed step stops the run: no later step or batch is sent.
 func TestWorkflowRunFailedStepSendsNothingFurther(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -161,6 +163,7 @@ func TestWorkflowRunFailedStepSendsNothingFurther(t *testing.T) {
 }
 
 func TestWorkflowRunTimedOutStepStopsAndCancels(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		now := time.Now()
 		id := newRun(t, f, twoSteps, 3, 2, 1).ID
@@ -185,6 +188,7 @@ func TestWorkflowRunTimedOutStepStopsAndCancels(t *testing.T) {
 }
 
 func TestWorkflowRunApprovalStep(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -221,6 +225,7 @@ func TestWorkflowRunApprovalStep(t *testing.T) {
 }
 
 func TestWorkflowRunApprovalBeforeTheFirstStep(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -246,6 +251,7 @@ func TestWorkflowRunApprovalBeforeTheFirstStep(t *testing.T) {
 }
 
 func TestWorkflowRunRefusals(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -305,6 +311,7 @@ func TestWorkflowRunRefusals(t *testing.T) {
 
 // A Host that an enforce assignment could change is sent nothing (ADR-088 §4).
 func TestWorkflowRunSkipsEnforcedHosts(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		run := newRun(t, f, twoSteps, 2, 1, 1)
 		enforcing(t, f, "motd")

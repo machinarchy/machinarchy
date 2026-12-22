@@ -12,6 +12,7 @@ import (
 // What a person started or saved with an API token stays theirs to stop when
 // they are signed in, as ADR-112 §2 and §3 say "whoever".
 func TestWorkOfAPersonsTokenIsTheirsToStop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -92,6 +93,7 @@ func (h unreadableHosts) ListHosts(context.Context, resource.HostListFilter) ([]
 // A failed read of the stored targets is reported as such, not as a missing
 // permission, and changes nothing.
 func TestStoredWorkReportsAFailedRead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service

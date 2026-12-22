@@ -16,6 +16,7 @@ import (
 // secret version, the chained audit event, and refusing to retire a version
 // that is still pinned.
 func TestCredentialRotation(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	f.secrets.SetPinChecker(f.stores.ResourceProfiles.(secrets.PinChecker))

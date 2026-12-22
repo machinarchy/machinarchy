@@ -65,6 +65,7 @@ func wantMissing(t *testing.T, what string, err error, names ...string) {
 }
 
 func TestEnvironmentRoleHostChanges(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -118,6 +119,7 @@ func TestEnvironmentRoleHostChanges(t *testing.T) {
 }
 
 func TestEnvironmentRoleBatchCreate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	spec := resource.HostSpec{Presence: resource.PresenceManaged, AccessTarget: resource.HostAccessTarget{Endpoint: "192.0.2.21:22"}}
@@ -132,6 +134,7 @@ func TestEnvironmentRoleBatchCreate(t *testing.T) {
 }
 
 func TestEnvironmentRoleRuns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -177,6 +180,7 @@ func TestEnvironmentRoleRuns(t *testing.T) {
 }
 
 func TestEnvironmentRoleSavedWork(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -214,6 +218,7 @@ func TestEnvironmentRoleSavedWork(t *testing.T) {
 // A token limited to some environments sees only them and runs only in them
 // (ADR-111 §5); everything else about it answers as if it did not exist.
 func TestScopedTokenHostsAndRuns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -279,6 +284,7 @@ func TestScopedTokenHostsAndRuns(t *testing.T) {
 // in its environments (ADR-111 §5); every other run is not found, and a list
 // page is never short while a cursor remains.
 func TestScopedTokenReadsRuns(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -378,6 +384,7 @@ func mustRevision(t *testing.T, f *envFixture, id resource.ID) uint64 {
 // A token limited to some environments previews, hashes and runs a rule over
 // its own environments only, and nothing of the others shows (ADR-112 §1).
 func TestScopedTokenRuleSeesOnlyListedEnvironments(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -422,6 +429,7 @@ func TestScopedTokenRuleSeesOnlyListedEnvironments(t *testing.T) {
 
 // A replay goes through the visibility and redaction of GetOperation.
 func TestIdempotentReplayFollowsRunVisibility(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -468,6 +476,7 @@ func TestIdempotentReplayFollowsRunVisibility(t *testing.T) {
 // retryOf must not tell a limited token anything about a run it cannot see: a
 // hidden run is refused with the same words as one that does not exist.
 func TestScopedTokenCannotRetryHiddenRun(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service

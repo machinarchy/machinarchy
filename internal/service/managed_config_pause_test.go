@@ -14,6 +14,7 @@ import (
 // TestEnforceWaitsDuringMaintenanceWindow: inside a window drift is recorded
 // but nothing is applied and no attempt counts; after it enforcement resumes.
 func TestEnforceWaitsDuringMaintenanceWindow(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setDependency(t, f.service, "identities", f.stores.Access)
@@ -54,6 +55,7 @@ func TestEnforceWaitsDuringMaintenanceWindow(t *testing.T) {
 // TestEnforceSuppression: a suppression of the whole assignment holds until it
 // is ended early; one for a Host leaves the other Hosts enforced.
 func TestEnforceSuppression(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setDependency(t, f.service, "identities", f.stores.Access)
@@ -101,6 +103,7 @@ func TestEnforceSuppression(t *testing.T) {
 }
 
 func TestPauseConfigEnforcementValidation(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setDependency(t, f.service, "identities", f.stores.Access)

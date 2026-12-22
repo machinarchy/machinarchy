@@ -12,6 +12,7 @@ import (
 // Hosts join the default environment unless told otherwise, can be moved with
 // inventory write, and never reach an environment that does not exist.
 func TestHostEnvironments(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service

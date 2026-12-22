@@ -13,6 +13,7 @@ import (
 )
 
 func TestDetachedSubmissionAndOutputAccess(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service
@@ -65,6 +66,7 @@ func TestDetachedSubmissionAndOutputAccess(t *testing.T) {
 // The Operation JSON never carries the live capture, even for callers who
 // may read output: it is served by the output endpoint only.
 func TestOperationJSONOmitsLiveOutput(t *testing.T) {
+	t.Parallel()
 	var target resource.OperationTarget
 	target.State = resource.TargetRunning
 	target.Live = &resource.LiveOutput{}

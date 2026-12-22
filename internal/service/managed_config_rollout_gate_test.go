@@ -45,6 +45,7 @@ func gateChecking(t *testing.T, f *managedFixture, now time.Time) (*resource.Con
 }
 
 func TestConfigRolloutHealthGatePasses(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		now := time.Now()
@@ -99,6 +100,7 @@ func TestConfigRolloutHealthGatePasses(t *testing.T) {
 }
 
 func TestConfigRolloutHealthGateFailsClosed(t *testing.T) {
+	t.Parallel()
 	failedItem := configv1.ItemResult{ID: "motd", Type: configv1.TypeFile, Status: configv1.StatusFailed,
 		Error: &configv1.ItemError{Class: configv1.ClassIOError}}
 	for _, test := range []struct {
@@ -147,6 +149,7 @@ func TestConfigRolloutHealthGateFailsClosed(t *testing.T) {
 // Resume runs the same gate again; a result from before a pause counts for
 // nothing.
 func TestConfigRolloutHealthGateRunsAgainAfterResume(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	now := time.Now()
@@ -176,6 +179,7 @@ func TestConfigRolloutHealthGateRunsAgainAfterResume(t *testing.T) {
 // Nothing is sent when the checks of a release no longer hold, or a Host cannot
 // be checked.
 func TestConfigRolloutHealthGateSendsNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("the actor lost permission", func(t *testing.T) {
 		f := newManagedFixture(t)
@@ -217,6 +221,7 @@ func TestConfigRolloutHealthGateSendsNothing(t *testing.T) {
 
 // Replicas stepping at once send one check, and the stored gate outlives them.
 func TestConfigRolloutHealthGateChecksOnce(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		now := time.Now()
 		rollout := gateWaiting(t, f, gated(1, 0), now)
@@ -236,6 +241,7 @@ func TestConfigRolloutHealthGateChecksOnce(t *testing.T) {
 }
 
 func TestConfigRolloutHealthGateSettings(t *testing.T) {
+	t.Parallel()
 	assignment := &resource.ConfigAssignment{}
 	plan := &resource.ConfigPlan{}
 	changes := map[resource.ID][]resource.ConfigRolloutItem{"a": nil, "b": nil}

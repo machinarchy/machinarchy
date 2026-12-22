@@ -73,6 +73,7 @@ func syncAt(t *testing.T, f *managedFixture, assignment *resource.ConfigAssignme
 }
 
 func TestCatalogIsInstalledAndRemovedOnPause(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		key := catalogFixture(t, f, 1)
@@ -156,6 +157,7 @@ func TestCatalogIsInstalledAndRemovedOnPause(t *testing.T) {
 }
 
 func TestCatalogIsRemovedFromASuspendedHost(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		catalogFixture(t, f, 2)
 		assignment := localAssignment(t, f, nil)
@@ -191,6 +193,7 @@ func TestCatalogIsRemovedFromASuspendedHost(t *testing.T) {
 }
 
 func TestCatalogOfAnAssignmentStoredAboveTheCeiling(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		key := catalogFixture(t, f, 1)
@@ -230,6 +233,7 @@ func TestCatalogOfAnAssignmentStoredAboveTheCeiling(t *testing.T) {
 }
 
 func TestCatalogIsRemovedWhenLocalConvergenceIsTurnedOff(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	catalogFixture(t, f, 1)
 	assignment := localAssignment(t, f, nil)
@@ -248,6 +252,7 @@ func TestCatalogIsRemovedWhenLocalConvergenceIsTurnedOff(t *testing.T) {
 }
 
 func TestCatalogNotConvergingLocally(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		catalogFixture(t, f, 1)
 		assignment := localAssignment(t, f, nil)
@@ -274,6 +279,7 @@ func TestCatalogNotConvergingLocally(t *testing.T) {
 }
 
 func TestCatalogInstallUnanswered(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		catalogFixture(t, f, 1)
 		assignment := localAssignment(t, f, nil)
@@ -334,6 +340,7 @@ func localRuns(t *testing.T, f *managedFixture, assignment *resource.ConfigAssig
 // An offline agent keeps running its catalog; on reconnect it reports every
 // run, some more than once, and each is stored once.
 func TestLocalRunsAreStoredOnceOnReconnect(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		catalogFixture(t, f, 1)
@@ -391,6 +398,7 @@ func TestLocalRunsAreStoredOnceOnReconnect(t *testing.T) {
 }
 
 func TestLocalRunsKeptPerHostAreBounded(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		catalogFixture(t, f, 1)
 		assignment := localAssignment(t, f, nil)
@@ -410,6 +418,7 @@ func TestLocalRunsKeptPerHostAreBounded(t *testing.T) {
 // A catalog an offline agent never got is not sent after it expired: the agent
 // that reconnects gets a new revision with a new window.
 func TestExpiredCatalogIsNeverSent(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		key := catalogFixture(t, f, 1)
 		assignment := localAssignment(t, f, nil)
@@ -439,6 +448,7 @@ func TestExpiredCatalogIsNeverSent(t *testing.T) {
 // A paused Host that is offline past the catalog's expiry is sent no removal:
 // the catalog stopped on its own.
 func TestExpiredCatalogNeedsNoRemoval(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	catalogFixture(t, f, 1)
 	assignment := localAssignment(t, f, nil)

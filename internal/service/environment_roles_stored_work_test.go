@@ -11,6 +11,7 @@ import (
 // Changing or stopping saved work needs rights where that work acts today,
 // not where a new definition would act (ADR-112 §2).
 func TestStoredScheduleChangesNeedRightsWhereItActs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -53,6 +54,7 @@ func TestStoredScheduleChangesNeedRightsWhereItActs(t *testing.T) {
 }
 
 func TestStoredScheduleOfTheMemberStaysTheirs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service
@@ -112,6 +114,7 @@ func TestStoredScheduleOfTheMemberStaysTheirs(t *testing.T) {
 }
 
 func TestStoredAssignmentChangesNeedRightsWhereItActs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newEnvFixture(t)
 	s := f.service

@@ -11,6 +11,7 @@ import (
 )
 
 func TestDeniedTargetRejected(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service

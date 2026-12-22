@@ -9,6 +9,7 @@ import (
 )
 
 func TestSubmitRequestFingerprint(t *testing.T) {
+	t.Parallel()
 	of := func(r SubmitRequest) []byte {
 		t.Helper()
 		out, err := r.fingerprint()

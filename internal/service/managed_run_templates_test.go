@@ -16,6 +16,7 @@ func echoTemplate() resource.RunTemplateSpec {
 }
 
 func TestRunTemplatePermissions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service
@@ -53,6 +54,7 @@ func TestRunTemplatePermissions(t *testing.T) {
 }
 
 func TestRunFromTemplate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service

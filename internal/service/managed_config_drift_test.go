@@ -11,6 +11,7 @@ import (
 )
 
 func TestCheckConfigAssignment(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := domain.WithAuditActor(context.Background(), domain.AuditActor{Source: "drift-check"})
 		s := f.service
@@ -94,6 +95,7 @@ func TestCheckConfigAssignment(t *testing.T) {
 // An early check is made when the assignment changed or a Host it matches had
 // an event, and not for an event on another Host (vision F5).
 func TestCheckTriggeredConfigAssignment(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		hosts := approvalHosts(t, f, 1)

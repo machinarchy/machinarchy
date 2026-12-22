@@ -103,6 +103,7 @@ func planInput(t *testing.T, f *managedFixture, id resource.ID) configv1.TaskInp
 }
 
 func TestConfigPlan(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -222,6 +223,7 @@ func TestConfigPlan(t *testing.T) {
 }
 
 func TestConfigPlanConflicts(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -272,6 +274,7 @@ func TestConfigPlanConflicts(t *testing.T) {
 }
 
 func TestConfigPlanDistrustsHosts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	approvalHosts(t, f, 1)
@@ -323,6 +326,7 @@ func TestConfigPlanDistrustsHosts(t *testing.T) {
 // its secrets are authorized for exactly those, while the acceptance holds
 // (ADR-079 §2).
 func TestConfigPlanSecrets(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -490,6 +494,7 @@ func (b itemBindings) GetConfigAssignment(ctx context.Context, w domain.Workspac
 }
 
 func TestConfigPlanRefusals(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := newManagedFixture(t)
 	s := f.service

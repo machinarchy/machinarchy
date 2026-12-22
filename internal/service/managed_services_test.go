@@ -37,6 +37,7 @@ func setDependency(t testing.TB, s *ManagedResourceService, name string, value a
 
 // Every dependency a service lists is filled in by the composition.
 func TestComposedServicesHaveTheirCollaborators(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	parts := reflect.ValueOf(f.service).Elem()
 	for i := range parts.NumField() {
@@ -53,6 +54,7 @@ func TestComposedServicesHaveTheirCollaborators(t *testing.T) {
 // One type per aggregate: a service that outgrows this is split, and the
 // composition only embeds them.
 func TestManagedServicesStaySmall(t *testing.T) {
+	t.Parallel()
 	const limit = 25
 	composed := map[string]bool{"ManagedResourceService": true}
 	parts := reflect.TypeOf(ManagedResourceService{})

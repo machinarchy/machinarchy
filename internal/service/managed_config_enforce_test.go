@@ -97,6 +97,7 @@ func enforceStatus(t *testing.T, f *managedFixture, assignment *resource.ConfigA
 // enforce assignment is saved but acts as detect until an owner other than its
 // last editor approves it; the approval ends with any change (ADR-078 §3).
 func TestEnforceNeedsStandingApproval(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -225,6 +226,7 @@ func TestEnforceNeedsStandingApproval(t *testing.T) {
 // TestEnforceNeedsNoApprovalWhereNothingHoldsTheApply: an owner has nothing to
 // approve where the policy lets config.apply run, and enforcement is active.
 func TestEnforceNeedsNoApprovalWhereNothingHoldsTheApply(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setDependency(t, f.service, "identities", f.stores.Access)
@@ -252,6 +254,7 @@ func TestEnforceNeedsNoApprovalWhereNothingHoldsTheApply(t *testing.T) {
 // TestEnforceProtectedEnvironmentBoundToHosts: in a protected environment the
 // approval names the exact Hosts; one that newly matches is observed only.
 func TestEnforceProtectedEnvironmentBoundToHosts(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -324,6 +327,7 @@ func TestEnforceProtectedEnvironmentBoundToHosts(t *testing.T) {
 }
 
 func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service
@@ -429,6 +433,7 @@ func TestEnforceAppliesWithBackoffAndCap(t *testing.T) {
 }
 
 func TestEnforceFailsClosed(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		setDependency(t, f.service, "identities", f.stores.Access)
@@ -499,6 +504,7 @@ func (c conflictOnApplying) RecordConfigEnforcement(ctx context.Context, record 
 }
 
 func TestEnforceStopsWhenAnotherReplicaHandledTheCheck(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		s := f.service

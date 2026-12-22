@@ -69,6 +69,7 @@ func ownerPrincipal() domain.Principal {
 }
 
 func TestMemberServiceRequiresAHumanOwner(t *testing.T) {
+	t.Parallel()
 	denied := map[string]domain.Principal{
 		"operator":     {UserID: 3, WorkspaceID: 7, Role: domain.RoleOperator},
 		"reader":       {UserID: 2, WorkspaceID: 7, Role: domain.RoleReader},
@@ -98,6 +99,7 @@ func TestMemberServiceRequiresAHumanOwner(t *testing.T) {
 }
 
 func TestMemberServiceSetRole(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	t.Run("promotes within the caller's workspace", func(t *testing.T) {
@@ -161,6 +163,7 @@ func TestMemberServiceSetRole(t *testing.T) {
 }
 
 func TestMemberServiceListUsesCallerWorkspace(t *testing.T) {
+	t.Parallel()
 	svc, _ := NewMemberService(newMemberFake())
 	members, err := svc.List(context.Background(), ownerPrincipal())
 	if err != nil || len(members) != 2 {
@@ -169,6 +172,7 @@ func TestMemberServiceListUsesCallerWorkspace(t *testing.T) {
 }
 
 func TestMemberServiceRemove(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	for name, principal := range map[string]domain.Principal{
@@ -221,6 +225,7 @@ func TestMemberServiceRemove(t *testing.T) {
 }
 
 func TestSetEnvironmentRole(t *testing.T) {
+	t.Parallel()
 	owner := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner}
 	svc := func(f *memberFakeUsers) domain.MemberService {
 		s, err := NewMemberService(f)

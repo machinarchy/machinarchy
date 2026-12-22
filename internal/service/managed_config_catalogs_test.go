@@ -60,6 +60,7 @@ func openCatalog(t *testing.T, key ed25519.PublicKey, c *resource.ConfigCatalog)
 }
 
 func TestSyncConfigCatalogsIssuesAndResigns(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		key := catalogFixture(t, f, 2)
@@ -123,6 +124,7 @@ func TestSyncConfigCatalogsIssuesAndResigns(t *testing.T) {
 }
 
 func TestSyncConfigCatalogsHoldsWhereEnforcementWould(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		catalogFixture(t, f, 2)
@@ -154,6 +156,7 @@ func TestSyncConfigCatalogsHoldsWhereEnforcementWould(t *testing.T) {
 }
 
 func TestSyncConfigCatalogsSkipsHostsWithoutAnAgent(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	catalogFixture(t, f, 1)
 	setDependency(t, f.service, "agentBindings", &boundAgent{})
@@ -167,6 +170,7 @@ func TestSyncConfigCatalogsSkipsHostsWithoutAnAgent(t *testing.T) {
 }
 
 func TestSyncConfigCatalogsNeedsStandingApprovalWhereRequired(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	ctx := context.Background()
 	catalogFixture(t, f, 2)
@@ -192,6 +196,7 @@ func TestSyncConfigCatalogsNeedsStandingApprovalWhereRequired(t *testing.T) {
 }
 
 func TestLocalConvergenceNeedsEnforce(t *testing.T) {
+	t.Parallel()
 	spec := resource.ConfigAssignmentSpec{ConfigurationID: "0b6c2a8e-1f4d-4c3a-9a51-7d2e8f90ab12", Revision: 1, MaxTargets: 1,
 		Targets: domain.TargetRule{All: true}, LocalConvergence: true}
 	for name, mutate := range map[string]func(*resource.ConfigAssignmentSpec){
@@ -234,6 +239,7 @@ func TestLocalConvergenceNeedsEnforce(t *testing.T) {
 }
 
 func TestCatalogItemsLeaveSecretsOut(t *testing.T) {
+	t.Parallel()
 	doc := "apiVersion: machinarchy.io/config/v1\nitems:\n" +
 		"  - id: motd\n    type: file\n    spec:\n      path: /etc/motd\n      content: hi\n" +
 		"  - id: key\n    type: file\n    spec:\n      path: /etc/app.key\n      contentFrom:\n        secret: {id: 0b6c2a8e-1f4d-4c3a-9a51-7d2e8f90ab12, version: 1}\n" +

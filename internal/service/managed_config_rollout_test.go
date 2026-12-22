@@ -98,6 +98,7 @@ func activeRollouts(t *testing.T, f *managedFixture) int {
 }
 
 func TestConfigRolloutReleasesOneBatchAtATimeAndPauses(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		id := startRollout(t, f, 5, 2, 2, nil).ID
 		now := time.Now()
@@ -146,6 +147,7 @@ func TestConfigRolloutReleasesOneBatchAtATimeAndPauses(t *testing.T) {
 
 // Failures in the last batch leave nothing to hold back.
 func TestConfigRolloutCompletes(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		id := startRollout(t, f, 2, 1, 1, nil).ID
 		now := time.Now()
@@ -168,6 +170,7 @@ func TestConfigRolloutCompletes(t *testing.T) {
 
 // An aborted rollout still records what its released Hosts report.
 func TestConfigRolloutRecordsResultsAfterAbort(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	id := startRollout(t, f, 2, 1, 1, nil).ID
 	rollout, _ := stepRollout(t, f, id, time.Now())
@@ -184,6 +187,7 @@ func TestConfigRolloutRecordsResultsAfterAbort(t *testing.T) {
 
 // Replicas stepping the same rollout at once release a batch once.
 func TestConfigRolloutReleasesABatchOnce(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		ctx := context.Background()
 		id := startRollout(t, f, 3, 1, 1, nil).ID
@@ -214,6 +218,7 @@ func TestConfigRolloutReleasesABatchOnce(t *testing.T) {
 // Whatever no longer holds at release time stops the rollout before anything
 // is sent.
 func TestConfigRolloutFailsClosed(t *testing.T) {
+	t.Parallel()
 	approved := func(by int) func(*resource.ConfigRollout) {
 		return func(r *resource.ConfigRollout) {
 			r.Approval = &resource.OperationApproval{ExpiresAt: time.Now().Add(time.Hour), Decision: resource.ApprovalApproved, DecidedByUserID: by}
@@ -309,6 +314,7 @@ func TestConfigRolloutFailsClosed(t *testing.T) {
 
 // A Host that is no longer as planned is sent nothing and counts as failed.
 func TestConfigRolloutRefusesAChangedHost(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	rollout := startRollout(t, f, 3, 2, 2, func(r *resource.ConfigRollout) { r.Hosts[0].Target.HostGeneration++ })
 	got, _ := stepRollout(t, f, rollout.ID, time.Now())
@@ -324,6 +330,7 @@ func TestConfigRolloutRefusesAChangedHost(t *testing.T) {
 
 // Refusals alone reach the threshold.
 func TestConfigRolloutPausesOnRefusals(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	rollout := startRollout(t, f, 2, 1, 1, func(r *resource.ConfigRollout) { r.Hosts[0].Target.HostGeneration++ })
 	got, _ := stepRollout(t, f, rollout.ID, time.Now())
@@ -334,6 +341,7 @@ func TestConfigRolloutPausesOnRefusals(t *testing.T) {
 
 // The canary has its own size and the later batches wait for all of it.
 func TestConfigRolloutCanaryGoesFirst(t *testing.T) {
+	t.Parallel()
 	onEngines(t, func(t *testing.T, f *managedFixture) {
 		settings := resource.ConfigRolloutSettings{BatchSize: 2, FailureThreshold: 4, CanarySize: 1}
 		id := startRolloutWith(t, f, 4, settings, nil).ID
@@ -363,6 +371,7 @@ func TestConfigRolloutCanaryGoesFirst(t *testing.T) {
 
 // A failed canary Host ends the rollout below the threshold, also while paused.
 func TestConfigRolloutFailedCanaryAborts(t *testing.T) {
+	t.Parallel()
 	for _, paused := range []bool{false, true} {
 		t.Run(fmt.Sprintf("paused=%t", paused), func(t *testing.T) {
 			onEngines(t, func(t *testing.T, f *managedFixture) {
@@ -392,6 +401,7 @@ func TestConfigRolloutFailedCanaryAborts(t *testing.T) {
 
 // A canary Host refused at release stops the whole canary before anything is sent.
 func TestConfigRolloutRefusedCanaryHostSendsNothing(t *testing.T) {
+	t.Parallel()
 	f := newManagedFixture(t)
 	settings := resource.ConfigRolloutSettings{BatchSize: 1, FailureThreshold: 3, CanarySize: 2}
 	rollout := startRolloutWith(t, f, 3, settings, func(r *resource.ConfigRollout) { r.Hosts[0].Target.HostGeneration++ })
@@ -404,6 +414,7 @@ func TestConfigRolloutRefusedCanaryHostSendsNothing(t *testing.T) {
 
 // A canary leaves at least one Host for later.
 func TestConfigRolloutCanarySizeBounds(t *testing.T) {
+	t.Parallel()
 	assignment := &resource.ConfigAssignment{}
 	plan := &resource.ConfigPlan{}
 	changes := map[resource.ID][]resource.ConfigRolloutItem{"a": nil, "b": nil, "c": nil}

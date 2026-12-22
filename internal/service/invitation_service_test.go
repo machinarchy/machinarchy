@@ -86,6 +86,7 @@ func newInvSvc(t *testing.T, store *invFakeStore, users *invFakeUsers, mailer do
 }
 
 func TestInviteSendsTokenAndStoresOnlyItsHash(t *testing.T) {
+	t.Parallel()
 	store, mailer := &invFakeStore{}, &invFakeMailer{}
 	svc := newInvSvc(t, store, &invFakeUsers{}, mailer)
 
@@ -111,6 +112,7 @@ func TestInviteSendsTokenAndStoresOnlyItsHash(t *testing.T) {
 }
 
 func TestInviteRefusals(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		principal domain.Principal
@@ -146,6 +148,7 @@ func TestInviteRefusals(t *testing.T) {
 }
 
 func TestInviteExistingAccountLooksTheSameAndSendsNothing(t *testing.T) {
+	t.Parallel()
 	store, mailer := &invFakeStore{}, &invFakeMailer{}
 	svc := newInvSvc(t, store, &invFakeUsers{existing: "taken@example.test"}, mailer)
 	got, err := svc.Invite(context.Background(), invOwner, domain.InvitationRequest{Email: "Taken@example.test", Role: domain.RoleReader})
@@ -158,6 +161,7 @@ func TestInviteExistingAccountLooksTheSameAndSendsNothing(t *testing.T) {
 }
 
 func TestInviteRevokesWhenDeliveryFails(t *testing.T) {
+	t.Parallel()
 	store := &invFakeStore{}
 	svc := newInvSvc(t, store, &invFakeUsers{}, &invFakeMailer{err: errors.New("smtp: dial tcp secret-host:25: refused")})
 	_, err := svc.Invite(context.Background(), invOwner, domain.InvitationRequest{Email: "a@example.test", Role: domain.RoleReader})
@@ -170,6 +174,7 @@ func TestInviteRevokesWhenDeliveryFails(t *testing.T) {
 }
 
 func TestAcceptValidatesAndHashesTheToken(t *testing.T) {
+	t.Parallel()
 	store := &invFakeStore{}
 	svc := newInvSvc(t, store, &invFakeUsers{}, nil)
 	user, err := svc.Accept(context.Background(), "the-token", " Newbie ", "correct horse battery")
@@ -201,6 +206,7 @@ func TestAcceptValidatesAndHashesTheToken(t *testing.T) {
 }
 
 func TestListAndRevokeNeedAHumanOwner(t *testing.T) {
+	t.Parallel()
 	svc := newInvSvc(t, &invFakeStore{}, &invFakeUsers{}, nil)
 	token := domain.Principal{UserID: 1, WorkspaceID: 1, Role: domain.RoleOwner, APITokenID: 2}
 	if _, err := svc.List(context.Background(), token); !errors.Is(err, domain.ErrPermissionDenied) {
@@ -215,6 +221,7 @@ func TestListAndRevokeNeedAHumanOwner(t *testing.T) {
 }
 
 func TestAddMemberIssuesAHashedOneTimeToken(t *testing.T) {
+	t.Parallel()
 	store := &invFakeStore{}
 	svc := newInvSvc(t, store, &invFakeUsers{}, nil) // adding needs no mail
 	link, err := svc.AddMember(context.Background(), invOwner, " Alice ", " Alice@Example.test ", domain.RoleReader)
@@ -238,6 +245,7 @@ func TestAddMemberIssuesAHashedOneTimeToken(t *testing.T) {
 }
 
 func TestAddMemberRefusals(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		principal   domain.Principal
 		user, email string
@@ -270,6 +278,7 @@ func TestAddMemberRefusals(t *testing.T) {
 }
 
 func TestReissueLink(t *testing.T) {
+	t.Parallel()
 	store := &invFakeStore{}
 	svc := newInvSvc(t, store, &invFakeUsers{}, nil)
 	link, err := svc.ReissueLink(context.Background(), invOwner, 11)
