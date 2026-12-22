@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — A test that fails when a route forgets the environment check (120.5)
+
+- **Added (tests only):** `internal/service/environment_roles_matrix_test.go` runs one table of 30 rows (hosts, runs, replays, saved schedules and assignments, workflow runs) with four callers (a reader who is operator in staging only, a token limited to staging, a workspace operator, an owner) on an object in staging, one in production and one in both; each row says allowed, refused naming `production`, permission denied, or not found, and for the token no answer or error may contain `production`, the production host's ID or its address. `internal/bootstrap/environment_matrix_test.go` gives every managed route rows or a written reason: a route without either fails, a route a limited token can reach needs rows, and a change that needs the workspace role must refuse the staging-only member with 403.
+- **Checked by hand:** taking out the check of 120.2 (token rule visibility), 120.3 (`requireStoredWork`) or 120.4 (`requireStopWork`) each made the matrix fail; the changes were reverted.
+- **Checks:** `go test ./internal/service/ ./internal/bootstrap/` (the matrix takes about 6 s on SQLite), race run, `go vet`: pass. Not run: `make test-postgres`.
+
 ## 2026-12-22 — Whoever started a run can stop it (120.4)
 
 - **Fixed:** a member who is operator in staging only could start a run there but not cancel it, because `CancelOperation` asked the workspace role alone; pausing and aborting a workflow run had the same rule. Now cancel, pause and abort are allowed for whoever started the run while they hold `runs:execute` somewhere, or for a caller with it in the environment of every host the run has now (ADR-112 §3). Resume needs `runs:execute` in the environment of every host with steps or compensation left; having started the run is not enough. Deleted hosts are left out; with none left the starter and the workspace role decide. Approve, reject and rollouts are unchanged. Limited tokens keep the workspace-role check (their routes stay closed). The answer to `CancelOperation` hides arguments and output from a caller without the workspace right, as `GetOperation` does; cancelling twice or a finished run answers as before.

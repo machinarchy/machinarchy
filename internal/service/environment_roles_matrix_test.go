@@ -1,0 +1,542 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/domain/resource"
+)
+
+// The environment matrix: one row per use case that changes something or reads
+// Hosts, runs or saved work, four callers, and an object in staging, one in
+// production and one in both (ADR-111, ADR-112). A new use case that forgets
+// the environment check fails here; internal/bootstrap/environment_matrix_test.go
+// fails a route that has no row (or written reason) of its own, and names the
+// rows below by their `name`.
+
+type envScope int
+
+const (
+	inStaging envScope = iota
+	inProduction
+	inBoth
+)
+
+func (s envScope) String() string { return [...]string{"staging", "production", "both"}[s] }
+
+type envOutcome int
+
+const (
+	outcomeOK        envOutcome = iota // the call works
+	outcomeNamed                       // refused, and the refusal names production (and only it)
+	outcomeDenied                      // refused: no right in the workspace role
+	outcomeNotFound                    // answers as if the object did not exist
+	outcomeNothing                     // no error needs to be found, but nothing of production shows
+	outcomeNotTested                   // the route is closed to this caller; the bootstrap test proves it
+)
+
+const (
+	callerMember   = "member"   // workspace reader, operator in staging only
+	callerToken    = "token"    // workspace operator token limited to staging
+	callerOperator = "operator" // workspace operator
+	callerOwner    = "owner"
+)
+
+var envCallers = []string{callerMember, callerToken, callerOperator, callerOwner}
+
+type envRow struct {
+	name   string
+	scopes []envScope
+	// act makes the object in the scope (as someone else, where the call needs a
+	// stored object) and calls the use case as who. The text is what the caller
+	// got back, for the leak check.
+	act    func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (text string, err error)
+	want   func(caller string, scope envScope) envOutcome
+	benign []error // errors that still mean "the check let the call through"
+}
+
+// changes is the rule for a call that needs a right where the work acts: the
+// workspace roles always, a member only in staging, no limited token (the route
+// is closed to it).
+func changes(caller string, scope envScope) envOutcome {
+	switch {
+	case caller == callerToken:
+		return outcomeNotTested
+	case caller == callerMember && scope != inStaging:
+		return outcomeNamed
+	}
+	return outcomeOK
+}
+
+// reads is the rule for a call that only reads: the workspace role covers every
+// environment; a limited token sees staging, and the rest does not exist for it.
+func reads(caller string, scope envScope) envOutcome {
+	if caller == callerToken && scope != inStaging {
+		return outcomeNotFound
+	}
+	return outcomeOK
+}
+
+// seesNothingOfProduction is the rule for a call that takes a rule or a list:
+// no error is needed, but nothing of production shows to a limited token.
+func seesNothingOfProduction(caller string, scope envScope) envOutcome {
+	if caller == callerToken && scope != inStaging {
+		return outcomeNothing
+	}
+	return outcomeOK
+}
+
+// onlyWorkspaceRole is the rule for output and exports: the workspace role
+// decides, because they can carry secrets (AUDIT S-04).
+func onlyWorkspaceRole(caller string, scope envScope) envOutcome {
+	switch caller {
+	case callerMember:
+		return outcomeDenied
+	case callerToken:
+		if scope != inStaging {
+			return outcomeNotFound
+		}
+	}
+	return outcomeOK
+}
+
+func (f *envFixture) hostsIn(scope envScope) []resource.ID {
+	switch scope {
+	case inStaging:
+		return []resource.ID{f.stagingHost}
+	case inProduction:
+		return []resource.ID{f.productionHost}
+	}
+	return []resource.ID{f.stagingHost, f.productionHost}
+}
+
+func (f *envFixture) ruleIn(scope envScope) domain.TargetRule {
+	switch scope {
+	case inStaging:
+		return domain.TargetRule{Selector: "environment=staging"}
+	case inProduction:
+		return domain.TargetRule{Selector: "environment=production"}
+	}
+	return domain.TargetRule{Selector: "environment in (staging,production)"}
+}
+
+func (f *envFixture) hostIn(scope envScope) resource.ID {
+	return f.hostsIn(scope)[len(f.hostsIn(scope))-1]
+}
+
+func (f *envFixture) environmentIn(scope envScope) int {
+	if scope == inStaging {
+		return f.staging.ID
+	}
+	return f.production.ID
+}
+
+var (
+	allScopes  = []envScope{inStaging, inProduction, inBoth}
+	hostScopes = []envScope{inStaging, inProduction}
+)
+
+func newHostSpec() resource.HostSpec {
+	return resource.HostSpec{Presence: resource.PresenceManaged, AccessTarget: resource.HostAccessTarget{Endpoint: "192.0.2.20:22"}}
+}
+
+func asJSON(v any) string {
+	data, _ := json.Marshal(v)
+	return string(data)
+}
+
+func (f *envFixture) startRun(t *testing.T, scope envScope) *resource.Operation {
+	t.Helper()
+	op, err := f.service.SubmitOperation(context.Background(), f.owner, f.hostsIn(scope), run("sleep", "60"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return op
+}
+
+func (f *envFixture) saveSchedule(t *testing.T, scope envScope) *resource.Schedule {
+	t.Helper()
+	schedule, err := f.service.CreateSchedule(context.Background(), f.operator, "saved", scheduleSpec([]string{"echo", "hi"}, f.hostsIn(scope)...), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return schedule
+}
+
+func (f *envFixture) saveAssignment(t *testing.T, scope envScope) *resource.ConfigAssignment {
+	t.Helper()
+	configuration, err := f.service.CreateConfiguration(context.Background(), f.operator, "motd", fileDocument("motd"), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := detect(configuration.ID, 1, 5)
+	spec.Targets = f.ruleIn(scope)
+	assignment, err := f.service.CreateConfigAssignment(context.Background(), f.operator, "saved-motd", spec, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return assignment
+}
+
+func (f *envFixture) makeWorkflow(t *testing.T) {
+	t.Helper()
+	setDependency(t, f.service, "identities", f.stores.Access)
+	if _, err := f.service.GetWorkflow(context.Background(), f.owner, "maintain"); err != nil {
+		if _, err = f.service.CreateWorkflow(context.Background(), f.operator, "maintain", []byte(twoSteps)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func (f *envFixture) startWorkflow(t *testing.T, scope envScope) *resource.WorkflowRun {
+	t.Helper()
+	ctx := context.Background()
+	f.makeWorkflow(t)
+	started, err := f.service.StartWorkflowRun(ctx, f.operator, "maintain", resource.WorkflowRunSettings{HostIDs: f.hostsIn(scope), BatchSize: 1, FailureThreshold: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return started
+}
+
+func hostRevision(t *testing.T, f *envFixture, id resource.ID) (uint64, uint64, resource.HostSpec) {
+	t.Helper()
+	host, err := f.service.GetHost(context.Background(), f.owner, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host.Metadata.Revision, host.Metadata.Generation, host.Spec
+}
+
+func envRows() []envRow {
+	ctx := context.Background()
+	return []envRow{
+		// Hosts
+		{name: "host.get", scopes: hostScopes, want: reads,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				host, err := f.service.GetHostDetail(ctx, who, f.hostIn(scope))
+				return asJSON(host), err
+			}},
+		{name: "host.list", scopes: []envScope{inBoth}, want: seesNothingOfProduction,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, _ envScope) (string, error) {
+				page, err := f.service.ListHosts(ctx, who, HostQuery{})
+				return asJSON(page), err
+			}},
+		{name: "host.create", scopes: hostScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				spec := newHostSpec()
+				host, err := f.service.CreateHostInEnvironment(ctx, who, f.environmentIn(scope), "new-host", nil, spec)
+				return asJSON(host), err
+			}},
+		{name: "host.batch", scopes: hostScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				spec := newHostSpec()
+				result, err := f.service.CreateHostsBatch(ctx, who, []HostCreate{{Name: "batch-host", EnvironmentID: f.environmentIn(scope), Spec: spec}}, false)
+				if err == nil && result.Results[0].Status == BatchForbidden {
+					err = fmt.Errorf("%w: %s", domain.ErrPermissionDenied, result.Results[0].Error)
+				}
+				return asJSON(result), err
+			}},
+		{name: "host.update", scopes: hostScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				revision, generation, spec := hostRevision(t, f, f.hostIn(scope))
+				return "", f.service.UpdateHost(ctx, who, f.hostIn(scope), revision, generation, spec)
+			}},
+		{name: "host.move", scopes: hostScopes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				revision, generation, spec := hostRevision(t, f, f.hostIn(scope))
+				target := f.staging.ID
+				if scope == inStaging {
+					target = f.production.ID // moving out of staging needs the target too
+				}
+				return "", f.service.UpdateHostInEnvironment(ctx, who, f.hostIn(scope), revision, generation, target, spec)
+			},
+			want: func(caller string, scope envScope) envOutcome {
+				if caller == callerMember {
+					return outcomeNamed // both ends need the role, one end is always production
+				}
+				return changes(caller, scope)
+			}},
+		{name: "host.labels", scopes: hostScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				revision, _, _ := hostRevision(t, f, f.hostIn(scope))
+				host, err := f.service.SetHostLabels(ctx, who, f.hostIn(scope), revision, map[string]string{"a": "b"})
+				return asJSON(host), err
+			}},
+		{name: "host.delete", scopes: hostScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				revision, _, _ := hostRevision(t, f, f.hostIn(scope))
+				return "", f.service.DeleteHost(ctx, who, f.hostIn(scope), revision)
+			}},
+		{name: "host.check", scopes: hostScopes, want: changes, benign: []error{ErrHostCheckUnavailable},
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				check, err := f.service.CheckHost(ctx, who, f.hostIn(scope))
+				return asJSON(check), err
+			}},
+
+		// Runs
+		{name: "run.submit", scopes: allScopes, want: func(caller string, scope envScope) envOutcome {
+			if caller == callerToken && scope != inStaging {
+				return outcomeNotFound
+			}
+			return changes(caller, scope)
+		},
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				op, err := f.service.SubmitOperation(ctx, who, f.hostsIn(scope), run("uptime"))
+				return asJSON(op), err
+			}},
+		{name: "run.rule", scopes: allScopes, want: func(caller string, scope envScope) envOutcome {
+			if caller == callerToken {
+				return seesNothingOfProduction(caller, scope)
+			}
+			return changes(caller, scope)
+		},
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				op, err := f.service.SubmitOperationForRule(ctx, who, f.ruleIn(scope), "", run("uptime"))
+				return asJSON(op), err
+			}},
+		{name: "run.preview", scopes: allScopes, want: seesNothingOfProduction,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				set, err := f.service.PreviewTargets(ctx, who, f.ruleIn(scope))
+				return asJSON(set), err
+			}},
+		{name: "run.replay", scopes: allScopes, want: func(caller string, scope envScope) envOutcome {
+			if caller == callerMember {
+				return outcomeNotTested // a key belongs to one caller; the token case is the point
+			}
+			return reads(caller, scope)
+		},
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				request := SubmitRequest{HostIDs: f.hostsIn(scope), TaskRequest: run("echo", "secret")}
+				// The key belongs to the user: the first request comes from the same
+				// user without the limits of a token.
+				creator := who
+				creator.APITokenID, creator.TokenEnvironments = 0, nil
+				if _, err := f.service.SubmitIdempotent(ctx, creator, "replay", request, func(ctx context.Context) (*resource.Operation, error) {
+					return f.service.SubmitOperation(ctx, creator, request.HostIDs, request.TaskRequest)
+				}); err != nil {
+					t.Fatal(err)
+				}
+				op, err := f.service.SubmitIdempotent(ctx, who, "replay", request, func(context.Context) (*resource.Operation, error) {
+					return nil, errors.New("a replay must not submit")
+				})
+				return asJSON(op), err
+			}},
+		{name: "run.list", scopes: []envScope{inBoth}, want: seesNothingOfProduction,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, _ envScope) (string, error) {
+				hidden := map[resource.ID]bool{}
+				for _, scope := range allScopes {
+					op := f.startRun(t, scope)
+					if scope != inStaging {
+						hidden[op.ID] = true
+					}
+				}
+				page, err := f.service.ListOperations(ctx, who, resource.OperationListFilter{})
+				if err != nil {
+					return "", err
+				}
+				for _, item := range page.Items {
+					if who.Scoped() && hidden[item.ID] {
+						return "", fmt.Errorf("the list shows run %s that touches production", item.ID)
+					}
+				}
+				return asJSON(page), nil
+			}},
+		{name: "run.get", scopes: allScopes, want: reads,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				op, err := f.service.GetOperation(ctx, who, f.startRun(t, scope).ID)
+				return asJSON(op), err
+			}},
+		{name: "run.output", scopes: allScopes, want: onlyWorkspaceRole,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				output, err := f.service.TargetOutput(ctx, who, f.startRun(t, scope).ID, f.hostsIn(scope)[0], resource.StreamStdout, 0)
+				return asJSON(output), err
+			}},
+		{name: "run.export", scopes: allScopes, benign: []error{resource.ErrOperationNotFinished},
+			want: func(caller string, scope envScope) envOutcome {
+				if caller == callerToken {
+					return outcomeNotTested
+				}
+				return onlyWorkspaceRole(caller, scope)
+			},
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				export, err := f.service.ExportOperation(ctx, who, f.startRun(t, scope).ID)
+				return asJSON(export), err
+			}},
+		{name: "run.cancel", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				op, err := f.service.CancelOperation(ctx, who, f.startRun(t, scope).ID)
+				return asJSON(op), err
+			}},
+
+		// Saved work
+		{name: "schedule.create", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				schedule, err := f.service.CreateSchedule(ctx, who, "new", scheduleSpec([]string{"echo", "hi"}, f.hostsIn(scope)...), "")
+				return asJSON(schedule), err
+			}},
+		{name: "schedule.update", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				saved := f.saveSchedule(t, scope)
+				schedule, err := f.service.UpdateSchedule(ctx, who, saved.ID, saved.Revision, scheduleSpec([]string{"echo", "hi"}, f.stagingHost), "")
+				return asJSON(schedule), err
+			}},
+		{name: "schedule.enable", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				saved := f.saveSchedule(t, scope)
+				schedule, err := f.service.EnableSchedule(ctx, who, saved.ID, saved.Revision, nil)
+				return asJSON(schedule), err
+			}},
+		{name: "schedule.disable", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				saved := f.saveSchedule(t, scope)
+				schedule, err := f.service.DisableSchedule(ctx, who, saved.ID, saved.Revision)
+				return asJSON(schedule), err
+			}},
+		{name: "schedule.delete", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				saved := f.saveSchedule(t, scope)
+				return "", f.service.DeleteSchedule(ctx, who, saved.ID, saved.Revision)
+			}},
+		{name: "assignment.create", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				configuration, err := f.service.CreateConfiguration(ctx, f.operator, "motd", fileDocument("motd"), nil, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				spec := detect(configuration.ID, 1, 5)
+				spec.Targets = f.ruleIn(scope)
+				assignment, err := f.service.CreateConfigAssignment(ctx, who, "new-motd", spec, "")
+				return asJSON(assignment), err
+			}},
+		{name: "assignment.update", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				saved := f.saveAssignment(t, scope)
+				spec := saved.ConfigAssignmentSpec
+				spec.Targets = f.ruleIn(inStaging)
+				assignment, err := f.service.UpdateConfigAssignment(ctx, who, saved.ID, saved.ResourceVersion, spec, "")
+				return asJSON(assignment), err
+			}},
+		{name: "assignment.delete", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				saved := f.saveAssignment(t, scope)
+				return "", f.service.DeleteConfigAssignment(ctx, who, saved.ID, saved.ResourceVersion)
+			}},
+		{name: "workflow.start", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				f.makeWorkflow(t)
+				started, err := f.service.StartWorkflowRun(ctx, who, "maintain", resource.WorkflowRunSettings{HostIDs: f.hostsIn(scope), BatchSize: 1, FailureThreshold: 1})
+				return asJSON(started), err
+			}},
+		{name: "workflow.pause", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				started, err := f.service.PauseWorkflowRun(ctx, who, f.startWorkflow(t, scope).ID)
+				return asJSON(started), err
+			}},
+		{name: "workflow.abort", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				started, err := f.service.AbortWorkflowRun(ctx, who, f.startWorkflow(t, scope).ID)
+				return asJSON(started), err
+			}},
+		{name: "workflow.resume", scopes: allScopes, want: changes,
+			act: func(t *testing.T, f *envFixture, who domain.Principal, scope envScope) (string, error) {
+				paused := f.startWorkflow(t, scope)
+				if _, err := f.service.PauseWorkflowRun(ctx, f.operator, paused.ID); err != nil {
+					t.Fatal(err)
+				}
+				resumed, err := f.service.ResumeWorkflowRun(ctx, who, paused.ID)
+				return asJSON(resumed), err
+			}},
+	}
+}
+
+func classify(err error, benign []error) envOutcome {
+	var denied *domain.EnvironmentRoleError
+	switch {
+	case err == nil:
+		return outcomeOK
+	case errors.As(err, &denied) && len(denied.Names) == 1 && denied.Names[0] == "production":
+		return outcomeNamed
+	case strings.Contains(err.Error(), "permission denied in environment: production") && !strings.Contains(err.Error(), "staging"):
+		return outcomeNamed // a batch result carries its refusal as text
+	case errors.Is(err, domain.ErrPermissionDenied):
+		return outcomeDenied
+	case errors.Is(err, resource.ErrHostNotFound), errors.Is(err, resource.ErrOperationNotFound):
+		return outcomeNotFound
+	}
+	for _, ok := range benign {
+		if errors.Is(err, ok) {
+			return outcomeOK
+		}
+	}
+	return -1
+}
+
+func (o envOutcome) String() string {
+	names := [...]string{"allowed", "refused naming production", "permission denied", "not found", "nothing of production", "not tested"}
+	if o < 0 || int(o) >= len(names) {
+		return "another error"
+	}
+	return names[o]
+}
+
+func TestEnvironmentRolesMatrix(t *testing.T) {
+	names := map[string]bool{}
+	for _, row := range envRows() {
+		if names[row.name] {
+			t.Fatalf("row %s is listed twice", row.name)
+		}
+		names[row.name] = true
+		for _, scope := range row.scopes {
+			for _, caller := range envCallers {
+				want := row.want(caller, scope)
+				if want == outcomeNotTested {
+					continue
+				}
+				t.Run(fmt.Sprintf("%s/%s/%s", row.name, scope, caller), func(t *testing.T) {
+					f := newEnvFixture(t)
+					// Distinct addresses, so a leak of the address is seen.
+					revision, generation, spec := hostRevision(t, f, f.productionHost)
+					spec.AccessTarget.Endpoint = "203.0.113.99:22"
+					if err := f.service.UpdateHost(context.Background(), f.owner, f.productionHost, revision, generation, spec); err != nil {
+						t.Fatal(err)
+					}
+					who := map[string]domain.Principal{callerMember: f.member, callerOperator: f.operator, callerOwner: f.owner}[caller]
+					if caller == callerToken {
+						who = f.operator
+						who.APITokenID = 9
+						who.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleOperator}
+					}
+					text, err := row.act(t, f, who, scope)
+					got := classify(err, row.benign)
+					if want == outcomeNothing {
+						if err != nil {
+							got = outcomeNothing // an error that names nothing is as good as an empty answer
+						} else if got == outcomeOK {
+							got = outcomeNothing
+						}
+					}
+					if got != want {
+						t.Fatalf("%s as %s on %s = %v (%v), want %v", row.name, caller, scope, got, err, want)
+					}
+					if caller == callerToken {
+						answer := text
+						if err != nil {
+							answer += err.Error()
+						}
+						for _, secret := range []string{"production", string(f.productionHost), "203.0.113.99"} {
+							if strings.Contains(answer, secret) {
+								t.Fatalf("the answer to the token names %q: %s", secret, answer)
+							}
+						}
+					}
+				})
+			}
+		}
+	}
+}
