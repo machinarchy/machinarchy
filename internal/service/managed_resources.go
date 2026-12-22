@@ -497,7 +497,7 @@ func (s *targetResolver) ruleHosts(ctx context.Context, principal domain.Princip
 	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
-	set, err := s.resolveTargets(ctx, principal.WorkspaceID, rule)
+	set, err := s.resolveTargetsFor(ctx, principal, rule)
 	if err != nil {
 		return nil, err
 	}

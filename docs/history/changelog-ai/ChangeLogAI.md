@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — A limited token never learns about other environments (120.2)
+
+- **Fixed (security):** a token limited to some environments now resolves a target rule (`all`, `include`, `groups`, selector) over its listed environments only, in the preview (`PreviewTargets`), the targets hash and the run (`ruleHosts`). Hidden hosts are missing from matched, excluded and counts; a hidden host named in `include` is an unknown one. A replay under the same `Idempotency-Key` (`SubmitIdempotent`) goes through `mayShowOutput`: a run the token cannot see answers not found (and nothing new is created), a run it may only read hides arguments and output. Members with environment roles still get the refusal naming the missing environment.
+- **Changed:** `run --all` with a limited token runs on its own environments instead of being refused (upgrade note). Shared `resolveTargets` is unchanged for drift, plans and schedules. Files: `internal/service/managed_queries.go`, `managed_resources.go`, `operation_idempotency.go`, tests in `environment_roles_test.go`, `docs/user/commands.md`, `docs/operator/threat-model.md`.
+- **Checks:** `go test ./internal/service/... ./internal/transport/... ./internal/bootstrap/...` and `golangci-lint run ./internal/service/...`: pass. Not run: the separate security review, the swagger text (no mention found to change), `make test-postgres`.
+
 ## 2026-12-22 — CI fix: lint on the invalid-resource check (105.3)
 
 - **Fixed:** `errorlint` rejected `m.Target == resource.ErrInvalidResource` in `lookup` (`internal/transport/http/httperr/httperr.go`); it now uses `errors.Is`. Same result for a sentinel target.
