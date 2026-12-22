@@ -1,6 +1,6 @@
 # ADR-099: Production starts only when the owner has stated which networks Hosts may be reached on
 
-**Status:** Proposed 2026-12-11 (roadmap 87.5). Decides D15 as the owner confirmed it (option (a)).
+**Status:** Accepted 2026-12-11 (owner confirmed the option, roadmap 87.5; recorded in roadmap 120.9). Proposed 2026-12-11. Decides D15 as the owner confirmed it (option (a)).
 **Date:** 2026-12-11
 **Decides:** `docs/product/product-vision.md` D15 (what may production reach, and who approves widening it?): a deploy-time list, required in production
 **Amends:** ADR-037 (Decision: "begins with no permitted destination CIDRs" is now enforced for the CIDR list at startup; the rest stays the code's behavior), ADR-041 (Decision: egress is a deploy-time setting reviewed with the deployment, not a runtime approval)

@@ -1,6 +1,6 @@
 # ADR-095: An agent re-applies only a signed, short-lived catalog the controller issued, and expiry is the only bound while it is offline
 
-**Status:** Proposed 2026-12-11 (roadmap 87.1). Records what shipped as agent-local convergence (vision F4; #115, v0.22.0) and checks it rule by rule against ADR-080 §2. The window ceiling (§3) is a question for the owner.
+**Status:** Accepted 2026-12-22 (owner, roadmap 120.1). Proposed 2026-12-11 (roadmap 87.1). Records what shipped as agent-local convergence (vision F4; #115, v0.22.0) and checks it rule by rule against ADR-080 §2. The window ceiling (§3) is a question for the owner.
 **Date:** 2026-12-11
 **Decides:** `docs/product/product-vision.md` D17 (how long an agent may apply a catalog without contact), as a recommendation only
 **Builds on:** ADR-080 (§2: the rules any local convergence must keep), ADR-078 (enforce mode, standing approval, flapping limits), ADR-079 (secrets), ADR-092 (Config Policy), agent ADR-0015 (the agent side)

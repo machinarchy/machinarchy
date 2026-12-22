@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — ADR status lines match the index (120.9)
+
+- **Fixed:** ADR-095 to 100 said "Proposed" in their own status line while the index lists them as Implemented or Partially implemented. 095–097 now say Accepted (owner, roadmap 120.1); 098–100 say Accepted (the owner confirmed D14–D16 in roadmap 87). Docs only.
+- **Added:** `TestADRIndex` fails when an ADR's own status line says "Proposed" and the index says Implemented or Partially implemented; a draft listed as Deferred passes. Checked: `GOWORK=off go test ./docs/...`; no other checks run.
+
 ## 2026-12-22 — Small faults from the review (120.8)
 
 One commit each; this entry grows with them.
