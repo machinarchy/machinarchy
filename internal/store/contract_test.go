@@ -235,6 +235,8 @@ var contractTests = []struct {
 	{"configuration and secret changes join the audit chain", testManagementAudit},
 	{"a refused audit event undoes the configuration or secret change", testManagementAuditFailureRollsBack},
 	{"environments", testEnvironments},
+	{"environments leave an audit trail", testEnvironmentAudit},
+	{"deleting an environment races a new Host", testEnvironmentDeleteRacesHost},
 	{"API tokens", testAPITokens},
 	{"migrations are idempotent", testMigrationsIdempotent},
 	{"host package inventory is replaced whole", testHostPackages},

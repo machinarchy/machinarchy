@@ -170,6 +170,18 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 
 No label carries a host, user, account, workspace, token, command, address or error text. Keep it so: add such identifiers to logs and the audit trail, not to metrics. A new label needs a bounded value set stated in the pull request, and an unknown value must be mapped to a fixed bucket.
 
+## Audit events for environments and access profiles
+
+| Action | Target | Details |
+|---|---|---|
+| `environment.created` | `environment` (its ID) | `name`, `protected` |
+| `environment.protection_changed` | `environment` | `name`, `protected` |
+| `environment.deleted` | `environment` | `name`, `member_roles_removed`, `token_scopes_removed` (rows that went with it) |
+| `access_profile.created`, `access_profile.revised` | `access-profile` | `revision`, `checksum` |
+| `access_profile.deleted` | `access-profile` | `action` (`tombstoned`) |
+
+Each event is written in the same transaction as the change, and the actor is the caller. Access Profile deletions made before this list existed were recorded as `resource_host.updated` with `{"action":"tombstoned"}`; they keep that name, so a filter over history needs both.
+
 ## Audit anchors
 
 The audit trail is hash-chained inside the database, so a database

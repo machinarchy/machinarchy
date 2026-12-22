@@ -19,6 +19,8 @@ func TestManagedResourceContract(t *testing.T) {
 			t.Run("host revision and status", func(t *testing.T) { testResourceHost(t, newFixture(t, engine)) })
 			t.Run("host-key observations and trust", func(t *testing.T) { testHostKeyTrust(t, newFixture(t, engine)) })
 			t.Run("Access Profile revision isolation and outbox", func(t *testing.T) { testAccessProfile(t, newFixture(t, engine)) })
+			t.Run("Access Profile audit trail", func(t *testing.T) { testAccessProfileAudit(t, newFixture(t, engine)) })
+			t.Run("Access Profile delete races a Host binding it", func(t *testing.T) { testAccessProfileBindRace(t, newFixture(t, engine)) })
 			t.Run("operation idempotency keys", func(t *testing.T) { testOperationIdempotencyKeys(t, newFixture(t, engine)) })
 			t.Run("operation persistence and CAS", func(t *testing.T) { testResourceOperation(t, newFixture(t, engine)) })
 			t.Run("operation target writes", func(t *testing.T) { testOperationTargetWrites(t, newFixture(t, engine)) })

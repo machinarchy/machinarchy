@@ -22,11 +22,6 @@ func (s *Store) CreateHost(ctx context.Context, host *resource.Host) error {
 	if err := host.Validate(); err != nil {
 		return err
 	}
-	if host.Spec.AccessProfileID != "" {
-		if err := s.validateHostAccessProfile(ctx, s.db, host.Metadata.WorkspaceID, host.Spec.AccessProfileID); err != nil {
-			return err
-		}
-	}
 	labels, err := encodeJSON(host.Metadata.Labels)
 	if err != nil {
 		return err
@@ -47,6 +42,11 @@ func (s *Store) CreateHost(ctx context.Context, host *resource.Host) error {
 		return fmt.Errorf("begin managed Host creation: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "managed Host creation")
+	if host.Spec.AccessProfileID != "" {
+		if err := s.validateHostAccessProfile(ctx, tx, host.Metadata.WorkspaceID, host.Spec.AccessProfileID, true); err != nil {
+			return err
+		}
+	}
 	_, err = tx.ExecContext(ctx, s.bind(`INSERT INTO managed_hosts (
 		id, workspace_id, environment_id, name, labels, desired_presence, access_profile_id, access_target,
 		access_profile_revision, generation, revision, observed_generation, phase, conditions,
@@ -218,7 +218,7 @@ func (s *Store) UpdateHostSpec(ctx context.Context, cmd resource.UpdateHostSpecC
 		return err
 	}
 	if host.Spec.AccessProfileID != "" {
-		if err := s.validateHostAccessProfile(ctx, s.db, workspaceID, host.Spec.AccessProfileID); err != nil {
+		if err := s.validateHostAccessProfile(ctx, s.db, workspaceID, host.Spec.AccessProfileID, false); err != nil {
 			return err
 		}
 	}
@@ -353,6 +353,11 @@ func (s *Store) writeHost(ctx context.Context, host *resource.Host, expectedRevi
 		return fmt.Errorf("begin managed Host update: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "managed Host update")
+	if eventType == eventing.HostSpecChanged && host.Spec.AccessProfileID != "" {
+		if err := s.validateHostAccessProfile(ctx, tx, host.Metadata.WorkspaceID, host.Spec.AccessProfileID, true); err != nil {
+			return err
+		}
+	}
 	if fence != nil {
 		if err := s.verifyLeaseFence(ctx, tx, *fence, host.Metadata.WorkspaceID, host.Metadata.ID); err != nil {
 			return err

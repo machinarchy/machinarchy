@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Environments and access profiles leave a true audit trail (120.7)
+
+- **Fixed:** `CreateEnvironment` and `DeleteEnvironment` now write `environment.created` / `environment.deleted` in the same transaction as the change; the delete names the environment and counts the member roles and token scopes that went with it (`ON DELETE CASCADE`). A failed audit write leaves everything as it was. A Host created between the count and the delete makes the delete answer `ErrEnvironmentInUse` (409), not 500 (`sqldialect.IsForeignKeyViolation`).
+- **Changed:** deleting an Access Profile is `access_profile.deleted` (was `resource_host.updated`; old events keep that name); created and revised use constants. `UpdateAccessProfile` answers "not found" only for `sql.ErrNoRows`. Binding a Host to a profile (`CreateHost`, spec changes) takes the profile row `FOR SHARE` inside its transaction, and `DeleteAccessProfile` takes it `FOR UPDATE` before counting, so the two cannot interleave on PostgreSQL.
+- **Moved:** the environment methods to `internal/store/accounts/environments.go` (file-size limit); no change in behaviour.
+- **Docs:** `docs/operator/observability.md` (audit events), `docs/operator/upgrade-notes.md` (filters on `resource_host.updated`).
+- **Tests:** store contract `environments leave an audit trail` (events, actor, counts, failed audit write, chain verifies), `Access Profile audit trail`, and two-transaction races for the Host/environment and Host/profile cases (PostgreSQL; skipped on SQLite, which has one writer). No test for the non-`ErrNoRows` error of `UpdateAccessProfile` (no way to force a database error there).
+- **Checks:** `go test ./internal/...` and `go vet` (see the report for the one failure that was already there), `make test-postgres` store contract: pass. Not run: security review, full `make test-postgres`.
+
 ## 2026-12-22 — The server knows the version of an upgraded agent (120.6)
 
 - **Fixed:** a lease renewal now stores the `agent_version` it carries (one statement with the lease; no version keeps the stored one), so upgrading an agent clears `agent_version_unsupported` without a new enrolment. A known key enrolling again now stores request ID, host name, version, OS, architecture and capabilities, so a re-enrolment whose answer was lost can be retried with the same token. `RenewAgentLeaseCommand` gets `AgentVersion`; `handleRenew` passes it. A used token still enrols nobody else and a revoked key is still refused. The agent keeps its key and only renews when upgraded (checked in `../machinarchy-agent`).
