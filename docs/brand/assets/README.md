@@ -35,5 +35,6 @@ These are PNG, because GitHub and most sites take no SVG there. Their drawings, 
 - `github-avatar.png` (1024 × 1024): the small mark on a dark ground. Upload it as the organization's avatar; every repository shows it too.
 - `github-social-preview.png` (1280 × 640): the picture shown when someone shares a link to the repository. Upload it in the repository's Settings.
 - `poster.png` (1600 × 900): for release posts and slides.
+- `how-it-works-dark.png` and `how-it-works-light.png` (2400 × 1202): the four steps of a run, for the README and slides.
 
 The banner and the repository icons of the organization page live in the [`.github` repository](https://github.com/machinarchy/.github), next to the page that shows them.

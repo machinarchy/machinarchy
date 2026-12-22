@@ -8,6 +8,12 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Tests:** the bell's rollout, workflow and enforcement rows, the "Not everything was checked" note, a failed host list with Retry, and a text for each reason.
 - **Checked:** `vitest run` (221 tests) and `tsc --noEmit` in `web/`. Not looked at in a browser again.
 
+## 2026-12-22 — A picture of how a run works, for the README
+
+- **Picture:** the four steps of a run (you ask, you see it first, someone says yes, it runs; every action is written down), made for the "How it works" section. `README.md` does not show it yet.
+- **Brand:** `how-it-works-dark.png` and `how-it-works-light.png` in `docs/brand/assets/`, with their source in `source/how-it-works.html`.
+- **Checked:** the wording against the code: the audit trail records who asked, who approved and that the run ended, not a count of hosts, so the picture says only that. Looked at in both themes at README width and at phone width, where the small text is hard to read. Docs tests not run. No code changed.
+
 ## 2026-12-22 — Pictures for GitHub, and the avatar is the logo
 
 - **Brand:** three ready-made pictures in `docs/brand/assets/`: `github-avatar.png`, `github-social-preview.png` and `poster.png`. The GitHub avatar is now the small mark instead of Rivet, because it stays readable at 20 px and matches the favicon. The brand book and the assets README say so.
