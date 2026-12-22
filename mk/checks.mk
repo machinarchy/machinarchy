@@ -5,7 +5,7 @@
 .PHONY: fmt fmt-check tidy-check vet lint shellcheck test-hooks
 .PHONY: test test-short test-race test-postgres test-ha test-soak coverage coverage-html bench smoke fuzz
 .PHONY: gosec vuln security
-.PHONY: verify verify-full ci build-cli-cross
+.PHONY: verify verify-full ci build-cli-cross lint-workflows
 
 ##@ Code quality
 fmt: ## Format Go source files
@@ -41,6 +41,14 @@ build-cli-cross: ## Check that the CLI builds for every released platform (write
 		echo "CLI for $$platform"; \
 		CGO_ENABLED=0 GOOS=$${platform%/*} GOARCH=$${platform#*/} $(GO) build -trimpath -buildvcs=false -o /dev/null ./cmd/machinarchy || exit 1; \
 	done
+
+ACTIONLINT_VERSION ?= v1.7.12
+ZIZMOR ?= zizmor
+
+lint-workflows: ## Lint .github with actionlint and zizmor (.github/zizmor.yml)
+	$(call require_tool,$(ZIZMOR),Install with: pipx install zizmor.)
+	$(GO) run github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
+	$(ZIZMOR) --offline .github/
 
 ##@ Testing
 test-hooks: ## Test the Git and Claude Code hooks and the change log rotation (needs jq)

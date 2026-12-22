@@ -44,7 +44,8 @@ beside `machinarchy/`.
 ## Workflow behavior
 
 - `ci.yml` runs for pushes to `main`, `beta` and `alpha` and for pull requests:
-  - `checks`: tidy, gofmt, vet, build, `make build-cli-cross` (the
+  - `checks`: tidy, gofmt, vet, build, `make lint-workflows`
+    (actionlint and zizmor, `.github/zizmor.yml`), `make build-cli-cross` (the
     CLI for every released platform), `make smoke`, and golangci-lint
     (v2.15.0, includes gosec rules).
   - `test`: `make coverage` (race detector, PostgreSQL contract suites,
@@ -80,7 +81,6 @@ beside `machinarchy/`.
   - `changes`: on a pull request that changes only files these jobs never use,
     `checks`, `test`, `coverage`, `security`, `images` and `real-hosts` are
     skipped. The list: `deployments/infra.docker-compose.yml`,
-    `.github/workflows/release.yml`, `.github/workflows/template-docker.yml`,
     `CONTRIBUTING.md`, `AGENTS.md`, `.github/**/*.md`,
     `.github/ISSUE_TEMPLATE/`, `docs/adr/`, `docs/history/`,
     `docs/developer/`, `docs/product/` and `docs/operator/` except

@@ -8,6 +8,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Time limits:** every job has `timeout-minutes`; a stuck job could run for 6 hours.
 - **Weekly:** `weekly.yml` runs `make vuln` and Trivy on the published `latest` images; a failure opens an issue. Schedules run only from `main`, so it starts after the merge.
 - **Agent:** CI builds the agent from the pinned commit of v0.13.4, not from its `main`; the variable `MACHINARCHY_AGENT_REF` is no longer read.
+- **Workflow check:** `make lint-workflows` (actionlint v1.7.12, zizmor 1.33.1) runs in `checks`; `.github/zizmor.yml` keeps GitHub's 3-day Dependabot wait. A change to the release workflows now runs every check, so that it is linted.
 
 ## 2026-12-23 — The README opens with a demo
 

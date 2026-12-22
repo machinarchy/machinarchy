@@ -33,8 +33,7 @@ env:
 jobs:
   # Pull requests that change only files these jobs never use skip checks, test,
   # coverage, security, images and real-hosts: documents nothing builds or tests
-  # read, the infrastructure compose file (`make infra-*` only), the release
-  # workflows (run after the merge) and a Release Please pull request (only the
+  # read, the infrastructure compose file (`make infra-*` only) and a Release Please pull request (only the
   # version manifest and the changelog; main already ran every check). Keep the list narrow: tests read README.md,
   # docs/user/*.md and docs/operator/runbook.md, the build embeds docs/api, and
   # real-hosts builds deployments/testing. A skipped job still reports its
@@ -75,10 +74,8 @@ jobs:
               docs/operator/agents.md | docs/operator/execution.md) ;;
               docs/operator/observability.md | docs/operator/maintenance.md) ;;
               deployments/infra.docker-compose.yml) ;;
-              .github/workflows/release.yml) ;;
               .github/release-please/manifest.*.json) ;;
               CHANGELOG.md | CHANGELOG.beta.md | CHANGELOG.alpha.md) ;;
-              .github/workflows/template-docker.yml) ;;
               *) untested_only=false ;;
             esac
           done <<<"$files"
@@ -169,6 +166,13 @@ jobs:
 
       - name: Shell scripts (shellcheck)
         run: make shellcheck
+
+      # Pinned like the other tools; raise by hand.
+      - name: Install zizmor
+        run: pipx install zizmor==1.33.1
+
+      - name: Workflow files (actionlint, zizmor)
+        run: make lint-workflows
 
       - name: Repository hooks
         run: make test-hooks
