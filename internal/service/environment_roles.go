@@ -125,3 +125,40 @@ func (s *targetResolver) ruleEnvironments(ctx context.Context, workspaceID domai
 	}
 	return out
 }
+
+// requireStopWork is the check for stopping or resuming a run by the hosts it
+// acts on now (ADR-112 §3). The caller has checked that principal holds
+// permission somewhere. Whoever started the run may stop it (started);
+// anyone else needs permission in the environment of every host that still
+// exists. With none left only the starter and the workspace role count. A
+// limited token keeps the workspace role: the routes stay closed to it.
+func requireStopWork(ctx context.Context, environments EnvironmentNames, hosts resource.HostStore, principal domain.Principal,
+	started bool, hostIDs []resource.ID, permission domain.Permission) error {
+	if started {
+		return nil
+	}
+	if principal.Scoped() || hosts == nil {
+		if principal.Role.Allows(permission) {
+			return nil
+		}
+		return domain.ErrPermissionDenied
+	}
+	ids := make([]int, 0, len(hostIDs))
+	for _, id := range hostIDs {
+		host, err := hosts.GetHost(ctx, principal.WorkspaceID, id)
+		if errors.Is(err, resource.ErrHostNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		ids = append(ids, host.Metadata.EnvironmentID)
+	}
+	if len(ids) == 0 {
+		if principal.Role.Allows(permission) {
+			return nil
+		}
+		return domain.ErrPermissionDenied
+	}
+	return requireInEnvironments(ctx, environments, principal, permission, ids...)
+}

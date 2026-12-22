@@ -712,8 +712,12 @@ func (s *HostService) GetHostPackages(ctx context.Context, principal domain.Prin
 	return result, nil
 }
 
+// CancelOperation asks a run to stop. Whoever started it may, while they hold
+// runs:execute somewhere; anyone else needs it in the environment of every host
+// the run has now (ADR-112 §3). A caller without runs:execute in the workspace
+// role gets the run without arguments and output, as GetOperation does.
 func (s *OperationService) CancelOperation(ctx context.Context, principal domain.Principal, id resource.ID) (*resource.Operation, error) {
-	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.Role.Allows(domain.PermissionRunsExecute) {
+	if principal.UserID <= 0 || principal.WorkspaceID <= 0 || !principal.AllowsSomewhere(domain.PermissionRunsExecute) {
 		return nil, domain.ErrPermissionDenied
 	}
 	for attempt := 0; attempt < 8; attempt++ {
@@ -721,21 +725,42 @@ func (s *OperationService) CancelOperation(ctx context.Context, principal domain
 		if err != nil {
 			return nil, err
 		}
+		hostIDs := make([]resource.ID, len(op.Spec.Targets))
+		for i, target := range op.Spec.Targets {
+			hostIDs[i] = target.HostID
+		}
+		started := op.CreatedBy.UserID == principal.UserID && op.CreatedBy.APITokenID == principal.APITokenID
+		if err = requireStopWork(ctx, s.scope.environments, s.scope.hosts, principal, started, hostIDs, domain.PermissionRunsExecute); err != nil {
+			return nil, err
+		}
 		if op.Status.CancelAsked {
-			return withoutPlanKey(op), nil
+			return s.shownTo(ctx, principal, op)
 		}
 		expected := op.Revision
 		if err = op.RequestCancel(s.builder.rules.now()); err != nil {
 			return nil, err
 		}
 		if err = s.operations.UpdateOperation(ctx, op, expected); err == nil {
-			return withoutPlanKey(op), nil
+			return s.shownTo(ctx, principal, op)
 		}
 		if !errors.Is(err, resource.ErrConflict) {
 			return nil, err
 		}
 	}
 	return nil, resource.ErrConflict
+}
+
+// shownTo is op as principal may read it: without arguments and output unless
+// they may run commands where it ran.
+func (s *OperationService) shownTo(ctx context.Context, principal domain.Principal, op *resource.Operation) (*resource.Operation, error) {
+	execute, err := s.mayShowOutput(ctx, principal, op)
+	if err != nil {
+		return nil, err
+	}
+	if !execute {
+		return redactOperation(op), nil
+	}
+	return withoutPlanKey(op), nil
 }
 
 // ApproveOperation releases a run that waits for approval to the queue
