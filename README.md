@@ -22,8 +22,10 @@ terminal or through the API, and the same rules hold in all three.
 [Try it](#run-locally) · [First command](#five-minute-path) · [Documentation](docs/README.md) · [What it can't do yet](#what-it-cant-do-yet)
 
 <picture>
-  <source media="(prefers-color-scheme: light)" srcset="docs/brand/screenshots/hosts-light.png">
-  <img src="docs/brand/screenshots/hosts-dark.png" alt="The Hosts page: two hosts need a person, each with the reason in words and a button to fix it, above the list of all hosts">
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: light)" srcset="docs/brand/screenshots/hosts-light.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/brand/screenshots/hosts-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/brand/screenshots/demo-light.gif">
+  <img src="docs/brand/screenshots/demo-dark.gif" alt="A run in 24 seconds: olena picks three hosts and types systemctl restart nginx, sees exactly what will run, and it waits; maria opens the bell, checks the same command and approves it; all three hosts report Done.">
 </picture>
 
 ## Why Machinarchy

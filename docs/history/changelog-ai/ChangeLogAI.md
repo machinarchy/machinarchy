@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The README opens with a demo
+
+- **README:** a 24-second recording of the web UI replaces the Hosts screenshot at the top: pick three hosts, see the exact command, a second person approves, the result of each host. Someone who asked their system for less motion still gets the screenshot.
+- **Brand:** `demo-dark.gif` and `demo-light.gif` in `docs/brand/screenshots/`; `release-picture.html` in `docs/brand/assets/source/`, a template for the picture of a bigger release, with a note on how to use it.
+- **Checked:** recorded from a real server built from 30c4dca0, with practice hosts over SSH and a stand-in for `systemctl`; the pointer and the caption strip are added, and the wait while it runs is shortened. Frames looked at in both themes. `GOWORK=off go test ./docs/...` passed on a copy. How GitHub shows it is not checked. No code changed.
+
 ## 2026-12-23 — Only a tested commit is released (118.1)
 
 - **CI:** the release commit now runs every check, `ha` included; before, neither the release pull request nor its merge tested it (about 25 minutes more per release).

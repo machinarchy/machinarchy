@@ -8,6 +8,7 @@ One drawing for each PNG. Open a file in a browser to see it, and in a text edit
 | `github-social-preview.svg` | 1280 × 640 | [`github-social-preview.png`](../github-social-preview.png) |
 | `poster.svg` | 1600 × 900 | [`poster.png`](../poster.png) |
 | `how-it-works.html` | 1200 × 601, drawn at double size | [`how-it-works-dark.png`](../how-it-works-dark.png), [`how-it-works-light.png`](../how-it-works-light.png) |
+| `release-picture.html` | 1280 × 640 | none here: made for each bigger release |
 | `organization-banner.svg` | 1680 × 600 | `assets/machinarchy-org-banner.png` in the `.github` repository |
 | `icon-machinarchy.svg` | 1024 × 1024 | `assets/machinarchy-controller.png` in the `.github` repository |
 | `icon-machinarchy-agent.svg` | 1024 × 1024 | `assets/machinarchy-agent.png` in the `.github` repository |
@@ -18,6 +19,10 @@ The icons in the `.github` repository are scaled to 512 × 512.
 ## Change the words
 
 In the social preview, the poster and the banner, the words are the `<text>` and `<tspan>` elements at the end of the file. In `how-it-works.html` they are ordinary HTML, also at the end. The fonts are inside the file, so nothing needs installing. A longer line does not wrap: look at the result.
+
+## Make a release picture
+
+At the top of `release-picture.html`, change the version and one to three lines that say what a person can do now. Then make the PNG as below, with `--window-size=1280,640`, and use it in the release notes or a post. It is not kept in the repository.
 
 ## Make the PNG again
 
