@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — The account menu looks as designed (122.1)
+
+- **Web:** the account menu shows the initial, name and role; the theme is three parts (System, Light, Dark) and Quiet mode a switch with its hint; Setup guide and Sign out are lines with icons. Esc gives the focus back to the round button. New `Segmented` and `Switch` components, ported from the design system. Stored theme and Quiet mode values are unchanged.
+- **Docs:** `docs/user/web-ui.md` and a design-parity row.
+- **Checked:** `npm test` (191 tests) and `npm run build` in `web/`, `GOWORK=off go test ./docs/...`; in a browser both themes at 1280 px and the light theme at 375 px. Keyboard order and arrow keys were checked by test, not by hand; reduced motion and a screen reader were not tried.
+
 ## 2026-12-22 — ADR-095, ADR-111 and ADR-112 marked implemented
 
 - **Docs:** the three ADR index rows are now "Implemented" (roadmap 120.10), on the owner's word that the owner step is done. Claude did not run the staging-only account and token trial, and the security reviews of phase 120 are not recorded as run.
