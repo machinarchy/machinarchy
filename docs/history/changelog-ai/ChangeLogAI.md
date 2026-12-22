@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Upgrade notes for the limited-token and saved-work rules (120)
+
+- **Docs:** `upgrade-notes.md` says that a limited token's target rule now runs on its own environments instead of being refused (120.2), and that some members can no longer change saved work (120.3). The phase 120 rows name 0.49.1 as the last release.
+- **Checked:** `GOWORK=off go test ./docs/...`.
+
 ## 2026-12-22 — Review blockers of phase 120 fixed
 
 - **Fixed:** the gRPC stream ignored the agent's `discarded` acknowledgement (since 120.8), so a command the agent could not authenticate was sent again up to the send limit. It settles the command in flight again.
