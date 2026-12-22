@@ -2891,7 +2891,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Stores the rules, YAML or JSON text, as revision 1 (ADR-089). Needs an owner session, not an API token; audited. 409 when the name is taken or the workspace already has 20. Plans do not evaluate config policies yet.",
+                "description": "Stores the rules, YAML or JSON text, as revision 1 (ADR-089). Needs an owner session, not an API token; audited. 409 when the name is taken or the workspace already has 20. Plans evaluate config policies and show violations (ADR-089).",
                 "consumes": [
                     "application/json"
                 ],
@@ -5751,7 +5751,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Target hostIds, or a rule; expectTargetsHash binds the run to a preview (409 targets_changed).\nGive run (argv over SSH, hosts with an ssh Access Profile) or capability (an agent capability such as\nruntime.info or service.status, hosts with an agent Access Profile), not both. Results arrive per target.",
+                "description": "Target hostIds, or a rule; expectTargetsHash binds the run to a preview (409 targets_changed).\nGive task (a task name with its input: argv over SSH for hosts with an ssh Access Profile, or an agent\ncapability such as runtime.info or service.status for hosts with an agent Access Profile) or template, not both.\nResults arrive per target.",
                 "consumes": [
                     "application/json"
                 ],

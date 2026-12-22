@@ -605,8 +605,9 @@ func (h *Handler) ListOperations(c echo.Context) error {
 
 // @Summary Submit an operation
 // @Description Target hostIds, or a rule; expectTargetsHash binds the run to a preview (409 targets_changed).
-// @Description Give run (argv over SSH, hosts with an ssh Access Profile) or capability (an agent capability such as
-// @Description runtime.info or service.status, hosts with an agent Access Profile), not both. Results arrive per target.
+// @Description Give task (a task name with its input: argv over SSH for hosts with an ssh Access Profile, or an agent
+// @Description capability such as runtime.info or service.status for hosts with an agent Access Profile) or template, not both.
+// @Description Results arrive per target.
 // @Tags Managed
 // @Produce json
 // @Accept json
