@@ -9,6 +9,9 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **`real-hosts` build:** it restores `test`'s Go caches as `ha` does, and `test/systemd/run.sh` builds only the Dockerfile's `executors` stage, not the whole server image.
 - **Service tests:** all 239 tests of `internal/service` run in parallel; each already had its own database. Three race runs took 443 s before and 177 s after on the owner's machine (SQLite), and passed on PostgreSQL 16. `internal/store` and `internal/bootstrap` are unchanged: their jobs were not the slowest.
 - **Fuzz and coverage:** a pull request fuzzes each target for 5 s instead of 15 s; `weekly.yml` now fuzzes each for 60 s. The coverage report runs on pushes only; it gates nothing and ran after the slowest test shard.
+- **Fuzz targets:** `FuzzArgumentTemplates`, `FuzzEmbeddedIPv4` and `FuzzParseHostImport` existed but were not in `FUZZ_TARGETS`, so they were never fuzzed; a test now compares the list with the code.
+- **Not done:** image builds and the `checks` steps were left as they are: those jobs took 100–167 s and are not what a pull request waits for. A pull request that does run `real-hosts` still takes about as long as before, because the root-executor test is unchanged.
+- **Checks:** `make fuzz FUZZTIME=5s`, actionlint v1.7.12 and `sh test/systemd/run.sh` pass. Not run: `zizmor` (not installed) and the two pull requests on GitHub, so the time after the change is not measured in CI.
 
 ## 2026-12-23 — CI finds problems before a release does (118.2)
 

@@ -1,6 +1,7 @@
 package internal_test
 
 import (
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -500,5 +501,59 @@ func TestOnlyTheCLIImportsTheCLI(t *testing.T) {
 	})
 	if err != nil || checked == 0 {
 		t.Fatalf("checked %d files: %v", checked, err)
+	}
+}
+
+// A fuzz function that FUZZ_TARGETS (mk/checks.mk) does not name is never
+// fuzzed, and a name without a function passes without running anything.
+func TestEveryFuzzFunctionIsAFuzzTarget(t *testing.T) {
+	makefile, err := os.ReadFile("../mk/checks.mk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, found := strings.Cut(string(makefile), "\nFUZZ_TARGETS :=")
+	if !found {
+		t.Fatal("no FUZZ_TARGETS in mk/checks.mk")
+	}
+	list, _, _ = strings.Cut(list, "\n\n")
+	named := map[string]bool{}
+	for _, field := range strings.Fields(list) {
+		if field != `\` {
+			named[field] = true
+		}
+	}
+	err = filepath.WalkDir("..", func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && d.Name() == "node_modules" {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(file, "_test.go") {
+			return nil
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
+		if err != nil {
+			return err
+		}
+		pkg := strings.TrimPrefix(filepath.ToSlash(filepath.Dir(file)), "../")
+		for _, decl := range parsed.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Fuzz") {
+				continue
+			}
+			target := pkg + ":" + fn.Name.Name
+			if !named[target] {
+				t.Errorf("add %s to FUZZ_TARGETS in mk/checks.mk", target)
+			}
+			delete(named, target)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for target := range named {
+		t.Errorf("FUZZ_TARGETS names %s, which does not exist", target)
 	}
 }
