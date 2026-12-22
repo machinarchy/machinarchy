@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — An agent that enrols again is audited
+
+- **Fixed:** a known agent key enrolling again replaced the stored host name, version, OS, architecture and capabilities with no audit event of its own. It now writes `agent.re_enrolled` in the same transaction (new and previous host name, version, enrolment used); a retried request writes none. Found by the security review of phase 120. Affects `internal/store/agents`, `internal/domain` and `docs/operator/agents.md`.
+
 ## 2026-12-22 — Two misleading CLI messages
 
 - **Fixed:** A 403 for a missing environment role, or for a token limited to environments, now says what to do about that instead of pointing to owner sessions for runtime settings. A run with hosts that have not finished is headlined `N of M hosts succeeded, N did not, N not finished`, not `FAILED`, and suggests no retry. `-o json` and exit codes are unchanged. Affects `internal/cli/api`, `internal/cli/group`, `internal/cli/msg` and the CLI brand spec. Checked: `make fmt`, `go test ./internal/cli/... ./docs/...`.

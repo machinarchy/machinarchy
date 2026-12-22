@@ -199,6 +199,9 @@ new token. `GET /api/v1/agents/enrollment-tokens` lists tokens with their
 state (never the secret), and `DELETE /api/v1/agents/enrollment-tokens/{id}`
 revokes an unused one. Issuing and revoking are audited, and an agent's
 `agent.registered` event names the token it used.
+A known key that enrols again
+is audited as `agent.re_enrolled`, with the new and the previous host name, the
+version and the enrolment used.
 
 **Installing the agent.** Supported hosts are Linux with systemd on amd64 or arm64; no
 distribution is tested or certified. `machinarchy hosts add NAME --agent` and `hosts enroll NAME`

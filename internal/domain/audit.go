@@ -188,6 +188,9 @@ const (
 	AuditAPITokenRevoked      = "api_token.revoked"
 	AuditAgentRegistered      = "agent.registered"
 	AuditAgentRevoked         = "agent.revoked"
+	// AuditAgentReEnrolled records a known key enrolling again, which replaces
+	// the host name and other facts stored for the agent.
+	AuditAgentReEnrolled = "agent.re_enrolled"
 	// Enrolment tokens (AUDIT M-4); the secret is never recorded.
 	AuditAgentEnrollmentTokenIssued  = "agent.enrollment_token_issued"
 	AuditAgentEnrollmentTokenRevoked = "agent.enrollment_token_revoked"

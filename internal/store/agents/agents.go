@@ -88,10 +88,10 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 	}
 	defer sqldialect.Rollback(tx, s.logger, "agent registration")
 	publicKey := base64.StdEncoding.EncodeToString(agent.PublicKey)
-	var existingID, existingRequest string
+	var existingID, existingRequest, existingHostname string
 	var revoked sql.NullString
-	err = tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT id, request_id, revoked_at FROM agents WHERE public_key = ?`), publicKey).
-		Scan(&existingID, &existingRequest, &revoked)
+	err = tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT id, request_id, hostname, revoked_at FROM agents WHERE public_key = ?`), publicKey).
+		Scan(&existingID, &existingRequest, &existingHostname, &revoked)
 	switch {
 	case err == nil && revoked.Valid:
 		return resource.Agent{}, resource.ErrAgentRevoked // a revoked key is never re-admitted
@@ -120,6 +120,12 @@ func (s *Store) RegisterAgent(ctx context.Context, agent resource.Agent, request
 			architecture = ?, capabilities = ? WHERE id = ? AND revoked_at IS NULL`),
 			requestID, agent.Hostname, agent.AgentVersion, agent.OS, agent.Architecture, string(capabilities), existingID); err != nil {
 			return resource.Agent{}, fmt.Errorf("update re-enrolled agent: %w", err)
+		}
+		if err := s.audit(ctx, tx, domain.AuditEvent{WorkspaceID: domain.DefaultWorkspaceID, Action: domain.AuditAgentReEnrolled,
+			TargetType: domain.AuditTargetAgent, TargetID: existingID,
+			Details: mergeDetails(map[string]string{"hostname": agent.Hostname, "previous_hostname": existingHostname,
+				"agent_version": agent.AgentVersion}, consumed.details)}); err != nil {
+			return resource.Agent{}, err
 		}
 		existing, err := scanAgent(tx.QueryRowContext(ctx, s.dialect.Bind(`SELECT `+agentColumns+` FROM agents WHERE id = ?`), existingID))
 		if err != nil {

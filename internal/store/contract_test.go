@@ -1122,12 +1122,28 @@ func testAgentUpgrade(t *testing.T, f *fixture) {
 		len(got.Capabilities) != 2 || got.Capabilities[1] != "config.apply" {
 		t.Fatalf("agent after a re-enrolment = %+v", got)
 	}
+	reEnrolments := func() (found []map[string]string) {
+		t.Helper()
+		for _, event := range auditEvents(t, f, 1) {
+			if event.Action == domain.AuditAgentReEnrolled && event.TargetID == "agent-up" {
+				found = append(found, event.Details)
+			}
+		}
+		return found
+	}
+	if events := reEnrolments(); len(events) != 1 || events[0]["previous_hostname"] != "web-01" || events[0]["hostname"] != "web-02" ||
+		events[0]["agent_version"] != "0.8.0" || events[0]["enrollment"] != "token" || events[0]["token_id"] == "" {
+		t.Fatalf("audit of a re-enrolment = %v", events)
+	}
 	retry, err := f.stores.Agents.RegisterAgent(ctx, again, "req-2", resource.Enrollment{})
 	if err != nil || retry.ID != "agent-up" || retry.AgentVersion != "0.8.0" {
 		t.Fatalf("a retried re-enrolment = %+v, %v; want the same agent", retry, err)
 	}
 	if _, err := f.stores.Agents.RegisterAgent(ctx, again, "req-3", resource.Enrollment{}); !errors.Is(err, resource.ErrEnrollmentRejected) {
 		t.Fatalf("a re-enrolment without a token = %v, want ErrEnrollmentRejected", err)
+	}
+	if events := reEnrolments(); len(events) != 1 {
+		t.Fatalf("a retry or a refused request was audited: %v", events)
 	}
 	if err := f.stores.Agents.RevokeAgent(ctx, "agent-up", now); err != nil {
 		t.Fatal(err)
