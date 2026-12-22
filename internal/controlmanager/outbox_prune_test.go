@@ -5,11 +5,19 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/machinarchy/machinarchy/internal/eventing"
 )
 
 type pruneCountingOutbox struct {
 	*fakeOutbox
 	prunes atomic.Int32
+	claims atomic.Int32
+}
+
+func (o *pruneCountingOutbox) Claim(ctx context.Context, consumer, owner string, now time.Time, lease time.Duration, limit int) ([]eventing.ClaimedEvent, error) {
+	o.claims.Add(1)
+	return o.fakeOutbox.Claim(ctx, consumer, owner, now, lease, limit)
 }
 
 func (o *pruneCountingOutbox) Prune(context.Context, time.Time) (int64, error) {
@@ -31,17 +39,22 @@ func TestDispatchLoopPrunesSoonAfterStart(t *testing.T) {
 	defer cancel()
 	done := make(chan struct{})
 	go func() { engine.dispatchLoop(ctx); close(done) }()
-	time.Sleep(30 * time.Millisecond)
-	elapsed.Store(int64(2 * time.Minute)) // not a day
-	deadline := time.After(2 * time.Second)
-	for outbox.prunes.Load() == 0 {
-		select {
-		case <-deadline:
-			cancel()
-			t.Fatal("no outbox clean-up within 2 minutes of the start")
-		case <-time.After(5 * time.Millisecond):
+	waitFor := func(counter *atomic.Int32, what string) {
+		t.Helper()
+		deadline := time.After(10 * time.Second)
+		for counter.Load() == 0 {
+			select {
+			case <-deadline:
+				cancel()
+				t.Fatal(what)
+			case <-time.After(5 * time.Millisecond):
+			}
 		}
 	}
+	// The loop reads its start time before its first claim.
+	waitFor(&outbox.claims, "the dispatch loop did not start")
+	elapsed.Store(int64(2 * time.Minute)) // not a day
+	waitFor(&outbox.prunes, "no outbox clean-up within 2 minutes of the start")
 	cancel()
 	<-done
 }
