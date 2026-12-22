@@ -7,6 +7,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 One commit each; this entry grows with them.
 
 - **Fixed:** the outbox clean-up first ran 24 h after a start, so never on a server restarted daily; it now runs one minute after the start, then daily (`dispatchLoop`). Test `TestDispatchLoopPrunesSoonAfterStart`.
+- **Fixed:** `EnforceConfigCheck` went on to create the apply after another replica had handled the check (the last record was a conflict, its nil result was ignored); it now returns with nothing to do. Test `TestEnforceStopsWhenAnotherReplicaHandledTheCheck`.
 
 ## 2026-12-22 — Environments and access profiles leave a true audit trail (120.7)
 
