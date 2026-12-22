@@ -1,10 +1,8 @@
 package agent
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
@@ -13,21 +11,12 @@ import (
 )
 
 // resultPackages returns the inventory a successful system.packages result
-// reports for the command's Host, or nil. As with facts, unusable output is
-// logged without its content and dropped, leaving the stored inventory; an
-// error means storage failed.
-func (a *Adapter) resultPackages(ctx context.Context, c resource.AgentCommand, result agentv1.Result) (*resource.HostPackages, error) {
-	if result.Status != agentv1.StatusSucceeded || result.Capability != agentv1.CapabilitySystemPackages {
-		return nil, nil
-	}
-	op, err := a.sink.Operations.GetOperation(ctx, c.WorkspaceID, c.OperationID)
-	if errors.Is(err, resource.ErrOperationNotFound) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read the Operation of a packages result: %w", err)
-	}
-	if op.Spec.Task.Name != agentv1.CapabilitySystemPackages {
+// reports for the command's Host, or nil. op is the result's Operation, nil
+// when it is gone. As with facts, unusable output is logged without its
+// content and dropped, leaving the stored inventory.
+func (a *Adapter) resultPackages(c resource.AgentCommand, op *resource.Operation, result agentv1.Result) (*resource.HostPackages, error) {
+	if op == nil || result.Status != agentv1.StatusSucceeded || result.Capability != agentv1.CapabilitySystemPackages ||
+		op.Spec.Task.Name != agentv1.CapabilitySystemPackages {
 		return nil, nil
 	}
 	packages, err := decodeHostPackages(c, result.Output)

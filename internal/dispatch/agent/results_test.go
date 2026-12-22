@@ -13,6 +13,7 @@ import (
 	"github.com/machinarchy/machinarchy-agent/protocol/agentv1"
 
 	"github.com/machinarchy/machinarchy/internal/dispatch/core"
+	"github.com/machinarchy/machinarchy/internal/domain"
 	"github.com/machinarchy/machinarchy/internal/domain/resource"
 )
 
@@ -128,5 +129,45 @@ func TestLocalItemsAreBounded(t *testing.T) {
 	}
 	if localItems([]byte("not json")) != nil {
 		t.Fatal("kept items of unreadable output")
+	}
+}
+
+// operationStore serves one Operation and counts how often it is read.
+type operationStore struct {
+	resultStore
+	op    *resource.Operation
+	reads int
+}
+
+func (s *operationStore) GetOperation(context.Context, domain.WorkspaceID, resource.ID) (*resource.Operation, error) {
+	s.reads++
+	return s.op, nil
+}
+
+func (s *operationStore) StoreAgentResult(context.Context, resource.StoreAgentResultCommand) (bool, error) {
+	return false, nil
+}
+
+// One result reads (and so decrypts) its Operation once, not once for each
+// thing a result can carry.
+func TestResultReadsItsOperationOnce(t *testing.T) {
+	for _, capability := range []string{agentv1.CapabilitySystemFacts, agentv1.CapabilitySystemPackages, agentv1.TaskConfigApply} {
+		t.Run(capability, func(t *testing.T) {
+			store := &operationStore{
+				resultStore: resultStore{command: resource.AgentCommand{AgentID: "agent-1", OperationID: "op-1"}},
+				op:          &resource.Operation{Spec: resource.OperationSpec{Task: resource.TaskSpec{Name: capability}}},
+			}
+			a, err := New(Dependencies{Sink: &core.Sink{Operations: store, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			result := agentv1.Result{AgentID: "agent-1", OperationID: "op-1", Capability: capability, Status: agentv1.StatusSucceeded, Output: []byte(`{}`)}
+			if err := a.HandleResult(context.Background(), result); err != nil {
+				t.Fatal(err)
+			}
+			if store.reads != 1 {
+				t.Fatalf("the Operation was read %d times, want 1", store.reads)
+			}
+		})
 	}
 }

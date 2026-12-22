@@ -15,6 +15,7 @@ One commit each; this entry grows with them.
 - **Fixed:** an acknowledgement that came late counted for the next command on the gRPC stream (any non-empty message settled whatever was in flight). `agentgateway.Delivery` now carries `CommandID`, and the stream counts only an acknowledgement that names the command sent last (the agent already sends the ID). Test `TestAcknowledgementOfAnotherCommandDoesNotSettleTheOneSent`.
 - **Fixed:** `Idempotency-Key` could not be sent from an allowed other origin (the CORS preflight did not list it); it is now in `AllowHeaders`. Test `TestCORSPreflightAllowsTheIdempotencyKeyHeader`.
 - **Fixed:** an agent that connected while the NATS bus was starting raced with the connection (`EnsureAgent` read `b.js` while `Serve` set it) and could create a consumer before the stream existed; it now asks `Ready()` first, as `Next` and `Publish` do. Test `TestEnsureAgentDuringStartIsUnavailableNotARace` (a data race under `-race` without the fix).
+- **Changed:** `HandleResult` read (and decrypted) its Operation up to twice per result (sanitize, facts or packages, root executor); `sanitizeResult` now returns the Operation and `resultFacts`, `resultPackages` and `recordResultRootExecutor` take it. Behaviour is the same: the stored task still decides. Test `TestResultReadsItsOperationOnce`.
 
 ## 2026-12-22 — Environments and access profiles leave a true audit trail (120.7)
 
