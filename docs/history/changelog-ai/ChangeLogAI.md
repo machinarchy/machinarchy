@@ -6,6 +6,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 
 - **Before:** three recent pull request runs with code changes took 913, 1058 and 1210 s. The slowest job was `real-hosts` (834–1168 s), of which the root-executor test is 715–1041 s; then `test (service)` 215–391 s and `security` 269–282 s.
 - **`real-hosts`:** a pull request that changes only `web/`, `internal/cli/`, `cmd/machinarchy/`, Markdown or other files that cannot matter to a Host skips it; pushes always run it. A test fails if anything else starts to import the CLI.
+- **`real-hosts` build:** it restores `test`'s Go caches as `ha` does, and `test/systemd/run.sh` builds only the Dockerfile's `executors` stage, not the whole server image.
 
 ## 2026-12-23 — CI finds problems before a release does (118.2)
 

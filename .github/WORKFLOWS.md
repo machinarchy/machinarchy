@@ -103,7 +103,8 @@ beside `machinarchy/`.
 - Go caches: `checks`, `test` and `security` each keep the module and build
   caches under `go-v1-<job>-...` keys (`actions/cache`). Every push to `main`
   saves them (for `test`, the `rest` shard does); pull
-  requests, `coverage` and `ha` only restore, falling back to the
+  requests, `coverage`, `ha` and `real-hosts` only restore (the last two use
+  `test`'s), falling back to the
   newest older cache when `go.sum` changed. Raise `v1` in `ci.yml` to start
   clean, for example if the module cache has grown too large.
 - `release.yml` is reusable and runs after the CI checks pass, in three jobs:

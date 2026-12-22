@@ -642,10 +642,23 @@ jobs:
           persist-credentials: false
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: machinarchy/go.mod
           cache: false
+
+      # Read only: test saves this cache.
+      - name: Restore Go caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-${{ hashFiles('machinarchy/go.sum', 'machinarchy-agent/go.sum') }}-
+            go-v1-test-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.go-version }}-
 
       # Uses no database, so one leg is enough.
       - name: Pinned executor on a systemd Host
