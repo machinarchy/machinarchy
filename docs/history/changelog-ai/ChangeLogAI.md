@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — ADR-095, ADR-111 and ADR-112 marked implemented
+
+- **Docs:** the three ADR index rows are now "Implemented" (roadmap 120.10), on the owner's word that the owner step is done. Claude did not run the staging-only account and token trial, and the security reviews of phase 120 are not recorded as run.
+- **Checked:** `GOWORK=off go test` for `docs`, `internal/bootstrap`, `internal/service`, `internal/transport` and `internal/domain` passed, the environment role tests among them.
+
 ## 2026-12-22 — Everyday controls, a new account menu and bell, select all in the design
 
 - **Design system:** thirteen controls added, with notes and a copy in `docs/brand/components/`: Checkbox, Switch, Field, Select, Segmented, Table, Chip, Tabs, Dialog, Drawer, Popover, Menu, Notice. The ten older ones did not change.
