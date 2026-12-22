@@ -70,6 +70,13 @@ const shortReasons: Record<string, string> = {
   AgentGatewayDisabled: "Agents are off on this server",
   AgentNotEnrolled: "Agent has not reported yet",
   AgentDisconnected: "Agent stopped reporting",
+  AgentBindingUnavailable: "Its agent could not be looked up",
+  AccessProfileUnavailable: "Access profile is missing",
+  AccessUnavailable: "The server could not check it",
+  ConnectorAtCapacity: "Waiting for a free connection",
+  ConnectorUnavailable: "This server cannot check hosts",
+  HostKeyTrusting: "Saving its first SSH key",
+  ProbeOverdue: "No check result in time",
 };
 
 export const shortReason = (reason: string): string | undefined => shortReasons[reason];

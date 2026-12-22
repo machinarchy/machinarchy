@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — The bell has words for every reason (122.2 review)
+
+- **Web:** seven host reasons had no short text, so a bell row said only "Needs attention" (for example a missing access profile). `status.ts` now has one for each.
+- **Tests:** the bell's rollout, workflow and enforcement rows, the "Not everything was checked" note, a failed host list with Retry, and a text for each reason.
+- **Checked:** `vitest run` (221 tests) and `tsc --noEmit` in `web/`. Not looked at in a browser again.
+
 ## 2026-12-22 — Pictures for GitHub, and the avatar is the logo
 
 - **Brand:** three ready-made pictures in `docs/brand/assets/`: `github-avatar.png`, `github-social-preview.png` and `poster.png`. The GitHub avatar is now the small mark instead of Rivet, because it stays readable at 20 px and matches the favicon. The brand book and the assets README say so.

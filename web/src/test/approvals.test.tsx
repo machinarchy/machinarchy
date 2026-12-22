@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../App";
+import { shortReason } from "../status";
 
 const LIST = "/api/v1/managed/operations?limit=100&state=PendingApproval";
 const RUN = "/api/v1/managed/operations/op-1";
@@ -556,4 +557,83 @@ test("no warning when a second owner exists", async () => {
   mount();
   expect(await screen.findByText("You started this, so another owner must decide it.")).toBeInTheDocument();
   expect(screen.queryByText(/has one owner/)).toBeNull();
+});
+
+// Every reason a host that is not ready can carry (internal/hostaccess,
+// internal/controlmanager), except those that only say a check is running.
+test.each([
+  "AccessProfileDisabled",
+  "AccessProfileRequired",
+  "AccessProfileUnavailable",
+  "AccessUnavailable",
+  "AgentBindingUnavailable",
+  "AgentDisconnected",
+  "AgentGatewayDisabled",
+  "AgentNotEnrolled",
+  "AuthenticationFailed",
+  "ConnectionFailed",
+  "ConnectionRefused",
+  "ConnectionTimedOut",
+  "ConnectorAtCapacity",
+  "ConnectorUnavailable",
+  "HostKeyChanged",
+  "HostKeyNotTrusted",
+  "HostKeyRejected",
+  "HostKeyTrusting",
+  "HostNameNotResolved",
+  "ProbeOverdue",
+  "TargetNotAllowed",
+])("the bell has words for %s", (reason) => {
+  expect(shortReason(reason)).toBeTruthy();
+});
+
+test("the bell lists a rollout someone else started, not your own", async () => {
+  replies[LIST] = { items: [] };
+  const createdAt = new Date().toISOString();
+  replies[ROLLOUTS] = {
+    items: [
+      { id: "ro-1", createdAt, actor: { userId: 2 } },
+      { id: "ro-2", createdAt, actor: { userId: 1 } },
+    ],
+  };
+  mount("/hosts");
+  const menu = await openBell("Needs you: 1 waiting");
+  expect(menu.getAllByText("Rollout")).toHaveLength(1);
+  expect(menu.getByRole("link", { name: "See all 1 approval" })).toBeInTheDocument();
+});
+
+test("the bell names a waiting workflow run", async () => {
+  workflow();
+  mount("/hosts");
+  const menu = await openBell("Needs you: 1 waiting");
+  expect(menu.getByText("Workflow restart-web")).toBeInTheDocument();
+});
+
+test("the bell names an assignment that waits to be enforced", async () => {
+  enforcement(assignment());
+  mount("/hosts");
+  const menu = await openBell("Needs you: 1 waiting");
+  expect(menu.getByText("Enforcement of web-motd")).toBeInTheDocument();
+});
+
+test("the bell says when a list was not read to the end", async () => {
+  replies[LIST] = { items: [] };
+  replies[WORKFLOWS] = { items: [], nextCursor: "more" };
+  mount("/hosts");
+  const menu = await openBell("Needs you: nothing waiting");
+  expect(await menu.findByText(/Not everything was checked/)).toBeInTheDocument();
+  expect(menu.queryByText("Nothing is waiting for you")).toBeNull();
+});
+
+test("hosts that failed to load are said in the bell, and Retry reads them again", async () => {
+  replies[LIST] = { items: [] };
+  delete replies[HOSTS];
+  mount("/hosts");
+  const menu = await openBell("Needs you: nothing waiting");
+  expect(await menu.findByRole("alert")).toHaveTextContent("Couldn't load hosts");
+  expect(menu.queryByText("Nothing is waiting for you")).toBeNull();
+  replies[HOSTS] = { items: [host("web-09", "ConnectionRefused")] };
+  await userEvent.click(menu.getByRole("button", { name: "Retry hosts" }));
+  expect(await menu.findByText("web-09")).toBeInTheDocument();
+  expect(menu.queryByRole("alert")).toBeNull();
 });
