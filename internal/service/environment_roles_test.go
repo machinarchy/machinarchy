@@ -464,3 +464,44 @@ func TestIdempotentReplayFollowsRunVisibility(t *testing.T) {
 		t.Fatalf("a reader's replay shows the arguments: %s", shown.Spec.Task.Input)
 	}
 }
+
+// retryOf must not tell a limited token anything about a run it cannot see: a
+// hidden run is refused with the same words as one that does not exist.
+func TestScopedTokenCannotRetryHiddenRun(t *testing.T) {
+	ctx := context.Background()
+	f := newEnvFixture(t)
+	s := f.service
+	hidden, err := s.SubmitOperation(ctx, f.owner, []resource.ID{f.productionHost}, run("echo", "secret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unknown, err := resource.NewResourceID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := f.operator
+	token.APITokenID = 9
+	token.TokenEnvironments = map[int]domain.Role{f.staging.ID: domain.RoleOperator}
+	retry := func(id resource.ID, args ...string) string {
+		t.Helper()
+		request := run(args...)
+		request.RetryOf = id
+		_, err := s.SubmitOperation(ctx, token, []resource.ID{f.stagingHost}, request)
+		if !errors.Is(err, domain.ErrInvalidInput) {
+			t.Fatalf("retry of %s = %v", id, err)
+		}
+		return err.Error()
+	}
+	want := retry(unknown, "echo", "secret")
+	check := func(state string) {
+		t.Helper()
+		for _, word := range []string{"secret", "guess"} {
+			if got := retry(hidden.ID, "echo", word); got != want {
+				t.Errorf("%s hidden run, %q = %q, want %q", state, word, got, want)
+			}
+		}
+	}
+	check("unfinished")
+	finishOperation(t, f.managedFixture, hidden)
+	check("finished")
+}

@@ -202,7 +202,7 @@ func (s *OperationService) SubmitFromTemplate(ctx context.Context, principal dom
 		return nil, err
 	}
 	operation.Spec.Template = &resource.RunTemplateRef{ID: template.ID, Name: template.Name, Revision: number}
-	if err := s.linkRetry(ctx, operation, request.RetryOf); err != nil {
+	if err := s.linkRetry(ctx, principal, operation, request.RetryOf); err != nil {
 		return nil, err
 	}
 	if err := s.createOperation(ctx, operation); err != nil {

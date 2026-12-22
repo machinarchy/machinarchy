@@ -45,7 +45,7 @@ func TestRetryOf(t *testing.T) {
 		refused("other program", f.operator, hosts[1:2], other, domain.ErrInvalidInput)
 
 		elsewhere := &resource.Operation{WorkspaceID: f.owner.WorkspaceID + 1}
-		if err := s.linkRetry(ctx, elsewhere, first.ID); !errors.Is(err, domain.ErrInvalidInput) {
+		if err := s.linkRetry(ctx, f.owner, elsewhere, first.ID); !errors.Is(err, domain.ErrInvalidInput) {
 			t.Errorf("other workspace = %v", err)
 		}
 

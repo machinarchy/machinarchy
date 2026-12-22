@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — A retry no longer reveals a hidden run (120.2)
+
+- **Fixed:** `retryOf` naming a run that a limited token cannot see is answered like a run that does not exist. Before, the error text told whether it had finished and whether a guessed command matched it. Found by the security review of this branch.
+- **Checked:** `GOWORK=off go test ./internal/service/...`; the new test fails without the check.
+
 ## 2026-12-22 — Agent package install limit documented (120.9c)
 
 - **Docs:** `agents.md` and `runbook.md` say that an agent stops waiting for a package install after 5 min 15 s while the install goes on, and to set `MACHINARCHY_AGENT_OPERATION_TIMEOUT=1h` on such hosts. No behaviour change; the agent fix is not released.

@@ -13,15 +13,20 @@ import (
 )
 
 // linkRetry records on operation that it retries the run id, after checking
-// that it does: the old run is in the same workspace and finished, every host
-// was one of its targets and did not succeed there, and the work is the same.
+// that it does: the old run is in the same workspace, visible to the principal
+// and finished, every host was one of its targets and did not succeed there,
+// and the work is the same.
 // It grants nothing; the submission has already passed the checks of any run.
-func (s *OperationService) linkRetry(ctx context.Context, operation *resource.Operation, id resource.ID) error {
+func (s *OperationService) linkRetry(ctx context.Context, principal domain.Principal, operation *resource.Operation, id resource.ID) error {
 	if id == "" {
 		return nil
 	}
-	// A run of another workspace is not found, like one that does not exist.
+	// A run of another workspace, or one a scoped token cannot see (ADR-111 §5),
+	// is not found, like one that does not exist.
 	old, err := s.operations.GetOperation(ctx, operation.WorkspaceID, id)
+	if err == nil {
+		_, err = s.mayShowOutput(ctx, principal, old)
+	}
 	if errors.Is(err, resource.ErrOperationNotFound) {
 		return fmt.Errorf("%w: retryOf: there is no such run", domain.ErrInvalidInput)
 	}

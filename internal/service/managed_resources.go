@@ -384,7 +384,7 @@ func (s *OperationService) SubmitOperation(ctx context.Context, principal domain
 	if err != nil {
 		return nil, err
 	}
-	if err = s.linkRetry(ctx, operation, request.RetryOf); err != nil {
+	if err = s.linkRetry(ctx, principal, operation, request.RetryOf); err != nil {
 		return nil, err
 	}
 	if err = s.createOperation(ctx, operation); err != nil {
