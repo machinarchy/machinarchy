@@ -84,6 +84,7 @@ Home screen when not signed in; the success line of `login`, `hosts add` (SSH an
 | run.all_ok | S | `✔ {n} of {n} hosts succeeded` | `The machines complied.` (optional) | `machinarchy run {id} --host {first}` |
 | run.partial | W | `⚠ {k} of {n} hosts succeeded, {f} did not` | | `machinarchy run {id} --retry-failed` |
 | run.all_failed | E | `✖ {n} of {n} hosts failed` | | `machinarchy run {id} --host {first}` |
+| run.unfinished | info | `{k} of {n} hosts succeeded, {f} did not, {l} not finished` | | |
 | run.unknown | W | `A command on a "timed out" or "outcome unknown" host may still have run.` | | |
 | run.drift | W | `⚠ {k} hosts printed something different from the other {m}.` | | |
 | run.stopped_watching | info | `Stopped watching. The run keeps going on the hosts.` | | `machinarchy run {id} --follow` / `--cancel` |

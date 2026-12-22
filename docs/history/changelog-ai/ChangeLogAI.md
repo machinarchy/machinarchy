@@ -2,6 +2,10 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-22 — Two misleading CLI messages
+
+- **Fixed:** A 403 for a missing environment role, or for a token limited to environments, now says what to do about that instead of pointing to owner sessions for runtime settings. A run with hosts that have not finished is headlined `N of M hosts succeeded, N did not, N not finished`, not `FAILED`, and suggests no retry. `-o json` and exit codes are unchanged. Affects `internal/cli/api`, `internal/cli/group`, `internal/cli/msg` and the CLI brand spec. Checked: `make fmt`, `go test ./internal/cli/... ./docs/...`.
+
 ## 2026-12-22 — The interval of an old assignment is limited with its window (120.9b)
 
 - **Fixed:** a catalog for an assignment saved before the 4 h ceiling lasted 4 h but kept an interval of up to 24 h, so an offline agent could let it expire before its next run. The signed interval (and so the run timeout) is now at most 2 h; the stored assignment is unchanged. `upgrade-notes.md` and ADR-095 §3 say so.
