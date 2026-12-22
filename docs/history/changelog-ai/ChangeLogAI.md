@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A pull request gets its answer sooner (118.2b)
+
+- **Before:** three recent pull request runs with code changes took 913, 1058 and 1210 s. The slowest job was `real-hosts` (834–1168 s), of which the root-executor test is 715–1041 s; then `test (service)` 215–391 s and `security` 269–282 s.
+- **`real-hosts`:** a pull request that changes only `web/`, `internal/cli/`, `cmd/machinarchy/`, Markdown or other files that cannot matter to a Host skips it; pushes always run it. A test fails if anything else starts to import the CLI.
+
 ## 2026-12-23 — CI finds problems before a release does (118.2)
 
 - **CLI:** every pull request builds it for Linux and macOS, amd64 and arm64 (`make build-cli-cross`); before, the macOS and ARM builds ran first after the release existed.

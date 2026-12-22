@@ -74,6 +74,9 @@ beside `machinarchy/`.
     once on PostgreSQL 16 (the systemd script only on SQLite, it uses no
     database). Both legs gate `ci-gate` and releases. Containers share the runner's kernel and
     use a stock `sshd`, so they prove neither kernel behavior nor `sshd` hardening.
+    A pull request that changes only `web/`, `internal/cli/`, `cmd/machinarchy/`,
+    Markdown or other files that cannot matter to a Host skips it; pushes, the
+    release commit included, always run it.
   - A Release Please pull request changes only the changelog and the version
     manifest, so `changes` skips the checks on it. Merging it runs every check,
     `ha` included, on the release commit, and only then releases (about 25

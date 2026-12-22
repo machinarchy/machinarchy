@@ -462,3 +462,43 @@ func TestCommandPackagesDoNotImportEachOther(t *testing.T) {
 		}
 	}
 }
+
+// CI skips the real-Host tests for a pull request that changes only the CLI
+// (ci.yml, changes), so nothing outside the CLI may import it.
+func TestOnlyTheCLIImportsTheCLI(t *testing.T) {
+	checked := 0
+	err := filepath.WalkDir("..", func(file string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		slash := filepath.ToSlash(file)
+		if d.IsDir() {
+			if slash == "../internal/cli" || slash == "../cmd/machinarchy" || d.Name() == "node_modules" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		// Of the test files, real-hosts runs only those under test/.
+		if !strings.HasSuffix(file, ".go") || strings.HasSuffix(file, "_test.go") && !strings.HasPrefix(slash, "../test/") {
+			return nil
+		}
+		checked++
+		parsed, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+		if err != nil {
+			return err
+		}
+		for _, spec := range parsed.Imports {
+			imported, err := strconv.Unquote(spec.Path.Value)
+			if err != nil {
+				return err
+			}
+			if imported == modulePrefix+"cli" || strings.HasPrefix(imported, modulePrefix+"cli/") {
+				t.Errorf("%s imports %s: the real-hosts job skips CLI changes", slash, imported)
+			}
+		}
+		return nil
+	})
+	if err != nil || checked == 0 {
+		t.Fatalf("checked %d files: %v", checked, err)
+	}
+}

@@ -36,12 +36,19 @@ jobs:
   # docs/user/*.md and docs/operator/runbook.md, the build embeds docs/api, and
   # real-hosts builds deployments/testing. A skipped job still reports its
   # check. Pushes always run everything.
+  #
+  # real-hosts alone takes about 17 minutes, so it also skips a pull request
+  # that changes only files that cannot matter to a Host: the web UI, the CLI
+  # (nothing else imports it; internal/architecture_test.go checks that) and
+  # Markdown. Any other file runs it.
   changes:
     name: Detect changes CI does not test
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       untested_only: ${{ steps.detect.outputs.untested_only }}
+      # Empty on a push, so test for != 'false'.
+      real_hosts: ${{ steps.detect.outputs.real_hosts }}
     steps:
       - name: Checkout the merge commit and its base
         if: github.event_name == 'pull_request'
@@ -61,6 +68,8 @@ jobs:
           files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
           untested_only=true
           [ -n "$files" ] || untested_only=false
+          real_hosts=false
+          [ -n "$files" ] || real_hosts=true
           while IFS= read -r file; do
             case "$file" in
               CONTRIBUTING.md | AGENTS.md) ;;
@@ -76,9 +85,17 @@ jobs:
               CHANGELOG.md) ;;
               *) untested_only=false ;;
             esac
+            case "$file" in
+              web/* | internal/cli/* | cmd/machinarchy/* | *.md) ;;
+              deployments/infra.docker-compose.yml) ;;
+              .github/ISSUE_TEMPLATE/*) ;;
+              .github/release-please/manifest.*.json) ;;
+              *) real_hosts=true ;;
+            esac
           done <<<"$files"
           printf '%s\n' "$files"
           echo "untested_only=$untested_only" | tee -a "$GITHUB_OUTPUT"
+          echo "real_hosts=$real_hosts" | tee -a "$GITHUB_OUTPUT"
 
   # test runs the link check with the other tests; a pull request that skips
   # test still gets the check (standard library only) here.
@@ -584,7 +601,8 @@ jobs:
     needs: changes
     if: >-
       !cancelled() &&
-      needs.changes.outputs.untested_only != 'true'
+      needs.changes.outputs.untested_only != 'true' &&
+      needs.changes.outputs.real_hosts != 'false'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
