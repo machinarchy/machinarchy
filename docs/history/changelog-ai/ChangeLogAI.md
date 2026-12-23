@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Review fixes for phase 128
+
+- **Fixed (agent gateway):** a `SendResult` or `Secrets` call of a verified agent held one of the 256 places for callers without identity until it ended, so busy agents could be refused. The place is now freed once the agent is verified. The docs now say that a refused secrets request is not repeated.
+- **Fixed (sign-in):** a release after the pending groups had turned was taken from the newer group, which could let one attempt over the limit through. A release now names when its attempt was admitted (`LoginThrottleStore.ReleaseLogin`).
+- **Docs:** the port 22 default in the status page, the threat model and a code comment (ADR-117).
+- **Checks:** both new tests failed first. `go test -race` on the gateway, store, service and bootstrap packages and `make test-postgres` passed.
+
 ## 2026-12-23 — Decided: the execution policy stays changeable at runtime (ADR-118)
 
 - **Docs:** ADR-099 said the execution policy is set at deployment only; an owner can change it at runtime. ADR-118 keeps that and asks for a fresh one-time code before widening, which is not built. ADR-099's back-link and index row updated. No behavior changes.

@@ -11,7 +11,7 @@ import (
 
 // loadSSHTargetPolicy reads the destination policy applied to every SSH dial.
 // Port 22 is allowed unless MACHINARCHY_SSH_ALLOWED_PORTS lists others
-// (ADR-118). Private and loopback ranges are denied until an operator enables
+// (ADR-117). Private and loopback ranges are denied until an operator enables
 // them or lists them in the permitted CIDRs.
 func loadSSHTargetPolicy(get func(string, ...string) string) (netpolicy.Policy, error) {
 	allowPrivate, err := strconv.ParseBool(get("MACHINARCHY_SSH_ALLOW_PRIVATE", "false"))

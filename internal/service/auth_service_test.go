@@ -503,7 +503,9 @@ func (c *countingThrottle) AdmitLogin(context.Context, string, string, domain.Lo
 	return time.Time{}, nil
 }
 
-func (c *countingThrottle) ReleaseLogin(context.Context, string, string) error { return nil }
+func (c *countingThrottle) ReleaseLogin(context.Context, string, string, time.Time) error {
+	return nil
+}
 
 func (c *countingThrottle) ResetLoginFailures(context.Context, string, string) error { return nil }
 
