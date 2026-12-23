@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/machinarchy/machinarchy/internal/domain"
+	"github.com/machinarchy/machinarchy/internal/store"
 )
 
 // testSessions covers the user_sessions table and the session store (AUDIT S-08)
@@ -223,5 +224,74 @@ func testSessions(t *testing.T, f *fixture) {
 	}
 	if err := raw.QueryRowContext(ctx, f.pick(`SELECT COUNT(*) FROM user_sessions WHERE id = ?`, `SELECT COUNT(*) FROM user_sessions WHERE id = $1`), expiredRecent).Scan(&left); err != nil || left != 1 {
 		t.Fatal("a recently ended session was pruned")
+	}
+}
+
+// testPasswordChangeAuditsEveryRevokedToken: a token made while a password
+// change is ending the tokens is either left alone or audited and counted like
+// the others (128.20). Only PostgreSQL can make one then; SQLite has one
+// writer at a time.
+func testPasswordChangeAuditsEveryRevokedToken(t *testing.T, f *fixture) {
+	if f.engine != store.EnginePostgres {
+		t.Skip("SQLite has one writer at a time")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	now := time.Now().UTC()
+	user, err := f.stores.Users.CreateUser(ctx, "carol", "carol@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	expires := now.Add(time.Hour)
+	if err := f.stores.Access.CreateAPIToken(ctx, &domain.APIToken{UserID: user.ID, WorkspaceID: user.WorkspaceID, Name: "early",
+		Role: domain.RoleReader, TokenHash: strings.Repeat("a", 64), CreatedAt: now, ExpiresAt: &expires}); err != nil {
+		t.Fatal(err)
+	}
+
+	raw := f.raw(t)
+	holder, err := raw.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	// SHARE lets the change read the tokens and makes it wait to write them.
+	if _, err := holder.ExecContext(ctx, `LOCK TABLE api_tokens IN SHARE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		change domain.PasswordChange
+		err    error
+	}
+	done := make(chan result, 1)
+	go func() {
+		change, err := f.stores.Sessions.ChangePassword(ctx, user.ID, "new-hash", true, now)
+		done <- result{change, err}
+	}()
+	for waiting := false; !waiting; time.Sleep(10 * time.Millisecond) {
+		if err := holder.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_locks
+			WHERE relation = 'api_tokens'::regclass AND NOT granted)`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := holder.ExecContext(ctx, `INSERT INTO api_tokens (user_id, workspace_id, name, role, token_hash, created_at, expires_at, environment_scoped)
+		SELECT user_id, workspace_id, 'late', role, $1, created_at, expires_at, environment_scoped FROM api_tokens WHERE user_id = $2`,
+		strings.Repeat("b", 64), user.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := holder.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	got := <-done
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	var revoked, audited int
+	if err := raw.QueryRowContext(ctx, `SELECT
+		(SELECT COUNT(*) FROM api_tokens WHERE user_id = $1 AND revoked_at IS NOT NULL),
+		(SELECT COUNT(*) FROM audit_events WHERE action = $2)`, user.ID, string(domain.AuditAPITokenRevoked)).Scan(&revoked, &audited); err != nil {
+		t.Fatal(err)
+	}
+	if audited != revoked || got.change.RevokedTokens != revoked {
+		t.Fatalf("%d tokens revoked, %d audited, %d counted", revoked, audited, got.change.RevokedTokens)
 	}
 }

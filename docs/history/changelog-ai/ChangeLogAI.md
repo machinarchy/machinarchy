@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A password change audits every API token it ends (128.20)
+
+- **Fixed:** on PostgreSQL a token made while a password change was ending the tokens could be revoked without an audit event and left out of `revokedTokens`. Events and the count now come from the rows the update changed (`UPDATE ... RETURNING`).
+- **Checks:** a new PostgreSQL test failed first (2 revoked, 1 audited); SQLite has one writer at a time, so it skips there. Passed: `make test-postgres`, `go test` on `internal`, the account store, service and bootstrap, `golangci-lint` on the store. Security review by the author, of the diff.
+
 ## 2026-12-23 — A sign-in attempt that was never released stops counting (128.19)
 
 - **Fixed:** every admitted sign-in renewed the lease of all pending ones, so after a crash or a failed release the lost attempt counted for as long as sign-ins went on, and attempts at once got 429 too early. A lost attempt now drops out within a minute. No migration: a pending row holds two generations of 30 s. Attempts at once stay bounded.
