@@ -160,9 +160,13 @@ account's owner does not:
 - **Per account, over all networks:** `_ACCOUNT_MAX_FAILURES` (100) failures
   block the account until the window ends. A successful login does not clear
   this count. It bounds guesses spread over many networks: at most 100 wrong
-  passwords per account per window, about 9 600 a day. Guesses sent at the
-  same moment can pass the bound, because a failure is counted after the
-  password is checked.
+  passwords per account per window, about 9 600 a day.
+- **Guesses sent at the same moment** are counted before the password is
+  checked, so they pass no limit. At once, only as many attempts are checked
+  as could all fail within a limit; past it, one at a time. The others get 429
+  and are not counted, the right password too: many sign-ins at the same
+  moment on one account (more than 5 from one network with the defaults) must
+  retry. A right password costs no failure.
 - **What a stranger can still do:** someone with enough networks (at least 5
   with the defaults) can reach the account limit and keep its owner from
   signing in, window after window, for as long as they keep guessing. Someone

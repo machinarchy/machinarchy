@@ -139,9 +139,11 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 		failure.Account, failure.UserID, failure.WorkspaceID = fmt.Sprintf("user:%d", user.ID), user.ID, user.WorkspaceID
 		hash = []byte(user.PasswordHash)
 	}
-	if err := s.checkThrottle(ctx, failure.Account, failure.Network); err != nil {
+	release, err := s.admitLogin(ctx, failure.Account, failure.Network)
+	if err != nil {
 		return nil, err
 	}
+	defer release()
 	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil || user == nil {
 		count := s.recordFailure(ctx, failure)
 		if user == nil && count == 1 {
@@ -156,30 +158,39 @@ func (s *authService) Login(ctx context.Context, req domain.AuthLoginRequest) (*
 	return s.startSession(ctx, user, req.Client)
 }
 
-// checkThrottle refuses an attempt while the network, or the account over all
-// networks, waits.
-func (s *authService) checkThrottle(ctx context.Context, account, network string) error {
+// admitLogin refuses an attempt while the network, or the account over all
+// networks, waits. It runs before the password is checked and counts the
+// attempt until the returned release, so that guesses sent at once are bounded
+// like guesses sent one after another. Call release after the failure, if any,
+// is recorded.
+func (s *authService) admitLogin(ctx context.Context, account, network string) (func(), error) {
 	if s.throttle == nil {
-		return nil
+		return func() {}, nil
 	}
 	now := s.now()
-	until, err := s.throttle.LoginBlockedUntil(ctx, account, network, now)
+	until, err := s.throttle.AdmitLogin(ctx, account, network, s.policy, now)
 	if err != nil {
-		return fmt.Errorf("check login throttle: %w", err)
+		return nil, fmt.Errorf("check login throttle: %w", err)
 	}
 	if until.After(now) {
-		return &domain.ThrottledError{RetryAfter: until.Sub(now)}
+		return nil, &domain.ThrottledError{RetryAfter: until.Sub(now)}
 	}
-	return nil
+	return func() {
+		// A client that has hung up must not leave its attempt counted.
+		if err := s.throttle.ReleaseLogin(context.WithoutCancel(ctx), account, network); err != nil {
+			s.logger.Warn("release login attempt", "error", err)
+		}
+	}, nil
 }
 
 // recordFailure counts a failure. A storage error is logged, not returned:
-// the attempt has already failed either way.
+// the attempt has already failed either way. A client that hangs up does not
+// stop the count.
 func (s *authService) recordFailure(ctx context.Context, failure domain.LoginFailure) int {
 	if s.throttle == nil {
 		return 0
 	}
-	count, err := s.throttle.RecordLoginFailure(ctx, failure, s.policy, s.now())
+	count, err := s.throttle.RecordLoginFailure(context.WithoutCancel(ctx), failure, s.policy, s.now())
 	if err != nil {
 		s.logger.Warn("record failed login", "error", err)
 		return 0
@@ -276,9 +287,11 @@ func (s *authService) ChangePassword(ctx context.Context, principal domain.Princ
 	// A wrong current password is a password guess: it counts like a failed
 	// login (S-09).
 	account := fmt.Sprintf("user:%d", user.ID)
-	if err := s.checkThrottle(ctx, account, ""); err != nil {
+	release, err := s.admitLogin(ctx, account, "")
+	if err != nil {
 		return err
 	}
+	defer release()
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)) != nil {
 		s.recordFailure(ctx, domain.LoginFailure{Account: account, UserID: user.ID, WorkspaceID: user.WorkspaceID})
 		return domain.ErrInvalidCredentials

@@ -21,6 +21,123 @@ func pairSubject(account, network string) string {
 	return truncate("from:"+network+"|"+account, 256)
 }
 
+// pendingSubject keys the attempts on subject that are being checked now. They
+// are rows beside the failures, under the same scope; the prefix comes first,
+// so it collides with no other subject.
+func pendingSubject(subject string) string {
+	return truncate("pending:"+subject, 256)
+}
+
+// pendingLease is how long an admitted attempt that was never released (its
+// process died) still counts, after the last attempt that was admitted.
+const pendingLease = time.Minute
+
+// admission is one limit an attempt is held against.
+type admission struct {
+	scope, subject string
+	limit          int
+}
+
+// admissions lists the limits of an attempt, always in the same order, so that
+// attempts at once lock their rows without deadlock. A limit of 0 is not
+// checked, only counted.
+func admissions(account, network string, policy domain.LoginThrottlePolicy) []admission {
+	list := []admission{
+		{"account", pairSubject(account, network), policy.FreeFailures},
+		{"account", truncate(account, 256), policy.AccountMaxFailures},
+	}
+	if network != "" {
+		list = append(list, admission{"network", truncate(network, 256), policy.IPMaxFailures})
+	}
+	return list
+}
+
+// AdmitLogin implements domain.LoginThrottleStore. Counting the attempt comes
+// first: it locks the row, so attempts at once are decided one after another.
+func (s *Store) AdmitLogin(ctx context.Context, account, network string, policy domain.LoginThrottlePolicy, now time.Time) (time.Time, error) {
+	if account == "" {
+		return time.Time{}, fmt.Errorf("%w: a login attempt needs an account", domain.ErrInvalidInput)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("begin login attempt: %w", err)
+	}
+	// A refused attempt rolls back: it counts nowhere.
+	defer sqldialect.Rollback(tx, s.logger, "admit login attempt")
+	var until time.Time
+	for _, limit := range admissions(account, network, policy) {
+		pending, err := s.countPending(ctx, tx, limit.scope, limit.subject, now)
+		if err != nil {
+			return time.Time{}, err
+		}
+		var failures int
+		var blocked int64
+		err = tx.QueryRowContext(ctx, s.bind(`SELECT CASE WHEN window_started_at_ns < ? THEN 0 ELSE failures END, blocked_until_ns
+			FROM login_failures WHERE scope = ? AND subject = ?`),
+			now.Add(-policy.Window).UnixNano(), limit.scope, limit.subject).Scan(&failures, &blocked)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return time.Time{}, fmt.Errorf("read login throttle: %w", err)
+		}
+		if blocked > now.UnixNano() && time.Unix(0, blocked).After(until) {
+			until = time.Unix(0, blocked).UTC()
+		}
+		// An attempt alone is let through once the delay is over, whatever
+		// failed before; only company is held to the limit.
+		if pending > 1 && failures+pending > limit.limit && until.IsZero() {
+			until = now.Add(policy.BaseDelay)
+		}
+	}
+	if !until.IsZero() {
+		return until, nil
+	}
+	if err := tx.Commit(); err != nil {
+		return time.Time{}, fmt.Errorf("commit login attempt: %w", err)
+	}
+	return time.Time{}, nil
+}
+
+// countPending adds one attempt to subject's attempts in progress and returns
+// how many there are, this one included.
+func (s *Store) countPending(ctx context.Context, tx *sql.Tx, scope, subject string, now time.Time) (int, error) {
+	var pending int
+	stale := now.Add(-pendingLease).UnixNano()
+	err := tx.QueryRowContext(ctx, s.bind(`INSERT INTO login_failures (scope, subject, failures, window_started_at_ns, blocked_until_ns)
+		VALUES (?, ?, 1, ?, 0)
+		ON CONFLICT (scope, subject) DO UPDATE SET
+			failures = CASE WHEN login_failures.window_started_at_ns < ? THEN 1 ELSE login_failures.failures + 1 END,
+			window_started_at_ns = excluded.window_started_at_ns
+		RETURNING failures`), scope, pendingSubject(subject), now.UnixNano(), stale).Scan(&pending)
+	if err != nil {
+		return 0, fmt.Errorf("count login attempt: %w", err)
+	}
+	return pending, nil
+}
+
+// ReleaseLogin implements domain.LoginThrottleStore.
+func (s *Store) ReleaseLogin(ctx context.Context, account, network string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin login release: %w", err)
+	}
+	defer sqldialect.Rollback(tx, s.logger, "release login attempt")
+	// The limits are not needed to release: only the rows.
+	for _, limit := range admissions(account, network, domain.LoginThrottlePolicy{}) {
+		subject := pendingSubject(limit.subject)
+		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE login_failures SET failures = failures - 1 WHERE scope = ? AND subject = ?`),
+			limit.scope, subject); err != nil {
+			return fmt.Errorf("release login attempt: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM login_failures WHERE scope = ? AND subject = ? AND failures <= 0`),
+			limit.scope, subject); err != nil {
+			return fmt.Errorf("release login attempt: %w", err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit login release: %w", err)
+	}
+	return nil
+}
+
 // LoginBlockedUntil implements domain.LoginThrottleStore.
 func (s *Store) LoginBlockedUntil(ctx context.Context, account, network string, now time.Time) (time.Time, error) {
 	var until sql.NullInt64

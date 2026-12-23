@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Guesses sent at once are counted before the password is checked (128.8)
+
+- **Fault (F2 of the sign-in read):** the throttle was read before the password check and counted after it, so guesses sent at the same moment all passed: 30 of 30 reached bcrypt with 5 free failures.
+- **Fix:** an attempt is admitted and counted in one database transaction before the check, and released after it. At once, only as many are checked as could all fail within a limit (network on account, account over all networks, network); past that, one at a time. Sign-in and the current password of a password change. No migration: the attempts in progress are rows of `login_failures` with a `pending:` subject; one that is never released stops counting a minute after the last admitted one.
+- **Also:** a client that hangs up during the check is still counted.
+- **Change in behaviour:** many right sign-ins at the same moment on one account (more than 5 from one network with the defaults) get 429 for some and must retry. One after another, the limits are as before. `docs/operator/settings.md` says both.
+- **Checks:** `go test -race` of `internal/store`, `service`, `domain`, `transport/http/...`, `bootstrap`, the sign-in store tests 15 times with race, `make lint` and `make test-postgres` passed. Security review: by the author, of the diff. `make test-ha`, e2e and security scanners not run.
+
 ## 2026-12-23 — The demo and the screenshots show the new menu
 
 - **README:** `demo-dark.gif`, `demo-light.gif` and the four screenshots of Hosts and Approvals in `docs/brand/screenshots/` were taken again: they still had the tabs that 126 removed. The story is the same: olena asks, maria approves, three hosts report Done.

@@ -91,8 +91,17 @@ type LoginFailure struct {
 	UserID      int
 }
 
-// LoginThrottleStore counts failures.
+// LoginThrottleStore counts failures, and the attempts still being checked.
 type LoginThrottleStore interface {
+	// AdmitLogin decides, before the password is checked, whether the network
+	// may try the account now. A zero time admits the attempt, which then
+	// counts against the limits until ReleaseLogin; otherwise it is the time
+	// to try again. Attempts sent at once are admitted only as far as the
+	// limits would allow if they all failed; past that, one at a time.
+	AdmitLogin(ctx context.Context, account, network string, policy LoginThrottlePolicy, now time.Time) (time.Time, error)
+	// ReleaseLogin ends an admitted attempt, after its failure was recorded or
+	// its password was right.
+	ReleaseLogin(ctx context.Context, account, network string) error
 	// LoginBlockedUntil returns when the network may try the account again
 	// (zero when it may now).
 	LoginBlockedUntil(ctx context.Context, account, network string, now time.Time) (time.Time, error)
