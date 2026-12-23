@@ -20,7 +20,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Who sees it:** as the arguments; readers and limited reader tokens do not. It is part of the idempotency request. Retry and "Run again" do not copy it.
 - **Decided by the owner:** it is not masked (like arguments), and the audit event says only `reason: given`. Schedules take none (they have a description).
 - **Storage:** inside the sealed run spec; no migration.
-- **Checks:** `go test` of `internal` and `docs`, the race detector on the touched packages, `make test-postgres`, `make lint`, `make api-docs`, the web tests (267 of 267) and `tsc` pass. Security review of the diff by its author only. NOT checked in a browser: the Run window field and the reason on a real server.
+- **Checks:** `go test` of `internal` and `docs`, the race detector on the touched packages, `make test-postgres`, `make lint`, `make api-docs`, the web tests (267 of 267) and `tsc` pass. Security review of the diff by its author only. Checked in a browser on a local server (2026-12-23): the Run window field, the approval page and the run page; markup stays text and a right-to-left mark is shown as `\u{202e}`.
 
 ## 2026-12-23 — Run a schedule's command now (132.14)
 
