@@ -28,10 +28,10 @@ input,select,button{font:inherit}
 </style>
 </helmet>
 <div data-theme="light" style="position: relative; height: 1040px; overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--font-sans)">
-<dc-import name="TopBar" section="operate" inbox="2" run="quiet" hint-size="100%,104px"></dc-import>
+<dc-import name="TopBar" inbox="2" hint-size="100%,56px"></dc-import>
 <div style="display: flex; flex-wrap: wrap">
 <div style="flex: 1 1 248px; max-width: 248px; display: flex">
-<dc-import name="SidebarNew" section="operate" hint-size="248px,936px" style="width: 100%"></dc-import>
+<dc-import name="SidebarNew" hint-size="248px,984px" style="width: 100%"></dc-import>
 </div>
 <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6)">
 <header style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4)">
@@ -148,8 +148,8 @@ input,select,button{font:inherit}
 
 </main>
 </div>
-<div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(4, 6, 10, .62)"></div>
-<div style="position: absolute; top: 0; right: 0; box-shadow: var(--shadow-raised)"><dc-import name="RunPanel" view="ready" hint-size="640px,1040px"></dc-import></div>
+<div aria-hidden="true" style="position: absolute; z-index: 5; inset: 0; background: rgba(4, 6, 10, .62)"></div>
+<div style="position: absolute; z-index: 6; top: 0; right: 0; box-shadow: var(--shadow-raised)"><dc-import name="RunPanel" view="ready" hint-size="640px,1040px"></dc-import></div>
 </div>
 </x-dc>
 <script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1040}}'>

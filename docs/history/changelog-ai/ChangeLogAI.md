@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — One menu and a one-row top bar in the design, and screens for environments
+
+- **Decision:** the owner chose, from three drawn ideas, one row at the top and one menu on the left instead of tabs with a sidebar for each (2026-12-23). Workspaces and new sections then have a place, and every page gains 48 px. Settings is a gear next to the bell, and "Recently opened" moved from the menu to the search window: the owner found the menu too full. Rundeck and Vercel moved from tabs to a menu on the left as well. ADR-103 §1 still says tabs: 126.1 drafts the ADR that amends it, before anything is built.
+- **Design:** `docs/design/` is exported again (version `1798025207-8dce`), 97 screens. All of them with a frame have the new one. New are the environment menu in the top bar, the Environments page and its window: add, edit, turn protection off, delete, and what a reader sees.
+- **Protected** is shown by a lock. The yellow dot means "needs you" everywhere else.
+- **From the server's rules:** an environment with hosts cannot be deleted, `default` keeps its name, only an owner turns protection off.
+- **Checked:** each screen was looked at, the environment menu in both themes; adding, a name that is taken, deleting and switching were clicked through with sample data. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
 ## 2026-12-23 — The sidebar shows what runs now and the hosts opened last (124.3)
 
 - **Web UI:** above the foot, "Running now" (the newest running run, its time, one bar piece per host or one shared bar over 10, "and N more"; small when collapsed), "Recently opened" (the last three hosts, in Operate) and, when the host and approval lists loaded, nothing needs you and nothing runs, a resting Rivet with "Nothing needs you." In a low window they give way to the menu; a phone shows none.

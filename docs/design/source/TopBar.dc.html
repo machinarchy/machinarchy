@@ -16,66 +16,85 @@ body{margin:0}
 .tabs a{color:var(--ink-muted);text-decoration:none}
 .tabs a:hover{color:var(--ink)}
 .bar a{text-decoration:none}
+.pk{font:inherit;font-size:13px;font-weight:600;height:32px;padding:0 9px;display:flex;align-items:center;gap:7px;white-space:nowrap;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink);cursor:pointer}
+.pk:hover{background:var(--surface-raised)}
+.pk svg:last-child{color:var(--ink-muted)}
+.env{border-color:var(--line-strong);background:var(--ground)}
+.wm{position:absolute;z-index:9;top:40px;left:0;width:250px;padding:8px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--line-strong);border-radius:10px;background:var(--surface-raised);box-shadow:var(--shadow-raised);font-size:14px}
+.wh{padding:6px 10px;font-size:12px;font-weight:500;color:var(--ink-muted)}
+.wi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:7px;color:var(--ink);text-decoration:none}
+.wi:hover,.wn{background:var(--select-soft)}
+.wi b{width:22px;height:22px;border-radius:5px;background:var(--surface);border:1px solid var(--line-strong);display:flex;align-items:center;justify-content:center;font-size:11px}
+.wi span{flex-grow:1;display:flex;flex-direction:column}.wi small{font-size:12px;color:var(--ink-muted)}.wi i{font-style:normal;font-size:12px;color:var(--ink-muted)}
+.wl{height:1px;margin:6px 4px;background:var(--line)}
+.gr{flex:none;width:32px;height:32px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:1px solid var(--line-strong);border-radius:var(--radius-md);color:var(--ink)}
+.gr:hover{background:var(--surface-raised)}
+.gr[aria-current]{background:var(--select-soft);border-color:var(--select);color:var(--select)}
+.em{width:320px}
+.ei{font:inherit;width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;border-radius:7px;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
+.ei:hover{background:var(--surface)}.ei[aria-pressed="true"]{background:var(--select-soft)}
+.ei:focus-visible,.pk:focus-visible,.wi:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.ek{width:16px;display:flex;color:var(--select)}.en{flex-grow:1;display:flex;flex-direction:column;line-height:19px}.ew{display:flex;align-items:center;gap:7px;font-weight:500}.ew svg{color:var(--ink-muted)}
+.en small{font-size:12px;color:var(--ink-muted)}.es{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-muted);white-space:nowrap}
+.em .wi svg{color:var(--ink-muted);flex:none}
+.ef{display:flex;gap:9px;margin:6px 2px 0;padding:10px;border-radius:7px;background:var(--surface);font-size:12px;line-height:17px;color:var(--ink-muted)}.ef svg{flex:none;margin-top:1px}
 </style>
 </helmet>
-<header class="bar" style="box-sizing: border-box; background: var(--surface); border-bottom: 1px solid var(--line); font-family: var(--font-sans); color: var(--ink); padding: 0 var(--space-6)">
-<div style="display: flex; align-items: center; gap: var(--space-3); height: 56px">
-<a href="Main.dc.html" aria-label="Machinarchy home" style="display: flex; align-items: center; gap: var(--space-2); color: var(--ink)">
-<img src="../assets/machinarchy-mark-small.svg" alt="" style="width: 28px; height: 28px">
-<span style="font-family: var(--font-display); font-weight: 600; font-size: 16px; letter-spacing: 0.04em">MACHINARCHY</span>
-</a>
-<span style="color: var(--line-strong)">/</span>
-<button type="button" class="mx-btn mx-btn-sm" aria-label="Environment: production" style="gap: 6px">
-<span style="width: 8px; height: 8px; border-radius: 999px; background: var(--attention)"></span>production
-<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg>
-</button>
-<div style="flex-grow: 1; display: flex; justify-content: center">
-<a href="Palette.dc.html" aria-label="Search or jump to (⌘K)" style="text-decoration: none; color: var(--ink-muted); display: flex; align-items: center; gap: var(--space-2); height: 32px; width: 100%; max-width: 440px; padding: 0 var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); color: var(--ink-muted); font-size: 13px">
-<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
-<span style="flex-grow: 1; color: var(--ink-muted); font-size: 13px">Search or jump to…</span>
-<kbd style="font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 4px">⌘K</kbd>
-</a>
-</div>
-<a href="RunNew.dc.html" class="{{runClass}}" style="height: 32px">
-<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="{{runIcon}}"><path d="M7 4l13 8-13 8z"></path></svg>Run
-</a>
+<header class="bar" style="position: relative; z-index: 3; box-sizing: border-box; background: var(--surface); border-bottom: 1px solid var(--line); font-family: var(--font-sans); color: var(--ink); padding: 0 24px">
+<div style="display: flex; align-items: center; gap: 12px; height: 55px">
+<a href="Main.dc.html" aria-label="Machinarchy home" style="{{logo}}"><img src="../assets/machinarchy-mark-small.svg" alt="" style="width: 28px; height: 28px"><span style="font-family: var(--font-display); font-weight: 600; font-size: 16px; letter-spacing: 0.04em">MACHINARCHY</span></a>
+<sc-if value="{{later}}" hint-placeholder-val="{{false}}"><span style="position: relative; display: flex">
+<button type="button" class="pk" aria-expanded="{{menuSay}}" onClick="{{flip}}"><span style="width: 20px; height: 20px; border-radius: 5px; background: var(--select-soft); color: var(--ink); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700">A</span>acme<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<sc-if value="{{menu}}" hint-placeholder-val="{{false}}"><div role="menu" aria-label="Workspaces" class="wm"><span class="wh">Workspaces</span><a href="#" role="menuitem" class="wi wn"><b>A</b><span>acme<small>14 hosts</small></span><i>now</i></a><a href="#" role="menuitem" class="wi"><b>N</b><span>client-north<small>38 hosts</small></span></a><a href="#" role="menuitem" class="wi"><b>L</b><span>lab<small>5 hosts</small></span></a><span class="wl"></span><a href="#" role="menuitem" class="wi">New workspace</a></div></sc-if>
+</span><span style="color: var(--line-strong)">/</span></sc-if>
+<span style="position: relative; display: flex; flex: none">
+<button type="button" class="pk env" title="{{envTitle}}" aria-label="{{envLabel}}" aria-expanded="{{envSay}}" onClick="{{flipEnv}}"><sc-if value="{{locked}}" hint-placeholder-val="{{true}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></sc-if>{{env}}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+<sc-if value="{{envOpen}}" hint-placeholder-val="{{false}}"><div class="wm em" aria-label="Environments"><span class="wh">Show hosts from</span>
+<sc-for list="{{envs}}" as="e" hint-placeholder-count="5"><button type="button" class="ei" aria-pressed="{{e.on}}" onClick="{{e.pick}}"><span class="ek"><sc-if value="{{e.now}}" hint-placeholder-val="{{false}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if></span><span class="en"><span class="ew">{{e.name}}<sc-if value="{{e.lock}}" hint-placeholder-val="{{false}}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></sc-if></span><small>{{e.hosts}}</small></span><sc-if value="{{e.say}}" hint-placeholder-val="{{false}}"><span class="es"><span class="{{e.lamp}}" aria-hidden="true"><span class="mx-eyes"><span class="mx-eye"></span><span class="mx-eye"></span></span></span>{{e.say}}</span></sc-if></button></sc-for>
+<span class="wl"></span>
+<a href="EnvironmentsAdd.dc.html" class="wi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg><span>Add an environment</span></a>
+<a href="Environments.dc.html" class="wi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"></path></svg><span>Manage environments</span></a>
+<sc-if value="{{locked}}" hint-placeholder-val="{{true}}"><span class="ef"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg><span>{{env}} is protected: a run or a change to a host asks you to type its name.</span></span></sc-if>
+</div></sc-if>
+</span>
+<div style="flex-grow: 1; display: flex; justify-content: center; min-width: 0"><a href="Palette.dc.html" aria-label="Search or jump to (⌘K)" style="{{find}}"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg><span style="flex-grow: 1; white-space: nowrap">Search or jump to…</span><kbd style="font-family: var(--font-mono); font-size: 11px; padding: 1px 5px; border: 1px solid var(--line-strong); border-radius: 4px">⌘K</kbd></a></div>
+<a href="RunNew.dc.html" class="mx-btn mx-btn-sm" style="height: 32px; flex: none"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="color: var(--ember)"><path d="M7 4l13 8-13 8z"></path></svg>Run</a>
 <a href="Inbox.dc.html" aria-label="Needs you: 2 waiting" style="position: relative; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius-md); border: 1px solid var(--line-strong); color: var(--ink)">
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg>
-<sc-if value="{{inbox}}" hint-placeholder-val="{{true}}"><span style="position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--attention); color: #1a1406; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center">{{inbox}}</span></sc-if>
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"></path></svg><sc-if value="{{inbox}}" hint-placeholder-val="{{true}}"><span style="position: absolute; top: -4px; right: -5px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 999px; background: var(--attention); color: #1a1406; font-size: 10px; font-weight: 700; line-height: 16px; text-align: center">{{inbox}}</span></sc-if>
 </a>
-<a href="Account.dc.html" aria-label="Your account" style="width: 32px; height: 32px; border-radius: 999px; background: var(--surface-raised); border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink)">M</a>
+<a href="Environments.dc.html" aria-label="Settings" title="Settings" aria-current="{{inSettings}}" class="gr"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.40 5.08L10.57 2.51L13.43 2.51L13.60 5.08L15.76 5.98L17.70 4.28L19.72 6.30L18.02 8.24L18.92 10.40L21.49 10.57L21.49 13.43L18.92 13.60L18.02 15.76L19.72 17.70L17.70 19.72L15.76 18.02L13.60 18.92L13.43 21.49L10.57 21.49L10.40 18.92L8.24 18.02L6.30 19.72L4.28 17.70L5.98 15.76L5.08 13.60L2.51 13.43L2.51 10.57L5.08 10.40L5.98 8.24L4.28 6.30L6.30 4.28L8.24 5.98ZM9.1 12a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0z"></path></svg></a>
+<a href="Account.dc.html" aria-label="Your account" style="flex: none; width: 32px; height: 32px; border-radius: 999px; background: var(--surface-raised); border: 1px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: var(--ink)">M</a>
 </div>
-<nav class="tabs" aria-label="Sections" style="display: flex; gap: var(--space-1); overflow-x: auto">
-<a href="Main.dc.html" style="{{st.operate}}">
-<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h15l3 3v9H6l-3-3z"></path><path d="M7.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0zM13.4 12a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0z" fill="currentColor" stroke="none"></path></svg>
-<span>Operate</span>
-</a>
-<a href="Configs.dc.html" style="{{st.config}}">
-<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM9.2 13h5.6M9.2 17h3.6"></path><path d="M8.700000000000001 8.4a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0z" fill="currentColor" stroke="none"></path></svg>
-<span>Configuration</span><sc-if value="{{drift}}" hint-placeholder-val="{{true}}"><span class="mx-count">3</span></sc-if>
-</a>
-<a href="Settings.dc.html" style="{{st.settings}}">
-<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.40 5.08L10.57 2.51L13.43 2.51L13.60 5.08L15.76 5.98L17.70 4.28L19.72 6.30L18.02 8.24L18.92 10.40L21.49 10.57L21.49 13.43L18.92 13.60L18.02 15.76L19.72 17.70L17.70 19.72L15.76 18.02L13.60 18.92L13.43 21.49L10.57 21.49L10.40 18.92L8.24 18.02L6.30 19.72L4.28 17.70L5.98 15.76L5.08 13.60L2.51 13.43L2.51 10.57L5.08 10.40L5.98 8.24L4.28 6.30L6.30 4.28L8.24 5.98ZM9.1 12a2.9 2.9 0 1 0 5.8 0a2.9 2.9 0 1 0 -5.8 0z"></path></svg>
-<span>Settings</span>
-</a>
-</nav>
 </header>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"section":{"editor":"enum","options":["operate","config","settings","account"],"default":"operate"},"inbox":{"editor":"text","default":"2"},"fresh":{"editor":"boolean","default":false},"run":{"editor":"enum","options":["main","quiet"],"default":"quiet"},"$preview":{"width":1280,"height":104}}'>
+<script type="text/x-dc" data-dc-script data-props='{"env":{"editor":"enum","options":["production","staging","edge","old-lab","default","all"],"default":"production"},"menu":{"editor":"enum","options":["","env","workspace"],"default":""},"workspaces":{"editor":"boolean","default":false},"inbox":{"editor":"text","default":"2"},"fresh":{"editor":"boolean","default":false},"settings":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":56}}'>
+const yes = (v) => v === true || v === 'true';
+// sample environments; the lock is the server's "protected"
+const ENVS = [
+  { id: 'all', name: 'All environments', n: 22 },
+  { id: 'production', name: 'production', n: 14, lock: true, say: '2 need you', state: 'attention' },
+  { id: 'staging', name: 'staging', n: 6, say: 'All healthy', state: 'ok' },
+  { id: 'edge', name: 'edge', n: 2, say: 'All healthy', state: 'ok' },
+  { id: 'old-lab', name: 'old-lab', n: 0 },
+  { id: 'default', name: 'default', n: 0 },
+];
 class Component extends DCLogic {
+  state = { env: undefined, menu: undefined };
   renderVals() {
-    const section = this.props.section ?? 'operate';
-    const base = 'display: flex; align-items: center; gap: 8px; padding: 10px 12px 12px; font-size: 14px; font-weight: 500; white-space: nowrap; border-bottom: 2px solid transparent;';
-    const on = base + ' color: var(--ink); border-bottom-color: var(--select);';
-    const st = {};
-    for (const id of ['operate', 'config', 'settings']) st[id] = id === section ? on : base;
-    const inbox = this.props.inbox ?? '2';
-    // quiet: Run is an ordinary button with an orange ▶, so a page shows orange only on its own main action
-    const quiet = this.props.run !== 'main';
-    const fresh = this.props.fresh === true || this.props.fresh === 'true'; // a new server: nothing to count
-    return { st, drift: !fresh, inbox: fresh || inbox === '0' || inbox === '' ? false : inbox,
-      runClass: quiet ? 'mx-btn mx-btn-sm' : 'mx-btn mx-btn-primary mx-btn-sm',
-      runIcon: quiet ? 'color: var(--ember)' : '' };
+    const fresh = yes(this.props.fresh); // a new server: one environment, nothing to count
+    const id = this.state.env || (fresh ? 'default' : this.props.env) || 'production', now = ENVS.find((e) => e.id === id) || ENVS[1];
+    const menu = this.state.menu === undefined ? this.props.menu || '' : this.state.menu, inbox = this.props.inbox ?? '2';
+    const set = (o) => this.setState(o);
+    return {
+      inSettings: yes(this.props.settings) ? 'true' : undefined,
+      later: yes(this.props.workspaces), menu: menu === 'workspace', menuSay: menu === 'workspace' ? 'true' : 'false', flip: () => set({ menu: menu === 'workspace' ? '' : 'workspace' }),
+      env: now.name, locked: !!now.lock, envOpen: menu === 'env', envSay: menu === 'env' ? 'true' : 'false', flipEnv: () => set({ menu: menu === 'env' ? '' : 'env' }),
+      envTitle: now.lock ? 'Protected: a run or a change to a host asks for its name' : '', envLabel: 'Environment: ' + now.name + (now.lock ? ', protected' : ''),
+      envs: (fresh ? ENVS.slice(-1) : ENVS).map((e) => ({ ...e, now: e.id === id, on: e.id === id ? 'true' : 'false', hosts: e.n === 1 ? '1 host' : e.n ? e.n + ' hosts' : 'No hosts yet', say: e.say || false, lamp: 'mx-lamp mx-lamp-' + (e.state || 'idle'), pick: () => set({ env: e.id, menu: '' }) })),
+      inbox: fresh || inbox === '0' || inbox === '' ? false : inbox,
+      logo: 'display: flex; align-items: center; gap: 8px; color: var(--ink); flex: none; width: 212px;',
+      find: 'box-sizing: border-box; text-decoration: none; color: var(--ink-muted); display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 12px; width: 100%; max-width: 440px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--ground); font-size: 13px;',
+    };
   }
 }
 </script>

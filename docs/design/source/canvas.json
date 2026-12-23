@@ -34,6 +34,10 @@
    "name": "Configuration"
   },
   {
+   "id": "env",
+   "name": "Environments (planned)"
+  },
+  {
    "id": "admin",
    "name": "Settings and account"
   },
@@ -685,7 +689,7 @@
    "y": 1560,
    "w": 1280,
    "h": 1040,
-   "title": "Server settings",
+   "title": "Server",
    "expand": "fill",
    "is_interactive": true,
    "page": "admin"
@@ -734,16 +738,16 @@
    "x": 0,
    "y": 0,
    "w": 1280,
-   "h": 104,
-   "title": "Top bar and tabs",
+   "h": 56,
+   "title": "Top bar",
    "page": "ideas"
   },
   "SidebarNew.dc.html": {
    "x": 1360,
    "y": 0,
    "w": 248,
-   "h": 936,
-   "title": "Sidebar, Operate",
+   "h": 984,
+   "title": "The menu",
    "page": "ideas",
    "is_interactive": true
   },
@@ -751,7 +755,7 @@
    "x": 1688,
    "y": 0,
    "w": 248,
-   "h": 936,
+   "h": 984,
    "title": "On a good day",
    "page": "ideas",
    "is_interactive": true
@@ -760,8 +764,8 @@
    "x": 2016,
    "y": 0,
    "w": 248,
-   "h": 936,
-   "title": "Configuration",
+   "h": 984,
+   "title": "In Configuration",
    "page": "ideas",
    "is_interactive": true
   },
@@ -769,8 +773,8 @@
    "x": 2344,
    "y": 0,
    "w": 248,
-   "h": 936,
-   "title": "Settings",
+   "h": 984,
+   "title": "In Settings",
    "page": "ideas",
    "is_interactive": true
   },
@@ -778,7 +782,7 @@
    "x": 2672,
    "y": 0,
    "w": 64,
-   "h": 936,
+   "h": 984,
    "title": "Collapsed",
    "page": "ideas",
    "is_interactive": true
@@ -792,15 +796,15 @@
    "page": "ideas"
   },
   "Palette.dc.html": {
-   "x": 0,
+   "x": 1360,
    "y": 1456,
    "w": 1280,
    "h": 1040,
-   "title": "Search or jump (⌘K)",
+   "title": "Search, while typing",
    "page": "ideas"
   },
   "Inbox.dc.html": {
-   "x": 1360,
+   "x": 2720,
    "y": 1456,
    "w": 1280,
    "h": 1040,
@@ -808,7 +812,7 @@
    "page": "ideas"
   },
   "AccountMenu.dc.html": {
-   "x": 2720,
+   "x": 4080,
    "y": 1456,
    "w": 1280,
    "h": 1040,
@@ -818,7 +822,7 @@
    "is_interactive": true
   },
   "InboxEmpty.dc.html": {
-   "x": 4080,
+   "x": 5440,
    "y": 1456,
    "w": 488,
    "h": 176,
@@ -839,6 +843,124 @@
    "w": 1280,
    "h": 1040,
    "title": "Page not found",
+   "page": "ideas"
+  },
+  "EnvMenu.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "The environment menu",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "EnvMenuLight.dc.html": {
+   "x": 1360,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "The environment menu, Day shift",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "Workspaces.dc.html": {
+   "x": 2720,
+   "y": 0,
+   "w": 1280,
+   "h": 1040,
+   "title": "Later: several workspaces",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "Environments.dc.html": {
+   "x": 0,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Environments",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "EnvironmentsAdd.dc.html": {
+   "x": 1360,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Add an environment",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "EnvironmentsEdit.dc.html": {
+   "x": 2720,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Edit: rename one",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "EnvironmentsOff.dc.html": {
+   "x": 4080,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Edit: turn the protection off",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "EnvironmentsDefault.dc.html": {
+   "x": 5440,
+   "y": 1560,
+   "w": 1280,
+   "h": 1040,
+   "title": "Edit: the default one keeps its name",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "EnvironmentsDelete.dc.html": {
+   "x": 0,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Delete an empty one",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "EnvironmentsInUse.dc.html": {
+   "x": 1360,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "It still has hosts, so it stays",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "EnvironmentsReader.dc.html": {
+   "x": 2720,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "A reader can only look",
+   "expand": "fill",
+   "is_interactive": true,
+   "page": "env"
+  },
+  "PaletteEmpty.dc.html": {
+   "x": 0,
+   "y": 1456,
+   "w": 1280,
+   "h": 1040,
+   "title": "Search, just opened",
    "page": "ideas"
   }
  },
@@ -922,12 +1044,24 @@
   "SidebarNewSettings.dc.html",
   "SidebarNewNarrow.dc.html",
   "IconSet.dc.html",
+  "PaletteEmpty.dc.html",
   "Palette.dc.html",
   "Inbox.dc.html",
   "AccountMenu.dc.html",
   "InboxEmpty.dc.html",
   "ServerProblem.dc.html",
-  "NotFound.dc.html"
+  "NotFound.dc.html",
+  "EnvMenu.dc.html",
+  "EnvMenuLight.dc.html",
+  "Workspaces.dc.html",
+  "Environments.dc.html",
+  "EnvironmentsAdd.dc.html",
+  "EnvironmentsEdit.dc.html",
+  "EnvironmentsOff.dc.html",
+  "EnvironmentsDefault.dc.html",
+  "EnvironmentsDelete.dc.html",
+  "EnvironmentsInUse.dc.html",
+  "EnvironmentsReader.dc.html"
  ],
  "notes": {
   "start-row-1": {
@@ -1079,7 +1213,7 @@
    "y": 1156,
    "text": "On every page",
    "kind": "title1",
-   "maxW": 4568,
+   "maxW": 6008,
    "page": "ideas"
   },
   "ideas-row-3": {
@@ -1105,6 +1239,30 @@
    "w": 300,
    "text": "Loading: a gear spinner with words, and grey shapes after 300 ms. Empty: Rivet only in calm moments. Errors: plain, with what to check and a Retry. Never Rivet next to an error.",
    "page": "operate"
+  },
+  "env-row-1": {
+   "x": 0,
+   "y": -300,
+   "text": "In the top bar",
+   "kind": "title1",
+   "maxW": 4000,
+   "page": "env"
+  },
+  "env-row-2": {
+   "x": 0,
+   "y": 1260,
+   "text": "The page, and adding or editing",
+   "kind": "title1",
+   "maxW": 6720,
+   "page": "env"
+  },
+  "env-row-3": {
+   "x": 0,
+   "y": 2820,
+   "text": "Deleting, and who may only look",
+   "kind": "title1",
+   "maxW": 4000,
+   "page": "env"
   }
  },
  "designSystems": [

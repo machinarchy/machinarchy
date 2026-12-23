@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-23, design version `1798022083-04a9`, 85 screens. The whole folder was exported again: every screen has the new sidebar and top bar, the pages follow the app, and 15 replaced or double screens are gone. The export before was `1798020321-a8db` of the same day.
+- **Exported:** 2026-12-23, design version `1798025207-8dce`, 97 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127) and the search window before anything is typed (126.5). The export before was `1798022083-04a9` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -15,7 +15,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 ## What is here
 
 - `screens/`: a picture of each screen. Pictures are scaled: a 1280 px screen is 916 px wide here (about 0.72); a tall one is scaled to fit. Read sizes from the source, not from the picture.
-- `source/`: each screen's source (`.dc.html`): exact texts, sizes, spacing, token names and which states a screen shows. `TopBar.dc.html` and `SidebarNew.dc.html` are the shared top bar and section sidebar; other screens include them with `<dc-import name="TopBar" …>` and `<dc-import name="SidebarNew" section="…" active="…">`, and the props say which tab, item, counts and footer state are shown. `<x-import component-from-global-scope="Machinarchy.X">` is a component from `docs/brand/components/`. `canvas.json` lists every screen with its title and page.
+- `source/`: each screen's source (`.dc.html`): exact texts, sizes, spacing, token names and which states a screen shows. `TopBar.dc.html` and `SidebarNew.dc.html` are the shared top bar and section sidebar; other screens include them with `<dc-import name="TopBar" …>` and `<dc-import name="SidebarNew" active="…">`, and the props say which item, counts, environment and footer state are shown. `<x-import component-from-global-scope="Machinarchy.X">` is a component from `docs/brand/components/`. `canvas.json` lists every screen with its title and page.
 - `assets/`: the logo marks and Rivet pictures the sources use (the same drawings as `docs/brand/assets/`). The top bar, sign-in, invite and phone screens use the small mark (32 px and below); the loading screen uses the full mark.
 
 ## How to check a screen
@@ -30,11 +30,14 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 - **A dashed chip with a CLI command** (`ConfigRevisions`, `AssignmentRO`, `PlansApplies`, `ApplyResult`, `RolloutsList`, `WorkflowsList`, `Templates`, `SchedulesRO`) stands where the app had no button when the screen was drawn. Where the app has a button now (configurations, assignments and plans: 99.4 to 99.6), keep the button.
 - `Rollout`, `Compliance`, `Workflows`, `Groups` and `HostDetail` show some buttons that the app does not have. Use them for layout and words; build a button only when a step in the plan says so.
 - **Add a host has two forms.** The step page (`AddHostSteps`, `AddHostStepsNewKey`, `AddHostStepsAgent`) is for the first host, for the agent, and when no access profile exists yet (100.4, ADR-108): the first-visit guide, "No hosts yet" and "Install an agent" open it. The short dialog (`AddHost`) is for adding more SSH hosts once a sign-in exists: the Hosts page's "Add host" opens it.
-- **The new sidebar is in the app** (124.1 icons, 124.2 the sidebar), except "Running now", "Recently opened" and Rivet (124.3). `SidebarNew` with its four small pictures, `TopBar` and `IconSet` show it.
-  - `SidebarNew` is one component: `section`, `active`, `collapsed`, `calm`, `server` and `rivet` give every form. `active="fresh"` is a new server with nothing to count.
+- **The frame of every screen is ahead of the app.** The app has the softer sidebar of 124, one for each tab. The screens have one menu instead, and a top bar of one row without tabs (126: `SidebarNew` with its four small pictures, `TopBar`). Until 126 is done, tabs are not a difference to fix. ADR-103 still says "tabs"; the ADR of 126.1 changes it.
+  - `SidebarNew` is one component: `active`, `open`, `collapsed`, `calm`, `server` and `rivet` give every form. `active="fresh"` is a new server with nothing to count.
+  - The group of the page is open; without one, Automation is. Settings is the gear in the top bar (`settings` lights it); on its pages the menu lists only them, with a way back. List only pages that exist: until they are built, Workspace and Server instead of the six in the picture.
+  - "Recently opened" (124.3) is in the search window now, not in the menu: `PaletteEmpty`, 126.5.
   - Leave out **Home** until 119.5 builds that page.
   - "Running now" names the program once the list sends it (119.1); until then it names the kind of run and the number of hosts, as the bell does.
-  - The yellow number on Assignments is sample data: show it only when the server gives the count.
+  - The yellow numbers on Assignments and Configuration are sample data: show one only when the server gives the count.
+- **Environments.** `EnvMenu` and `EnvMenuLight`: 126.4. `Environments` and the seven around it: 127.4, after the ADR of 127.1; one component, its `view` gives the others. The lock means that the server's "protected" is on. `Workspaces` shows where the workspace picker goes (ADR-104); nothing of it is planned.
 - **The Run window** (`RunPanel` and the 12 around it: 125).
   - `RunPanel` is one component; its `view` gives the other pictures, and four more forms without a picture: `free`, `asked`, `reader`, `reader-wait`. `RunNew` and `RunNewLight` show it on the Hosts page.
   - "You used lately" waits for 119.1, because the list of runs does not send commands yet. Leave it out until then.
@@ -49,7 +52,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - The controls come from [`docs/brand/components/`](../brand/components/README.md): `Menu`, `Segmented` for the theme, `Switch` for Quiet mode.
   - Leave out "Your account" in the menu until that page exists.
   - The command and the person's name in the approval rows wait for 119.1, because the list does not send them yet; until then a row names the kind of run and the number of hosts. A row opens the place where the thing is fixed; nothing is approved from the bell, because the exact command is not in sight there.
-- **Settings:** the app has two read-only pages, Workspace and Server (98.2). `Members`, `Access` and `Audit` belong under Workspace, `Settings` and `Agents` under Server; use them for layout and words.
+- **Settings:** the app has two read-only pages, Workspace and Server (98.2). `Environments`, `Members`, `Access` and `Audit` show parts of Workspace, `Settings` and `Agents` parts of Server; use them for layout and words.
 
 ## Screens
 
@@ -148,6 +151,22 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | A rollout in batches | [Rollout.png](screens/Rollout.png) | [Rollout.dc.html](source/Rollout.dc.html) | 1280×1040 |
 | Policies and compliance | [Compliance.png](screens/Compliance.png) | [Compliance.dc.html](source/Compliance.dc.html) | 1280×1040 |
 
+### Environments (planned)
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| The environment menu | [EnvMenu.png](screens/EnvMenu.png) | [EnvMenu.dc.html](source/EnvMenu.dc.html) | 1280×1040 |
+| The environment menu, Day shift | [EnvMenuLight.png](screens/EnvMenuLight.png) | [EnvMenuLight.dc.html](source/EnvMenuLight.dc.html) | 1280×1040 |
+| Later: several workspaces | [Workspaces.png](screens/Workspaces.png) | [Workspaces.dc.html](source/Workspaces.dc.html) | 1280×1040 |
+| Environments | [Environments.png](screens/Environments.png) | [Environments.dc.html](source/Environments.dc.html) | 1280×1040 |
+| Add an environment | [EnvironmentsAdd.png](screens/EnvironmentsAdd.png) | [EnvironmentsAdd.dc.html](source/EnvironmentsAdd.dc.html) | 1280×1040 |
+| Edit: rename one | [EnvironmentsEdit.png](screens/EnvironmentsEdit.png) | [EnvironmentsEdit.dc.html](source/EnvironmentsEdit.dc.html) | 1280×1040 |
+| Edit: turn the protection off | [EnvironmentsOff.png](screens/EnvironmentsOff.png) | [EnvironmentsOff.dc.html](source/EnvironmentsOff.dc.html) | 1280×1040 |
+| Edit: the default one keeps its name | [EnvironmentsDefault.png](screens/EnvironmentsDefault.png) | [EnvironmentsDefault.dc.html](source/EnvironmentsDefault.dc.html) | 1280×1040 |
+| Delete an empty one | [EnvironmentsDelete.png](screens/EnvironmentsDelete.png) | [EnvironmentsDelete.dc.html](source/EnvironmentsDelete.dc.html) | 1280×1040 |
+| It still has hosts, so it stays | [EnvironmentsInUse.png](screens/EnvironmentsInUse.png) | [EnvironmentsInUse.dc.html](source/EnvironmentsInUse.dc.html) | 1280×1040 |
+| A reader can only look | [EnvironmentsReader.png](screens/EnvironmentsReader.png) | [EnvironmentsReader.dc.html](source/EnvironmentsReader.dc.html) | 1280×1040 |
+
 ### Settings and account
 
 | Screen | Picture | Source | Size |
@@ -156,7 +175,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | SSH access and secrets | [Access.png](screens/Access.png) | [Access.dc.html](source/Access.dc.html) | 1280×1040 |
 | Audit log | [Audit.png](screens/Audit.png) | [Audit.dc.html](source/Audit.dc.html) | 1280×1040 |
 | No permission | [NoAccess.png](screens/NoAccess.png) | [NoAccess.dc.html](source/NoAccess.dc.html) | 1280×1040 |
-| Server settings | [Settings.png](screens/Settings.png) | [Settings.dc.html](source/Settings.dc.html) | 1280×1040 |
+| Server | [Settings.png](screens/Settings.png) | [Settings.dc.html](source/Settings.dc.html) | 1280×1040 |
 | Agents | [Agents.png](screens/Agents.png) | [Agents.dc.html](source/Agents.dc.html) | 1280×1040 |
 | Your account | [Account.png](screens/Account.png) | [Account.dc.html](source/Account.dc.html) | 1280×1040 |
 
@@ -171,14 +190,15 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 
 | Screen | Picture | Source | Size |
 |---|---|---|---|
-| Top bar and tabs | [TopBar.png](screens/TopBar.png) | [TopBar.dc.html](source/TopBar.dc.html) | 1280×104 |
-| Sidebar, Operate | [SidebarNew.png](screens/SidebarNew.png) | [SidebarNew.dc.html](source/SidebarNew.dc.html) | 248×936 |
-| On a good day | [SidebarNewCalm.png](screens/SidebarNewCalm.png) | [SidebarNewCalm.dc.html](source/SidebarNewCalm.dc.html) | 248×936 |
-| Configuration | [SidebarNewConfig.png](screens/SidebarNewConfig.png) | [SidebarNewConfig.dc.html](source/SidebarNewConfig.dc.html) | 248×936 |
-| Settings | [SidebarNewSettings.png](screens/SidebarNewSettings.png) | [SidebarNewSettings.dc.html](source/SidebarNewSettings.dc.html) | 248×936 |
-| Collapsed | [SidebarNewNarrow.png](screens/SidebarNewNarrow.png) | [SidebarNewNarrow.dc.html](source/SidebarNewNarrow.dc.html) | 64×936 |
+| Top bar | [TopBar.png](screens/TopBar.png) | [TopBar.dc.html](source/TopBar.dc.html) | 1280×56 |
+| The menu | [SidebarNew.png](screens/SidebarNew.png) | [SidebarNew.dc.html](source/SidebarNew.dc.html) | 248×984 |
+| On a good day | [SidebarNewCalm.png](screens/SidebarNewCalm.png) | [SidebarNewCalm.dc.html](source/SidebarNewCalm.dc.html) | 248×984 |
+| In Configuration | [SidebarNewConfig.png](screens/SidebarNewConfig.png) | [SidebarNewConfig.dc.html](source/SidebarNewConfig.dc.html) | 248×984 |
+| In Settings | [SidebarNewSettings.png](screens/SidebarNewSettings.png) | [SidebarNewSettings.dc.html](source/SidebarNewSettings.dc.html) | 248×984 |
+| Collapsed | [SidebarNewNarrow.png](screens/SidebarNewNarrow.png) | [SidebarNewNarrow.dc.html](source/SidebarNewNarrow.dc.html) | 64×984 |
 | The icon set | [IconSet.png](screens/IconSet.png) | [IconSet.dc.html](source/IconSet.dc.html) | 1120×588 |
-| Search or jump (⌘K) | [Palette.png](screens/Palette.png) | [Palette.dc.html](source/Palette.dc.html) | 1280×1040 |
+| Search, just opened | [PaletteEmpty.png](screens/PaletteEmpty.png) | [PaletteEmpty.dc.html](source/PaletteEmpty.dc.html) | 1280×1040 |
+| Search, while typing | [Palette.png](screens/Palette.png) | [Palette.dc.html](source/Palette.dc.html) | 1280×1040 |
 | The bell | [Inbox.png](screens/Inbox.png) | [Inbox.dc.html](source/Inbox.dc.html) | 1280×1040 |
 | Account menu | [AccountMenu.png](screens/AccountMenu.png) | [AccountMenu.dc.html](source/AccountMenu.dc.html) | 1280×1040 |
 | The bell, nothing waiting | [InboxEmpty.png](screens/InboxEmpty.png) | [InboxEmpty.dc.html](source/InboxEmpty.dc.html) | 488×176 |
