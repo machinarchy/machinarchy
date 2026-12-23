@@ -2,12 +2,20 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — `machinarchy password` changes your password (128.10)
+
+- **Command:** `machinarchy password [--revoke-tokens] [--password-stdin]`. Passwords are typed without echo or read from stdin, never a flag. It uses the saved login session; an API token is refused before anything is asked.
+- **After it:** the ended session is removed from this computer, and the device token too when the server ended the tokens. The output says how to sign in again and how many API tokens ended and still work.
+- **Older server:** one that counts no tokens gets a warning that they may all still work.
+- **Docs:** CLI spec 02 and 04, user commands and overview.
+- **Not done:** the web page (104).
+
 ## 2026-12-23 — A password change can end the API tokens too (128.9)
 
 - **Field:** `POST /api/v1/me/password` takes `revokeTokens`, off by default. With it, the user's live API tokens end in the same transaction as the password and the sessions.
 - **Answer:** now says `revokedTokens` and `liveTokens`; `message` names the tokens that still work.
 - **Audit:** `user.password_changed` carries `tokens_revoked` and `tokens_live`; each ended token is also an `api_token.revoked` event with reason `password_changed`.
-- **Limit:** a token being made at the same instant as the change can outlive it; look at `GET /api/v1/tokens` afterwards. No CLI or web page sends the field yet (128.10).
+- **Limit:** a token being made at the same instant as the change can outlive it; look at `GET /api/v1/tokens` afterwards. No CLI or web page sent the field at this step (128.10).
 
 ## 2026-12-23 — Design: the host page and the catalog of ready commands
 

@@ -108,9 +108,16 @@ machinarchy switch            # list your servers; choose the active one
 machinarchy switch staging
 machinarchy logout            # end the session on the server, revoke the device token, forget both here
 machinarchy logout --everywhere   # end every login session of your account (asks first; --yes answers)
+machinarchy password          # change your password (--revoke-tokens also ends your API tokens)
 ```
 
 `logout` tells the server to end the session and revokes the device token this CLI created, then removes the credentials from this computer. If the server cannot be reached the credentials are still removed and the command exits 4, saying the session may still be active. An API token you supplied yourself is only removed from this computer; it keeps working until it expires or is revoked.
+
+`password` changes the password of your account on the active server. It needs a login session (an API token is refused before anything is asked) and your current password; the new one is 12 to 72 bytes. Both are typed without echo, or read with `--password-stdin` (current on the first line, new on the second); neither is ever a flag. Every login session of your account then ends, on every computer, so sign in again with `machinarchy login NAME`. API tokens, device tokens included, keep working: the answer says how many, and `--revoke-tokens` ends them all (on a terminal it asks, default no). If the password may be known to someone else, end them.
+
+```sh
+printf '%s\n%s\n' "$OLD" "$NEW" | machinarchy password --password-stdin --revoke-tokens
+```
 
 ## Agent enrolment tokens (owner)
 

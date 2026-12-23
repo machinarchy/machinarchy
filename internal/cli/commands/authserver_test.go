@@ -57,6 +57,9 @@ type authServer struct {
 	// username created by accepting one to its password.
 	inviteTokens map[string]string
 	accounts     map[string]string
+	// oldPasswordRoute answers a password change as a server without
+	// revokeTokens did.
+	oldPasswordRoute bool
 }
 
 type fakeInvite struct {
@@ -292,6 +295,8 @@ func (s *authServer) v1(_ http.ResponseWriter, r *http.Request, secret string, b
 	}
 
 	switch {
+	case r.URL.Path == "/api/v1/me/password" && r.Method == http.MethodPost:
+		s.changePassword(kind, body, reply)
 	case r.URL.Path == "/api/v1/me":
 		reply(200, fmt.Sprintf(`{"id":1,"username":"maxim","email":%q}`, testEmail))
 	case r.URL.Path == "/api/v1/sessions" && r.Method == http.MethodGet:
@@ -324,6 +329,51 @@ func (s *authServer) v1(_ http.ResponseWriter, r *http.Request, secret string, b
 	default:
 		reply(404, `{"error":"no route"}`)
 	}
+}
+
+// changePassword fakes POST /api/v1/me/password for the test account.
+func (s *authServer) changePassword(kind string, body []byte, reply func(int, string)) {
+	var request struct {
+		CurrentPassword, NewPassword string
+		RevokeTokens                 bool
+	}
+	_ = json.Unmarshal(body, &request)
+	switch {
+	case kind != "session":
+		reply(403, `{"error":"a login session is required"}`)
+
+		return
+	case request.CurrentPassword != testPassword:
+		reply(403, `{"error":"the current password is incorrect"}`)
+
+		return
+	case len(request.NewPassword) < 12:
+		reply(400, `{"error":"invalid input: password must be between 12 and 72 bytes"}`)
+
+		return
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.sessions = map[string]bool{}
+	if s.oldPasswordRoute {
+		reply(200, `{"message":"Password changed"}`)
+
+		return
+	}
+	revoked, live := 0, 0
+	for _, token := range s.tokens {
+		if token.Revoked {
+			continue
+		}
+		if request.RevokeTokens {
+			token.Revoked = true
+			revoked++
+		} else {
+			live++
+		}
+	}
+	reply(200, fmt.Sprintf(`{"message":"Password changed","revokedTokens":%d,"liveTokens":%d}`, revoked, live))
 }
 
 // seedMembers gives the server a workspace with these members.

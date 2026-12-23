@@ -30,7 +30,7 @@ Each threat: scenario, impact, prevention, detection, recovery. IDs are referenc
 - **Impact:** account takeover, owner-level access.
 - **Prevention:** only a hidden prompt or `--password-stdin` (R1); never an environment variable; never stored (the CLI keeps a session or device token, not the password); sent only in the body of `POST /api/auth/login` over TLS; the login HTTP client follows no redirects (already true, `api/client.go:434`); request and response bodies are never logged, also with `--verbose`.
 - **Detection:** acceptance tests grep stdout, stderr, config file and `--verbose` output for the test password (`09-acceptance-tests.md` S-05).
-- **Recovery:** change the password (`POST /api/v1/me/password` ends every session of the user; there is no CLI command in V1) and revoke tokens with `tokens revoke`.
+- **Recovery:** `machinarchy password --revoke-tokens` ends every session and every API token of the user; without the flag the tokens stay and `tokens revoke` ends them one by one. The current and the new password come from a hidden prompt or `--password-stdin` (R1) and are sent only in the body of `POST /api/v1/me/password`, over TLS, with the saved login session.
 
 ### T2 - Token leakage (history, process list, environment, logs, screenshots)
 - **Scenario:** `--token abc` in shell history or `ps`; `MACHINARCHY_TOKEN` visible to same-user processes or printed by CI `env`; a token shown in a screenshot; copied config file.

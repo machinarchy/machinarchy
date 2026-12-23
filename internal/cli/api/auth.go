@@ -295,6 +295,37 @@ func (c *HTTPClient) RevokeSessions(ctx context.Context) error {
 	return c.request(ctx, http.MethodDelete, "/api/v1/sessions", nil, nil)
 }
 
+// PasswordChange is what a password change left. The counts are nil when the
+// server does not report them (an older server, which also ignores
+// revokeTokens).
+type PasswordChange struct {
+	RevokedTokens *int `json:"revokedTokens,omitempty" yaml:"revokedTokens,omitempty"`
+	LiveTokens    *int `json:"liveTokens,omitempty" yaml:"liveTokens,omitempty"`
+}
+
+// PasswordClient changes the caller's password. HTTPClient implements it.
+type PasswordClient interface {
+	// ChangePassword replaces the password and ends every login session of the
+	// caller (POST /api/v1/me/password). It needs a login session.
+	ChangePassword(ctx context.Context, current, replacement string, revokeTokens bool) (*PasswordChange, error)
+}
+
+var _ PasswordClient = (*HTTPClient)(nil)
+
+// ChangePassword sends both passwords only in the request body.
+func (c *HTTPClient) ChangePassword(ctx context.Context, current, replacement string, revokeTokens bool) (*PasswordChange, error) {
+	body := map[string]any{"currentPassword": current, "newPassword": replacement}
+	if revokeTokens {
+		body["revokeTokens"] = true
+	}
+	var change PasswordChange
+	if err := c.request(ctx, http.MethodPost, "/api/v1/me/password", body, &change); err != nil {
+		return nil, err
+	}
+
+	return &change, nil
+}
+
 // Accepted is the account an invitation created.
 type Accepted struct {
 	ID       int    `json:"id"`
