@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Waiting for an SSH slot is not running (111.6)
+
+- **Before:** with all SSH slots busy, a waiting run used up its time limit in line and could be `timed out` without having started; its signed request (5 minutes of life) could expire there.
+- **Now:** attached, detached, privileged and facts targets take a slot before anything with a time limit starts and keep it for that attempt; the request is signed when the slot is held. The Operation's deadline (`operation_deadline_exceeded`) and a cancel end the wait with nothing started. When the worker stops, an attached target in line is interrupted as before; a detached launch gets one launch call's time to reach its slot.
+- **Limit:** a target in line still shows `running`.
+- **Checks:** `go build ./...`, `make lint`, and tests with the race detector of `internal/dispatch`, `internal/dispatch/ssh`, `internal/hostaccess`, `internal` and `docs` pass. Not run: PostgreSQL tests, `make test-ha`, e2e.
+
 ## 2026-12-23 — Password login works with keyboard-interactive only servers (111.4)
 
 - **Before:** a password profile used only the SSH `password` method, so a server with `PasswordAuthentication no` refused it.

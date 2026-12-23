@@ -128,10 +128,12 @@ func (c *SSHConnector) RunExecutor(ctx context.Context, host *resource.Host, pro
 }
 
 func (c *SSHConnector) runCommand(ctx context.Context, params sshclient.DialParams, command string) (string, error) {
-	if err := c.acquire(ctx); err != nil {
-		return "", err
+	if !c.holdsSlot(ctx) {
+		if err := c.acquire(ctx); err != nil {
+			return "", err
+		}
+		defer c.release()
 	}
-	defer c.release()
 	raw, runErr := sshclient.ExecuteRemoteCommandDetailed(ctx, params, command)
 	if runErr != nil {
 		if _, ok := sshclient.ExitStatus(runErr); ok {

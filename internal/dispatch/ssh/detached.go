@@ -77,6 +77,19 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 		fail(resource.ErrorClassLaunchInvalid)
 		return
 	}
+	waiting, stopWaiting := a.launchLine(ctx)
+	defer stopWaiting()
+	hold, release, err := a.reserveSlot(waiting, key, op)
+	if err != nil {
+		state, result := notStarted(waiting, err)
+		if state == "" {
+			state, result = resource.TargetInterrupted, &resource.TargetResult{ErrorClass: resource.ErrorClassWorkerStopped}
+		}
+		a.sink.Complete(persist, key, spec.HostID, state, result)
+		return
+	}
+	defer release()
+	ctx, persist = hold(ctx), hold(persist)
 	// A worker stop does not cut the upload off, as it does not cut off the
 	// launch: the target is committed and the upload is bounded.
 	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {

@@ -30,7 +30,7 @@ func (a *Adapter) RunPrivileged(key resource.OperationKey, d resource.Dispatch, 
 	select {
 	case a.factsSlots <- struct{}{}:
 		defer func() { <-a.factsSlots }()
-		state, result, sent = a.runPrivilegedTarget(callCtx, key, d, host, revision)
+		state, result, sent = a.runPrivilegedInSlot(callCtx, key, d, host, revision)
 	case <-callCtx.Done():
 	}
 	persist := context.WithoutCancel(ctx)
@@ -50,6 +50,18 @@ func (a *Adapter) RunPrivileged(key resource.OperationKey, d resource.Dispatch, 
 			report(resource.TargetCancelled, &resource.TargetResult{ErrorClass: resource.ErrorClassCancelled})
 		}
 	}
+}
+
+// runPrivilegedInSlot runs the target once an SSH slot is free.
+func (a *Adapter) runPrivilegedInSlot(ctx context.Context, key resource.OperationKey, d resource.Dispatch, host *resource.Host,
+	revision *resource.AccessProfileRevision) (resource.TargetState, *resource.TargetResult, bool) {
+	hold, release, err := a.reserveSlot(ctx, key, d.Operation)
+	if err != nil {
+		state, result := notStarted(ctx, err)
+		return state, result, false
+	}
+	defer release()
+	return a.runPrivilegedTarget(hold(ctx), key, d, host, revision)
 }
 
 // runPrivilegedTarget returns no state when ctx ended before an outcome; sent
