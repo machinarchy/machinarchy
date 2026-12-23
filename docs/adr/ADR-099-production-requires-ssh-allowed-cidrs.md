@@ -5,6 +5,7 @@
 **Decides:** `docs/product/product-vision.md` D15 (what may production reach, and who approves widening it?): a deploy-time list, required in production
 **Amends:** ADR-037 (Decision: "begins with no permitted destination CIDRs" is now enforced for the CIDR list at startup; the rest stays the code's behavior), ADR-041 (Decision: egress is a deploy-time setting reviewed with the deployment, not a runtime approval)
 **Builds on:** ADR-029, ADR-037, ADR-041
+**Amended by:** [ADR-116](ADR-116-changing-ssh-network-rules-at-runtime.md) (2026-12-23): the network rules may change at runtime, [ADR-117](ADR-117-new-servers-allow-ssh-port-22.md) (2026-12-23): a new server allows port 22, [ADR-118](ADR-118-changing-execution-policy-at-runtime.md) (2026-12-23): the execution policy may change at runtime
 
 ## Context
 

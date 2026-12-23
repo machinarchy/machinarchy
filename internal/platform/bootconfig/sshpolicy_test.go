@@ -1,12 +1,13 @@
 package bootconfig
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
 
 func TestLoadSSHTargetPolicy(t *testing.T) {
-	t.Run("defaults deny private and loopback networks", func(t *testing.T) {
+	t.Run("defaults allow port 22 and deny private and loopback networks", func(t *testing.T) {
 		setCommonEnv(t)
 		t.Setenv("MACHINARCHY_SSH_ALLOWED_CIDRS", "")
 		cfg, err := Load()
@@ -14,8 +15,20 @@ func TestLoadSSHTargetPolicy(t *testing.T) {
 			t.Fatalf("Load() error = %v", err)
 		}
 		policy := cfg.SSHTargetPolicy
-		if policy.AllowPrivate || policy.AllowLoopback || len(policy.Allow) != 0 || len(policy.Deny) != 0 || len(policy.AllowedPorts) != 0 {
+		if policy.AllowPrivate || policy.AllowLoopback || len(policy.Allow) != 0 || len(policy.Deny) != 0 || !slices.Equal(policy.AllowedPorts, []uint16{22}) {
 			t.Fatalf("unexpected default policy: %+v", policy)
+		}
+	})
+
+	t.Run("a port list replaces the default", func(t *testing.T) {
+		setCommonEnv(t)
+		t.Setenv("MACHINARCHY_SSH_ALLOWED_PORTS", "2222")
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load() error = %v", err)
+		}
+		if got := cfg.SSHTargetPolicy.AllowedPorts; !slices.Equal(got, []uint16{2222}) {
+			t.Fatalf("ports = %v, want 2222 only", got)
 		}
 	})
 

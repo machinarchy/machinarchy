@@ -2,6 +2,36 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Decided: the execution policy stays changeable at runtime (ADR-118)
+
+- **Docs:** ADR-099 said the execution policy is set at deployment only; an owner can change it at runtime. ADR-118 keeps that and asks for a fresh one-time code before widening, which is not built. ADR-099's back-link and index row updated. No behavior changes.
+- **Checks:** `go test ./docs/`.
+
+## 2026-12-23 — A new server allows SSH to port 22 (128.22)
+
+- **Changed:** with `MACHINARCHY_SSH_ALLOWED_PORTS` unset, a new database allows port 22; before, it allowed none. A list replaces the default. Existing databases keep their list. With every public network allowed, or in development with no list, port 22 is open to any public address. ADR-117; README, `.env.example` and settings docs updated.
+- **Checks:** the new default test failed first. `go test ./...` passed.
+
+## 2026-12-23 — Decided: the SSH network rules stay changeable at runtime (128.16)
+
+- **Docs:** the owner accepted ADR-116. ADR-099's back-link and the index rows of ADR-041, ADR-099 and ADR-116 now say so. The execution policy, which ADR-099 also calls deploy-time, is not decided by it. No behavior changes.
+- **Checks:** `go test ./docs/`.
+
+## 2026-12-23 — Proposed: the SSH network rules may change at runtime (128.15)
+
+- **Docs:** ADR-116 (proposed, waits for the owner) puts to the owner that ADR-099 says egress is set at deployment only while an owner can change it at runtime in production. It recommends keeping the code's behavior and sets out what refusing would take. Index rows and ADR-099's back-link updated. No behavior changes.
+- **Checks:** `go test ./docs/`.
+
+## 2026-12-23 — A password change audits every API token it ends (128.20)
+
+- **Fixed:** on PostgreSQL a token made while a password change was ending the tokens could be revoked without an audit event and left out of `revokedTokens`. Events and the count now come from the rows the update changed (`UPDATE ... RETURNING`).
+- **Checks:** a new PostgreSQL test failed first (2 revoked, 1 audited); SQLite has one writer at a time, so it skips there. Passed: `make test-postgres`, `go test` on `internal`, the account store, service and bootstrap, `golangci-lint` on the store. Security review by the author, of the diff.
+
+## 2026-12-23 — A sign-in attempt that was never released stops counting (128.19)
+
+- **Fixed:** every admitted sign-in renewed the lease of all pending ones, so after a crash or a failed release the lost attempt counted for as long as sign-ins went on, and attempts at once got 429 too early. A lost attempt now drops out within a minute. No migration: a pending row holds two generations of 30 s. Attempts at once stay bounded.
+- **Checks:** the test failed on the old code. Passed: the login tests with `-race` on SQLite, `make test-postgres`, `go test` on `internal`, the account store, service and bootstrap, `golangci-lint` on the store. Security review by the author, of the diff.
+
 ## 2026-12-23 — Signup takes only an email address, or none (128.13)
 
 - **Fixed:** signup stored any text as the email address. A given address now follows the rule of invitations (a plain address, at most 320 characters); leaving it out still works. Accounts already stored are not changed.

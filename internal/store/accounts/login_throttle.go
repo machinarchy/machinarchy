@@ -28,8 +28,11 @@ func pendingSubject(subject string) string {
 	return truncate("pending:"+subject, 256)
 }
 
-// pendingLease is how long an admitted attempt that was never released (its
-// process died) still counts, after the last attempt that was admitted.
+// pendingLease is the longest an admitted attempt that was never released (its
+// process died) still counts, whatever is admitted after it. A pending row holds
+// two generations of half a lease each: the current one in failures, the one
+// before it in blocked_until_ns, and the current one's start in
+// window_started_at_ns. So an attempt counts for at least half a lease.
 const pendingLease = time.Minute
 
 // admission is one limit an attempt is held against.
@@ -97,16 +100,24 @@ func (s *Store) AdmitLogin(ctx context.Context, account, network string, policy 
 }
 
 // countPending adds one attempt to subject's attempts in progress and returns
-// how many there are, this one included.
+// how many there are, this one included. It writes one row, which also makes
+// attempts at once wait for each other.
 func (s *Store) countPending(ctx context.Context, tx *sql.Tx, scope, subject string, now time.Time) (int, error) {
 	var pending int
-	stale := now.Add(-pendingLease).UnixNano()
+	half := pendingLease / 2
+	turned, gone := now.Add(-half).UnixNano(), now.Add(-pendingLease).UnixNano()
 	err := tx.QueryRowContext(ctx, s.bind(`INSERT INTO login_failures (scope, subject, failures, window_started_at_ns, blocked_until_ns)
 		VALUES (?, ?, 1, ?, 0)
 		ON CONFLICT (scope, subject) DO UPDATE SET
-			failures = CASE WHEN login_failures.window_started_at_ns < ? THEN 1 ELSE login_failures.failures + 1 END,
-			window_started_at_ns = excluded.window_started_at_ns
-		RETURNING failures`), scope, pendingSubject(subject), now.UnixNano(), stale).Scan(&pending)
+			failures = CASE WHEN login_failures.window_started_at_ns <= ? THEN 1 ELSE login_failures.failures + 1 END,
+			blocked_until_ns = CASE WHEN login_failures.window_started_at_ns <= ? THEN 0
+				WHEN login_failures.window_started_at_ns <= ? THEN login_failures.failures
+				ELSE login_failures.blocked_until_ns END,
+			window_started_at_ns = CASE WHEN login_failures.window_started_at_ns <= ? THEN excluded.window_started_at_ns
+				WHEN login_failures.window_started_at_ns <= ? THEN login_failures.window_started_at_ns + ?
+				ELSE login_failures.window_started_at_ns END
+		RETURNING failures + blocked_until_ns`), scope, pendingSubject(subject), now.UnixNano(),
+		turned, gone, turned, gone, turned, half.Nanoseconds()).Scan(&pending)
 	if err != nil {
 		return 0, fmt.Errorf("count login attempt: %w", err)
 	}
@@ -120,14 +131,18 @@ func (s *Store) ReleaseLogin(ctx context.Context, account, network string) error
 		return fmt.Errorf("begin login release: %w", err)
 	}
 	defer sqldialect.Rollback(tx, s.logger, "release login attempt")
-	// The limits are not needed to release: only the rows.
+	// The limits are not needed to release: only the rows. The newest
+	// generation is released first, so that a lost attempt ages out.
 	for _, limit := range admissions(account, network, domain.LoginThrottlePolicy{}) {
 		subject := pendingSubject(limit.subject)
-		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE login_failures SET failures = failures - 1 WHERE scope = ? AND subject = ?`),
+		if _, err := tx.ExecContext(ctx, s.bind(`UPDATE login_failures SET
+			failures = CASE WHEN failures > 0 THEN failures - 1 ELSE 0 END,
+			blocked_until_ns = CASE WHEN failures <= 0 AND blocked_until_ns > 0 THEN blocked_until_ns - 1 ELSE blocked_until_ns END
+			WHERE scope = ? AND subject = ?`),
 			limit.scope, subject); err != nil {
 			return fmt.Errorf("release login attempt: %w", err)
 		}
-		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM login_failures WHERE scope = ? AND subject = ? AND failures <= 0`),
+		if _, err := tx.ExecContext(ctx, s.bind(`DELETE FROM login_failures WHERE scope = ? AND subject = ? AND failures <= 0 AND blocked_until_ns <= 0`),
 			limit.scope, subject); err != nil {
 			return fmt.Errorf("release login attempt: %w", err)
 		}

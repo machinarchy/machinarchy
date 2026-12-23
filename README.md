@@ -94,7 +94,6 @@ MACHINARCHY_BOOTSTRAP_ADMIN_PASSWORD=$(openssl rand -hex 12)
 MACHINARCHY_EXECUTOR_DIR="$executors"
 MACHINARCHY_EXECUTION_ENABLED=true
 MACHINARCHY_EXECUTION_ALLOWED_PROGRAMS='uptime,df -h,free -m,uname -a'
-MACHINARCHY_SSH_ALLOWED_PORTS=22
 MACHINARCHY_SSH_ALLOW_PRIVATE=true
 EOF
 mkdir -p data && chmod 700 data
@@ -230,7 +229,7 @@ files. [`.env.example`](.env.example) lists everything.
 | `MACHINARCHY_API_DOCS_ENABLED` | `/openapi.json` and `/scalar`; on in development, off in production by default. |
 | `MACHINARCHY_SHUTDOWN_TIMEOUT` | Total graceful-shutdown budget, default 25s. |
 | `MACHINARCHY_EXECUTION_ENABLED`, `_ALLOWED_PROGRAMS` | Command execution is off by default. |
-| `MACHINARCHY_SSH_*` | SSH egress policy, deny by default: no port is allowed until `MACHINARCHY_SSH_ALLOWED_PORTS` lists it. |
+| `MACHINARCHY_SSH_*` | SSH egress policy. A new server allows port 22; `MACHINARCHY_SSH_ALLOWED_PORTS` replaces that list. Private and loopback addresses are denied by default. |
 | `MACHINARCHY_SSH_HOST_KEY_POLICY` | How host keys become trusted: `tofu` (dev default), `approve` (prod default) or `pinned`; profiles can also use `ca`. See [execution](docs/operator/execution.md#ssh-host-keys). |
 | `MACHINARCHY_AGENT_GATEWAY_*` | Agent gateway (off unless `_ENABLED=true`); see [agents](docs/operator/agents.md#agent-gateway). |
 | `MACHINARCHY_SIGNUP_ENABLED` | Public sign-up, default `false`. |
