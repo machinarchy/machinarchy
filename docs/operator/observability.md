@@ -158,7 +158,7 @@ Reviewed 2026-12-01 against every `prometheus.New*Vec` in the tree. Each label t
 
 | Metric | Labels | Value set |
 |---|---|---|
-| `http_requests_total`, `_duration_seconds` | `method`, `route`, `status` | HTTP methods; the router's route template (never the URL, so IDs do not appear; unmatched paths collapse into `unmatched`); status codes. About routes x methods x a few statuses. |
+| `http_requests_total`, `_duration_seconds` | `method`, `route`, `status` | The nine standard HTTP methods, any other as `other` (also in the request log and in traces); the router's route template (never the URL, so IDs do not appear; unmatched paths collapse into `unmatched`); status codes. About routes x methods x a few statuses. |
 | `controlmanager_queue_depth`, `_queue_wait_seconds`, `_queue_dropped_total` | `controller` | Registered controllers (a handful). |
 | `controlmanager_reconciles_total`, `_duration_seconds` | `controller`, `outcome` | Registered controllers (a handful); 3 outcomes. |
 | `controlmanager_outbox_deliveries_total` | `outcome` | `claimed`, `quarantined`. |

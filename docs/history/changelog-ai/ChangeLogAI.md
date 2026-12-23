@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — An invented HTTP method no longer stays in memory (128.17)
+
+- **Fixed:** any caller, signed in or not, could grow the server's memory: the HTTP metrics kept every invented method name for good, and the request log and traces held it in full.
+- **How:** both HTTP servers rename a method that is not one of the nine standard ones to `other` before metrics, logs and tracing see it. Methods are case-sensitive, so `get` is `other` too.
+- **Checks:** the test on the full server failed first. CHECKS
+- **Not covered:** an `X-Request-ID` sent by the caller is still written to the log as sent (bounded by the 1 MB header limit).
+
 ## 2026-12-23 — Logout ends the session it is given, and only for its own page (128.12)
 
 - **Fixed:** `Authorization: bearer …` in lower case signed in but logout ignored it (200, session kept). A page of another site or a sibling subdomain could clear the cookie, and the sibling could also end the session.

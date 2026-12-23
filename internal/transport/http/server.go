@@ -158,7 +158,7 @@ func NewServer(
 
 	s.httpServer = &http.Server{
 		Addr:              "",
-		Handler:           otelhttp.NewHandler(e, "machinarchy.http.server"),
+		Handler:           custommw.BoundMethod(otelhttp.NewHandler(e, "machinarchy.http.server")),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      WriteTimeoutFor(httpCfg.RequestTimeout),
@@ -288,7 +288,7 @@ func NewOperationsServer(database DatabaseReadiness, dependencies ...ReadinessCh
 	e.GET("/healthz/ready", s.readyHandler)
 	e.GET("/metrics", s.metricsEndpoint)
 	s.httpServer = &http.Server{
-		Handler:           otelhttp.NewHandler(e, "machinarchy.http.server"),
+		Handler:           custommw.BoundMethod(otelhttp.NewHandler(e, "machinarchy.http.server")),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
