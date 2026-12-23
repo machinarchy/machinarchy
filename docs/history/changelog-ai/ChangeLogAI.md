@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Decided: the execution policy stays changeable at runtime (ADR-118)
+
+- **Docs:** ADR-099 said the execution policy is set at deployment only; an owner can change it at runtime. ADR-118 keeps that and asks for a fresh one-time code before widening, which is not built. ADR-099's back-link and index row updated. No behavior changes.
+- **Checks:** `go test ./docs/`.
+
 ## 2026-12-23 — A new server allows SSH to port 22 (128.22)
 
 - **Changed:** with `MACHINARCHY_SSH_ALLOWED_PORTS` unset, a new database allows port 22; before, it allowed none. A list replaces the default. Existing databases keep their list. With every public network allowed, or in development with no list, port 22 is open to any public address. ADR-117; README, `.env.example` and settings docs updated.
