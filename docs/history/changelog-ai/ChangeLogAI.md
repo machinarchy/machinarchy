@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The Run window when something failed, and on a phone, drawn
+
+- **Design:** `docs/design/` has 10 new screens (version `1798030564-d806`, 114 screens): one host failed (both themes), different problems at once, nothing started, the retry, and the Run window on a phone in five states.
+- **When something failed:** hosts with a problem come first, each with its state, what happened in words, and its output; equal answers are one group; hosts where it worked are one line. A retry is the same window filled in with the failed hosts, not another dialog, so it says about approval what every run says.
+- **An unknown result is not a failure:** the host is named apart, and Retry leaves it out, because the command may have run there. That is what the server and `run ID --retry-failed` do already.
+- **On a phone** the window is the whole screen; the full message of an (i) opens under its line instead of beside it.
+- **Checked:** each new screen was looked at; showing the hosts that are done, the retry, asking for approval and the (i) were clicked through with sample data; the 13 older screens of the Run window did not change. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
 ## 2026-12-23 — The environment menu says what each one holds (126.4)
 
 - **Web UI:** the environment button has a lock when the environment is protected, in place of the yellow dot. Its menu lists "All environments" and each one with its hosts and its state in words, a check mark at the chosen one, what "protected" means, and "Manage environments". Arrows, Enter and Esc work.

@@ -1029,6 +1029,96 @@
    "title": "Top bar on a phone",
    "is_interactive": true,
    "page": "phone"
+  },
+  "RunPanelFailed.dc.html": {
+   "x": 0,
+   "y": 4680,
+   "w": 640,
+   "h": 1040,
+   "title": "One host failed",
+   "page": "run",
+   "is_interactive": true
+  },
+  "RunPanelMixed.dc.html": {
+   "x": 720,
+   "y": 4680,
+   "w": 640,
+   "h": 1040,
+   "title": "Different problems at once",
+   "page": "run",
+   "is_interactive": true
+  },
+  "RunPanelNoStart.dc.html": {
+   "x": 1440,
+   "y": 4680,
+   "w": 640,
+   "h": 1040,
+   "title": "Nothing started",
+   "page": "run",
+   "is_interactive": true
+  },
+  "RunPanelFailedLight.dc.html": {
+   "x": 2160,
+   "y": 4680,
+   "w": 640,
+   "h": 1040,
+   "title": "One host failed, Day shift",
+   "page": "run",
+   "is_interactive": true
+  },
+  "RunPanelRetry.dc.html": {
+   "x": 2880,
+   "y": 4680,
+   "w": 640,
+   "h": 1040,
+   "title": "Retry: the same window, filled in",
+   "page": "run",
+   "is_interactive": true
+  },
+  "PhoneRun.dc.html": {
+   "x": 0,
+   "y": 1364,
+   "w": 390,
+   "h": 844,
+   "title": "The Run window, just opened",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneRunReady.dc.html": {
+   "x": 470,
+   "y": 1364,
+   "w": 390,
+   "h": 844,
+   "title": "Ready to run",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneRunHosts.dc.html": {
+   "x": 940,
+   "y": 1364,
+   "w": 390,
+   "h": 844,
+   "title": "Choosing the hosts",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneRunLive.dc.html": {
+   "x": 1410,
+   "y": 1364,
+   "w": 390,
+   "h": 844,
+   "title": "Running",
+   "page": "phone",
+   "is_interactive": true
+  },
+  "PhoneRunFailed.dc.html": {
+   "x": 1880,
+   "y": 1364,
+   "w": 390,
+   "h": 844,
+   "title": "One host failed",
+   "page": "phone",
+   "is_interactive": true
   }
  },
  "order": [
@@ -1067,6 +1157,11 @@
   "RunPanelWaiting.dc.html",
   "RunPanelLive.dc.html",
   "RunPanelDone.dc.html",
+  "RunPanelFailed.dc.html",
+  "RunPanelMixed.dc.html",
+  "RunPanelNoStart.dc.html",
+  "RunPanelFailedLight.dc.html",
+  "RunPanelRetry.dc.html",
   "Runs.dc.html",
   "RunsEmpty.dc.html",
   "Live.dc.html",
@@ -1111,6 +1206,11 @@
   "PhoneSearch.dc.html",
   "PhoneMenuLight.dc.html",
   "PhoneBar.dc.html",
+  "PhoneRun.dc.html",
+  "PhoneRunReady.dc.html",
+  "PhoneRunHosts.dc.html",
+  "PhoneRunLive.dc.html",
+  "PhoneRunFailed.dc.html",
   "TopBar.dc.html",
   "SidebarNew.dc.html",
   "SidebarNewCalm.dc.html",
@@ -1344,6 +1444,22 @@
    "text": "One menu, behind one button",
    "kind": "title1",
    "maxW": 3210,
+   "page": "phone"
+  },
+  "run-row-4": {
+   "x": 0,
+   "y": 4380,
+   "text": "When something went wrong",
+   "kind": "title1",
+   "maxW": 3520,
+   "page": "run"
+  },
+  "phone-row-2": {
+   "x": 0,
+   "y": 1064,
+   "text": "The Run window",
+   "kind": "title1",
+   "maxW": 2270,
    "page": "phone"
   }
  },

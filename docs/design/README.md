@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-23, design version `1798027676-f604`, 104 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5) and 7 for a phone (126.6). The export before was `1798022083-04a9` of the same day.
+- **Exported:** 2026-12-23, design version `1798030564-d806`, 114 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5), 7 for a phone (126.6), and 10 for the Run window: when something failed, and on a phone (125). The export before was `1798022083-04a9` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -39,7 +39,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - The yellow numbers on Assignments and Configuration are sample data: show one only when the server gives the count.
 - **On a phone** (126.6): `PhoneBar` is the top bar, and its `open` gives the menu, Settings, the environments and the search; `PhoneHosts` has the page under it. The menu is `SidebarNew` with `phone`: the same list, rows of 44 px, and at the bottom the account and the gear. `PhoneApprove` has the new bar too.
 - **Environments.** `EnvMenu` and `EnvMenuLight`: 126.4. `Environments` and the seven around it: 127.4, after the ADR of 127.1; one component, its `view` gives the others. The lock means that the server's "protected" is on. `Workspaces` shows where the workspace picker goes (ADR-104); nothing of it is planned.
-- **The Run window** (`RunPanel` and the 12 around it: 125).
+- **The Run window** (`RunPanel` and the 22 around it: 125). `RunPanelFailed`, `RunPanelMixed`, `RunPanelNoStart` and `RunPanelRetry` are for a run that went wrong (125.3); `PhoneRun` and the four around it are the same component with `phone` (125.2, 125.3).
   - `RunPanel` is one component; its `view` gives the other pictures, and four more forms without a picture: `free`, `asked`, `reader`, `reader-wait`. `RunNew` and `RunNewLight` show it on the Hosts page.
   - "You used lately" waits for 119.1, because the list of runs does not send commands yet. Leave it out until then.
   - `RunPanelHosts` also shows the (i) beside a locked host (107.3c): the same reason and next step as its host page.
@@ -108,6 +108,11 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Waiting for approval | [RunPanelWaiting.png](screens/RunPanelWaiting.png) | [RunPanelWaiting.dc.html](source/RunPanelWaiting.dc.html) | 640×1040 |
 | Running | [RunPanelLive.png](screens/RunPanelLive.png) | [RunPanelLive.dc.html](source/RunPanelLive.dc.html) | 640×1040 |
 | Done | [RunPanelDone.png](screens/RunPanelDone.png) | [RunPanelDone.dc.html](source/RunPanelDone.dc.html) | 640×1040 |
+| One host failed | [RunPanelFailed.png](screens/RunPanelFailed.png) | [RunPanelFailed.dc.html](source/RunPanelFailed.dc.html) | 640×1040 |
+| Different problems at once | [RunPanelMixed.png](screens/RunPanelMixed.png) | [RunPanelMixed.dc.html](source/RunPanelMixed.dc.html) | 640×1040 |
+| Nothing started | [RunPanelNoStart.png](screens/RunPanelNoStart.png) | [RunPanelNoStart.dc.html](source/RunPanelNoStart.dc.html) | 640×1040 |
+| One host failed, Day shift | [RunPanelFailedLight.png](screens/RunPanelFailedLight.png) | [RunPanelFailedLight.dc.html](source/RunPanelFailedLight.dc.html) | 640×1040 |
+| Retry: the same window, filled in | [RunPanelRetry.png](screens/RunPanelRetry.png) | [RunPanelRetry.dc.html](source/RunPanelRetry.dc.html) | 640×1040 |
 
 ### Runs and approvals
 
@@ -198,6 +203,11 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Search, just opened | [PhoneSearch.png](screens/PhoneSearch.png) | [PhoneSearch.dc.html](source/PhoneSearch.dc.html) | 390×844 |
 | The menu, Day shift | [PhoneMenuLight.png](screens/PhoneMenuLight.png) | [PhoneMenuLight.dc.html](source/PhoneMenuLight.dc.html) | 390×844 |
 | Top bar on a phone | [PhoneBar.png](screens/PhoneBar.png) | [PhoneBar.dc.html](source/PhoneBar.dc.html) | 390×56 |
+| The Run window, just opened | [PhoneRun.png](screens/PhoneRun.png) | [PhoneRun.dc.html](source/PhoneRun.dc.html) | 390×844 |
+| Ready to run | [PhoneRunReady.png](screens/PhoneRunReady.png) | [PhoneRunReady.dc.html](source/PhoneRunReady.dc.html) | 390×844 |
+| Choosing the hosts | [PhoneRunHosts.png](screens/PhoneRunHosts.png) | [PhoneRunHosts.dc.html](source/PhoneRunHosts.dc.html) | 390×844 |
+| Running | [PhoneRunLive.png](screens/PhoneRunLive.png) | [PhoneRunLive.dc.html](source/PhoneRunLive.dc.html) | 390×844 |
+| One host failed | [PhoneRunFailed.png](screens/PhoneRunFailed.png) | [PhoneRunFailed.dc.html](source/PhoneRunFailed.dc.html) | 390×844 |
 
 ### Shared parts
 
