@@ -148,7 +148,7 @@ func (a *Adapter) runAttempt(ctx context.Context, key resource.OperationKey, op 
 			// Only an unfinished upload may go better next time.
 			return failed(class, errors.Is(err, resource.ErrExecutorInstall))
 		}
-		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, targetSpec.HostID, err)
+		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, targetSpec.HostID, err)
 		class := resource.ErrorClassRemoteExecutionFailed
 		if named := connectionErrorClass(err); !launched || (refusedBeforeSending(err) && named != resource.ErrorClassConnectionFailed) {
 			class = named

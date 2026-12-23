@@ -76,7 +76,7 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 		if class := executorErrorClass(err); class != "" {
 			return ended(resource.TargetFailed, class)
 		}
-		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
+		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, hostID, err)
 		return ended(resource.TargetFailed, connectionErrorClass(err))
 	}
 	if err := a.ensureExecutor(ctx, key, host, revision); err != nil {
@@ -119,9 +119,10 @@ func (a *Adapter) runPrivilegedTarget(ctx context.Context, key resource.Operatio
 	case err != nil && executorErrorClass(err) != "":
 		return ended(resource.TargetFailed, executorErrorClass(err))
 	case err != nil && refusedBeforeSending(err):
-		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
+		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, hostID, err)
 		return ended(resource.TargetFailed, connectionErrorClass(err))
 	case err != nil:
+		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, hostID, err)
 		// An error about a reply could quote it.
 		if !errors.Is(err, resource.ErrExecutorNoReply) && bound.Line == nil {
 			a.sink.Logger.Warn("privileged task has no reply", "operation_id", key.ID, "host_id", hostID, "error", err)

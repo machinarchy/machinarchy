@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A run that cannot connect has the Host checked at once (111.5)
+
+- **Before:** only a rejected host key asked for a check. A dead server kept showing Healthy until its next scheduled check, up to a week later.
+- **Now:** a run that meets a refused, timed-out or failed connection, an unknown name or a rejected login asks too, at most once a minute for each Host in each server process. This covers runs, detached runs and their polls, fact collection and privileged tasks. Our own limits, a cancel and a refused target ask for nothing.
+- **Limit:** a Host is checked only when something runs on it; an idle dead server still waits for the schedule (111.8).
+- **Checks:** the two new run tests failed before the change. With the race detector the tests of `internal/dispatch`, `internal/controlmanager`, `internal/store/resources`, `internal` (architecture) and `docs` pass; `make lint` and `go build ./...` pass. Not run: the full test suite, PostgreSQL, a run against a real dead server.
+
 ## 2026-12-23 — The list of complicated functions can only shrink (111.1b)
 
 - **Tests:** `internal/architecture_test.go` lists the 72 functions that are excused from the `gocognit` lint limit. It fails on a new one, on a listed one that no longer needs the excuse, and on a `//nolint` covering `gocognit` that is not on a function, such as one for a whole file. Test files are not read, as the lint does not hold them to the limit.

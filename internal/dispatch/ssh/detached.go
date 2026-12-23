@@ -83,7 +83,7 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 		if state, stateErr := a.sink.Operations.GetOperationState(persist, key.WorkspaceID, key.ID); stateErr != nil || state != resource.OperationCancelRequested {
 			class := executorErrorClass(err)
 			if class == "" {
-				a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, spec.HostID, err)
+				a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, spec.HostID, err)
 				class, _ = notLaunched(err)
 				if class == "" {
 					class = resource.ErrorClassLaunchConnectionFailed
@@ -133,7 +133,7 @@ func (a *Adapter) launchTarget(ctx context.Context, key resource.OperationKey, o
 	switch {
 	case err != nil:
 		if class, definite := notLaunched(err); definite {
-			a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, spec.HostID, err)
+			a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, spec.HostID, err)
 			fail(class)
 			return
 		}

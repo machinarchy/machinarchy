@@ -42,6 +42,8 @@ func (scriptedConnector) Execute(ctx context.Context, host *resource.Host, _ *re
 		panic("connector bug")
 	case strings.HasPrefix(host.Metadata.Name, "rekeyed"):
 		return executortest.Result{}, hostaccess.ErrHostKey
+	case strings.HasPrefix(host.Metadata.Name, "dead"):
+		return executortest.Result{}, hostaccess.ErrRefused
 	default:
 		<-ctx.Done()
 		return executortest.Result{}, ctx.Err()
@@ -99,6 +101,19 @@ func (e *env) submit(timeout int, names ...string) *resource.Operation {
 	}
 	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, resource.OperationSpec{Targets: targets,
 		Task: resource.ExecTask([]string{"uptime"}, false, timeout), Concurrency: 1}, time.Now())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if err := e.stores.Operations.CreateOperation(context.Background(), op); err != nil {
+		e.t.Fatal(err)
+	}
+	return op
+}
+
+// resubmit runs the same task again on the same Hosts.
+func (e *env) resubmit(previous *resource.Operation) *resource.Operation {
+	e.t.Helper()
+	op, err := resource.NewOperation(1, resource.ActorRef{UserID: 1}, previous.Spec, time.Now())
 	if err != nil {
 		e.t.Fatal(err)
 	}
@@ -212,8 +227,8 @@ func (r *recheckRecorder) RequestHostRecheck(_ context.Context, _ domain.Workspa
 }
 
 // AUDIT G-13C-01: a run that fails because the host's SSH keys changed asks
-// for the Host to be reconciled, so it stops showing Ready; other failures do
-// not.
+// for the Host to be reconciled, so it stops showing Ready; a failing command
+// does not.
 func TestHostKeyFailureQueuesAHostRecheck(t *testing.T) {
 	e := newEnv(t)
 	recorder := &recheckRecorder{}
@@ -235,6 +250,27 @@ func TestHostKeyFailureQueuesAHostRecheck(t *testing.T) {
 	defer recorder.mu.Unlock()
 	if len(recorder.calls) != 1 || recorder.calls[0] != rekeyed+" host-key-rejected" {
 		t.Fatalf("rechecks = %v, want one for %s", recorder.calls, rekeyed)
+	}
+}
+
+// A run that cannot connect asks for a check, so a dead server does not keep
+// showing Healthy; many failed runs of one Host ask once.
+func TestConnectionFailureQueuesOneHostRecheck(t *testing.T) {
+	e := newEnv(t)
+	recorder := &recheckRecorder{}
+	e.rechecker = recorder
+	first := e.submit(30, "dead-1")
+	_, stop := e.run()
+	defer stop()
+	host := first.Spec.Targets[0].HostID
+	e.await(first.ID, resource.OperationFailed)
+	for range 3 {
+		e.await(e.resubmit(first).ID, resource.OperationFailed)
+	}
+	recorder.mu.Lock()
+	defer recorder.mu.Unlock()
+	if len(recorder.calls) != 1 || recorder.calls[0] != string(host)+" connection-failed" {
+		t.Fatalf("rechecks = %v, want one for %s", recorder.calls, host)
 	}
 }
 

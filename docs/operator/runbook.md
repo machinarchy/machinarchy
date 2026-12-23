@@ -178,6 +178,10 @@ The `Ready` reason on a Host (`status.conditions`) comes from a fixed set in
 `internal/hostaccess/access_checker.go`. Reasons never carry credentials or
 fingerprints in the message.
 
+A run that cannot connect to a Host asks for a check of it at once, at most
+once a minute for each Host, so the reason does not wait for the next
+scheduled check.
+
 | Reason | Meaning | Operator action |
 | --- | --- | --- |
 | `SSHVerified` | SSH connected, the key matched, authentication worked | none |

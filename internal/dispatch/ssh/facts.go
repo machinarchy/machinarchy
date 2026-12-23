@@ -79,7 +79,7 @@ func (a *Adapter) collectSSHTarget(ctx context.Context, key resource.OperationKe
 			fail("executor_no_reply")
 			return
 		}
-		a.recheckAfterHostKeyFailure(ctx, key.WorkspaceID, hostID, err)
+		a.recheckAfterConnectionFailure(ctx, key.WorkspaceID, hostID, err)
 		fail(connectionErrorClass(err))
 	}
 	// The upload has its own bound and is not part of the task's timeout.
