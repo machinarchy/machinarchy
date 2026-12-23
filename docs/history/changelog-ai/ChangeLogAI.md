@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — ADR-115: sign-in through one identity provider (143.1, 143.2)
+
+- **Decision:** accepted by the owner. One outside provider at a time (OpenID Connect first, GitHub second, no LDAP or SAML), for invited people only; roles stay in Machinarchy and local sign-in stays on for everyone by default. Amends ADR 0002, decision 7.
+- **Not built:** documentation only; there is still no single sign-on. The work is planned as Phase 143.
+- **Checks:** ADR index and back-link tests (`go test ./docs/`).
+
 ## 2026-12-23 — A removed member can be added or invited again (128.11)
 
 - **Fixed:** the account of a removed member kept its username and email for good: `members add` was refused, and an invitation was mailed that failed on accept.
