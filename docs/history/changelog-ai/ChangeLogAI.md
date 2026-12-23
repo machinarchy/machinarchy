@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The advice to delete a stored key names configurations
+
+- **Server:** the refusal of a taken secret name now offers `machinarchy secret delete` only "if no configuration or anything else uses it". Retiring a secret does not check configurations, and they are not searched here either.
+- **Change log:** the 128.2 entry now says which checks ran.
+- **Checks:** the new assertion failed before the fix. `make fmt`, the secrets, store, CLI, HTTP transport and docs tests, `make test-postgres` and `golangci-lint` on the secrets and store packages pass. Not run: the web tests (no web change), the race detector, e2e. Security review by the author only.
+
 ## 2026-12-23 — Sign-in code read for security (128.4)
 
 - **Read:** sign-in, sessions, cookies, CSRF, API tokens, invitations, password change and login throttling. No way past authentication or to a higher role was found. The follow-ups are planned as their own steps.
@@ -29,6 +35,7 @@ The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-
 - **Web UI:** a Host that the rules refuse shows the server's message.
 - **Unchanged:** what is allowed. Port 22 is still not allowed by default (owner's decision, 128.6).
 - **Docs:** settings, runbook and threat model. The ADR-099 row now says that egress can still be changed at runtime, which its Decision 2 excludes.
+- **Checks:** this entry first named none. The plan records L2 and a security review by the author only; `go test ./...`, `make test-postgres`, the web tests and `golangci-lint` on `pkg` and `internal` passed in a review the same day. Nothing was tried in a browser.
 
 ## 2026-12-23 — The deadline test no longer depends on the machine's speed (128.1)
 

@@ -36,7 +36,7 @@ var (
 type NameTakenError struct{ ID string }
 
 func (e *NameTakenError) Error() string {
-	return ErrNameTaken.Error() + ", or, if nothing else uses it, run 'machinarchy secret delete " + e.ID + "' and try again"
+	return ErrNameTaken.Error() + ", or, if no configuration or anything else uses it, run 'machinarchy secret delete " + e.ID + "' and try again"
 }
 
 func (e *NameTakenError) Is(target error) bool { return target == ErrNameTaken }

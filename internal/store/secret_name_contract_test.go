@@ -33,6 +33,10 @@ func testSecretNameReuse(t *testing.T, f *fixture) {
 	if !errors.Is(err, secrets.ErrNameTaken) || !strings.Contains(err.Error(), "machinarchy secret delete "+old.ID) {
 		t.Fatalf("name in use: error = %v, want ErrNameTaken naming %s", err, old.ID)
 	}
+	// Retiring does not check configurations, so the advice asks the reader to.
+	if !strings.Contains(err.Error(), "no configuration") {
+		t.Fatalf("advice to delete = %v, want it to name configurations", err)
+	}
 	// Another workspace learns neither the ID nor a command it cannot run.
 	_, err = s.Create(ctx, outsider, input)
 	if !errors.Is(err, secrets.ErrNameTaken) || strings.Contains(err.Error(), old.ID) {
