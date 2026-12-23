@@ -27,6 +27,7 @@ package netpolicy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -103,36 +104,41 @@ func embeddedIPv4(addr netip.Addr) []netip.Addr {
 // CheckAddr reports whether dialing addr is permitted.
 func (p Policy) CheckAddr(addr netip.Addr) error {
 	addr = addr.Unmap()
-	deny := func(reason string) error {
-		return fmt.Errorf("%w: %s is %s", domain.ErrTargetNotAllowed, addr, reason)
+	deny := func(rule Rule, reason string) error {
+		return refuse(rule, "%s is %s", addr, reason)
 	}
 	switch {
 	case !addr.IsValid():
-		return fmt.Errorf("%w: invalid address", domain.ErrTargetNotAllowed)
+		return refuse(RuleNever, "invalid address")
 	case addr.Zone() != "":
-		return deny("a zoned address")
+		return deny(RuleNever, "a zoned address")
 	case addr.IsUnspecified():
-		return deny("unspecified")
+		return deny(RuleNever, "unspecified")
 	case addr.IsMulticast():
-		return deny("multicast")
+		return deny(RuleNever, "multicast")
 	case addr.Is4() && (addr == netip.AddrFrom4([4]byte{255, 255, 255, 255}) || addr.As4()[0] == 0):
-		return deny("a broadcast or this-network address")
+		return deny(RuleNever, "a broadcast or this-network address")
 	}
 	for _, metadata := range metadataAddrs {
 		if addr == metadata {
-			return deny("a cloud metadata address")
+			return deny(RuleNever, "a cloud metadata address")
 		}
 	}
 	// A NAT64, 6to4 or Teredo address reaches the IPv4 host it carries, so
 	// that address must pass the policy too (AUDIT S-19).
 	for _, v4 := range embeddedIPv4(addr) {
 		if err := p.CheckAddr(v4); err != nil {
-			return fmt.Errorf("%w: %s carries IPv4 %s, which is not allowed", domain.ErrTargetNotAllowed, addr, v4)
+			rule := RuleNever
+			var inner *Refusal
+			if errors.As(err, &inner) {
+				rule = inner.Rule
+			}
+			return refuse(rule, "%s carries IPv4 %s, which is not allowed", addr, v4)
 		}
 	}
 	for _, prefix := range p.Deny {
 		if prefix.Contains(addr) {
-			return deny("in a denied range")
+			return deny(RuleDenied, "in a denied range")
 		}
 	}
 	for _, prefix := range p.Allow {
@@ -143,13 +149,13 @@ func (p Policy) CheckAddr(addr netip.Addr) error {
 	switch {
 	case addr.IsLoopback():
 		if !p.AllowLoopback {
-			return deny("a loopback address")
+			return deny(RuleLoopback, "a loopback address")
 		}
 	case addr.IsLinkLocalUnicast():
-		return deny("a link-local address")
+		return deny(RuleLinkLocal, "a link-local address")
 	case addr.IsPrivate() || cgnat.Contains(addr):
 		if !p.AllowPrivate {
-			return deny("a private address")
+			return deny(RulePrivate, "a private address")
 		}
 	}
 	return nil
@@ -260,14 +266,14 @@ func (p Policy) DialContext(ctx context.Context, network, address string) (net.C
 // CheckPort denies every port unless it appears in the explicit allowlist.
 func (p Policy) CheckPort(port uint16) error {
 	if port == 0 {
-		return fmt.Errorf("%w: invalid target port", domain.ErrTargetNotAllowed)
+		return refuse(RuleNever, "invalid target port")
 	}
 	for _, allowed := range p.AllowedPorts {
 		if port == allowed {
 			return nil
 		}
 	}
-	return fmt.Errorf("%w: target port is not permitted by the network policy", domain.ErrTargetNotAllowed)
+	return refuse(RulePort, "target port is not permitted by the network policy")
 }
 
 // ParsePrefixes parses a comma-separated list of CIDRs or single IP addresses.

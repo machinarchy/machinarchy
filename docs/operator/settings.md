@@ -74,6 +74,22 @@ curl -s https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bea
 
 **Upgrading from a version before Phase 18:** a bare program name used to allow any arguments. It now allows none. If your commands pass arguments, add templates for them, or `PROGRAM *` to keep the old behaviour for that program. Do this before upgrading, or with the command above afterwards.
 
+### Network rules for SSH
+
+A new server reaches no Host until a port is listed, not even 22. A refusal says which rule refused and names the one setting that lifts it:
+
+| Refused | Setting |
+|---|---|
+| the port | `ssh.allowedPorts` |
+| a private address | `ssh.allowPrivate` |
+| a loopback address | `ssh.allowLoopback` |
+| a link-local address | `ssh.allowedCIDRs` |
+| a blocked address | `ssh.deniedCIDRs` |
+
+Cloud metadata, multicast, broadcast and unspecified addresses are never allowed.
+
+The `MACHINARCHY_SSH_*` variables fill a new database only. On a running deployment an owner publishes a runtime configuration revision, as for the [execution policy](#execution-policy) or with `machinarchy runtime-config publish`; it applies at once.
+
 ### Behind a reverse proxy
 
 Behind a load balancer or ingress every connection comes from the proxy, so

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A refused address or port says why and what to change (128.2)
+
+- **Server:** a refusal by the network rules names the rule and the one setting: `ssh.allowedPorts`, `ssh.allowPrivate`, `ssh.allowLoopback`, `ssh.allowedCIDRs` (link-local) or `ssh.deniedCIDRs`; what no setting allows says so. It tells who is not an owner to ask one, and shows no value of a setting and no address. Adding, importing and editing a Host and the Host condition use the same words (before: "check the address and port", or four environment variables that do nothing once the database exists).
+- **Web UI:** a Host that the rules refuse shows the server's message.
+- **Unchanged:** what is allowed. Port 22 is still not allowed by default (owner's decision, 128.6).
+- **Docs:** settings, runbook and threat model. The ADR-099 row now says that egress can still be changed at runtime, which its Decision 2 excludes.
+
 ## 2026-12-23 — The deadline test no longer depends on the machine's speed (128.1)
 
 - **Tests:** `TestDeadlineAndPolicyStopDispatch` gave an Operation 150 ms before its deadline, so on a busy machine nothing was dispatched and the test panicked (it broke the first build of 0.50.0). The deadline is now an hour away, and the test moves the controller's clock past it after the dispatch (`export_test.go`). No product behaviour changed.

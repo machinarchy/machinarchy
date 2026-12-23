@@ -82,7 +82,9 @@ const shortReasons: Record<string, string> = {
 export const shortReason = (reason: string): string | undefined => shortReasons[reason];
 
 /** Why, in words, with one next step; the server's own text when there are none. */
-export const explain = (reason: string, message?: string): string => reasons[reason] ?? (message || reason);
+// A refusal by the network rules carries its own words: they name the setting.
+export const explain = (reason: string, message?: string): string =>
+  (reason === "TargetNotAllowed" && message) || (reasons[reason] ?? (message || reason));
 
 /** Why this host is not ready; nothing for a healthy one or one still being checked. */
 export function hostHelp(host: Host): string | undefined {

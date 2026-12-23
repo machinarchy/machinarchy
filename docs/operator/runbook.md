@@ -189,7 +189,7 @@ fingerprints in the message.
 | `HostKeyChanged` | the host presents an untrusted key; nothing was sent | verify out of band, then `hosts trust NAME --replace` |
 | `HostKeyNotTrusted` | `pinned` with no key, or a `ca` host certificate not signed by the CA | set the trusted key or fix the certificate |
 | `HostKeyRejected` | the key check failed without a scan result to approve | rescan, then compare with `hosts trust` |
-| `TargetNotAllowed` | the address policy refused the endpoint | `MACHINARCHY_SSH_ALLOWED_CIDRS` or fix the endpoint |
+| `TargetNotAllowed` | the address policy refused the endpoint; the message names the setting | change that [network rule](settings.md#network-rules-for-ssh) or fix the endpoint |
 | `ExecutorInstalled` | `Executor` condition: a run put the verified executor on the host (see [executor upload](execution.md#executor-upload)) | none |
 | `ExecutorPlatformUnsupported`, `ExecutorCannotRun` | `Executor` condition: not Linux amd64/arm64, or the binary does not start; the host is inventory only | use a supported host |
 | `ExecutorStateDirectoryNoExec`, `ExecutorStateDirectoryUnusable` | `Executor` condition: the state directory is mounted `noexec`, or is not an owner-only directory the login user can create (a symlink or sticky directory is refused) | set the profile's `execution.stateRoot` to a usable path, or fix the directory |

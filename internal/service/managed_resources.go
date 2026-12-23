@@ -89,14 +89,26 @@ func withApprovalTTL(policy domain.RunApprovalPolicy) domain.RunApprovalPolicy {
 	return policy
 }
 
-// errTargetDenied is fixed so a refusal does not describe the policy's rules.
-var errTargetDenied = fmt.Errorf("%w: %w (check the address and port)", domain.ErrInvalidInput, domain.ErrTargetNotAllowed)
+// targetDenied says which rule refused an endpoint and what to change. It
+// shows no value of the policy, and no address.
+func targetDenied(err error) error {
+	advice := "check the address and port"
+	var refusal *netpolicy.Refusal
+	if errors.As(err, &refusal) {
+		advice = refusal.Advice()
+	}
+	return fmt.Errorf("%w: %w: %s", domain.ErrInvalidInput, domain.ErrTargetNotAllowed, advice)
+}
 
 // checkTarget refuses a denied endpoint before it is stored. Hostnames are not
 // resolved here. Agent hosts are never dialed, so their endpoint is not checked.
 // A profile that cannot be read does not exempt the endpoint.
 func (s *HostService) checkTarget(ctx context.Context, workspaceID domain.WorkspaceID, spec resource.HostSpec) error {
-	if s.targetPolicy == nil || s.targetPolicy().CheckEndpoint(spec.AccessTarget.Endpoint) == nil {
+	if s.targetPolicy == nil {
+		return nil
+	}
+	denied := s.targetPolicy().CheckEndpoint(spec.AccessTarget.Endpoint)
+	if denied == nil {
 		return nil
 	}
 	if spec.AccessProfileID != "" {
@@ -108,7 +120,7 @@ func (s *HostService) checkTarget(ctx context.Context, workspaceID domain.Worksp
 			}
 		}
 	}
-	return errTargetDenied
+	return targetDenied(denied)
 }
 
 // CreateHost creates a host in the workspace's default environment.
