@@ -2,6 +2,15 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The CLI trusts only the host keys that were checked (111.3b)
+
+- **Before:** `hosts trust` (also `--fingerprint` and `--replace`) and `hosts add` checked one key and then trusted every key the server had seen, so someone on the network could slip in a key.
+- **Now:** `--fingerprint` and `--trust-fingerprint` trust exactly the keys given. On a terminal every key is asked about on its own (`yes`, Enter to leave it out, `no` to trust nothing); in a replacement each new key is typed by its start, and already trusted keys that the host still shows stay. The web UI already asked about each key.
+- **Scripts:** a script that relied on one `--fingerprint` to trust all keys now trusts one; that is enough to connect (111.3).
+- **Docs:** `docs/user/` (README, commands, install and full guide), `docs/reference/cli-spec/04-security.md` (T4).
+- **Security review:** what is sent is a subset of what the server saw and holds only given or confirmed keys, plus, in a typed replacement, keys that were trusted before; `--yes` still answers nothing; end of input trusts nothing.
+- **Checks:** `make lint` and tests of `internal/cli`, `internal` and `docs` pass, negative cases included. Not run: a try against a real server, e2e.
+
 ## 2026-12-23 — One trusted host key of a server is enough (111.3)
 
 - **Before:** a server has several host keys and the client asked for ECDSA before Ed25519. A Host with only its Ed25519 fingerprint trusted (the `pinned` policy, or a fingerprint set through the API) got the ECDSA key and became `HostKeyChanged`.

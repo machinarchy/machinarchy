@@ -25,6 +25,7 @@ type addScenario struct {
 	duplicate   bool
 	failProfile bool
 	oldServer   bool // ignores environmentId, like a server before C-01
+	secondKey   bool // the server also saw keyB
 }
 
 const addProfiles = `{"items":[{"id":"prof-1","name":"agents","currentRevision":1},{"id":"prof-2","name":"deploy","currentRevision":2},{"id":"prof-3","name":"lab","currentRevision":1}]}`
@@ -45,6 +46,9 @@ func addServer(t *testing.T, scenario addScenario) *apiServer {
 		}
 		spec := `"spec":{"accessProfileId":"prof-2","accessTarget":{"endpoint":"10.0.0.5:22"` + trust + `}},`
 		observed := `"observedHostKeys":[{"algorithm":"ssh-ed25519","fingerprint":"` + keyA + `"}]`
+		if scenario.secondKey {
+			observed = strings.TrimSuffix(observed, "]") + `,{"algorithm":"ecdsa-sha2-nistp256","fingerprint":"` + keyB + `"}]`
+		}
 		switch stage {
 		case "key":
 			return `{` + meta + spec + `"status":{"observedGeneration":3,"phase":"Active","conditions":[{"type":"Ready","status":"False","reason":"HostKeyPendingApproval"}],` + observed + `}}`
@@ -177,6 +181,24 @@ func TestHostsAddTrustsAPinnedFingerprint(t *testing.T) {
 	got := addRun(t, server, false, "", "hosts", "add", "web-01", "10.0.0.5:22", "--access", "deploy", "--no-input", "--trust-fingerprint", keyA)
 	if got.code != 0 || !strings.Contains(server.body(http.MethodPost, trustPath), keyA) || !strings.Contains(got.stdout, "is ready") {
 		t.Fatalf("pinned = %+v", got)
+	}
+}
+
+// Of the keys the server saw, only the checked ones are sent (111.3b).
+func TestHostsAddSendsOnlyTheCheckedKeys(t *testing.T) {
+	for name, tc := range map[string]struct {
+		terminal bool
+		stdin    string
+		args     []string
+	}{
+		"--trust-fingerprint": {false, "", []string{"--no-input", "--trust-fingerprint", keyA}},
+		"one of two typed":    {true, "yes\n\n", nil},
+	} {
+		server := addServer(t, addScenario{stages: []string{"pending", "key"}, secondKey: true})
+		got := addRun(t, server, tc.terminal, tc.stdin, append([]string{"hosts", "add", "web-01", "10.0.0.5", "--access", "deploy"}, tc.args...)...)
+		if body := server.body(http.MethodPost, trustPath); got.code != 0 || !strings.Contains(body, keyA) || strings.Contains(body, keyB) {
+			t.Errorf("%s: sent %q: %+v", name, body, got)
+		}
 	}
 }
 

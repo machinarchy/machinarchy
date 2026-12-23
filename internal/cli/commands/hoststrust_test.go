@@ -248,3 +248,75 @@ func TestHostsTrustLabelsKeyType(t *testing.T) {
 		t.Fatalf("key type not shown:\n%s", got.stdout)
 	}
 }
+
+const keyC = "SHA256:Ke7pT2sVb9nQx4mZr1cW8yLd6hJf3gAu5oEiN0qXtPM"
+
+// Only a key that was checked is trusted: a key that someone on the network
+// added next to the real one never comes along (111.3b).
+func TestHostsTrustSendsOnlyTheCheckedKeys(t *testing.T) {
+	several := func(host int, keys ...string) *fakeClient {
+		client := trustFixtures()
+		observed := []api.ObservedHostKey{}
+		for _, key := range keys {
+			observed = append(observed, api.ObservedHostKey{Algorithm: "ssh-ed25519", Fingerprint: key})
+		}
+		client.hosts[host].Status.ObservedHostKeys = observed
+
+		return client
+	}
+	for name, tc := range map[string]struct {
+		host     int
+		terminal bool
+		stdin    string
+		args     []string
+		want     string // empty: nothing is trusted
+	}{
+		"one fingerprint":       {0, false, "", []string{"web-01", "--fingerprint", keyA}, "1=" + keyA},
+		"two fingerprints":      {0, false, "", []string{"web-01", "--fingerprint", keyC, "--fingerprint", keyA}, "1=" + keyC + "," + keyA},
+		"the same one twice":    {0, false, "", []string{"web-01", "--fingerprint", keyA, "--fingerprint", keyA}, "1=" + keyA},
+		"each key is asked":     {0, true, "yes\nyes\n", []string{"web-01"}, "1=" + keyA + "," + keyC},
+		"the second left out":   {0, true, "yes\n\n", []string{"web-01"}, "1=" + keyA},
+		"the first left out":    {0, true, "\nyes\n", []string{"web-01"}, "1=" + keyC},
+		"all left out":          {0, true, "\n\n", []string{"web-01"}, ""},
+		"no after yes":          {0, true, "yes\nno\n", []string{"web-01"}, ""},
+		"input ends early":      {0, true, "yes\n", []string{"web-01"}, ""},
+		"all-pending, each key": {0, true, "yes\n\n", []string{"--all-pending", "-l", "tier=web"}, "1=" + keyA},
+		"all-pending, a no":     {0, true, "yes\nno\n", []string{"--all-pending", "-l", "tier=web"}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := several(tc.host, keyA, keyC)
+			if tc.args[0] == "--all-pending" {
+				client.hosts[2].Status.ObservedHostKeys = nil // one host is enough here
+			}
+			got := trustRun(t, client, tc.terminal, tc.stdin, append([]string{"hosts", "trust"}, tc.args...)...)
+			if trusted := strings.Join(client.trusted, ";"); trusted != tc.want {
+				t.Fatalf("trusted %q, want %q\n%+v", trusted, tc.want, got)
+			}
+		})
+	}
+
+	// web-02 trusts keyA and now shows keyA, keyB and keyC.
+	for name, tc := range map[string]struct {
+		terminal bool
+		stdin    string
+		args     []string
+		want     string
+	}{
+		"replace with the given key only": {false, "", []string{"--fingerprint", keyB, "--confirm", "web-02"}, "2=" + keyB},
+		"replace and keep, both given": {false, "", []string{"--fingerprint", keyA, "--fingerprint", keyB, "--confirm", "web-02"},
+			"2=" + keyA + "," + keyB},
+		"replace with only what is trusted":      {false, "", []string{"--fingerprint", keyA, "--confirm", "web-02"}, ""},
+		"typed: the trusted key stays":           {true, prefixOf(keyB) + "\n\nweb-02\n", nil, "2=" + keyA + "," + keyB},
+		"typed: both new keys":                   {true, prefixOf(keyB) + "\n" + prefixOf(keyC) + "\nweb-02\n", nil, "2=" + keyA + "," + keyB + "," + keyC},
+		"typed: no new key confirmed":            {true, "\n\nweb-02\n", nil, ""},
+		"typed: the second start does not match": {true, prefixOf(keyB) + "\nnope\nweb-02\n", nil, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := several(1, keyA, keyB, keyC)
+			got := trustRun(t, client, tc.terminal, tc.stdin, append([]string{"hosts", "trust", "web-02", "--replace"}, tc.args...)...)
+			if trusted := strings.Join(client.trusted, ";"); trusted != tc.want {
+				t.Fatalf("trusted %q, want %q\n%+v", trusted, tc.want, got)
+			}
+		})
+	}
+}
