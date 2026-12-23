@@ -76,7 +76,7 @@ curl -s https://machinarchy.example/api/v1/runtime-config -H "Authorization: Bea
 
 ### Network rules for SSH
 
-A new server reaches no Host until a port is listed, not even 22. A refusal says which rule refused and names the one setting that lifts it:
+A new server allows SSH to port 22 only; `MACHINARCHY_SSH_ALLOWED_PORTS` replaces that list. A database made by an earlier version keeps its own list. A refusal says which rule refused and names the one setting that lifts it:
 
 | Refused | Setting |
 |---|---|

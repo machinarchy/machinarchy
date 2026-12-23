@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A new server allows SSH to port 22 (128.22)
+
+- **Changed:** with `MACHINARCHY_SSH_ALLOWED_PORTS` unset, a new database allows port 22; before, it allowed none. A list replaces the default. Existing databases keep their list. With every public network allowed, or in development with no list, port 22 is open to any public address. ADR-117; README, `.env.example` and settings docs updated.
+- **Checks:** the new default test failed first. `go test ./...` passed.
+
 ## 2026-12-23 — Decided: the SSH network rules stay changeable at runtime (128.16)
 
 - **Docs:** the owner accepted ADR-116. ADR-099's back-link and the index rows of ADR-041, ADR-099 and ADR-116 now say so. The execution policy, which ADR-099 also calls deploy-time, is not decided by it. No behavior changes.
