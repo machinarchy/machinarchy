@@ -2,6 +2,11 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — An earlier run can no longer tag an untested release (118.1 review)
+
+- **Release:** if a release pull request was merged after a run's `prepare` job had looked for it, that run's Release Please step tagged the new commit before its checks ran, and published a release without binaries. The step now creates a tag and release only when `prepare` found the release on its own commit (`skip-github-release`).
+- **Checks:** actionlint v1.7.12 and `GOWORK=off go test ./docs/...` pass. The input exists in the pinned action. Not run: `zizmor` (not installed) and the workflow on GitHub.
+
 ## 2026-12-23 — The root-executor test is faster (118.2c)
 
 - **Measured first:** nearly all the time was spent waiting on the server's timers, in three flows that ran one after another: the configuration path over SSH (about 5 minutes), agent-local convergence (about 5 minutes) and the configuration path over agents (about 4–5 minutes). Image builds, host start and the other checks took about 80 s.

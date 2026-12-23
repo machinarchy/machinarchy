@@ -114,7 +114,9 @@ beside `machinarchy/`.
     is not the commit the run tested. Otherwise, when this commit is a release,
     it builds, checksums and attests the four CLI binaries.
   - `release`: Release Please opens or updates the release pull request, or
-    creates the tag and the GitHub Release.
+    creates the tag and the GitHub Release. It creates them only when `prepare`
+    found the release on this commit, so a release pull request merged while an
+    earlier run is still going is left to its own run.
   - `publish-assets`: edits the release notes and uploads the binaries.
 
   `dry_run: true` skips Release Please and all release mutations.

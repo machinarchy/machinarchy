@@ -210,8 +210,10 @@ jobs:
           config-file: .github/release-please/config.stable.json
           manifest-file: .github/release-please/manifest.stable.json
           target-branch: ${{ github.ref_name }}
-          # Do not set skip-github-release: true. We need Release Please to
-          # create the GitHub Release before the asset job can upload binaries.
+          # Tag only the release that prepare found on this run's commit. Without
+          # this, a release pull request merged after prepare looked would be
+          # tagged by this run, before its own checks have run.
+          skip-github-release: ${{ needs.prepare.outputs.release_tag == '' }}
 
   publish-assets:
     name: Upload release binaries and notes
