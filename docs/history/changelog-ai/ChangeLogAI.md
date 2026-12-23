@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — New SSH defaults, proposed (111.8)
+
+- **Decision drafted:** ADR-114 proposes an SSH keepalive every 30 s (off today) and a check of healthy SSH Hosts every 10 minutes (every week today). It waits for the owner, who also picks the interval; nothing changes until then.
+- **Load, measured and calculated:** a check takes 0.1 s nearby and 0.9 s at 100 ms distance. 500 Hosts every 10 minutes keep about one of the 16 probe slots busy. The price is about 137 logins per server and day.
+- **Existing servers:** their stored settings hold the old week. The draft replaces it once, with a new audited revision, only if no revision ever held another value.
+- **Unchanged:** no product code.
+- **Checks:** the docs tests pass. The measurements ran against one OpenSSH container on a Mac, the network delay added in the client; the test for them is not in the repository. Not run: any other test.
+
 ## 2026-12-23 — A run that cannot connect has the Host checked at once (111.5)
 
 - **Before:** only a rejected host key asked for a check. A dead server kept showing Healthy until its next scheduled check, up to a week later.
