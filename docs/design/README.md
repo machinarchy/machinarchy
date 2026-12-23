@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-22, design version `1797971750-05a4`, 74 screens. New: the six on the page "Next", the account menu and the empty bell. Changed since 2026-12-17: the bell, and a select-all box in the head of the Hosts table on the ten screens that show it.
+- **Exported:** 2026-12-23, design version `1798015441-47e2`, 83 screens. New: the nine of the new sidebar and its icons (124). Changed: the settings icon in `TopBar`, `Sidebar` and `SidebarHome`; the pictures of the other screens still show the older gear. The export before was `1797971750-05a4` of 2026-12-22.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -35,6 +35,11 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - `RunPicker`: 107.3c. Finding hosts by tag is 119.9. A locked host shows the same reason and next step as its host page.
   - `HostsSelectAll`: 119.9. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
   - `Home`, `HomeCalm`, `SidebarHome`: 119.5, after the ADR of 119.3 is accepted. Until then they are drafts, and `Sidebar` stays as it is.
+- **The new sidebar** (`SidebarNew` and the eight around it: 124). It replaces `Sidebar` in the app; the older screens keep the old one until they are drawn again.
+  - `SidebarNew` is one component: `section`, `collapsed` and `calm` give the other pictures. `IconSet` shows each icon large, at 20 px, at 16 px, and beside the one it replaces.
+  - Leave out **Home** until 119.5 builds that page. `SidebarNew` with Home replaces `SidebarHome`.
+  - "Running now" names the program once the list sends it (119.1); until then it names the kind of run and the number of hosts, as the bell does.
+  - The yellow number on Assignments is sample data: show it only when the server gives the count.
 - **The account menu and the bell** (`AccountMenu`: 122.1; `Inbox`, `InboxEmpty`: 122.2).
   - The controls come from [`docs/brand/components/`](../brand/components/README.md): `Menu`, `Segmented` for the theme, `Switch` for Quiet mode.
   - Leave out "Your account" in the menu until that page exists.
@@ -163,3 +168,19 @@ Planned screens, not built yet.
 | Home (119.5) | [Home.png](screens/Home.png) | [Home.dc.html](source/Home.dc.html) | 1280×1120 |
 | Home on a good day (119.5) | [HomeCalm.png](screens/HomeCalm.png) | [HomeCalm.dc.html](source/HomeCalm.dc.html) | 1280×1040 |
 | Sidebar with Home (119.5) | [SidebarHome.png](screens/SidebarHome.png) | [SidebarHome.dc.html](source/SidebarHome.dc.html) | 240×936 |
+
+### Sidebar and icons
+
+Planned (124), not built yet.
+
+| Screen | Picture | Source | Size |
+|---|---|---|---|
+| The new sidebar, Operate | [SidebarNew.png](screens/SidebarNew.png) | [SidebarNew.dc.html](source/SidebarNew.dc.html) | 248×936 |
+| The new sidebar on a good day | [SidebarNewCalm.png](screens/SidebarNewCalm.png) | [SidebarNewCalm.dc.html](source/SidebarNewCalm.dc.html) | 248×936 |
+| The new sidebar, Configuration | [SidebarNewConfig.png](screens/SidebarNewConfig.png) | [SidebarNewConfig.dc.html](source/SidebarNewConfig.dc.html) | 248×936 |
+| The new sidebar, Settings | [SidebarNewSettings.png](screens/SidebarNewSettings.png) | [SidebarNewSettings.dc.html](source/SidebarNewSettings.dc.html) | 248×936 |
+| The new sidebar, collapsed | [SidebarNewNarrow.png](screens/SidebarNewNarrow.png) | [SidebarNewNarrow.dc.html](source/SidebarNewNarrow.dc.html) | 64×936 |
+| Hosts with the new sidebar | [HostsNewSidebar.png](screens/HostsNewSidebar.png) | [HostsNewSidebar.dc.html](source/HostsNewSidebar.dc.html) | 1280×1040 |
+| Hosts with the new sidebar, Day shift | [HostsNewSidebarLight.png](screens/HostsNewSidebarLight.png) | [HostsNewSidebarLight.dc.html](source/HostsNewSidebarLight.dc.html) | 1280×1040 |
+| Hosts, the new sidebar collapsed | [HostsNewSidebarNarrow.png](screens/HostsNewSidebarNarrow.png) | [HostsNewSidebarNarrow.dc.html](source/HostsNewSidebarNarrow.dc.html) | 1280×1040 |
+| The icon set | [IconSet.png](screens/IconSet.png) | [IconSet.dc.html](source/IconSet.dc.html) | 1120×588 |

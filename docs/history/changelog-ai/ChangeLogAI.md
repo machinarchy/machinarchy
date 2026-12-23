@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The new sidebar and its icons in the design
+
+- **Design:** `docs/design/` gets nine screens (version `1798015441-47e2`): the sidebar for Operate, Configuration and Settings, collapsed and on a good day, three full Hosts pages, and a set of 17 page icons. The settings icon in the shared bars is a gear.
+- **Decision:** the owner chose, from three drawn ideas, a softer sidebar that also shows what runs now and the hosts opened last; and own icons for the pages, standard ones for small controls (2026-12-23).
+- **Checked:** each screen was looked at, the Hosts page in both themes. No code in `web/` changed.
+
 ## 2026-12-23 — An earlier run can no longer tag an untested release (118.1 review)
 
 - **Release:** if a release pull request was merged after a run's `prepare` job had looked for it, that run's Release Please step tagged the new commit before its checks ran, and published a release without binaries. The step now creates a tag and release only when `prepare` found the release on its own commit (`skip-github-release`).
