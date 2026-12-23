@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Settings shows a protected environment with a lock (132.15)
+
+- **What:** the Environments table shows a lock and "Protected", or plain "Not protected", instead of a yellow or grey lamp (ADR-113 §4).
+- **Why:** a lamp means a state that may need somebody; protection does not.
+- **Affects:** `web/src/pages/Settings.tsx`, `styles.css`, the ADR-113 index row, design parity.
+- **Checks:** failing test first, `npm --prefix web test`, `tsc --noEmit`, browser in both themes. Final run of the phase's checks: see the entry about the file-size limit.
+
 ## 2026-12-23 — Runs say how long they took (132.11)
 
 - **What:** the Runs list has a "Took" column and the run page says "took 12 s", or "running for 40 s" while the work goes on. Counted from `startedAt`, so approval and queue time are not part of it; nothing for a run that never started.
