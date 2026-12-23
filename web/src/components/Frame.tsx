@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Link, Outlet, useLocation } from "react-router";
 import { api, type Environment, type Host, type Me } from "../api";
 import { useHostEvents } from "../live";
 import { AddHost } from "../pages/AddHost";
@@ -16,7 +16,7 @@ import { EnvironmentPicker } from "./EnvironmentPicker";
 import { Icon, type IconName } from "./Icon";
 import { Palette } from "./Palette";
 import { Segmented } from "./Segmented";
-import { ServerStatus } from "./ServerStatus";
+import { Sidebar, type Section } from "./Sidebar";
 import { Switch } from "./Switch";
 
 const themes = [
@@ -65,7 +65,7 @@ const tabs: { id: "operate" | "configuration" | "settings"; to: string; name: st
 
 export function Frame({ me }: { me: Me }) {
   useHostEvents();
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const [environmentId, setEnvironmentId] = usePreference("environment", "");
   const [collapsed, setCollapsed] = usePreference("sidebar", "open");
   const [theme, setTheme] = usePreference("theme", "system");
@@ -98,8 +98,7 @@ export function Frame({ me }: { me: Me }) {
   // An address that is no section's (Not found) keeps the Operate sidebar, as the design does.
   const configuration = pathname.startsWith("/configurations") || pathname.startsWith("/assignments") || pathname.startsWith("/policies") || pathname.startsWith("/compliance") || pathname.startsWith("/plans") || pathname.startsWith("/rollouts");
   const settings = pathname.startsWith("/settings");
-  const operate = !configuration && !settings;
-  const section = configuration ? "configuration" : settings ? "settings" : "operate";
+  const section: Section = configuration ? "configuration" : settings ? "settings" : "operate";
 
   useEffect(() => {
     const dark = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -111,6 +110,8 @@ export function Frame({ me }: { me: Me }) {
     return () => dark?.removeEventListener("change", apply);
   }, [theme]);
 
+  const toggleSidebar = () => setCollapsed(collapsed === "open" ? "closed" : "open");
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
@@ -119,7 +120,7 @@ export function Frame({ me }: { me: Me }) {
         return;
       }
       const typing = (e.target as HTMLElement).closest("input,textarea,select,[role=dialog]");
-      if (e.key === "[" && !typing && !e.metaKey && !e.ctrlKey) setCollapsed(collapsed === "open" ? "closed" : "open");
+      if (e.key === "[" && !typing && !e.metaKey && !e.ctrlKey) toggleSidebar();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -273,132 +274,13 @@ export function Frame({ me }: { me: Me }) {
           </nav>
         </header>
         <div className="body">
-          {operate && (
-            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Operate">
-              <Link to="/hosts" className={sideClass(pathname.startsWith("/hosts") && !search)} title="Hosts">
-                <Icon name="hosts" />
-                <span className="side-label">Hosts</span>
-                {list.length > 0 && <span className="count">{list.length}</span>}
-                {closed && needsYou > 0 && <span className="side-dot" aria-hidden="true" />}
-              </Link>
-              {/* Nothing to sort while there is no host; collapsed, the dot on Hosts stands for them. */}
-              {!closed && list.length > 0 && (
-                <>
-                  <SideView view="needs" name="Needs you" lamp="attention" count={needsYou} />
-                  <SideView view="unreachable" name="Unreachable" lamp="danger" count={count("danger")} />
-                  <SideView view="working" name="Working" lamp="working" count={count("working")} />
-                </>
-              )}
-              <NavLink to="/runs" className={({ isActive }) => sideClass(isActive)} title="Runs">
-                <Icon name="runs" />
-                <span className="side-label">Runs</span>
-              </NavLink>
-              <NavLink to="/approvals" className={({ isActive }) => sideClass(isActive)} title="Approvals">
-                <Icon name="approvals" />
-                <span className="side-label">Approvals</span>
-                {held > 0 && !closed && <span className="count count-attention">{held}</span>}
-                {held > 0 && closed && <span className="side-num" aria-hidden="true">{held}</span>}
-              </NavLink>
-              <NavLink to="/workflows" className={({ isActive }) => sideClass(isActive)} title="Workflows">
-                <Icon name="workflows" />
-                <span className="side-label">Workflows</span>
-              </NavLink>
-              <NavLink to="/templates" className={({ isActive }) => sideClass(isActive)} title="Templates">
-                <Icon name="templates" />
-                <span className="side-label">Templates</span>
-              </NavLink>
-              <NavLink to="/schedules" className={({ isActive }) => sideClass(isActive)} title="Schedules">
-                <Icon name="schedules" />
-                <span className="side-label">Schedules</span>
-              </NavLink>
-              <NavLink to="/groups" className={({ isActive }) => sideClass(isActive)} title="Groups">
-                <Icon name="groups" />
-                <span className="side-label">Groups</span>
-              </NavLink>
-              <div className="side-foot">
-                <ServerStatus />
-                <button
-                  type="button"
-                  className="side-item"
-                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-                  title="Toggle sidebar ( [ )"
-                  onClick={() => setCollapsed(closed ? "open" : "closed")}
-                >
-                  <Icon name={closed ? "expand" : "collapse"} />
-                  <span className="side-label">Collapse</span>
-                  <kbd className="side-label">[</kbd>
-                </button>
-              </div>
-            </nav>
-          )}
-          {configuration && (
-            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Configuration">
-              <NavLink to="/configurations" className={({ isActive }) => sideClass(isActive)} title="Configurations">
-                <Icon name="configuration" />
-                <span className="side-label">Configurations</span>
-              </NavLink>
-              <NavLink to="/assignments" className={({ isActive }) => sideClass(isActive)} title="Assignments">
-                <Icon name="assignments" />
-                <span className="side-label">Assignments</span>
-              </NavLink>
-              <NavLink to="/plans" className={({ isActive }) => sideClass(isActive)} title="Plans and applies">
-                <Icon name="plans" />
-                <span className="side-label">Plans</span>
-              </NavLink>
-              <NavLink to="/rollouts" className={({ isActive }) => sideClass(isActive)} title="Rollouts">
-                <Icon name="rollouts" />
-                <span className="side-label">Rollouts</span>
-              </NavLink>
-              <NavLink to="/policies" className={({ isActive }) => sideClass(isActive)} title="Policies">
-                <Icon name="policies" />
-                <span className="side-label">Policies</span>
-              </NavLink>
-              <NavLink to="/compliance" className={({ isActive }) => sideClass(isActive)} title="Compliance">
-                <Icon name="compliance" />
-                <span className="side-label">Compliance</span>
-              </NavLink>
-              <div className="side-foot">
-                <ServerStatus />
-                <button
-                  type="button"
-                  className="side-item"
-                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-                  title="Toggle sidebar ( [ )"
-                  onClick={() => setCollapsed(closed ? "open" : "closed")}
-                >
-                  <Icon name={closed ? "expand" : "collapse"} />
-                  <span className="side-label">Collapse</span>
-                  <kbd className="side-label">[</kbd>
-                </button>
-              </div>
-            </nav>
-          )}
-          {settings && (
-            <nav className={closed ? "sidebar collapsed" : "sidebar"} aria-label="Settings">
-              <NavLink to="/settings" end className={({ isActive }) => sideClass(isActive)} title="Workspace">
-                <Icon name="settings" />
-                <span className="side-label">Workspace</span>
-              </NavLink>
-              <NavLink to="/settings/server" className={({ isActive }) => sideClass(isActive)} title="Server">
-                <Icon name="server" />
-                <span className="side-label">Server</span>
-              </NavLink>
-              <div className="side-foot">
-                <ServerStatus />
-                <button
-                  type="button"
-                  className="side-item"
-                  aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-                  title="Toggle sidebar ( [ )"
-                  onClick={() => setCollapsed(closed ? "open" : "closed")}
-                >
-                  <Icon name={closed ? "expand" : "collapse"} />
-                  <span className="side-label">Collapse</span>
-                  <kbd className="side-label">[</kbd>
-                </button>
-              </div>
-            </nav>
-          )}
+          <Sidebar
+            key={section}
+            section={section}
+            counts={{ hosts: list.length, needsYou, unreachable: count("danger"), working: count("working"), held }}
+            closed={closed}
+            onToggle={toggleSidebar}
+          />
           <main>
             <Outlet />
           </main>
@@ -409,26 +291,5 @@ export function Frame({ me }: { me: Me }) {
         {palette && <Palette hosts={list} onClose={() => setPalette(false)} />}
       </div>
     </ShellContext.Provider>
-  );
-}
-
-function sideClass(active: boolean): string {
-  return active ? "side-item active" : "side-item";
-}
-
-function SideView({ view, name, lamp, count }: { view: string; name: string; lamp: string; count: number }) {
-  const { search, pathname } = useLocation();
-  const active = pathname === "/hosts" && new URLSearchParams(search).get("view") === view;
-  return (
-    <Link to={`/hosts?view=${view}`} className={`${sideClass(active)} side-view`} title={name}>
-      <span className={`lamp lamp-${lamp}`} aria-hidden="true">
-        <span className="eyes">
-          <span className="eye" />
-          <span className="eye" />
-        </span>
-      </span>
-      <span className="side-label">{name}</span>
-      {count > 0 && <span className={lamp === "attention" ? "count count-attention" : "count"}>{count}</span>}
-    </Link>
   );
 }

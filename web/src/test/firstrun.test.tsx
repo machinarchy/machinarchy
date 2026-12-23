@@ -192,7 +192,7 @@ test("every count of hosts that need you agrees, and each says why", async () =>
   expect(screen.getByRole("button", { name: "Needs you 2" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Needs you: 2 waiting" })).toBeInTheDocument();
   const sidebar = within(screen.getByRole("navigation", { name: "Operate" }));
-  expect(sidebar.getByRole("link", { name: /Needs you/ })).toHaveTextContent("2");
+  expect(sidebar.getByRole("link", { name: "2 need you" })).toBeInTheDocument();
 });
 
 test("your own request does not count as waiting for you", async () => {

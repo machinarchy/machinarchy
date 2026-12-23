@@ -80,25 +80,75 @@ test("a reader is told once who can add a host", async () => {
   expect(screen.getAllByText("An owner can add hosts.")).toHaveLength(1);
 });
 
+const unready = (id: string, reason: string) => ({
+  ...web,
+  metadata: { ...web.metadata, id, name: `web-0${id}` },
+  status: { phase: "Active", conditions: [{ type: "Ready", status: "False", reason }] },
+});
+const states = /^\d+ (needs? you|unreachable|working)$/;
+
 test("with no hosts the sidebar has no sub-views and no counts", async () => {
   serve();
   await open();
-  for (const name of [/Needs you/, /Unreachable/, /Working/]) expect(sidebar().queryByRole("link", { name })).toBeNull();
+  expect(sidebar().queryByRole("link", { name: states })).toBeNull();
   expect(sidebar().getByRole("link", { name: "Hosts" })).toHaveTextContent(/^Hosts$/);
 });
 
-test("with hosts, a sub-view at 0 shows no count", async () => {
+test("a state at 0 has no row under Hosts", async () => {
   serve({ hosts: [web] });
   await open();
   expect(sidebar().getByRole("link", { name: /^Hosts\s?1$/ })).toBeInTheDocument();
-  expect(sidebar().getByRole("link", { name: "Working" })).toHaveTextContent(/^Working$/);
+  expect(sidebar().queryByRole("link", { name: states })).toBeNull();
 });
 
-test("the sidebar foot shows the server, its release and Collapse [", async () => {
+test("the states under Hosts are said in words", async () => {
+  serve({ hosts: [unready("1", "ConnectionRefused"), unready("2", "HostKeyPendingApproval"), unready("3", "NotObserved")] });
+  await open();
+  for (const name of ["2 need you", "1 unreachable", "1 working"]) expect(sidebar().getByRole("link", { name })).toBeInTheDocument();
+});
+
+test("aria-current marks one row: the page, or the view of the hosts", async () => {
+  serve({ hosts: [unready("1", "ConnectionRefused")] });
+  const user = userEvent.setup();
+  await open();
+  const current = () => sidebar().getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page");
+  expect(current().map((l) => l.title)).toEqual(["Hosts"]);
+  await user.click(sidebar().getByRole("link", { name: "1 unreachable" }));
+  expect(current().map((l) => l.title)).toEqual(["1 unreachable"]);
+  await user.click(sidebar().getByRole("link", { name: "Runs" }));
+  expect(current().map((l) => l.title)).toEqual(["Runs"]);
+});
+
+test("the sidebar groups its rows", async () => {
+  serve();
+  const user = userEvent.setup();
+  await open();
+  expect(sidebar().getByText("Automation")).toBeInTheDocument();
+  await user.click(screen.getByRole("link", { name: "Configuration" }));
+  const nav = within(screen.getByRole("navigation", { name: "Configuration" }));
+  for (const head of ["Changes", "Rules"]) expect(nav.getByText(head)).toBeInTheDocument();
+});
+
+test("the sidebar foot shows the server, its release and the collapse button", async () => {
   serve();
   await open();
-  expect(await sidebar().findByText("Server ok · v0.41.0")).toBeInTheDocument();
-  expect(sidebar().getByRole("button", { name: "Collapse sidebar" })).toHaveTextContent("Collapse[");
+  const server = await sidebar().findByRole("link", { name: /Server ok/ });
+  expect(server).toHaveTextContent("Server okv0.41.0");
+  expect(server).toHaveAttribute("href", "/settings/server");
+  const toggle = sidebar().getByRole("button", { name: "Collapse sidebar" });
+  expect(toggle).toHaveAttribute("title", "Collapse sidebar  [");
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+});
+
+test("collapsed by [, every row keeps its name", async () => {
+  serve({ hosts: [unready("1", "ConnectionRefused")] });
+  const user = userEvent.setup();
+  await open();
+  await user.keyboard("[[");
+  expect(sidebar().getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
+  expect(sidebar().queryByRole("link", { name: states })).toBeNull();
+  expect(sidebar().getByRole("link", { name: /^Hosts.*1 needs you/ })).toHaveAttribute("title", "Hosts");
+  expect(sidebar().getByRole("link", { name: "Runs" })).toHaveAttribute("title", "Runs");
 });
 
 test("a server that is not ready says so in the foot", async () => {

@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — A softer sidebar (124.2)
+
+- **Web UI:** the current row has a soft purple highlight that slides to the next one, with no box or bar. Rows are grouped ("Automation"; "Changes", "Rules"). Under Hosts only the states that are not 0 show, in words. The foot is one line: the server's state and release (opens Server) and the collapse button. 248 px wide, 64 px collapsed, where names stay as tooltips and for screen readers. On a phone the collapse button, which did nothing there, is hidden.
+- **Code:** the three sidebars in `Frame.tsx` are one component, `Sidebar.tsx`.
+- **Not built:** a number on Assignments (no list the UI reads gives it); "Running now", "Recently opened" and Rivet (124.3).
+- **Checked:** `npm --prefix web test` (227 tests, new ones written with the change), `npm --prefix web run build` and `GOWORK=off go test ./docs/...` pass. Looked at in a browser with a mock API: 1280 px in both themes, open and collapsed, the focus ring and the slide; 390 px in dark. A screen reader was not tried.
+
 ## 2026-12-23 — Every page has its own icon (124.1)
 
 - **Web UI:** every tab and sidebar item has the design's own icon (`IconSet`); Settings is a gear, not a sun. Before, seven items shared four icons. Small controls are unchanged. The look of the sidebar is 124.2; the icons of Home and Agents come with their pages.

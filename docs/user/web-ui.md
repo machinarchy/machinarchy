@@ -43,8 +43,13 @@ optionally, labels as `key=value`. With an environment picked at the top, the
 Host is added to it. Nothing is installed or changed on the machine.
 
 With no Hosts listed, the page also offers **Install an agent**, which shows the
-CLI command that adds an agent Host. The foot of the sidebar says whether the
-server is ready and which release it runs.
+CLI command that adds an agent Host.
+
+The sidebar lists the pages of the section you are in. Under **Hosts** it says
+how many Hosts need you, are unreachable or are being worked on; a state with no
+Host has no row. `[` or the button at the foot collapses it to icons, and this
+browser remembers that. The foot also says whether the server is ready and which
+release it runs, and opens **Server**.
 
 Access profiles are made with the CLI, for example:
 
