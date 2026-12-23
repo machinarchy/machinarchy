@@ -12,6 +12,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/subtle"
 	"encoding/pem"
 	"errors"
@@ -56,6 +57,8 @@ type Options struct {
 	// ExtraECDSAHostKey adds an ECDSA P-256 host key next to the Ed25519 one,
 	// so clients can see more than one host key algorithm.
 	ExtraECDSAHostKey bool
+	// ExtraRSAHostKey adds an RSA host key.
+	ExtraRSAHostKey bool
 	// HostCertificateAuthority, when set, makes the server present an Ed25519
 	// host certificate for 127.0.0.1 signed by this CA.
 	HostCertificateAuthority ssh.Signer
@@ -75,7 +78,8 @@ type Server struct {
 	HostKeyType string
 	// Fingerprint is the SHA-256 host key fingerprint in the format clients pin.
 	Fingerprint string
-	// Fingerprints lists every host key's fingerprint (Ed25519 first).
+	// Fingerprints lists every host key's fingerprint: Ed25519, then ECDSA and
+	// RSA if they were asked for.
 	Fingerprints []string
 
 	opts     Options
@@ -130,18 +134,7 @@ func Start(t testing.TB, opts Options) *Server {
 	s.Fingerprints = []string{s.Fingerprint}
 	s.cfg = &ssh.ServerConfig{}
 	s.cfg.AddHostKey(hostSigner)
-	if opts.ExtraECDSAHostKey {
-		ecdsaPrivate, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatalf("generate ECDSA host key: %v", err)
-		}
-		ecdsaSigner, err := ssh.NewSignerFromKey(ecdsaPrivate)
-		if err != nil {
-			t.Fatalf("create ECDSA host key signer: %v", err)
-		}
-		s.cfg.AddHostKey(ecdsaSigner)
-		s.Fingerprints = append(s.Fingerprints, ssh.FingerprintSHA256(ecdsaSigner.PublicKey()))
-	}
+	s.addExtraHostKeys(t)
 	if opts.HostCertificateAuthority != nil {
 		certificate := &ssh.Certificate{Key: hostSigner.PublicKey(), CertType: ssh.HostCert, KeyId: "sshtest",
 			ValidPrincipals: []string{"127.0.0.1"}, ValidBefore: ssh.CertTimeInfinity}
@@ -179,6 +172,33 @@ func Start(t testing.TB, opts Options) *Server {
 	go s.acceptLoop()
 	t.Cleanup(s.Close)
 	return s
+}
+
+func (s *Server) addExtraHostKeys(t testing.TB) {
+	t.Helper()
+	var extra []any
+	if s.opts.ExtraECDSAHostKey {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatalf("generate ECDSA host key: %v", err)
+		}
+		extra = append(extra, key)
+	}
+	if s.opts.ExtraRSAHostKey {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			t.Fatalf("generate RSA host key: %v", err)
+		}
+		extra = append(extra, key)
+	}
+	for _, key := range extra {
+		signer, err := ssh.NewSignerFromKey(key)
+		if err != nil {
+			t.Fatalf("create host key signer: %v", err)
+		}
+		s.cfg.AddHostKey(signer)
+		s.Fingerprints = append(s.Fingerprints, ssh.FingerprintSHA256(signer.PublicKey()))
+	}
 }
 
 // Addr returns host:port.

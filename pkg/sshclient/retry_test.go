@@ -116,7 +116,8 @@ func TestNothingIsRepeatedAfterTheHostKeyWasAccepted(t *testing.T) {
 		if err := TestConnection(timeout(t, 10*time.Second), params); !errors.As(err, &unknown) {
 			t.Fatalf("error = %v", err)
 		}
-		if server.AuthAttempts() != 0 || server.Accepted() != 1 {
+		// The second connection asks for a key of another type.
+		if server.AuthAttempts() != 0 || server.Accepted() != 2 {
 			t.Fatalf("logins %d, connections %d", server.AuthAttempts(), server.Accepted())
 		}
 	})

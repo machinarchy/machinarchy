@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — One trusted host key of a server is enough (111.3)
+
+- **Before:** a server has several host keys and the client asked for ECDSA before Ed25519. A Host with only its Ed25519 fingerprint trusted (the `pinned` policy, or a fingerprint set through the API) got the ECDSA key and became `HostKeyChanged`.
+- **Now:** the types of the trusted keys are asked for first. When they are unknown and the server shows a key that is not trusted, its other types are asked for before the Host is `HostKeyChanged`; these connections end before the login. A trusted type that shows another key is still a change, also when a second trusted key would match, and stays reported until the trust is replaced. The `ca` policy does not search.
+- **Docs:** `docs/operator/execution.md`, including the `pinned` row and the safety rules.
+- **Security review:** what is accepted did not change (only a trusted fingerprint or a certificate from a trusted CA). The scan results only change the order and what is reported. The offered algorithms are those the SSH library offers by default.
+- **Checks:** `go build ./...`, `make lint`, and race tests for `pkg`, `internal/hostaccess`, `internal/dispatch`, `internal/service`, `internal` and `docs` pass. `internal/controlmanager` passes without race; with race on a loaded machine `TestDeadlineAndPolicyStopDispatch` fails (the timing flake fixed by 128.1, not yet on `main`) and passes alone. Not run: the SSH reliability measure, e2e.
+
 ## 2026-12-23 — A dropped SSH connection is tried again (111.2)
 
 - **Before:** one dropped connection failed the target. A busy OpenSSH server drops new connections on purpose (`MaxStartups`).

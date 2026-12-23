@@ -182,7 +182,7 @@ func (c *SSHConnector) params(ctx context.Context, host *resource.Host, revision
 		return sshclient.DialParams{}, func() {}, ErrUnavailable
 	}
 	params := sshclient.DialParams{IP: address, Port: port, Username: revision.Spec.Username,
-		AuthMethod: method, SecretData: string(credential), TrustedFingerprints: host.Spec.AccessTarget.Trust,
+		AuthMethod: method, SecretData: string(credential), TrustedFingerprints: host.Spec.AccessTarget.Trust, TrustedKeyTypes: trustedKeyTypes(host),
 		HostCertAuthorities: authorities, Dialer: policy.DialContext}
 	return params, func() { wipe(credential); params.SecretData = "" }, nil
 }

@@ -53,7 +53,7 @@ follows the egress policy. The Access Profile's `hostKeyPolicy` then decides:
 | `tofu` | The keys seen on first contact (every algorithm the host offers) are pinned automatically and audited as `resource_host.host_key_trusted` with `source=tofu`. Allowed only with private-key authentication; a password profile falls back to `approve`. | Networks you trust at enrolment time |
 | `approve` | The Host waits with `HostKeyPendingApproval` and `status.observedHostKeys`. An owner runs `machinarchy hosts trust NAME` (typed check of the key, or `--fingerprint` in a script), or `--all-pending [-l TAGS]` to be asked about each host in turn; `--yes` never approves a key. | Production default |
 | `ca` | Hosts present SSH host certificates signed by a CA listed in the profile's `hostCertificateAuthorities` (authorized_keys format), for the dialed host name. No per-host data. | Fleets with an SSH CA |
-| `pinned` | Only fingerprints set in `spec.accessTarget.trust` are trusted, and nothing is scanned. | Keys verified out of band |
+| `pinned` | Only fingerprints set in `spec.accessTarget.trust` are trusted. Without one nothing connects. | Keys verified out of band |
 
 A profile without a policy uses `MACHINARCHY_SSH_HOST_KEY_POLICY`: `tofu` in
 development and `approve` in production by default, or `pinned`.
@@ -67,9 +67,18 @@ are audited with `source=tofu`, so they can be reviewed later (ADR-098).
 **Safety rules:**
 - **A changed key is never accepted automatically.** If a host presents a key
   that is not trusted, the Host becomes `HostKeyChanged`, and the condition
-  names both the presented and the trusted fingerprints. Nothing is sent to
-  the host. An owner must check the change out of band and run
+  names both the presented and the trusted fingerprints. No login is tried. An owner must check the change out of band and run
   `machinarchy hosts trust NAME --replace`.
+- **One trusted key is enough.** A server usually has three keys (Ed25519,
+  ECDSA, RSA). The controller asks for the types of the trusted keys first. If
+  it does not know their types, it asks for the other types too before it says
+  `HostKeyChanged`; these connections end before the login. The `ca` policy
+  does not search.
+- **A second trusted key does not hide a change.** If the server shows another
+  key of a type that is trusted, the Host is `HostKeyChanged`, also when a
+  second trusted key would still match: a replaced key is what an owner must
+  hear about. Only the keys that the server shows are compared, so a change of
+  a key that is not asked for is not noticed.
 - **Moving a Host clears its trust.** Changing a Host's endpoint (owner only)
   clears its trusted keys, unless new ones are sent with the change, and the
   new endpoint is scanned again.

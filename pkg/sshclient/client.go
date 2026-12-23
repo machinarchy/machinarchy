@@ -54,6 +54,10 @@ type DialParams struct {
 	// host key fingerprints (one per key algorithm the host offers).
 	ExpectedFingerprint string
 	TrustedFingerprints []string
+	// TrustedKeyTypes are the types known to belong to trusted keys, such as
+	// "ssh-ed25519". They are asked for first, and another key of such a type
+	// is a changed key. Without them every type is tried until one matches.
+	TrustedKeyTypes []string
 	// HostCertAuthorities, when set, also accept a host certificate signed by
 	// one of these keys for the dialed host name.
 	HostCertAuthorities []ssh.PublicKey
@@ -236,15 +240,14 @@ func dial(ctx context.Context, params DialParams) (*ssh.Client, func(), error) {
 		return nil, nil, err
 	}
 	addr := net.JoinHostPort(strings.TrimSpace(params.IP), strconv.Itoa(params.Port))
-	return dialWithRetries(ctx, addr, func() (*ssh.Client, func(), failure, error) {
-		return dialOnce(ctx, params, addr, auth)
-	})
+	return dialTrusted(ctx, params, addr, auth)
 }
 
-// dialOnce makes one connection. The failure says whether another one may be
+// dialOnce makes one connection, asking for a host key of one of algorithms
+// (nil means the library's own list). The failure says whether another one may be
 // made; it is final from the moment the host key was accepted, because a
 // credential may have been sent since.
-func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.AuthMethod) (*ssh.Client, func(), failure, error) {
+func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.AuthMethod, algorithms []string) (*ssh.Client, func(), failure, error) {
 	dialContext := params.Dialer
 	if dialContext == nil {
 		dialContext = netpolicy.Default().DialContext
@@ -273,8 +276,9 @@ func dialOnce(ctx context.Context, params DialParams, addr string, auth []ssh.Au
 	var hostKeyAccepted atomic.Bool
 	checkHostKey := hostKeyCallback(params)
 	clientConfig := &ssh.ClientConfig{
-		User: params.Username,
-		Auth: auth,
+		User:              params.Username,
+		Auth:              auth,
+		HostKeyAlgorithms: algorithms,
 		HostKeyCallback: func(hostname string, remote net.Addr, key ssh.PublicKey) error {
 			err := checkHostKey(hostname, remote, key)
 			if err == nil {
