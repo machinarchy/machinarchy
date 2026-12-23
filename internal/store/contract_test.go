@@ -194,6 +194,7 @@ var contractTests = []struct {
 	{"login sessions", testSessions},
 	{"login throttling", testLoginThrottle},
 	{"login attempts at once", testLoginThrottleAtOnce},
+	{"login attempt never released", testLoginThrottleStaleAttempt},
 	{"secret store key providers", testSecretStoreKeyProviders},
 	{"secret workspace isolation", testSecretWorkspaceIsolation},
 	{"secret name reuse", testSecretNameReuse},
