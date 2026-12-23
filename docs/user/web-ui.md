@@ -51,6 +51,14 @@ Host has no row. `[` or the button at the foot collapses it to icons, and this
 browser remembers that. The foot also says whether the server is ready and which
 release it runs, and opens **Server**.
 
+Above the foot, **Running now** shows the newest run that is running: its kind,
+its time and how many of its Hosts are done; it opens the run, and says how many
+more run. Under **Operate** the sidebar also lists the three Hosts you opened
+last in this browser (**Recently opened**; signing out forgets them), and, when
+nothing runs and nothing needs you, Rivet says so. In a low window these give
+way to the menu. A phone does not show them, and the collapsed sidebar shows
+only the run.
+
 Access profiles are made with the CLI, for example:
 
 ```sh

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 import { Icon, type IconName } from "./Icon";
 import { ServerStatus } from "./ServerStatus";
@@ -52,7 +52,16 @@ const sections: Record<Section, { name: string; items: Item[] }> = {
   },
 };
 
-export function Sidebar({ section, counts, closed, onToggle }: { section: Section; counts: Counts; closed: boolean; onToggle: () => void }) {
+interface Props {
+  section: Section;
+  counts: Counts;
+  closed: boolean;
+  onToggle: () => void;
+  /** Shown above the foot, where there is room. */
+  children?: ReactNode;
+}
+
+export function Sidebar({ section, counts, closed, onToggle, children }: Props) {
   const { pathname, search } = useLocation();
   const view = pathname === "/hosts" ? new URLSearchParams(search).get("view") : null;
   const { name, items } = sections[section];
@@ -92,6 +101,31 @@ export function Sidebar({ section, counts, closed, onToggle }: { section: Sectio
     // The phone layout changes the heights above a row.
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
+  });
+
+  // The foot stays at the bottom of the window. What lies above it gives way,
+  // part by part, before it would cover a row of the menu.
+  const bottom = useRef<HTMLDivElement>(null);
+  const extras = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const fit = () => {
+      const parts = [".side-rest", ".side-recent", ".side-now"].flatMap((name) => extras.current!.querySelector<HTMLElement>(name) ?? []);
+      for (const part of parts) part.hidden = false;
+      const end = rows.current!.getBoundingClientRect().bottom + window.scrollY;
+      for (const part of parts) {
+        if (end + bottom.current!.offsetHeight <= window.innerHeight) break;
+        part.hidden = true;
+      }
+    };
+    fit();
+    // The parts change by themselves, when a list they read arrives.
+    const changes = new MutationObserver(fit);
+    changes.observe(extras.current!, { childList: true, subtree: true });
+    window.addEventListener("resize", fit);
+    return () => {
+      changes.disconnect();
+      window.removeEventListener("resize", fit);
+    };
   });
 
   return (
@@ -150,18 +184,23 @@ export function Sidebar({ section, counts, closed, onToggle }: { section: Sectio
           ];
         })}
       </div>
-      <div className="side-foot">
-        <ServerStatus />
-        <button
-          type="button"
-          className="side-toggle"
-          aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!closed}
-          title={`${closed ? "Expand" : "Collapse"} sidebar  [`}
-          onClick={onToggle}
-        >
-          <Icon name="sidebar" size={18} />
-        </button>
+      <div className="side-bottom" ref={bottom}>
+        <div className="side-extras" ref={extras}>
+          {children}
+        </div>
+        <div className="side-foot">
+          <ServerStatus />
+          <button
+            type="button"
+            className="side-toggle"
+            aria-label={closed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!closed}
+            title={`${closed ? "Expand" : "Collapse"} sidebar  [`}
+            onClick={onToggle}
+          >
+            <Icon name="sidebar" size={18} />
+          </button>
+        </div>
       </div>
     </nav>
   );

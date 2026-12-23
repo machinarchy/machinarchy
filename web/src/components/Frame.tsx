@@ -7,6 +7,7 @@ import { AddHost } from "../pages/AddHost";
 import { TrustKey } from "../pages/TrustKey";
 import { usePreference } from "../prefs";
 import { useQuiet } from "../quiet";
+import { forgetHosts } from "../recent";
 import type { StartCommand } from "../run/command";
 import { RunDrawer } from "../run/RunDrawer";
 import { useWaiting } from "../run/waiting";
@@ -17,6 +18,7 @@ import { Icon, type IconName } from "./Icon";
 import { Palette } from "./Palette";
 import { Segmented } from "./Segmented";
 import { Sidebar, type Section } from "./Sidebar";
+import { SideExtras } from "./SideExtras";
 import { Switch } from "./Switch";
 
 const themes = [
@@ -95,6 +97,14 @@ export function Frame({ me }: { me: Me }) {
   const held = waitingNow.forYou;
   // The bell counts both kinds of waiting: approvals, and hosts (key checks).
   const waiting = needsYou + held;
+  // Only a list that was read whole may say that nothing waits.
+  const { runs, rollouts, workflows, enforcement } = waitingNow;
+  const nothingWaits =
+    waiting === 0 &&
+    !hosts.error &&
+    [runs, rollouts, workflows, enforcement].every((q) => q.data !== undefined && !q.error) &&
+    !workflows.data?.truncated &&
+    !enforcement.data?.truncated;
   // An address that is no section's (Not found) keeps the Operate sidebar, as the design does.
   const configuration = pathname.startsWith("/configurations") || pathname.startsWith("/assignments") || pathname.startsWith("/policies") || pathname.startsWith("/compliance") || pathname.startsWith("/plans") || pathname.startsWith("/rollouts");
   const settings = pathname.startsWith("/settings");
@@ -250,7 +260,14 @@ export function Frame({ me }: { me: Me }) {
                     </Link>
                   </div>
                   <div className="mx-menu-group">
-                    <button type="button" className="mx-menu-item" onClick={() => void api.logout().finally(() => window.location.assign("/"))}>
+                    <button
+                      type="button"
+                      className="mx-menu-item"
+                      onClick={() => {
+                        forgetHosts();
+                        void api.logout().finally(() => window.location.assign("/"));
+                      }}
+                    >
                       <Icon name="signOut" size={18} />
                       <span>Sign out</span>
                     </button>
@@ -280,7 +297,14 @@ export function Frame({ me }: { me: Me }) {
             counts={{ hosts: list.length, needsYou, unreachable: count("danger"), working: count("working"), held }}
             closed={closed}
             onToggle={toggleSidebar}
-          />
+          >
+            <SideExtras
+              hosts={hosts.error ? undefined : hosts.data}
+              nothingWaits={nothingWaits}
+              operate={section === "operate"}
+              closed={closed}
+            />
+          </Sidebar>
           <main>
             <Outlet />
           </main>

@@ -144,6 +144,7 @@ export interface OperationSummary {
   task: string;
   state: string;
   createdAt: string;
+  startedAt?: string;
   /** Who asked for it. */
   createdBy?: { userId?: number };
   /** How many of the run's hosts are in each state. */
@@ -681,6 +682,7 @@ export const api = {
   retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
   submitRun: (body: unknown) =>
     request<Operation>("/api/v1/managed/operations", { method: "POST", body: JSON.stringify(body) }),
+  runningRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "Running" }),
   pendingRuns: () => list<OperationSummary>("/api/v1/managed/operations", { state: "PendingApproval" }),
   // Owner only (a session, not a token): who asked for a held run, and whether anyone else could decide it.
   members: () => request<{ id: number; username: string; role: string }[]>("/api/v1/members"),

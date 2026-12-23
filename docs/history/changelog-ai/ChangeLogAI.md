@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — The sidebar shows what runs now and the hosts opened last (124.3)
+
+- **Web UI:** above the foot, "Running now" (the newest running run, its time, one bar piece per host or one shared bar over 10, "and N more"; small when collapsed), "Recently opened" (the last three hosts, in Operate) and, when the host and approval lists loaded, nothing needs you and nothing runs, a resting Rivet with "Nothing needs you." In a low window they give way to the menu; a phone shows none.
+- **Storage:** host IDs only, under `machinarchy.recent`, cleared by Sign out.
+- **API use:** no new route. Every page now also reads `GET /managed/operations?state=Running`: every 15 s, every 3 s while something runs.
+- **Limits:** the run shows its kind, not its program. A run being cancelled is no longer "running" here.
+- **Checked:** `npm --prefix web test` (244 tests) and `npm --prefix web run build` pass; `GOWORK=off go test ./docs/...` run for this commit. On a heavily loaded machine some older tests time out; they passed when run again. The build now warns that the script is over 500 kB (505 kB). Browser with a mock API, not with real hosts.
+
 ## 2026-12-23 — A softer sidebar (124.2)
 
 - **Web UI:** the current row has a soft purple highlight that slides to the next one, with no box or bar. Rows are grouped ("Automation"; "Changes", "Rules"). Under Hosts only the states that are not 0 show, in words. The foot is one line: the server's state and release (opens Server) and the collapse button. 248 px wide, 64 px collapsed, where names stay as tooltips and for screen readers. On a phone the collapse button, which did nothing there, is hidden.

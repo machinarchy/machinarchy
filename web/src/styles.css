@@ -128,7 +128,35 @@ main { flex: 1; min-width: 0; }
 .side-view::before { top: 0; height: 100%; border-left: 1px solid var(--line-strong); }
 .side-view::after { top: 15px; border-top: 1px solid var(--line-strong); }
 .side-view:last-child::before { height: 15px; }
-.side-foot { position: sticky; bottom: 0; margin-top: auto; padding: 10px 0 var(--space-3); display: flex; align-items: center; gap: var(--space-1); border-top: 1px solid var(--line); background: var(--ground); }
+.side-bottom { position: sticky; bottom: 0; margin-top: auto; display: flex; flex-direction: column; background: var(--ground); }
+.side-extras { display: flex; flex-direction: column; gap: 10px; padding-block: 10px; }
+.side-extras:empty { display: none; }
+.side-extras [hidden] { display: none; }
+.side-now { display: flex; flex-direction: column; gap: var(--space-1); }
+.side-now-card { display: flex; flex-direction: column; gap: 9px; padding: 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--ink-muted); font-size: 12px; text-decoration: none; }
+.side-now-card:hover { border-color: var(--line-strong); }
+.side-now-card.small-card { align-items: center; gap: 5px; padding: 8px 0; border-radius: 10px; }
+.side-now-head { display: flex; align-items: center; gap: var(--space-2); }
+.side-grow { flex-grow: 1; }
+.side-now-kind { color: var(--ink); line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side-bar { display: flex; gap: 4px; height: 4px; }
+.side-bar.share { gap: 0; overflow: hidden; border-radius: var(--radius-pill); }
+.side-bar > span { flex: 1 1 0; border-radius: var(--radius-pill); background: var(--line-strong); }
+.side-bar.share > span { flex-basis: 0; border-radius: 0; }
+.side-bar > .done { background: var(--done); }
+.side-bar > .danger { background: var(--danger); }
+.side-bar > .working { background: var(--accent); }
+.side-bar > .pending { background: var(--line); }
+.side-more { padding: 0 10px; font-size: 12px; color: var(--ink-muted); }
+.side-recent { display: flex; flex-direction: column; }
+.side-recent-head { padding: 6px 10px 4px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--ink-muted); }
+.side-host { display: flex; align-items: center; gap: var(--space-3); height: 32px; padding: 0 10px; border-radius: var(--radius-md); color: var(--ink-muted); font-size: 12px; text-decoration: none; white-space: nowrap; }
+.side-host:hover { background: var(--surface-raised); color: var(--ink); }
+.side-host-name { flex-grow: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.side-rest { display: flex; align-items: center; gap: 10px; padding: 0 10px; color: var(--ink-muted); font-size: 13px; line-height: 18px; }
+/* A page that already shows Rivet keeps the only one. */
+.app:has(main .rivet) .side-rest { display: none; }
+.side-foot { padding: 10px 0 var(--space-3); display: flex; align-items: center; gap: var(--space-1); border-top: 1px solid var(--line); background: var(--ground); }
 .side-status { flex-grow: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: var(--radius-md); color: var(--ink-muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .side-status:hover, .side-toggle:hover { background: var(--surface-raised); color: var(--ink); }
 .side-status .side-label { flex-grow: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -316,6 +344,7 @@ main { flex: 1; min-width: 0; }
   .topbar .tabs .tab { padding: 0 var(--space-2); }
   .topbar .tabs svg { display: none; }
   .side-toggle { display: none; }
+  .side-extras { display: none; }
   /* The page itself never scrolls sideways: the environment's name is cut
      short, and a table that is still too wide scrolls inside its own frame. */
   .menu-slot:has(> .env-pill) { flex: 0 1 auto; min-width: 0; }
