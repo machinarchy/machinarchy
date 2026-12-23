@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — An icon on a phone's home screen (123.1)
+
+- **Web UI:** `web/public/` gets four PNG icons and `manifest.json`, and `index.html` names them. A phone that adds the UI to its home screen shows the M in its ring; before, the page named only an SVG tab icon. `display` is `browser`, so the address stays in sight and sign-in is unchanged.
+- **Security:** the UI's content security policy gets one directive, `manifest-src 'self'`; `default-src 'none'` blocked the manifest. ADR-105 §2 and the web UI guide say so; the drawings are in `docs/brand/assets/source/`.
+- **Checks:** `make fmt`, `GOWORK=off go test ./internal/transport/http/... ./docs/...`, `go vet` of the HTTP package, `npm --prefix web run build` and `npm --prefix web test` (221) pass; the new test failed before the change. In a browser on a local development server, the sign-in page and Hosts showed no policy error and no 404 (only the expected 401 before sign-in), and the manifest and four icons loaded. Security review of the policy by the author only: one directive, this origin only, and the new files are public static pictures. Not run: a phone (123.2), a separate security review.
+
 ## 2026-12-23 — The new sidebar and its icons in the design
 
 - **Design:** `docs/design/` gets nine screens (version `1798015441-47e2`): the sidebar for Operate, Configuration and Settings, collapsed and on a good day, three full Hosts pages, and a set of 17 page icons. The settings icon in the shared bars is a gear.

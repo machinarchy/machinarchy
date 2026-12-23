@@ -13,8 +13,10 @@ One drawing for each PNG. Open a file in a browser to see it, and in a text edit
 | `icon-machinarchy.svg` | 1024 × 1024 | `assets/machinarchy-controller.png` in the `.github` repository |
 | `icon-machinarchy-agent.svg` | 1024 × 1024 | `assets/machinarchy-agent.png` in the `.github` repository |
 | `icon-machinarchy-helloworld.svg` | 1024 × 1024 | `assets/machinarchy-helloworld.png` in the `.github` repository |
+| `app-icon.svg` | 1024 × 1024 | `web/public/`: `apple-touch-icon.png` (180), `icon-192.png`, `icon-512.png` |
+| `app-icon-maskable.svg` | 1024 × 1024 | `web/public/icon-maskable-512.png`, with more space around for Android's round cut |
 
-The icons in the `.github` repository are scaled to 512 × 512.
+The icons in the `.github` repository are scaled to 512 × 512. A phone icon is made at 1024 × 1024 and then scaled to the size in its row, for example with `sips -z 180 180 apple-touch-icon.png`.
 
 ## Change the words
 

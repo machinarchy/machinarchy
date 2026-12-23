@@ -24,6 +24,11 @@ steps again, and **Sign out** ends the session.
 A server in production mode (the default) sets a secure session cookie, so put
 it behind HTTPS. See [settings](../operator/settings.md#login-sessions).
 
+To put Machinarchy on a phone's home screen, open its address and choose
+**Share**, **Add to Home Screen** in Safari, or **Add to Home screen** in
+Chrome's menu. The icon opens the normal browser, so the address stays in sight
+and sign-in works as before.
+
 ## Add your first Host
 
 A server with no Hosts opens on **Welcome to Machinarchy**: add a Host, check
