@@ -103,10 +103,22 @@ export function Hosts() {
   const { hosts, hostsLoading, hostsLoaded: loaded, hostsError, retryHosts, environment, openRun } = useShell();
   const [guide, setGuide] = usePreference("guide", "on");
   const [params, setParams] = useSearchParams();
-  const [filter, setFilter] = useState("");
   const navigate = useNavigate();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const view = views[params.get("view") ?? "all"] ? (params.get("view") ?? "all") : "all";
+  const filter = params.get("q") ?? "";
+  const set = (name: string, value: string, replace = false) =>
+    setParams(
+      (before) => {
+        const after = new URLSearchParams(before);
+        if (value) after.set(name, value);
+        else after.delete(name);
+        return after;
+      },
+      { replace },
+    );
+  // Typing replaces the address, so Back leaves the page instead of undoing letters.
+  const setFilter = (value: string) => set("q", value, true);
   const shown = hosts.filter(views[view].keep).filter((h) => matches(h, filter)).sort(compareHosts);
   const selected = hosts.filter((h) => picked.has(h.metadata.id)).sort(compareHosts);
   const toggle = (id: string) =>
@@ -122,10 +134,7 @@ export function Hosts() {
 
   const where = environment ? ` in ${environment.name}` : "";
   const none = loaded && hosts.length === 0;
-  const clear = () => {
-    setFilter("");
-    setParams({});
-  };
+  const clear = () => setParams({});
 
   // A server with no hosts opens on the guide until it is skipped. An empty
   // environment is not a new server.
@@ -167,7 +176,7 @@ export function Hosts() {
               type="button"
               className={key === view ? "chip on" : "chip"}
               aria-pressed={key === view}
-              onClick={() => setParams(key === "all" ? {} : { view: key })}
+              onClick={() => set("view", key === "all" ? "" : key)}
             >
               {item.name} <span className="count">{hosts.filter(item.keep).length}</span>
             </button>

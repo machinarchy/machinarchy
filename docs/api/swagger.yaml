@@ -8394,10 +8394,13 @@ paths:
     get:
       description: Newest first; summaries never contain argv or output.
       parameters:
-      - description: Operation state
+      - collectionFormat: multi
+        description: Operation state; repeat it for runs in any of several
         in: query
+        items:
+          type: string
         name: state
-        type: string
+        type: array
       - description: Host ID
         in: query
         name: host

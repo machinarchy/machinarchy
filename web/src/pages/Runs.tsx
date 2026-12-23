@@ -1,7 +1,6 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Link } from "react-router";
-import { api, type OperationSummary } from "../api";
+import { Link, useSearchParams } from "react-router";
+import { api, type OperationSummary, type RunFilter } from "../api";
 import { EmptyState } from "../components/EmptyState";
 import { Failure } from "../components/Failure";
 import { useShell } from "../components/Frame";
@@ -11,28 +10,64 @@ import { Spinner } from "../components/Spinner";
 import { Voice } from "../quiet";
 import { hostCounts, runActive, runLook, shortRun, taskName } from "../run/states";
 import { ago } from "../status";
+import { visible } from "../visible";
 
-const views: Record<string, { name: string; keep: (state: string) => boolean }> = {
-  all: { name: "All", keep: () => true },
-  running: { name: "Running", keep: (s) => s === "Running" || s === "CancelRequested" },
-  waiting: { name: "Waiting", keep: (s) => s === "PendingApproval" },
-  failed: { name: "Failed", keep: (s) => ["Failed", "PartiallySucceeded", "TimedOut", "Interrupted"].includes(s) },
+const views: Record<string, { name: string; states: string[] }> = {
+  all: { name: "All", states: [] },
+  running: { name: "Running", states: ["Running", "CancelRequested"] },
+  waiting: { name: "Waiting", states: ["PendingApproval"] },
+  failed: { name: "Failed", states: ["Failed", "PartiallySucceeded", "TimedOut", "Interrupted"] },
 };
 
-export function Runs() {
-  const { openRun } = useShell();
-  const [view, setView] = useState("all");
+/** The start of a day typed in a date field, in the reader's time zone, or `later` days after it. */
+function dayStart(value: string, later = 0): string | undefined {
+  const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)?.map(Number) ?? [];
+  return year ? new Date(year, month - 1, day + later).toISOString() : undefined;
+}
+
+function useRunList(filter: RunFilter, enabled = true) {
   const query = useInfiniteQuery({
-    queryKey: ["runs"],
-    queryFn: ({ pageParam }) => api.runs(pageParam),
+    queryKey: ["runs", filter],
+    queryFn: ({ pageParam }) => api.runs(pageParam, filter),
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor || undefined,
+    enabled,
     // There is no stream of the list: read it often while something runs.
     refetchInterval: (q) =>
       q.state.data?.pages.some((p) => p.items?.some((run) => runActive(run.state))) ? 3_000 : 15_000,
   });
   const runs: OperationSummary[] = query.data?.pages.flatMap((p) => p.items ?? []) ?? [];
-  const shown = runs.filter((r) => views[view].keep(r.state));
+  return { query, runs };
+}
+
+export function Runs() {
+  const { openRun, hosts } = useShell();
+  const [params, setParams] = useSearchParams();
+  const view = Object.hasOwn(views, params.get("view") ?? "") ? params.get("view")! : "all";
+  const host = params.get("host") ?? "";
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
+  const scope: RunFilter = { host: host || undefined, createdAfter: dayStart(from), createdBefore: dayStart(to, 1) };
+  const narrowed = !!(scope.host || scope.createdAfter || scope.createdBefore);
+  // The chips count the runs of the chosen host and days. A chip's own list is
+  // asked from the server, which looks through every run, not the loaded ones.
+  const all = useRunList(scope);
+  const some = useRunList({ ...scope, states: views[view].states }, view !== "all");
+  const { query, runs: shown } = view === "all" ? all : some;
+
+  const set = (name: string, value: string) =>
+    setParams((before) => {
+      const after = new URLSearchParams(before);
+      if (value) after.set(name, value);
+      else after.delete(name);
+      return after;
+    });
+  const count = (key: string) => {
+    if (key !== "all" && key === view && some.query.data) return `${shown.length}${query.hasNextPage ? "+" : ""}`;
+    const loaded = all.runs.filter((r) => key === "all" || views[key].states.includes(r.state)).length;
+    return `${loaded}${all.query.hasNextPage ? "+" : ""}`;
+  };
+  const filtered = narrowed || view !== "all";
 
   return (
     <div className="page">
@@ -46,14 +81,47 @@ export function Runs() {
           Run on hosts
         </button>
       </header>
-      {runs.length > 0 && (
-        <div className="chips">
-          {Object.entries(views).map(([key, item]) => (
-            <button key={key} type="button" className={key === view ? "chip on" : "chip"} aria-pressed={key === view} onClick={() => setView(key)}>
-              {item.name} <span className="count">{runs.filter((r) => item.keep(r.state)).length}</span>
-            </button>
-          ))}
-        </div>
+      {(all.runs.length > 0 || filtered) && (
+        <>
+          <div className="chips">
+            {Object.entries(views).map(([key, item]) => (
+              <button
+                key={key}
+                type="button"
+                className={key === view ? "chip on" : "chip"}
+                aria-pressed={key === view}
+                onClick={() => set("view", key === "all" ? "" : key)}
+              >
+                {item.name} <span className="count">{count(key)}</span>
+              </button>
+            ))}
+          </div>
+          <div className="chips run-filters">
+            <label className="small muted">
+              Host{" "}
+              <select className="field" value={host} onChange={(e) => set("host", e.target.value)}>
+                <option value="">Any host</option>
+                {hosts.map((h) => (
+                  <option key={h.metadata.id} value={h.metadata.id}>
+                    {visible(h.metadata.name)}
+                  </option>
+                ))}
+                {host && !hosts.some((h) => h.metadata.id === host) && <option value={host}>A host not in this list</option>}
+              </select>
+            </label>
+            <label className="small muted">
+              From <input type="date" className="field" value={from} max={to || undefined} onChange={(e) => set("from", e.target.value)} />
+            </label>
+            <label className="small muted">
+              To <input type="date" className="field" value={to} min={from || undefined} onChange={(e) => set("to", e.target.value)} />
+            </label>
+            {filtered && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setParams({})}>
+                Clear filters
+              </button>
+            )}
+          </div>
+        </>
       )}
       {query.error && <Failure title="Couldn't load runs" error={query.error} onRetry={() => void query.refetch()} />}
       {query.isPending && (
@@ -63,13 +131,13 @@ export function Runs() {
           </div>
         </Skeleton>
       )}
-      {query.data && runs.length === 0 && (
+      {query.data && shown.length === 0 && !filtered && (
         <EmptyState title="No runs yet">
           <Voice>A quiet order. For now.</Voice>
           <p>Nothing has run yet. Press Run to start a program on your hosts.</p>
         </EmptyState>
       )}
-      {runs.length > 0 && shown.length === 0 && <p className="muted">No {views[view].name.toLowerCase()} runs among the ones loaded.</p>}
+      {query.data && shown.length === 0 && filtered && <p className="muted">No run matches these filters.</p>}
       {shown.length > 0 && (
         <table className="card table" aria-label="Runs">
           <thead>

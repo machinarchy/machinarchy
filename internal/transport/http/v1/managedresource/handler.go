@@ -184,6 +184,25 @@ func queryInt(c echo.Context, name string, target *int) func() error {
 	}
 }
 
+// There are fewer states than this; more is not a filter.
+const maxQueryStates = 16
+
+// queryStates reads every "state" parameter; an empty one filters nothing.
+func queryStates(c echo.Context, target *[]resource.OperationState) func() error {
+	return func() error {
+		for _, raw := range c.QueryParams()["state"] {
+			if raw == "" {
+				continue
+			}
+			if len(*target) == maxQueryStates {
+				return strconv.ErrRange
+			}
+			*target = append(*target, resource.OperationState(raw))
+		}
+		return nil
+	}
+}
+
 func queryTime(c echo.Context, name string, target *time.Time) func() error {
 	return func() (err error) {
 		if raw := c.QueryParam(name); raw != "" {
@@ -581,7 +600,7 @@ func (h *Handler) DeleteProfile(c echo.Context) error {
 // @Tags Managed
 // @Produce json
 // @Security BearerAuth
-// @Param state query string false "Operation state"
+// @Param state query []string false "Operation state; repeat it for runs in any of several" collectionFormat(multi)
 // @Param host query string false "Host ID"
 // @Param retryOf query string false "Only the runs that retry this run ID"
 // @Param createdAfter query string false "RFC 3339 time"
@@ -594,10 +613,9 @@ func (h *Handler) DeleteProfile(c echo.Context) error {
 // @Failure 403 {object} httperr.Body
 // @Router /api/v1/managed/operations [get]
 func (h *Handler) ListOperations(c echo.Context) error {
-	filter := resource.OperationListFilter{State: resource.OperationState(c.QueryParam("state")),
-		HostID:  resource.ID(c.QueryParam("host")),
+	filter := resource.OperationListFilter{HostID: resource.ID(c.QueryParam("host")),
 		RetryOf: resource.ID(c.QueryParam("retryOf")), After: c.QueryParam("cursor")}
-	parse := all(queryInt(c, "limit", &filter.Limit), queryTime(c, "createdAfter", &filter.CreatedAfter),
+	parse := all(queryInt(c, "limit", &filter.Limit), queryStates(c, &filter.States), queryTime(c, "createdAfter", &filter.CreatedAfter),
 		queryTime(c, "createdBefore", &filter.CreatedBefore))
 	return call(c, http.StatusOK, parse, func(ctx context.Context, p domain.Principal) (*resource.Page[resource.OperationSummary], error) {
 		return h.operations.ListOperations(ctx, p, filter)

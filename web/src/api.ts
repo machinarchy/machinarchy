@@ -139,6 +139,14 @@ export interface RunTemplateRevision {
   };
 }
 
+/** Which runs to list. The states are alternatives; the times are RFC 3339. */
+export interface RunFilter {
+  states?: string[];
+  host?: string;
+  createdAfter?: string;
+  createdBefore?: string;
+}
+
 export interface OperationSummary {
   id: string;
   task: string;
@@ -676,10 +684,12 @@ export const api = {
       body: JSON.stringify({ targets }),
     }),
   // One page at a time, newest first: a workspace keeps many runs.
-  runs: (cursor: string) =>
-    request<{ items: OperationSummary[] | null; nextCursor?: string }>(
-      `/api/v1/managed/operations?${new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" })}`,
-    ),
+  runs: (cursor: string, { states = [], ...filter }: RunFilter = {}) => {
+    const query = new URLSearchParams(cursor ? { limit: "50", cursor } : { limit: "50" });
+    for (const [key, value] of Object.entries(filter)) if (value) query.set(key, value);
+    for (const state of states) query.append("state", state);
+    return request<{ items: OperationSummary[] | null; nextCursor?: string }>(`/api/v1/managed/operations?${query}`);
+  },
   run: (id: string) => request<Operation>(`/api/v1/managed/operations/${encodeURIComponent(id)}`),
   retries: (id: string) => list<OperationSummary>("/api/v1/managed/operations", { retryOf: id }),
   submitRun: (body: unknown) =>

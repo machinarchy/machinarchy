@@ -2,6 +2,13 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Filter runs by host and day; filters are in the address (132.5)
+
+- **API:** `GET /api/v1/managed/operations` accepts `state` several times (any of them; at most 16, more is 400). One `state` works as before.
+- **Web:** Running, Waiting and Failed on Runs now ask the server, so an old failed run is found; Host, From and To narrow the list. The filters of Runs and Hosts are in the address. A count with `+` covers only the runs loaded.
+- **Affects:** operation list filter (domain, store, handler), API docs, `Runs`, `Hosts`, the web UI guide, design parity.
+- **Checks:** web tests (283 of 283), `tsc` and build, Go tests of the store, service, handler and docs packages with the race detector, `make test-postgres`, `make lint`, `make api-docs`, a browser on a local server. No migration.
+
 ## 2026-12-23 — Copy and search one Host's output (132.4)
 
 - **What:** each Host on a run's page has **Copy** (stdout then stderr, as shown; it says when part was not kept, or why the browser refused) and **Find** (marks matches without case, counts them, Enter or Next moves on; at most 1,000 marks).
