@@ -11,6 +11,7 @@ import { Voice } from "../quiet";
 import { hostCounts, runActive, runLook, shortRun, taskName } from "../run/states";
 import { visible } from "../visible";
 import { Ago } from "../components/Ago";
+import { Took } from "../components/Took";
 
 const views: Record<string, { name: string; states: string[] }> = {
   all: { name: "All", states: [] },
@@ -146,6 +147,7 @@ export function Runs() {
               <th>Result</th>
               <th>Hosts</th>
               <th>Started</th>
+              <th>Took</th>
             </tr>
           </thead>
           <tbody>
@@ -166,6 +168,9 @@ export function Runs() {
                   </td>
                   <td className="small">{hostCounts(run.targets)}</td>
                   <td className="small muted"><Ago at={run.createdAt} /></td>
+                  <td className="small muted">
+                    <Took startedAt={run.startedAt} finishedAt={run.finishedAt} state={run.state} />
+                  </td>
                 </tr>
               );
             })}

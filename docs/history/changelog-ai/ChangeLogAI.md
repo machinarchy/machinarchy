@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Runs say how long they took (132.11)
+
+- **What:** the Runs list has a "Took" column and the run page says "took 12 s", or "running for 40 s" while the work goes on. Counted from `startedAt`, so approval and queue time are not part of it; nothing for a run that never started.
+- **Affects:** `web/src/pages/Runs.tsx`, `RunPage.tsx`, `web/src/components/Took.tsx`, `duration` in `status.ts`. No API change.
+- **Checks:** `npm --prefix web test`, `tsc --noEmit`, browser with a finished run; "running for" checked in tests only.
+
 ## 2026-12-23 — "12 min ago" shows the exact time (132.10)
 
 - **What:** every relative time in the web UI is a `<time>` that shows the exact local time with its zone on hover and on keyboard focus, and gives it to a screen reader. Inside a link it adds no tab stop.

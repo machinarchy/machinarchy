@@ -153,6 +153,7 @@ export interface OperationSummary {
   state: string;
   createdAt: string;
   startedAt?: string;
+  finishedAt?: string;
   /** Who asked for it. */
   createdBy?: { userId?: number };
   /** How many of the run's hosts are in each state. */
@@ -212,6 +213,9 @@ export interface Provenance {
 export interface Operation {
   id: string;
   createdAt?: string;
+  /** When the work started, after any approval and queue. */
+  startedAt?: string;
+  finishedAt?: string;
   createdBy?: { userId?: number };
   spec?: {
     template?: { id: string; name: string; revision: number };
