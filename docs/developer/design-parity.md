@@ -11,7 +11,7 @@ A new or changed page is done only when its row here says `matches` or gives a w
 
 | Design screen | App route | Status | Differences found |
 |---|---|---|---|
-| Account menu (`AccountMenu`) | the round button, any route | matches | Compared in a browser 2026-12-22 (122.1), both themes at 1280 px and light at 375 px. The **Your account** line is not there: that page does not exist yet |
+| Account menu (`AccountMenu`) | the round button, any route | differs | The design has the row **Get the CLI** (`GetCli`, 130.2), not built yet. Compared in a browser 2026-12-22 (122.1), both themes at 1280 px and light at 375 px. The **Your account** line is not there: that page does not exist yet |
 | Sign in (`SignIn`) | signed out, any route | not checked | Rebuilt in 92.5 and compared then; not re-compared here |
 | First visit: Start here (`FirstRun`) | `/start` | differs | Compared in a browser 2026-12-17 (101.5). The app has 3 steps; the design has 4 (adds Invite a teammate), a progress bar, the active step marked, "After step 1" and a Skip on each step, a "Just looking around? Load demo hosts" panel, three cards (Run safe commands, Keep machines the same, Ask before changing) and "Every button here has a CLI command too". Demo hosts, Invite and per-step Skip are not built and not planned; the cards and progress bar are small and unscheduled |
 | Add a host (`AddHost`, `AddHostSteps*`) | dialog from Add host; `/start` | not checked | Two forms by ADR-108; the first host opens `/hosts/new`, a page of numbered steps (SSH with a generated key when no access profile exists, or an agent); more hosts use the short dialog (100.4); demo hosts, invite step and per-step Skip are not built |

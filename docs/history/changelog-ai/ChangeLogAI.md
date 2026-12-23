@@ -2,6 +2,14 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Getting the CLI, drawn
+
+- **Design:** `docs/design/` has 8 new screens (version `1798032754-3f0c`, 131 screens): a window that installs the CLI and signs in, for macOS (both themes), Linux and Windows, after copying, on a development server and on a phone. The account menu, the sign-in page and Schedules lead to it.
+- **Why:** many pages say that something is done in the CLI, and none says how to get it.
+- **A switch for macOS, Linux and Windows,** chosen already from the browser. The command finds the processor by itself, so nobody has to know which chip a Mac has. It takes the version of the server, not the latest one, because both are released together.
+- **Windows** is drawn for the first release that has a Windows CLI (130.4). It installs for one person, without an administrator, and says that the file is not signed.
+- **Checked:** each new screen was looked at, and the Copy buttons were clicked through. The install commands were not run as a whole, and the PowerShell one not at all: 130.2 and 130.4 have to run them on real computers. `GOWORK=off go test ./docs/...` passes. No code in `web/` or on the server changed.
+
 ## 2026-12-23 — A removed access entry's name can be used again (128.3)
 
 - **Server:** adding a secret or an access entry under a taken name answered HTTP 500. It now answers 409 `already_exists`. A retired secret and a removed access entry give their names up: they are renamed to "name (retired ID)" or "name (removed ID)" when a new one takes the name, stay retired or removed, and are not used again.

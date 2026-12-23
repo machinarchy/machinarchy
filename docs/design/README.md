@@ -2,7 +2,7 @@
 
 A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6Ri8aQroe6pYaAfRWGbVJ9), so that the web UI can be built and checked against it without opening the design file.
 
-- **Exported:** 2026-12-23, design version `1798031165-0acf`, 123 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5), 7 for a phone (126.6), 10 for the Run window: when something failed, and on a phone (125), and 9 for editing a host (106.6). The export before was `1798022083-04a9` of the same day.
+- **Exported:** 2026-12-23, design version `1798032754-3f0c`, 131 screens. Every screen has the one-row top bar with a gear for Settings, and the one menu on the left (126); new are 11 screens for environments (126.4, 127), the search window before anything is typed (126.5), 7 for a phone (126.6), 10 for the Run window: when something failed, and on a phone (125), 9 for editing a host (106.6), and 8 for getting the CLI (130.2). The export before was `1798022083-04a9` of the same day.
 - **Source of truth:** the design file. This folder is a copy of it.
 
 ## Rules
@@ -47,6 +47,7 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
   - "1 hour" is sample data: show the time the server gives. Not drawn: the typed name of a protected environment (it stays in the foot, above the approval box) and a run with failures (follow `Live` and `RunRetry`).
 - **Other planned screens.** Build each with its step in `.plan/PLAN.md`:
   - `HostProblem`: 112.1 and 107.3. The row of five connection steps is 107.4; leave it out until that step.
+  - `GetCli` and the seven around it: 130.2. `GetCliPanel` is the window, its `view` gives the others, also two that have no picture (`nocopy`, `noversion`). The links to it on `AccountMenu`, `SignIn` and `SchedulesRO` belong to the same step.
   - `HostEdit` and the eight around it: 106.6, after the ADR of 106.4. `HostEditPanel` is the window, its `view` gives the others; the **Edit** button on `HostDetail` and `HostProblem` belongs to the same step.
   - `HostsSelectAll`: 119.9. The box in the table head selects every host the filter matches, also those not shown, and has a third look for "some". The Run button counts only the hosts that can run.
   - `Home`, `HomeCalm`: 119.5, after the ADR of 119.3 is accepted. Until then they are drafts.
@@ -73,6 +74,14 @@ A snapshot of the [Machinarchy web UI design file](https://claude.ai/artifact/6R
 | Add the first host: a new key | [AddHostStepsNewKey.png](screens/AddHostStepsNewKey.png) | [AddHostStepsNewKey.dc.html](source/AddHostStepsNewKey.dc.html) | 1280×1040 |
 | Add the first host: agent | [AddHostStepsAgent.png](screens/AddHostStepsAgent.png) | [AddHostStepsAgent.dc.html](source/AddHostStepsAgent.dc.html) | 1280×1040 |
 | First check passed | [FirstSuccess.png](screens/FirstSuccess.png) | [FirstSuccess.dc.html](source/FirstSuccess.dc.html) | 1280×1040 |
+| Get the CLI: macOS | [GetCli.png](screens/GetCli.png) | [GetCli.dc.html](source/GetCli.dc.html) | 1280×1040 |
+| Get the CLI, Day shift | [GetCliLight.png](screens/GetCliLight.png) | [GetCliLight.dc.html](source/GetCliLight.dc.html) | 1280×1040 |
+| Linux | [GetCliLinux.png](screens/GetCliLinux.png) | [GetCliLinux.dc.html](source/GetCliLinux.dc.html) | 664×780 |
+| Windows | [GetCliWindows.png](screens/GetCliWindows.png) | [GetCliWindows.dc.html](source/GetCliWindows.dc.html) | 664×860 |
+| Copied | [GetCliCopied.png](screens/GetCliCopied.png) | [GetCliCopied.dc.html](source/GetCliCopied.dc.html) | 664×780 |
+| A development server has no release | [GetCliDev.png](screens/GetCliDev.png) | [GetCliDev.dc.html](source/GetCliDev.dc.html) | 664×556 |
+| On a phone: open it on a computer | [PhoneGetCli.png](screens/PhoneGetCli.png) | [PhoneGetCli.dc.html](source/PhoneGetCli.dc.html) | 390×844 |
+| The window | [GetCliPanel.png](screens/GetCliPanel.png) | [GetCliPanel.dc.html](source/GetCliPanel.dc.html) | 600×716 |
 
 ### Hosts
 

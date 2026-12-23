@@ -1201,6 +1201,80 @@
    "title": "The window",
    "page": "operate",
    "is_interactive": true
+  },
+  "GetCli.dc.html": {
+   "x": 0,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Get the CLI: macOS",
+   "page": "start",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "GetCliLight.dc.html": {
+   "x": 1360,
+   "y": 3120,
+   "w": 1280,
+   "h": 1040,
+   "title": "Get the CLI, Day shift",
+   "page": "start",
+   "is_interactive": true,
+   "expand": "fill"
+  },
+  "GetCliLinux.dc.html": {
+   "x": 2720,
+   "y": 3120,
+   "w": 664,
+   "h": 780,
+   "title": "Linux",
+   "page": "start",
+   "is_interactive": true
+  },
+  "GetCliWindows.dc.html": {
+   "x": 3464,
+   "y": 3120,
+   "w": 664,
+   "h": 860,
+   "title": "Windows",
+   "page": "start",
+   "is_interactive": true
+  },
+  "GetCliCopied.dc.html": {
+   "x": 4208,
+   "y": 3120,
+   "w": 664,
+   "h": 780,
+   "title": "Copied",
+   "page": "start",
+   "is_interactive": true
+  },
+  "GetCliDev.dc.html": {
+   "x": 4952,
+   "y": 3120,
+   "w": 664,
+   "h": 556,
+   "title": "A development server has no release",
+   "page": "start",
+   "is_interactive": true
+  },
+  "PhoneGetCli.dc.html": {
+   "x": 5696,
+   "y": 3120,
+   "w": 390,
+   "h": 844,
+   "title": "On a phone: open it on a computer",
+   "page": "start",
+   "is_interactive": true
+  },
+  "GetCliPanel.dc.html": {
+   "x": 6166,
+   "y": 3120,
+   "w": 600,
+   "h": 716,
+   "title": "The window",
+   "page": "start",
+   "is_interactive": true
   }
  },
  "order": [
@@ -1213,6 +1287,14 @@
   "AddHostStepsNewKey.dc.html",
   "AddHostStepsAgent.dc.html",
   "FirstSuccess.dc.html",
+  "GetCli.dc.html",
+  "GetCliLight.dc.html",
+  "GetCliLinux.dc.html",
+  "GetCliWindows.dc.html",
+  "GetCliCopied.dc.html",
+  "GetCliDev.dc.html",
+  "PhoneGetCli.dc.html",
+  "GetCliPanel.dc.html",
   "Main.dc.html",
   "MainLight.dc.html",
   "MainCollapsed.dc.html",
@@ -1560,6 +1642,14 @@
    "kind": "title1",
    "maxW": 6614,
    "page": "operate"
+  },
+  "start-row-3": {
+   "x": 0,
+   "y": 2820,
+   "text": "Getting the CLI (planned)",
+   "kind": "title1",
+   "maxW": 6766,
+   "page": "start"
   }
  },
  "designSystems": [

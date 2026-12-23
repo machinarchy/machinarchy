@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Get the CLI, the window</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="../../brand/tokens.css">
+<link rel="stylesheet" href="../../brand/components/bundle.css">
+<script src="../../brand/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}
+* { color-scheme: dark; scrollbar-width: thin; }
+[data-theme="light"] * { color-scheme: light; }
+.gc{width:600px;box-sizing:border-box;border:1px solid var(--line-strong);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-raised);color:var(--ink);font-family:var(--font-sans)}
+.gc h2{margin:0;font-family:var(--font-display);font-size:20px;line-height:26px;font-weight:600}
+.gc h3{margin:0;font-size:14px;line-height:20px;font-weight:600}
+.gc p{margin:0;font-size:14px;line-height:21px}
+.gc .q{color:var(--ink-muted)}
+.gc .sm{font-size:13px;line-height:18px}
+.gc a{color:var(--accent-text)}
+.gc .ib{width:32px;height:32px;display:flex;align-items:center;justify-content:center;border:0;border-radius:8px;background:transparent;color:var(--ink-muted);cursor:pointer;flex:none}
+.gc .ib:hover{background:var(--surface-raised);color:var(--ink)}
+.gc button:focus-visible,.gc a:focus-visible,.gc pre:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.gc .bd{padding:14px 24px 24px;display:flex;flex-direction:column;gap:24px}
+.gc .step{display:flex;flex-direction:column;gap:10px}
+.gc pre{margin:0;padding:12px 14px;border:1px solid var(--line-strong);border-radius:10px;background:var(--ground);font-family:var(--font-mono);font-size:13px;line-height:20px;overflow-x:auto;white-space:pre;min-width:0}
+.gc .pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.gc .mx-seg{min-width:300px}
+.gc .big{max-height:226px;overflow:auto}
+.gc .act{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.gc .note{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--ground);display:flex;flex-direction:column;gap:10px}
+.gc .ft{padding:14px 24px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line-strong);background:var(--surface-raised);border-radius:0 0 13px 13px}
+.gc.ph{width:390px;height:844px;display:flex;flex-direction:column;border:0;border-radius:0}
+.gc.ph .hd{height:56px;box-sizing:border-box;padding:0 4px 0 16px!important;border-bottom:1px solid var(--line);flex:none}.gc.ph .hd .ib{width:44px;height:44px}
+.gc.ph .bd{padding:20px 16px}
+.gc.ph .mx-btn{height:48px;justify-content:center;font-size:15px}
+</style></helmet>
+<div class="gc {{size}}" role="dialog" aria-modal="true" aria-labelledby="gc-t">
+<header class="hd" style="display: flex; align-items: center; padding: 18px 16px 0 24px"><h2 id="gc-t" tabindex="-1" style="flex-grow: 1; outline: 0">Get the CLI</h2><button type="button" class="ib" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></header>
+<sc-if value="{{phone}}" hint-placeholder-val="{{false}}"><div class="bd">
+<div class="step"><p>The CLI is for a computer with macOS, Linux or Windows, not for this phone.</p><p class="q">Open this address on the computer. The steps are there, also before you sign in.</p></div>
+<div class="step"><pre tabindex="0">machinarchy.example.com/cli</pre><button type="button" class="mx-btn mx-btn-primary" style="gap: 8px" onClick="{{link.go}}"><sc-if value="{{link.done}}" hint-placeholder-val="{{false}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{link.idle}}" hint-placeholder-val="{{true}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15V5a2 2 0 0 1 2-2h10"></path></svg></sc-if>{{link.say}}</button><span class="q sm" role="status">{{link.note}}</span></div>
+</div></sc-if>
+<sc-if value="{{steps}}" hint-placeholder-val="{{true}}"><div class="bd">
+<div class="step"><p class="q">{{top}}</p>
+<sc-if value="{{known}}" hint-placeholder-val="{{true}}"><div class="pick"><span style="font-size: 14px; font-weight: 600">Your computer</span><div class="mx-seg" role="radiogroup" aria-label="Your computer"><sc-for list="{{systems}}" as="o" hint-placeholder-count="3"><label class="mx-seg-item"><input type="radio" name="gc-os" checked="{{o.on}}" onChange="{{o.pick}}"><span>{{o.say}}</span></label></sc-for></div></div></sc-if></div>
+<section class="step" aria-label="Install it"><h3>1. Install it</h3>
+<sc-if value="{{known}}" hint-placeholder-val="{{true}}"><p>{{how}}</p>
+<pre class="big" tabindex="0" aria-label="Command that installs the CLI">{{cmd}}</pre>
+<div class="act"><button type="button" class="mx-btn mx-btn-primary" style="gap: 8px" onClick="{{first.go}}"><sc-if value="{{first.done}}" hint-placeholder-val="{{false}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{first.idle}}" hint-placeholder-val="{{true}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15V5a2 2 0 0 1 2-2h10"></path></svg></sc-if>{{first.say}}</button><span class="q sm" role="status">{{first.note}}</span><a class="sm" style="margin-left: auto" href="#">All files of 0.50.0</a></div><sc-if value="{{win}}" hint-placeholder-val="{{false}}"><p class="q sm">The file is not signed yet, so Windows may warn you the first time you start it.</p></sc-if></sc-if>
+<sc-if value="{{unknown}}" hint-placeholder-val="{{false}}"><div class="note"><p>{{unknown}}</p><div class="act"><sc-if value="{{retry}}" hint-placeholder-val="{{false}}"><button type="button" class="mx-btn">Try again</button></sc-if><a class="mx-btn" style="text-decoration: none; color: var(--ink)" href="#">Open releases</a></div></div></sc-if>
+</section>
+<section class="step" aria-label="Sign in"><h3>2. Sign in to this server</h3>
+<pre tabindex="0" aria-label="Command that signs in">machinarchy login https://machinarchy.example.com</pre>
+<div class="act"><button type="button" class="mx-btn " style="gap: 8px" onClick="{{second.go}}"><sc-if value="{{second.done}}" hint-placeholder-val="{{false}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></sc-if><sc-if value="{{second.idle}}" hint-placeholder-val="{{true}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9h11v11H9zM5 15V5a2 2 0 0 1 2-2h10"></path></svg></sc-if>{{second.say}}</button><span class="q sm" role="status">{{second.note}}</span></div></section>
+</div>
+<footer class="ft"><a class="sm" href="#">Install guide</a><span style="flex-grow: 1"></span><button type="button" class="mx-btn">Done</button></footer></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["start","linux","windows","copied","nocopy","dev","noversion"],"default":"start"},"phone":{"editor":"boolean","default":false},"$preview":{"width":600,"height":640}}'>
+// The system is chosen from the browser; the command finds the processor by itself, so nobody has to know which chip a Mac has. The version is the server's, from /api/v1/version
+const CMD = {"mac": "from=https://github.com/machinarchy/machinarchy/releases/download/v0.50.0\nfile=machinarchy-darwin-$(uname -m | sed 's/x86_64/amd64/')\n\ncurl -fsSLO \"$from/$file\" &&\ncurl -fsSLO \"$from/checksums.txt\" &&\ngrep \"  $file\\$\" checksums.txt | shasum -a 256 -c - &&\nsudo mkdir -p /usr/local/bin &&\nsudo install -m 0755 \"$file\" /usr/local/bin/machinarchy", "linux": "from=https://github.com/machinarchy/machinarchy/releases/download/v0.50.0\nfile=machinarchy-linux-$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')\n\ncurl -fsSLO \"$from/$file\" &&\ncurl -fsSLO \"$from/checksums.txt\" &&\ngrep \"  $file\\$\" checksums.txt | sha256sum -c - &&\nsudo mkdir -p /usr/local/bin &&\nsudo install -m 0755 \"$file\" /usr/local/bin/machinarchy", "windows": "& {\n  $ErrorActionPreference = \"Stop\"\n  $from = \"https://github.com/machinarchy/machinarchy/releases/download/v0.50.0\"\n  $arch = if ($env:PROCESSOR_ARCHITECTURE -eq \"ARM64\") { \"arm64\" } else { \"amd64\" }\n  $file = \"machinarchy-windows-$arch.exe\"\n  $dir = \"$env:LOCALAPPDATA\\Programs\\machinarchy\"\n\n  Invoke-WebRequest \"$from/$file\" -OutFile $file -UseBasicParsing\n  Invoke-WebRequest \"$from/checksums.txt\" -OutFile checksums.txt -UseBasicParsing\n  $good = (Select-String \"  $file\" checksums.txt -SimpleMatch).Line.Split(\" \")[0]\n  if ((Get-FileHash $file).Hash -ne $good) { throw \"The file is damaged. Nothing was installed.\" }\n\n  New-Item $dir -ItemType Directory -Force | Out-Null\n  Move-Item $file \"$dir\\machinarchy.exe\" -Force\n  $path = [Environment]::GetEnvironmentVariable(\"Path\", \"User\")\n  if ($path -notlike \"*$dir*\") { [Environment]::SetEnvironmentVariable(\"Path\", \"$path;$dir\", \"User\") }\n}"};
+const FAIL = 'Couldn\u2019t copy. Select the command instead.'; // the browser copies only over HTTPS or on localhost
+class Component extends DCLogic {
+  constructor(props) { super(props); const v = props.view || 'start'; this.state = { os: ['linux', 'windows'].includes(v) ? v : 'mac', first: v === 'copied' ? 'ok' : v === 'nocopy' ? 'no' : '', second: '', link: '' }; this.timers = []; }
+  componentWillUnmount() { this.timers.forEach(clearTimeout); }
+  renderVals() {
+    const v = this.props.view || 'start', phone = this.props.phone === true || this.props.phone === 'true', off = v === 'dev' || v === 'noversion', win = this.state.os === 'windows';
+    const pick = (os) => () => { this.timers.forEach(clearTimeout); this.setState({ os, first: '', second: '' }); };
+    const copy = (k, text, word, note) => { const s = this.state[k]; return { say: s === 'ok' ? 'Copied' : word, done: s === 'ok', idle: s !== 'ok', note: s === 'no' ? FAIL : s === 'ok' && k === 'first' ? (win ? 'Now paste it into PowerShell.' : 'Now paste it into a terminal.') : note,
+      go: () => { const set = (x) => { this.setState({ [k]: x }); if (x === 'ok') this.timers.push(setTimeout(() => this.setState({ [k]: '' }), 4000)); }; Promise.resolve().then(() => navigator.clipboard.writeText(text)).then(() => set('ok'), () => set(v === 'nocopy' ? 'no' : 'ok')); } }; };
+    return {
+      size: phone ? 'ph' : '', phone, steps: !phone, known: !off, retry: v === 'noversion', cmd: CMD[this.state.os], win,
+      systems: [['mac', 'macOS'], ['linux', 'Linux'], ['windows', 'Windows']].map(([id, say]) => ({ say, on: this.state.os === id, pick: pick(id) })),
+      how: win ? 'Paste this into PowerShell. It finds the right file, checks it, and installs it for you only. No administrator needed.' : 'Paste this into a terminal. It finds the right file, checks it, and asks for your computer\u2019s password to install it.',
+      top: off ? 'The command line for your own computer.' : 'Version 0.50.0, the same as this server.',
+      unknown: v === 'dev' ? 'This server is a development build, so it has no release of its own. Take the newest one, or build the CLI from the same source.' : v === 'noversion' ? 'Couldn\u2019t read which version this server runs. The CLI should be the same version.' : false,
+      first: copy('first', CMD[this.state.os], 'Copy', ''), second: copy('second', "machinarchy login https://machinarchy.example.com", 'Copy', win ? 'Open a new PowerShell window first. It asks how you want to sign in.' : 'It asks how you want to sign in, then for your password.'), link: copy('link', 'https://machinarchy.example.com/cli', 'Copy the address', 'Or type it on the computer.'),
+    };
+  }
+}
+</script>
+</body>
+</html>
