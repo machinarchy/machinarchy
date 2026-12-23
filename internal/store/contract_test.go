@@ -191,6 +191,7 @@ var contractTests = []struct {
 	run  func(*testing.T, *fixture)
 }{
 	{"signup", testSignup},
+	{"backlog counts", testBacklog},
 	{"login sessions", testSessions},
 	{"login throttling", testLoginThrottle},
 	{"login attempts at once", testLoginThrottleAtOnce},

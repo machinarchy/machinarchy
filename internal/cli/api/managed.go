@@ -262,6 +262,13 @@ type OperationSummary struct {
 	CreatedAt       time.Time      `json:"createdAt" yaml:"createdAt"`
 	FinishedAt      *time.Time     `json:"finishedAt,omitempty" yaml:"finishedAt,omitempty"`
 	Targets         map[string]int `json:"targets" yaml:"targets"`
+	// CreatedBy is who started it; nil from a server that does not say.
+	CreatedBy *OperationActor `json:"createdBy,omitempty" yaml:"createdBy,omitempty"`
+}
+
+// OperationActor is the person behind a run.
+type OperationActor struct {
+	UserID int `json:"userId" yaml:"userId"`
 }
 
 // Page is one page of a list response.

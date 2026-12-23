@@ -1,6 +1,6 @@
 // Settings only reads, and a Reader never triggers an owner-only call.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../App";
@@ -39,6 +39,19 @@ function mount(path: string) {
 }
 
 const forbidden = /users|invitations|secrets|audit|members/;
+
+// ADR-113 §4: protected is a lock, and no lamp that would mean a state.
+test("Settings shows a protected environment with a lock and no lamp", async () => {
+  replies["/api/v1/environments"] = [{ id: 1, name: "prod", protected: true }, { id: 2, name: "lab", protected: false }];
+  mount("/settings");
+  const table = await screen.findByRole("table", { name: "Environments" });
+  const cell = (name: string) => within(table).getByRole("row", { name: new RegExp(name) }).querySelectorAll("td")[1]!;
+  expect(cell("prod")).toHaveTextContent(/^Protected$/);
+  expect(cell("prod").querySelector("svg")).not.toBeNull();
+  expect(cell("prod").querySelector(".lamp")).toBeNull();
+  expect(cell("lab")).toHaveTextContent(/^Not protected$/);
+  expect(cell("lab").querySelector("svg, .lamp")).toBeNull();
+});
 
 test("a Reader sees owner-only areas locked and no owner-only call is made", async () => {
   mount("/settings");

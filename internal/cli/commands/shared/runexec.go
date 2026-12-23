@@ -458,6 +458,7 @@ func launch(command *cobra.Command, f *cli.Factory, client api.Client, r *RunReq
 		WriteLine(command.OutOrStdout(), id)
 	} else {
 		_, _ = fmt.Fprint(f.Streams.ErrOut, ui.Render(msg.Get("run.started").With(msg.Vars{"id": ShortRunID(id)}), f.Style()))
+		WriteRunAddress(command.Context(), f, client, id)
 	}
 
 	if fu.returnAfter {

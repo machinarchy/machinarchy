@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { api, ApiError, type Capacity } from "../api";
 import { Failure } from "../components/Failure";
@@ -9,7 +9,8 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { rememberHost } from "../recent";
 import { quote } from "../run/shared";
-import { ago, conditionText, hostHelp, hostState, keyPending, via } from "../status";
+import { conditionText, hostHelp, hostState, keyPending, via } from "../status";
+import { Ago } from "../components/Ago";
 
 const gib = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 const used = (c?: Capacity) => (c && c.totalBytes ? `${Math.round((1 - c.availableBytes / c.totalBytes) * 100)}% of ${gib(c.totalBytes)}` : undefined);
@@ -65,7 +66,7 @@ export function HostDetail() {
   const host = query.data;
   const state = hostState(host);
   const facts = host.facts;
-  const tiles: [string, string | undefined][] = [
+  const tiles: [string, ReactNode][] = [
     ["System", facts ? [facts.osName ?? facts.osPlatform, facts.osVersion].filter(Boolean).join(" ") : undefined],
     ["Kernel", facts?.kernel],
     ["CPU", facts ? `${facts.logicalCpus} cores · ${facts.architecture}` : undefined],
@@ -73,7 +74,7 @@ export function HostDetail() {
     ["Disk /", used(facts?.rootFs)],
     ["Address", host.spec.accessTarget?.endpoint],
     ["Reached", via(host) === "Agent" ? `Agent · ${state.label}` : `SSH · ${state.label}`],
-    ["Last seen", ago(host.status.lastObservedAt)],
+    ["Last seen", <Ago key="seen" at={host.status.lastObservedAt} />],
   ];
   const labels = Object.entries(host.metadata.labels ?? {});
 

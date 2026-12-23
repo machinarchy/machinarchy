@@ -7,7 +7,7 @@ import { Lamp } from "../components/Lamp";
 import { Lines, Skeleton } from "../components/Skeleton";
 import { whoIs } from "../config/format";
 import { failedRun } from "../schedules";
-import { ago } from "../status";
+import { Ago } from "../components/Ago";
 
 export function Schedules() {
   const list = useQuery({ queryKey: ["schedules"], queryFn: api.schedules });
@@ -69,11 +69,11 @@ export function Schedules() {
                       <>
                         {s.status.lastFiring.operationId ? (
                           <Link to={`/runs/${s.status.lastFiring.operationId}`}>
-                            {s.status.lastFiring.outcome} {ago(s.status.lastFiring.scheduledFor)}
+                            {s.status.lastFiring.outcome} <Ago at={s.status.lastFiring.scheduledFor} focusable={false} />
                           </Link>
                         ) : (
                           <>
-                            {s.status.lastFiring.outcome} {ago(s.status.lastFiring.scheduledFor)}
+                            {s.status.lastFiring.outcome} <Ago at={s.status.lastFiring.scheduledFor} />
                           </>
                         )}
                         {s.status.lastFiring.reason && <div className="muted">{s.status.lastFiring.reason}</div>}

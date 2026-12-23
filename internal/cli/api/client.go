@@ -349,6 +349,8 @@ type ServerVersion struct {
 	Version string `json:"version"`
 	APIMin  *int   `json:"apiMin"`
 	APIMax  *int   `json:"apiMax"`
+	// UI says that the server also serves the web UI; false on an older one.
+	UI bool `json:"ui,omitempty"`
 }
 
 // ServerVersion asks the public version endpoint. It sends no credential. The

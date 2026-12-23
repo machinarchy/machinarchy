@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, type Host } from "../api";
@@ -11,11 +11,12 @@ import { Lines, Skeleton } from "../components/Skeleton";
 import { Spinner } from "../components/Spinner";
 import { usePreference } from "../prefs";
 import { Voice } from "../quiet";
-import { ago, compareHosts, hostHelp, hostState, keyPending, labelText, via } from "../status";
+import { compareHosts, hostHelp, hostState, keyPending, labelText, via } from "../status";
 import { AddHostButton } from "./AddHost";
 import { FirstSuccess, firstSuccess, useRuns } from "./FirstSuccess";
 import { StartHere } from "./StartHere";
 import { TrustKey } from "./TrustKey";
+import { Ago } from "../components/Ago";
 
 const views: Record<string, { name: string; keep: (host: Host) => boolean }> = {
   all: { name: "All", keep: () => true },
@@ -79,9 +80,9 @@ function Fixes({ hosts }: { hosts: Host[] }) {
 }
 
 // checkedAgo is the newest check of any host.
-function checkedAgo(hosts: Host[]): string {
+function checkedAgo(hosts: Host[]): ReactNode {
   const seen = hosts.map((h) => h.status.lastObservedAt).filter((t): t is string => !!t);
-  return seen.length ? `checked ${ago(seen.sort().at(-1))}` : "not checked yet";
+  return seen.length ? <>checked <Ago at={seen.sort().at(-1)} /></> : "not checked yet";
 }
 
 // matches reads "role=web" as a label and anything else as part of a name.
@@ -103,10 +104,22 @@ export function Hosts() {
   const { hosts, hostsLoading, hostsLoaded: loaded, hostsError, retryHosts, environment, openRun } = useShell();
   const [guide, setGuide] = usePreference("guide", "on");
   const [params, setParams] = useSearchParams();
-  const [filter, setFilter] = useState("");
   const navigate = useNavigate();
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const view = views[params.get("view") ?? "all"] ? (params.get("view") ?? "all") : "all";
+  const filter = params.get("q") ?? "";
+  const set = (name: string, value: string, replace = false) =>
+    setParams(
+      (before) => {
+        const after = new URLSearchParams(before);
+        if (value) after.set(name, value);
+        else after.delete(name);
+        return after;
+      },
+      { replace },
+    );
+  // Typing replaces the address, so Back leaves the page instead of undoing letters.
+  const setFilter = (value: string) => set("q", value, true);
   const shown = hosts.filter(views[view].keep).filter((h) => matches(h, filter)).sort(compareHosts);
   const selected = hosts.filter((h) => picked.has(h.metadata.id)).sort(compareHosts);
   const toggle = (id: string) =>
@@ -122,10 +135,7 @@ export function Hosts() {
 
   const where = environment ? ` in ${environment.name}` : "";
   const none = loaded && hosts.length === 0;
-  const clear = () => {
-    setFilter("");
-    setParams({});
-  };
+  const clear = () => setParams({});
 
   // A server with no hosts opens on the guide until it is skipped. An empty
   // environment is not a new server.
@@ -167,7 +177,7 @@ export function Hosts() {
               type="button"
               className={key === view ? "chip on" : "chip"}
               aria-pressed={key === view}
-              onClick={() => setParams(key === "all" ? {} : { view: key })}
+              onClick={() => set("view", key === "all" ? "" : key)}
             >
               {item.name} <span className="count">{hosts.filter(item.keep).length}</span>
             </button>
@@ -269,7 +279,7 @@ export function Hosts() {
                   <td>
                     <Lamp state={state.lamp} label={state.label} />
                   </td>
-                  <td className="small muted">{ago(host.status.lastObservedAt)}</td>
+                  <td className="small muted"><Ago at={host.status.lastObservedAt} /></td>
                 </tr>
               );
             })}

@@ -83,14 +83,16 @@ const host = (name: string) => within(screen.getByRole("region", { name }));
 
 test("the list narrows to a state with chips and opens the Run panel", async () => {
   replies[RUNS] = { items: [summary("op-1", "Running", { Running: 1 }), summary("op-2", "PendingApproval", { Pending: 2 }), summary("op-3", "Failed", { Failed: 1 })] };
+  replies[`${RUNS}&state=Failed&state=PartiallySucceeded&state=TimedOut&state=Interrupted`] = { items: [summary("op-3", "Failed", { Failed: 1 })] };
+  replies[`${RUNS}&state=PendingApproval`] = { items: [summary("op-2", "PendingApproval", { Pending: 2 })] };
   mount("/runs");
   await screen.findByRole("table", { name: "Runs" });
   expect(screen.getByRole("button", { name: "Waiting 1" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Failed 1" }));
-  expect(screen.getByRole("link", { name: "op-3" })).toBeInTheDocument();
+  expect(await screen.findByRole("link", { name: "op-3" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "op-1" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "Waiting 1" }));
-  expect(screen.getByRole("link", { name: "op-2" }).closest("tr")).toHaveClass("needs");
+  expect((await screen.findByRole("link", { name: "op-2" })).closest("tr")).toHaveClass("needs");
   await userEvent.click(screen.getByRole("button", { name: "Run on hosts" }));
   expect(await screen.findByRole("dialog")).toBeInTheDocument();
 });

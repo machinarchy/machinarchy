@@ -2,6 +2,61 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-24 — Two files of phase 132 are back under the size limit
+
+- **What:** the query-parameter helpers moved from `managedresource/handler.go` to `query.go`, and the list of waiting runs from `home/home.go` to `waiting.go`. No behaviour change.
+- **Why:** 132.5 and 132.6 pushed both files over the limit of `TestNoFileExceedsSizeLimit`; their checks did not run that test. The full run at the end of the phase found it.
+- **Checks:** `make fmt-check tidy-check vet lint test-race test-postgres shellcheck test-hooks build-cli-cross smoke test-ha test-web vuln`. `test-race` failed only on the size limit; after the move `-race` passed again on `internal`, `internal/cli/...` and `internal/transport/http/...`, with `lint`, `vuln` and `api-docs` (no change). `make gosec` still reports the known 2 G101 and 1 G404 (CI uses lint, which passes).
+
+## 2026-12-23 — Settings shows a protected environment with a lock (132.15)
+
+- **What:** the Environments table shows a lock and "Protected", or plain "Not protected", instead of a yellow or grey lamp (ADR-113 §4).
+- **Why:** a lamp means a state that may need somebody; protection does not.
+- **Affects:** `web/src/pages/Settings.tsx`, `styles.css`, the ADR-113 index row, design parity.
+- **Checks:** failing test first, `npm --prefix web test`, `tsc --noEmit`, browser in both themes. Final run of the phase's checks: see the entry about the file-size limit.
+
+## 2026-12-23 — Runs say how long they took (132.11)
+
+- **What:** the Runs list has a "Took" column and the run page says "took 12 s", or "running for 40 s" while the work goes on. Counted from `startedAt`, so approval and queue time are not part of it; nothing for a run that never started.
+- **Affects:** `web/src/pages/Runs.tsx`, `RunPage.tsx`, `web/src/components/Took.tsx`, `duration` in `status.ts`. No API change.
+- **Checks:** `npm --prefix web test`, `tsc --noEmit`, browser with a finished run; "running for" checked in tests only.
+
+## 2026-12-23 — "12 min ago" shows the exact time (132.10)
+
+- **What:** every relative time in the web UI is a `<time>` that shows the exact local time with its zone on hover and on keyboard focus, and gives it to a screen reader. Inside a link it adds no tab stop.
+- **How:** one component, `web/src/components/Ago.tsx`; on focus the time is added in the line, so tables cannot cut it off. A failed schedule in the bell carries its time and reason apart.
+- **Affects:** `web/src/components/`, the pages that used `ago`, `web/src/schedules.ts`, `styles.css`.
+- **Checks:** `npm --prefix web test`, `tsc --noEmit`, browser on the Hosts page (focus). Screen reader and the other pages not tried by hand.
+
+## 2026-12-23 — A failure in the web UI shows the request ID (132.9)
+
+- **What:** a part of a page that did not load shows the server's `X-Request-ID` with **Copy**: time, page, status, request ID and server version. Never a command, a host name, output or the address's query. Nothing is added when there was no answer or no ID.
+- **Why:** the server logged the ID and the web UI dropped it, so a report could not be matched to a log line.
+- **Affects:** `web/src/api.ts` (`ApiError`), `web/src/components/Failure.tsx`, the runbook. A refused (403) page and the inline errors of forms are unchanged.
+- **Checks:** `npm --prefix web test` (287), `tsc --noEmit`, browser against a local server (the shown ID is in its log; Copy checked in tests only).
+
+## 2026-12-23 — `/metrics` counts what waits (132.7)
+
+- **What:** pending approvals, Hosts by state, suspended schedules, and the age of the oldest queued run and of the oldest unhandled event; `machinarchy_backlog_collection_success` says when the database could not be read. Alert rules are in the observability guide.
+- **Why:** an operator could not see from monitoring that work is stuck.
+- **How:** one query (`resource.BacklogReader`), at most every 10 s, in every process, so the ages grow while no Control Manager runs. Combine several processes with `max`, not `sum`. No label holds a name. Where `/metrics` is on the public API port, these totals are public too.
+- **Affects:** `internal/domain/resource`, the operation store, `internal/controlmanager`, bootstrap, `docs/operator/observability.md`.
+- **Checks:** failing-state tests for the collector, the store query (SQLite and `make test-postgres`) and the API without a Control Manager; `-race` on the touched packages; `make lint`. Not run: the full suite, `make test-ha`.
+
+## 2026-12-23 — The CLI points to a run's page and to runs that wait for you (132.6)
+
+- **What:** after `run` and `run ID` the CLI prints `Web: SERVER/runs/ID` on stderr. `machinarchy` alone lists the held runs that somebody else started, each with `machinarchy run ID`, to an owner signed in with a password (one more request, for owners only).
+- **API:** `GET /api/v1/version` has `ui`: whether this build serves the web UI. No address is printed without it, so nothing for older servers. `-o json` gains only `waiting` and `moreWaiting` on the home screen and `createdBy` on listed runs.
+- **Affects:** CLI `run` and home screen, the version endpoint, the CLI guide.
+- **Checks:** Go tests of the CLI, HTTP and docs packages with the race detector, `make lint`, `make api-docs`, tried by hand against a local server. No PostgreSQL run: no store change.
+
+## 2026-12-23 — Filter runs by host and day; filters are in the address (132.5)
+
+- **API:** `GET /api/v1/managed/operations` accepts `state` several times (any of them; at most 16, more is 400). One `state` works as before.
+- **Web:** Running, Waiting and Failed on Runs now ask the server, so an old failed run is found; Host, From and To narrow the list. The filters of Runs and Hosts are in the address. A count with `+` covers only the runs loaded.
+- **Affects:** operation list filter (domain, store, handler), API docs, `Runs`, `Hosts`, the web UI guide, design parity.
+- **Checks:** web tests (283 of 283), `tsc` and build, Go tests of the store, service, handler and docs packages with the race detector, `make test-postgres`, `make lint`, `make api-docs`, a browser on a local server. No migration.
+
 ## 2026-12-23 — Decided: the execution policy stays changeable at runtime (ADR-118)
 
 - **Docs:** ADR-099 said the execution policy is set at deployment only; an owner can change it at runtime. ADR-118 keeps that and asks for a fresh one-time code before widening, which is not built. ADR-099's back-link and index row updated. No behavior changes.

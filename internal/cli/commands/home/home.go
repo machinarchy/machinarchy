@@ -28,6 +28,7 @@ var homeBudget = 3 * time.Second
 const (
 	homeHostLimit   = 500
 	homeRunLimit    = 2
+	homeHeldLimit   = 50
 	homeDetailLimit = 5
 )
 
@@ -77,8 +78,12 @@ type homeDocument struct {
 	HostsError  string     `json:"hostsError,omitempty" yaml:"hostsError,omitempty"`
 	Runs        []homeRun  `json:"runs,omitempty" yaml:"runs,omitempty"`
 	RunsError   string     `json:"runsError,omitempty" yaml:"runsError,omitempty"`
-	Error       string     `json:"error,omitempty" yaml:"error,omitempty"`
-	Next        string     `json:"next,omitempty" yaml:"next,omitempty"`
+	// Waiting are the runs an owner is asked to decide: held, and started by
+	// somebody else. MoreWaiting says that not all of them were read.
+	Waiting     []homeRun `json:"waiting,omitempty" yaml:"waiting,omitempty"`
+	MoreWaiting bool      `json:"moreWaiting,omitempty" yaml:"moreWaiting,omitempty"`
+	Error       string    `json:"error,omitempty" yaml:"error,omitempty"`
+	Next        string    `json:"next,omitempty" yaml:"next,omitempty"`
 
 	// hostList keeps the hosts for the text screen and the suggestion.
 	hostList []api.Host
@@ -206,6 +211,11 @@ func buildHome(ctx context.Context, f *cli.Factory) (*homeDocument, error) {
 		for _, run := range runs {
 			doc.Runs = append(doc.Runs, homeRun{ID: run.ID, State: run.State, Targets: run.Targets, CreatedAt: run.CreatedAt})
 		}
+	}
+	// Only an owner who signed in with a password can decide a held run, so
+	// nobody else costs a fourth request.
+	if target.Kind == cred.KindSession && user.Role == "owner" {
+		addWaiting(ctx, client, user.ID, doc)
 	}
 	doc.Next = homeSuggestion(doc)
 	doc.State = homeOK
@@ -480,6 +490,19 @@ func writeSignedInHome(b *strings.Builder, f *cli.Factory, out io.Writer, style 
 			b.WriteString(prefix + id + strings.Repeat(" ", idWidth-len([]rune(id))+2) + results[i] +
 				strings.Repeat(" ", resultWidth-visibleWidth(results[i])+2) + shared.Ago(f.Now(), run.CreatedAt) + "\n")
 		}
+	}
+
+	for i, run := range doc.Waiting {
+		if i == 0 {
+			b.WriteString("\nRuns that wait for your approval:\n")
+		}
+		if i == homeDetailLimit {
+			break
+		}
+		fmt.Fprintf(b, "%smachinarchy run %s   asked %s\n", indent, shared.ShortRunID(run.ID), shared.Ago(f.Now(), run.CreatedAt))
+	}
+	if len(doc.Waiting) > homeDetailLimit || (len(doc.Waiting) > 0 && doc.MoreWaiting) {
+		b.WriteString(indent + "More of them: machinarchy run --state PendingApproval\n")
 	}
 
 	if doc.Next != "" {

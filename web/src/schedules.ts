@@ -1,6 +1,5 @@
 // Which schedules need a person, for the bell and the Schedules page.
 import type { Schedule } from "./api";
-import { ago } from "./status";
 
 const badRuns = ["Failed", "PartiallySucceeded", "TimedOut", "Interrupted"];
 
@@ -12,6 +11,9 @@ export function failedRun(s: Schedule): string | undefined {
 
 export interface ScheduleProblem {
   text: string;
+  /** When it happened, shown after the text, and why. */
+  at?: string;
+  reason?: string;
   runId?: string;
 }
 
@@ -22,7 +24,7 @@ export function scheduleProblem(s: Schedule): ScheduleProblem | undefined {
   const last = s.status?.lastFiring;
   if (last?.outcome === "refused" || last?.outcome === "missed") {
     const what = last.outcome === "refused" ? "Refused" : "Missed";
-    return { text: [`${what} ${ago(last.scheduledFor)}`, last.reason].filter(Boolean).join(": ") };
+    return { text: what, at: last.scheduledFor, reason: last.reason };
   }
   const runId = failedRun(s);
   return runId ? { text: "Its last finished run failed", runId } : undefined;

@@ -226,6 +226,8 @@ func TestManagedAPIAuthorizationAndQueries(t *testing.T) {
 	}
 	f.expect(f.do(reader, http.MethodGet, "/managed/operations?cursor=%21%21", nil), http.StatusBadRequest, "bad cursor")
 	f.expect(f.do(reader, http.MethodGet, "/managed/operations?createdAfter=yesterday", nil), http.StatusBadRequest, "bad time")
+	f.expect(f.do(reader, http.MethodGet, "/managed/operations?state=Failed&state=TimedOut", nil), http.StatusOK, "several states")
+	f.expect(f.do(reader, http.MethodGet, "/managed/operations?"+strings.Repeat("state=Failed&", 17), nil), http.StatusBadRequest, "too many states")
 	f.expect(f.do(reader, http.MethodGet, "/managed/operations?host="+string(f.hosts[2].Metadata.ID), nil), http.StatusOK, "host filter")
 
 	// A host with an active Operation cannot be deleted.

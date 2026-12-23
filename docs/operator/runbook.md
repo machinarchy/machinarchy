@@ -4,6 +4,19 @@ Symptoms, how to confirm them, and what to do. Logs are JSON on stdout;
 filter on `"level":"ERROR"` and read the `error` field. Metrics are described
 in [observability](observability.md#metrics).
 
+## A user reports a failure in the web UI
+
+A part of a page that did not load shows the ID of the request; **Copy** gives
+the time, page, status, request ID and server version. Find the request in the
+API log by its `request_id` field:
+
+```sh
+grep '"request_id":"THE-ID"' api.log
+```
+
+Without an ID the failure did not come with one: the server did not answer, or
+something in front of it answered instead.
+
 ## The process exits at startup
 
 | Log message contains | Cause | Fix |

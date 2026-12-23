@@ -309,7 +309,11 @@ as the CLI does; the page shows no secret value, only references.
 ## Follow a run
 
 **Runs** in the sidebar lists the workspace's runs, newest first, with how many
-Hosts are in each state; **Show older runs** reads further back. Choose a run to
+Hosts are in each state; **Show older runs** reads further back. **Running**,
+**Waiting** and **Failed** search all runs, and **Host**, **From** and **To**
+narrow the list to one Host and to days in your time zone (a `+` after a count
+means there are older runs not loaded). The filter is in the address, here and
+on **Hosts**, so a link opens the same list and Back returns. Choose a run to
 open its page (the panel's **Open the run page** does the same): each Host has
 its own state, exit code and output, updated while the run goes on, and **Cancel
 run** stops one that has not finished. **Copy** takes one Host's output as it

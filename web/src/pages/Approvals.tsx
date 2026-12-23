@@ -13,7 +13,8 @@ import { RolloutApproval, useRolloutDecision, type RolloutDecision } from "../ru
 import { shortRun, taskName } from "../run/states";
 import { useWaiting } from "../run/waiting";
 import { useWorkflowDecision, WorkflowApproval, type WorkflowDecision } from "../run/WorkflowApproval";
-import { ago, hostState } from "../status";
+import { hostState } from "../status";
+import { Ago } from "../components/Ago";
 
 export function Approvals() {
   const decision = useDecision();
@@ -122,7 +123,7 @@ export function Approvals() {
                 {shortRun(run.id)}
               </Link>{" "}
               <span className="small muted">
-                · asked {ago(run.createdAt)}
+                · asked <Ago at={run.createdAt} />
               </span>
             </p>
             <p className="small muted">Waiting for someone else to approve it.</p>
@@ -133,7 +134,7 @@ export function Approvals() {
           <section key={rollout.id} className="card note approval" aria-label={`Rollout ${rollout.id}`}>
             <p className="approval-label small">Rollout · your request</p>
             <p>
-              <span className="mono">{rollout.id}</span> <span className="small muted">rollout · started {ago(rollout.createdAt)}</span>
+              <span className="mono">{rollout.id}</span> <span className="small muted">rollout · started <Ago at={rollout.createdAt} /></span>
             </p>
             <p className="small muted">Waiting for someone else to approve it.</p>
           </section>
@@ -147,7 +148,7 @@ export function Approvals() {
               {shortRun(run.id)}
             </Link>{" "}
             <span className="small muted">
-              · asked {ago(run.createdAt)}
+              · asked <Ago at={run.createdAt} />
             </span>
           </p>
           <Held id={run.id} decision={decision} />
@@ -160,7 +161,7 @@ export function Approvals() {
         <section key={rollout.id} className="card needs note approval" aria-label={`Rollout ${rollout.id}`}>
           <p className="approval-label small">Rollout · waiting for you</p>
           <p>
-            <span className="mono">{rollout.id}</span> <span className="small muted">rollout · started {ago(rollout.createdAt)}</span>
+            <span className="mono">{rollout.id}</span> <span className="small muted">rollout · started <Ago at={rollout.createdAt} /></span>
           </p>
           <HeldRollout id={rollout.id} decision={rolloutDecision} />
         </section>
@@ -171,7 +172,7 @@ export function Approvals() {
           <p>
             <span className="mono">{run.id}</span>{" "}
             <span className="small muted">
-              workflow {visible(run.workflowName)} · started {ago(run.createdAt)}
+              workflow {visible(run.workflowName)} · started <Ago at={run.createdAt} />
             </span>
           </p>
           <HeldWorkflow id={run.id} decision={workflowDecision} />

@@ -46,7 +46,7 @@ type HostListFilter struct {
 // OperationListFilter selects Operations in one workspace, newest first.
 type OperationListFilter struct {
 	WorkspaceID   domain.WorkspaceID
-	State         OperationState
+	States        []OperationState // empty means any; otherwise one of these
 	HostID        ID
 	RetryOf       ID // only the runs that retry this one
 	CreatedAfter  time.Time

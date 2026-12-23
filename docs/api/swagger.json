@@ -5682,8 +5682,12 @@
                 "summary": "List operations",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Operation state",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "Operation state; repeat it for runs in any of several",
                         "name": "state",
                         "in": "query"
                     },

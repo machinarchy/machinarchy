@@ -7,8 +7,9 @@ import type { Host, Me, Schedule } from "../api";
 import { taskName } from "../run/states";
 import { scheduleProblem } from "../schedules";
 import type { useWaiting } from "../run/waiting";
-import { ago, compareHosts, hostState, keyPending, shortReason, type LampState } from "../status";
+import { compareHosts, hostState, keyPending, shortReason, type LampState } from "../status";
 import { visible } from "../visible";
+import { Ago } from "./Ago";
 
 const SHOWN = 5;
 
@@ -89,7 +90,11 @@ export function Bell({ me, hosts, hostsQuery, waiting, schedulesQuery, onTrust, 
               <Eyes lamp={s.runId ? "danger" : "attention"} />
               <div className="bell-text">
                 <div className="bell-name mono">{visible(s.name)}</div>
-                <div className="small muted">{visible(s.text)}</div>
+                <div className="small muted">
+                  {visible(s.text)}
+                  {s.at && <> <Ago at={s.at} /></>}
+                  {s.reason && `: ${visible(s.reason)}`}
+                </div>
               </div>
               <Link
                 to={s.runId ? `/runs/${s.runId}` : "/schedules"}
@@ -112,7 +117,7 @@ export function Bell({ me, hosts, hostsQuery, waiting, schedulesQuery, onTrust, 
               <Eyes lamp="attention" />
               <div className="bell-text">
                 <div className="bell-name">{a.title}</div>
-                {a.asked && <div className="small muted">asked {ago(a.asked)}</div>}
+                {a.asked && <div className="small muted">asked <Ago at={a.asked} /></div>}
               </div>
               <Link to="/approvals" className="btn btn-sm" onClick={onClose}>
                 Review
@@ -169,7 +174,8 @@ function HostRow({ host, owner, onTrust, onClose }: { host: Host; owner: boolean
       <div className="bell-text">
         <div className="bell-name mono">{visible(name)}</div>
         <div className="small muted">
-          {first ? "First SSH key, compare it once" : [shortReason(reason) ?? state.label, seen && ago(seen)].filter(Boolean).join(" · ")}
+          {first ? "First SSH key, compare it once" : (shortReason(reason) ?? state.label)}
+          {!first && seen && <> · <Ago at={seen} /></>}
         </div>
       </div>
       {first && owner ? (
