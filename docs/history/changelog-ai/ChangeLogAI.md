@@ -2,6 +2,12 @@
 
 The last 7 days of changes. Older entries are moved to `docs/ai/changelogs/YYYY-MM.md`, which is local and not committed; Git history also holds them.
 
+## 2026-12-23 — Logout ends the session it is given, and only for its own page (128.12)
+
+- **Fixed:** `Authorization: bearer …` in lower case signed in but logout ignored it (200, session kept). A page of another site or a sibling subdomain could clear the cookie, and the sibling could also end the session.
+- **How:** logout reads the bearer token as authentication does. A logout without a bearer token must come from the API's own origin or an allowed one; otherwise 403, nothing is revoked and no cookie is cleared. Scripts that log out this way must send `Origin` (upgrade notes).
+- **Checks:** both tests failed first; `go test -race` of `internal/transport/http/...`, `internal/bootstrap` and `internal/cli/...`, `go vet` and `golangci-lint` of the changed packages pass; security review: self, of the diff. Not tried in a browser.
+
 ## 2026-12-23 — ADR-115: sign-in through one identity provider (143.1, 143.2)
 
 - **Decision:** accepted by the owner. One outside provider at a time (OpenID Connect first, GitHub second, no LDAP or SAML), for invited people only; roles stay in Machinarchy and local sign-in stays on for everyone by default. Amends ADR 0002, decision 7.

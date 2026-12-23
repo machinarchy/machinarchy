@@ -4660,7 +4660,8 @@ paths:
   /api/auth/logout:
     post:
       description: Revokes the session of the token sent (cookie or bearer) and clears
-        the cookie. Succeeds even without a valid session.
+        the cookie. Succeeds even without a valid session. A request without a bearer
+        token must come from the API's own origin or an allowed one.
       produces:
       - application/json
       responses:
@@ -4668,6 +4669,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/auth.MessageResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/httperr.Body'
         "500":
           description: Internal Server Error
           schema:

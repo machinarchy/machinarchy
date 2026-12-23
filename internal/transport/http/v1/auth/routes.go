@@ -5,12 +5,13 @@ import (
 )
 
 // RegisterRoutes mounts the public /auth routes on the API group (no
-// authentication middleware).
-func RegisterRoutes(api *echo.Group, h *Handler) {
+// authentication middleware). logoutChecks run before logout, which acts on the
+// session cookie and so needs its own cross-origin check.
+func RegisterRoutes(api *echo.Group, h *Handler, logoutChecks ...echo.MiddlewareFunc) {
 	g := api.Group("/auth")
 	g.POST("/signup", h.SignUp)
 	g.POST("/login", h.Login)
-	g.POST("/logout", h.Logout)
+	g.POST("/logout", h.Logout, logoutChecks...)
 }
 
 // RegisterSessionRoutes mounts the authenticated self-service routes (the

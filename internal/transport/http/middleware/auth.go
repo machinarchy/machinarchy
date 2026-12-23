@@ -43,7 +43,7 @@ func JWTAuth(keys *sessionkey.Keyring, maxLifetime time.Duration, secureCookie b
 				return unauthorized(c)
 			}
 			if strings.HasPrefix(tokenString, "mch_pat_") {
-				if bearerTokenFromRequest(c) == "" {
+				if BearerToken(c) == "" {
 					rejections.invalid(c, domain.TokenRejectedAPICookie)
 					return unauthorized(c)
 				}
@@ -212,7 +212,7 @@ func RequireOwner() echo.MiddlewareFunc {
 // tokenFromRequest returns the bearer token, or else the session cookie's,
 // and says which it was.
 func tokenFromRequest(c echo.Context, cookieName string) (token string, viaCookie bool) {
-	if token := bearerTokenFromRequest(c); token != "" {
+	if token := BearerToken(c); token != "" {
 		return token, false
 	}
 	if cookie, err := c.Cookie(cookieName); err == nil && cookie.Value != "" {
@@ -221,7 +221,9 @@ func tokenFromRequest(c echo.Context, cookieName string) (token string, viaCooki
 	return "", false
 }
 
-func bearerTokenFromRequest(c echo.Context) string {
+// BearerToken returns the token of an "Authorization: Bearer" header, the
+// scheme in any case, or "".
+func BearerToken(c echo.Context) string {
 	const bearerPrefix = "Bearer "
 	header := c.Request().Header.Get(echo.HeaderAuthorization)
 	if len(header) < len(bearerPrefix) || !strings.EqualFold(header[:len(bearerPrefix)], bearerPrefix) {
